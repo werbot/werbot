@@ -32,7 +32,7 @@ func eventText(t *testing.T, e any) string {
 // An answer the output filter cannot read is refused whole, whoever asks, and
 // the session goes on: the filter did not fail.
 func TestOutputFilterUnreadable(t *testing.T) {
-	const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + testPAN
+	const png = pngHead + testPAN
 	typed := func(ctype string) map[string]string { return map[string]string{"Content-Type": ctype} }
 	cases := []struct {
 		name   string
@@ -42,7 +42,6 @@ func TestOutputFilterUnreadable(t *testing.T) {
 		format string
 	}{
 		{"content encoding", 200, map[string]string{"Content-Type": "text/plain", "Content-Encoding": "gzip"}, testPAN, "gzip"},
-		{"an image", 200, typed("image/png"), png, "image/png"},
 		{"an archive", 200, typed("application/zip"), "PK\x03\x04" + testPAN, "application/zip"},
 		{"binary without a type", 200, typed(""), png, "unknown"},
 		{"a type without a name", 200, typed("; charset=utf-8"), testPAN, "unknown"},

@@ -108,7 +108,6 @@ func TestAgentMaskedWithoutPolicy(t *testing.T) {
 // called.
 func TestAgentAnswerFormats(t *testing.T) {
 	const doc, want = `{"password":"` + fieldSecret + `","n":1}`, `{"password":"[masked]","n":1}`
-	const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
 	cases := []struct{ name, ctype, body, want string }{
 		{"json", "application/json; charset=utf-8", doc, want},
 		{"json of a vendor", "application/problem+json", doc, want},
@@ -133,7 +132,7 @@ func TestAgentAnswerFormats(t *testing.T) {
 		{"json of an unknown type", "application/octet-stream", doc, want},
 		{"event stream", "text/event-stream", "data: " + sessionSecret + "\n\n", "data: [masked]\n\n"},
 		{"empty", "application/json", "", ""},
-		{"image", "image/png", png, png},
+		{"image", "image/png", pngHead, pngHead},
 		{"archive past the limit", "application/gzip", "\x1f\x8b\x08" + strings.Repeat("\x00", 4096), "\x1f\x8b\x08" + strings.Repeat("\x00", 4096)},
 	}
 	for _, c := range cases {

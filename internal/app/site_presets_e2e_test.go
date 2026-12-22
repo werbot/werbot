@@ -110,8 +110,8 @@ func TestSiteL3HetznerSecretsAndBudget(t *testing.T) {
 	}
 }
 
-// An application that repeats its credential cookie in a body, a header and a
-// renewed cookie shows it to a person, never to an agent.
+// An application that repeats its credential cookie in a body and a header shows
+// it to a person, never to an agent; a renewed cookie is hidden from both.
 func TestSiteAgentSeesNoCredential(t *testing.T) {
 	const credential, renewed = "rt-k2-cookie-value", "rt-k2-cookie-renewed" //nolint:gosec // synthetic markers
 	a, up := startApps(t), startFakeCloud(t)
@@ -130,7 +130,8 @@ func TestSiteAgentSeesNoCredential(t *testing.T) {
 	own := do(t, b, http.MethodGet, u, nil)
 	person := all(own)
 	assert.Equal(t, 2, strings.Count(person, credential), "positive control: the application's answer")
-	assert.Equal(t, 1, strings.Count(person, renewed))
+	assert.Zero(t, strings.Count(person, renewed))
+	assert.Equal(t, []string{"sid=[masked]; Path=/", "lang=en; Path=/"}, own.Header.Values("Set-Cookie"))
 	assert.Empty(t, own.Header.Values("Werbot-Answer"), "the application cannot mark its answer as the gateway's")
 
 	agent, _ := a.agent(t, cloudHost)

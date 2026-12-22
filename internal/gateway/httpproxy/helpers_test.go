@@ -27,6 +27,9 @@ import (
 // frontURL is the address the browser uses for the application.
 const frontURL = "https://grafana.apps.example.test"
 
+// pngHead is the start of a PNG image.
+const pngHead = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+
 // upstream records the requests an httptest server received.
 type upstream struct {
 	srv *httptest.Server

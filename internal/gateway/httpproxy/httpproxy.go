@@ -47,7 +47,7 @@ type Proxy struct {
 	guard    *dbproxy.Guard // checks every request and writes its querylog line
 	t0       time.Time      // the proxy's start, the zero of the lines' times
 	secrets  secretSet      // the credential values of the injection, for the log
-	hidden   *secretSet     // secrets of an agent's session, for its answers; nil for a person
+	hidden   *secretSet     // for the answers: secrets of an agent's session, or a person's injected cookies, nil without any
 	answers  *answerMask    // of an agent's or a filtered session; nil: the answers stream
 	tr       *http.Transport
 	rp       *httputil.ReverseProxy
@@ -87,8 +87,8 @@ func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 		strip: slices.AppendSeq(slices.Clone(cfg.StripExtra), maps.Keys(inj.set)),
 		guard: cfg.Guard, t0: time.Now(), secrets: newSecretSet(cfg, inj.cookies),
 		answers: newAnswerMask(cfg.MaskJSON, cfg.Hooks)}
-	if cfg.Hooks.Limits != nil {
-		p.hidden = &p.secrets
+	if p.hidden = &p.secrets; !p.agent() {
+		p.hidden = p.secrets.cookiesOnly()
 	}
 	if s.ClientIP.IsValid() {
 		p.clientIP = s.ClientIP.String()
@@ -100,6 +100,9 @@ func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 	}
 	return p, nil
 }
+
+// agent reports whether the session is an agent's.
+func (p *Proxy) agent() bool { return p.cfg.Hooks.Limits != nil }
 
 // protocolsOf are the protocols the transport speaks to target by its
 // scheme: HTTP/1 and HTTP/2 to https, HTTP/1 to http, unencrypted HTTP/2
@@ -129,7 +132,7 @@ type inbound struct {
 	verdict   dbproxy.Verdict
 	approved  bool // it goes out on an approval
 	assertion string
-	hidden    *secretSet // what the answer to an agent must not show: the credential and the assertion; nil for a person without an output filter
+	hidden    *secretSet // what the answer must not show: to an agent the credential and the assertion, to a person the renewed cookies of a credential; may be nil for a person
 	err       string     // what the querylog line says went wrong
 	denied    bool       // refused by the gateway: the line says deny
 	frames    *frameConn // the frames of an upgraded connection
@@ -164,8 +167,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !p.charge(w, in) {
 		return
 	}
-	if p.hidden != nil {
-		in.hidden = p.hidden.with(in.assertion)
+	if in.hidden = p.hidden; p.agent() {
+		in.hidden = in.hidden.with(in.assertion)
 	}
 	defer p.answers.release(in)
 	p.rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), inboundKey{}, in)))
@@ -220,9 +223,10 @@ func localToken(values []string) bool {
 	return false
 }
 
-// modifyResponse masks the body and the headers for an agent, keeps the
-// gateway's cookies out of the browser and its mark off the application's
-// answer, and sends redirects to the upstream's origin back to the client's.
+// modifyResponse masks the body and the headers for an agent and the renewed
+// cookies of the credential for a person, keeps the gateway's cookies out of the
+// browser and its mark off the application's answer, and sends redirects to the
+// upstream's origin back to the client's.
 func (p *Proxy) modifyResponse(resp *http.Response) error {
 	in := resp.Request.Context().Value(inboundKey{}).(*inbound)
 	if err := p.answers.of(in).apply(resp); err != nil {
@@ -233,7 +237,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	dropMark(resp.Header)
 	dropMark(resp.Trailer) // the names it announces; the values come with the end of the body
 	if resp.StatusCode == http.StatusSwitchingProtocols {
-		if in.hidden != nil {
+		if p.agent() {
 			resp.Status = "" // ReverseProxy writes the application's text here, and the standard one without it
 		}
 		if rwc, ok := resp.Body.(io.ReadWriteCloser); ok { // an upgraded body is a ReadWriteCloser; its frames are activity, logged or not

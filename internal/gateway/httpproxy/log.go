@@ -77,8 +77,8 @@ func (w *countWriter) Write(p []byte) (int, error) {
 func (w *countWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // watchBody marks the request truncated when the upstream's body breaks
-// before its end and the client is still there. Close masks the trailers for
-// an agent and drops the mark from them: they are complete then, and
+// before its end and the client is still there. Close masks the trailers as
+// the headers are and drops the mark from them: they are complete then, and
 // ReverseProxy copies them after it.
 type watchBody struct {
 	io.ReadCloser

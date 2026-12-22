@@ -36,13 +36,51 @@ func foreignCharset(contentType string) bool {
 		!strings.HasPrefix(cs, "iso-8859-") && !strings.HasPrefix(cs, "windows-125")
 }
 
-// binary passes the binary answer resp on, unless the session has an output
-// filter: it reads only text and JSON.
-func (m *answerMask) binary(resp *http.Response) error {
-	if m.filter != nil {
+// binary passes the binary answer resp on, whose body starts with head. The
+// output filter reads only text and JSON, so under it only an image or a font
+// passes, unread and without trailers.
+func (m *answerMask) binary(resp *http.Response, head []byte) error {
+	if m.filter == nil {
+		return nil
+	}
+	if !isImageOrFont(resp.Header["Content-Type"], head) {
 		return unmaskable(m.format(resp))
 	}
+	resp.Body, resp.Trailer = &noTrailers{resp.Body, resp}, nil
 	return nil
+}
+
+// isImageOrFont reports whether every declared content type, one per header
+// line, and the content that starts with head are of an image or a font. A head
+// without a NUL byte may be a text: a few letters make one look like a bitmap or
+// a font, and the heads of these formats have a NUL in practice.
+func isImageOrFont(contentTypes []string, head []byte) bool {
+	return bytes.IndexByte(head, 0) >= 0 && isImageOrFontType(http.DetectContentType(head)) &&
+		!slices.ContainsFunc(contentTypes, func(ct string) bool { return !isImageOrFontType(ct) })
+}
+
+// isImageOrFontType reports a type of binary images or fonts: a drawing in XML, a
+// bitmap in C source and the like are texts, whatever their body holds.
+func isImageOrFontType(contentType string) bool {
+	mt, _, _ := mime.ParseMediaType(contentType)
+	if strings.HasSuffix(mt, "xml") || beginsWith([]byte(mt), "image/svg", "image/x-x", "image/x-portable-", "image/vnd.dxf") {
+		return false
+	}
+	return mt == "application/vnd.ms-fontobject" ||
+		beginsWith([]byte(mt), "image/", "font/", "application/font-", "application/x-font-")
+}
+
+// noTrailers is the body of resp that drops its trailers: they are there once
+// the body has ended, and are copied after Close.
+type noTrailers struct {
+	io.ReadCloser
+	resp *http.Response
+}
+
+func (b *noTrailers) Close() error {
+	err := b.ReadCloser.Close()
+	b.resp.Trailer = nil
+	return err
 }
 
 // filtered is mask followed by the output filter, so the filter never gets what

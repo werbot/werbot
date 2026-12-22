@@ -67,12 +67,11 @@ func headersOfAnswer(t *testing.T, p *Proxy, upgrade bool) http.Header {
 // it, whether or not the organization masks output, and nothing else is: a
 // person gets the header as the application sent it.
 func TestSessionMaskHeaders(t *testing.T) {
-	const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
 	streamed := func(ctype, trailer string) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", ctype)
 			w.Header().Set("Trailer", "Grpc-Status")
-			_, _ = io.WriteString(w, png)
+			_, _ = io.WriteString(w, pngHead)
 			w.Header().Set("Grpc-Status", "7")
 			w.Header().Set(http.TrailerPrefix+"Grpc-Message", trailer) // not announced
 		}
@@ -109,7 +108,7 @@ func TestSessionMaskHeaders(t *testing.T) {
 			return func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "image/png")
 				w.Header().Set("X-Token", v)
-				_, _ = io.WriteString(w, png)
+				_, _ = io.WriteString(w, pngHead)
 			}
 		}},
 		{"trailer", "Grpc-Message", "no %", func(v string) http.HandlerFunc { return streamed("application/grpc", v) }},
@@ -176,20 +175,17 @@ func TestSessionMaskKeepsOtherTokens(t *testing.T) {
 	assert.Equal(t, []string{"a", masked}, got["X-Several"], "every value of a name is masked on its own")
 }
 
-// An application may send the injected cookie back in Set-Cookie. An agent's
-// client that keeps the masked one and returns it still reaches the
-// application with the real value, once.
+// An application may send the injected cookie back in Set-Cookie. A client that
+// keeps the masked one and returns it still reaches the application with the
+// real value, once.
 func TestMaskedCookieComesBack(t *testing.T) {
 	const value = "marker-cookie-5b1d"
 	u := newUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Set-Cookie", "sid="+value+"; Path=/")
 	})
-	for name, c := range map[string]struct {
-		h    gateway.SessionHooks
-		want string // what the client keeps
-	}{"person": {gateway.SessionHooks{}, value}, "agent": {agentHooks(hideSession), masked}} {
+	for name, h := range map[string]gateway.SessionHooks{"person": {}, "agent": agentHooks(hideSession)} {
 		t.Run(name, func(t *testing.T) {
-			p, _ := l3Proxy(t, u, "grafana", &policy{rule: allowAll}, c.h,
+			p, _ := l3Proxy(t, u, "grafana", &policy{rule: allowAll}, h,
 				Config{Injection: InjectionFor(gateway.Secret{Kind: "cookie", Value: []byte("sid=" + value)})})
 			var sent string // by the client, to the proxy
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -206,7 +202,7 @@ func TestMaskedCookieComesBack(t *testing.T) {
 				_ = res.Body.Close()
 				assert.True(t, u.last(t).Header.Get("Cookie") == "sid="+value, "the application gets the real cookie, once")
 			}
-			assert.True(t, sent == "sid="+c.want, "the client returned the cookie it got")
+			assert.True(t, sent == "sid="+masked, "the client returned the cookie it got")
 		})
 	}
 }
@@ -221,8 +217,8 @@ func TestRefusalMasksCredential(t *testing.T) {
 }
 
 // An application may renew an injected cookie: the value under its name is a
-// secret of the session, too, whatever it is now. Every other cookie and the
-// attributes stay as they are.
+// secret of the session, too, whatever it is now, for a person as for an agent.
+// Every other cookie and the attributes stay as they are.
 func TestRenewedCookieMasked(t *testing.T) {
 	const renewed = "marker-renewed-9e2c"
 	const attrs = "; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; SameSite=Lax"
@@ -233,8 +229,11 @@ func TestRenewedCookieMasked(t *testing.T) {
 		{"removed", "sid=; Max-Age=0", "sid=[masked]; Max-Age=0"},
 		{"spaces about the name", " sid =" + renewed + "; Path=/", "sid=[masked]; Path=/"},
 		{"no name of its own", "sid:" + renewed + "; Path=/", "sid=[masked]"},
+		{"no name at all", "sid-" + renewed, "sid=[masked]"},
 		{"a value past its semicolon", `sid="a;` + renewed + `"; Path=/`, "sid=[masked]"},
+		{"a value that cannot be read", `sid={"a":"` + renewed + `"}; Path=/`, "sid=[masked]"},
 		{"a longer name", "sid2=abc" + attrs, "sid2=abc" + attrs},
+		{"a longer name with a value that cannot be read", `sid2={"a":1}` + attrs, `sid2={"a":1}` + attrs},
 		{"a shorter name", "si=abc", "si=abc"},
 		{"another letter case", "SID=abc", "SID=abc"},
 		{"the name as a value", "theme=sid; Path=/", "theme=sid; Path=/"},
@@ -244,7 +243,6 @@ func TestRenewedCookieMasked(t *testing.T) {
 	for _, c := range cases {
 		sent = append(sent, c.sent)
 	}
-	const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
 	places := map[string]http.HandlerFunc{
 		"final": func(w http.ResponseWriter, _ *http.Request) { w.Header()["Set-Cookie"] = sent },
 		"1xx": func(w http.ResponseWriter, _ *http.Request) {
@@ -254,7 +252,7 @@ func TestRenewedCookieMasked(t *testing.T) {
 		},
 		"trailer": func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "image/png")
-			_, _ = io.WriteString(w, png)
+			_, _ = io.WriteString(w, pngHead)
 			_ = http.NewResponseController(w).Flush() // an answer of a known length has no trailers
 			w.Header()[http.TrailerPrefix+"Set-Cookie"] = sent
 		},
@@ -271,7 +269,8 @@ func TestRenewedCookieMasked(t *testing.T) {
 			require.Len(t, person, len(cases))
 			require.Len(t, agent, len(cases))
 			for i, c := range cases {
-				assert.True(t, person[i] == strings.TrimSpace(c.sent), "%s: a person gets the header as sent", c.name)
+				// the other credential values are hidden from an agent only
+				assert.Equal(t, strings.Replace(c.want, "[masked]_session", "admin_session", 1), person[i], c.name)
 				assert.Equal(t, c.want, agent[i], c.name)
 			}
 		})

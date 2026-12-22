@@ -75,7 +75,6 @@ func TestRefusalMasksMediaType(t *testing.T) {
 // The assertion Werbot sends to the application is masked like the session's
 // credential. Each request has its own.
 func TestAssertionMaskedForAgent(t *testing.T) {
-	const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
 	echo := map[string]struct {
 		header string // that carries it; "" for the body
 		h      func(w http.ResponseWriter, assertion string)
@@ -89,7 +88,7 @@ func TestAssertionMaskedForAgent(t *testing.T) {
 		"trailer": {"X-Echo", func(w http.ResponseWriter, a string) {
 			w.Header().Set("Content-Type", "image/png")
 			w.Header().Set("Trailer", "X-Echo")
-			_, _ = io.WriteString(w, png)
+			_, _ = io.WriteString(w, pngHead)
 			w.Header().Set("X-Echo", a)
 		}},
 		"text": {"", func(w http.ResponseWriter, a string) { _, _ = io.WriteString(w, "got "+a) }},

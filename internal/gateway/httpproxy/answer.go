@@ -47,7 +47,7 @@ func (m *answerMask) of(in *inbound) *answerMask {
 	if m == nil {
 		return nil
 	}
-	if in.hidden == nil { // a person's under the output filter: a refusal has nothing to hide
+	if in.hidden == nil { // a person's: a refusal has nothing to hide
 		in.hidden = new(secretSet)
 	}
 	out := *m
@@ -75,9 +75,9 @@ func (m *answerMask) request(pr *httputil.ProxyRequest) {
 }
 
 // apply masks and filters the body of resp, whatever its status. A body no
-// secret can be found in (binary content) passes as it comes, but not under the
-// output filter; one that would have to be masked or filtered and cannot be is a
-// refusedAnswer, and nothing of it is passed on.
+// secret can be found in (binary content) passes as it comes, under the output
+// filter only an image or a font; one that would have to be masked or filtered
+// and cannot be is a refusedAnswer, and nothing of it is passed on.
 func (m *answerMask) apply(resp *http.Response) error {
 	if m == nil {
 		return nil
@@ -91,13 +91,14 @@ func (m *answerMask) apply(resp *http.Response) error {
 	if err != nil {
 		return err
 	}
-	switch jsonLike := strings.Contains(mt, "json"); {
+	switch {
 	case frames(mt, resp):
 		return nil
-	case !jsonLike && isBinary(mt, resp):
-		return m.binary(resp)
-	case jsonLike:
+	case strings.Contains(mt, "json"):
 		return m.replace(resp, m.filtered(resp, true, m.json))
+	}
+	if head := binaryHead(mt, resp); head != nil {
+		return m.binary(resp, head)
 	}
 	return m.replace(resp, m.filtered(resp, false, func(b []byte) ([]byte, error) {
 		if bytes.IndexByte(b, 0) >= 0 { // UTF-16 or no text at all: a secret would not be found
@@ -161,11 +162,13 @@ func (m *answerMask) format(resp *http.Response) string {
 	return strings.ToLower(strings.TrimSpace(mt))
 }
 
-// isBinary reports whether the body of resp, of a type that is neither text nor
-// JSON, does not start as text either. A text under such a type is masked.
-func isBinary(mt string, resp *http.Response) bool {
+// binaryHead is the start of the body of resp, of a type that is neither text
+// nor JSON, or nil when it starts as text: a text under such a type is masked.
+// It waits for sniffLen bytes or the end of the body, which stays whole. The
+// bytes are valid until the body is read.
+func binaryHead(mt string, resp *http.Response) []byte {
 	if mt == "" || strings.HasPrefix(mt, "text/") {
-		return false
+		return nil
 	}
 	br := bufio.NewReaderSize(resp.Body, sniffLen)
 	head, _ := br.Peek(sniffLen) // a read error comes again with the body
@@ -173,7 +176,10 @@ func isBinary(mt string, resp *http.Response) bool {
 		io.Reader
 		io.Closer
 	}{br, resp.Body}
-	return !strings.HasPrefix(http.DetectContentType(head), "text/")
+	if strings.HasPrefix(http.DetectContentType(head), "text/") {
+		return nil
+	}
+	return head
 }
 
 // json masks the JSON b; one that cannot be read is Masked as a whole.
