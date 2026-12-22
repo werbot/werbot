@@ -11,11 +11,20 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/werbot/werbot/internal/orglife/orgkey"
+	"github.com/werbot/werbot/internal/platform/jobs"
 )
 
 func TestRecordingRetentionSchedule(t *testing.T) {
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	assert.Equal(t, t0.Add(24*time.Hour), recordingRetentionSchedule.Next(t0))
+}
+
+// TestRecordingRetentionTimeout: a pass has time for many silent buckets (two
+// requests each), and River never takes a live one for stuck.
+func TestRecordingRetentionTimeout(t *testing.T) {
+	limit := (&recordingRetentionWorker{}).Timeout(nil)
+	assert.Greater(t, limit, 40*2*ownRequestLimit)
+	assert.Less(t, limit, jobs.RescueStuckJobsAfter)
 }
 
 // ApplyRecordingRetentionTurns is ApplyRecordingRetention with limit for the

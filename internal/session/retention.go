@@ -37,8 +37,12 @@ func (RecordingRetentionArgs) InsertOpts() river.InsertOpts {
 
 // recordingTurnLimit is how long an organization works on a page before the
 // others get their turn. Without it a store or a hook that does not answer
-// would use up the job, a minute, for whom it answers too.
+// would use up the job for whom it answers too.
 const recordingTurnLimit = 20 * time.Second
+
+// recordingRetentionTimeout is the time of a pass. River's default, a minute,
+// is too short when several own buckets do not answer.
+const recordingRetentionTimeout = 9 * time.Minute
 
 type recordingRetentionWorker struct {
 	river.WorkerDefaults[RecordingRetentionArgs]
@@ -47,6 +51,11 @@ type recordingRetentionWorker struct {
 	locks   *Locks
 	keep    PlanKeep
 	metrics *metrics.Registry
+}
+
+// Timeout implements river.Worker; it stays below jobs.RescueStuckJobsAfter.
+func (*recordingRetentionWorker) Timeout(*river.Job[RecordingRetentionArgs]) time.Duration {
+	return recordingRetentionTimeout
 }
 
 func (w *recordingRetentionWorker) Work(ctx context.Context, _ *river.Job[RecordingRetentionArgs]) error {
@@ -68,7 +77,9 @@ func (w *recordingRetentionWorker) Work(ctx context.Context, _ *river.Job[Record
 // organization is not known, and nothing goes that only the plan would delete
 // (Ruling T9b-b). The recordings of a store or a data key that cannot be used,
 // a removed own bucket or a lost key, stay as they are and take no place in the
-// pages, with one warning for the organization (Ruling G14). reg, when not nil,
+// pages, with one warning for the organization (Ruling G14). A recording waits
+// for its recording.lock job (dueRecordings), and one that got a chunk or its
+// manifest meanwhile keeps its row for the next pass. reg, when not nil,
 // counts the skipped recordings by reason.
 func ApplyRecordingRetention(ctx context.Context, pool *pgxpool.Pool, stores Stores, keys *orgkey.Keys, locks *Locks, keep PlanKeep, now time.Time, reg *metrics.Registry) (int, error) {
 	p := &retentionPass{chunkAccess: chunkAccess{stores, keys}, pool: pool, locks: locks, keep: keep, now: now, reg: reg, limit: recordingTurnLimit}
@@ -88,7 +99,7 @@ type retentionPass struct {
 
 // tally is the outcome of one page.
 type tally struct {
-	ids          []uuid.UUID // objects deleted, rows to delete
+	gone         dbq.DeleteRecordingsParams // objects deleted, rows to delete
 	held, failed int
 	own          ownResult
 }
@@ -119,8 +130,6 @@ func (p *retentionPass) run(ctx context.Context) (int, error) {
 		}
 		if total += n; more {
 			queue = append(queue, o)
-		} else {
-			o.warn(ctx)
 		}
 	}
 	return total, errs
@@ -145,23 +154,23 @@ func (p *retentionPass) turn(ctx context.Context, o *orgRecordings) (n int, more
 		return 0, errors.Is(errs, errPlanChanged), errors.Join(planErr, errs, turnCtx.Err())
 	}
 	cut := turnCtx.Err() != nil
-	o.giveUp(t.own, cut)
+	o.giveUp(ctx, t.own, cut)
 	n, err = p.commit(ctx, o.id, before, t)
 	left := len(o.leftOut) > leftBefore
-	more = err == nil && (cut && (n > 0 || left) || !cut && (done < len(rows) || len(rows) == expiredPage))
+	more = err == nil && (left || cut && n > 0 || !cut && (done < len(rows) || len(rows) == expiredPage))
 	return n, more, errors.Join(planErr, errs, err)
 }
 
-// page expires rows until ctx ends, the plan of term is out of date or a store
-// or data key was left out, and returns how many it got done with. The row of a
-// changed plan is not among them.
-func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dbq.RetentionCandidatesRow, term planTerm, t *tally) (done int, errs error) {
+// page expires rows until ctx ends, the plan of term is out of date, a store or
+// data key was left out or the own bucket is down, and returns how many it got
+// done with. The row of a changed plan is not among them.
+func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dbq.FindRecordingsRow, term planTerm, t *tally) (done int, errs error) {
 	left := len(o.leftOut)
 	for _, row := range rows {
-		if ctx.Err() != nil || len(o.leftOut) > left {
+		if ctx.Err() != nil || t.own.down() {
 			break
 		}
-		err := p.expire(ctx, o, dbq.FindRecordingsRow(row), term, t)
+		err := p.expire(ctx, o, row, term, t)
 		if errors.Is(err, errPlanChanged) {
 			if done == 0 { // the plan changed at once: go on without it
 				o.unplanned, errs = true, err
@@ -169,37 +178,21 @@ func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dbq.R
 			break // the next turn asks for the new plan
 		}
 		errs = errors.Join(errs, err)
-		o.afterEnded, o.afterSession = row.EndedAt, row.SessionID
 		done++
+		if len(o.leftOut) > left {
+			break // the cursor stays before row, so that due counts it
+		}
+		o.afterEnded, o.afterSession = row.EndedAt, row.SessionID
 	}
 	return done, errs
 }
 
-// due reads the next page of o: the recordings due by its setting, by planned,
-// the term of its plan (0: none), or by a rule. before is the cutoff of the
-// first two, nil when the organization keeps recordings for ever.
-func (p *retentionPass) due(ctx context.Context, o *orgRecordings, planned time.Duration) (rows []dbq.RetentionCandidatesRow, before *time.Time, err error) {
-	err = dbx.System(ctx, p.pool, dbx.ReasonRetention, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		cutoff, err := q.RecordingRetentionCutoff(ctx, dbq.RecordingRetentionCutoffParams{Now: p.now, OrgID: o.id, KeepSecs: planned.Seconds()})
-		if err != nil {
-			return err
-		}
-		if len(cutoff) > 0 {
-			before = &cutoff[0]
-		}
-		rows, err = q.RetentionCandidates(ctx, dbq.RetentionCandidatesParams{OrgID: o.id, Now: p.now, Before: before,
-			AfterEnded: o.afterEnded, AfterSession: o.afterSession, LeftOut: o.leftOut, Lim: expiredPage})
-		return err
-	})
-	return rows, before, err
-}
-
 // expire deletes the objects of one recording from its store, unless that or
 // its data key cannot be used (left out of o) or a hook holds it: its chunks and
-// manifest at their versions, then chunk number chunks. errPlanChanged: the term
-// is out of date, nothing was deleted. A failure of an own bucket is no
-// error: it concerns one organization, and the next pass tries again.
+// manifest at their versions, then what a rolled back upload may have left.
+// errPlanChanged: the term is out of date, nothing was deleted. A failure of an
+// own bucket is no error: it concerns one organization, and the next pass tries
+// again.
 func (p *retentionPass) expire(ctx context.Context, o *orgRecordings, row dbq.FindRecordingsRow, term planTerm, t *tally) error {
 	store, err := p.open(ctx, o, row)
 	if store == nil {
@@ -221,14 +214,17 @@ func (p *retentionPass) expire(ctx context.Context, o *orgRecordings, row dbq.Fi
 	if err := term.check(); err != nil {
 		return fmt.Errorf("%w: %w", errPlanChanged, err)
 	}
-	err = deleteObjects(ctx, store, row.Store, r, int(row.Chunks))
+	err = deleteObjects(ctx, store, row, r)
 	if err == nil {
-		t.ids = append(t.ids, r.SessionID)
+		t.gone.SessionIds = append(t.gone.SessionIds, row.SessionID)
+		t.gone.Chunks = append(t.gone.Chunks, row.Chunks)
+		t.gone.Finished = append(t.gone.Finished, row.ManifestVersion != nil)
 	} else {
 		p.skip("failed", &t.failed)
 	}
 	if isOwn(row.Store) {
 		t.own.add(row.Store, err)
+		o.warn(ctx, err)
 		return nil
 	}
 	if err != nil {
@@ -240,21 +236,26 @@ func (p *retentionPass) expire(ctx context.Context, o *orgRecordings, row dbq.Fi
 // skip counts a skipped recording in n and in the metric.
 func (p *retentionPass) skip(reason string, n *int) {
 	*n++
+	p.skipped(reason, 1)
+}
+
+func (p *retentionPass) skipped(reason string, n uint64) {
 	if p.reg != nil {
 		p.reg.Counter("werbot_recording_retention_skipped_total",
-			"Recordings recording.retention kept although due: held by a lock hook or failed.", "reason", reason).Inc()
+			"Recordings recording.retention kept although due: held by a lock hook, failed, or left out with their store or data key.", "reason", reason).Add(n)
 	}
 }
 
 // commit deletes the recording rows of t with one recording.retention event
 // of the organization. A page that only left something out has none.
 func (p *retentionPass) commit(ctx context.Context, org uuid.UUID, before *time.Time, t *tally) (int, error) {
-	if len(t.ids)+t.held+t.failed == 0 {
+	if len(t.gone.SessionIds)+t.held+t.failed == 0 {
 		return 0, nil
 	}
+	t.gone.OrgID = org
 	var n int64
 	err := dbx.System(ctx, p.pool, dbx.ReasonRetention, func(tx pgx.Tx) (err error) {
-		if n, err = dbq.New(tx).DeleteRecordings(ctx, dbq.DeleteRecordingsParams{OrgID: org, SessionIds: t.ids}); err != nil {
+		if n, err = dbq.New(tx).DeleteRecordings(ctx, t.gone); err != nil {
 			return err
 		}
 		return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &org, ActorKind: "system", Action: "recording.retention",

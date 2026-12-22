@@ -13,16 +13,28 @@ import (
 )
 
 const deleteRecordings = `-- name: DeleteRecordings :execrows
-DELETE FROM recording WHERE org_id = $1 AND session_id = ANY($2::uuid[])
+DELETE FROM recording r
+USING (SELECT unnest($1::uuid[]) AS session_id, unnest($2::int[]) AS chunks, unnest($3::bool[]) AS finished) t
+WHERE r.org_id = $4 AND r.session_id = t.session_id
+  AND r.chunks = t.chunks AND (r.manifest_version IS NOT NULL) = t.finished
 `
 
 type DeleteRecordingsParams struct {
-	OrgID      uuid.UUID
 	SessionIds []uuid.UUID
+	Chunks     []int32
+	Finished   []bool
+	OrgID      uuid.UUID
 }
 
+// Only recordings that still have the chunks and the manifest, or none, that
+// were read before their objects were deleted: later objects need the row.
 func (q *Queries) DeleteRecordings(ctx context.Context, arg DeleteRecordingsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteRecordings, arg.OrgID, arg.SessionIds)
+	result, err := q.db.Exec(ctx, deleteRecordings,
+		arg.SessionIds,
+		arg.Chunks,
+		arg.Finished,
+		arg.OrgID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -207,96 +219,6 @@ func (q *Queries) RecordingRetentionOrgs(ctx context.Context) ([]uuid.UUID, erro
 			return nil, err
 		}
 		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const retentionCandidates = `-- name: RetentionCandidates :many
-SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
-       coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
-       r.chunks, r.chunk_versions, r.manifest_version, r.store, r.enc_version, r.enc_key,
-       coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
-                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
-FROM recording r
-JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
-WHERE r.org_id = $1 AND s.ended_at IS NOT NULL
-  AND ((r.retain_until IS NOT NULL AND r.retain_until <= $2::timestamptz)
-    OR (r.retain_until IS NULL AND s.ended_at < $3::timestamptz))
-  AND r.store <> ALL($4::text[]) AND (r.enc_key IS NULL OR r.enc_key <> ALL($4::text[]))
-  AND (s.ended_at, r.session_id) > ($5::timestamptz, $6::uuid)
-ORDER BY s.ended_at, r.session_id
-LIMIT $7::int
-`
-
-type RetentionCandidatesParams struct {
-	OrgID        uuid.UUID
-	Now          time.Time
-	Before       *time.Time
-	LeftOut      []string
-	AfterEnded   time.Time
-	AfterSession uuid.UUID
-	Lim          int32
-}
-
-type RetentionCandidatesRow struct {
-	SessionID       uuid.UUID
-	OrgID           uuid.UUID
-	UserID          *uuid.UUID
-	ResourceID      *uuid.UUID
-	StartedAt       time.Time
-	EndedAt         time.Time
-	Chunks          int32
-	ChunkVersions   []string
-	ManifestVersion *string
-	Store           string
-	EncVersion      int16
-	EncKey          *string
-	Labels          []byte
-}
-
-// One page of the recordings of the organization due for deletion at now,
-// after the (ended_at, session_id) cursor: retain_until passed, or no
-// retain_until and the session ended before the cutoff (NULL: none is due by
-// age). left_out are the stores and data keys whose recordings the pass leaves
-// as they are. The columns are those of FindRecordings.
-func (q *Queries) RetentionCandidates(ctx context.Context, arg RetentionCandidatesParams) ([]RetentionCandidatesRow, error) {
-	rows, err := q.db.Query(ctx, retentionCandidates,
-		arg.OrgID,
-		arg.Now,
-		arg.Before,
-		arg.LeftOut,
-		arg.AfterEnded,
-		arg.AfterSession,
-		arg.Lim,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []RetentionCandidatesRow
-	for rows.Next() {
-		var i RetentionCandidatesRow
-		if err := rows.Scan(
-			&i.SessionID,
-			&i.OrgID,
-			&i.UserID,
-			&i.ResourceID,
-			&i.StartedAt,
-			&i.EndedAt,
-			&i.Chunks,
-			&i.ChunkVersions,
-			&i.ManifestVersion,
-			&i.Store,
-			&i.EncVersion,
-			&i.EncKey,
-			&i.Labels,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

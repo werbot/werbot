@@ -58,9 +58,10 @@ type Host interface {
 	// no orgID (Approvals().Get, Decide, RevokeGrants; Recordings().LockConfig,
 	// LockConfigOf, Retain, LegalHold) outside a request or
 	// an organization's job: they use the principal's organization, else
-	// this one (a job's org_id), else fail. SealOrg and OpenOrg check this
-	// one too, not as a fallback: a caller of A inside WithOrg(B) is refused
-	// for A and for B.
+	// this one (a job's org_id), else fail. SealOrg, OpenOrg and Recordings()
+	// check this one too, not as a fallback: a caller of A inside WithOrg(B) is
+	// refused for A and for B. Without an organization LockConfig does not fail:
+	// it answers for the storage of the installation.
 	WithOrg(ctx context.Context, orgID uuid.UUID) context.Context
 	// Handle mounts h on pattern. Call it only from Init. pattern has no
 	// HTTP method and starts with /werbot.ee.v1. (Connect) or

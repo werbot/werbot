@@ -105,6 +105,7 @@ func TestRetentionSkipsHeld(t *testing.T) {
 			e := newLockEnv(t)
 			e.locks.Add(tc.hook, off)
 			e.finished(t)
+			e.lockJob(t, "completed") // until then the recording is not due
 			past := time.Now().Add(-time.Hour)
 			e.expire(t, &past)
 			store, reg := &deleteLog{RecordingStore: e.mem}, metrics.NewRegistry()

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -16,8 +17,9 @@ import (
 // Chunks calls fn with each chunk of a finished recording of orgID in order, as
 // the gateway sent it. It ends at the first error: that of fn, a missing chunk
 // (fs.ErrNotExist), one that does not open, or the data key or the store of the
-// recording, as for Verify. It does not compare the chunks with the manifest
-// (ManifestBody). A recording that is not finished is
+// recording, as for Verify. After the last chunk it compares their hash chain and
+// size with the recording: errChain means that fn got other chunks than the
+// gateway sent. A recording that is not finished is
 // apperr.ErrFailedPrecondition, none apperr.ErrNotFound.
 func (r *Recordings) Chunks(ctx context.Context, orgID, sessionID uuid.UUID, fn func(seq int, gz []byte) error) error {
 	rec, err := r.finished(ctx, orgID, sessionID)
@@ -28,9 +30,14 @@ func (r *Recordings) Chunks(ctx context.Context, orgID, sessionID uuid.UUID, fn 
 	if err != nil {
 		return err
 	}
-	_, _, err = chunks.copy(ctx, int(rec.Chunks), &eachChunk{fn: fn})
+	last, size, err := chunks.copy(ctx, int(rec.Chunks), &eachChunk{fn: fn})
+	if err == nil && (!bytes.Equal(last, rec.FinalHash) || size != rec.Bytes) {
+		err = errChain
+	}
 	return err
 }
+
+var errChain = errors.New("recording: the chunks are not those of its manifest")
 
 // eachChunk calls fn for each Write; chunkReader.copy makes one for each chunk.
 type eachChunk struct {

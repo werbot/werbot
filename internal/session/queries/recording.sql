@@ -46,26 +46,10 @@ FROM (SELECT least((SELECT recording_retention FROM org_setting WHERE org_id = @
                    make_interval(secs => nullif(@keep_secs::float8, 0))) AS keep) k
 WHERE k.keep IS NOT NULL;
 
--- name: RetentionCandidates :many
--- One page of the recordings of the organization due for deletion at now,
--- after the (ended_at, session_id) cursor: retain_until passed, or no
--- retain_until and the session ended before the cutoff (NULL: none is due by
--- age). left_out are the stores and data keys whose recordings the pass leaves
--- as they are. The columns are those of FindRecordings.
-SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
-       coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
-       r.chunks, r.chunk_versions, r.manifest_version, r.store, r.enc_version, r.enc_key,
-       coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
-                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
-FROM recording r
-JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
-WHERE r.org_id = @org_id AND s.ended_at IS NOT NULL
-  AND ((r.retain_until IS NOT NULL AND r.retain_until <= sqlc.arg('now')::timestamptz)
-    OR (r.retain_until IS NULL AND s.ended_at < sqlc.narg('before')::timestamptz))
-  AND r.store <> ALL(@left_out::text[]) AND (r.enc_key IS NULL OR r.enc_key <> ALL(@left_out::text[]))
-  AND (s.ended_at, r.session_id) > (@after_ended::timestamptz, @after_session::uuid)
-ORDER BY s.ended_at, r.session_id
-LIMIT @lim::int;
-
 -- name: DeleteRecordings :execrows
-DELETE FROM recording WHERE org_id = @org_id AND session_id = ANY(@session_ids::uuid[]);
+-- Only recordings that still have the chunks and the manifest, or none, that
+-- were read before their objects were deleted: later objects need the row.
+DELETE FROM recording r
+USING (SELECT unnest(@session_ids::uuid[]) AS session_id, unnest(@chunks::int[]) AS chunks, unnest(@finished::bool[]) AS finished) t
+WHERE r.org_id = @org_id AND r.session_id = t.session_id
+  AND r.chunks = t.chunks AND (r.manifest_version IS NOT NULL) = t.finished;

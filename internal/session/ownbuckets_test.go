@@ -147,23 +147,37 @@ func (e recEnv) objects(f *fakes3.Server) int {
 	return f.Count("pre/" + e.f.OrgID.String() + "/" + e.sid.String() + "/")
 }
 
-// warnings captures the default log and returns its warnings that name org.
-func warnings(t *testing.T) func(org uuid.UUID) (n int, text string) {
+// warnLines captures the default log and returns its warnings since the last call.
+func warnLines(t *testing.T) func() []string {
 	t.Helper()
 	var mu sync.Mutex
 	var buf bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(syncWriter{&mu, &buf}, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
-	return func(org uuid.UUID) (n int, text string) {
+	return func() (out []string) {
 		mu.Lock()
 		defer mu.Unlock()
 		for line := range strings.Lines(buf.String()) {
-			if strings.Contains(line, "level=WARN") && strings.Contains(line, org.String()) {
-				n, text = n+1, text+line
+			if strings.Contains(line, "level=WARN") {
+				out = append(out, line)
 			}
 		}
 		buf.Reset()
+		return out
+	}
+}
+
+// warnings is warnLines for those that name org.
+func warnings(t *testing.T) func(org uuid.UUID) (n int, text string) {
+	t.Helper()
+	lines := warnLines(t)
+	return func(org uuid.UUID) (n int, text string) {
+		for _, line := range lines() {
+			if strings.Contains(line, org.String()) {
+				n, text = n+1, text+line
+			}
+		}
 		return n, text
 	}
 }

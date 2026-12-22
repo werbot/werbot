@@ -84,6 +84,47 @@ func TestChunks(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
+// TestChunksOfAnotherChain: two exchanged chunks of a plain recording open, so the
+// receiver gets them and Chunks fails after the last one; those of a sealed
+// recording do not open. A size that is not the recording's fails too.
+func TestChunksOfAnotherChain(t *testing.T) {
+	a, _, p, _, _ := twoBuckets(t)
+	delete(p.own, a.f.OrgID)
+	gz, hashes := makeChunks(t, 3)
+	for enc, want := range map[int16]struct {
+		err string
+		got []string
+	}{
+		0: {"recording: the chunks are not those of its manifest", []string{string(gz[1]), string(gz[0]), string(gz[2])}},
+		1: {"chunk does not open", nil},
+	} {
+		a.sid = a.f.StartSession(t, a.pool, a.f.MemberID)
+		if enc == 0 {
+			a.legacy(t, a.sid, a.f.OrgID)
+		}
+		a.ingestAll(t, gz, hashes)
+		require.NoError(t, a.finish(t, 3, sumLen(gz), hashes[2]))
+		_, err := a.chunks(t, a.f.OrgID)
+		require.NoError(t, err, "positive control")
+		if enc == 0 {
+			a.exec(t, "UPDATE recording SET bytes = bytes + 1 WHERE session_id = $1", a.sid)
+			_, err = a.chunks(t, a.f.OrgID)
+			require.EqualError(t, err, want.err)
+			a.exec(t, "UPDATE recording SET bytes = bytes - 1 WHERE session_id = $1", a.sid)
+		}
+		store, err := p.For(t.Context(), a.f.OrgID, "fs", enc)
+		require.NoError(t, err)
+		first, second := a.body(t, store, 0), a.body(t, store, 1)
+		_, err = store.Put(t.Context(), a.f.OrgID, a.sid, 0, []byte(second))
+		require.NoError(t, err)
+		_, err = store.Put(t.Context(), a.f.OrgID, a.sid, 1, []byte(first))
+		require.NoError(t, err)
+		got, err := a.chunks(t, a.f.OrgID)
+		require.ErrorContains(t, err, want.err)
+		assert.Equal(t, want.got, got)
+	}
+}
+
 // TestManifestBody: it is the manifest object that lies in the store, also for a
 // recording without one and while the key and the bucket are gone.
 func TestManifestBody(t *testing.T) {
