@@ -7,7 +7,7 @@ sidebar:
 
 Werbot Enterprise locks session recordings in the recordings bucket with S3 Object Lock, so nobody can delete or change them before a date, and keeps them under legal holds for as long as a case needs them. It needs a [license](/enterprise/license/) with the feature `worm`.
 
-Owners and admins manage it in **Organization → Recording retention** (`/settings/retention`): the **Rules** tab locks recordings, the **Legal holds** tab keeps them. Every change asks for your second factor again and is audited (`retention_rule.create`, `retention_rule.update`, `retention_rule.delete`, `legal_hold.create`, `legal_hold.release`). Werbot itself adds `legal_hold.storage_unavailable` and `legal_hold.storage_available` ([below](#when-a-bucket-cannot-be-read)). The API is `werbot.ee.v1.RetentionService` and `werbot.ee.v1.LegalHoldService`.
+Owners and admins manage it in **Organization → Recording retention** (`/settings/retention`): the **Rules** tab locks recordings, the **Legal holds** tab keeps them. Every change asks for your second factor again and is audited (`retention_rule.create`, `retention_rule.update`, `retention_rule.delete`, `legal_hold.create`, `legal_hold.release`). Werbot itself adds `recording.lock_delayed` and `recording.lock_given_up` ([Rules](#rules)), and `legal_hold.storage_unavailable`, `legal_hold.storage_available` and `legal_hold.given_up` ([below](#when-a-bucket-cannot-be-read)). The API is `werbot.ee.v1.RetentionService` and `werbot.ee.v1.LegalHoldService`.
 
 ## The bucket
 
@@ -29,9 +29,11 @@ When the bucket cannot lock or cannot be read, **Create rule** and **Save rule**
 | `the storage does not implement the S3 Object Lock API (SeaweedFS 3.94 or later is required)` | Upgrade SeaweedFS, or use AWS S3. |
 | `the recordings bucket cannot be read now, so it is not known whether it can lock; check the bucket and its settings and try again` | Check that the bucket answers and that its access key has `s3:GetBucketObjectLockConfiguration`. |
 
-When the bucket has a default retention, the banner shows its mode and days. A rule may not be weaker than it: a shorter rule, or a `governance` rule on a `compliance` bucket, is refused with `rule is weaker than the bucket default retention`. The metric `werbot_ee_worm_bucket_lock_ok` is 1 when the bucket of the installation could lock at the last check, which runs at the start of the server and after a change of the license. It says nothing about the own buckets of organizations.
+When the bucket has a default retention, the banner shows its mode and days. A rule may not be weaker than it: a shorter rule, or a `governance` rule on a `compliance` bucket, is refused with `rule is weaker than the bucket default retention`. Werbot compares them only when you save the rule, so check your rules after you change the bucket or its default retention: a rule that is weaker then locks nothing. The metric `werbot_ee_worm_bucket_lock_ok` is 1 when the bucket of the installation could lock at the last check, which runs at the start of the server and after a change of the license. It says nothing about the own buckets of organizations.
 
-Give the server's credential only what Werbot calls on top of reading and writing recordings: `s3:PutObjectRetention`, `s3:PutObjectLegalHold`, `s3:GetBucketObjectLockConfiguration`, `s3:GetObjectVersion` and `s3:DeleteObjectVersion`. Do not give it `s3:BypassGovernanceRetention`: Werbot never bypasses a retention.
+Give the server's credential only what Werbot needs on top of reading and writing recordings: `s3:PutObjectRetention`, `s3:PutObjectLegalHold`, `s3:GetBucketObjectLockConfiguration`, `s3:GetObjectVersion`, `s3:DeleteObjectVersion` and `s3:ListBucket`. Without `s3:ListBucket` AWS S3 answers `AccessDenied` for an object that is missing. A legal hold job then takes the whole bucket for one that refuses and stops at that recording. Do not give it `s3:BypassGovernanceRetention`: Werbot never bypasses a retention.
+
+Neither the state on this page nor the check of an own bucket tests `s3:PutObjectRetention` and `s3:PutObjectLegalHold`. When one of them is missing, the page still says that Object Lock is on, and rules can be saved. The audit log shows it after some minutes: `recording.lock_delayed` when a recording finished and could not be locked, `legal_hold.storage_unavailable` for a legal hold, both with the code `AccessDenied`.
 
 ### The organization's own bucket
 
@@ -39,7 +41,7 @@ An organization can keep its recordings in [its own bucket](/organization-data/#
 
 A lock in your own bucket is set on your objects: in `compliance` mode you cannot delete them before the date either. Removing or changing the bucket does not lift any lock.
 
-Each organization has its own answer to whether its recordings can be locked. A bucket of one organization that is slow or cannot be read changes nothing for the others.
+Each organization has its own answer to whether its recordings can be locked, and a bucket of one organization that refuses or cannot be read has no effect on the locks of another. But all organizations share the workers that lock. Each server has two for finished recordings and the daily retention, and two for legal holds. A slow bucket can keep one of the first two busy for up to 9 minutes and one of the others for up to a minute, and other organizations then get their locks later.
 
 ## Rules
 
@@ -51,7 +53,7 @@ A rule names which recordings it locks, for how long and in which mode:
 - **Mode**: `governance` or `compliance`.
 - **Priority**: 0 to 1000.
 
-When a recording finishes, the first rule that matches it locks it: the highest priority first, then by name. Only one rule locks a recording. The rule sets the retention on every object of the recording, its chunks and its signed `manifest.json`, until the retention date: the lock time plus the rule's days. If the lock fails (for example the bucket is unreachable), the `recording.lock` job is retried with a growing delay, 25 attempts over about 20 days. After the last one the job is discarded: the server log shows `Job errored` (without `; retrying`) for `job_kind` `recording.lock`, and the recording stays unlocked and follows the organization's retention. While the own bucket of a recording is removed or replaced, no attempt is used up: the job tries again every hour until the bucket is back.
+When a recording finishes, the first rule that matches it locks it: the highest priority first, then by name. Only one rule locks a recording. The rule sets the retention on every object of the recording, its chunks and its signed `manifest.json`, until the retention date: the lock time plus the rule's days. If the lock fails, because the bucket does not answer or refuses, the `recording.lock` job is retried with a growing delay, 25 attempts over about 20 days. At the fifth attempt, some minutes after the recording finished, the audit log gets `recording.lock_delayed`, and after the last one `recording.lock_given_up`. Both name the session and the code of the bucket, for example `AccessDenied` or `timeout`; `failed` stands for any other reason. After the last attempt the job is discarded: the server log shows `Job errored` (without `; retrying`) for `job_kind` `recording.lock`, and the recording stays unlocked and follows the organization's retention. While the own bucket of a recording is removed or replaced, no attempt is used up: the job tries again every hour until the bucket is back.
 
 A rule changes only recordings that finish after it is saved. Changing or deleting a rule does not unlock or shorten what it already locked.
 
@@ -63,6 +65,10 @@ A rule changes only recordings that finish after it is saved. Changing or deleti
 ### When recordings are deleted
 
 The rule's date replaces the organization's recording retention (**Settings → Session recordings**) for the recordings it locks. The daily `recording.retention` job deletes such a recording once its date has passed, even when the organization keeps recordings forever. Set the rule's days to how long the recordings must exist.
+
+Werbot does not delete a recording before its `recording.lock` job is over. The recording can therefore stay about 20 days longer than its retention, or for as long as its own bucket is away.
+
+A rule does not protect every recording. A recording that was never finished, because its gateway never came back, is deleted once the retention of the organization is due, without a rule being asked. So is a recording whose lock job failed until it was discarded (25 attempts, about 20 days). A legal hold keeps both.
 
 Recordings without a rule follow the organization's retention as before. Recordings that finish while the organization does not have the `worm` feature, by its license or its [plan](/enterprise/#organizations-and-plans), are never locked by rules, also not later.
 
@@ -79,16 +85,18 @@ A legal hold keeps recordings for a case until it is released, whatever their ru
 While the hold is active:
 
 - `recording.retention` skips the recording and counts it in `werbot_recording_retention_skipped_total{reason="held"}`.
-- On a bucket with Object Lock every object of the recording gets an S3 legal hold. A bucket without Object Lock, or the file system, has no S3 legal hold: the hold works only in the Werbot database.
+- On a bucket with Object Lock every object of the recording gets an S3 legal hold. A recording that finishes under the hold gets it from its `recording.lock` job, which has 25 attempts ([Rules](#rules)); if all of them fail, it gets none. A bucket without Object Lock, or the file system, has no S3 legal hold: the hold works only in the Werbot database.
 - The daily `audit.retention` job keeps every month of audit events that overlaps the window ([Audit export](/audit-export/#retention)). The monthly audit tables are shared by all organizations, so a hold of one organization keeps those months for all of them.
 
-**Release** ends the hold. A background job then turns off the S3 legal hold of every recording that no other active hold covers. The job also runs while only the plan of the organization lacks `worm`; without the feature in the license it waits. An object it cannot change does not stop it from freeing the others, but the job counts as failed. An S3 legal hold has no end date: it stays on the object until that job removes it. A hold with more recordings than a job can work through in a minute goes on in several jobs. A failing job is retried 25 times over about 20 days and then discarded (`Job errored` for `job_kind` `worm.hold_release` in the server log); the legal holds it did not turn off stay on the objects until you turn them off in the bucket. A released hold stays in the list.
+**Release** ends the hold. A background job then turns off the S3 legal hold of every recording that no other active hold covers. The job also runs while only the plan of the organization lacks `worm`; without the feature in the license it waits. An object that is gone from the bucket counts as free. An S3 legal hold has no end date: it stays on the object until that job removes it. A job works on 100 recordings and for a minute at most, then another one goes on from there, also inside a recording with thousands of objects. A hold has one such job at a time, so a hold on very many recordings can take hours. A released hold stays in the list.
 
 ### When a bucket cannot be read
 
-While the bucket of a held recording was removed, was replaced by another one or does not answer, Werbot cannot set or remove the S3 legal hold there. The hold itself is not affected: the recording is kept. The job then waits and tries again after 1, 4 and 16 minutes and after that every hour, for as long as it takes, and uses up no attempt. The other recordings of the hold are locked or freed meanwhile.
+While the bucket of a held recording was removed, was replaced by another one or does not answer, Werbot cannot set or remove the S3 legal hold there. The hold itself is not affected: Werbot keeps the recording. The job of the hold, after its creation or its release, first locks or frees the recordings in other buckets. Then it tries the rest again after 1, 4 and 16 minutes and after that every hour, for as long as it takes.
 
-When the waits reach an hour, the audit log gets `legal_hold.storage_unavailable` with the case and the number of recordings that wait, and `legal_hold.storage_available` once every recording of the job was done. Set the old bucket again to end the wait ([Change or remove the bucket](/organization-data/#change-or-remove-the-bucket)). Until then the S3 legal hold on its objects stays as it was, also when the hold was released meanwhile.
+A bucket that answers but refuses, for example with `AccessDenied` because a permission is missing, is tried 25 times in about 20 days: after 1, 4 and 16 minutes, after an hour and then once a day. An object that is gone from the bucket and should be locked counts as refused too. After the last attempt the audit log gets `legal_hold.given_up` with the case, the number of recordings and the code of the bucket, and the job ends. The S3 legal holds stay as they are. After a release, turn them off in the bucket yourself. For an active hold, repair the permission and create a second hold with the same users, resources, window and session IDs.
+
+When the waits reach an hour, about 20 minutes after the first attempt, the audit log gets `legal_hold.storage_unavailable` with the case, the number of recordings that wait and a code: that of the bucket, `timeout`, or `unavailable` for a bucket that was removed or replaced. It gets `legal_hold.storage_available`, with the number of recordings of the last attempt, once none waits any more; when the recordings that waited were deleted meanwhile, it does not. Set the old bucket again to end the wait ([Change or remove the bucket](/organization-data/#change-or-remove-the-bucket)). Until then the S3 legal hold on its objects stays as it was, also when the hold was released meanwhile.
 
 Recordings that finish while the organization does not have the feature `worm` are kept by the hold in the Werbot database only. They get no S3 legal hold, also not when the feature returns; only the release of another hold that names them too adds it, for the holds that are left. To add it yourself, create a second hold with the same users, resources and window, and name the session IDs of recordings whose user or resource was deleted.
 

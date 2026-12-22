@@ -139,7 +139,8 @@ func TestRecordingRetentionOrgErrorContinues(t *testing.T) {
 	}
 }
 
-// TestRegisterRecordingJobs: recording.retention is a periodic job in the maintenance queue.
+// TestRegisterRecordingJobs: recording.retention is a periodic job in the queue of
+// recordings.
 func TestRegisterRecordingJobs(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	workers := river.NewWorkers()
@@ -147,7 +148,7 @@ func TestRegisterRecordingJobs(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, c.PeriodicJobs().RemoveByID("recording.retention"))
 	assert.Equal(t, "recording.retention", session.RecordingRetentionArgs{}.Kind())
-	assert.Equal(t, jobs.QueueMaintenance, session.RecordingRetentionArgs{}.InsertOpts().Queue)
+	assert.Equal(t, jobs.QueueRecordings, session.RecordingRetentionArgs{}.InsertOpts().Queue)
 }
 
 // expiredMany gives 250 ended sessions of the organization a recording older than its retention.

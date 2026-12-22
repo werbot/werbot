@@ -27,6 +27,11 @@ const (
 	QueueIdP = "idp" //nolint:revive // name fixed by contract §1.2 (stage 14)
 	// QueueExport runs audit.export and querylog.ingest; a slow sink cannot occupy other queues' workers.
 	QueueExport = "export"
+	// QueueRecordings runs recording.lock and recording.retention, which take up to
+	// 9 minutes when the buckets of organizations are slow; they cannot occupy
+	// other queues' workers. An older server queued them in maintenance, where
+	// they are still worked.
+	QueueRecordings = "recordings"
 )
 
 // RescueStuckJobsAfter is how long a job may stay running before River
@@ -49,6 +54,7 @@ var queues = map[string]river.QueueConfig{
 	QueueMaintenance: {MaxWorkers: 2},
 	QueueIdP:         {MaxWorkers: 2},
 	QueueExport:      {MaxWorkers: 4},
+	QueueRecordings:  {MaxWorkers: 2},
 }
 
 // Migrate applies the River schema. Call it only from bootstrap under

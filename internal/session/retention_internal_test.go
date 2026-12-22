@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/werbot/werbot/internal/orglife/orgkey"
@@ -36,5 +37,5 @@ func ApplyRecordingRetentionTurns(ctx context.Context, pool *pgxpool.Pool, store
 // WorkRecordingLock runs the recording.lock job of a recording once, for tests.
 func WorkRecordingLock(ctx context.Context, pool *pgxpool.Pool, stores Stores, locks *Locks, orgID, sessionID uuid.UUID) error {
 	w := &recordingLockWorker{chunkAccess: chunkAccess{stores: stores}, pool: pool, locks: locks}
-	return w.Work(ctx, &river.Job[RecordingLockArgs]{Args: RecordingLockArgs{OrgID: orgID, SessionID: sessionID}})
+	return w.Work(ctx, &river.Job[RecordingLockArgs]{JobRow: &rivertype.JobRow{}, Args: RecordingLockArgs{OrgID: orgID, SessionID: sessionID}})
 }

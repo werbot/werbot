@@ -20,11 +20,12 @@ import (
 const otherOrg = "recordings: object of another organization"
 
 // TestModuleStoreRoutesByRecording: a module locks and holds an object in the
-// store of its recording, and reads the lock configuration of that store, for the organization of the context alone: that of the
-// caller, of the job or of Host.WithOrg. An object of B in the context of A, a
-// call without an organization and two that differ are refused without a request
-// to any bucket; so is an object that the recording does not have. A request has
-// a limit and no shared connection waits for it.
+// store of its recording, and reads the lock configuration of that store, for the
+// organization of the context alone: that of the caller, of the job or of
+// Host.WithOrg. An object of B in the context of A, a call without an organization
+// and two that differ are refused without a request to any bucket; so is an object
+// that the recording does not have. A request has a limit and no shared connection
+// waits for it.
 func TestModuleStoreRoutesByRecording(t *testing.T) {
 	a, b, p, ofA, ofB := twoBuckets(t)
 	ofA.LockXML = `<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>`

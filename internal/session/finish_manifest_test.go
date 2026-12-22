@@ -61,7 +61,7 @@ func (e *lockEnv) lockJobs(t *testing.T) []map[string]any {
 	t.Helper()
 	var args []map[string]any
 	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(args), '[]') FROM river_job
-		WHERE kind = 'recording.lock' AND queue = $1`, jobs.QueueMaintenance).Scan(&args))
+		WHERE kind = 'recording.lock' AND queue = $1`, jobs.QueueRecordings).Scan(&args))
 	return args
 }
 

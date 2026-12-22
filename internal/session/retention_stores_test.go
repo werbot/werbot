@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/orglife/orgkey"
+	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/session/recstore/fakes3"
 )
@@ -207,9 +208,11 @@ func TestRetentionLostKey(t *testing.T) {
 			a.keys = orgKeys(t, a.pool, a.box)
 			b.keys = a.keys
 
-			n, err := a.retain(t, p, nil)
+			reg := metrics.NewRegistry()
+			n, err := session.ApplyRecordingRetention(t.Context(), a.pool, p, a.keys, nil, nil, time.Now(), reg)
 			require.NoError(t, err)
 			assert.Equal(t, 2, n)
+			assert.Equal(t, `werbot_recording_retention_skipped_total{reason="left_out"} 252`, skipped(t, reg, "left_out"))
 			assert.False(t, plain.hasRecording(t) || inB.hasRecording(t))
 			assert.True(t, sealed.hasRecording(t) && own.hasRecording(t))
 			assert.True(t, sealed.here(t, p, "fs", 1))

@@ -30,9 +30,9 @@ type RecordingRetentionArgs struct{}
 // Kind implements river.JobArgs.
 func (RecordingRetentionArgs) Kind() string { return "recording.retention" }
 
-// InsertOpts runs the job in the maintenance queue.
+// InsertOpts runs the job in the queue of recordings.
 func (RecordingRetentionArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueMaintenance}
+	return river.InsertOpts{Queue: jobs.QueueRecordings}
 }
 
 // recordingTurnLimit is how long an organization works on a page before the

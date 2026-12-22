@@ -164,9 +164,17 @@ func assertQueueRunsJobs(t *testing.T, queue string) {
 	}
 }
 
-// TestQueueIdP: the idp queue runs jobs, at most two at a time.
-func TestQueueIdP(t *testing.T) {
-	assertQueueRunsJobs(t, jobs.QueueIdP)
+// TestQueuesOfTwoWorkers: the idp and the recordings queue run jobs, at most
+// two at a time.
+func TestQueuesOfTwoWorkers(t *testing.T) {
+	for _, queue := range []string{jobs.QueueIdP, jobs.QueueRecordings} {
+		t.Run(queue, func(t *testing.T) { assertTwoWorkers(t, queue) })
+	}
+}
+
+func assertTwoWorkers(t *testing.T, queue string) {
+	t.Helper()
+	assertQueueRunsJobs(t, queue)
 
 	pool, _ := dbtest.New(t)
 	ctx := context.Background()
@@ -180,19 +188,19 @@ func TestQueueIdP(t *testing.T) {
 	t.Cleanup(func() { close(block.release) }) // LIFO: workers are released before Stop
 
 	for range 3 {
-		_, err = client.Insert(ctx, blockArgs{}, &river.InsertOpts{Queue: jobs.QueueIdP})
+		_, err = client.Insert(ctx, blockArgs{}, &river.InsertOpts{Queue: queue})
 		require.NoError(t, err)
 	}
 	for range 2 {
 		select {
 		case <-block.started:
 		case <-time.After(5 * time.Second):
-			t.Fatal("idp worker did not start")
+			t.Fatal("worker did not start")
 		}
 	}
 	select {
 	case <-block.started:
-		t.Fatal("third idp job started: idp MaxWorkers must be 2")
+		t.Fatal("third job started: MaxWorkers must be 2")
 	case <-time.After(time.Second):
 	}
 }

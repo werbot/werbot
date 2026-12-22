@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/werbot/werbot/internal/orglife/orgkey"
+	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/session/dbq"
@@ -27,9 +29,9 @@ type RecordingLockArgs struct {
 // Kind is the River job kind.
 func (RecordingLockArgs) Kind() string { return "recording.lock" }
 
-// InsertOpts runs the job in the maintenance queue, once per recording.
+// InsertOpts runs the job in the queue of recordings, once per recording.
 func (RecordingLockArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueMaintenance, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+	return river.InsertOpts{Queue: jobs.QueueRecordings, UniqueOpts: river.UniqueOpts{ByArgs: true}}
 }
 
 type recordingLockWorker struct {
@@ -42,13 +44,61 @@ type recordingLockWorker struct {
 // lockAgain is when a recording is tried again whose store cannot be used.
 const lockAgain = time.Hour
 
-// Work asks the enforced hooks to lock the recording and keeps it at least
+// Timeout is long enough for the thousands of objects of a session of a day,
+// each of which a hook locks with a request, and below the time after which River
+// takes a job for stuck: a live one never runs twice.
+func (*recordingLockWorker) Timeout(*river.Job[RecordingLockArgs]) time.Duration {
+	return jobs.RescueStuckJobsAfter - time.Minute
+}
+
+// Work locks the recording of job. The owner of the organization cannot read the
+// server log, so the audit log tells them that it does not work: at the attempt
+// lockToldAt, a few minutes after the recording finished, and at the last one.
+func (w *recordingLockWorker) Work(ctx context.Context, job *river.Job[RecordingLockArgs]) error {
+	err := w.lock(ctx, job.Args)
+	if _, waits := errors.AsType[*river.JobSnoozeError](err); err == nil || waits {
+		return err
+	}
+	switch job.Attempt {
+	case job.MaxAttempts:
+		return errors.Join(err, w.tell(ctx, "recording.lock_given_up", job.Args, err))
+	case lockToldAt:
+		return errors.Join(err, w.tell(ctx, "recording.lock_delayed", job.Args, err))
+	}
+	return err
+}
+
+const lockToldAt = 5
+
+// tell writes action on the recording of a into the audit log, with cause as a
+// code only: its text can name a bucket or an object. ctx may have ended.
+func (w *recordingLockWorker) tell(ctx context.Context, action string, a RecordingLockArgs, cause error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	return dbx.InOrg(ctx, w.pool, a.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+		return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &a.OrgID, ActorKind: "system", Action: action,
+			TargetType: "session", TargetID: a.SessionID.String(), Data: map[string]any{"code": lockCode(cause)}})
+	})
+}
+
+// lockCode is the code of the bucket in err, or a word when it has none.
+func lockCode(err error) string {
+	var bucket interface{ ErrorCode() string }
+	switch {
+	case errors.As(err, &bucket):
+		return bucket.ErrorCode()
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	}
+	return "failed"
+}
+
+// lock asks the enforced hooks to lock the recording and keeps it at least
 // until the latest time they return. A hook error fails the job, which River
 // retries. While the own bucket of the recording is removed or cannot be opened,
 // no hook is asked and nothing is marked: the job waits, without using up its
 // attempts, until the bucket is back or the recording is gone.
-func (w *recordingLockWorker) Work(ctx context.Context, job *river.Job[RecordingLockArgs]) error {
-	a := job.Args
+func (w *recordingLockWorker) lock(ctx context.Context, a RecordingLockArgs) error {
 	found, err := findRecordings(ctx, w.pool, a.OrgID, recordings.Filter{SessionIDs: []uuid.UUID{a.SessionID}})
 	if err != nil || len(found) == 0 {
 		return err // a deleted recording needs no lock
