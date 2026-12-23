@@ -149,10 +149,8 @@ func (k *kindStack) tokenRevoked(t *testing.T, bin kubectlBin) {
 	}
 }
 
-// connectDrops: what kubectl says of a command whose werbot connect lost its
-// SSH connection. Over WebSocket it fails. Over SPDY kubectl takes a closed
-// connection for the end of the command and reports success, also without a
-// gateway between (seen against the API server of kind), so that is only logged.
+// connectDrops: a command whose werbot connect lost its SSH connection ends as a
+// failure over both protocols.
 func (k *kindStack) connectDrops(t *testing.T) {
 	for _, bin := range []kubectlBin{k.kubectls[0], k.kubectls[len(k.kubectls)-1]} {
 		for _, websocket := range []bool{true, false} {
@@ -165,9 +163,7 @@ func (k *kindStack) connectDrops(t *testing.T) {
 				code := one.ends(t, time.Minute)
 				t.Logf("kubectl %s over %s after the SSH connection dropped: exit code %d, stderr %q",
 					bin.version, protocols[websocket], code, one.errOut.String())
-				if websocket {
-					assert.NotZero(t, code)
-				}
+				assert.NotZero(t, code)
 			})
 		}
 	}
