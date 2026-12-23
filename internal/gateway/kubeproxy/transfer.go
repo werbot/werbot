@@ -29,7 +29,7 @@ const noCopy = -1
 func (x execRequest) copied() int {
 	switch {
 	case x.TTY:
-	case x.Stdout && !x.Stdin && copiesOut(x.Command):
+	case x.Stdout && !x.Stdin && hashesOut(x.Command):
 		return chanStdout
 	case x.Stdin && copiesIn(x.Command):
 		return chanStdin
@@ -37,16 +37,44 @@ func (x execRequest) copied() int {
 	return noCopy
 }
 
-// retriedCopy is the script of `kubectl cp --retries`: one path in single quotes and the
-// byte to go on from. A quote in the path is written as
-//
-//	'\''
-var retriedCopy = regexp.MustCompile(`^tar cf - '(?:[^'-]|'\\'')(?:[^']|'\\'')*' \| tail -c\+[0-9]+$`)
+var (
+	// retriedCopy is the script of `kubectl cp --retries`: a path and the byte to go on
+	// from. kubectl quotes the path since 1.34 and writes it as it is before.
+	retriedCopy = regexp.MustCompile(`(?s)^tar cf - (.*) \| tail -c\+[0-9]+$`)
+	// quotedPath is one path in single quotes. A quote in it is written as
+	//
+	//	'\''
+	quotedPath = regexp.MustCompile(`^'(?:[^'-]|'\\'')(?:[^']|'\\'')*'$`)
+)
 
-// copiesOut reports `tar cf - <paths>` or its form with --retries.
+// retriedPath is what stands for the path in the script of --retries; ok is false for
+// any other command.
+func retriedPath(args []string) (path string, ok bool) {
+	if len(args) != 3 || args[0] != "sh" || args[1] != "-c" {
+		return "", false
+	}
+	m := retriedCopy.FindStringSubmatch(args[2])
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// hashesOut reports a copy out of the pod whose files are hashed and not recorded: its
+// script has one path, which a shell reads as nothing else, or a command would hide in
+// it. Any other copy is recorded.
+func hashesOut(args []string) bool {
+	if path, ok := retriedPath(args); ok {
+		return quotedPath.MatchString(path) || plainWord.MatchString(path) && !isOption(path)
+	}
+	return copiesOut(args)
+}
+
+// copiesOut reports `tar cf - <paths>` or its form with --retries, whatever the path of
+// that has in it: a session without file transfer refuses it.
 func copiesOut(args []string) bool {
-	if len(args) == 3 && args[0] == "sh" && args[1] == "-c" {
-		return retriedCopy.MatchString(args[2])
+	if _, ok := retriedPath(args); ok {
+		return true
 	}
 	return len(args) > 3 && slices.Equal(args[:3], []string{"tar", "cf", "-"}) && !slices.ContainsFunc(args[3:], isOption)
 }

@@ -21,9 +21,10 @@ import (
 
 // The argument vectors of `kubectl cp` (preflight, Ruling C24).
 var (
-	copyOut   = []string{"tar", "cf", "-", "/var/log"}
-	copyRetry = []string{"sh", "-c", "tar cf - '/var/log' | tail -c+0"}
-	copyIn    = []string{"tar", "-xmf", "-", "-C", "/tmp"}
+	copyOut      = []string{"tar", "cf", "-", "/var/log"}
+	copyRetry    = []string{"sh", "-c", "tar cf - '/var/log' | tail -c+0"}
+	copyRetryOld = []string{"sh", "-c", "tar cf - /var/log | tail -c+0"} // of kubectl 1.30 to 1.33
+	copyIn       = []string{"tar", "-xmf", "-", "-C", "/tmp"}
 )
 
 const (
@@ -42,6 +43,7 @@ func TestFileTransferShapeStrict(t *testing.T) {
 		{fromPod, copyOut},
 		{fromPod, []string{"tar", "cf", "-", "a b", "c"}},
 		{fromPod, copyRetry},
+		{fromPod, copyRetryOld},
 		{fromPod, []string{"sh", "-c", `tar cf - '/it'\''s here' | tail -c+1048576`}},
 		{intoPod, copyIn},
 		{intoPod, []string{"tar", "-xmf", "-"}},
@@ -73,7 +75,6 @@ func TestFileTransferShapeStrict(t *testing.T) {
 		{noCopy, []string{"sh", "-c", "tar cf - '/var' | tail -c+0\nid"}},
 		{noCopy, []string{"sh", "-c", "tar cf - '/var' x | tail -c+0"}},
 		{noCopy, []string{"sh", "-c", "tar cf - '/var' '/tmp' | tail -c+0"}},
-		{noCopy, []string{"sh", "-c", "tar cf - /var | tail -c+0"}},
 		{noCopy, []string{"sh", "-c", "tar cf - '-v' | tail -c+0"}},
 		{noCopy, []string{"sh", "-c", "tar cf - '' | tail -c+0"}},
 		{noCopy, []string{"sh", "-c", "tar cf - '/var' | tail -c+"}},
