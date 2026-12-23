@@ -55,11 +55,61 @@ func TestProxyRelayClosed(t *testing.T) {
 
 	left := startRelay(t, false, upgraded(func(ws *websocket.Conn) {
 		_, _, _ = ws.Read(context.Background())
-		time.Sleep(200 * time.Millisecond) // the end of the input is seen first
+		time.Sleep(50 * time.Millisecond) // the end of the input is seen first, and proxyDrain is not over
 		_ = ws.Close(1000, "closed")
 	}))
 	_, done = proxyRun(t.Context(), left.endpoint(left.srv.URL), strings.NewReader("bye"))
 	assert.NoError(t, proxyDone(t, done))
+}
+
+// Any other end of a relayed connection is an error at once, also when the input
+// has ended: ssh has not left, its connection was lost.
+func TestProxyRelayLost(t *testing.T) {
+	for code, want := range map[websocket.StatusCode]string{
+		4004: "the gateway is no longer reachable through the server",
+		1011: "the server lost the gateway or could not reach it; try again later",
+	} {
+		for _, in := range []io.Reader{strings.NewReader(""), blockedInput(t)} {
+			relay := startRelay(t, false, upgraded(func(ws *websocket.Conn) {
+				time.Sleep(50 * time.Millisecond) // the end of the input is seen first
+				_ = ws.Close(code, "")
+			}))
+			start := time.Now()
+			_, done := proxyRun(t.Context(), relay.endpoint(relay.srv.URL), in)
+			assert.EqualError(t, proxyDone(t, done), want)
+			assert.Less(t, time.Since(start), proxyLeave)
+		}
+	}
+}
+
+// blockedInput is an input that stays open until the test ends.
+func blockedInput(t *testing.T) io.Reader {
+	in, w := io.Pipe()
+	t.Cleanup(func() { _ = w.Close() })
+	return in
+}
+
+// goneConn is a relayed connection that the gateway has closed.
+type goneConn struct{ net.Conn }
+
+func (goneConn) Read([]byte) (int, error) { return 0, closedByGateway("closed") }
+func (goneConn) CloseWrite() error        { return nil }
+func (goneConn) Close() error             { return nil }
+
+// An input that ends right after the gateway closed has left first too.
+func TestProxyRelayLeavesTogether(t *testing.T) {
+	in, w := io.Pipe()
+	time.AfterFunc(50*time.Millisecond, func() { _ = w.Close() }) // the read of goneConn has returned long before
+	assert.NoError(t, copyBoth(t.Context(), goneConn{}, in, io.Discard))
+}
+
+// The end of ctx ends the wait for the input too: ssh has left with SIGHUP.
+func TestProxyRelayStopped(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	assert.NoError(t, copyBoth(ctx, goneConn{}, blockedInput(t), io.Discard))
+	assert.Less(t, time.Since(start), proxyLeave)
 }
 
 // lostConn refuses writes; its read end comes once the input is given up.

@@ -63,6 +63,22 @@ func TestResolveProxyTargetRelay(t *testing.T) {
 	assert.Equal(t, []string{"Bearer access"}, seen())
 }
 
+// A gateway that closes while ssh keeps the input open, as after a login that
+// took too long: the reason is printed after the output, and the code is 1.
+func TestProxyRelayClosedInputOpen(t *testing.T) {
+	h := newHarness(t)
+	onlyRelay(t, h)
+	in, w := io.Pipe()
+	t.Cleanup(func() { _ = w.Close() })
+	go func() { _, _ = io.WriteString(w, "ping") }()
+	h.env.Stdin = in
+	err := h.run("proxy", "db")
+	assert.EqualError(t, err, "the gateway closed the relayed connection; if you were logging in, the login must finish within 10 seconds")
+	var own interface{ ExitCode() int }
+	assert.False(t, errors.As(err, &own), "werbot.Main prints an error without a code of its own and exits with 1")
+	assert.Equal(t, "ping", h.out.String())
+}
+
 // werbot proxy prints a refusal of the relay without the token.
 func TestProxyRelayRefused(t *testing.T) {
 	h := newHarness(t)

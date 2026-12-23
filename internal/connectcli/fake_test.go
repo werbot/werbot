@@ -26,6 +26,7 @@ import (
 
 func TestMain(m *testing.M) {
 	keepaliveInterval, backoffFirst, backoffMax = 200*time.Millisecond, 10*time.Millisecond, 100*time.Millisecond
+	proxyDrain = 300 * time.Millisecond // here only: a Proxy that returned can still read it
 	os.Exit(m.Run())
 }
 
