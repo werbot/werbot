@@ -85,5 +85,6 @@ func lockShared(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (state string, 
 	b.Queue("SELECT state, purge_started_at IS NOT NULL FROM organization WHERE id = $1 FOR SHARE", orgID).
 		QueryRow(func(row pgx.Row) error { return row.Scan(&state, &purging) })
 	b.Queue("SELECT set_config('lock_timeout', current_setting('werbot.lock_timeout'), true)")
-	return state, purging, tx.SendBatch(ctx, b).Close()
+	err = tx.SendBatch(ctx, b).Close()
+	return state, purging, err
 }

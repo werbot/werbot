@@ -246,7 +246,7 @@ func TestLastInstanceAdmin(t *testing.T) {
 			refused("the organization of the other one is deleted")
 			in("UPDATE organization SET state = 'suspended', purge_after = NULL WHERE id = $1")
 			in("UPDATE org_setting SET sso_enforced = true WHERE org_id = $1")
-			refused("the other one signs in through the provider only")
+			refused("the provider binds the other one to the organization")
 			in("UPDATE membership SET role = 'owner' WHERE org_id = $1")
 			assert.NoError(t, path(s), "a second instance admin can sign in")
 		})

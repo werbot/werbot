@@ -38,7 +38,8 @@ LIMIT 1;
 -- idp_domain: the domain of the user's email when an identity provider of the
 -- organization opens the session, else NULL. idp_bound (migration 00783): such
 -- a session while there is another organization, unless this one verified the
--- domain. Runs as werbot_system: werbot_app sees no other organization.
+-- domain; orgstate.AdminRemains counts on the same condition. Runs as
+-- werbot_system: werbot_app sees no other organization.
 INSERT INTO user_session (token_hash, user_id, org_id, expires_at, ip, user_agent, idp_bound)
 SELECT @token_hash, m.user_id, m.org_id, now() + interval '7 days', @ip, @user_agent,
     sqlc.narg(idp_domain)::text IS NOT NULL AND EXISTS (SELECT 1 FROM organization o WHERE o.id <> m.org_id)

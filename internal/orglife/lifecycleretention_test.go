@@ -75,6 +75,9 @@ func TestDeleteExtendsForRetention(t *testing.T) {
 	r.deletes(t, 100*day, "no gateway finished it, and the rule is over")
 	r.exec(t, "UPDATE session SET ended_at = now() - interval '50 days' WHERE org_id = $1", r.a.ID)
 	r.deletes(t, 150*day, "the rule counts from the end of its session")
+	r.exec(t, "UPDATE recording SET verified_at = now() - interval '20 days' WHERE org_id = $1 AND store = 's3'", r.a.ID)
+	r.deletes(t, 180*day, "a gateway finished it after the end of its session")
+	r.exec(t, "UPDATE recording SET verified_at = NULL WHERE org_id = $1 AND store = 's3'", r.a.ID)
 	assert.Equal(t, r.kept(t, 200*day), r.kept(t, 200*day), "a later look has the same date")
 
 	fake.LockCode = http.StatusForbidden

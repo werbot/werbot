@@ -1,7 +1,11 @@
-// Package domainname checks the syntax of DNS domain names.
+// Package domainname checks DNS domain names and finds that of an email.
 package domainname
 
-import "strings"
+import (
+	"strings"
+
+	"golang.org/x/net/idna"
+)
 
 // MaxBytes is the length limit of a domain name.
 const MaxBytes = 253
@@ -31,4 +35,14 @@ func validLabel(l string) bool {
 	return !strings.ContainsFunc(l, func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-'
 	})
+}
+
+// OfEmail is the domain of the normalized email as org_domain stores one:
+// punycode, without the root dot. A verified domain does not cover its subdomains.
+func OfEmail(email string) string {
+	_, domain, _ := strings.CutLast(email, "@")
+	if ascii, err := idna.Lookup.ToASCII(domain); err == nil {
+		domain = ascii
+	}
+	return strings.TrimSuffix(domain, ".")
 }

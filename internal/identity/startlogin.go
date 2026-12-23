@@ -8,6 +8,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/domainname"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -23,7 +24,7 @@ func (s *Service) StartLogin(ctx context.Context, email string) ([]LoginMethod, 
 	if err := s.limitLoginIP(ctx); err != nil {
 		return nil, err
 	}
-	org, idps, err := s.domainProviders(ctx, emailDomain(normalizeEmail(email)))
+	org, idps, err := s.domainProviders(ctx, domainname.OfEmail(normalizeEmail(email)))
 	if err != nil || org.SsoEnforced && len(idps) > 0 {
 		return idps, err
 	}

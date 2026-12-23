@@ -57,6 +57,8 @@ The answer must be `UPDATE 1`. The change applies from the user's next request. 
 
 Keep two instance admins. The account of the last one cannot be deleted (`last instance admin`), but an owner or admin can still remove that person from the organization (only an owner removes an owner), and an identity provider can disable the membership. If no instance admin can sign in any more, run the same SQL for a user with an enabled membership.
 
+The flag has no effect in a [restricted session](#accounts-shared-by-several-organizations). If an instance admin gets only such sessions, an owner or admin of that organization verifies the domain of the person's email ([sso.md](sso.md#verified-domains)), or, when the person has a password, turns [`sso_enforced`](sso.md#requiring-sso) off. The person then signs in again.
+
 ## Create an organization
 
 An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization or deletes it: create the organization again. The empty one stays in the list.
@@ -96,7 +98,7 @@ Sessions keep what they were opened with. A domain that loses its verification e
 `InstanceService/DeleteUser` (`{"email": "bob@example.com"}`) deletes the account with its memberships in every organization, the AI agents the user sponsors and their runs, SSH keys, second factors, identity provider links, and browser and CLI sessions. The next API request with one of those sessions is refused. It cannot be undone. The call is refused with
 
 - `sole owner of an organization`, if the user is the only enabled owner of one: make somebody else an owner first;
-- `last instance admin`, if no other instance admin can sign in.
+- `last instance admin`, if no other instance admin can sign in with those rights: a restricted session has none.
 
 Two things outlast the account:
 

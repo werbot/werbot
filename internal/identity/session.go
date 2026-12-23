@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/domainname"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -36,7 +37,7 @@ func (s *Service) createSession(ctx context.Context, st *dbq.Queries, userID, or
 		if err != nil {
 			return "", err
 		}
-		domain = new(emailDomain(u.Email))
+		domain = new(domainname.OfEmail(u.Email))
 	}
 	var ip *netip.Addr
 	if a := clientip.From(ctx); a.IsValid() {

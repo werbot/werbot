@@ -2,12 +2,11 @@ package identity
 
 import (
 	"context"
-	"strings"
 
 	"github.com/google/uuid"
-	"golang.org/x/net/idna"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
+	"github.com/werbot/werbot/internal/platform/domainname"
 )
 
 // emailTrust is what an organization may say about an email through its
@@ -25,7 +24,7 @@ type emailTrust dbq.GetEmailTrustRow
 // trustEmail reads the trust of orgID in the normalized email. tx of st must
 // run as werbot_system: werbot_app sees no other organization.
 func trustEmail(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) (emailTrust, error) {
-	t, err := st.GetEmailTrust(ctx, dbq.GetEmailTrustParams{OrgID: orgID, Domain: emailDomain(email), Email: email})
+	t, err := st.GetEmailTrust(ctx, dbq.GetEmailTrustParams{OrgID: orgID, Domain: domainname.OfEmail(email), Email: email})
 	return emailTrust(t), err
 }
 
@@ -44,13 +43,3 @@ func (t emailTrust) mayLink() bool {
 // for the whole installation: only by the domain it verified, or as the only
 // organization (owner decision O4 of stage 43).
 func (t emailTrust) mayVerify() bool { return t.DomainHere || t.OnlyOrg }
-
-// emailDomain is the domain of the normalized email as org_domain stores one:
-// punycode, without the root dot. A verified domain does not cover its subdomains.
-func emailDomain(email string) string {
-	_, domain, _ := strings.CutLast(email, "@")
-	if ascii, err := idna.Lookup.ToASCII(domain); err == nil {
-		domain = ascii
-	}
-	return strings.TrimSuffix(domain, ".")
-}

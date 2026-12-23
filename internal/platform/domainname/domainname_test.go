@@ -41,3 +41,13 @@ func TestValid(t *testing.T) {
 		assert.False(t, domainname.Valid(d), name)
 	}
 }
+
+func TestOfEmail(t *testing.T) {
+	for email, want := range map[string]string{
+		"bob@corp.example.test": "corp.example.test", `"a@b"@corp.example.test`: "corp.example.test",
+		"bob@corp.example.test.": "corp.example.test", "bob@bücher.example.test": "xn--bcher-kva.example.test",
+		"bob@": "", "bob": "", "": "",
+	} {
+		assert.Equal(t, want, domainname.OfEmail(email), email)
+	}
+}

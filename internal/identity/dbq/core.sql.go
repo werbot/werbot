@@ -140,7 +140,8 @@ type CreateSessionParams struct {
 // idp_domain: the domain of the user's email when an identity provider of the
 // organization opens the session, else NULL. idp_bound (migration 00783): such
 // a session while there is another organization, unless this one verified the
-// domain. Runs as werbot_system: werbot_app sees no other organization.
+// domain; orgstate.AdminRemains counts on the same condition. Runs as
+// werbot_system: werbot_app sees no other organization.
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, createSession,
 		arg.TokenHash,

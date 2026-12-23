@@ -40,16 +40,6 @@ func accountState(t *testing.T, pool *pgxpool.Pool) (out []string) {
 	return out
 }
 
-func TestEmailDomain(t *testing.T) {
-	for email, want := range map[string]string{
-		"bob@corp.example.test": "corp.example.test", `"a@b"@corp.example.test`: "corp.example.test",
-		"bob@corp.example.test.": "corp.example.test", "bob@bücher.example.test": "xn--bcher-kva.example.test",
-		"bob@": "", "bob": "", "": "",
-	} {
-		assert.Equal(t, want, emailDomain(email), email)
-	}
-}
-
 // TestProvisionForeignUser: an organization takes over an existing user only
 // as a member already, by the verified domain of the email, or when the user
 // belongs nowhere and is no instance admin. A refusal writes nothing.

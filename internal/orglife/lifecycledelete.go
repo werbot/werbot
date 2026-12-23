@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,7 +28,8 @@ var (
 	errConfirmName = fmt.Errorf("type the organization name to confirm: %w", apperr.ErrInvalidArgument)
 	errHeld        = fmt.Errorf("organization has an active legal hold: %w", apperr.ErrFailedPrecondition)
 	errSigningKey  = fmt.Errorf("organization holds the installation signing key; rotate it to built-in keys first: %w", apperr.ErrFailedPrecondition)
-	errLastOfAdmin = fmt.Errorf("the last organization of an instance admin cannot be deleted: %w", apperr.ErrFailedPrecondition)
+	errLastOfAdmin = fmt.Errorf("the last organization of an instance admin cannot be deleted: no instance admin of the remaining organizations could manage the installation; "+
+		"verify the email domain of one in a remaining organization, or give it an instance admin who signs in with a password: %w", apperr.ErrFailedPrecondition)
 	// The cause of these two is for the operator: it goes to the log.
 	errHoldsUnread     = fmt.Errorf("the legal holds cannot be read, try again later: %w", apperr.ErrUnavailable)
 	errRetentionUnread = fmt.Errorf("the retention of the recordings cannot be read, try again later: %w", apperr.ErrUnavailable)
@@ -185,19 +187,27 @@ func (s *Stores) installRetention(ctx context.Context) (time.Duration, error) {
 }
 
 // notHeld refuses an organization with an active legal hold, and any while the
-// holds cannot be read. A window without an organization holds every one.
+// holds cannot be read.
 func (l *Lifecycle) notHeld(ctx context.Context, orgID uuid.UUID) error {
-	wctx, cancel := context.WithTimeout(ctx, l.holdsWait)
-	defer cancel()
-	windows, err := l.holds(wctx)
-	if err != nil {
+	held, err := heldNow(ctx, l.holds, l.holdsWait, orgID)
+	switch {
+	case err != nil:
 		l.logger.ErrorContext(ctx, "delete organization: the legal holds cannot be read", "org_id", orgID, "err", err)
 		return errHoldsUnread
-	}
-	for _, w := range windows {
-		if w.OrgID == orgID || w.OrgID == uuid.Nil {
-			return errHeld
-		}
+	case held:
+		return errHeld
 	}
 	return nil
+}
+
+// heldNow reports whether orgID has an active legal hold; holds may take wait. A
+// window without an organization holds every one. With an error it is true.
+func heldNow(ctx context.Context, holds func(context.Context) ([]recordings.Window, error), wait time.Duration, orgID uuid.UUID) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	windows, err := holds(ctx)
+	if err != nil {
+		return true, err
+	}
+	return slices.ContainsFunc(windows, func(w recordings.Window) bool { return w.OrgID == orgID || w.OrgID == uuid.Nil }), nil
 }
