@@ -69,7 +69,8 @@ func NewHandler(ctx context.Context, s *gateway.Session, c *Cluster, cfg *kubern
 		return nil, err
 	}
 	h.core = core
-	heldOver.observe(s.Metrics, s.Log)
+	heldOver.observe(s.Metrics, s.Log, heldNames)
+	running.observe(s.Metrics, s.Log, commandNames)
 	return h, nil
 }
 

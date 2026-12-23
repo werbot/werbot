@@ -22,7 +22,7 @@ import (
 const (
 	maxHeld     = 512 << 10 // of one side: 15 frames of kubectl or containerd
 	freeHeld    = 160 << 10 // of one side, whatever the others hold: a piece fits, so each command goes on
-	maxHeldOver = 128 << 20 // of all sides of the process together, over freeHeld of each: an eighth of a gateway with 1 GiB
+	maxHeldOver = 128 << 20 // of all sides of the process together, over freeHeld of each; less with a small GOMEMLIMIT (memoryOf)
 	maxPiece    = 128 << 10 // a longer frame comes in pieces
 
 	// frameCost is what a frame takes beside its data, here and in the package. A
@@ -34,7 +34,7 @@ const (
 
 // heldOver is what all commands of the process hold over freeHeld. It is one for the
 // process and not one for a connector or a session, for so is the memory.
-var heldOver = &budget{limit: maxHeldOver}
+var heldOver = &budget{limit: queueMemory}
 
 // budget is a number of bytes for many to take from.
 type budget struct {

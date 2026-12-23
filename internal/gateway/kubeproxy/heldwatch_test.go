@@ -18,17 +18,17 @@ import (
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
-// series are the values of the metrics of reg about what is held.
+// series are the values of the metrics of reg about the commands of clusters.
 func series(t *testing.T, reg *metrics.Registry) map[string]int64 {
 	t.Helper()
 	w := httptest.NewRecorder()
 	reg.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	out := map[string]int64{}
 	for l := range strings.Lines(w.Body.String()) {
-		if name, v, ok := strings.Cut(strings.TrimSpace(l), " "); ok && strings.HasPrefix(name, "werbot_gateway_kubernetes_held") {
+		if name, v, ok := strings.Cut(strings.TrimSpace(l), " "); ok && strings.HasPrefix(name, "werbot_gateway_kubernetes_") {
 			n, err := strconv.ParseInt(v, 10, 64)
 			require.NoError(t, err)
-			out[strings.TrimPrefix(name, "werbot_gateway_kubernetes_held_")] = n
+			out[strings.TrimPrefix(name, "werbot_gateway_kubernetes_")] = n
 		}
 	}
 	return out
@@ -58,13 +58,14 @@ func TestHeldShortIsTold(t *testing.T) {
 		return e
 	}
 	one := flood(small, "small", 1)
-	require.Equal(t, map[string]int64{"bytes": used(), "waits_total": 0}, series(t, reg), "its own limit is none of the gateway")
+	got := series(t, reg)
+	require.Equal(t, []int64{used(), 0}, []int64{got["held_bytes"], got["held_waits_total"]}, "its own limit is none of the gateway")
 	require.Positive(t, used())
 	many := flood(large, "large", 4)
 	require.LessOrEqual(t, used(), int64(limit))
-	got := series(t, reg)
-	require.Equal(t, used(), got["bytes"])
-	require.Positive(t, got["waits_total"])
+	got = series(t, reg)
+	require.Equal(t, used(), got["held_bytes"])
+	require.Positive(t, got["held_waits_total"])
 
 	for _, e := range []*execEnv{one, many} {
 		e.end(reason("terminated"))
@@ -74,7 +75,7 @@ func TestHeldShortIsTold(t *testing.T) {
 		many.half().requireEnded(t, 3*time.Second)
 	}
 	requireGivenBack(t, used)
-	require.Zero(t, series(t, reg)["bytes"])
+	require.Zero(t, series(t, reg)["held_bytes"])
 	require.Zero(t, kubeproxy.HeldBy())
 
 	var line map[string]any

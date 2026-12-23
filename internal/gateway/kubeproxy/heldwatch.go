@@ -32,17 +32,27 @@ type heldSeries struct {
 	log   *slog.Logger
 }
 
+// seriesNames are the names of the metrics of a budget and what they say.
+type seriesNames struct {
+	used, about  string // the gauge
+	short, times string // the counter
+}
+
+var heldNames = seriesNames{
+	used:  "werbot_gateway_kubernetes_held_bytes",
+	about: "Unread data of exec and attach in the memory all commands share, beside the part each has of its own.",
+	short: "werbot_gateway_kubernetes_held_waits_total",
+	times: "Times a frame of exec or attach waited because that memory was used up.",
+}
+
 // observe shows b in reg and log from now on. Each session calls it with those of the
-// gateway.
-func (b *budget) observe(reg *metrics.Registry, log *slog.Logger) {
+// gateway, of which a process has one: with another registry while something is held, the
+// gauges of both would be wrong for good.
+func (b *budget) observe(reg *metrics.Registry, log *slog.Logger, n seriesNames) {
 	if reg == nil || log == nil {
 		return
 	}
-	b.watch.to.Store(&heldSeries{
-		held:  reg.Gauge("werbot_gateway_kubernetes_held_bytes", "Unread data of exec and attach in the memory all commands share, beside the part each has of its own."),
-		waits: reg.Counter("werbot_gateway_kubernetes_held_waits_total", "Times a frame of exec or attach waited because that memory was used up."),
-		log:   log,
-	})
+	b.watch.to.Store(&heldSeries{held: reg.Gauge(n.used, n.about), waits: reg.Counter(n.short, n.times), log: log})
 }
 
 func (w *heldWatch) add(n int64) {

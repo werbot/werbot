@@ -108,7 +108,7 @@ func (h *Handler) exec(w http.ResponseWriter, r *http.Request, p PodStream) {
 		h.refuse(w, r, http.StatusBadRequest, reasonBadRequest, refusal)
 		return
 	}
-	release, ok := h.takeStream(w, r)
+	release, ok := h.takeCommand(w, r)
 	if !ok {
 		return
 	}
