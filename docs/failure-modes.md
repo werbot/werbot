@@ -255,17 +255,17 @@ Jobs that waited in the backup run right after the start. So do what follows **b
 
 ### Restore a backup
 
-1. Put the purges off, and remove the retention jobs that waited in the backup: they would run before you can set a legal hold again. A backup of 1.2 or older has neither this column nor the role: run only the `DELETE` then.
+1. Put the purges off, and remove the jobs of recording and audit retention that waited in the backup: they would delete before you can set a legal hold again. A backup of 1.2 or older has neither this column nor the role: run only the `DELETE` then.
 
    ```sql
    BEGIN;
    SET LOCAL ROLE werbot_system;
    UPDATE organization SET purge_after = greatest(purge_after, now() + interval '30 days') WHERE state = 'pending_deletion';
-   DELETE FROM river_job WHERE kind = 'recording.retention';
+   DELETE FROM river_job WHERE kind IN ('recording.retention', 'audit.retention');
    COMMIT;
    ```
 
-2. Start the server. Set the legal holds and the longer retentions that came after the backup again at once.
+2. Start the server. Set the legal holds and the longer retentions that came after the backup again at once. With Werbot Enterprise, the release of a hold, also one that waited in the backup, can turn off an S3 legal hold that somebody else set on the same object after the backup, because Werbot goes by its notes of that day: let the owner of the bucket check these after the release and set them again.
 3. Under **Instance, Organizations**, resume the organizations that were restored after the backup, then set their legal holds and retentions. A purge that had begun in the backup cannot be stopped: it goes on after those 30 days.
 4. An organization that was deleted after the backup is back, with its data key. Delete it again.
 
