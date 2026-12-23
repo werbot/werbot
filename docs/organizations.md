@@ -59,6 +59,8 @@ Keep two instance admins. The account of the last one cannot be deleted (`last i
 
 The flag has no effect in a [restricted session](#accounts-shared-by-several-organizations). If an instance admin gets only such sessions, an owner or admin of that organization verifies the domain of the person's email ([sso.md](sso.md#verified-domains)), or, when the person has a password, turns [`sso_enforced`](sso.md#requiring-sso) off. The person then signs in again.
 
+An organization can be deleted only while another one has an owner who is not disabled; otherwise the answer is `this organization cannot be deleted: no other organization that is not being deleted has an active owner`. A suspended organization counts as another one. One that is being deleted does not, nor does one whose owner has not accepted the invitation yet.
+
 ## Create an organization
 
 An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization or deletes it: create the organization again. The empty one stays in the list.

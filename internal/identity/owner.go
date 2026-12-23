@@ -77,8 +77,8 @@ func ensureNotLastInstanceAdmin(ctx context.Context, tx pgx.Tx, userID uuid.UUID
 	}
 	remains, err := orgstate.AdminRemains(ctx, tx, userID, uuid.Nil)
 	if err == nil && !remains {
-		err = fmt.Errorf("last instance admin: no other one could manage the installation; verify the email domain of another instance admin in their organization, "+
-			"or have another one who signs in with a password: %w", apperr.ErrFailedPrecondition)
+		err = fmt.Errorf("last instance admin: another one must be able to manage the installation; that takes an enabled membership in an organization "+
+			"that is not being deleted, and there a sign-in with a password or a verified email domain: %w", apperr.ErrFailedPrecondition)
 	}
 	return err
 }

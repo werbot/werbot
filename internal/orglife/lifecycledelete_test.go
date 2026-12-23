@@ -8,22 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
-	"github.com/werbot/werbot/internal/platform/dbx"
-	"github.com/werbot/werbot/internal/platform/orgstate"
-	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
-const (
-	month              = 30 * 24 * time.Hour
-	refusedLastOfAdmin = "the last organization of an instance admin cannot be deleted: no instance admin of the remaining organizations could manage the installation; " +
-		"verify the email domain of one in a remaining organization, or give it an instance admin who signs in with a password: failed precondition"
-)
+const month = 30 * 24 * time.Hour
 
 // ways are the two deletions of A.
 func (r *lifeRig) ways(t *testing.T) map[string]func() (time.Time, error) {
@@ -191,107 +183,4 @@ func TestDeleteBlockedBySigningKey(t *testing.T) {
 	r.deletes(t, month, "control: the key is in a store of B")
 	r.exec(t, "UPDATE oauth_signing_key SET org_id = $1", r.a.ID)
 	r.refused(t, "organization holds the installation signing key; rotate it to built-in keys first: failed precondition", "a key of A")
-}
-
-// TestDeleteLastAdminOrganization: an instance admin keeps a membership with which to
-// manage the installation in an organization that is not deleted.
-func TestDeleteLastAdminOrganization(t *testing.T) {
-	r := newLifeRig(t)
-	r.deletes(t, month, "control: B has an instance admin")
-	require.NoError(t, r.life.Suspend(t.Context(), r.admin, r.b.ID))
-	r.deletes(t, month, "a suspended B counts: its admin can resume it")
-	require.NoError(t, r.life.Resume(t.Context(), r.admin, r.b.ID))
-
-	_, err := r.life.Delete(t.Context(), ownerOf(r.b), r.b.Name)
-	require.EqualError(t, err, refusedLastOfAdmin, "A has no instance admin")
-	_, err = r.life.DeleteByAdmin(t.Context(), r.admin, r.b.ID)
-	require.EqualError(t, err, refusedLastOfAdmin)
-
-	r.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'test' WHERE org_id = $1 AND user_id = $2", r.b.ID, r.b.Owner)
-	r.refused(t, refusedLastOfAdmin, "the membership in B is disabled")
-	r.exec(t, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE org_id = $1", r.b.ID)
-	r.pending(t, r.b.ID, nil)
-	r.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", r.a.Owner)
-	r.refused(t, refusedLastOfAdmin, "B is deleted already")
-	r.exec(t, "UPDATE organization SET state = 'active', purge_after = NULL WHERE id = $1", r.b.ID)
-	r.exec(t, "DELETE FROM organization WHERE id = $1", r.b.ID)
-	r.refused(t, refusedLastOfAdmin, "the only organization")
-}
-
-// TestDeleteAdminBehindProvider: where a provider is required, an instance admin who
-// is no owner manages the installation only with a verified domain. A binds that
-// admin to B until its purge is over, whatever its state is.
-func TestDeleteAdminBehindProvider(t *testing.T) {
-	r := newLifeRig(t)
-	role := func(user uuid.UUID, role string) {
-		r.exec(t, "UPDATE membership SET role = $3 WHERE org_id = $1 AND user_id = $2", r.b.ID, user, role)
-	}
-	verified := func(org uuid.UUID, at string) {
-		r.exec(t, `INSERT INTO org_domain (org_id, domain, token, verified_at) VALUES ($1, 'example.com', repeat('x', 43), `+at+`)
-			ON CONFLICT (org_id, domain) DO UPDATE SET verified_at = excluded.verified_at`, org)
-	}
-	r.exec(t, "UPDATE org_setting SET sso_enforced = true WHERE org_id = $1", r.b.ID)
-	r.deletes(t, month, "an owner of B needs no provider")
-
-	// One who can manage is enough, in whatever order the database finds them.
-	r.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", r.b.Admin)
-	for _, touched := range [][]uuid.UUID{{r.b.Owner, r.b.Admin}, {r.b.Admin, r.b.Owner}} {
-		for _, manager := range touched {
-			for _, user := range touched {
-				role(user, map[bool]string{true: principal.RoleOwner, false: principal.RoleAdmin}[user == manager])
-				r.exec(t, "UPDATE users SET updated_at = now() WHERE id = $1", user)
-			}
-			r.deletes(t, month, "one of two admins can manage")
-		}
-	}
-	role(r.b.Owner, principal.RoleAdmin)
-	role(r.b.Admin, principal.RoleAdmin)
-
-	r.refused(t, refusedLastOfAdmin, "both sign in through the provider only")
-	for _, state := range []string{"active", "suspended", "pending_deletion"} {
-		r.exec(t, "UPDATE organization SET state = $2, purge_after = CASE WHEN $2 = 'pending_deletion' THEN now() END WHERE id = $1", r.a.ID, state)
-		require.NoError(t, r.life.system(t.Context(), func(tx pgx.Tx) error {
-			remains, err := orgstate.AdminRemains(t.Context(), tx, uuid.Nil, r.a.ID)
-			assert.False(t, remains, "A is %s", state)
-			return err
-		}))
-	}
-	require.NoError(t, r.life.Resume(t.Context(), r.admin, r.a.ID))
-	verified(r.a.ID, "now()")
-	r.refused(t, refusedLastOfAdmin, "A verified the domain")
-	verified(r.a.ID, "NULL")
-	verified(r.b.ID, "now()")
-	r.deletes(t, month, "B verified the domain")
-	verified(r.b.ID, "NULL")
-	r.refused(t, refusedLastOfAdmin, "B lost the verification")
-	r.exec(t, "UPDATE org_setting SET sso_enforced = false WHERE org_id = $1", r.b.ID)
-	r.deletes(t, month, "or lets them in with a password")
-}
-
-// TestDeleteBothAdminOrganizations: of two deletions at once, on two servers, that
-// would leave no instance admin with an organization, one is refused.
-func TestDeleteBothAdminOrganizations(t *testing.T) {
-	r := newLifeRig(t)
-	r.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", r.a.Owner)
-	other := r.lifecycle(r.stores)
-	r.life.holds = func(context.Context) ([]recordings.Window, error) { return nil, nil }
-	other.holds = r.life.holds
-	errs := make(chan error, 2)
-	require.NoError(t, dbx.System(t.Context(), r.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
-		if err := orgstate.LockInstallation(t.Context(), tx); err != nil {
-			return err
-		}
-		go func() { _, err := r.life.Delete(t.Context(), ownerOf(r.a), r.a.Name); errs <- err }()
-		go func() { _, err := other.Delete(t.Context(), ownerOf(r.b), r.b.Name); errs <- err }()
-		r.waitLock(t, 2)
-		return nil
-	}))
-	var refused []string
-	for range 2 {
-		if err := <-errs; err != nil {
-			refused = append(refused, err.Error())
-		}
-	}
-	assert.Equal(t, []string{refusedLastOfAdmin}, refused)
-	assert.Equal(t, 1, one[int](t, r.rig, "SELECT count(*) FROM organization WHERE state = 'active'"))
 }

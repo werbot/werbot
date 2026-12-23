@@ -86,8 +86,8 @@ func TestDeleteAdminOfOnlyOrganization(t *testing.T) {
 	_, err = deleteUser(t.Context(), s.svc, "alice@example.com")
 	require.NoError(t, err)
 	_, err = deleteUser(t.Context(), s.svc, "bob@example.com")
-	assert.EqualError(t, err, "last instance admin: no other one could manage the installation; verify the email domain of another instance admin in their organization, "+
-		"or have another one who signs in with a password: failed precondition")
+	assert.EqualError(t, err, "last instance admin: another one must be able to manage the installation; that takes an enabled membership in an organization "+
+		"that is not being deleted, and there a sign-in with a password or a verified email domain: failed precondition")
 }
 
 // TestInstanceAdminDeletionLockOrder: the installation is locked before the account.

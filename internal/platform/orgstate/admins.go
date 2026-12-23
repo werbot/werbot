@@ -25,25 +25,45 @@ func LockInstallation(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+// activeMembers are the people who can sign in to an organization other than $1 that
+// is not being deleted: they have accepted the invitation, which makes the membership,
+// and it is not disabled. An account has no state of its own. One with a password
+// signs in with it, one without came through a provider or SCIM and signs in through
+// the provider. Whether that one still works is not asked: those of modules cannot be
+// seen here. A passkey or an SSH key alone opens no session.
+const activeMembers = ` membership m JOIN users u ON u.id = m.user_id JOIN organization o ON o.id = m.org_id
+	WHERE m.disabled_at IS NULL AND o.state <> 'pending_deletion' AND o.id <> $1`
+
+// OwnerRemains reports whether an organization other than exceptOrg that is not being
+// deleted has an owner who can sign in (activeMembers). Unlike AdminRemains it takes a
+// session that is bound to the organization too: it is enough to work there, though
+// not to manage the installation. tx runs as werbot_system and has LockInstallation;
+// the last enabled owner can neither go nor be disabled meanwhile (ensureNotLastOwner
+// in internal/identity).
+func OwnerRemains(ctx context.Context, tx pgx.Tx, exceptOrg uuid.UUID) (remains bool, err error) {
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM"+activeMembers+" AND m.role = 'owner')", exceptOrg).Scan(&remains); err != nil {
+		return false, fmt.Errorf("orgstate: look for an owner: %w", err)
+	}
+	return remains, nil
+}
+
 // AdminRemains reports whether somebody can still manage the installation without
 // the user exceptUser and without a membership in exceptOrg (uuid.Nil: without
-// none). That takes an instance admin with an enabled membership in an organization
-// that is not deleted, and there a sign-in whose session is not bound to it, as
+// none). That takes an instance admin who can sign in to an organization that is not
+// being deleted (activeMembers), and there a session that is not bound to it, as
 // CreateSession of internal/identity decides: with a password, which sso_enforced
 // leaves to owners only, or through the provider when there is no other organization
 // or this one verified the domain of the email. exceptOrg is another organization
 // until its purge ends, so somebody can manage the installation meanwhile too.
-// Whether the provider works is not asked. tx runs as werbot_system and has
-// LockInstallation.
+// tx runs as werbot_system and has LockInstallation.
 func AdminRemains(ctx context.Context, tx pgx.Tx, exceptUser, exceptOrg uuid.UUID) (bool, error) {
 	var remains bool
 	var orgs []uuid.UUID
 	var domains []string
-	rows, _ := tx.Query(ctx, `SELECT m.org_id, u.email, u.password_hash <> '' AND (m.role = 'owner' OR NOT s.sso_enforced)
+	rows, _ := tx.Query(ctx, `SELECT m.org_id, u.email, u.password_hash <> ''
+				AND (m.role = 'owner' OR NOT EXISTS (SELECT 1 FROM org_setting s WHERE s.org_id = m.org_id AND s.sso_enforced))
 			OR NOT EXISTS (SELECT 1 FROM organization x WHERE x.id <> m.org_id)
-		FROM membership m JOIN users u ON u.id = m.user_id
-			JOIN organization o ON o.id = m.org_id JOIN org_setting s ON s.org_id = m.org_id
-		WHERE u.instance_admin AND m.disabled_at IS NULL AND o.state <> 'pending_deletion' AND u.id <> $1 AND o.id <> $2`, exceptUser, exceptOrg)
+		FROM`+activeMembers+" AND u.instance_admin AND u.id <> $2", exceptOrg, exceptUser)
 	var org uuid.UUID
 	var email string
 	var manages bool

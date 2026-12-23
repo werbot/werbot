@@ -763,8 +763,9 @@ export const OrganizationService: GenService<{
    * Owner only, with a fresh second factor. Its data goes at purge_after at the
    * earliest; until then RestoreOrganization brings it back.
    * FailedPrecondition while a legal hold is active, while a key store of the
-   * organization holds the signing key of the installation, and for the last
-   * organization of an instance admin.
+   * organization holds the signing key of the installation, for the last
+   * organization of an instance admin, and when no other organization that is not
+   * being deleted has an active owner.
    *
    * @generated from rpc werbot.v1.OrganizationService.DeleteOrganization
    */

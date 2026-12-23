@@ -96,8 +96,9 @@ type OrganizationServiceClient interface {
 	// Owner only, with a fresh second factor. Its data goes at purge_after at the
 	// earliest; until then RestoreOrganization brings it back.
 	// FailedPrecondition while a legal hold is active, while a key store of the
-	// organization holds the signing key of the installation, and for the last
-	// organization of an instance admin.
+	// organization holds the signing key of the installation, for the last
+	// organization of an instance admin, and when no other organization that is not
+	// being deleted has an active owner.
 	DeleteOrganization(context.Context, *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error)
 	// Takes the deletion of the caller's organization back. Owner only, with a
 	// fresh second factor. FailedPrecondition once its data is being removed, and
@@ -226,8 +227,9 @@ type OrganizationServiceHandler interface {
 	// Owner only, with a fresh second factor. Its data goes at purge_after at the
 	// earliest; until then RestoreOrganization brings it back.
 	// FailedPrecondition while a legal hold is active, while a key store of the
-	// organization holds the signing key of the installation, and for the last
-	// organization of an instance admin.
+	// organization holds the signing key of the installation, for the last
+	// organization of an instance admin, and when no other organization that is not
+	// being deleted has an active owner.
 	DeleteOrganization(context.Context, *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error)
 	// Takes the deletion of the caller's organization back. Owner only, with a
 	// fresh second factor. FailedPrecondition once its data is being removed, and

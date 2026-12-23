@@ -180,3 +180,19 @@ func TestInstanceLifecycle(t *testing.T) {
 	assert.Equal(t, []string{"active", "active"}, []string{s.stateOf(t, a), s.stateOf(t, b)})
 	assert.True(t, s.signedIn(t, s.Client), "the instance admin in the own organization")
 }
+
+// TestDeleteOnlyOrganization: the owner of the only organization, who is the instance
+// admin, hears that no other one has an owner, by both methods.
+func TestDeleteOnlyOrganization(t *testing.T) {
+	s := newStand(t)
+	const text = "this organization cannot be deleted: no other organization that is not being deleted has an active owner"
+	name := func() (name string) {
+		require.NoError(t, s.Pool.QueryRow(t.Context(), "SELECT name FROM organization WHERE id = $1", s.OrgID).Scan(&name))
+		return name
+	}()
+	_, err := s.api.DeleteOrganization(t.Context(), connect.NewRequest(&werbotv1.InstanceServiceDeleteOrganizationRequest{OrgId: s.OrgID.String()}))
+	assertCode(t, connect.CodeFailedPrecondition, text, err, "as the instance admin")
+	_, err = werbotv1connect.NewOrganizationServiceClient(s.Client, s.URL).DeleteOrganization(t.Context(),
+		connect.NewRequest(&werbotv1.DeleteOrganizationRequest{ConfirmName: name}))
+	assertCode(t, connect.CodeFailedPrecondition, text, err, "as the owner")
+}

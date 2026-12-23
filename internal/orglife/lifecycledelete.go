@@ -28,8 +28,9 @@ var (
 	errConfirmName = fmt.Errorf("type the organization name to confirm: %w", apperr.ErrInvalidArgument)
 	errHeld        = fmt.Errorf("organization has an active legal hold: %w", apperr.ErrFailedPrecondition)
 	errSigningKey  = fmt.Errorf("organization holds the installation signing key; rotate it to built-in keys first: %w", apperr.ErrFailedPrecondition)
-	errLastOfAdmin = fmt.Errorf("the last organization of an instance admin cannot be deleted: no instance admin of the remaining organizations could manage the installation; "+
-		"verify the email domain of one in a remaining organization, or give it an instance admin who signs in with a password: %w", apperr.ErrFailedPrecondition)
+	errLastOfAdmin = fmt.Errorf("the last organization of an instance admin cannot be deleted: an instance admin must be able to manage the installation from another organization; "+
+		"that takes an enabled membership in one that is not being deleted, and there a sign-in with a password or a verified email domain: %w", apperr.ErrFailedPrecondition)
+	errNoOtherOwner = fmt.Errorf("this organization cannot be deleted: no other organization that is not being deleted has an active owner: %w", apperr.ErrFailedPrecondition)
 	// The cause of these two is for the operator: it goes to the log.
 	errHoldsUnread     = fmt.Errorf("the legal holds cannot be read, try again later: %w", apperr.ErrUnavailable)
 	errRetentionUnread = fmt.Errorf("the retention of the recordings cannot be read, try again later: %w", apperr.ErrUnavailable)
@@ -122,18 +123,32 @@ func (l *Lifecycle) lockDeletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUI
 	return o, l.notHeld(ctx, orgID)
 }
 
-// deletable refuses the organization whose key store signs for the installation,
-// and one without which nobody could manage the installation (orgstate.AdminRemains).
+// deletable refuses, whoever asks, when no other organization that is not being
+// deleted has an owner who can sign in (orgstate.OwnerRemains): the purge could take
+// the last accounts, and an installation always keeps an account. It refuses the
+// organization whose key store signs for the installation, and one of an instance admin
+// without which nobody could manage the installation (orgstate.AdminRemains). Without an
+// instance admin among its members, enabled or not, its deletion takes away nobody who
+// manages. tx has orgstate.LockInstallation.
 func deletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
-	var signs bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM oauth_signing_key WHERE org_id = $1)", orgID).Scan(&signs); err != nil {
-		return fmt.Errorf("orglife: look for the signing key: %w", err)
+	remains, err := orgstate.OwnerRemains(ctx, tx, orgID)
+	if err != nil {
+		return err
 	}
-	if signs {
+	var signs, hasAdmin bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM oauth_signing_key WHERE org_id = $1),
+		EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 AND u.instance_admin)`, orgID).Scan(&signs, &hasAdmin); err != nil {
+		return fmt.Errorf("orglife: look for the signing key and an instance admin: %w", err)
+	}
+	switch {
+	case !remains:
+		return errNoOtherOwner
+	case signs:
 		return errSigningKey
+	case !hasAdmin:
+		return nil
 	}
-	remains, err := orgstate.AdminRemains(ctx, tx, uuid.Nil, orgID)
-	if err == nil && !remains {
+	if remains, err = orgstate.AdminRemains(ctx, tx, uuid.Nil, orgID); err == nil && !remains {
 		err = errLastOfAdmin
 	}
 	return err
