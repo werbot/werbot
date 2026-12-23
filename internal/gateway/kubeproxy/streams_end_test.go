@@ -195,7 +195,7 @@ func TestStreamsEndWithOtherContext(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			kubeproxy.SetEndGrace(t, 50*time.Millisecond)
 			noNewGoroutines(t)
-			ended, freed := make(chan struct{}), make(chan error, 1)
+			set, ended, freed := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 			child, cut := context.WithCancel(t.Context())
 			defer cut()
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -208,6 +208,7 @@ func TestStreamsEndWithOtherContext(t *testing.T) {
 				if stop := s.EndWith(child); stopped {
 					stop()
 				}
+				close(set)
 				freed <- fill(s.Stdout)
 				s.Finish(child.Err())
 			}))
@@ -216,6 +217,11 @@ func TestStreamsEndWithOtherContext(t *testing.T) {
 			c := rawWebSocket(t, h)
 			c.conn.mu.Lock()
 			defer c.conn.mu.Unlock()
+			select {
+			case <-set: // a stop after the end of child comes too late
+			case <-ended:
+				t.Fatal("the streams were not accepted: ", <-freed)
+			}
 			cut()
 			if stopped {
 				select {

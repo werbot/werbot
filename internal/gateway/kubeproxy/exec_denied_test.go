@@ -111,6 +111,7 @@ func TestExecUnrecordableRefused(t *testing.T) {
 	require.Len(t, ran, 2)
 	require.True(t, ran[0].req.Command == "echo "+long(64<<10-len("echo ")), "the longest command is whole")
 	require.Len(t, ran[1].req.Target, 300)
+	e.lines(t, len(ran)) // of the controls: written soon after their clients have the status
 
 	const place = "werbot: the name of the namespace, pod or container "
 	for name, c := range map[string]struct{ target, message string }{

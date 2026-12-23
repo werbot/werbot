@@ -86,7 +86,7 @@ func TestPortForward(t *testing.T) {
 	eachForward(t, func(t *testing.T, front func(*forwardEnv, testing.TB) target, protocol string) {
 		e := newForward(t, answerAll)
 		addrs, stop := front(e, t).forward(t, protocol, "80", "9090")
-		start := parseLine(t, e.sink.kept()[0])
+		start := parseLine(t, e.waitLines(t, 1, 5*time.Second)[0])
 		require.Equal(t, "stream_start", start.Kind)
 		sent := requirePass(t, addrs)
 		require.Positive(t, e.touches.Load())

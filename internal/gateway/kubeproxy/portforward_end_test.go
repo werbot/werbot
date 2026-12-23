@@ -98,7 +98,7 @@ func TestPortForwardEndsWithSession(t *testing.T) {
 				tn := openTunnel(t, serve(e, t), protocol, 0)
 				requireEcho(t, tn.port(t, "80"))
 				prepare(t, e, tn)
-				require.Len(t, e.sink.kept(), 1)
+				require.Len(t, e.waitLines(t, 1, 5*time.Second), 1)
 				e.end()
 				got := parseLine(t, e.waitLines(t, 2, 900*time.Millisecond)[1])
 				require.Equal(t, http.StatusSwitchingProtocols, got.Status)
@@ -170,7 +170,7 @@ func TestPortForwardStalls(t *testing.T) {
 			"client left": {func(t *testing.T, e *forwardEnv, tn *tunnel) {
 				go fillPort(tn.port(t, "82"))
 				still(t, e.touches.Load)
-				require.Len(t, e.sink.kept(), 1, "ended before the client left")
+				require.Len(t, e.waitLines(t, 1, 5*time.Second), 1, "ended before the client left")
 				require.NoError(t, tn.conn.Close())
 			}, byCluster},
 			"cluster": {func(t *testing.T, _ *forwardEnv, tn *tunnel) { go fillPort(tn.port(t, "82")) }, byCluster},
@@ -215,7 +215,7 @@ func TestPortForwardSlowGoesOn(t *testing.T) {
 			_, err := io.CopyN(io.Discard, full, 1<<20)
 			require.NoError(t, err)
 		}
-		require.Len(t, e.sink.kept(), 1)
+		require.Len(t, e.waitLines(t, 1, 5*time.Second), 1)
 		e.end()
 		e.waitLines(t, 2, 5*time.Second) // before the limit is set back
 	})

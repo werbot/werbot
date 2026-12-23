@@ -65,6 +65,7 @@ func checkEnv(t *testing.T, version string, rules ...kubetest.Rule) *env {
 // of the credential may be in it.
 func (e *env) check(t *testing.T) gateway.ResourceCheck {
 	t.Helper()
+	before, closed := e.dials.n, e.countCloses()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	res := kubeproxy.New().CheckResource(ctx, resource(t, e.cfg), gateway.ResourceCheckInput{Primary: e.session.Secret, Dial: e.session.Dial})
@@ -77,7 +78,9 @@ func (e *env) check(t *testing.T) gateway.ResourceCheck {
 	for _, r := range e.api.Requests() {
 		require.Empty(t, r.User+r.UID+strings.Join(r.Groups, ""), "the gateway asks for itself")
 	}
-	require.Eventually(t, func() bool { return e.api.Open() == 0 }, 5*time.Second, time.Millisecond, "the connections are closed")
+	// Judged by the gateway's end: the loopback of macOS can lose the reset that a close
+	// with an unread answer sends, and the server hears of it 15 s later.
+	require.Eventually(t, func() bool { return int(closed.Load()) == e.dials.n-before }, 5*time.Second, time.Millisecond, "the connections are closed")
 	return res
 }
 
