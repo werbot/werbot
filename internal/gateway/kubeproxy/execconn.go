@@ -27,13 +27,13 @@ type execConn struct {
 func (e *execConn) open(ctx context.Context, s Streams) error {
 	ctx, cancel := context.WithTimeout(ctx, upgradeWait)
 	defer cancel()
-	sc, err := spdystream.NewConnection(e.conn, false)
+	sc, err := spdystream.NewConnection(clusterConn{e.conn}, false)
 	if err != nil {
 		return err
 	}
 	e.sc = sc
 	left, err := e.create([channels]bool{s.Stdin != nil, s.Stdout != nil, s.Stderr != nil, true, s.Resize != nil})
-	e.conn.frames = newSPDYFrames(false, len(left))
+	e.conn.frames = newSPDYFrames(false, len(left), e.conn.held)
 	e.conn.frames.left = left
 	// Only now, for an answer to a stream sc does not know yet would be lost, and
 	// also after an error: nothing else ends the goroutines of sc.
@@ -80,14 +80,21 @@ func (e *execConn) opened(ctx context.Context) bool {
 	}
 }
 
-// ping keeps the balancers on the way awake until the connection is over.
+// ping keeps the balancers on the way awake until the connection is over. A connection
+// that brings data, or whose data waits for the client, gets none: the cluster may have
+// closed it already, and its kernel drops what it did not send yet, the status too, at the
+// first byte that comes then.
 func (e *execConn) ping(t *time.Ticker) {
 	defer t.Stop()
-	for id := uint32(1); ; id += 2 { // as sc numbers them
+	for id := uint32(1); ; { // as sc numbers them
 		select {
 		case <-t.C:
+			if !e.conn.frames.quiet() {
+				continue
+			}
 			e.conn.frames.asked.Store(id)
 			_, _ = e.sc.Ping() // returns with the answer or the end
+			id += 2
 		case <-e.sc.CloseChan():
 			return
 		}
@@ -98,13 +105,13 @@ func (e *execConn) ping(t *time.Ticker) {
 // other way round the last output could be lost.
 func (e *execConn) run(ctx context.Context, s Streams) error {
 	ended := make(chan error, 1)
-	go func() { ended <- readStatus(e.streams[chanError]) }()
+	go func() { ended <- readStatus(e.sent(chanError)) }()
 	e.copied = make(chan error, 2)
 	for ch, w := range map[int]io.Writer{chanStdout: s.Stdout, chanStderr: s.Stderr} {
 		if w != nil {
 			e.outputs++
 			go func() {
-				_, err := io.Copy(w, e.streams[ch])
+				_, err := io.Copy(w, e.sent(ch))
 				e.copied <- err
 			}()
 		}
@@ -125,6 +132,9 @@ func (e *execConn) run(ctx context.Context, s Streams) error {
 		return ctx.Err()
 	}
 }
+
+// sent is what the cluster sends on channel ch.
+func (e *execConn) sent(ch int) io.Reader { return &heldFrames{s: e.streams[ch], held: e.conn.held} }
 
 // written waits until the outputs are over.
 func (e *execConn) written(ctx context.Context) error {
@@ -172,6 +182,7 @@ func (e *execConn) end() {
 			_ = s.Reset()
 		}
 	}
+	e.conn.held.drop()
 	timer := time.NewTimer(endGrace)
 	defer timer.Stop()
 	for ; e.outputs > 0; e.outputs-- {

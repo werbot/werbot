@@ -31,12 +31,14 @@ type peerConn struct {
 	net.Conn
 	r      io.Reader   // Conn, with what net/http read ahead
 	frames *spdyFrames // checks what is read; nil: nothing does
+	held   *share      // the data that is read and waits
 	once   sync.Once
 	closed chan struct{}
 }
 
 func newPeerConn(c net.Conn, r io.Reader) *peerConn {
-	return &peerConn{Conn: c, r: r, closed: make(chan struct{})}
+	closed := make(chan struct{})
+	return &peerConn{Conn: c, r: r, closed: closed, held: newShare(closed)}
 }
 
 // hijack takes the connection of a request from net/http. The writers of the
@@ -51,13 +53,10 @@ func hijack(w http.ResponseWriter) (*peerConn, error) {
 }
 
 func (c *peerConn) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
 	if c.frames != nil {
-		if ok, refused := c.frames.pass(p[:n]); refused != nil {
-			return ok, refused
-		}
+		return c.frames.read(c.r, p)
 	}
-	return n, err
+	return c.r.Read(p)
 }
 
 // Write closes the connection when it fails: half a frame is behind it.
@@ -68,6 +67,13 @@ func (c *peerConn) Write(p []byte) (int, error) {
 	}
 	return n, err
 }
+
+// clusterConn is a connection to the API server. A write that fails leaves it open: the
+// cluster may have closed it when the command ended, and what it sent before is still to
+// be read. The reads end by themselves behind that.
+type clusterConn struct{ *peerConn }
+
+func (c clusterConn) Write(p []byte) (int, error) { return c.Conn.Write(p) }
 
 // Close ends every read and write at once, but for one case: another side that reads
 // nothing of a full connection holds the goodbye of TLS for 5 s more.

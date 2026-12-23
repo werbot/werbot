@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"slices"
 
 	"github.com/werbot/werbot/internal/gateway/kubeproxy"
 )
@@ -37,6 +39,29 @@ func Exec(run func(ctx context.Context, c *Command) error) http.HandlerFunc {
 		if err != nil {
 			return
 		}
-		s.Finish(run(ctx, &Command{Args: q["command"], TTY: o.TTY, Streams: s.Streams}))
+		c := &Command{Args: q["command"], TTY: o.TTY, Streams: s.Streams}
+		c.Stdout, c.Stderr = pieces(c.Stdout), pieces(c.Stderr)
+		s.Finish(run(ctx, c))
 	}
+}
+
+// pieces is w with writes of 32 KiB at most, as containerd sends the output of a
+// command, whatever the command writes; nil for nil.
+func pieces(w io.Writer) io.Writer {
+	if w == nil {
+		return nil
+	}
+	return piecesWriter{w}
+}
+
+type piecesWriter struct{ w io.Writer }
+
+func (p piecesWriter) Write(b []byte) (n int, err error) {
+	for piece := range slices.Chunk(b, 32<<10) {
+		m, err := p.w.Write(piece)
+		if n += m; err != nil {
+			return n, err
+		}
+	}
+	return n, nil
 }

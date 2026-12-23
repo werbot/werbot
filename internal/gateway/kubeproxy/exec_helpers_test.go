@@ -155,6 +155,10 @@ func newShell(t testing.TB) *env {
 	return newEnv(t, kubetest.Options{Routes: map[string]http.HandlerFunc{kubetest.ExecPath: kubetest.Exec(shell)}})
 }
 
+// clientPings are those of the WebSocket executor of client-go, which find a connection
+// that was cut only at the next, up to 5 s later.
+var clientPings = goleak.IgnoreTopFunction("k8s.io/client-go/tools/remotecommand.(*heartbeat).start")
+
 // noNewGoroutines fails t when a goroutine started after this call is left once
 // the servers of t are closed. The SPDY executor of client-go keeps one for a second
 // after the close of its connection failed.
@@ -164,7 +168,7 @@ func noNewGoroutines(t testing.TB) {
 	t.Cleanup(func() {
 		var left error
 		for range 10 { // each looks for half a second
-			if left = goleak.Find(before); left == nil {
+			if left = goleak.Find(before, clientPings); left == nil {
 				return
 			}
 		}

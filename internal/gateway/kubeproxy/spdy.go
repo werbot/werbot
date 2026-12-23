@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/moby/spdystream"
 	"k8s.io/streaming/pkg/httpstream"
 	"k8s.io/streaming/pkg/httpstream/spdy"
 )
@@ -30,7 +31,7 @@ type spdyPeer struct {
 	over    bool // no stream is taken
 	missing int
 	ready   chan struct{} // closed when missing is 0; streams and replies do not change then
-	streams [channels]httpstream.Stream
+	streams [channels]*spdystream.Stream
 	replies []<-chan struct{}
 }
 
@@ -44,7 +45,7 @@ func acceptSPDY(conn *peerConn, _ http.ResponseWriter, r *http.Request, o Stream
 	if _, err := io.WriteString(conn, switchSPDY); err != nil {
 		return nil, err
 	}
-	conn.frames = newSPDYFrames(true, p.missing)
+	conn.frames = newSPDYFrames(true, p.missing, conn.held)
 	sc, err := spdy.NewServerConnection(conn, p.accept)
 	if err != nil {
 		return nil, err
@@ -54,6 +55,9 @@ func acceptSPDY(conn *peerConn, _ http.ResponseWriter, r *http.Request, o Stream
 		p.end()
 		return nil, err
 	}
+	// kubectl takes a status that is empty for code 0, and to it a connection that broke
+	// is the end of every stream. JSON may start with a space; one alone is an error.
+	_, _ = p.streams[chanError].Write([]byte{' '}) // a write that failed closed the connection
 	return p, nil
 }
 
@@ -63,11 +67,12 @@ func (p *spdyPeer) accept(s httpstream.Stream, replied <-chan struct{}) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	ch := slices.Index(streamNames[:], s.Headers().Get("streamType"))
-	if p.over || ch < 0 || !p.o.has(ch) || p.streams[ch] != nil {
+	stream, ok := s.(*spdystream.Stream) // always, as the package is written
+	if p.over || !ok || ch < 0 || !p.o.has(ch) || p.streams[ch] != nil {
 		_ = p.conn.Close()
 		return nil
 	}
-	p.streams[ch], p.replies = s, append(p.replies, replied)
+	p.streams[ch], p.replies = stream, append(p.replies, replied)
 	if p.missing--; p.missing == 0 {
 		close(p.ready)
 	}
@@ -127,13 +132,14 @@ func (p *spdyPeer) end() {
 			_ = s.Reset()
 		}
 	}
+	p.conn.held.drop()
 }
 
 func (p *spdyPeer) serve(in *inputs) {
 	for ch, s := range p.streams {
 		if s != nil {
 			go func() {
-				in.feed(ch, s, make([]byte, 32<<10))
+				in.feed(ch, &heldFrames{s: s, held: p.conn.held}, make([]byte, 32<<10))
 				if !p.gone() { // else the streams end because the client left
 					in.endOf(ch)
 				}

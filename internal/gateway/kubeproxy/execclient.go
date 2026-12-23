@@ -11,6 +11,8 @@ import (
 
 	"k8s.io/streaming/pkg/httpstream"
 	"k8s.io/streaming/pkg/httpstream/spdy"
+
+	"github.com/werbot/werbot/internal/gateway"
 )
 
 // upgradeWait bounds the way to a started command: the connection, the answer of
@@ -25,6 +27,7 @@ type ExecCall struct {
 	Path  string // canonical
 	Query url.Values
 	As    Identity
+	For   *gateway.Resource // for the log of the gateway
 }
 
 // forUpgrades is c with a transport of its own that speaks HTTP/1.1 only, which
@@ -85,7 +88,9 @@ func (c *Cluster) upgrade(ctx context.Context, call ExecCall) (*peerConn, error)
 		_ = conn.Close()
 		return nil, errors.New("kubernetes: the API server chose another stream protocol")
 	}
-	return newPeerConn(switched{conn}, conn), nil
+	pc := newPeerConn(switched{conn}, conn)
+	pc.held.belongs(call.For)
+	return pc, nil
 }
 
 // execRequest is the request of call. It never leaves without a user to act as: the

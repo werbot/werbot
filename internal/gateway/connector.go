@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
 	"net/textproto"
@@ -171,6 +172,7 @@ type Session struct {
 	Dial      func(ctx context.Context, network, address string) (net.Conn, error)
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
+	Log       *slog.Logger      // of the gateway, for what is about more than this session; nil: none
 	// HTTP is the http side of a KindHTTP session; nil for any other.
 	HTTP *HTTPSession
 	// Child opens a child of a KindHTTP or KindStream session (child.go);

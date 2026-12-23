@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	for _, k := range []string{"NO_PROXY", "no_proxy"} {
 		_ = os.Unsetenv(k)
 	}
-	goleak.VerifyTestMain(m)
+	goleak.VerifyTestMain(m, clientPings)
 }
 
 const podsPath = "/api/v1/namespaces/default/pods"

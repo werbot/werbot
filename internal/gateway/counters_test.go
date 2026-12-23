@@ -148,3 +148,12 @@ func TestCountersWrap(t *testing.T) {
 	require.Less(t, c.idleFor(time.Now()), time.Minute, "traffic restarts the idle clock")
 	require.Equal(t, time.Hour, c.idleFor(start.Add(time.Hour+time.Duration(c.last.Load()))), "monotonic offsets from the start")
 }
+
+// A connector counts and logs with those of the gateway.
+func TestSessionHasMetricsAndLog(t *testing.T) {
+	e := newPipeEnv(t, 10)
+	s := e.open(t, "fake", KindExec)
+	defer e.p.abort(s)
+	require.Same(t, e.reg, s.Metrics)
+	require.Same(t, e.p.log, s.Log)
+}

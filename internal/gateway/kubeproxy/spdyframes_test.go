@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -38,9 +39,30 @@ func TestFrameLengths(t *testing.T) {
 		"ping":             {false, nil, 6, 2, 4, 4},
 	} {
 		for n := range uint32(600) {
-			_, err := kubeproxy.PassFrames(c.client)(append(c.before, frame(spdyControl|c.kind, n, 0, 0, 0, c.id)...))
-			require.Equal(t, n >= c.min && n <= c.max, err == nil, "%s of %d bytes", name, n)
+			_, _, refused := kubeproxy.PassFrames(c.client, bytes.NewReader(append(c.before, frame(spdyControl|c.kind, n, 0, 0, 0, c.id)...)))
+			require.Equal(t, n < c.min || n > c.max, refused, "%s of %d bytes", name, n)
 		}
+	}
+}
+
+// A cluster sends data on a stream it answered only, a client once all of them are open.
+func TestDataOfOpenStreams(t *testing.T) {
+	data := frame(1, 1, 'x')
+	open := func(kind uint32, id byte) []byte {
+		return append(frame(spdyControl|kind, 10, 0, 0, 0, id), make([]byte, 6)...)
+	}
+	for name, c := range map[string]struct {
+		client bool
+		sent   []byte
+		goes   bool
+	}{
+		"cluster, answered":     {false, append(open(2, 1), data...), true},
+		"cluster, not answered": {false, append(open(2, 3), data...), false},
+		"client, all open":      {true, slices.Concat(open(1, 1), open(1, 3), open(1, 5), data), true},
+		"client, one missing":   {true, slices.Concat(open(1, 1), open(1, 3), data), false},
+	} {
+		_, _, refused := kubeproxy.PassFrames(c.client, bytes.NewReader(c.sent))
+		require.Equal(t, c.goes, !refused, name)
 	}
 }
 
@@ -108,7 +130,7 @@ func TestExecDataBounded(t *testing.T) {
 		goes bool
 	}{
 		"nothing":         {nil, true},
-		"outputs":         {bytes.Repeat(data(stdout, 1<<20), 3), true},
+		"outputs":         {bytes.Repeat(data(stdout, kubeproxy.MaxClusterData), 3), true},
 		"end of input":    {append(fin(stdin), fin(resize)...), true},
 		"input":           {data(stdin, 1), false},
 		"size":            {data(resize, 1), false},
@@ -183,6 +205,14 @@ func spoil(r *rand.Rand, p []byte) []byte {
 
 func endOf(b []byte) int { return 8 + int(binary.BigEndian.Uint32(b[4:])&0xffffff) }
 
+// chunks reads r in pieces of any size, as a connection does.
+type chunks struct {
+	r io.Reader
+	n *rand.Rand
+}
+
+func (c chunks) Read(p []byte) (int, error) { return c.r.Read(p[:1+c.n.IntN(len(p))]) }
+
 // What passes the check are for the package the same frames: it ends each where the
 // check does and reads on after none.
 func TestFramesAsThePackageReads(t *testing.T) {
@@ -190,14 +220,8 @@ func TestFramesAsThePackageReads(t *testing.T) {
 	whole := 0
 	for range 3000 {
 		client := r.IntN(2) == 0
-		pass, sent := kubeproxy.PassFrames(client), madeUp(r, client)
-		var passed []byte
-		for rest, err := sent, error(nil); len(rest) > 0 && err == nil; {
-			var n int
-			k := 1 + r.IntN(len(rest))
-			n, err = pass(rest[:k])
-			passed, rest = append(passed, rest[:n]...), rest[k:]
-		}
+		sent := madeUp(r, client)
+		passed, _, _ := kubeproxy.PassFrames(client, chunks{bytes.NewReader(sent), r})
 		in := bytes.NewReader(passed)
 		f, _ := spdy.NewFramer(nil, in)
 		for rest := passed; len(rest) >= 8; rest = passed[len(passed)-in.Len():] {
@@ -210,7 +234,7 @@ func TestFramesAsThePackageReads(t *testing.T) {
 			require.Equal(t, endOf(rest), read, "% x", sent)
 			switch got := got.(type) {
 			case *spdy.DataFrame:
-				require.LessOrEqual(t, len(got.Data), 1<<20)
+				require.LessOrEqual(t, len(got.Data), 1, "the data itself waits elsewhere")
 			case *spdy.SynStreamFrame, *spdy.SynReplyFrame, *spdy.RstStreamFrame, *spdy.PingFrame:
 			default:
 				t.Fatalf("a frame of type %T", got)

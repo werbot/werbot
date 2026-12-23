@@ -119,7 +119,8 @@ func TestExecEndsWhileOpening(t *testing.T) {
 // Only frames of a kubelet pass, each of a bounded size: one gateway serves many
 // clusters.
 func TestExecFramesBounded(t *testing.T) {
-	const stdout, status = 1, 3
+	const stdout, status, longest = 1, 3, kubeproxy.MaxClusterData
+	late := bytes.Repeat(append(frame(stdout, longest), make([]byte, longest)...), 2*kubeproxy.MaxHeld/longest) // nobody reads it: it must not wait
 	success := kubeproxy.StatusOf(nil)
 	end := append(frame(status, uint32(len(success)), success...), frame(status, 1<<24)...) //nolint:gosec // short
 	for name, c := range map[string]struct {
@@ -128,10 +129,12 @@ func TestExecFramesBounded(t *testing.T) {
 	}{
 		"nothing":            {nil, 0},
 		"ping":               {frame(spdyControl|6, 4, 0, 0, 0, 2), 0},
-		"longest data":       {append(frame(stdout, 1<<20), make([]byte, 1<<20)...), 1 << 20},
-		"longer data":        {frame(stdout, 1<<20+1), -1},
+		"longest data":       {append(frame(stdout, longest), make([]byte, longest)...), longest},
+		"longer data":        {frame(stdout, longest+1), -1},
 		"end by reset":       {frame(spdyControl|3, 8, 0, 0, 0, stdout, 0, 0, 0, 5), 0},
 		"reset of no stream": {frame(spdyControl|3, 8, 0, 0, 0, 9, 0, 0, 0, 5), -1},
+		"data after an end":  {append(frame(stdout, 1<<24), late...), 0},
+		"data after a reset": {append(frame(spdyControl|3, 8, 0, 0, 0, stdout, 0, 0, 0, 5), late...), 0},
 		"longer control":     {frame(spdyControl|6, 513, 0, 0, 0, 2), -1},
 		"second answer":      {frame(spdyControl|2, 10, 0, 0, 0, stdout), -1},
 		"own stream":         {frame(spdyControl|1, 10, 0, 0, 0, 2), -1},

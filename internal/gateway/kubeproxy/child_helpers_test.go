@@ -27,6 +27,7 @@ type children struct {
 	idle     time.Duration                                           // 0: no limit
 	fail     int                                                     // the recording of each fails with this event; 0: never
 	lost     error                                                   // why the streams refuse then; nil: the recording
+	forget   bool                                                    // what is recorded: a test measures the heap
 	opening  func(ctx context.Context, r gateway.ChildRequest) error // nil: nothing waits
 
 	mu   sync.Mutex
@@ -42,6 +43,7 @@ type child struct {
 
 	mu       sync.Mutex
 	events   []string // of the recording: "o:", "i:" and "r:"
+	forget   bool
 	fail     int
 	lost     error // why the streams refuse, once the recording failed
 	why      error // of lost
@@ -67,7 +69,7 @@ func (c *children) open(ctx context.Context, r gateway.ChildRequest) (context.Co
 	if c.err != nil {
 		return nil, nil, nil, c.err
 	}
-	k := &child{req: r, id: uuid.New(), fail: c.fail, why: cmp.Or[error](c.lost, reason("recording_unavailable")), ended: make(chan struct{})}
+	k := &child{req: r, id: uuid.New(), forget: c.forget, fail: c.fail, why: cmp.Or[error](c.lost, reason("recording_unavailable")), ended: make(chan struct{})}
 	cctx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
 	stop := context.AfterFunc(ctx, func() { cancel(context.Cause(ctx)) })
 	touch := func() {}
@@ -119,6 +121,9 @@ func (k *child) record(ev string) error {
 	}
 	if k.lost != nil {
 		return k.lost
+	}
+	if k.forget {
+		return nil
 	}
 	k.events = append(k.events, ev)
 	if len(k.events) == k.fail { // the streams refuse a moment before the context ends

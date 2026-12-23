@@ -47,8 +47,14 @@ var execEntrances = map[string]entrance{
 // newExecEnv serves the session at in; the pod runs run.
 func newExecEnv(t *testing.T, in entrance, run func(ctx context.Context, c *kubetest.Command) error) *execEnv {
 	t.Helper()
+	return newExecEnvOf(t, in, kubetest.Exec(run))
+}
+
+// newExecEnvOf is newExecEnv with a cluster that answers an exec with answer.
+func newExecEnvOf(t *testing.T, in entrance, answer http.HandlerFunc) *execEnv {
+	t.Helper()
 	noNewGoroutines(t)
-	e := &execEnv{env: newEnv(t, kubetest.Options{Routes: map[string]http.HandlerFunc{kubetest.ExecPath: kubetest.Exec(run)}}), kids: &children{}, over: make(chan struct{}, 100)}
+	e := &execEnv{env: newEnv(t, kubetest.Options{Routes: map[string]http.HandlerFunc{kubetest.ExecPath: answer}}), kids: &children{}, over: make(chan struct{}, 100)}
 	e.session.Child, e.session.Resource = e.kids.open, resource(t, e.cfg)
 	e.up = &upstream{dial: e.session.Dial}
 	e.session.Dial = e.up.connect

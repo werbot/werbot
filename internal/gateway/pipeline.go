@@ -196,6 +196,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		Dial:         p.dial,
 		Recording:    rec,
 		Metrics:      p.cfg.Metrics,
+		Log:          p.log,
 		gates:        gates,
 		filter:       filter,
 		Restrictions: filter.restrictions(),

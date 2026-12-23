@@ -105,6 +105,10 @@ const spdyControl = 0x80030000
 // Only frames of a kubectl pass, and none that is long: the gateway keeps many of
 // them while a command does not read.
 func TestSPDYFramesBounded(t *testing.T) {
+	const stdout, longest = 5, 128 << 10
+	late := func(id uint32) []byte { // nobody reads it: it must not wait
+		return bytes.Repeat(append(frame(id, longest), make([]byte, longest)...), 2*kubeproxy.MaxHeld/longest)
+	}
 	for name, c := range map[string]struct {
 		frame []byte
 		goes  bool // the streams go on
@@ -113,6 +117,8 @@ func TestSPDYFramesBounded(t *testing.T) {
 		"unknown stream": {frame(99, 3, 1, 2, 3), true},
 		"longest data":   {append(frame(99, 128<<10), make([]byte, 128<<10)...), true},
 		"longer data":    {frame(99, 128<<10+1), false},
+		"data after end": {append(frame(stdout, 1<<24), late(stdout)...), true},
+		"data nowhere":   {late(99), true},
 		"longer control": {frame(spdyControl|6, 513, 0, 0, 0, 1), false},
 		"no id":          {frame(spdyControl|6, 3, 0, 0, 0, 1), false},
 		"fourth stream":  {frame(spdyControl|1, 10, 0, 0, 0, 7), false},
@@ -157,8 +163,9 @@ func TestSPDYStreamsBounded(t *testing.T) {
 			g := h.dial(t)
 			c := upgradeSPDY(t, g)
 			in, out := openStream(t, c, "stdin"), openStream(t, c, "stdout")
-			_, err := c.CreateStream(http.Header{"streamType": {last}}, nil, false)
+			s, err := c.CreateStream(http.Header{"streamType": {last}}, nil, false)
 			require.NoError(t, err)
+			defer s.Reset()      //nolint:errcheck // frees what waits unread
 			if name == "right" { // positive control
 				raw := &rawClient{out: out, write: func(p []byte) error { _, err := in.Write(p); return err }}
 				raw.requireEcho(t)

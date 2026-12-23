@@ -1,0 +1,92 @@
+package kubeproxy_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/gateway/kubeproxy"
+	"github.com/werbot/werbot/internal/platform/metrics"
+)
+
+// series are the values of the metrics of reg about what is held.
+func series(t *testing.T, reg *metrics.Registry) map[string]int64 {
+	t.Helper()
+	w := httptest.NewRecorder()
+	reg.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	out := map[string]int64{}
+	for l := range strings.Lines(w.Body.String()) {
+		if name, v, ok := strings.Cut(strings.TrimSpace(l), " "); ok && strings.HasPrefix(name, "werbot_gateway_kubernetes_held") {
+			n, err := strconv.ParseInt(v, 10, 64)
+			require.NoError(t, err)
+			out[strings.TrimPrefix(name, "werbot_gateway_kubernetes_held_")] = n
+		}
+	}
+	return out
+}
+
+// An operator sees that the gateway has nothing left: how much is held, how often a frame
+// waited for it, and in one line which resource holds most, whose commands may be many and
+// small beside the largest one. Nothing of a user or a command is in it.
+func TestHeldShortIsTold(t *testing.T) {
+	const limit = 3 * (kubeproxy.MaxHeld - kubeproxy.FreeHeld)
+	used := kubeproxy.SetHeld(t, limit)
+	kubeproxy.SetEndGrace(t, 50*time.Millisecond)
+	reg, lines := metrics.NewRegistry(), &bytes.Buffer{}
+	log := slog.New(slog.NewJSONHandler(lines, nil)) // locks itself; read once nothing writes
+	small, large := uuid.New(), uuid.New()
+	flood := func(id uuid.UUID, name string, commands int) *execEnv {
+		f := newTide()
+		e := newExecEnvOf(t, func(e *execEnv, t *testing.T, ctx context.Context) {
+			e.session.Metrics, e.session.Log = reg, log
+			e.session.Resource.ID, e.session.Resource.Name = id, name
+			e.overHTTP(t, ctx)
+		}, flooded(f))
+		e.kids.forget = true
+		e.unread(t, rawSPDY, commands)
+		f.flow(t, int64(commands))
+		still(t, f.sent.Load)
+		return e
+	}
+	one := flood(small, "small", 1)
+	require.Equal(t, map[string]int64{"bytes": used(), "waits_total": 0}, series(t, reg), "its own limit is none of the gateway")
+	require.Positive(t, used())
+	many := flood(large, "large", 4)
+	require.LessOrEqual(t, used(), int64(limit))
+	got := series(t, reg)
+	require.Equal(t, used(), got["bytes"])
+	require.Positive(t, got["waits_total"])
+
+	for _, e := range []*execEnv{one, many} {
+		e.end(reason("terminated"))
+	}
+	one.half().requireEnded(t, 3*time.Second)
+	for range 4 {
+		many.half().requireEnded(t, 3*time.Second)
+	}
+	requireGivenBack(t, used)
+	require.Zero(t, series(t, reg)["bytes"])
+	require.Zero(t, kubeproxy.HeldBy())
+
+	var line map[string]any
+	require.Equal(t, 1, strings.Count(lines.String(), "\n"), "once a minute: %s", lines)
+	require.NoError(t, json.Unmarshal(lines.Bytes(), &line))
+	held := line["resource_bytes"].(float64)
+	require.Greater(t, held, float64(limit/3))
+	delete(line, "time")
+	delete(line, "resource_bytes")
+	delete(line, "held_bytes")
+	require.Equal(t, map[string]any{
+		"level": "WARN", "msg": "kubernetes: the memory for unread data of exec and attach is used up, commands wait until it is read",
+		"limit_bytes": float64(limit), "resource_id": large.String(), "resource": "large",
+	}, line)
+}

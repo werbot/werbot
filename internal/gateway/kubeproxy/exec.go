@@ -124,6 +124,7 @@ func (h *Handler) exec(w http.ResponseWriter, r *http.Request, p PodStream) {
 		h.guard.Log(e)
 		return
 	}
+	client.conn.held.belongs(&h.session.Resource)
 	err, e.Error = errAborted, errAborted.Message // of a panic
 	defer func() {
 		e.DurationUS = max(1, time.Since(start).Microseconds())
@@ -145,7 +146,7 @@ func (h *Handler) runExec(ctx context.Context, client *ClientStreams, x execRequ
 	// that waits for the client.
 	defer client.EndWith(cctx)()
 	e.Impersonated = h.acts
-	call := ExecCall{Path: x.path(), Query: q, As: h.actsIn(child)}
+	call := ExecCall{Path: x.path(), Query: q, As: h.actsIn(child), For: &h.session.Resource}
 	tap := newCopyTap(cctx)
 	err, kept := h.endOf(cctx, x.Verb, h.execIn(cctx, child, client, x, call, tap))
 	e.Error = lineError(kept)
