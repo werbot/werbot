@@ -54,9 +54,15 @@ func (hideStream) Close() error { return nil }
 // front of s, and returns its SSH address.
 func (s *appsStack) filterFront(t *testing.T, filter sdk.SessionFilter) string {
 	t.Helper()
+	return s.filterFrontIn(t, filter, t.TempDir())
+}
+
+// filterFrontIn is filterFront with its data in dir.
+func (s *appsStack) filterFrontIn(t *testing.T, filter sdk.SessionFilter, dir string) string {
+	t.Helper()
 	https, ssh := freeAddr(t), freeAddr(t)
 	cfg, err := gateway.LoadConfig(nil, env(map[string]string{
-		"WERBOT_GATEWAY_SERVER_URL": s.url, "WERBOT_GATEWAY_JOIN_TOKEN": s.newJoinToken(t), "WERBOT_GATEWAY_DATA_DIR": t.TempDir(),
+		"WERBOT_GATEWAY_SERVER_URL": s.url, "WERBOT_GATEWAY_JOIN_TOKEN": s.newJoinToken(t), "WERBOT_GATEWAY_DATA_DIR": dir,
 		"WERBOT_GATEWAY_SSH_ADDR": ssh, "WERBOT_GATEWAY_HTTPS_ADDR": https,
 		"WERBOT_GATEWAY_NAME": "filtered", "WERBOT_GATEWAY_DRAIN_TIMEOUT": "1s",
 	}))

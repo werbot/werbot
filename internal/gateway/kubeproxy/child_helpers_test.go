@@ -27,6 +27,7 @@ type children struct {
 	idle     time.Duration                                           // 0: no limit
 	fail     int                                                     // the recording of each fails with this event; 0: never
 	lost     error                                                   // why the streams refuse then; nil: the recording
+	atEnd    error                                                   // cuts each while it ends: its held output is lost
 	forget   bool                                                    // what is recorded: a test measures the heap
 	opening  func(ctx context.Context, r gateway.ChildRequest) error // nil: nothing waits
 
@@ -101,6 +102,9 @@ func (c *children) open(ctx context.Context, r gateway.ChildRequest) (context.Co
 			return
 		}
 		k.finished, k.endErr = true, err
+		if c.atEnd != nil {
+			cancel(c.atEnd)
+		}
 		stop()
 		if k.idles != nil {
 			k.idles.Stop()

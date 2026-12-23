@@ -101,6 +101,18 @@ func (h *Handler) endOf(ctx context.Context, verb string, err error) (told, kept
 	return filterWords(h.filter, err), withoutWords(verb, err)
 }
 
+// cutAtEnd is why the child of ctx was cut although its command ended with err, a code of
+// its own, nil when it was not: a part of the output that a filter held until the end was
+// lost, or the session was ended in that moment. It is for after the end of the child.
+func cutAtEnd(ctx context.Context, err error) *StatusError {
+	_, exited := errors.AsType[*ExitError](err)
+	cause := context.Cause(ctx)
+	if err != nil && !exited || cause == nil || !endReason.MatchString(cause.Error()) {
+		return nil
+	}
+	return closed(cause)
+}
+
 // filterWords is err of the cluster for the client of a session with the output filter f
 // (nil: none), which its words pass as any other answer does. When f fails, nothing of
 // them is left.

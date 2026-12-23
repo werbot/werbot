@@ -161,6 +161,9 @@ func (h *Handler) runExec(ctx context.Context, client *ClientStreams, x execRequ
 	default:
 		end(kept) // the pipeline logs it
 	}
+	if lost := cutAtEnd(cctx, err); lost != nil {
+		err, e.Error, e.SHA256 = lost, lost.Message, ""
+	}
 	return err
 }
 

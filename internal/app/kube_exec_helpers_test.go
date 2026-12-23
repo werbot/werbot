@@ -39,11 +39,12 @@ const execPath = kubePods + "/web/exec"
 type execStack struct {
 	*kubeStack
 	file string
+	gate chan struct{} // a held command goes on with each value
 }
 
 func startKubeExec(t *testing.T) *execStack {
 	t.Helper()
-	k := &execStack{kubeStack: startKube(t), file: strings.Repeat(uuid.NewString()+"\n", 2000)}
+	k := &execStack{kubeStack: startKube(t), file: strings.Repeat(uuid.NewString()+"\n", 2000), gate: make(chan struct{})}
 	k.kube = kubetest.New(t, kubetest.Options{Token: k.secret, Routes: map[string]http.HandlerFunc{kubetest.ExecPath: kubetest.Exec(k.run)}})
 	k.prod = k.createResource(t, k.gatewayID, "pods", "kubernetes",
 		&kubernetesv1.Config{Mode: "kubeconfig", Server: k.kube.URL.String(), CaPem: k.kube.CA.PEM}, "", true)
@@ -53,13 +54,20 @@ func startKubeExec(t *testing.T) *execStack {
 	return k
 }
 
-// run is what the pod does: a greeting that ends with 3, the two ends of a copy, output
-// without an end, or a command that ends only when its client leaves.
+// run is what the pod does: a greeting that ends with 3, an output after the gate, the two
+// ends of a copy, output without an end, or a command that ends only when its client leaves.
 func (k *execStack) run(ctx context.Context, c *kubetest.Command) error {
 	switch strings.Join(c.Args, " ") {
 	case "greet":
 		_, _ = fmt.Fprintln(c.Stdout, "hello from the pod")
 		return &kubeproxy.ExitError{Code: 3}
+	case "held 0", "held 3":
+		<-k.gate
+		_, _ = io.WriteString(c.Stdout, k.file)
+		if c.Args[1] == "3" {
+			return &kubeproxy.ExitError{Code: 3}
+		}
+		return nil
 	case "tar cf - /data":
 		_, err := io.WriteString(c.Stdout, k.file)
 		return err

@@ -15,7 +15,7 @@ import (
 var (
 	// stallLimit is how long the last output and the status wait for a client that
 	// reads nothing. While the command runs there is no limit but the idle one of the
-	// session: kubectl may take an output that is cut for a whole one.
+	// session: a client may pause and go on, and loses nothing.
 	stallLimit = 5 * time.Minute
 	// beatEvery is the time between two empty messages. They find a client that
 	// left while its input waits unread, and keep the balancers on the way awake.

@@ -53,8 +53,10 @@ type ChildRequest struct {
 // end reason. The caller then stops the command and calls end; a child nobody
 // ends is over soon after. end(err), called after the last read and write,
 // returns once the held output is written, the end is on its way to the server
-// and the recording is closed. It does not end the context; calling it again
-// does nothing.
+// and the recording is closed. It does not end the context, but for a child that is
+// cut meanwhile, because its filter or its recording failed on the held output: the
+// context has its cause then, before end returns, and the client did not get the
+// output. Calling it again does nothing.
 //
 // The text of an error is for the log: it carries what the server and the network
 // said. A caller tells its client by errors.Is: ErrParentEnded,
@@ -143,6 +145,9 @@ func (p *Pipeline) openChild(ctx, pctx context.Context, parent *Session, set *ch
 		return o.ctx, o.s, func(err error) {
 			once.Do(func() { c.ended <- err })
 			<-done
+			if s.cut {
+				<-o.ctx.Done() // it follows the context of Run on a goroutine of its own
+			}
 		}, nil
 	case <-done: // it waited for a gate, which refused it or was cut short
 		var refused error

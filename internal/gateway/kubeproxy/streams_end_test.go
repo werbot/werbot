@@ -106,8 +106,7 @@ type writerFunc func(p []byte) error
 
 func (f writerFunc) Write(p []byte) (int, error) { return len(p), f(p) }
 
-// A client may pause as long as it likes while its command runs: kubectl over SPDY
-// takes an output that is cut for a whole one.
+// A client may pause as long as it likes while its command runs, and loses nothing.
 func TestStreamsWaitForClientThatPauses(t *testing.T) {
 	eachClient(t, func(t *testing.T, connect func(t *testing.T, h *half) *rawClient) {
 		const limit, size = 50 * time.Millisecond, 8 << 20 // more than the kernel takes
