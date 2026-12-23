@@ -97,11 +97,14 @@ func TestAnalyzePlacelessHidden(t *testing.T) {
 		"tar cf - --add-file=a /tmp/b": true, "tar cf - --owner-map=a /tmp/b": true, "scp -o IdentityFile=a /tmp/b h:/": true, "install --strip-program=./a /tmp/b /tmp/c": true,
 		"rsync -f 'merge a' /tmp/b /tmp/c": true, "rsync --early-input=a /tmp/b /tmp/c": true, "jq --run-tests a": true, "jq 'import \"a\" as a; a::b' /tmp/b": true,
 		"jq -n 'include \"a\"; b'": true, "awk 'BEGIN {ARGV[1]=\"a\"} {print}' /tmp/b": true, "awk 'BEGIN {SYMTAB[\"x\"]=1} {print}' /tmp/b": true,
-		"awk '{print > \"a\"}' /tmp/b": true, "sh a": true, "bash --rcfile a": true, "bash -O extglob a": true,
+		`awk '/x/{ARGV[2]="secret";ARGC=3}{print}' /tmp/b`: true, `awk '/x/{SYMTAB["ARGC"]=3}{print}' /tmp/b`: true,
+		`sh -c 'awk "/x/{ARGV[2]=\"secret\";ARGC=3}{print}" /tmp/b'`: true,
+		"awk '{print > \"a\"}' /tmp/b":                               true,
+		"sh a":                                                       true, "bash --rcfile a": true, "bash -O extglob a": true,
 
 		"echo a b": false, "id bob": false, "kill 1": false, "ps aux": false, "uname -a": false, "sleep 5": false, "date -u": false, "date": false, "myapp -v": false,
 		"wc -l /tmp/a": false, "file /tmp/a": false, "tar cf - /tmp/a": false, "tar -xmf - -C /tmp": false, "tar cf - -C /tmp a": false, "tar -C /tmp -cf - a b": false, "jq .a /srv2/include": false, "find /tmp -name a": false, "sed 's/a/r b/' /tmp/a": false,
-		"sed '# r a' /tmp/a": false, "awk '{print $1}' /tmp/b": false, "sh": false, "bash -s": false, "sh -c 'cat /tmp/a'": false, "test -d /tmp/a": false, "df -h /tmp": false,
+		"sed '# r a' /tmp/a": false, "awk '{print $1}' /tmp/b": false, "awk '/x/{print}' /tmp/b": false, "sh": false, "bash -s": false, "sh -c 'cat /tmp/a'": false, "test -d /tmp/a": false, "df -h /tmp": false,
 	} {
 		_, hits, outside := c.AnalyzePlaceless(command, set)
 		if held {

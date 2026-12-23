@@ -60,7 +60,7 @@ func (c *Classifier) hidesFile(name string, args []word) bool {
 // roleHides is hidesFile of a program with the path role r: a file in an option the
 // role does not know, or in a script.
 func (c *Classifier) roleHides(name string, r pathRole, args []word) bool {
-	if programReads(args[1:], programFiles[name]) {
+	if programReads(name, args[1:]) {
 		return true
 	}
 	switch name {
@@ -100,10 +100,12 @@ func lateFolder(args []word) bool {
 	return hasOpt(opts, []string{"-C", "--directory"})
 }
 
-// programReads reports an argument, other than an absolute path, with one of words.
-func programReads(args []word, words []string) bool {
+// programReads reports an argument with one of the programFiles of name. An absolute
+// path is no jq program, but /x/{…} is one of awk.
+func programReads(name string, args []word) bool {
 	return slices.ContainsFunc(args, func(a word) bool {
-		return !strings.HasPrefix(a.text, "/") && slices.ContainsFunc(words, func(w string) bool { return strings.Contains(a.text, w) })
+		return (name == "awk" || !strings.HasPrefix(a.text, "/")) &&
+			slices.ContainsFunc(programFiles[name], func(w string) bool { return strings.Contains(a.text, w) })
 	})
 }
 
