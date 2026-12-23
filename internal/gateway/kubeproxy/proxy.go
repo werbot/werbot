@@ -89,7 +89,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case !ok:
 		h.refuse(w, r, http.StatusBadRequest, reasonBadRequest, errAmbiguousPath)
 	case upgrades(r):
-		h.refuse(w, r, http.StatusBadRequest, reasonBadRequest, errUpgrade)
+		h.upgrade(w, r, path)
 	case nodeRefused(r.Method, t):
 		h.refuse(w, r, http.StatusBadRequest, reasonBadRequest, errNodePath)
 	case h.refused != nil:
