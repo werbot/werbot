@@ -30,7 +30,7 @@ Two more things come with the flag. An instance admin who is also an owner or ad
 
 Who is an instance admin:
 
-- On a new installation, the user who completes the setup.
+- On a new installation, the user who completes the setup, in the web UI or [on the server](#set-up-on-the-server).
 - After an upgrade from a release without instance admins, every enabled owner of the organization, if the installation has exactly one. With several organizations nobody gets the flag, and you set it [with SQL](#make-a-user-an-instance-admin).
 - Nobody else. A member who becomes an owner later is no instance admin, and neither is the owner of a new organization.
 
@@ -60,6 +60,30 @@ Keep two instance admins. The account of the last one cannot be deleted (`last i
 The flag has no effect in a [restricted session](#accounts-shared-by-several-organizations). If an instance admin gets only such sessions, an owner or admin of that organization verifies the domain of the person's email ([sso.md](sso.md#verified-domains)), or, when the person has a password, turns [`sso_enforced`](sso.md#requiring-sso) off. The person then signs in again.
 
 An organization can be deleted only while another one has an owner who is not disabled; otherwise the answer is `this organization cannot be deleted: no other organization that is not being deleted has an active owner`. A suspended organization counts as another one. One that is being deleted does not, nor does one whose owner has not accepted the invitation yet.
+
+## Set up on the server
+
+The first setup in the web UI works once. An installation that was set up and has no account left, for example after changes in the database, does not open it again: the login page says that the operator has to set it up. Run this on the server:
+
+```sh
+werbot-server setup --email olga@example.com --login olga --name Olga --organization Acme
+```
+
+With the compose files: `docker compose exec werbot /werbot-server setup …`. The Enterprise binary is `werbot-ee`.
+
+- **Who can run it.** Whoever has the configuration of the server: the command reads the same `WERBOT_*` variables and works in the database.
+- **Password.** The command asks for it twice without showing it, or reads one line from standard input (`docker compose exec -T` with a pipe). It never is an argument or a variable. The rules are those of the setup page.
+- **Result.** The account is an instance admin and the owner of a new organization, as after the first setup, and signs in on the login page. `instance.setup` is in the [audit log](#audit) of the installation.
+- **Refusal.** While there is an account, the command answers `the installation has an account`. If that account cannot manage the installation, [set the flag with SQL](#make-a-user-an-instance-admin).
+- **New installation.** After the first start or `werbot-server migrate` the command works there too, instead of the setup page, which is closed afterwards.
+
+It creates a new organization and does not bring back those that remain. The new instance admin sees them under **Instance, Organizations** and can suspend, resume or delete them, but is no member of them: their resources, sessions, recordings and audit log stay closed. People get into an active organization that remains in these ways only, also while nobody has an account:
+
+- an invitation that was sent before, until it expires;
+- an identity provider of that organization with [**Create a member on first sign-in**](sso.md#provisioning-and-linking): somebody whose email has no account yet becomes a member;
+- SCIM (Enterprise), when the directory adds the person.
+
+Through a provider or SCIM a person gets the role `member`, or `admin` when the [mapping](sso.md#claims-mapping) says so, never `owner`. An admin can invite more people, also the new instance admin. To get back in with the data of an organization, restore a backup from the time when it had an owner ([upgrading.md](upgrading.md#backup)).
 
 ## Create an organization
 
@@ -118,6 +142,7 @@ Events of the installation belong to no organization. Only instance admins read 
 | Event | When |
 | --- | --- |
 | `instance.org.create` | An organization was created, by an instance admin or by a user for themselves; data has `org_id` and `name`. |
+| `instance.setup` | An operator [set the installation up on the server](#set-up-on-the-server); the target is the account, data has `email`, and `org_id` and `name` of its organization. |
 | `instance.settings.update` | The installation settings changed; data has `org_creation`. |
 | `instance.user.delete` | An instance admin deleted an account; data has `email`. |
 | `license.set`, `license.delete` | The license was uploaded or removed. |

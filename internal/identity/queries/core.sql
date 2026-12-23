@@ -1,9 +1,3 @@
--- name: LockSetup :exec
-SELECT pg_advisory_xact_lock(@key::bigint);
-
--- name: HasUsers :one
-SELECT EXISTS (SELECT 1 FROM users);
-
 -- name: CreateOrganization :one
 INSERT INTO organization (name) VALUES (@name) RETURNING id;
 

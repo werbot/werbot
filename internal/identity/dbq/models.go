@@ -368,6 +368,7 @@ type Installation struct {
 	OrgCreation       string
 	GatewayMinVersion string
 	ResealedKeyID     *string
+	SetupAt           *time.Time
 }
 
 type IpBlocklist struct {

@@ -60,8 +60,11 @@ func (*GetSetupStateRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetSetupStateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NeedsSetup    bool                   `protobuf:"varint,1,opt,name=needs_setup,json=needsSetup,proto3" json:"needs_setup,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	NeedsSetup bool                   `protobuf:"varint,1,opt,name=needs_setup,json=needsSetup,proto3" json:"needs_setup,omitempty"`
+	// The installation was set up and nobody has an account any more: an operator
+	// runs `werbot-server setup` on the server.
+	NoAccounts    bool `protobuf:"varint,2,opt,name=no_accounts,json=noAccounts,proto3" json:"no_accounts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -99,6 +102,13 @@ func (*GetSetupStateResponse) Descriptor() ([]byte, []int) {
 func (x *GetSetupStateResponse) GetNeedsSetup() bool {
 	if x != nil {
 		return x.NeedsSetup
+	}
+	return false
+}
+
+func (x *GetSetupStateResponse) GetNoAccounts() bool {
+	if x != nil {
+		return x.NoAccounts
 	}
 	return false
 }
@@ -1879,10 +1889,12 @@ var File_werbot_v1_auth_proto protoreflect.FileDescriptor
 const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\n" +
 	"\x14werbot/v1/auth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14werbot/v1/user.proto\"\x16\n" +
-	"\x14GetSetupStateRequest\"8\n" +
+	"\x14GetSetupStateRequest\"Y\n" +
 	"\x15GetSetupStateResponse\x12\x1f\n" +
 	"\vneeds_setup\x18\x01 \x01(\bR\n" +
-	"needsSetup\"\xea\x01\n" +
+	"needsSetup\x12\x1f\n" +
+	"\vno_accounts\x18\x02 \x01(\bR\n" +
+	"noAccounts\"\xea\x01\n" +
 	"\fSetupRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\x127\n" +

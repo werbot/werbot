@@ -604,17 +604,6 @@ func (q *Queries) GetUserOrg(ctx context.Context, userID uuid.UUID) (uuid.UUID, 
 	return org_id, err
 }
 
-const hasUsers = `-- name: HasUsers :one
-SELECT EXISTS (SELECT 1 FROM users)
-`
-
-func (q *Queries) HasUsers(ctx context.Context) (bool, error) {
-	row := q.db.QueryRow(ctx, hasUsers)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const isMemberEmail = `-- name: IsMemberEmail :one
 SELECT EXISTS (
     SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id
@@ -947,15 +936,6 @@ func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrg
 		&i.SsoEnforced,
 	)
 	return i, err
-}
-
-const lockSetup = `-- name: LockSetup :exec
-SELECT pg_advisory_xact_lock($1::bigint)
-`
-
-func (q *Queries) LockSetup(ctx context.Context, key int64) error {
-	_, err := q.db.Exec(ctx, lockSetup, key)
-	return err
 }
 
 const lockUserAgents = `-- name: LockUserAgents :exec

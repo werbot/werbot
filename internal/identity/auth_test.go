@@ -23,7 +23,7 @@ func TestSetupOnlyOnce(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	ctx := context.Background()
 
-	needs, err := svc.NeedsSetup(ctx)
+	needs, _, err := svc.SetupState(ctx)
 	require.NoError(t, err)
 	assert.True(t, needs)
 
@@ -31,7 +31,7 @@ func TestSetupOnlyOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, token)
 
-	needs, err = svc.NeedsSetup(ctx)
+	needs, _, err = svc.SetupState(ctx)
 	require.NoError(t, err)
 	assert.False(t, needs)
 

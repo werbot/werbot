@@ -177,7 +177,10 @@ func TestLicenseUsage(t *testing.T) {
 	active(e.f.OrgID, "agent", a2, 40)
 	active(e.f.OrgID, "agent", a3, 5)
 
+	const setUp = "SELECT count(*) FROM installation WHERE setup_at IS NOT NULL"
+	require.Zero(t, e.count(t, setUp), "control: accounts by SQL")
 	require.NoError(t, e.jobs.Usage(ctx), "no license")
+	assert.Equal(t, 1, e.count(t, setUp), "an installation with an account is set up")
 	var users, agents int
 	var at time.Time
 	require.NoError(t, e.sys.QueryRow(ctx, "SELECT active_users, active_agents, usage_at FROM installation").Scan(&users, &agents, &at))

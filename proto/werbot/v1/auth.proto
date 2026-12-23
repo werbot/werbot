@@ -55,6 +55,9 @@ service AuthService {
 message GetSetupStateRequest {}
 message GetSetupStateResponse {
   bool needs_setup = 1;
+  // The installation was set up and nobody has an account any more: an operator
+  // runs `werbot-server setup` on the server.
+  bool no_accounts = 2;
 }
 
 message SetupRequest {

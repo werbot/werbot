@@ -49,9 +49,11 @@ ORDER BY u.email;
 
 -- name: UpdateInstallationUsage :one
 -- Counts the people and agents with a usage_daily row on the last 30 UTC days,
--- today included, each once across organizations.
+-- today included, each once across organizations. An installation with an account is
+-- set up, whoever made the account.
 UPDATE installation SET
     active_users = (SELECT count(DISTINCT u.subject_id) FROM usage_daily u WHERE u.kind = 'human' AND u.day > sqlc.arg(today)::date - 30),
     active_agents = (SELECT count(DISTINCT u.subject_id) FROM usage_daily u WHERE u.kind = 'agent' AND u.day > sqlc.arg(today)::date - 30),
-    usage_at = @usage_at::timestamptz
+    usage_at = @usage_at::timestamptz,
+    setup_at = coalesce(setup_at, CASE WHEN EXISTS (SELECT 1 FROM users) THEN now() END)
 RETURNING active_users, active_agents;

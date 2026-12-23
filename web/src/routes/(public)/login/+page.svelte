@@ -13,6 +13,9 @@
 	import { isSSOError } from '#lib/sso/login.js';
 	import { linkedFormProvider, loginChoice, passwordShown, type LoginChoice } from '#lib/sso/startLogin.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	let email = $state('');
 	let login = $state('');
@@ -72,7 +75,10 @@
 	});
 </script>
 
-{#if challenge}
+{#if data.noAccounts}
+	<h1>{m.auth_login_title()}</h1>
+	<p class="operator">{m.auth_no_accounts()}</p>
+{:else if challenge}
 	<LoginMfaStep
 		mfaToken={challenge.mfaToken}
 		methods={challenge.methods}
@@ -129,6 +135,12 @@
 	.org {
 		margin: 0;
 		font: var(--miso-font-ui-12-reg);
+		color: var(--miso-txt-secondary);
+	}
+
+	.operator {
+		margin: var(--miso-sp-12) 0 0;
+		font: var(--miso-font-ui-14-reg);
 		color: var(--miso-txt-secondary);
 	}
 

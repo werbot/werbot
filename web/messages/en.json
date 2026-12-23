@@ -7,6 +7,7 @@
 	"auth_setup_title": "Set up Werbot",
 	"auth_setup_submit": "Create owner account",
 	"auth_login_title": "Sign in",
+	"auth_no_accounts": "Nobody has an account on this installation: its operator has to set it up with the setup command on the server.",
 	"auth_login_submit": "Sign in",
 	"auth_logout": "Log out",
 	"auth_forgot_link": "Forgot password?",
