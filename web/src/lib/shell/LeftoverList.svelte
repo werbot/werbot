@@ -7,6 +7,7 @@
 	import { roleName } from '#lib/features.js';
 	import CellLead from '#lib/CellLead.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { leftoverItem, mayAsk } from './leftovers.svelte.js';
 	import { readLeftovers, removeLeftover, type Leftover } from './removal.js';
@@ -122,6 +123,7 @@
 
 <Modal open={removing !== null} onclose={cancel} title="{action(removing)}: {removing?.name}">
 	<p>{removing?.confirm}</p>
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={cancel}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={remove}>{action(removing)}</Button>

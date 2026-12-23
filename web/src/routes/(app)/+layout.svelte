@@ -10,6 +10,7 @@
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
 	import { limitBanners } from '#lib/limits.js';
+	import OrgBanner from '#lib/orgdata/OrgBanner.svelte';
 	import PrimaryMenu from '#lib/shell/PrimaryMenu.svelte';
 	import ContextColumn from '#lib/shell/ContextColumn.svelte';
 	import StepUpDialog from '#lib/StepUpDialog.svelte';
@@ -65,8 +66,9 @@
 		/>
 	{/if}
 	<main class="miso-scroll">
-		{#if notices.length > 0}
+		{#if notices.length > 0 || data.session.organizationState !== 'active'}
 			<div class="banners">
+				<OrgBanner session={data.session} />
 				{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
 			</div>
 		{/if}

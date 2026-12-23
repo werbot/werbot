@@ -16,6 +16,7 @@
 	import PoolDetails from '#lib/gateways/PoolDetails.svelte';
 	import VersionNotice from '#lib/gateways/VersionNotice.svelte';
 	import { outdated } from '#lib/gateways/versions.js';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,7 +27,17 @@
 	let instanceMenu = $state('');
 	let failed = $state(false);
 	let open = $state('');
-	let confirm = $state<{ title: string; text: string; run: () => Promise<unknown>; precondition?: string }>();
+	interface Confirm {
+		title: string;
+		text: string;
+		run: () => Promise<unknown>;
+		/** the success toast, Deleted when absent */
+		done?: string;
+		precondition?: string;
+		/** a frozen plan adds back nothing of what run takes away */
+		removes?: boolean;
+	}
+	let confirm = $state<Confirm>();
 	let confirming = $state(false);
 	let tokenOpen = $state(false);
 
@@ -42,15 +53,15 @@
 		}
 	}
 
-	function ask(title: string, text: string, run: () => Promise<unknown>, precondition?: string) {
-		confirm = { title, text, run, precondition };
+	function ask(question: Confirm) {
+		confirm = question;
 		confirming = true;
 	}
 
 	async function runConfirmed() {
 		try {
 			await confirm?.run();
-			toast({ tone: 'success', text: m.common_deleted() });
+			toast({ tone: 'success', text: confirm?.done ?? m.common_deleted() });
 			await refresh();
 		} catch (e) {
 			failToast(orgStateText(e) || (confirm?.precondition && ConnectError.from(e).code === Code.FailedPrecondition ? confirm.precondition : e));
@@ -72,7 +83,12 @@
 	});
 
 	function askDeletePool(pool: Gateway) {
-		ask(m.gateways_delete(), m.gateways_delete_confirm(), () => gateways.deleteGateway({ id: pool.id }), m.gateways_delete_has_resources());
+		ask({
+			title: m.gateways_delete(),
+			text: m.gateways_delete_confirm(),
+			run: () => gateways.deleteGateway({ id: pool.id }),
+			precondition: m.gateways_delete_has_resources()
+		});
 	}
 
 	onMount(() => {
@@ -148,13 +164,16 @@
 			bind:creating={tokenOpen}
 			bind:instanceMenu
 			ondeleteInstance={(i) =>
-				ask(m.gateways_instance_delete(), m.gateways_instance_delete_confirm(), () => gateways.deleteGatewayInstance({ id: i.id }))}
+				ask({ title: m.gateways_instance_delete(), text: m.gateways_instance_delete_confirm(), run: () => gateways.deleteGatewayInstance({ id: i.id }), removes: true })}
+			askRevoke={(run) =>
+				ask({ title: m.gateways_token_revoke(), text: m.gateways_token_revoke_confirm(), run, done: m.gateways_token_revoked(), removes: true })}
 		/>
 	{/if}
 </Drawer>
 
 <Modal bind:open={confirming} title={confirm?.title}>
 	{confirm?.text}
+	{#if confirm?.removes}<FrozenNote />{/if}
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (confirming = false)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={runConfirmed}>{confirm?.title}</Button>

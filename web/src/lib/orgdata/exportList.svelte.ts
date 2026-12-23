@@ -125,6 +125,10 @@ export class ExportList {
 			else if (status === 404) {
 				failToast(m.orgdata_export_gone());
 				await this.load();
+			} else if (status === 409) {
+				// the state of the organization changed since GetExport: the list is read again, so it says how things are
+				failToast(new ConnectError('', Code.FailedPrecondition));
+				await this.load();
 			} else throw new ConnectError('', refusals[status] ?? Code.Unavailable);
 		} catch (e) {
 			failToast(e);

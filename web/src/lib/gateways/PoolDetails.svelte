@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { Badge, Button, Chip, PropertyRow, Tooltip, toast } from '#lib/ui/index.js';
 	import FormField from '#lib/FormField.svelte';
 	import { gateways } from '#lib/api.js';
@@ -13,14 +14,24 @@
 	import TokenDialog from './TokenDialog.svelte';
 	import TokensTable from './TokensTable.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import { frozenNote } from '#lib/orgdata/lifecycle.js';
 
 	let {
 		pool,
 		ondeleteInstance,
+		askRevoke,
 		reload,
 		creating = $bindable(false),
 		instanceMenu = $bindable('')
-	}: { pool: Gateway; ondeleteInstance: (i: GatewayInstance) => void; reload: () => Promise<void>; creating?: boolean; instanceMenu?: string } = $props();
+	}: {
+		pool: Gateway;
+		ondeleteInstance: (i: GatewayInstance) => void;
+		/** asks before run, which revokes a token */
+		askRevoke: (run: () => Promise<void>) => void;
+		reload: () => Promise<void>;
+		creating?: boolean;
+		instanceMenu?: string;
+	} = $props();
 
 	let tokens = $state<JoinToken[]>([]);
 	let failed = $state(false);
@@ -61,13 +72,15 @@
 		}
 	}
 
-	async function revoke(t: JoinToken) {
-		try {
-			await gateways.revokeJoinToken({ id: t.id });
-			await refresh();
-		} catch (e) {
-			failToast(e);
-		}
+	async function revokeToken(t: JoinToken) {
+		await gateways.revokeJoinToken({ id: t.id });
+		await refresh();
+	}
+
+	// no new token while the plan is frozen: the person is asked then
+	function revoke(t: JoinToken) {
+		if (frozenNote(page.data.features?.planState)) askRevoke(() => revokeToken(t));
+		else revokeToken(t).catch(failToast);
 	}
 
 	onMount(() => {

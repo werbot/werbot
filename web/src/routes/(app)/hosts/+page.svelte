@@ -11,6 +11,7 @@
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
@@ -116,6 +117,7 @@
 
 <Modal open={revoking !== null} onclose={() => (revoking = null)} title={m.hosts_revoke()}>
 	<p>{m.hosts_revoke_confirm({ hostname: revoking?.hostname ?? '' })}</p>
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (revoking = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={revoke}>{m.hosts_revoke()}</Button>

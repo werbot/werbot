@@ -5,6 +5,7 @@
 	import { readPubKeyFile } from '#lib/sshkey.js';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
@@ -166,6 +167,7 @@
 
 <Modal open={removing !== null} onclose={() => (removing = null)} title={m.keys_delete()}>
 	<p>{m.keys_delete_confirm()}</p>
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (removing = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={remove}>{m.keys_delete()}</Button>

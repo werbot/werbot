@@ -17,6 +17,7 @@
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -210,6 +211,7 @@
 
 <Modal open={removing !== null} onclose={() => (removing = null)} title={m.members_remove()}>
 	<p>{m.members_remove_confirm()}</p>
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (removing = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={remove}>{m.members_remove()}</Button>

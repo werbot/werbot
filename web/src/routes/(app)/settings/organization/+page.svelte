@@ -1,12 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { Banner, Button, Modal, PropertyRow, SettingsCard, Skeleton } from '#lib/ui/index.js';
 	import { fmtShort } from '#lib/format.js';
+	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import DeleteDialog from '#lib/orgdata/DeleteDialog.svelte';
+	import DeleteSection from '#lib/orgdata/DeleteSection.svelte';
 	import { ExportList } from '#lib/orgdata/exportList.svelte.js';
 	import ExportSection from '#lib/orgdata/ExportSection.svelte';
 	import { exportLink } from '#lib/orgdata/exports.js';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import { needsSecret, recordingsNote, unreadableWarning } from '#lib/orgdata/storage.js';
 	import StorageForm from '#lib/orgdata/StorageForm.svelte';
 	import { StoragePage } from '#lib/orgdata/storagePage.svelte.js';
@@ -16,6 +21,11 @@
 
 	const model = new StoragePage();
 	const exports = new ExportList();
+
+	let deleting = $state(false);
+	// only an active organization can be deleted by its owner
+	const deletable = $derived(page.data.session.role === Role.OWNER && page.data.session.organizationState === 'active');
+	const rotation = $derived(!!page.data.features.features?.includes('rotation'));
 
 	const changeable = $derived(model.loaded && !model.failed && model.owner);
 	const where = $derived(
@@ -33,6 +43,9 @@
 <PageHeader title={m.orgdata_title()}>
 	{#snippet toolbar()}
 		<div class="actions">
+			{#if deletable}
+				<Button size={40} scheme="g" variant="plain" iconLeft="block" onclick={() => (deleting = true)}>{m.orgdata_delete()}</Button>
+			{/if}
 			{#if changeable && model.saved}
 				<Button size={40} scheme="g" variant="plain" iconLeft="trash" disabled={model.busy} onclick={model.askRemove}>{m.orgdata_remove()}</Button>
 			{/if}
@@ -81,7 +94,12 @@
 		</SettingsCard>
 	{/if}
 	{#if model.owner}<ExportSection model={exports} />{/if}
+	{#if deletable}<DeleteSection {rotation} />{/if}
 </PageBody>
+
+{#if deleting}
+	<DeleteDialog bind:open={deleting} name={page.data.session.organization?.name ?? ''} {rotation} />
+{/if}
 
 <Modal open={model.asking === 'change'} onclose={() => (model.asking = '')} title={m.orgdata_change_title()}>
 	<p>{m.orgdata_change_confirm()}</p>
@@ -97,6 +115,7 @@
 	<p>{m.orgdata_remove_confirm()}</p>
 	{#if model.left > 0n}<p>{unreadableWarning(model.left)}</p>{/if}
 	{#if exports.list.some(exportLink)}<p>{m.orgdata_export_bucket_warning()}</p>{/if}
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (model.asking = '')}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={model.remove}>{m.orgdata_remove()}</Button>

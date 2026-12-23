@@ -5,6 +5,7 @@
 	import { access, members, teams } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import { userOptions } from '#lib/members/options.js';
 	import type { Binding } from '#lib/gen/werbot/v1/access_pb.js';
 	import type { Resource } from '#lib/gen/werbot/v1/resource_pb.js';
@@ -161,6 +162,7 @@
 
 <Modal open={removing !== null} onclose={() => (removing = null)} title={m.access_remove()}>
 	<p>{m.access_remove_confirm()}</p>
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (removing = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={remove}>{m.access_remove()}</Button>

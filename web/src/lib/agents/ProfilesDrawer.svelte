@@ -2,6 +2,7 @@
 	import { Button, Drawer, EmptyState, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
 	import Ago from '#lib/Ago.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import { agentProfiles } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
@@ -94,6 +95,7 @@
 
 <Modal open={revoking !== null} onclose={() => (revoking = null)} title={m.agents_profiles_revoke()}>
 	<p>{m.agents_profiles_revoke_confirm()}</p>
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (revoking = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={revoke}>{m.agents_profiles_revoke()}</Button>

@@ -289,8 +289,8 @@ test('a download that is cancelled or refused starts no link', async () => {
 	expect(toasts).toHaveLength(0);
 
 	stepUp.mockResolvedValue(true);
-	const say = { 401: 'alert: Invalid credentials or the session has expired', 403: 'alert: You do not', 404: 'alert: This export can no longer', 503: 'alert: The server is unavailable' };
-	for (const codes of [[401], [403, 403], [404], [403, 404], [503], [403, 503]]) {
+	const say = { 401: 'alert: Invalid credentials or the session has expired', 403: 'alert: You do not', 404: 'alert: This export can no longer', 409: 'alert: The action is not possible', 503: 'alert: The server is unavailable' };
+	for (const codes of [[401], [403, 403], [404], [403, 404], [409], [503], [403, 503]]) {
 		const last = codes.at(-1) as keyof typeof say;
 		toasts.length = 0;
 		stepUp.mockClear();
@@ -301,8 +301,8 @@ test('a download that is cancelled or refused starts no link', async () => {
 		expect(run.begun, String(last)).toHaveLength(0);
 		expect(told(), String(last)).toEqual([expect.stringContaining(say[last])]);
 		expect(stepUp, String(last)).toHaveBeenCalledTimes(asks);
-		// the row of an export that is gone does not stay
-		expect(client.listExports, String(last)).toHaveBeenCalledTimes(last === 404 ? 1 : 0);
+		// the row of an export that is gone does not stay, and a state that refuses the file is read again
+		expect(client.listExports, String(last)).toHaveBeenCalledTimes(last === 404 || last === 409 ? 1 : 0);
 		expect(model.busy).toBe(false);
 	}
 });

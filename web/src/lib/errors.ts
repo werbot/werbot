@@ -1,3 +1,4 @@
+import { page } from '$app/state';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { toast } from '#lib/ui/index.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -22,12 +23,24 @@ const messages: Partial<Record<Code, () => string>> = {
 	[Code.Unavailable]: m.error_unavailable
 };
 
-// the answers of the server for an organization that is not active or whose plan is frozen
+// the answers of the server for an organization that is not active or whose plan is frozen, or that only an instance admin restores
 const orgStates: Partial<Record<string, () => string>> = {
 	'organization suspended': m.error_org_suspended,
 	'organization pending deletion': m.error_org_pending_deletion,
 	'organization is being purged': m.error_org_purging,
-	'organization frozen': m.error_org_frozen
+	'organization frozen': m.error_org_frozen,
+	// modules answer "license expired" for a frozen plan too, which no new license ends; with another plan the page says its own
+	'license expired': () => (page.data.features?.planState === 'frozen' ? m.error_org_frozen() : ''),
+	// one text for every reason: the server does not say which it is
+	'only an instance admin can restore this organization': m.error_org_restore_admin_only
+};
+
+// Unavailable answers that another try may not cure: the general text would be untrue of them. A network error is
+// Unavailable too, so they are known by their text
+const unavailable: Partial<Record<string, () => string>> = {
+	'the legal holds cannot be read, try again later': m.error_holds_unread,
+	'the retention of the recordings cannot be read, try again later': m.error_retention_unread,
+	'organization is being changed, try again later': m.error_org_busy
 };
 
 const precondition = /: failed precondition$/;
@@ -36,7 +49,7 @@ export function errorMessage(e: unknown): string {
 	const c = ConnectError.from(e);
 	const limit = c.code === Code.FailedPrecondition ? planLimitName(c.rawMessage) : null;
 	if (limit) return m.error_plan_limit_reached({ limit: limitLabel(limit) });
-	return orgStateText(e) || (messages[c.code] ?? m.error_unknown)();
+	return orgStateText(e) || unavailable[reason(e, Code.Unavailable, /: unavailable$/)]?.() || (messages[c.code] ?? m.error_unknown)();
 }
 
 /** What the server says when the organization is not active or its plan is frozen; '' for any other error. A page that has its own text for a FailedPrecondition asks here first. */

@@ -1,8 +1,11 @@
 import { Code, ConnectError } from '@connectrpc/connect';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { dismissToast, toasts } from '#lib/ui/index.js';
 import { m } from '#lib/paraglide/messages.js';
-import { failToast, refusal, serverText } from './errors.js';
+import { errorMessage, failToast, orgStateText, refusal, serverText } from './errors.js';
+
+const data = vi.hoisted(() => ({ features: { planState: '' } }));
+vi.mock('$app/state', () => ({ page: { data } }));
 
 afterEach(() => [...toasts].forEach((t) => dismissToast(t.id)));
 
@@ -65,4 +68,31 @@ test('the state of the organization has its own text, also through refusal', () 
 	expect(refusal(new ConnectError('organization is active: failed precondition', Code.FailedPrecondition))).toBe('Organization is active');
 	failToast(new ConnectError('organization suspended', Code.PermissionDenied));
 	expect(toasts.at(-1)?.text).toBe(m.error_permission_denied());
+});
+
+test('a refused restore says who can restore, whatever the reason', () => {
+	const refused = new ConnectError('only an instance admin can restore this organization: failed precondition', Code.FailedPrecondition);
+	failToast(refusal(refused));
+	expect(toasts.map((t) => t.text)).toEqual([m.error_org_restore_admin_only()]);
+});
+
+test('an answer that a retry may not cure says what is wrong, a network error stays general', () => {
+	const texts: [string, string][] = [
+		['the legal holds cannot be read, try again later', m.error_holds_unread()],
+		['the retention of the recordings cannot be read, try again later', m.error_retention_unread()],
+		['organization is being changed, try again later', m.error_org_busy()]
+	];
+	for (const [text] of texts) failToast(refusal(new ConnectError(`${text}: unavailable`, Code.Unavailable)));
+	failToast(new ConnectError('fetch failed', Code.Unavailable));
+	expect(toasts.map((t) => t.text)).toEqual([...texts.map(([, shown]) => shown), m.error_unavailable()]);
+});
+
+test('a frozen plan is never called an expired license', () => {
+	const refused = new ConnectError('license expired', Code.FailedPrecondition);
+	// an own installation whose license ran out keeps what the pages say of it
+	expect(orgStateText(refused)).toBe('');
+	data.features.planState = 'frozen';
+	expect(errorMessage(refused)).toBe(m.error_org_frozen());
+	expect(refusal(refused)).toBe(refused);
+	data.features.planState = '';
 });

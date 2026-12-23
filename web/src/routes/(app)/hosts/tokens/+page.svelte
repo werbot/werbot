@@ -9,6 +9,7 @@
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import { hostTabs } from '#lib/hosts/hosts.js';
 	import TokenDialog from '#lib/hosts/TokenDialog.svelte';
@@ -120,6 +121,7 @@
 
 <Modal open={revoking !== null} onclose={() => (revoking = null)} title={m.host_tokens_revoke()}>
 	<p>{m.host_tokens_revoke_confirm({ name: revoking?.name ?? '' })}</p>
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (revoking = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={revoke}>{m.host_tokens_revoke()}</Button>
