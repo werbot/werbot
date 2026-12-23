@@ -15,7 +15,7 @@ import (
 
 // lookupRef runs a gateway lookup in orgID; no member row is ErrNotFound, a
 // disabled member ErrMembershipDisabled. One statement returns the member
-// with its teams, in one round trip.
+// with its teams, in one round trip. An expired member is no row.
 func (s *Service) lookupRef(orgID uuid.UUID, q func(*dbq.Queries) (dbq.LookupLoginUserRow, error)) (UserRef, error) {
 	var (
 		ref      UserRef
@@ -52,7 +52,7 @@ func (s *Service) LookupLogin(ctx context.Context, orgID uuid.UUID, login string
 
 // Membership returns the role of userID in orgID; no member row is
 // ErrNotFound, a disabled member ErrMembershipDisabled. It implements
-// oauth.Users.
+// oauth.Users. An expired member is no row.
 func (s *Service) Membership(ctx context.Context, orgID, userID uuid.UUID) (string, error) {
 	var r dbq.GetMemberRoleRow
 	err := dbx.ReadInOrg(s.pool, orgID, userID, func(rd *dbx.Read) (err error) {

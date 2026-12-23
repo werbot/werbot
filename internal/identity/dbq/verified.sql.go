@@ -28,7 +28,8 @@ func (q *Queries) MarkEmailVerified(ctx context.Context, arg MarkEmailVerifiedPa
 
 const userByVerifiedEmail = `-- name: UserByVerifiedEmail :one
 SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = $1 AND m.disabled_at IS NULL AND lower(u.email) = $2 AND u.email_verified_at IS NOT NULL
+WHERE m.org_id = $1 AND m.disabled_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+    AND lower(u.email) = $2 AND u.email_verified_at IS NOT NULL
 `
 
 type UserByVerifiedEmailParams struct {

@@ -90,12 +90,21 @@ func writeSSOEnforced(ctx context.Context, st *dbq.Queries, p principal.Principa
 var ErrSSORequired = fmt.Errorf("organization requires sso: %w", apperr.ErrFailedPrecondition)
 
 // lockPasswordLogin is lockLoginMember for a session a password opens: a member
-// who must use the identity provider of orgID is ErrSSORequired.
+// who must use the identity provider of orgID is ErrSSORequired. A password opens no
+// temporary membership (SwitchOrganization does): ErrMembershipDisabled.
 func lockPasswordLogin(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
-	role, err := lockLoginMember(ctx, st, orgID, userID)
+	m, err := lockLoginMember(ctx, st, orgID, userID)
+	if err == nil && m.Support {
+		err = ErrMembershipDisabled
+	}
 	if err != nil {
 		return err
 	}
+	return refuseSSO(ctx, st, orgID, m.Role)
+}
+
+// refuseSSO is ErrSSORequired when ssoRequired says so.
+func refuseSSO(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, role string) error {
 	if sso, err := ssoRequired(ctx, st, orgID, role); err != nil || !sso {
 		return err
 	}

@@ -51,7 +51,7 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 	if err := ensureDeletable(ctx, tx, userID); err != nil {
 		return uuid.Nil, err
 	}
-	orgs, err := deleteAccount(ctx, st, userID)
+	orgs, err := s.deleteAccount(ctx, tx, userID)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -66,8 +66,15 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 // deleteAccount deletes userID, whom ensureDeletable let go in the same
 // transaction, and returns the organizations that lost the member. It locks
 // the memberships, then the agents, of every organization before the cascade
-// reaches them.
-func deleteAccount(ctx context.Context, st *dbq.Queries, userID uuid.UUID) ([]dbq.LockUserMembershipsRow, error) {
+// reaches them. The support access of the account ends first
+// (DeprovisionDeps.EndSupportAccess), so its organization is not one of them.
+func (s *Service) deleteAccount(ctx context.Context, tx pgx.Tx, userID uuid.UUID) ([]dbq.LockUserMembershipsRow, error) {
+	if s.deprov.EndSupportAccess != nil {
+		if err := s.deprov.EndSupportAccess(ctx, tx, userID); err != nil {
+			return nil, err
+		}
+	}
+	st := newStore(tx)
 	orgs, err := st.LockUserMemberships(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -83,6 +90,7 @@ func deleteAccount(ctx context.Context, st *dbq.Queries, userID uuid.UUID) ([]db
 // returns how many. An instance admin stays. So does whoever joins another
 // organization at the same moment: the answer comes under the lock of the account,
 // which every new membership needs. The caller has the lock of the installation.
+// Support access is no membership here: it ends with the account.
 func (s *Service) DeleteOrphanedAccounts(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID) (deleted int, err error) {
 	st := newStore(tx)
 	for _, id := range userIDs {
@@ -99,7 +107,7 @@ func (s *Service) DeleteOrphanedAccounts(ctx context.Context, tx pgx.Tx, userIDs
 		if !orphaned {
 			continue
 		}
-		if _, err := deleteAccount(ctx, st, id); err != nil {
+		if _, err := s.deleteAccount(ctx, tx, id); err != nil {
 			return 0, err
 		}
 		deleted++

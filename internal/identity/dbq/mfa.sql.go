@@ -184,7 +184,7 @@ func (q *Queries) DeleteWebAuthnCredential(ctx context.Context, arg DeleteWebAut
 }
 
 const getCLISessionRole = `-- name: GetCLISessionRole :one
-SELECT m.role, c.agent_id, o.require_mfa, (u.instance_admin AND NOT c.idp_bound)::bool AS instance_admin, c.idp_bound,
+SELECT m.role, m.support_request_id, c.agent_id, o.require_mfa, (u.instance_admin AND NOT c.idp_bound)::bool AS instance_admin, c.idp_bound,
     (CASE WHEN g.purge_started_at IS NOT NULL THEN 'purging' ELSE g.state END)::text AS org_state,
     (EXISTS (SELECT 1 FROM totp_secret t WHERE t.user_id = c.user_id AND t.confirmed_at IS NOT NULL)
         OR EXISTS (SELECT 1 FROM webauthn_credential w WHERE w.user_id = c.user_id))::bool AS has_factor,
@@ -193,6 +193,7 @@ FROM cli_session c
 JOIN users u ON u.id = c.user_id
 JOIN organization g ON g.id = c.org_id
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
+    AND (m.expires_at IS NULL OR m.expires_at > now())
 JOIN org_setting o ON o.org_id = c.org_id
 LEFT JOIN mfa_verification v ON v.user_id = c.user_id AND v.org_id = c.org_id AND v.binding = 'cli:' || c.id::text
 WHERE c.id = $1 AND c.org_id = $2 AND c.user_id = $3 AND c.revoked_at IS NULL
@@ -207,25 +208,28 @@ type GetCLISessionRoleParams struct {
 }
 
 type GetCLISessionRoleRow struct {
-	Role          string
-	AgentID       *uuid.UUID
-	RequireMfa    string
-	InstanceAdmin bool
-	IdpBound      bool
-	OrgState      string
-	HasFactor     bool
-	MfaAt         *time.Time
+	Role             string
+	SupportRequestID *uuid.UUID
+	AgentID          *uuid.UUID
+	RequireMfa       string
+	InstanceAdmin    bool
+	IdpBound         bool
+	OrgState         string
+	HasFactor        bool
+	MfaAt            *time.Time
 }
 
 // A Bearer request: the live cli_session of the token, its agent and
-// idp_bound, the enabled member's role, the user's instance admin flag (never
-// in a bound session), the state of the organization and MFA state as for a
-// cookie, with the newest second factor verified for this cli_session.
+// idp_bound, the role of the member, who is enabled and not expired, the
+// request that gives a temporary one access, the user's instance admin flag (never in a
+// bound session), the state of the organization and MFA state as for a cookie, with the
+// newest second factor verified for this cli_session.
 func (q *Queries) GetCLISessionRole(ctx context.Context, arg GetCLISessionRoleParams) (GetCLISessionRoleRow, error) {
 	row := q.db.QueryRow(ctx, getCLISessionRole, arg.ID, arg.OrgID, arg.UserID)
 	var i GetCLISessionRoleRow
 	err := row.Scan(
 		&i.Role,
+		&i.SupportRequestID,
 		&i.AgentID,
 		&i.RequireMfa,
 		&i.InstanceAdmin,
@@ -314,7 +318,7 @@ func (q *Queries) GetRequireMFA(ctx context.Context, orgID uuid.UUID) (string, e
 }
 
 const getSessionByToken = `-- name: GetSessionByToken :one
-SELECT s.id, s.user_id, s.org_id, m.role, s.last_seen_at < now() - interval '1 minute' AS stale, s.mfa_at, o.require_mfa,
+SELECT s.id, s.user_id, s.org_id, m.role, m.support_request_id, s.last_seen_at < now() - interval '1 minute' AS stale, s.mfa_at, o.require_mfa,
     (u.instance_admin AND NOT s.idp_bound)::bool AS instance_admin, s.idp_bound,
     (CASE WHEN g.purge_started_at IS NOT NULL THEN 'purging' ELSE g.state END)::text AS org_state,
     (EXISTS (SELECT 1 FROM totp_secret t WHERE t.user_id = s.user_id AND t.confirmed_at IS NOT NULL)
@@ -323,26 +327,29 @@ FROM user_session s
 JOIN users u ON u.id = s.user_id
 JOIN organization g ON g.id = s.org_id
 JOIN membership m ON m.org_id = s.org_id AND m.user_id = s.user_id AND m.disabled_at IS NULL
+    AND (m.expires_at IS NULL OR m.expires_at > now())
 JOIN org_setting o ON o.org_id = s.org_id
 WHERE s.token_hash = $1 AND s.expires_at > now()
 `
 
 type GetSessionByTokenRow struct {
-	ID            uuid.UUID
-	UserID        uuid.UUID
-	OrgID         uuid.UUID
-	Role          string
-	Stale         bool
-	MfaAt         *time.Time
-	RequireMfa    string
-	InstanceAdmin bool
-	IdpBound      bool
-	OrgState      string
-	HasFactor     bool
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	OrgID            uuid.UUID
+	Role             string
+	SupportRequestID *uuid.UUID
+	Stale            bool
+	MfaAt            *time.Time
+	RequireMfa       string
+	InstanceAdmin    bool
+	IdpBound         bool
+	OrgState         string
+	HasFactor        bool
 }
 
 // A cookie request: the live session and whether it is bound to its
-// organization (idp_bound), the enabled member's role, the user's instance
+// organization (idp_bound), the role of the member, who is enabled and not
+// expired, the request that gives a temporary one access, the user's instance
 // admin flag (never in a bound session), the state of the organization
 // (principal.Principal.OrgState) and MFA state (the session's last second
 // factor, the organization's requirement, whether the user has a factor;
@@ -355,6 +362,7 @@ func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (GetS
 		&i.UserID,
 		&i.OrgID,
 		&i.Role,
+		&i.SupportRequestID,
 		&i.Stale,
 		&i.MfaAt,
 		&i.RequireMfa,

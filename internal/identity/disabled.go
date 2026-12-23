@@ -15,10 +15,11 @@ import (
 
 // ErrMembershipDisabled refuses a member whose membership is disabled
 // (membership.disabled_at): no login, session, lookup or token renewal.
+// An expired temporary membership is refused as a missing one everywhere.
 var ErrMembershipDisabled = fmt.Errorf("membership disabled: %w", apperr.ErrPermissionDenied)
 
-// DisabledMembers returns the users of orgID whose membership is disabled,
-// in ascending id order. It implements policy.MemberSource.
+// DisabledMembers returns the users of orgID whose membership is disabled or
+// expired, in ascending id order. It implements policy.MemberSource.
 func (s *Service) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
 	var ids []uuid.UUID
 	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) (err error) {
@@ -28,19 +29,19 @@ func (s *Service) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.
 	return ids, err
 }
 
-// lockLoginMember returns the role of userID in orgID for a session about to
-// open there; a disabled or missing membership is ErrMembershipDisabled. It
+// lockLoginMember returns the member userID of orgID for a session about to open
+// there; a disabled, expired or missing membership is ErrMembershipDisabled. It
 // holds the user and the membership until the transaction ends. Every sign-in
 // locks in this order: lockLoginMember, ssoRequired, the second factor,
 // createSession. One that a password opens calls recheckPassword too. The lock
 // is shared: to change the user later in the transaction, take LockUser first.
-func lockLoginMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (string, error) {
+func lockLoginMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (dbq.LockLoginMemberRow, error) {
 	r, err := st.LockLoginMember(ctx, dbq.LockLoginMemberParams{OrgID: orgID, UserID: userID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || err == nil && r.Disabled:
-		return "", ErrMembershipDisabled
+		return dbq.LockLoginMemberRow{}, ErrMembershipDisabled
 	case err != nil:
-		return "", err
+		return dbq.LockLoginMemberRow{}, err
 	}
-	return r.Role, nil
+	return r, nil
 }

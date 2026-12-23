@@ -1,17 +1,19 @@
 -- name: GetMemberByEmail :one
 -- The user stays locked as by LockUser, so the email cannot move away after the
--- match; one whose email changed meanwhile is no row.
+-- match; one whose email changed meanwhile is no row, nor is a temporary member: the
+-- identity provider of the organization does not speak for that account.
 SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = @org_id AND lower(u.email) = @email FOR NO KEY UPDATE OF u;
+WHERE m.org_id = @org_id AND m.support_request_id IS NULL AND lower(u.email) = @email FOR NO KEY UPDATE OF u;
 
 -- name: LoginTaken :one
 SELECT EXISTS (SELECT 1 FROM users WHERE login = @login);
 
 -- name: SetExternalRole :one
--- An IdP mapping never changes an owner; the old role, or no row when nothing changed.
+-- An IdP mapping never changes an owner nor a temporary member; the old role, or no row
+-- when nothing changed.
 UPDATE membership m SET role = @role
 FROM membership old
-WHERE m.org_id = @org_id AND m.user_id = @user_id AND m.role NOT IN ('owner', @role)
+WHERE m.org_id = @org_id AND m.user_id = @user_id AND m.role NOT IN ('owner', @role) AND m.support_request_id IS NULL
     AND old.org_id = m.org_id AND old.user_id = m.user_id
 RETURNING old.role;
 

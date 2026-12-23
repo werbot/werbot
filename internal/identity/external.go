@@ -37,7 +37,8 @@ var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenie
 // user ref.Lookup finds for the subject; else the member with the verified
 // email; else, with AllowSignup and a verified email, a new member without a
 // password. Otherwise it is ErrNoAccount, also when ref.Link refuses the
-// link as a duplicate, or for a new member the refusal of an organization that
+// link as a duplicate, for a temporary member (lockProviderLogin),
+// or for a new member the refusal of an organization that
 // is not active or a limits.LimitError when the plan has no place left. A
 // disabled member is ErrMembershipDisabled before anything is written. In an
 // organization that is not active the mapping of ref only takes away (syncMapping).
@@ -102,7 +103,7 @@ func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userI
 	if err := st.LockUser(ctx, userID); err != nil {
 		return "", err
 	}
-	if _, err := lockLoginMember(ctx, st, ref.OrgID, userID); err != nil {
+	if err := lockProviderLogin(ctx, st, ref.OrgID, userID); err != nil {
 		return "", err
 	}
 	if err := verifyExternalEmail(ctx, tx, ref.OrgID, userID, id); err != nil {
@@ -115,6 +116,16 @@ func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userI
 	}
 	diff, err := s.syncMapping(ctx, tx, ref.OrgID, userID, ref.Mapping, mappingClaims(id))
 	return diff.Role, err
+}
+
+// lockProviderLogin is lockLoginMember for a session the identity provider of orgID
+// opens. It does not speak for the account of a temporary member: ErrNoAccount.
+func lockProviderLogin(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
+	m, err := lockLoginMember(ctx, st, orgID, userID)
+	if err == nil && m.Support {
+		err = ErrNoAccount
+	}
+	return err
 }
 
 // verifyExternalEmail marks the email of userID verified when the identity

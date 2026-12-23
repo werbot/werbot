@@ -13,12 +13,12 @@ import (
 
 const isOrphaned = `-- name: IsOrphaned :one
 SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND NOT u.instance_admin
-    AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id))
+    AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.support_request_id IS NULL))
 `
 
 // Whether the user has no membership left, a disabled one included, and is not
-// an instance admin. The caller has the lock of LockUserForDeletion: no
-// membership appears after the answer.
+// an instance admin. A temporary one keeps no account: it ends with it. The caller has
+// the lock of LockUserForDeletion: no membership appears after the answer.
 func (q *Queries) IsOrphaned(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, isOrphaned, id)
 	var exists bool
@@ -27,11 +27,11 @@ func (q *Queries) IsOrphaned(ctx context.Context, id uuid.UUID) (bool, error) {
 }
 
 const listUserOrganizations = `-- name: ListUserOrganizations :many
-SELECT o.id, o.name, o.state, m.role, s.sso_enforced
+SELECT o.id, o.name, o.state, m.role, s.sso_enforced, (m.support_request_id IS NOT NULL)::bool AS support
 FROM membership m
 JOIN organization o ON o.id = m.org_id
 JOIN org_setting s ON s.org_id = m.org_id
-WHERE m.user_id = $1 AND m.disabled_at IS NULL
+WHERE m.user_id = $1 AND m.disabled_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
     AND ($2::uuid IS NULL OR m.org_id = $2)
 ORDER BY o.name, o.id
 `
@@ -47,10 +47,11 @@ type ListUserOrganizationsRow struct {
 	State       string
 	Role        string
 	SsoEnforced bool
+	Support     bool
 }
 
-// The organizations where the membership of the user is enabled, by name; with
-// only_org_id that one alone.
+// The organizations where the membership of the user is enabled and not expired,
+// by name; with only_org_id that one alone. support: a temporary member.
 func (q *Queries) ListUserOrganizations(ctx context.Context, arg ListUserOrganizationsParams) ([]ListUserOrganizationsRow, error) {
 	rows, err := q.db.Query(ctx, listUserOrganizations, arg.UserID, arg.OnlyOrgID)
 	if err != nil {
@@ -66,6 +67,7 @@ func (q *Queries) ListUserOrganizations(ctx context.Context, arg ListUserOrganiz
 			&i.State,
 			&i.Role,
 			&i.SsoEnforced,
+			&i.Support,
 		); err != nil {
 			return nil, err
 		}

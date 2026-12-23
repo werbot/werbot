@@ -57,6 +57,12 @@ type DeprovisionDeps struct {
 	// Every revoke of a CLI session calls it, not only a deprovisioning;
 	// nil (unit tests) ends none.
 	EndSessionRuns func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
+	// EndSupportAccess ends the support access of userID in every organization
+	// before the account is deleted (deleteAccount), and refuses the requests
+	// that wait. tx runs as werbot_system and holds the user and the
+	// memberships of the user. nil (unit tests) ends none: the database then
+	// refuses to delete the account of an open request.
+	EndSupportAccess func(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error
 }
 
 func (d DeprovisionDeps) set() bool {
@@ -76,8 +82,8 @@ func (s *Service) endSessionRuns(ctx context.Context, tx pgx.Tx, ids []uuid.UUID
 }
 
 // lockedMember is a membership under lock; lastOwner: it is the only
-// enabled owner, by the role read under that lock.
-type lockedMember struct{ disabled, lastOwner bool }
+// enabled owner, by the role read under that lock; support: a temporary member.
+type lockedMember struct{ disabled, support, lastOwner bool }
 
 // lockMember locks the enabled owners of orgID, then userID's membership:
 // the order of lockTarget, so concurrent owner changes cannot deadlock.
@@ -91,7 +97,7 @@ func lockMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (
 		return lockedMember{}, errNoMember
 	}
 	others := slices.ContainsFunc(owners, func(id uuid.UUID) bool { return id != userID })
-	return lockedMember{disabled: r.Disabled, lastOwner: r.Role == principal.RoleOwner && !r.Disabled && !others}, err
+	return lockedMember{disabled: r.Disabled, support: r.Support, lastOwner: r.Role == principal.RoleOwner && !r.Disabled && !others}, err
 }
 
 func checkSource(source string) error {
@@ -190,13 +196,16 @@ func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID u
 // they were; no session is restored. An enabled member is left as is. An
 // organization that is not active refuses (orgstate.RequireActive), and one
 // without a place left in the plan with a limits.LimitError; as to the plan, see
-// Provision.
+// Provision. A temporary member is errSupportMember.
 func (s *Service) Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error {
 	if err := checkSource(source); err != nil {
 		return err
 	}
 	lock := func(st *dbq.Queries) error {
-		_, err := lockMember(ctx, st, orgID, userID)
+		m, err := lockMember(ctx, st, orgID, userID)
+		if err == nil && m.support {
+			err = errSupportMember
+		}
 		return err
 	}
 	return enableMember(ctx, tx, s.cfg.PlanLimits.For(ctx, orgID), orgID, userID, lock, func() error {

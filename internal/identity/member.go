@@ -19,13 +19,16 @@ import (
 )
 
 // Member is a user's membership in the caller's organization; DisabledAt
-// and DisabledReason are set for a disabled membership only.
+// and DisabledReason are set for a disabled membership only, ExpiresAt and
+// SupportRequestID for the temporary one of support access.
 type Member struct {
-	User           User
-	Role           string
-	JoinedAt       time.Time
-	DisabledAt     *time.Time
-	DisabledReason string
+	User             User
+	Role             string
+	JoinedAt         time.Time
+	DisabledAt       *time.Time
+	DisabledReason   string
+	ExpiresAt        *time.Time
+	SupportRequestID *uuid.UUID
 }
 
 var roles = []string{principal.RoleOwner, principal.RoleAdmin, principal.RoleMember}
@@ -45,6 +48,7 @@ func checkRole(p principal.Principal, role string) error {
 // change an owner. Owner rows are locked first, as ensureNotLastOwner does,
 // so concurrent role changes take their locks in one order. Under that lock
 // an owner principal must still be an owner: the session role may be stale.
+// Nobody changes a temporary member (errSupportMember).
 func lockTarget(ctx context.Context, st *dbq.Queries, p principal.Principal, userID uuid.UUID) (string, error) {
 	owners, err := st.LockOrgOwners(ctx, p.OrgID)
 	if err != nil {
@@ -59,6 +63,9 @@ func lockTarget(ctx context.Context, st *dbq.Queries, p principal.Principal, use
 	}
 	if err != nil {
 		return "", err
+	}
+	if r.Support {
+		return "", errSupportMember
 	}
 	role := r.Role
 	if role == principal.RoleOwner && p.Role != principal.RoleOwner {
@@ -96,6 +103,7 @@ func (s *Service) ListMembers(ctx context.Context) ([]Member, []Invite, error) {
 			members = append(members, Member{
 				User: User{ID: r.ID, Email: r.Email, Login: r.Login, Name: r.Name, CreatedAt: r.CreatedAt},
 				Role: r.Role, JoinedAt: r.JoinedAt, DisabledAt: r.DisabledAt, DisabledReason: r.DisabledReason,
+				ExpiresAt: r.ExpiresAt, SupportRequestID: r.SupportRequestID,
 			})
 		}
 		inv, err := st.ListInvites(ctx, p.OrgID)

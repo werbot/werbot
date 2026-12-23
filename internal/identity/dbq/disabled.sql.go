@@ -13,10 +13,11 @@ import (
 
 const disabledMembers = `-- name: DisabledMembers :one
 SELECT coalesce(array_agg(user_id ORDER BY user_id), '{}')::uuid[] FROM membership
-WHERE org_id = $1 AND disabled_at IS NOT NULL
+WHERE org_id = $1 AND (disabled_at IS NOT NULL OR expires_at <= now())
 `
 
-// One row, so a policy snapshot reads it in one round trip (ReadInOrg).
+// An expired member counts as disabled: a policy denies both. One row, so a policy
+// snapshot reads it in one round trip (ReadInOrg).
 func (q *Queries) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, disabledMembers, orgID)
 	var column_1 []uuid.UUID

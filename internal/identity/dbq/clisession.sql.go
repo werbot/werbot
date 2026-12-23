@@ -110,6 +110,7 @@ FROM cli_session c
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
 JOIN users u ON u.id = c.user_id
 WHERE c.id = $1 AND c.org_id = $2 AND c.user_id = $3 AND u.login = $4
+  AND (m.expires_at IS NULL OR m.expires_at > now())
   AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now()
 `
 
@@ -128,7 +129,8 @@ type LookupCertUserRow struct {
 	TeamIds  []uuid.UUID
 }
 
-// An SSH certificate: its live cli_session, the member, the principal login. Team sub-select as LookupLoginUser.
+// An SSH certificate: its live cli_session, the member (not an expired one), the
+// principal login. Team sub-select as LookupLoginUser.
 func (q *Queries) LookupCertUser(ctx context.Context, arg LookupCertUserParams) (LookupCertUserRow, error) {
 	row := q.db.QueryRow(ctx, lookupCertUser,
 		arg.ID,

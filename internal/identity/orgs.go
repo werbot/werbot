@@ -22,16 +22,18 @@ var (
 	errCookieRequired = fmt.Errorf("cookie session required: %w", apperr.ErrPermissionDenied)
 
 	// ErrSwitchMFARequired refuses a switch of a session that passed no second
-	// factor although the user has one: CompleteStepUp first.
+	// factor although the user has one, or, as a temporary member, none within
+	// FreshMFAWindow: CompleteStepUp first.
 	ErrSwitchMFARequired = fmt.Errorf("mfa required: %w", apperr.ErrFailedPrecondition)
 	// ErrSwitchRestricted refuses every other organization to a session bound
-	// to its own (Principal.IdPBound), also one that does not exist.
+	// to its own (Principal.IdPBound), also one that does not exist, and one
+	// temporary membership to the session of another.
 	ErrSwitchRestricted = fmt.Errorf("sign in again to open another organization: %w", apperr.ErrFailedPrecondition)
 )
 
 // MyOrganization is an organization the caller may open. State is one of
 // orgstate. SSOMethods are its identity providers when the caller's role signs
-// in only through them.
+// in only through them; a temporary member needs none.
 type MyOrganization struct {
 	ID                uuid.UUID
 	Name, Role, State string
@@ -46,8 +48,8 @@ type MyOrganizations struct {
 }
 
 // ListMyOrganizations returns the organizations where the caller's membership
-// is enabled, by name. A session bound to its organization (Principal.IdPBound)
-// sees that one alone and creates none.
+// is enabled and not expired, by name. A session bound to its organization
+// (Principal.IdPBound) sees that one alone and creates none.
 func (s *Service) ListMyOrganizations(ctx context.Context) (MyOrganizations, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -68,7 +70,7 @@ func (s *Service) ListMyOrganizations(ctx context.Context) (MyOrganizations, err
 	}
 	for _, r := range rows {
 		o := MyOrganization{ID: r.ID, Name: r.Name, Role: r.Role, State: r.State}
-		if r.SsoEnforced && r.Role != principal.RoleOwner {
+		if r.SsoEnforced && r.Role != principal.RoleOwner && !r.Support {
 			if o.SSOMethods, err = s.orgIdPs(ctx, r.ID); err != nil {
 				return MyOrganizations{}, err
 			}
@@ -96,7 +98,10 @@ func mayCreateOrganization(ctx context.Context, st *dbq.Queries, p principal.Pri
 // as at a password login: a disabled member is ErrMembershipDisabled, one who
 // must use its identity provider ErrSSORequired. The new session keeps the time
 // of the last second factor, which a user with a factor needs
-// (ErrSwitchMFARequired). Open sessions through a gateway go on.
+// (ErrSwitchMFARequired). A temporary member of orgID has no account at its
+// identity provider: they need none, but always a fresh second factor and a session
+// in an organization of their own, else ErrSwitchRestricted. No sign-in opens a
+// temporary membership, only this. Open sessions through a gateway go on.
 func (s *Service) SwitchOrganization(ctx context.Context, orgID uuid.UUID, userAgent string) (string, error) {
 	p, err := principal.Require(ctx)
 	switch {
@@ -124,15 +129,15 @@ func (s *Service) SwitchOrganization(ctx context.Context, orgID uuid.UUID, userA
 // deleted last: whatever ended it meanwhile is waited for and refuses the switch.
 func (s *Service) switchSession(ctx context.Context, tx pgx.Tx, p principal.Principal, orgID uuid.UUID, userAgent string) (string, error) {
 	st := newStore(tx)
-	if err := lockSwitchTarget(ctx, st, orgID, p.UserID); err != nil {
+	support, err := lockSwitchTarget(ctx, st, orgID, p.UserID)
+	if err != nil {
 		return "", err
 	}
-	if p.MFAAt == nil {
-		if has, err := st.HasFactor(ctx, p.UserID); err != nil {
-			return "", err
-		} else if has {
-			return "", ErrSwitchMFARequired
-		}
+	if support && p.SupportRequestID != nil {
+		return "", ErrSwitchRestricted
+	}
+	if err := checkSwitchMFA(ctx, st, p, support); err != nil {
+		return "", err
 	}
 	token, err := s.createSession(ctx, st, p.UserID, orgID, false, userAgent)
 	if err != nil {
@@ -148,16 +153,36 @@ func (s *Service) switchSession(ctx context.Context, tx pgx.Tx, p principal.Prin
 	return token, writeLoginAudit(ctx, tx, orgID, p.UserID, map[string]any{"method": "switch"})
 }
 
-// lockSwitchTarget is lockPasswordLogin that tells a missing membership from a
-// disabled one.
-func lockSwitchTarget(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
-	err := lockPasswordLogin(ctx, st, orgID, userID)
-	if errors.Is(err, ErrMembershipDisabled) {
-		if _, merr := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID}); errors.Is(merr, pgx.ErrNoRows) {
-			return errOrgNotFound
-		} else if merr != nil {
-			return merr
-		}
+// checkSwitchMFA is ErrSwitchMFARequired unless the session of p has the second
+// factor that the switch needs; support: p is a temporary member of the target.
+func checkSwitchMFA(ctx context.Context, st *dbq.Queries, p principal.Principal, support bool) error {
+	switch {
+	case support && !(mfaState{FreshAt: p.MFAAt}).fresh(p):
+		return ErrSwitchMFARequired
+	case p.MFAAt != nil:
+		return nil
+	}
+	has, err := st.HasFactor(ctx, p.UserID)
+	if err == nil && has {
+		err = ErrSwitchMFARequired
 	}
 	return err
+}
+
+// lockSwitchTarget is lockLoginMember that tells a missing or expired membership
+// from a disabled one and, but for a temporary member (support), asks for the
+// identity provider as at a password login.
+func lockSwitchTarget(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (support bool, err error) {
+	m, err := lockLoginMember(ctx, st, orgID, userID)
+	if errors.Is(err, ErrMembershipDisabled) {
+		if _, merr := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID}); errors.Is(merr, pgx.ErrNoRows) {
+			return false, errOrgNotFound
+		} else if merr != nil {
+			return false, merr
+		}
+	}
+	if err != nil || m.Support {
+		return m.Support, err
+	}
+	return false, refuseSSO(ctx, st, orgID, m.Role)
 }

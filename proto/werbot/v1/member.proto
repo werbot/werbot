@@ -13,6 +13,10 @@ message Member {
   google.protobuf.Timestamp disabled_at = 4;
   // The source that disabled the membership ("scim", "ssf", "idp"); "" when enabled.
   string disabled_reason = 5;
+  // Until when the membership lasts, and the support access request that gives it;
+  // both are empty for a regular member.
+  google.protobuf.Timestamp expires_at = 6;
+  string support_request_id = 7;
 }
 
 message Invite {

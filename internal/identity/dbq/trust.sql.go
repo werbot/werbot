@@ -15,6 +15,8 @@ const getEmailTrust = `-- name: GetEmailTrust :one
 SELECT EXISTS (SELECT 1 FROM org_domain d WHERE d.domain = $1 AND d.verified_at IS NOT NULL AND d.org_id = $2) AS domain_here,
     EXISTS (SELECT 1 FROM org_domain d WHERE d.domain = $1 AND d.verified_at IS NOT NULL AND d.org_id <> $2) AS domain_elsewhere,
     EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE lower(u.email) = $3 AND m.org_id = $2) AS member,
+    EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE lower(u.email) = $3 AND m.org_id = $2
+        AND m.support_request_id IS NOT NULL) AS support,
     EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE lower(u.email) = $3 AND m.org_id <> $2) AS other_membership,
     EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = $3 AND u.instance_admin) AS instance_admin,
     EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = $3 AND u.email_verified_at IS NULL
@@ -32,6 +34,7 @@ type GetEmailTrustRow struct {
 	DomainHere      bool
 	DomainElsewhere bool
 	Member          bool
+	Support         bool
 	OtherMembership bool
 	InstanceAdmin   bool
 	Unproved        bool
@@ -48,6 +51,7 @@ func (q *Queries) GetEmailTrust(ctx context.Context, arg GetEmailTrustParams) (G
 		&i.DomainHere,
 		&i.DomainElsewhere,
 		&i.Member,
+		&i.Support,
 		&i.OtherMembership,
 		&i.InstanceAdmin,
 		&i.Unproved,

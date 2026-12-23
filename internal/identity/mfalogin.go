@@ -134,7 +134,8 @@ func mfaRef(mfaToken string) string { return hex.EncodeToString(hashSecret(mfaTo
 // code attempt counts against mfa:<user_id> first (WebAuthn does not). A wrong
 // factor is ErrInvalidCode: the token stays usable and auth.mfa.fail is written.
 // The token of a password login is ErrSSORequired when the organization turned
-// sso_enforced on since, or the owner lost the role.
+// sso_enforced on since, or the owner lost the role; that of an external login
+// ErrNoAccount when the user is only a temporary member by now.
 func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAProof, userAgent string) (string, error) {
 	method, err := proof.method()
 	if err != nil {
@@ -161,7 +162,7 @@ func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAPro
 		token, err = s.mfaSession(ctx, tx, who, mfaToken, proof, method, userAgent)
 		return err
 	})
-	if errors.Is(err, apperr.ErrPermissionDenied) && !errors.Is(err, ErrMembershipDisabled) { // a wrong factor or a locked passkey
+	if errors.Is(err, apperr.ErrPermissionDenied) && !errors.Is(err, ErrMembershipDisabled) && !errors.Is(err, ErrNoAccount) { // a wrong factor or a locked passkey
 		return "", errors.Join(err, s.auditMFAFail(ctx, who.OrgID, who.UserID, method))
 	}
 	return token, err
@@ -180,8 +181,7 @@ func lockMFALogin(ctx context.Context, st *dbq.Queries, who dbq.GetMFALoginToken
 	if who.LoginMethod == nil {
 		return lockPasswordLogin(ctx, st, who.OrgID, who.UserID)
 	}
-	_, err := lockLoginMember(ctx, st, who.OrgID, who.UserID)
-	return err
+	return lockProviderLogin(ctx, st, who.OrgID, who.UserID)
 }
 
 // mfaSession is CompleteMFA's effect in tx: it locks the user and the

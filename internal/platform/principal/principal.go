@@ -39,7 +39,9 @@ const OrgPurging = "purging"
 // user's email domain opened the session, or the one that approved the CLI
 // session: the caller acts in OrgID only (migration 00783). OrgState is the
 // state of OrgID when the request came (organization.state, or OrgPurging);
-// "" where nobody read it, which orglife.Gate refuses.
+// "" where nobody read it, which orglife.Gate refuses. SupportRequestID is the
+// support access request that made the user a temporary member of OrgID; nil for
+// a regular member.
 type Principal struct {
 	UserID, OrgID  uuid.UUID
 	Role           string
@@ -51,6 +53,8 @@ type Principal struct {
 	InstanceAdmin  bool
 	IdPBound       bool //nolint:revive // name fixed by contract
 	OrgState       string
+
+	SupportRequestID *uuid.UUID
 }
 
 // IsAgent reports whether p is an agent run token.

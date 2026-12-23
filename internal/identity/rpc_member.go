@@ -26,6 +26,9 @@ func (h *Handler) ListMembers(ctx context.Context, _ *connect.Request[werbotv1.L
 		if m.DisabledAt != nil {
 			pm.DisabledAt = timestamppb.New(*m.DisabledAt)
 		}
+		if m.SupportRequestID != nil && m.ExpiresAt != nil {
+			pm.SupportRequestId, pm.ExpiresAt = m.SupportRequestID.String(), timestamppb.New(*m.ExpiresAt)
+		}
 		res.Members = append(res.Members, pm)
 	}
 	for _, i := range invites {

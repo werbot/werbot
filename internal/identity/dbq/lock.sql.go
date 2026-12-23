@@ -24,9 +24,9 @@ func (q *Queries) IsInstanceAdmin(ctx context.Context, id uuid.UUID) (bool, erro
 
 const lockLoginMember = `-- name: LockLoginMember :one
 WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = $2 FOR SHARE)
-SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled
+SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled, (m.support_request_id IS NOT NULL)::bool AS support
 FROM u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = $1 FOR SHARE OF m
+WHERE m.org_id = $1 AND (m.expires_at IS NULL OR m.expires_at > now()) FOR SHARE OF m
 `
 
 type LockLoginMemberParams struct {
@@ -37,17 +37,19 @@ type LockLoginMemberParams struct {
 type LockLoginMemberRow struct {
 	Role     string
 	Disabled bool
+	Support  bool
 }
 
 // The user, then the membership, both FOR SHARE (lock order: ensureDeletable):
 // a change of the account (a new password) or of the role, the removal and the
 // deletion of the account wait for the session, parallel logins of the user do
 // not. A transaction that changes the user later takes LockUser first: of two
-// that upgrade this lock one deadlocks.
+// that upgrade this lock one deadlocks. An expired membership is no row; support:
+// a temporary one.
 func (q *Queries) LockLoginMember(ctx context.Context, arg LockLoginMemberParams) (LockLoginMemberRow, error) {
 	row := q.db.QueryRow(ctx, lockLoginMember, arg.OrgID, arg.UserID)
 	var i LockLoginMemberRow
-	err := row.Scan(&i.Role, &i.Disabled)
+	err := row.Scan(&i.Role, &i.Disabled, &i.Support)
 	return i, err
 }
 

@@ -1,0 +1,136 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/session"
+)
+
+// supportServices are the real services with staff as a temporary admin of f.
+type supportServices struct {
+	stage4
+	f              dbtest.Fixture
+	staff, request uuid.UUID
+}
+
+func newSupportServices(t *testing.T) supportServices {
+	t.Helper()
+	s := supportServices{stage4: newStage4(t, slog.New(slog.DiscardHandler))}
+	s.f = dbtest.Seed(t, s.pool)
+	s.f.OnlineInstance(t, s.pool, s.f.InstanceID, "ssh")
+	s.staff, s.request = dbtest.NewSupport(t, s.pool, dbtest.Tenant{ID: s.f.OrgID, Name: "Customer"})
+	s.grant(t)
+	return s
+}
+
+func (s supportServices) grant(t *testing.T) {
+	t.Helper()
+	s.exec(t, "UPDATE support_access_request SET status = 'active', started_at = now(), expires_at = now() + interval '1 hour' WHERE id = $1", s.request)
+	require.NoError(t, s.system(func(tx pgx.Tx) error {
+		return s.d.Identity.AddSupportMember(t.Context(), tx, s.f.OrgID, s.staff, "admin", time.Now().Add(time.Hour), s.request)
+	}))
+}
+
+func (s supportServices) system(fn func(pgx.Tx) error) error {
+	return dbx.System(context.Background(), s.pool, dbx.ReasonSupport, fn)
+}
+
+func (s supportServices) exec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	_, err := s.sys.Exec(context.Background(), query, args...)
+	require.NoError(t, err)
+}
+
+func (s supportServices) expire(t *testing.T) {
+	t.Helper()
+	s.exec(t, "UPDATE membership SET expires_at = now() - interval '1 second' WHERE user_id = $1", s.staff)
+}
+
+// TestExpiredSupportMCPAndTickets: once the access has expired the remote MCP
+// endpoint runs nothing more, neither in the live run nor in a new one, and the
+// ticket of a web terminal lets nobody in.
+func TestExpiredSupportMCPAndTickets(t *testing.T) {
+	s := newSupportServices(t)
+	ctx := t.Context()
+	mcpSession := func(name string) uuid.UUID {
+		return s.f.MCPSession(t, s.pool, s.staff, dbtest.Agent(t, s.pool, s.f.OrgID, s.staff, name))
+	}
+	live, fresh := mcpSession("live"), mcpSession("fresh")
+	runs := mcpRuns{s.d.Agents, s.d.Identity}
+	info, err := runs.RunForSession(ctx, s.f.OrgID, live, "claude-code")
+	require.NoError(t, err)
+	require.Equal(t, "admin", info.Role)
+	users := tunnelUsers{ids: s.d.Identity, agents: s.d.Agents, sessions: s.d.Sessions}
+	ticket, err := s.d.Sessions.CreateTerminalTicket(ctx, s.f.Principal(s.staff), "web", 80, 24, uuid.New())
+	require.NoError(t, err)
+	u, _, err := users.ByWebTicket(ctx, s.f.OrgID, ticket.InstanceID, ticket.ID)
+	require.NoError(t, err)
+	require.Equal(t, s.staff, u.ID)
+
+	s.expire(t)
+	for name, id := range map[string]uuid.UUID{"live run": live, "new run": fresh} {
+		_, err := runs.RunForSession(ctx, s.f.OrgID, id, "claude-code")
+		assert.ErrorIs(t, err, apperr.ErrNotFound, name)
+	}
+	_, _, err = users.ByWebTicket(ctx, s.f.OrgID, ticket.InstanceID, ticket.ID)
+	require.ErrorIs(t, err, apperr.ErrNotFound)
+}
+
+// TestSupportEndEndsGatewaySessions: the end asks the gateways to end the sessions of
+// staff and of their agents, with its reason, and no session of others. A connection
+// that signed in during the access opens nothing in a later one; one that signs in
+// then does.
+func TestSupportEndEndsGatewaySessions(t *testing.T) {
+	s := newSupportServices(t)
+	ctx := t.Context()
+	now := func() time.Time {
+		at, err := s.d.Sessions.Now(ctx)
+		require.NoError(t, err)
+		return at
+	}
+	start := func(user uuid.UUID, at time.Time) (uuid.UUID, error) {
+		return s.d.Sessions.Start(ctx, session.Start{OrgID: s.f.OrgID, UserID: user, ResourceID: s.f.ResourceID, GatewayID: s.f.GatewayID,
+			InstanceID: s.f.InstanceID, ClientIP: netip.MustParseAddr("203.0.113.7"), Kind: "terminal", AuthAt: at})
+	}
+	signedIn := now()
+	mine, err := start(s.staff, signedIn)
+	require.NoError(t, err)
+	other, err := start(s.f.MemberID, now())
+	require.NoError(t, err)
+	reason := func(id uuid.UUID) (reason string) {
+		require.NoError(t, s.sys.QueryRow(ctx, "SELECT coalesce(terminate_reason, '') FROM session WHERE id = $1", id).Scan(&reason))
+		return reason
+	}
+
+	require.NoError(t, s.system(func(tx pgx.Tx) error {
+		if err := s.d.Identity.RemoveSupportMember(ctx, tx, s.f.OrgID, s.staff, s.request); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "UPDATE support_access_request SET status = 'ended' WHERE id = $1", s.request)
+		return err
+	}))
+	assert.Equal(t, []string{"support_access", ""}, []string{reason(mine), reason(other)})
+	_, err = start(s.staff, signedIn)
+	require.ErrorIs(t, err, apperr.ErrNotFound)
+
+	require.NoError(t, s.sys.QueryRow(ctx, `INSERT INTO support_access_request (org_id, requested_by, requester_name, requester_email, reason, role, duration, expires_at)
+		SELECT org_id, requested_by, requester_name, requester_email, reason, role, duration, now() + interval '12 hours'
+		FROM support_access_request WHERE id = $1 RETURNING id`, s.request).Scan(&s.request))
+	s.grant(t)
+	_, err = start(s.staff, signedIn)
+	require.ErrorIs(t, err, session.ErrSessionsRevoked)
+	_, err = start(s.staff, now())
+	require.NoError(t, err)
+}

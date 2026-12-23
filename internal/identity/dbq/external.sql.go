@@ -65,7 +65,7 @@ func (q *Queries) DeleteOrgUserSessions(ctx context.Context, arg DeleteOrgUserSe
 
 const getMemberByEmail = `-- name: GetMemberByEmail :one
 SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = $1 AND lower(u.email) = $2 FOR NO KEY UPDATE OF u
+WHERE m.org_id = $1 AND m.support_request_id IS NULL AND lower(u.email) = $2 FOR NO KEY UPDATE OF u
 `
 
 type GetMemberByEmailParams struct {
@@ -74,7 +74,8 @@ type GetMemberByEmailParams struct {
 }
 
 // The user stays locked as by LockUser, so the email cannot move away after the
-// match; one whose email changed meanwhile is no row.
+// match; one whose email changed meanwhile is no row, nor is a temporary member: the
+// identity provider of the organization does not speak for that account.
 func (q *Queries) GetMemberByEmail(ctx context.Context, arg GetMemberByEmailParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, getMemberByEmail, arg.OrgID, arg.Email)
 	var id uuid.UUID
@@ -160,7 +161,7 @@ func (q *Queries) RevokeOrgUserCLISessions(ctx context.Context, arg RevokeOrgUse
 const setExternalRole = `-- name: SetExternalRole :one
 UPDATE membership m SET role = $1
 FROM membership old
-WHERE m.org_id = $2 AND m.user_id = $3 AND m.role NOT IN ('owner', $1)
+WHERE m.org_id = $2 AND m.user_id = $3 AND m.role NOT IN ('owner', $1) AND m.support_request_id IS NULL
     AND old.org_id = m.org_id AND old.user_id = m.user_id
 RETURNING old.role
 `
@@ -171,7 +172,8 @@ type SetExternalRoleParams struct {
 	UserID uuid.UUID
 }
 
-// An IdP mapping never changes an owner; the old role, or no row when nothing changed.
+// An IdP mapping never changes an owner nor a temporary member; the old role, or no row
+// when nothing changed.
 func (q *Queries) SetExternalRole(ctx context.Context, arg SetExternalRoleParams) (string, error) {
 	row := q.db.QueryRow(ctx, setExternalRole, arg.Role, arg.OrgID, arg.UserID)
 	var role string

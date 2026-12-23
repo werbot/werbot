@@ -27,7 +27,8 @@ WHERE org_id = @org_id AND revoked_at IS NULL
 RETURNING id;
 
 -- name: LookupCertUser :one
--- An SSH certificate: its live cli_session, the member, the principal login. Team sub-select as LookupLoginUser.
+-- An SSH certificate: its live cli_session, the member (not an expired one), the
+-- principal login. Team sub-select as LookupLoginUser.
 SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
@@ -35,6 +36,7 @@ FROM cli_session c
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
 JOIN users u ON u.id = c.user_id
 WHERE c.id = @id AND c.org_id = @org_id AND c.user_id = @user_id AND u.login = @login
+  AND (m.expires_at IS NULL OR m.expires_at > now())
   AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now();
 
 -- name: DeleteApprovedAuthRequests :exec

@@ -238,7 +238,7 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 		if _, err := consumeToken(ctx, st, tokenAccountDeletion, token); err != nil {
 			return err
 		}
-		if _, err := deleteAccount(ctx, st, p.UserID); err != nil {
+		if _, err := s.deleteAccount(ctx, tx, p.UserID); err != nil {
 			return err
 		}
 		return writeAudit(ctx, tx, "profile.delete", p.OrgID, p.UserID)

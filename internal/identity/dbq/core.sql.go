@@ -125,6 +125,7 @@ SELECT $1, m.user_id, m.org_id, now() + interval '7 days', $2, $3,
     $4::text IS NOT NULL AND EXISTS (SELECT 1 FROM organization o WHERE o.id <> m.org_id)
     AND NOT EXISTS (SELECT 1 FROM org_domain d WHERE d.org_id = m.org_id AND d.domain = $4 AND d.verified_at IS NOT NULL)
 FROM membership m WHERE m.org_id = $5 AND m.user_id = $6 AND m.disabled_at IS NULL
+    AND (m.expires_at IS NULL OR m.expires_at > now())
 `
 
 type CreateSessionParams struct {
@@ -136,7 +137,7 @@ type CreateSessionParams struct {
 	UserID    uuid.UUID
 }
 
-// No row is inserted unless the membership exists and is enabled.
+// No row is inserted unless the membership exists, is enabled and has not expired.
 // idp_domain: the domain of the user's email when an identity provider of the
 // organization opens the session, else NULL. idp_bound (migration 00783): such
 // a session while there is another organization, unless this one verified the
@@ -155,27 +156,6 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const createTeam = `-- name: CreateTeam :one
-INSERT INTO team (org_id, name) VALUES ($1, $2) RETURNING id, created_at
-`
-
-type CreateTeamParams struct {
-	OrgID uuid.UUID
-	Name  string
-}
-
-type CreateTeamRow struct {
-	ID        uuid.UUID
-	CreatedAt time.Time
-}
-
-func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (CreateTeamRow, error) {
-	row := q.db.QueryRow(ctx, createTeam, arg.OrgID, arg.Name)
-	var i CreateTeamRow
-	err := row.Scan(&i.ID, &i.CreatedAt)
-	return i, err
 }
 
 const createUser = `-- name: CreateUser :one
@@ -259,22 +239,6 @@ type DeleteSessionParams struct {
 func (q *Queries) DeleteSession(ctx context.Context, arg DeleteSessionParams) error {
 	_, err := q.db.Exec(ctx, deleteSession, arg.ID, arg.OrgID)
 	return err
-}
-
-const deleteTeam = `-- name: DeleteTeam :one
-DELETE FROM team WHERE id = $1 AND org_id = $2 RETURNING name
-`
-
-type DeleteTeamParams struct {
-	ID    uuid.UUID
-	OrgID uuid.UUID
-}
-
-func (q *Queries) DeleteTeam(ctx context.Context, arg DeleteTeamParams) (string, error) {
-	row := q.db.QueryRow(ctx, deleteTeam, arg.ID, arg.OrgID)
-	var name string
-	err := row.Scan(&name)
-	return name, err
 }
 
 const deleteUser = `-- name: DeleteUser :exec
@@ -375,7 +339,7 @@ func (q *Queries) GetInviteNames(ctx context.Context, arg GetInviteNamesParams) 
 
 const getLoginUser = `-- name: GetLoginUser :one
 SELECT u.id, u.password_hash, m.org_id, (m.disabled_at IS NOT NULL)::bool AS disabled
-FROM users u LEFT JOIN membership m ON m.user_id = u.id AND (m.role = 'owner'
+FROM users u LEFT JOIN membership m ON m.user_id = u.id AND m.support_request_id IS NULL AND (m.role = 'owner'
     OR NOT EXISTS (SELECT 1 FROM org_setting s WHERE s.org_id = m.org_id AND s.sso_enforced))
 LEFT JOIN organization o ON o.id = m.org_id
 WHERE lower(u.email) = $1
@@ -392,8 +356,9 @@ type GetLoginUserRow struct {
 
 // The user's first enabled membership (in an active organization, then by
 // created_at) a password may open a session in is the organization of the
-// session: with sso_enforced only an owner's counts. disabled is set when every
-// such membership is disabled. A user without one is still found.
+// session: with sso_enforced only an owner's counts, a temporary one never.
+// disabled is set when every such membership is disabled. A user without one is
+// still found.
 func (q *Queries) GetLoginUser(ctx context.Context, email string) (GetLoginUserRow, error) {
 	row := q.db.QueryRow(ctx, getLoginUser, email)
 	var i GetLoginUserRow
@@ -407,7 +372,8 @@ func (q *Queries) GetLoginUser(ctx context.Context, email string) (GetLoginUserR
 }
 
 const getMemberRole = `-- name: GetMemberRole :one
-SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership WHERE org_id = $1 AND user_id = $2
+SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership
+WHERE org_id = $1 AND user_id = $2 AND (expires_at IS NULL OR expires_at > now())
 `
 
 type GetMemberRoleParams struct {
@@ -420,6 +386,7 @@ type GetMemberRoleRow struct {
 	Disabled bool
 }
 
+// An expired member is no row.
 func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (GetMemberRoleRow, error) {
 	row := q.db.QueryRow(ctx, getMemberRole, arg.OrgID, arg.UserID)
 	var i GetMemberRoleRow
@@ -531,7 +498,7 @@ func (q *Queries) GetProfile(ctx context.Context, id uuid.UUID) (GetProfileRow, 
 
 const getResetUser = `-- name: GetResetUser :one
 SELECT u.id, u.name, m.org_id
-FROM users u LEFT JOIN membership m ON m.user_id = u.id
+FROM users u LEFT JOIN membership m ON m.user_id = u.id AND m.support_request_id IS NULL
 WHERE lower(u.email) = $1 AND u.password_hash <> ''
 ORDER BY m.created_at
 LIMIT 1
@@ -543,7 +510,8 @@ type GetResetUserRow struct {
 	OrgID *uuid.UUID
 }
 
-// The reset audit goes to the user's first organization, if any; a user without a password gets no reset.
+// The reset audit goes to the user's first organization, if any, never to one that
+// only gave temporary access; a user without a password gets no reset.
 func (q *Queries) GetResetUser(ctx context.Context, email string) (GetResetUserRow, error) {
 	row := q.db.QueryRow(ctx, getResetUser, email)
 	var i GetResetUserRow
@@ -594,7 +562,7 @@ func (q *Queries) GetSessionInfo(ctx context.Context, arg GetSessionInfoParams) 
 }
 
 const getUserOrg = `-- name: GetUserOrg :one
-SELECT org_id FROM membership WHERE user_id = $1 ORDER BY created_at LIMIT 1
+SELECT org_id FROM membership WHERE user_id = $1 AND support_request_id IS NULL ORDER BY created_at LIMIT 1
 `
 
 func (q *Queries) GetUserOrg(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
@@ -645,22 +613,25 @@ func (q *Queries) IsSharedAccount(ctx context.Context, arg IsSharedAccountParams
 
 const listMembers = `-- name: ListMembers :many
 SELECT u.id, u.email, u.login, u.name, u.created_at, m.role, m.created_at AS joined_at,
-       m.disabled_at, coalesce(m.disabled_reason, '')::text AS disabled_reason
+       m.disabled_at, coalesce(m.disabled_reason, '')::text AS disabled_reason,
+       m.expires_at, m.support_request_id
 FROM membership m JOIN users u ON u.id = m.user_id
 WHERE m.org_id = $1
 ORDER BY m.created_at, u.id
 `
 
 type ListMembersRow struct {
-	ID             uuid.UUID
-	Email          string
-	Login          string
-	Name           string
-	CreatedAt      time.Time
-	Role           string
-	JoinedAt       time.Time
-	DisabledAt     *time.Time
-	DisabledReason string
+	ID               uuid.UUID
+	Email            string
+	Login            string
+	Name             string
+	CreatedAt        time.Time
+	Role             string
+	JoinedAt         time.Time
+	DisabledAt       *time.Time
+	DisabledReason   string
+	ExpiresAt        *time.Time
+	SupportRequestID *uuid.UUID
 }
 
 func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembersRow, error) {
@@ -682,6 +653,8 @@ func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembe
 			&i.JoinedAt,
 			&i.DisabledAt,
 			&i.DisabledReason,
+			&i.ExpiresAt,
+			&i.SupportRequestID,
 		); err != nil {
 			return nil, err
 		}
@@ -777,47 +750,6 @@ func (q *Queries) ListSSHKeys(ctx context.Context, arg ListSSHKeysParams) ([]Lis
 	return items, nil
 }
 
-const listTeams = `-- name: ListTeams :many
-SELECT t.id, t.name, t.created_at,
-    COALESCE(array_agg(tm.user_id ORDER BY tm.user_id) FILTER (WHERE tm.user_id IS NOT NULL), '{}')::uuid[] AS member_user_ids
-FROM team t LEFT JOIN team_member tm ON tm.team_id = t.id
-WHERE t.org_id = $1
-GROUP BY t.id
-ORDER BY t.created_at, t.id
-`
-
-type ListTeamsRow struct {
-	ID            uuid.UUID
-	Name          string
-	CreatedAt     time.Time
-	MemberUserIds []uuid.UUID
-}
-
-func (q *Queries) ListTeams(ctx context.Context, orgID uuid.UUID) ([]ListTeamsRow, error) {
-	rows, err := q.db.Query(ctx, listTeams, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListTeamsRow
-	for rows.Next() {
-		var i ListTeamsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.CreatedAt,
-			&i.MemberUserIds,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockMemberAgents = `-- name: LockMemberAgents :exec
 SELECT id FROM agent WHERE org_id = $1 AND sponsor_user_id = $2 ORDER BY id FOR UPDATE
 `
@@ -836,7 +768,7 @@ func (q *Queries) LockMemberAgents(ctx context.Context, arg LockMemberAgentsPara
 }
 
 const lockMemberRole = `-- name: LockMemberRole :one
-SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership
+SELECT role, (disabled_at IS NOT NULL)::bool AS disabled, (support_request_id IS NOT NULL)::bool AS support FROM membership
 WHERE org_id = $1 AND user_id = $2 FOR UPDATE
 `
 
@@ -848,13 +780,15 @@ type LockMemberRoleParams struct {
 type LockMemberRoleRow struct {
 	Role     string
 	Disabled bool
+	Support  bool
 }
 
 // Callers lock the org's owners first (LockOrgOwners): one lock order for all role changes.
+// support: a temporary member, also an expired one.
 func (q *Queries) LockMemberRole(ctx context.Context, arg LockMemberRoleParams) (LockMemberRoleRow, error) {
 	row := q.db.QueryRow(ctx, lockMemberRole, arg.OrgID, arg.UserID)
 	var i LockMemberRoleRow
-	err := row.Scan(&i.Role, &i.Disabled)
+	err := row.Scan(&i.Role, &i.Disabled, &i.Support)
 	return i, err
 }
 
@@ -1020,7 +954,7 @@ SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
 FROM users u
 JOIN membership m ON m.user_id = u.id AND m.org_id = $1
-WHERE u.login = $2
+WHERE u.login = $2 AND (m.expires_at IS NULL OR m.expires_at > now())
 `
 
 type LookupLoginUserParams struct {
@@ -1036,7 +970,7 @@ type LookupLoginUserRow struct {
 	TeamIds  []uuid.UUID
 }
 
-// Team sub-select as LookupSSHKeyUser (RLS note there).
+// Team sub-select as LookupSSHKeyUser (RLS note there); no expired member.
 func (q *Queries) LookupLoginUser(ctx context.Context, arg LookupLoginUserParams) (LookupLoginUserRow, error) {
 	row := q.db.QueryRow(ctx, lookupLoginUser, arg.OrgID, arg.Login)
 	var i LookupLoginUserRow
@@ -1058,6 +992,7 @@ FROM user_ssh_key k
 JOIN users u ON u.id = k.user_id
 JOIN membership m ON m.user_id = u.id AND m.org_id = $1
 WHERE k.fingerprint_sha256 = $2 AND (k.bound_org_id IS NULL OR k.bound_org_id = m.org_id)
+  AND (m.expires_at IS NULL OR m.expires_at > now())
 `
 
 type LookupSSHKeyUserParams struct {
@@ -1073,7 +1008,8 @@ type LookupSSHKeyUserRow struct {
 	TeamIds  []uuid.UUID
 }
 
-// A key bound to another organization (bound_org_id) is no key here.
+// A key bound to another organization (bound_org_id) is no key here, and an
+// expired member is no member.
 // team_ids is NULL when the member is in no team, as UserTeams returns no rows.
 // The team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); team_member is filtered by werbot.org_id only.
 func (q *Queries) LookupSSHKeyUser(ctx context.Context, arg LookupSSHKeyUserParams) (LookupSSHKeyUserRow, error) {
@@ -1101,47 +1037,6 @@ func (q *Queries) OrgActive(ctx context.Context, id uuid.UUID) (bool, error) {
 	return column_1, err
 }
 
-const removeTeamMember = `-- name: RemoveTeamMember :execrows
-DELETE FROM team_member WHERE team_id = $1 AND org_id = $2 AND user_id = $3
-`
-
-type RemoveTeamMemberParams struct {
-	TeamID uuid.UUID
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-}
-
-func (q *Queries) RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) (int64, error) {
-	result, err := q.db.Exec(ctx, removeTeamMember, arg.TeamID, arg.OrgID, arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const renameTeam = `-- name: RenameTeam :one
-UPDATE team SET name = $1 WHERE id = $2 AND org_id = $3 RETURNING id, name, created_at
-`
-
-type RenameTeamParams struct {
-	Name  string
-	ID    uuid.UUID
-	OrgID uuid.UUID
-}
-
-type RenameTeamRow struct {
-	ID        uuid.UUID
-	Name      string
-	CreatedAt time.Time
-}
-
-func (q *Queries) RenameTeam(ctx context.Context, arg RenameTeamParams) (RenameTeamRow, error) {
-	row := q.db.QueryRow(ctx, renameTeam, arg.Name, arg.ID, arg.OrgID)
-	var i RenameTeamRow
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
-	return i, err
-}
-
 const setOrgLLMKey = `-- name: SetOrgLLMKey :exec
 UPDATE org_setting SET llm_api_key_ciphertext = $1, llm_key_id = $2, updated_at = now()
 WHERE org_id = $3
@@ -1158,37 +1053,8 @@ func (q *Queries) SetOrgLLMKey(ctx context.Context, arg SetOrgLLMKeyParams) erro
 	return err
 }
 
-const teamMemberIDs = `-- name: TeamMemberIDs :many
-SELECT user_id FROM team_member WHERE team_id = $1 AND org_id = $2 ORDER BY user_id
-`
-
-type TeamMemberIDsParams struct {
-	TeamID uuid.UUID
-	OrgID  uuid.UUID
-}
-
-func (q *Queries) TeamMemberIDs(ctx context.Context, arg TeamMemberIDsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, teamMemberIDs, arg.TeamID, arg.OrgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var user_id uuid.UUID
-		if err := rows.Scan(&user_id); err != nil {
-			return nil, err
-		}
-		items = append(items, user_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const updateMemberRole = `-- name: UpdateMemberRole :exec
-UPDATE membership SET role = $1 WHERE org_id = $2 AND user_id = $3
+UPDATE membership SET role = $1 WHERE org_id = $2 AND user_id = $3 AND support_request_id IS NULL
 `
 
 type UpdateMemberRoleParams struct {
@@ -1197,6 +1063,7 @@ type UpdateMemberRoleParams struct {
 	UserID uuid.UUID
 }
 
+// Never of a temporary member (errSupportMember).
 func (q *Queries) UpdateMemberRole(ctx context.Context, arg UpdateMemberRoleParams) error {
 	_, err := q.db.Exec(ctx, updateMemberRole, arg.Role, arg.OrgID, arg.UserID)
 	return err
@@ -1319,33 +1186,4 @@ type UpdateUserPasswordParams struct {
 func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
 	_, err := q.db.Exec(ctx, updateUserPassword, arg.PasswordHash, arg.ID)
 	return err
-}
-
-const userTeams = `-- name: UserTeams :many
-SELECT team_id FROM team_member WHERE org_id = $1 AND user_id = $2 ORDER BY team_id
-`
-
-type UserTeamsParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-}
-
-func (q *Queries) UserTeams(ctx context.Context, arg UserTeamsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, userTeams, arg.OrgID, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var team_id uuid.UUID
-		if err := rows.Scan(&team_id); err != nil {
-			return nil, err
-		}
-		items = append(items, team_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

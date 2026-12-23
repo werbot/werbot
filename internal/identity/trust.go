@@ -11,7 +11,8 @@ import (
 
 // emailTrust is what an organization may say about an email through its
 // identity provider or SCIM: whether it or another one verified the domain of
-// the email, and whether the user with that email is its member, a member of
+// the email, and whether the user with that email is its member, a temporary
+// one of support access (Support), a member of
 // another organization, an instance admin, whether the address is unproved:
 // the user never proved the mailbox (markEmailVerified) and has a password, with
 // which anyone could have set it, or a membership in another organization, whose
@@ -34,9 +35,10 @@ func (t emailTrust) mayCreate() bool { return !t.DomainElsewhere }
 
 // mayLink reports whether the organization may make the existing user its
 // member. An unproved address may belong to someone else than the account. A
-// user without an organization follows the rule of a new account.
+// user without an organization follows the rule of a new account. A temporary
+// member is linked by no trust: the account would stay the organization's.
 func (t emailTrust) mayLink() bool {
-	return t.Member || !t.Unproved && (t.DomainHere || !t.OtherMembership && !t.InstanceAdmin && t.mayCreate())
+	return !t.Support && (t.Member || !t.Unproved && (t.DomainHere || !t.OtherMembership && !t.InstanceAdmin && t.mayCreate()))
 }
 
 // mayVerify reports whether the organization's word verifies the user's email

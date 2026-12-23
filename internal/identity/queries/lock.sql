@@ -18,11 +18,12 @@ SELECT id FROM users WHERE id = @id FOR UPDATE;
 -- a change of the account (a new password) or of the role, the removal and the
 -- deletion of the account wait for the session, parallel logins of the user do
 -- not. A transaction that changes the user later takes LockUser first: of two
--- that upgrade this lock one deadlocks.
+-- that upgrade this lock one deadlocks. An expired membership is no row; support:
+-- a temporary one.
 WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = @user_id FOR SHARE)
-SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled
+SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled, (m.support_request_id IS NOT NULL)::bool AS support
 FROM u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = @org_id FOR SHARE OF m;
+WHERE m.org_id = @org_id AND (m.expires_at IS NULL OR m.expires_at > now()) FOR SHARE OF m;
 
 -- name: IsInstanceAdmin :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = @id AND instance_admin);

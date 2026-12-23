@@ -25,7 +25,7 @@ const (
 )
 
 // createSession stores a new session for userID in orgID and returns its
-// token; a membership that is disabled or missing is ErrMembershipDisabled.
+// token; a membership that is disabled, expired or missing is ErrMembershipDisabled.
 // Every cookie session opens here. viaIDP: the identity provider of orgID
 // vouched for the user, who is locked by tx of st; the session may then be
 // bound to orgID (CreateSession).
@@ -61,7 +61,7 @@ func (s *Service) createSession(ctx context.Context, st *dbq.Queries, userID, or
 }
 
 // AuthenticateSession resolves a session token to its principal; an unknown
-// or expired token, or a removed or disabled membership, gives ErrUnauthenticated.
+// or expired token, or a removed, disabled or expired membership, gives ErrUnauthenticated.
 func (s *Service) AuthenticateSession(ctx context.Context, rawToken string) (principal.Principal, error) {
 	p, _, _, err := s.authenticate(ctx, rawToken)
 	return p, err
@@ -81,7 +81,8 @@ func (s *Service) authenticate(ctx context.Context, rawToken string) (p principa
 			return err
 		}
 		p = principal.Principal{UserID: row.UserID, OrgID: row.OrgID, Role: row.Role, SessionID: row.ID, AuthMethod: principal.AuthMethodCookie,
-			MFAAt: row.MfaAt, InstanceAdmin: row.InstanceAdmin, IdPBound: row.IdpBound, OrgState: row.OrgState}
+			MFAAt: row.MfaAt, InstanceAdmin: row.InstanceAdmin, IdPBound: row.IdpBound, OrgState: row.OrgState,
+			SupportRequestID: row.SupportRequestID}
 		mfa = mfaState{RequireMFA: row.RequireMfa, HasFactor: row.HasFactor, FreshAt: row.MfaAt}
 		if !row.Stale {
 			return nil
