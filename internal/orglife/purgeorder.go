@@ -28,19 +28,26 @@ var unpurged = map[string]string{
 // PurgeOrder returns the tables with rows of organizations, those of modules too,
 // in the order in which the rows of one organization can go: children before their
 // parents. batches are the tables to empty. last are those that may refuse while
-// the organization is there, and what they hang on: they go with its row. It fails
-// when the catalog shows anything that would stop a purge half way. That a trigger
-// in last refuses still, or a check a cleared column, it does not show.
+// the organization is there, and what they hang on: they go with its row.
+//
+// It fails when the catalog shows a foreign key, a missing right or a policy that
+// would stop a purge half way. Only tables that lose rows with an organization
+// count, or that name one of them. It does not see: a trigger that refuses although
+// the organization is gone, or after an update, or on organization itself; a check,
+// or a MATCH FULL, that a cleared column breaks; a rule on a table that no batch
+// empties.
 func PurgeOrder(ctx context.Context, tx pgx.Tx) (batches, last []string, err error) {
 	g, err := readPurgeGraph(ctx, tx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("orglife: purge order: %w", err)
 	}
-	order, err := g.order()
+	going := reach(g.cascades, slices.Concat([]string{"organization"}, slices.Collect(maps.Keys(g.owned)))...)
+	order, err := g.order(going)
 	if err != nil {
 		return nil, nil, err
 	}
-	kept := reach(g.after, g.refusing...)
+	maps.DeleteFunc(g.refusing, func(table, _ string) bool { return going[table] == 0 || table == "organization" })
+	kept := reach(g.after, slices.Collect(maps.Keys(g.refusing))...)
 	for _, table := range order {
 		if _, owned := g.owned[table]; !owned {
 			continue
@@ -51,20 +58,22 @@ func PurgeOrder(ctx context.Context, tx pgx.Tx) (batches, last []string, err err
 			batches = append(batches, table)
 		}
 	}
-	if table, why := g.stop(batches, last); why != "" {
+	if table, why := g.stop(going, batches, last); why != "" {
 		return nil, nil, fmt.Errorf("orglife: purge order: nobody decided how the rows of %s go: %s", table, why)
 	}
 	return batches, last, nil
 }
 
-// order returns all tables, each before those that go after it.
-func (g *purgeGraph) order() ([]string, error) {
+// order returns the tables of going, each before those that go after it. The row of
+// the organization is always the last, so it is not among them.
+func (g *purgeGraph) order(going map[string]int) ([]string, error) {
 	var out []string
-	left := maps.Clone(g.after)
+	left := maps.Clone(going)
+	delete(left, "organization")
 	for len(left) > 0 {
 		waiting := map[string]bool{}
-		for _, tables := range left {
-			for _, t := range tables {
+		for table := range left {
+			for _, t := range g.after[table] {
 				waiting[t] = true
 			}
 		}
@@ -85,21 +94,29 @@ func (g *purgeGraph) order() ([]string, error) {
 
 // stop returns a table whose rows would stop a purge or outlive it, and why: a
 // batch that werbot_system cannot delete, a table of last that no foreign key
-// deletes with the organization, or what stoppedBy finds.
-func (g *purgeGraph) stop(batches, last []string) (table, why string) {
+// surely deletes with the organization, or what stoppedBy finds.
+func (g *purgeGraph) stop(going map[string]int, batches, last []string) (table, why string) {
 	for _, t := range batches {
 		if !g.owned[t] {
 			return t, "werbot_system cannot delete them all"
 		}
 	}
-	withOrg := reach(g.cascades, "organization")
+	surely := reach(g.surely, "organization")
 	for _, t := range last {
-		if withOrg[t] == 0 {
-			return t, "they stay when the organization goes"
+		if surely[t] == 0 {
+			var triggers []string
+			for _, r := range slices.Sorted(maps.Keys(g.refusing)) {
+				triggers = append(triggers, r+" ("+g.refusing[r]+")")
+			}
+			return t, "they stay when the organization goes, and a trigger may refuse before: " + strings.Join(triggers, ", ")
 		}
 	}
-	if k := g.stoppedBy(batches, last, withOrg); k != nil {
-		return k.child, "they stop those of " + k.parent
+	if k := g.stoppedBy(going, batches, last, surely); k != nil {
+		why = "they stop those of " + k.parent + " by " + k.name
+		if !k.stops {
+			why += " and the trigger " + k.trigger
+		}
+		return k.child, why
 	}
 	return "", ""
 }
@@ -108,14 +125,14 @@ func (g *purgeGraph) stop(batches, last []string) (table, why string) {
 // name them are still there: no batch deletes them before. In the last statement
 // PostgreSQL deletes and checks step by step from the row of the organization, with
 // RESTRICT and NO ACTION alike, and the check of a parent comes one step after its
-// deletion. So a child of last must go at least as early as its parent; withOrg has
-// the step of each table.
-func (g *purgeGraph) stoppedBy(batches, last []string, withOrg map[string]int) *purgeKey {
-	going := reach(g.cascades, slices.Concat(batches, last, []string{"organization"})...)
+// deletion. So a child of last must go at least as early as its parent can. surely
+// has the step in which all rows of a table are gone.
+func (g *purgeGraph) stoppedBy(going map[string]int, batches, last []string, surely map[string]int) *purgeKey {
+	first := reach(g.cascades, "organization")
 	for _, k := range g.keys {
-		before := slices.Contains(batches, k.child) || unpurged[k.child] != "" && k.parent == "organization"
-		together := slices.Contains(last, k.child) && withOrg[k.child] <= withOrg[k.parent]
-		if k.stops && going[k.parent] > 0 && !before && !together {
+		before := slices.Contains(batches, k.child) && k.child != k.parent || unpurged[k.child] != "" && k.parent == "organization"
+		together := slices.Contains(last, k.child) && surely[k.child] <= first[k.parent]
+		if k.refuses() && going[k.parent] > 0 && !before && !together {
 			return &k
 		}
 	}
