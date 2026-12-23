@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/db"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // unnamed are the rows of the whole database that do not have the text name in
@@ -112,7 +113,7 @@ func TestPurgeRefusingTrigger(t *testing.T) {
 	for _, org := range []uuid.UUID{r.a.ID, r.b.ID} {
 		r.exec(t, "INSERT INTO mod_plan VALUES ($1, $1)", org)
 		r.exec(t, "INSERT INTO mod_link VALUES ($1)", org)
-		r.exec(t, "INSERT INTO mod_signed VALUES ($1, $1)", org)
+		r.exec(t, "INSERT INTO mod_signed VALUES ($1, $1, $1)", org)
 		r.exec(t, "INSERT INTO mod_note VALUES ($1, $1)", org)
 	}
 	refused := func(org uuid.UUID) {
@@ -129,6 +130,27 @@ func TestPurgeRefusingTrigger(t *testing.T) {
 	r.exec(t, "DELETE FROM organization WHERE id = $1", r.a.ID)
 	assert.Equal(t, others, r.unnamed(t, ""), "no row names A, and all others are there")
 	refused(r.b.ID)
+}
+
+// TestPurgeRefusingSession: a trigger of a module on session leaves many tables of the
+// core to the last statement, with foreign keys that refuse among them, and all of
+// them go with the row of A.
+func TestPurgeRefusingSession(t *testing.T) {
+	t.Parallel()
+	r := newRowsRig(t)
+	r.migrate(t, strings.ReplaceAll(refusing, "%s", "BEFORE")+
+		"; CREATE TRIGGER mod_refuse BEFORE DELETE ON session FOR EACH ROW EXECUTE FUNCTION mod_refuse()")
+	_, last, err := r.purgeOrder(t)
+	require.NoError(t, err)
+	for _, table := range []string{"session", "resource", "gateway", "resource_preset", "membership"} {
+		require.Contains(t, last, table)
+	}
+	others := r.unnamed(t, r.a.ID.String())
+	_, err = PurgeTables(t.Context(), r.pool, r.a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, r.named(t, r.a.ID)["gateway"])
+	r.exec(t, "DELETE FROM organization WHERE id = $1", r.a.ID)
+	assert.Equal(t, others, r.unnamed(t, ""), "no row names A, and all others are there")
 }
 
 // TestPurgeBatches: a batch is a transaction of its own and has no more rows than
@@ -184,6 +206,20 @@ func TestPurgeSlowRows(t *testing.T) {
 	assert.Equal(t, 1, one[int](t, r, "SELECT count(*) FROM lock WHERE org_id = $1", r.b.ID))
 }
 
+// TestPurgeErrorOnce: only a timeout makes the batches smaller. Any other error ends
+// the purge at the first attempt.
+func TestPurgeErrorOnce(t *testing.T) {
+	t.Parallel()
+	r := newRowsRig(t)
+	r.migrate(t, `CREATE SEQUENCE attempts; GRANT USAGE ON SEQUENCE attempts TO werbot_system;
+		CREATE FUNCTION attempt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+			PERFORM nextval('attempts'); RAISE EXCEPTION 'refused'; END $$;
+		CREATE TRIGGER attempt BEFORE DELETE ON lock FOR EACH STATEMENT EXECUTE FUNCTION attempt()`)
+	_, err := purgeRows(t.Context(), r.pool, r.a.ID, "lock", purgeBatch)
+	require.ErrorContains(t, err, "refused")
+	assert.Equal(t, 2, one[int](t, r, "SELECT nextval('attempts')"), "one attempt")
+}
+
 // TestPurgeGoesOn: a purge that stops in the middle has deleted whole batches only
 // and the next one does the rest.
 func TestPurgeGoesOn(t *testing.T) {
@@ -198,10 +234,25 @@ func TestPurgeGoesOn(t *testing.T) {
 	_, err = tx.Exec(t.Context(), "SELECT FROM session WHERE org_id = $1 FOR UPDATE", r.a.ID)
 	require.NoError(t, err)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	first, err := PurgeTables(ctx, r.pool, r.a.ID)
-	require.ErrorIs(t, err, context.DeadlineExceeded)
+	var first int64
+	stopped := make(chan error, 1)
+	go func() {
+		n, err := PurgeTables(ctx, r.pool, r.a.ID)
+		first = n
+		stopped <- err
+	}()
+	login := dbtest.LoginPool(t, r.pool)
+	require.Eventually(t, func() bool {
+		var waits bool
+		err := login.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waits)
+		return err == nil && waits
+	}, time.Minute, 20*time.Millisecond, "the purge waits for the session")
+	cancel()
+	err = <-stopped
+	require.ErrorIs(t, err, context.Canceled)
 	assert.ErrorContains(t, err, "orglife: purge session")
 	left := r.named(t, r.a.ID)
 	at := slices.Index(batches, "session")

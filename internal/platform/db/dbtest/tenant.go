@@ -95,6 +95,12 @@ func (b *builder) user(dst *uuid.UUID, org uuid.UUID, role string) {
 		SELECT id FROM u`, h+"@example.com", h, b.name, org, role)
 }
 
+// sshKey inserts a key of user named name, for all organizations when bound is nil.
+func (b *builder) sshKey(dst *uuid.UUID, user uuid.UUID, name string, bound *uuid.UUID) {
+	b.id(dst, `INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256, bound_org_id)
+		VALUES ($1, $2, 'ssh-ed25519 test', 'SHA256:' || $3::text, $4) RETURNING id`, user, name, uuid.NewString(), bound)
+}
+
 func (b *builder) people(tn *Tenant) {
 	b.id(&tn.ID, `WITH o AS (INSERT INTO organization (name) VALUES ($1) RETURNING id),
 		s AS (INSERT INTO org_setting (org_id) SELECT id FROM o)
@@ -108,8 +114,7 @@ func (b *builder) people(tn *Tenant) {
 	b.id(&tn.Team, `WITH t AS (INSERT INTO team (org_id, name) VALUES ($1, $2) RETURNING id),
 		m AS (INSERT INTO team_member (team_id, org_id, user_id) SELECT id, $1, $3 FROM t)
 		SELECT id FROM t`, tn.ID, b.name, tn.Member)
-	b.id(&tn.SSHKey, `INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256, bound_org_id)
-		VALUES ($1, $2, 'ssh-ed25519 test', 'SHA256:' || $3::text, NULL) RETURNING id`, tn.Member, b.name, uuid.NewString())
+	b.sshKey(&tn.SSHKey, tn.Member, b.name, nil)
 	b.id(&tn.Agent, "INSERT INTO agent (org_id, sponsor_user_id, name, created_by) VALUES ($1, $2, $3, $2) RETURNING id",
 		tn.ID, tn.Member, b.name)
 	b.id(&tn.AgentRun, `INSERT INTO agent_run (org_id, agent_id, sponsor_user_id, client, status, max_actions, max_concurrent, expires_at)

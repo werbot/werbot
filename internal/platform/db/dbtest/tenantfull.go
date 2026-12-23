@@ -61,8 +61,8 @@ func (b *builder) signIns(tn Tenant) {
 	b.exec("INSERT INTO mfa_verification (org_id, user_id, binding, method) VALUES ($1, $2, 'web', 'totp')", tn.ID, tn.Member)
 	b.exec(`INSERT INTO webauthn_ceremony (org_id, user_id, kind, session_data, expires_at)
 		VALUES ($1, $2, 'register', '{}', now() + interval '1 hour')`, tn.ID, tn.Member)
-	b.exec(`INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256, bound_org_id)
-		VALUES ($1, 'bound', 'ssh-ed25519 test', 'SHA256:' || $2::text, $3)`, tn.Member, uuid.NewString(), tn.ID)
+	var key uuid.UUID
+	b.sshKey(&key, tn.Member, "bound", &tn.ID)
 	b.exec(`INSERT INTO stream_ticket (org_id, mode, session_id, user_id, gateway_instance_id, target_server_id, user_session_id, expires_at)
 		VALUES ($1, 'observe', $2, $3, $4, $4, $5, now() + interval '1 hour')`, tn.ID, tn.Session, tn.Member, tn.Instance, session)
 }

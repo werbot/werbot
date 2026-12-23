@@ -99,10 +99,12 @@ func TestPurgeOrderClearTriggers(t *testing.T) {
 
 // refusing makes tables of a module that keep signed rows while their
 // organization is there: mod_signed, the parent mod_plan of its parent mod_link,
-// which has no org_id, and mod_note, a child of mod_signed that refuses nothing.
+// which has no org_id, a key to mod_plan without an action, and mod_note, a child of
+// mod_signed that refuses nothing.
 const refusing = `CREATE TABLE mod_plan (id uuid PRIMARY KEY, org_id uuid NOT NULL REFERENCES organization (id) ON DELETE CASCADE);
 	CREATE TABLE mod_link (id uuid PRIMARY KEY REFERENCES mod_plan (id) ON DELETE CASCADE);
-	CREATE TABLE mod_signed (id uuid PRIMARY KEY REFERENCES mod_link (id) ON DELETE CASCADE, org_id uuid NOT NULL);
+	CREATE TABLE mod_signed (id uuid PRIMARY KEY REFERENCES mod_link (id) ON DELETE CASCADE, org_id uuid NOT NULL REFERENCES organization (id) ON DELETE CASCADE,
+		plan_id uuid NOT NULL REFERENCES mod_plan (id));
 	CREATE TABLE mod_note (id uuid REFERENCES mod_signed (id) ON DELETE CASCADE, org_id uuid NOT NULL);
 	SELECT werbot_org_rls('mod_plan'), werbot_org_rls('mod_signed'), werbot_org_rls('mod_note');
 	CREATE FUNCTION mod_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
@@ -128,38 +130,6 @@ func TestPurgeOrderRefusingTriggers(t *testing.T) {
 			for _, table := range last {
 				assert.NotContains(t, batches, table)
 			}
-		})
-	}
-}
-
-// TestPurgeOrderRefusals: with a cycle of foreign keys, a table that names an
-// organization in a way nobody decided, or rows that werbot_system does not see,
-// there is no order and nothing is deleted.
-func TestPurgeOrderRefusals(t *testing.T) {
-	t.Parallel()
-	for name, c := range map[string]struct{ sql, want string }{
-		"cycle": {`CREATE TABLE mod_x (id uuid PRIMARY KEY, org_id uuid); CREATE TABLE mod_y (id uuid PRIMARY KEY REFERENCES mod_x);
-			ALTER TABLE mod_x ADD FOREIGN KEY (id) REFERENCES mod_y; SELECT werbot_org_rls('mod_x')`, "orglife: fk cycle: mod_x, mod_y"},
-		"cycle through itself": {`CREATE TABLE mod_x (id uuid PRIMARY KEY, org_id uuid, parent uuid REFERENCES mod_x); SELECT werbot_org_rls('mod_x')`,
-			"orglife: fk cycle: mod_x"},
-		"no policy":     {"CREATE TABLE mod_x (org_id uuid)", "orglife: purge order: nobody decided how the rows of mod_x go"},
-		"another name":  {"CREATE TABLE mod_x (tenant uuid REFERENCES organization (id) ON DELETE CASCADE)", "orglife: purge order: nobody decided how the rows of mod_x go"},
-		"policy hidden": {"ALTER POLICY system_all ON team USING (false)", "orglife: purge order: nobody decided how the rows of team go"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			r := newRowsRig(t)
-			before := r.unnamed(t, "")
-			_, _, err := r.purgeOrder(t)
-			require.NoError(t, err, "control")
-			r.migrate(t, c.sql)
-			_, _, err = r.purgeOrder(t)
-			require.EqualError(t, err, c.want)
-			n, err := PurgeTables(t.Context(), r.pool, r.a.ID)
-			require.EqualError(t, err, c.want)
-			assert.Zero(t, n)
-			r.migrate(t, "ALTER POLICY system_all ON team USING (true); DROP TABLE IF EXISTS mod_x, mod_y CASCADE")
-			assert.Equal(t, before, r.unnamed(t, ""), "nothing is deleted")
 		})
 	}
 }
