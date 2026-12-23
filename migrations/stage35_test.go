@@ -108,6 +108,8 @@ func TestModuleReadableSchema(t *testing.T) {
 		"resource_label.value": "text", "session.user_id": "uuid", "session.kind": "text",
 		"session.gateway_instance_id": "uuid", "session.started_at": "timestamp with time zone",
 		"users.id": "uuid", "users.login": "text",
+		// stage 47: background work leaves an organization that is not active
+		"organization.id": "uuid", "organization.state": "text",
 	}
 	maps.Copy(want, stage39ReadableColumns)
 	tables := map[string]bool{}
