@@ -171,6 +171,10 @@ func toWS(ws *websocket.Conn) func([]byte) error {
 	return func(b []byte) error { return ws.Write(context.Background(), websocket.MessageBinary, b) }
 }
 
+// fillTime bounds the wait for full buffers: the kernel takes 4 to 18 MiB on the
+// way, which took up to 12 s beside other race tests on 8 cores.
+const fillTime = time.Minute
+
 // stalled waits until something was sent and none of counts moved for a while.
 func stalled(t *testing.T, counts ...*atomic.Int64) {
 	t.Helper()
@@ -186,7 +190,7 @@ func stalled(t *testing.T, counts ...*atomic.Int64) {
 			last, since = n, time.Now()
 		}
 		return last > 0 && time.Since(since) > 500*time.Millisecond
-	}, wait, 20*time.Millisecond, "every buffer on the way is full")
+	}, fillTime, 20*time.Millisecond, "every buffer on the way is full")
 }
 
 // openers open a WebSocket of each kind on r.
