@@ -64,6 +64,13 @@
 		padding-top: 4px;
 	}
 
+	/* on a phone a wide toolbar moves under the title instead of cutting it */
+	@media (max-width: 640px) {
+		.ph__name {
+			flex-wrap: wrap;
+		}
+	}
+
 	/* .headerConfig__title-name>.in{font:ui-22-title-1-bold;padding:0 4px} */
 	.ph__title {
 		margin: 0;
