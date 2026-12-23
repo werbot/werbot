@@ -31,6 +31,11 @@ func NewIdentity(s *gateway.Session, cfg *kubernetesv1.Config) (Identity, error)
 	return Identity{User: "werbot:" + s.User.Login, UID: s.User.ID.String(), Groups: groups, Session: s.ID.String()}, nil
 }
 
+// actsIn is whom h acts as for a request of s: its own session or a child of it.
+func (h *Handler) actsIn(s *gateway.Session) Identity {
+	return Identity{User: h.acts.User, UID: h.acts.UID, Groups: h.acts.Groups, Session: s.ID.String()}
+}
+
 // headers are the impersonation headers of id. They must be set after the
 // hop-by-hop headers of the client are removed: its Connection header could name
 // them, and a request without them acts as the gateway itself.

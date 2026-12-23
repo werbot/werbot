@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"golang.org/x/net/http/httpguts"
+	"k8s.io/streaming/pkg/httpstream/spdy"
 )
 
 // Names of the protocols of exec and attach. Version 5 is version 4 with a signal
@@ -133,17 +134,17 @@ type acceptor func(conn *peerConn, w http.ResponseWriter, r *http.Request, o Str
 // acceptorOf is the acceptor for what r asks for; nil: the gateway speaks none of
 // it. A body would be read as the first frames.
 func acceptorOf(r *http.Request) acceptor {
-	if r.ContentLength != 0 || !httpguts.HeaderValuesContainsToken(r.Header["Connection"], "Upgrade") {
+	if r.ContentLength != 0 || !connectionUpgrade(r) {
 		return nil
 	}
 	switch upgrade := r.Header["Upgrade"]; {
-	case httpguts.HeaderValuesContainsToken(upgrade, "websocket"):
+	case httpguts.HeaderValuesContainsToken(upgrade, webSocket):
 		if protocol := webSocketProtocol(r); protocol != "" {
 			return func(conn *peerConn, w http.ResponseWriter, r *http.Request, _ StreamOptions) (peer, error) {
 				return acceptWebSocket(conn, w, r, protocol)
 			}
 		}
-	case slices.Equal(upgrade, []string{"SPDY/3.1"}) && httpguts.HeaderValuesContainsToken(r.Header["X-Stream-Protocol-Version"], protocolV4):
+	case slices.Equal(upgrade, []string{spdy.HeaderSpdy31}) && httpguts.HeaderValuesContainsToken(r.Header["X-Stream-Protocol-Version"], protocolV4):
 		return acceptSPDY
 	}
 	return nil

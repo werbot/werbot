@@ -30,7 +30,7 @@ const (
 )
 
 // errAborted is what a client reads when the gateway fails in the middle.
-var errAborted = &StatusError{Code: http.StatusInternalServerError, Reason: "InternalError", Message: "werbot: internal error"}
+var errAborted = &StatusError{Code: http.StatusInternalServerError, Reason: reasonInternal, Message: "werbot: internal error"}
 
 // execRequest is an exec or attach as its client asks for it.
 type execRequest struct {
@@ -146,7 +146,7 @@ func (h *Handler) runExec(ctx context.Context, client *ClientStreams, x execRequ
 	// that waits for the client.
 	defer client.EndWith(cctx)()
 	e.Impersonated = h.acts
-	call := ExecCall{Path: x.path(), Query: q, As: Identity{User: h.acts.User, UID: h.acts.UID, Groups: h.acts.Groups, Session: child.ID.String()}}
+	call := ExecCall{Path: x.path(), Query: q, As: h.actsIn(child)}
 	tap := newCopyTap(cctx)
 	err, kept := h.endOf(cctx, x.Verb, h.execIn(cctx, child, client, x, call, tap))
 	e.Error = lineError(kept)

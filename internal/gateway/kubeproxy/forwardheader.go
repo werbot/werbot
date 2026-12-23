@@ -31,8 +31,7 @@ func (h *Handler) forwardHeader(r *http.Request, protocol string) http.Header {
 	}
 	out.Set("Connection", "Upgrade")
 	out.Set("Upgrade", protocol)
-	id := Identity{User: h.acts.User, UID: h.acts.UID, Groups: h.acts.Groups, Session: h.session.ID.String()}
-	for k, vs := range id.headers() {
+	for k, vs := range h.actsIn(h.session).headers() {
 		out[k] = vs
 	}
 	return out

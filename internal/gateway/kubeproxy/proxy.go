@@ -136,7 +136,11 @@ func pathOf(r *http.Request) (string, bool) {
 // upgrades reports a request that asks to switch protocols or names one to
 // switch to.
 func upgrades(r *http.Request) bool {
-	return len(r.Header["Upgrade"]) > 0 || httpguts.HeaderValuesContainsToken(r.Header["Connection"], "Upgrade")
+	return len(r.Header["Upgrade"]) > 0 || connectionUpgrade(r)
+}
+
+func connectionUpgrade(r *http.Request) bool {
+	return httpguts.HeaderValuesContainsToken(r.Header["Connection"], "Upgrade")
 }
 
 // refuse answers r in place of the API server and writes its line.

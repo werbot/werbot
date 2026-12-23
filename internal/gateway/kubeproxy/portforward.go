@@ -15,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/net/http/httpguts"
 	"k8s.io/streaming/pkg/httpstream/spdy"
 
 	"github.com/werbot/werbot/internal/gateway"
@@ -82,7 +81,7 @@ func (h *Handler) portForward(w http.ResponseWriter, r *http.Request, _ PodStrea
 // passes none of what r asks for. A body would go on as the first frames.
 func forwardProtocol(r *http.Request) string {
 	upgrade := r.Header["Upgrade"]
-	if r.ContentLength != 0 || len(upgrade) != 1 || !httpguts.HeaderValuesContainsToken(r.Header["Connection"], "Upgrade") {
+	if r.ContentLength != 0 || len(upgrade) != 1 || !connectionUpgrade(r) {
 		return ""
 	}
 	switch {
