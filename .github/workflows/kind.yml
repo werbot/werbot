@@ -13,11 +13,13 @@ on:
       - go.mod
       - deploy/e2e/kind/**
       - deploy/helm/**
+      - internal/access/**
       - internal/app/kube*
       - internal/cli/kube*
       - internal/connectcli/**
       - internal/connector/kubernetes/**
       - internal/gateway/**
+      - internal/policy/**
       - internal/platform/shellclass/**
       - internal/session/app*
       - internal/session/rpc_app*
