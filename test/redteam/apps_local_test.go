@@ -42,53 +42,58 @@ type local struct {
 	stop  func() // ends werbot connect; Cleanup calls it too
 }
 
-// localPort runs werbot connect as alice through the pool front for app on
-// a free port and waits for the port's announcement. stop sends SIGINT and
-// expects the exit within 5 s; stdout carries the token and is never printed.
+// localPort runs werbot connect as alice for app and waits for the port's
+// announcement.
 func localPort(t *testing.T, app string) local {
+	t.Helper()
+	port, stdout, stop := runConnect(t, app, func(out string) bool { return portToken(out) != "" })
+	return local{base: "http://127.0.0.1:" + port, token: portToken(stdout), stop: stop}
+}
+
+// runConnect runs werbot connect as alice through the pool front for resource
+// on a free port, with env besides that of the test, and returns its stdout
+// once announced takes it. stop sends SIGINT and expects the exit within 5 s;
+// Cleanup calls it too. stdout may carry a token and is never printed.
+func runConnect(t *testing.T, resource string, announced func(stdout string) bool, env ...string) (port, out string, stop func()) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	port = strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
 	require.NoError(t, ln.Close())
 	pool := st.Addr(t, "nginx", 2222)
 	kh := filepath.Join(t.TempDir(), "known_hosts")
 	require.NoError(t, os.WriteFile(kh, []byte(knownhosts.Line([]string{knownhosts.Normalize(pool)}, st.HostKey)+"\n"), 0o600))
 	cmd := exec.Command(werbotHost, "connect", "--gateway", pool, "--login", "alice", "-i", st.KeyFile, //nolint:gosec // host build of werbot
-		"--known-hosts", kh, port+":"+app)
+		"--known-hosts", kh, port+":"+resource)
+	cmd.Env = append(os.Environ(), env...)
 	var stdout, stderr lockedBuffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	require.NoError(t, cmd.Start())
 	done := make(chan struct{})
 	var waitErr error
 	go func() { waitErr = cmd.Wait(); close(done) }()
-	var once sync.Once
-	stop := func() {
-		once.Do(func() {
-			_ = cmd.Process.Signal(os.Interrupt)
-			select {
-			case <-done:
-				assert.NoError(t, waitErr, "werbot connect exit; stderr:\n%s", stderr.String())
-			case <-time.After(5 * time.Second):
-				_ = cmd.Process.Kill()
-				<-done
-				t.Errorf("werbot connect did not exit within 5s of SIGINT; stderr:\n%s", stderr.String())
-			}
-		})
-	}
+	stop = sync.OnceFunc(func() {
+		_ = cmd.Process.Signal(os.Interrupt)
+		select {
+		case <-done:
+			assert.NoError(t, waitErr, "werbot connect exit; stderr:\n%s", stderr.String())
+		case <-time.After(5 * time.Second):
+			_ = cmd.Process.Kill()
+			<-done
+			t.Errorf("werbot connect did not exit within 5s of SIGINT; stderr:\n%s", stderr.String())
+		}
+	})
 	t.Cleanup(stop)
-	var token string
-	announced := within(30*time.Second, func() bool {
-		token = portToken(stdout.String())
+	_ = within(30*time.Second, func() bool {
 		select {
 		case <-done:
 			return true
 		default:
-			return token != ""
+			return announced(stdout.String())
 		}
 	})
-	require.True(t, announced && token != "", "werbot connect announced no HTTP port; stderr:\n%s", stderr.String())
-	return local{base: "http://127.0.0.1:" + port, token: token, stop: stop}
+	require.True(t, announced(stdout.String()), "werbot connect announced no port for %s; stderr:\n%s", resource, stderr.String())
+	return port, stdout.String(), stop
 }
 
 // portToken is the token of the curl line werbot connect prints for an

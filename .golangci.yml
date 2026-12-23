@@ -477,7 +477,7 @@ linters:
           deny:
             - { pkg: k8s.io/streaming, desc: the Kubernetes stream protocols live only in internal/gateway/kubeproxy }
         k8s-test-clients-only:
-          files: ["**/*.go", "!**/internal/gateway/kubeproxy/*_test.go", "!**/internal/connectcli/*_test.go", "!**/internal/app/*_test.go"]
+          files: ["**/*.go", "!**/internal/gateway/kubeproxy/*_test.go", "!**/internal/connectcli/*_test.go", "!**/internal/app/*_test.go", "!**/test/redteam/*_test.go"]
           deny:
             - { pkg: k8s.io/client-go, desc: the Kubernetes client is a test-only dependency }
             - { pkg: k8s.io/apimachinery, desc: the Kubernetes client is a test-only dependency }
