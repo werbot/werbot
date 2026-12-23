@@ -205,7 +205,7 @@ func TestExportBucketGoesAtTheEnd(t *testing.T) {
 			require.NoError(t, err)
 			ended := make(chan error, 1)
 			go func() { ended <- r.work(t.Context(), r.worker, a, jobs.QueueOrgExportOwn, c.attempt) }()
-			r.waiting(t, 1)
+			r.waitLock(t, 1)
 			assert.Equal(t, 1, r.fake.Count(exportPrefix(a)), "control: the archive is in the bucket")
 			kind := c.change(t, r)
 			require.NoError(t, tx.Commit(t.Context()))

@@ -71,7 +71,7 @@ func TestAccountDeletionWaitsForMemberRemoval(t *testing.T) {
 }
 
 // An instance admin accepts an invitation while the account is being deleted
-// (the admin rows locked, as deleteAccount does first): the acceptance waits
+// (the user row locked, as deleteAccount does first): the acceptance waits
 // for the user row before it refers to it, so the deletion ends without a
 // deadlock and the acceptance then finds no account to join.
 func TestAcceptInviteDuringAccountDeletion(t *testing.T) {
@@ -85,7 +85,7 @@ func TestAcceptInviteDuringAccountDeletion(t *testing.T) {
 
 	err := lockedDuring(t, s.pool, func() error { _, err := s.svc.AcceptInvite(s.ctx, AcceptInput{Token: raw}, "test"); return err },
 		"the deletion ends without a deadlock",
-		func(tx pgx.Tx) error { return ensureNotLastInstanceAdmin(t.Context(), newStore(tx), s.alice) },
+		func(tx pgx.Tx) error { return ensureDeletable(t.Context(), tx, s.alice) },
 		func(tx pgx.Tx) error { _, err := s.svc.DeleteUser(t.Context(), tx, "alice@example.com"); return err })
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
 	require.True(t, ok, "%v", err)

@@ -106,7 +106,7 @@ func TestSwitchDuringAccountDeletion(t *testing.T) {
 	t.Run("deletion first", func(t *testing.T) {
 		s := newSwitchStand(t, principal.RoleMember, false)
 		err := lockedDuring(t, s.pool, s.commit, "the deletion ends without a deadlock",
-			func(tx pgx.Tx) error { return ensureDeletable(s.ctx, newStore(tx), s.bob) },
+			func(tx pgx.Tx) error { return ensureDeletable(s.ctx, tx, s.bob) },
 			func(tx pgx.Tx) error { return remove(s, tx) })
 		require.ErrorIs(t, err, errOrgNotFound)
 		gone(t, s)

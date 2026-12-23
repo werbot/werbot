@@ -24,11 +24,5 @@ SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled
 FROM u JOIN membership m ON m.user_id = u.id
 WHERE m.org_id = @org_id FOR SHARE OF m;
 
--- name: LockInstanceAdmins :many
--- Every instance admin when user_id is one, else no row and no lock. One who
--- cannot sign in (no enabled membership) does not count as the remaining one.
--- NO KEY: rows that refer to the other admins are still inserted meanwhile.
-SELECT u.id, EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.disabled_at IS NULL)::bool AS can_sign_in
-FROM users u
-WHERE u.instance_admin AND EXISTS (SELECT 1 FROM users c WHERE c.id = @user_id AND c.instance_admin)
-ORDER BY u.id FOR NO KEY UPDATE OF u;
+-- name: IsInstanceAdmin :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = @id AND instance_admin);

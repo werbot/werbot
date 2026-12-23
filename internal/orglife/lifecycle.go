@@ -22,16 +22,17 @@ import (
 )
 
 var (
-	errOrgNotFound    = fmt.Errorf("organization not found: %w", apperr.ErrNotFound)
-	errAlreadyActive  = fmt.Errorf("organization is active: %w", apperr.ErrFailedPrecondition)
-	errNotPending     = fmt.Errorf("organization is not pending deletion: %w", apperr.ErrFailedPrecondition)
-	errDeletedByAdmin = fmt.Errorf("organization deleted by instance admin: %w", apperr.ErrFailedPrecondition)
+	errOrgNotFound   = fmt.Errorf("organization not found: %w", apperr.ErrNotFound)
+	errAlreadyActive = fmt.Errorf("organization is active: %w", apperr.ErrFailedPrecondition)
+	errNotPending    = fmt.Errorf("organization is not pending deletion: %w", apperr.ErrFailedPrecondition)
+	errAdminRestores = fmt.Errorf("only an instance admin can restore this organization: %w", apperr.ErrFailedPrecondition)
+	errAdminRequired = fmt.Errorf("instance admin required: %w", apperr.ErrPermissionDenied) // as principal.RequireInstanceAdmin
 )
 
 // Lifecycle suspends, deletes and brings back organizations. A deletion only
 // marks the organization; orglife.purge removes its data later. The caller has
 // checked who asks: an owner for Delete and Restore, an instance admin for the
-// other methods.
+// other methods. A method looks once more when it holds the organization.
 //
 // Each change is one transaction of werbot_system: a deletion looks at other
 // organizations too. It locks the row of installation, when it needs it, then
@@ -62,7 +63,7 @@ func NewLifecycle(pool *pgxpool.Pool, stores *Stores, holds func(context.Context
 // Suspend suspends the active organization orgID and signs everybody out of it.
 func (l *Lifecycle) Suspend(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error {
 	return l.system(ctx, func(tx pgx.Tx) error {
-		o, err := lockOrg(ctx, tx, orgID)
+		o, err := lockAsAdmin(ctx, tx, orgID, admin)
 		if err == nil {
 			err = orgstate.Check(o.state, o.purging)
 		}
@@ -83,7 +84,7 @@ func (l *Lifecycle) Suspend(ctx context.Context, admin principal.Principal, orgI
 // purge has begun.
 func (l *Lifecycle) Resume(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error {
 	return l.system(ctx, func(tx pgx.Tx) error {
-		o, err := lockOrg(ctx, tx, orgID)
+		o, err := lockAsAdmin(ctx, tx, orgID, admin)
 		switch {
 		case err != nil:
 			return err
@@ -100,10 +101,10 @@ func (l *Lifecycle) Resume(ctx context.Context, admin principal.Principal, orgID
 }
 
 // Restore takes the deletion of the organization of its owner p back, unless
-// its purge has begun or somebody who is no owner of it asked for the deletion.
+// its purge has begun or only an instance admin may do it (lockedOrg.deletedByOwner).
 func (l *Lifecycle) Restore(ctx context.Context, p principal.Principal) error {
 	return l.system(ctx, func(tx pgx.Tx) error {
-		o, err := lockOrg(ctx, tx, p.OrgID)
+		o, err := lockAsOwner(ctx, tx, p)
 		switch {
 		case err != nil:
 			return err
@@ -112,7 +113,7 @@ func (l *Lifecycle) Restore(ctx context.Context, p principal.Principal) error {
 		case o.state != orgstate.PendingDeletion:
 			return errNotPending
 		case !o.deletedByOwner:
-			return errDeletedByAdmin
+			return errAdminRestores
 		}
 		if err := activate(ctx, tx, p.OrgID); err != nil {
 			return err
@@ -131,7 +132,8 @@ type lockedOrg struct {
 	name, state string
 	purging     bool
 	// deletedByOwner: who asked for the deletion has the role owner. It is false
-	// when that account is gone: nobody can tell any more.
+	// after a deletion by an instance admin, whoever that is, and when the account
+	// is gone: deleted_by is NULL then.
 	deletedByOwner bool
 }
 
@@ -148,6 +150,38 @@ func lockOrg(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (lockedOrg, error)
 		return o, fmt.Errorf("orglife: lock organization: %w", err)
 	}
 	return o, nil
+}
+
+// lockAsOwner is lockOrg of the organization of p, who must still be an enabled
+// owner of it: the request can have waited since that was checked.
+func lockAsOwner(ctx context.Context, tx pgx.Tx, p principal.Principal) (lockedOrg, error) {
+	o, err := lockOrg(ctx, tx, p.OrgID)
+	if err != nil {
+		return o, err
+	}
+	return o, still(ctx, tx, apperr.ErrPermissionDenied,
+		"SELECT FROM membership WHERE org_id = $1 AND user_id = $2 AND role = 'owner' AND disabled_at IS NULL", p.OrgID, p.UserID)
+}
+
+// lockAsAdmin is lockOrg for admin, who must still be an instance admin.
+func lockAsAdmin(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, admin principal.Principal) (lockedOrg, error) {
+	o, err := lockOrg(ctx, tx, orgID)
+	if err != nil {
+		return o, err
+	}
+	return o, still(ctx, tx, errAdminRequired, "SELECT FROM users WHERE id = $1 AND instance_admin", admin.UserID)
+}
+
+// still is refused when query has no row.
+func still(ctx context.Context, tx pgx.Tx, refused error, query string, args ...any) error {
+	tag, err := tx.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("orglife: look for the caller: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return refused
+	}
+	return nil
 }
 
 func activate(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {

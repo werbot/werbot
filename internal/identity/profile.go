@@ -191,7 +191,7 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	}
 	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
 		st := newStore(tx)
-		if err := ensureDeletable(ctx, st, p.UserID); err != nil {
+		if err := ensureDeletable(ctx, tx, p.UserID); err != nil {
 			return err
 		}
 		u, err := readProfile(ctx, st, p)
@@ -232,7 +232,7 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 		if owner == nil || *owner != p.UserID {
 			return errInvalidToken
 		}
-		if err := ensureDeletable(ctx, st, p.UserID); err != nil {
+		if err := ensureDeletable(ctx, tx, p.UserID); err != nil {
 			return err
 		}
 		if _, err := consumeToken(ctx, st, tokenAccountDeletion, token); err != nil {

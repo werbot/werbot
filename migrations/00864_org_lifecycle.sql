@@ -1,8 +1,9 @@
 -- +goose Up
 -- state: whether an organization works (active), only shows its data
 -- (suspended) or waits for its purge (pending_deletion, at purge_after at the
--- earliest). deleted_by: who asked for the deletion. purge_started_at: the
--- purge has begun, so nothing brings the organization back.
+-- earliest). deleted_by: the owner who asked for the deletion; NULL when an
+-- instance admin did or that account is gone. purge_started_at: the purge has
+-- begun, so nothing brings the organization back.
 -- internal/platform/orgstate names the states, internal/orglife changes them.
 ALTER TABLE organization
     ADD COLUMN state text NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'suspended', 'pending_deletion')),

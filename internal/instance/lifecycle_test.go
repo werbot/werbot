@@ -151,7 +151,7 @@ func TestInstanceLifecycle(t *testing.T) {
 	assert.Equal(t, "pending_deletion", s.stateOf(t, a))
 	_, err := werbotv1connect.NewOrganizationServiceClient(s.ClientAs(t, a, a.Owner), s.URL).RestoreOrganization(t.Context(),
 		connect.NewRequest(&werbotv1.RestoreOrganizationRequest{}))
-	assertCode(t, connect.CodeFailedPrecondition, "organization deleted by instance admin", err, "its owner")
+	assertCode(t, connect.CodeFailedPrecondition, "only an instance admin can restore this organization", err, "its owner")
 	require.NoError(t, resume(s.api, id(a)))
 
 	assertCode(t, connect.CodeFailedPrecondition, "the last organization of an instance admin cannot be deleted", del(s.api, s.OrgID.String()), "the own one")
@@ -164,6 +164,12 @@ func TestInstanceLifecycle(t *testing.T) {
 		assert.Equal(t, []any{id(a), a.Name}, []any{e.Data["org_id"], e.Data["name"]})
 	}
 	assert.Equal(t, []string{"instance.org.suspend", "instance.org.resume", "instance.org.suspend", "instance.org.delete", "instance.org.resume"}, actions)
+
+	c := s.NewOrg(t, "c")
+	live = s.livesIn(t, c, c.Member)
+	s.requireLives(t, live, true, "control: C is active")
+	require.NoError(t, del(s.api, id(c)), "an active one")
+	s.requireLives(t, live, false, "C is deleted")
 
 	ofB := werbotv1connect.NewInstanceServiceClient(s.ClientAs(t, b, b.Owner), s.URL)
 	for name, call := range map[string]func(werbotv1connect.InstanceServiceClient, string) error{"suspend": suspend, "resume": resume, "delete": del} {

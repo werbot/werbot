@@ -60,7 +60,7 @@ func TestCLIGrantDuringAccountDeletion(t *testing.T) {
 			s.postForm(t, "/oauth/device_authorization", url.Values{"client_id": {oauth.ClientCLI}, "scope": {"openid offline_access"}}, &d)
 			op := prepare(t, alice, d)
 			require.Error(t, lockedDuring(t, s.pool, op, "the deletion ends without a deadlock",
-				func(tx pgx.Tx) error { return ensureDeletable(olga, newStore(tx), id) },
+				func(tx pgx.Tx) error { return ensureDeletable(olga, tx, id) },
 				func(tx pgx.Tx) error { _, err := s.svc.DeleteUser(olga, tx, "alice@example.com"); return err }))
 			assert.Zero(t, count(t, s.pool, "SELECT count(*) FROM cli_session WHERE user_id = $1", id))
 		})

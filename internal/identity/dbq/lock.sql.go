@@ -11,39 +11,15 @@ import (
 	"github.com/google/uuid"
 )
 
-const lockInstanceAdmins = `-- name: LockInstanceAdmins :many
-SELECT u.id, EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.disabled_at IS NULL)::bool AS can_sign_in
-FROM users u
-WHERE u.instance_admin AND EXISTS (SELECT 1 FROM users c WHERE c.id = $1 AND c.instance_admin)
-ORDER BY u.id FOR NO KEY UPDATE OF u
+const isInstanceAdmin = `-- name: IsInstanceAdmin :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND instance_admin)
 `
 
-type LockInstanceAdminsRow struct {
-	ID        uuid.UUID
-	CanSignIn bool
-}
-
-// Every instance admin when user_id is one, else no row and no lock. One who
-// cannot sign in (no enabled membership) does not count as the remaining one.
-// NO KEY: rows that refer to the other admins are still inserted meanwhile.
-func (q *Queries) LockInstanceAdmins(ctx context.Context, userID uuid.UUID) ([]LockInstanceAdminsRow, error) {
-	rows, err := q.db.Query(ctx, lockInstanceAdmins, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []LockInstanceAdminsRow
-	for rows.Next() {
-		var i LockInstanceAdminsRow
-		if err := rows.Scan(&i.ID, &i.CanSignIn); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) IsInstanceAdmin(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isInstanceAdmin, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const lockLoginMember = `-- name: LockLoginMember :one

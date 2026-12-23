@@ -38,11 +38,16 @@ func newLifeRig(t *testing.T) *lifeRig {
 	r.life = r.lifecycle(r.stores)
 	r.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", r.b.Owner)
 	r.admin = principal.Principal{OrgID: r.b.ID, UserID: r.b.Owner, Role: principal.RoleOwner, InstanceAdmin: true}
-	for _, tn := range []dbtest.Tenant{r.a, r.b} {
-		r.exec(t, `INSERT INTO user_session (token_hash, user_id, org_id, expires_at, idp_bound)
-			VALUES (uuid_send(gen_random_uuid()), $1, $2, now() + interval '1 hour', false)`, tn.Member, tn.ID)
-	}
+	r.signIn(t, r.a)
+	r.signIn(t, r.b)
 	return r
+}
+
+// signIn opens a session of the member of tn.
+func (r *lifeRig) signIn(t *testing.T, tn dbtest.Tenant) {
+	t.Helper()
+	r.exec(t, `INSERT INTO user_session (token_hash, user_id, org_id, expires_at, idp_bound)
+		VALUES (uuid_send(gen_random_uuid()), $1, $2, now() + interval '1 hour', false)`, tn.Member, tn.ID)
 }
 
 func (r *lifeRig) lifecycle(stores *Stores) *Lifecycle {

@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -54,8 +55,8 @@ func TestInstanceSuspendResume(t *testing.T) {
 }
 
 // TestRestoreOrganization: an owner takes the deletion back that an owner asked
-// for, not that of an instance admin and not one whose account is gone; an
-// instance admin takes back each. The other owner of A may do it too.
+// for, not that of an instance admin, who may be an owner too, and not one of an
+// account that is gone or no owner any more; an instance admin takes back each. The other owner of A may do it too.
 func TestRestoreOrganization(t *testing.T) {
 	r := newLifeRig(t)
 	ofB := r.row(t, r.b.ID)
@@ -65,12 +66,23 @@ func TestRestoreOrganization(t *testing.T) {
 
 	_, err := r.life.DeleteByAdmin(t.Context(), r.admin, r.a.ID)
 	require.NoError(t, err)
-	const byAdmin = "organization deleted by instance admin: failed precondition"
+	const byAdmin = "only an instance admin can restore this organization: failed precondition"
 	require.EqualError(t, r.life.Restore(t.Context(), ownerOf(r.a)), byAdmin)
 	require.NoError(t, r.life.Resume(t.Context(), r.admin, r.a.ID))
 	assert.Contains(t, r.row(t, r.a.ID), "active | f | f |", "no date and nobody who deleted it")
 
 	r.exec(t, "UPDATE membership SET role = 'owner' WHERE org_id = $1 AND user_id = $2", r.a.ID, r.a.Admin)
+	r.exec(t, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'owner')", r.a.ID, r.b.Owner)
+	require.NoError(t, r.life.Suspend(t.Context(), r.admin, r.a.ID))
+	_, err = r.life.DeleteByAdmin(t.Context(), r.admin, r.a.ID)
+	require.NoError(t, err, "an instance admin who is an owner of A too")
+	for _, user := range []uuid.UUID{r.a.Owner, r.b.Owner} {
+		p := principal.Principal{OrgID: r.a.ID, UserID: user, Role: principal.RoleOwner}
+		require.EqualError(t, r.life.Restore(t.Context(), p), byAdmin, "the suspension would end")
+	}
+	require.NoError(t, r.life.Resume(t.Context(), r.admin, r.a.ID))
+	r.exec(t, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", r.a.ID, r.b.Owner)
+
 	_, err = r.life.Delete(t.Context(), ownerOf(r.a), r.a.Name)
 	require.NoError(t, err)
 	id := r.a.ID.String()
@@ -80,9 +92,10 @@ func TestRestoreOrganization(t *testing.T) {
 	assert.Contains(t, r.row(t, r.a.ID), "active | f | f |")
 	assert.Equal(t, "user "+r.a.Admin.String()+" organization "+id+" {} f", r.event(t, "organization.restore"))
 
-	r.pending(t, r.a.ID, &r.a.Owner)
-	r.exec(t, "UPDATE organization SET deleted_by = NULL WHERE id = $1", r.a.ID)
-	require.EqualError(t, r.life.Restore(t.Context(), other), byAdmin, "nobody knows who it was")
+	r.pending(t, r.a.ID, nil)
+	require.EqualError(t, r.life.Restore(t.Context(), other), byAdmin, "the account is gone")
+	r.pending(t, r.a.ID, &r.a.Member)
+	require.EqualError(t, r.life.Restore(t.Context(), other), byAdmin, "no owner any more")
 	require.NoError(t, r.life.Resume(t.Context(), r.admin, r.a.ID))
 	assert.Equal(t, ofB, r.row(t, r.b.ID))
 }
@@ -138,4 +151,49 @@ func TestLifecycleRoles(t *testing.T) {
 	res, err := h.DeleteOrganization(owner(t, r.a), del)
 	require.NoError(t, err, "control")
 	assert.True(t, res.Msg.GetPurgeAfter().IsValid())
+}
+
+// TestLifecycleCallerLost: who lost the role or the flag since the request came
+// changes nothing, also when that happens while the change waits for the lock.
+func TestLifecycleCallerLost(t *testing.T) {
+	r := newLifeRig(t)
+	r.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", r.b.Admin) // stays one
+	calls := map[string]struct {
+		state, refused string
+		do             func() error
+	}{
+		"delete":          {"active", "permission denied", func() error { _, err := r.life.Delete(t.Context(), ownerOf(r.a), r.a.Name); return err }},
+		"restore":         {"pending_deletion", "permission denied", func() error { return r.life.Restore(t.Context(), ownerOf(r.a)) }},
+		"suspend":         {"active", "instance admin required: permission denied", func() error { return r.life.Suspend(t.Context(), r.admin, r.a.ID) }},
+		"resume":          {"suspended", "instance admin required: permission denied", func() error { return r.life.Resume(t.Context(), r.admin, r.a.ID) }},
+		"delete by admin": {"active", "instance admin required: permission denied", func() error { _, err := r.life.DeleteByAdmin(t.Context(), r.admin, r.a.ID); return err }},
+	}
+	lost := map[string][]string{
+		"permission denied": {"UPDATE membership SET role = 'admin' WHERE org_id = $1 AND user_id = $2",
+			"UPDATE membership SET disabled_at = now(), disabled_reason = 'test' WHERE org_id = $1 AND user_id = $2"},
+		"instance admin required: permission denied": {"UPDATE users SET instance_admin = false WHERE id = $2 AND $1::uuid IS NOT NULL"},
+	}
+	for name, c := range calls {
+		for _, change := range lost[c.refused] {
+			r.exec(t, `UPDATE organization SET state = $2, deleted_by = $3, purge_after = CASE WHEN $2 = 'pending_deletion' THEN now() END WHERE id = $1`,
+				r.a.ID, c.state, r.a.Owner)
+			before := r.row(t, r.a.ID)
+			done := make(chan error, 1)
+			user := map[bool]uuid.UUID{true: r.a.Owner, false: r.admin.UserID}[c.refused == "permission denied"]
+			require.NoError(t, r.life.system(t.Context(), func(tx pgx.Tx) error {
+				if _, err := lockOrg(t.Context(), tx, r.a.ID); err != nil {
+					return err
+				}
+				go func() { done <- c.do() }()
+				r.waitLock(t, 1)
+				_, err := tx.Exec(t.Context(), change, r.a.ID, user)
+				return err
+			}))
+			assert.EqualError(t, <-done, c.refused, "%s: %s", name, change)
+			assert.Equal(t, before, r.row(t, r.a.ID), "%s: %s", name, change)
+			r.exec(t, "UPDATE membership SET role = 'owner', disabled_at = NULL, disabled_reason = NULL WHERE org_id = $1 AND user_id = $2", r.a.ID, r.a.Owner)
+			r.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", r.b.Owner)
+		}
+		assert.NoError(t, c.do(), "control: %s", name)
+	}
 }

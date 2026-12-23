@@ -54,7 +54,7 @@ func (s deletionStand) deleteAlice() error {
 }
 
 // locked and deleted are the two halves of DeleteUser of alice for lockedDuring.
-func (s deletionStand) locked(tx pgx.Tx) error { return ensureDeletable(s.ctx, newStore(tx), s.alice) }
+func (s deletionStand) locked(tx pgx.Tx) error { return ensureDeletable(s.ctx, tx, s.alice) }
 
 func (s deletionStand) deleted(tx pgx.Tx) error {
 	_, err := s.svc.DeleteUser(s.ctx, tx, "alice@example.com")

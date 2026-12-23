@@ -36,36 +36,40 @@ var (
 // Delete marks the active organization of its owner p for deletion, when
 // confirmName is its exact name, and returns when its data goes at the earliest.
 func (l *Lifecycle) Delete(ctx context.Context, p principal.Principal, confirmName string) (time.Time, error) {
-	return l.delete(ctx, p, p.OrgID, func(o lockedOrg) error {
-		if err := orgstate.Check(o.state, o.purging); err != nil {
-			return err
+	return l.delete(ctx, p.OrgID, &p.UserID, func(tx pgx.Tx) (lockedOrg, error) {
+		o, err := lockAsOwner(ctx, tx, p)
+		if err == nil {
+			err = orgstate.Check(o.state, o.purging)
 		}
-		if confirmName != o.name {
-			return errConfirmName
+		if err == nil && confirmName != o.name {
+			err = errConfirmName
 		}
-		return nil
+		return o, err
 	}, func(tx pgx.Tx, _ lockedOrg, purgeAfter *time.Time) error {
 		return changedByOwner(ctx, tx, p, "delete", map[string]any{"purge_after": purgeAfter})
 	})
 }
 
-// DeleteByAdmin is Delete for the active or suspended organization orgID, which
-// its owner cannot restore then.
+// DeleteByAdmin is Delete for the active or suspended organization orgID, which no
+// owner can restore then, also when admin is one: a suspension would end that way.
+// So deleted_by stays NULL; the journal of the installation names admin.
 func (l *Lifecycle) DeleteByAdmin(ctx context.Context, admin principal.Principal, orgID uuid.UUID) (time.Time, error) {
-	return l.delete(ctx, admin, orgID, func(o lockedOrg) error {
-		if o.state == orgstate.Suspended {
-			return nil
+	return l.delete(ctx, orgID, nil, func(tx pgx.Tx) (lockedOrg, error) {
+		o, err := lockAsAdmin(ctx, tx, orgID, admin)
+		if err == nil && o.state != orgstate.Suspended {
+			err = orgstate.Check(o.state, o.purging)
 		}
-		return orgstate.Check(o.state, o.purging)
+		return o, err
 	}, func(tx pgx.Tx, o lockedOrg, purgeAfter *time.Time) error {
 		return changedByAdmin(ctx, tx, admin, o, "delete", purgeAfter)
 	})
 }
 
-// delete marks orgID for deletion by p. allowed says whether its state permits
-// it, changed audits it. What must not wait with the organization locked is asked
-// before the transaction.
-func (l *Lifecycle) delete(ctx context.Context, p principal.Principal, orgID uuid.UUID, allowed func(lockedOrg) error,
+// delete marks orgID for deletion by the owner deletedBy, nil for an instance
+// admin. lock locks it for the caller, when its state permits the deletion;
+// changed audits it. What must not wait with the organization locked is asked before
+// the transaction.
+func (l *Lifecycle) delete(ctx context.Context, orgID uuid.UUID, deletedBy *uuid.UUID, lock func(pgx.Tx) (lockedOrg, error),
 	changed func(pgx.Tx, lockedOrg, *time.Time) error) (purgeAfter time.Time, err error) {
 	if err := l.notHeld(ctx, orgID); err != nil {
 		return time.Time{}, err
@@ -82,11 +86,11 @@ func (l *Lifecycle) delete(ctx context.Context, p principal.Principal, orgID uui
 		return time.Time{}, ctx.Err()
 	}
 	err = l.system(ctx, func(tx pgx.Tx) error {
-		o, err := l.lockDeletable(ctx, tx, orgID, allowed)
+		o, err := l.lockDeletable(ctx, tx, orgID, lock)
 		if err != nil {
 			return err
 		}
-		if purgeAfter, err = markDeleted(ctx, tx, p, orgID, byDefault); err != nil {
+		if purgeAfter, err = markDeleted(ctx, tx, orgID, deletedBy, byDefault); err != nil {
 			return err
 		}
 		if err := l.signOut(ctx, tx, orgID); err != nil {
@@ -102,15 +106,12 @@ func (l *Lifecycle) delete(ctx context.Context, p principal.Principal, orgID uui
 
 // lockDeletable locks the installation and orgID, which may be deleted. The legal
 // holds are asked once more, last: one that was set since the first look counts.
-func (l *Lifecycle) lockDeletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, allowed func(lockedOrg) error) (lockedOrg, error) {
-	if err := lockInstallation(ctx, tx); err != nil {
+func (l *Lifecycle) lockDeletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lock func(pgx.Tx) (lockedOrg, error)) (lockedOrg, error) {
+	if err := orgstate.LockInstallation(ctx, tx); err != nil {
 		return lockedOrg{}, err
 	}
-	o, err := lockOrg(ctx, tx, orgID)
+	o, err := lock(tx)
 	if err != nil {
-		return o, err
-	}
-	if err := allowed(o); err != nil {
 		return o, err
 	}
 	if err := deletable(ctx, tx, orgID); err != nil {
@@ -119,47 +120,32 @@ func (l *Lifecycle) lockDeletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUI
 	return o, l.notHeld(ctx, orgID)
 }
 
-// lockInstallation makes one deletion wait for the other, so two of them never
-// leave an instance admin without an organization (deletable).
-func lockInstallation(ctx context.Context, tx pgx.Tx) error {
-	tag, err := tx.Exec(ctx, "SELECT FROM installation FOR UPDATE")
-	if err == nil && tag.RowsAffected() != 1 {
-		err = errors.New("no row")
-	}
-	if err != nil {
-		return fmt.Errorf("orglife: lock installation: %w", err)
-	}
-	return nil
-}
-
 // deletable refuses the organization whose key store signs for the installation,
-// and one without which no instance admin could sign in: they need an enabled
-// membership in an organization that is not deleted.
+// and one without which nobody could manage the installation (orgstate.AdminRemains).
 func deletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
-	var signs, others bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM oauth_signing_key WHERE org_id = $1),
-		EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id JOIN organization o ON o.id = m.org_id
-			WHERE u.instance_admin AND m.disabled_at IS NULL AND o.id <> $1 AND o.state <> 'pending_deletion')`, orgID).Scan(&signs, &others)
-	switch {
-	case err != nil:
-		return fmt.Errorf("orglife: look for what forbids the deletion: %w", err)
-	case signs:
-		return errSigningKey
-	case !others:
-		return errLastOfAdmin
+	var signs bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM oauth_signing_key WHERE org_id = $1)", orgID).Scan(&signs); err != nil {
+		return fmt.Errorf("orglife: look for the signing key: %w", err)
 	}
-	return nil
+	if signs {
+		return errSigningKey
+	}
+	remains, err := orgstate.AdminRemains(ctx, tx, uuid.Nil, orgID)
+	if err == nil && !remains {
+		err = errLastOfAdmin
+	}
+	return err
 }
 
 // markDeleted sets the state and returns the date of the purge: PendingDeletion
 // from now, or later when a recording is kept longer.
-func markDeleted(ctx context.Context, tx pgx.Tx, p principal.Principal, orgID uuid.UUID, byDefault time.Duration) (purgeAfter time.Time, err error) {
+func markDeleted(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, deletedBy *uuid.UUID, byDefault time.Duration) (purgeAfter time.Time, err error) {
 	kept, err := keptUntil(ctx, tx, orgID, byDefault)
 	if err != nil {
 		return time.Time{}, err
 	}
 	if err := tx.QueryRow(ctx, `UPDATE organization SET state = $2, deleted_by = $3, purge_after = greatest(now() + $4::interval, $5)
-		WHERE id = $1 RETURNING purge_after`, orgID, orgstate.PendingDeletion, p.UserID, PendingDeletion, kept).Scan(&purgeAfter); err != nil {
+		WHERE id = $1 RETURNING purge_after`, orgID, orgstate.PendingDeletion, deletedBy, PendingDeletion, kept).Scan(&purgeAfter); err != nil {
 		return time.Time{}, fmt.Errorf("orglife: mark deleted: %w", err)
 	}
 	return purgeAfter.UTC(), nil
@@ -167,11 +153,12 @@ func markDeleted(ctx context.Context, tx pgx.Tx, p principal.Principal, orgID uu
 
 // keptUntil is when the storage of the installation lets the last recording of
 // orgID go; nil without one there. byDefault is installRetention: the bucket keeps
-// each object that long, also of a recording without retain_until. One that is not
-// finished can still get objects. Own buckets do not count: a purge leaves them alone.
+// each object that long, also of a recording without retain_until. Only one of a
+// live session still gets objects; one that no gateway finished got the last at the
+// end of its session. Own buckets do not count: a purge leaves them alone.
 func keptUntil(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, byDefault time.Duration) (until *time.Time, err error) {
-	if err := tx.QueryRow(ctx, `SELECT greatest(max(retain_until), max(coalesce(verified_at, now())) + $2::interval)
-		FROM recording WHERE org_id = $1 AND store NOT LIKE 'org:%'`, orgID, byDefault).Scan(&until); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT greatest(max(r.retain_until), max(coalesce(r.verified_at, s.ended_at, now())) + $2::interval)
+		FROM recording r JOIN session s ON s.id = r.session_id WHERE r.org_id = $1 AND r.store NOT LIKE 'org:%'`, orgID, byDefault).Scan(&until); err != nil {
 		return nil, fmt.Errorf("orglife: retention of the recordings: %w", err)
 	}
 	return until, nil

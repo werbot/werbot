@@ -765,8 +765,9 @@ export const OrganizationService: GenService<{
   },
   /**
    * Takes the deletion of the caller's organization back. Owner only, with a
-   * fresh second factor. FailedPrecondition when an instance admin deleted it
-   * and once its data is being removed.
+   * fresh second factor. FailedPrecondition once its data is being removed, and
+   * when only an instance admin can restore it: one deleted it, or the owner who did
+   * is no owner any more.
    *
    * @generated from rpc werbot.v1.OrganizationService.RestoreOrganization
    */

@@ -100,8 +100,9 @@ type OrganizationServiceClient interface {
 	// organization of an instance admin.
 	DeleteOrganization(context.Context, *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error)
 	// Takes the deletion of the caller's organization back. Owner only, with a
-	// fresh second factor. FailedPrecondition when an instance admin deleted it
-	// and once its data is being removed.
+	// fresh second factor. FailedPrecondition once its data is being removed, and
+	// when only an instance admin can restore it: one deleted it, or the owner who did
+	// is no owner any more.
 	RestoreOrganization(context.Context, *connect.Request[v1.RestoreOrganizationRequest]) (*connect.Response[v1.RestoreOrganizationResponse], error)
 }
 
@@ -229,8 +230,9 @@ type OrganizationServiceHandler interface {
 	// organization of an instance admin.
 	DeleteOrganization(context.Context, *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error)
 	// Takes the deletion of the caller's organization back. Owner only, with a
-	// fresh second factor. FailedPrecondition when an instance admin deleted it
-	// and once its data is being removed.
+	// fresh second factor. FailedPrecondition once its data is being removed, and
+	// when only an instance admin can restore it: one deleted it, or the owner who did
+	// is no owner any more.
 	RestoreOrganization(context.Context, *connect.Request[v1.RestoreOrganizationRequest]) (*connect.Response[v1.RestoreOrganizationResponse], error)
 }
 

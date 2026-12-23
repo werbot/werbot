@@ -1,9 +1,11 @@
 package orgstate_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
@@ -68,4 +70,38 @@ func TestRequireActive(t *testing.T) {
 	}))
 	require.NoError(t, <-changed)
 	assert.ErrorIs(t, active(b, b), orgstate.ErrSuspended)
+}
+
+// TestRequireActiveBusy: a change that holds the organization for long answers
+// Unavailable soon, so nobody keeps a connection meanwhile. The rest of the
+// transaction keeps the lock_timeout it had.
+func TestRequireActiveBusy(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	a, b := dbtest.Org(t, pool), dbtest.Org(t, pool)
+	for _, own := range []string{"0", "7s"} {
+		require.NoError(t, dbx.InOrg(t.Context(), pool, a, uuid.Nil, func(tx pgx.Tx) error {
+			var after string
+			if _, err := tx.Exec(t.Context(), "SELECT set_config('lock_timeout', $1, true)", own); err != nil {
+				return err
+			}
+			if err := orgstate.RequireActive(t.Context(), tx, a); err != nil {
+				return err
+			}
+			err := tx.QueryRow(t.Context(), "SELECT current_setting('lock_timeout')").Scan(&after)
+			assert.Equal(t, own, after)
+			return err
+		}))
+	}
+
+	require.NoError(t, dbx.InOrg(t.Context(), pool, a, uuid.Nil, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), "SELECT FROM organization WHERE id = $1 FOR NO KEY UPDATE", a); err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		err := dbx.InOrg(ctx, pool, a, uuid.Nil, func(tx pgx.Tx) error { return orgstate.RequireActive(ctx, tx, a) })
+		assert.EqualError(t, err, "organization is being changed, try again later: unavailable")
+		assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(apperr.ToConnect(err)))
+		return dbx.InOrg(ctx, pool, b, uuid.Nil, func(tx pgx.Tx) error { return orgstate.RequireActive(ctx, tx, b) })
+	}))
 }

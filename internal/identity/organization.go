@@ -48,7 +48,7 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := ensureDeletable(ctx, st, userID); err != nil {
+	if err := ensureDeletable(ctx, tx, userID); err != nil {
 		return uuid.Nil, err
 	}
 	orgs, err := deleteAccount(ctx, st, userID)

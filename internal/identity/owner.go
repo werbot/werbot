@@ -11,6 +11,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 // ensureDeletable fails with ErrFailedPrecondition when the account of userID
@@ -19,11 +20,11 @@ import (
 // depends on until the transaction ends, so no membership of the user appears
 // between the checks and the deletion.
 //
-// Lock order: users (in a deletion the instance admins by id, then the
-// account), membership (the owners, then the member), agent, then the other
-// rows of the user. A transaction that inserts a row referring to a user, or
-// changes the user, after it locked a later row of that user locks the user
-// first: lockLoginMember, lockMFALogin, consumeToken, externalUser, linkExternal,
+// Lock order: installation (in the deletion of an instance admin), users,
+// membership (the owners, then the member), agent, then the other rows of the
+// user. A transaction that inserts a row referring to a user, or changes the
+// user, after it locked a later row of that user locks the user first:
+// lockLoginMember, lockMFALogin, consumeToken, externalUser, linkExternal,
 // joinInvited, lockPassword, Provision, storePasskey and GenerateRecoveryCodes
 // here, openSession and lockCaller in the oauth package, a session start and a
 // break-glass request in internal/session and internal/access.
@@ -46,8 +47,9 @@ import (
 //     enrollment, a step-up, an MFA challenge;
 //   - the approval before user and membership: a decision;
 //   - the SCIM user before membership: a SCIM update or delete (Enterprise).
-func ensureDeletable(ctx context.Context, st *dbq.Queries, userID uuid.UUID) error {
-	if err := ensureNotLastInstanceAdmin(ctx, st, userID); err != nil {
+func ensureDeletable(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	st := newStore(tx)
+	if err := ensureNotLastInstanceAdmin(ctx, tx, userID); err != nil {
 		return err
 	}
 	_, err := st.LockUserForDeletion(ctx, userID)
@@ -61,19 +63,23 @@ func ensureDeletable(ctx context.Context, st *dbq.Queries, userID uuid.UUID) err
 }
 
 // ensureNotLastInstanceAdmin fails with ErrFailedPrecondition when userID is
-// an instance admin and no other one can sign in. It locks the rows of the
-// instance admins until the transaction ends, so two concurrent deletions
-// cannot both remove the last ones; for any other user it locks nothing.
-func ensureNotLastInstanceAdmin(ctx context.Context, st *dbq.Queries, userID uuid.UUID) error {
-	admins, err := st.LockInstanceAdmins(ctx, userID)
-	if err != nil {
+// an instance admin and no other one can manage the installation
+// (orgstate.AdminRemains). It locks the installation until the transaction ends,
+// so two concurrent deletions, of an account or of an organization, cannot both
+// remove the last ones; for any other user it locks nothing.
+func ensureNotLastInstanceAdmin(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	admin, err := newStore(tx).IsInstanceAdmin(ctx, userID)
+	if err != nil || !admin {
 		return err
 	}
-	remains := func(a dbq.LockInstanceAdminsRow) bool { return a.ID != userID && a.CanSignIn }
-	if len(admins) > 0 && !slices.ContainsFunc(admins, remains) {
-		return fmt.Errorf("last instance admin: %w", apperr.ErrFailedPrecondition)
+	if err := orgstate.LockInstallation(ctx, tx); err != nil {
+		return err
 	}
-	return nil
+	remains, err := orgstate.AdminRemains(ctx, tx, userID, uuid.Nil)
+	if err == nil && !remains {
+		err = fmt.Errorf("last instance admin: %w", apperr.ErrFailedPrecondition)
+	}
+	return err
 }
 
 // ensureNotLastOwner fails with ErrFailedPrecondition when userID is the only

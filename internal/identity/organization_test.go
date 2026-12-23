@@ -235,7 +235,19 @@ func TestLastInstanceAdmin(t *testing.T) {
 			refused("the other one is disabled everywhere")
 			set("DELETE FROM membership WHERE user_id = $1")
 			refused("the other one has no organization")
-			join(t, s.pool, s.org, s.bob, principal.RoleMember)
+			other := seedOrg(t, s.pool, "Other")
+			join(t, s.pool, other, s.bob, principal.RoleMember)
+			in := func(query string) {
+				t.Helper()
+				_, err := s.pool.Exec(t.Context(), query, other)
+				require.NoError(t, err)
+			}
+			in("UPDATE organization SET state = 'pending_deletion', purge_after = now() WHERE id = $1")
+			refused("the organization of the other one is deleted")
+			in("UPDATE organization SET state = 'suspended', purge_after = NULL WHERE id = $1")
+			in("UPDATE org_setting SET sso_enforced = true WHERE org_id = $1")
+			refused("the other one signs in through the provider only")
+			in("UPDATE membership SET role = 'owner' WHERE org_id = $1")
 			assert.NoError(t, path(s), "a second instance admin can sign in")
 		})
 	}
@@ -257,7 +269,8 @@ func TestLastInstanceAdminConcurrent(t *testing.T) {
 }
 
 // TestDeleteAccountIgnoresInstanceAdmins: the guard is for instance admins
-// only: anyone else goes while the only one stays, and waits for no admin row.
+// only: anyone else goes while the only one stays, and waits for neither
+// the installation nor an admin row.
 func TestDeleteAccountIgnoresInstanceAdmins(t *testing.T) {
 	s := newAdminStand(t)
 	setInstanceAdmin(t, s.pool, s.bob, false)
@@ -265,6 +278,7 @@ func TestDeleteAccountIgnoresInstanceAdmins(t *testing.T) {
 	require.NoError(t, err)
 	defer held.Rollback(context.WithoutCancel(t.Context())) //nolint:errcheck // a lock probe
 	require.NoError(t, lock("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", s.alice)(held))
+	require.NoError(t, lock("SELECT 1 FROM installation FOR UPDATE")(held))
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

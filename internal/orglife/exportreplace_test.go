@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -15,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
-	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/session/recstore"
@@ -215,20 +213,9 @@ func (r *replaceRig) whileLocked(t *testing.T, n int, do func()) {
 		_, err := tx.Exec(t.Context(), "SELECT FROM organization WHERE id = $1 FOR UPDATE", r.a.ID)
 		require.NoError(t, err)
 		do()
-		r.waiting(t, n)
+		r.waitLock(t, n)
 		return nil
 	}))
-}
-
-// waiting returns when n transactions wait for a lock.
-func (r *replaceRig) waiting(t *testing.T, n int) {
-	t.Helper()
-	login := dbtest.LoginPool(t, r.pool)
-	require.Eventually(t, func() bool {
-		var waiting int
-		err := login.QueryRow(t.Context(), "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting)
-		return err == nil && waiting == n
-	}, 20*time.Second, 20*time.Millisecond)
 }
 
 // TestExportsReplaceAtOnce: of two exports that become ready at the same time on two

@@ -125,17 +125,12 @@ func TestStartExportParallel(t *testing.T) {
 	const starts = 3 // and the holder: the least connections of a pool
 	errs := make(chan error, starts)
 	require.NoError(t, dbx.InOrg(t.Context(), r.pool, r.a.ID, uuid.Nil, func(tx pgx.Tx) error {
-		login := dbtest.LoginPool(t, r.pool)
 		_, err := tx.Exec(t.Context(), "SELECT FROM organization WHERE id = $1 FOR UPDATE", r.a.ID)
 		require.NoError(t, err)
 		for range starts {
 			go func() { _, err := start(owner(t, r.a), h); errs <- err }()
 		}
-		require.Eventually(t, func() bool {
-			var n int
-			err := login.QueryRow(t.Context(), "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&n)
-			return err == nil && n == starts
-		}, 20*time.Second, 20*time.Millisecond)
+		r.waitLock(t, starts)
 		return nil
 	}))
 	var made int

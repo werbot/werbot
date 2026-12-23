@@ -111,7 +111,7 @@ func TestExportReadyWhileUserGoes(t *testing.T) {
 		go func() {
 			ended <- r.worker.finish(rivertest.WorkContext(t.Context(), r.river), a, &exportTarget{kind: "fs", keyID: keyID}, 1, 0)
 		}()
-		r.waiting(t, 1)
+		r.waitLock(t, 1)
 		_, deadlock := tx.Exec(t.Context(), leave, a.Org, a.ExportID)
 		if deadlock == nil {
 			require.NoError(t, tx.Commit(t.Context()))

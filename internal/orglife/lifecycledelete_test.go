@@ -3,7 +3,6 @@ package orglife
 import (
 	"context"
 	"errors"
-	"net/http"
 	"testing"
 	"time"
 
@@ -14,10 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
-	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/dbx"
-	"github.com/werbot/werbot/internal/session/recstore"
-	"github.com/werbot/werbot/internal/session/recstore/fakes3"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
@@ -72,14 +69,20 @@ func TestLifecycleDelete(t *testing.T) {
 	r.refused(t, refusedPending, "deleted before")
 
 	require.NoError(t, r.life.Resume(t.Context(), r.admin, r.a.ID))
+	r.signIn(t, r.a)
+	_, err := r.life.DeleteByAdmin(t.Context(), r.admin, r.a.ID)
+	require.NoError(t, err, "an active one")
+	assert.Contains(t, r.row(t, r.a.ID), "pending_deletion | t | f | 0 |", "deleted_by is NULL")
+	require.NoError(t, r.life.Resume(t.Context(), r.admin, r.a.ID))
+
 	require.NoError(t, r.life.Suspend(t.Context(), r.admin, r.a.ID))
-	_, err := r.life.Delete(t.Context(), ownerOf(r.a), r.a.Name)
+	_, err = r.life.Delete(t.Context(), ownerOf(r.a), r.a.Name)
 	require.EqualError(t, err, refusedSuspended, "an owner would get out of the suspension")
 	assert.Equal(t, both, r.notified(t, func() {
 		_, err := r.life.DeleteByAdmin(t.Context(), r.admin, r.a.ID)
 		require.NoError(t, err)
 	}))
-	assert.Contains(t, r.row(t, r.a.ID), "pending_deletion | t | "+r.b.Owner.String()+" | f | 0 |")
+	assert.Contains(t, r.row(t, r.a.ID), "pending_deletion | t | f | 0 |")
 	assert.Equal(t, "system organization "+id+` {"by": "instance_admin"} t`, r.event(t, "organization.delete"))
 	assert.Equal(t, "user "+r.b.Owner.String()+" organization "+id+` {"name": "`+r.a.Name+`", "org_id": "`+id+`"} t`, r.event(t, "instance.org.delete"))
 	assert.Equal(t, ofB, r.row(t, r.b.ID))
@@ -112,6 +115,15 @@ func TestDeleteBlockedByLegalHold(t *testing.T) {
 	r.holds = func(int) ([]recordings.Window, error) { return held(r.b.ID), nil }
 	r.deletes(t, month, "control: a hold of B")
 	assert.Equal(t, 2, r.looks, "before the transaction and in it")
+	r.holds = func(look int) ([]recordings.Window, error) {
+		_, err := r.sys.Exec(t.Context(), "SELECT FROM organization WHERE id = $1 FOR UPDATE NOWAIT", r.a.ID)
+		if look == 1 {
+			return nil, err
+		}
+		assert.ErrorContains(t, err, "55P03", "the second look is made with A locked")
+		return nil, nil
+	}
+	r.deletes(t, month, "control: no hold")
 	for _, tc := range []struct {
 		name, want string
 		holds      func(look int) ([]recordings.Window, error)
@@ -176,57 +188,8 @@ func TestDeleteBlockedBySigningKey(t *testing.T) {
 	r.refused(t, "organization holds the installation signing key; rotate it to built-in keys first: failed precondition", "a key of A")
 }
 
-// TestDeleteExtendsForRetention: the date of the purge is the last one that a
-// retention rule or the default retention of the bucket of the installation keeps
-// a recording until. Recordings in own buckets and those of B do not count, and
-// without the answer of the bucket nothing is deleted.
-func TestDeleteExtendsForRetention(t *testing.T) {
-	const day = 24 * time.Hour
-	r := newLifeRig(t)
-	r.exec(t, "DELETE FROM recording WHERE org_id = $1", r.a.ID)
-	keep := func(org uuid.UUID, store, set string, args ...any) {
-		t.Helper()
-		tn := r.a
-		if org == r.b.ID {
-			tn = r.b
-		}
-		r.recording(t, tn, store)
-		r.exec(t, "UPDATE recording SET "+set+" WHERE org_id = $1 AND store = $2 AND retain_until IS NULL AND verified_at IS NULL", append([]any{org, store}, args...)...)
-	}
-	const own = "org:0123456789abcdef0123456789abcdef"
-	keep(r.a.ID, own, "retain_until = now() + interval '900 days', verified_at = now()")
-	keep(r.b.ID, "s3", "retain_until = now() + interval '800 days', verified_at = now()")
-	r.deletes(t, month, "own bucket and B")
-	keep(r.a.ID, "fs", "retain_until = now() + interval '10 days', verified_at = now()")
-	r.deletes(t, month, "over before the 30 days")
-	keep(r.a.ID, "s3", "retain_until = now() + interval '100 days', verified_at = now()")
-	r.deletes(t, 100*day, "the last date")
-
-	fake := fakes3.New(t)
-	s3, err := recstore.NewS3(t.Context(), config.RecordingsS3{Endpoint: fake.URL, Bucket: fakes3.Bucket, Region: "us-east-1",
-		AccessKey: "AKTEST", SecretKey: testSecret}, nil, nil)
-	require.NoError(t, err)
-	stores := NewStores(r.keys(t, r.box), s3, "s3", r.fake.client, func(context.Context, uuid.UUID) error { return nil })
-	stores.checkWait = 5 * time.Second
-	r.life = r.lifecycle(stores)
-	r.deletes(t, 100*day, "a bucket without object lock")
-	fake.LockXML = `<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled><Rule><DefaultRetention>
-		<Mode>GOVERNANCE</Mode><Days>200</Days></DefaultRetention></Rule></ObjectLockConfiguration>`
-	r.deletes(t, 200*day, "the default counts from the end of a recording")
-	r.exec(t, "UPDATE recording SET verified_at = now() - interval '150 days' WHERE org_id = $1", r.a.ID)
-	r.deletes(t, 100*day, "over before the rule")
-	r.exec(t, "UPDATE recording SET verified_at = NULL WHERE org_id = $1 AND store = 's3'", r.a.ID)
-	r.deletes(t, 200*day, "one that is not finished gets objects until now")
-
-	fake.LockCode = http.StatusForbidden
-	r.refused(t, "the retention of the recordings cannot be read, try again later: unavailable", "the bucket refuses")
-	assert.Contains(t, r.log.String(), "the retention of the recording storage cannot be read")
-	fake.LockCode = http.StatusNotImplemented
-	r.deletes(t, 100*day, "a storage without object lock")
-}
-
-// TestDeleteLastAdminOrganization: an instance admin keeps an enabled membership in
-// an organization that is not deleted.
+// TestDeleteLastAdminOrganization: an instance admin keeps a membership with which to
+// manage the installation in an organization that is not deleted.
 func TestDeleteLastAdminOrganization(t *testing.T) {
 	r := newLifeRig(t)
 	const text = "the last organization of an instance admin cannot be deleted: failed precondition"
@@ -243,6 +206,12 @@ func TestDeleteLastAdminOrganization(t *testing.T) {
 	r.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'test' WHERE org_id = $1 AND user_id = $2", r.b.ID, r.b.Owner)
 	r.refused(t, text, "the membership in B is disabled")
 	r.exec(t, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE org_id = $1", r.b.ID)
+	r.exec(t, "UPDATE org_setting SET sso_enforced = true WHERE org_id = $1", r.b.ID)
+	r.deletes(t, month, "an owner of B needs no provider")
+	r.exec(t, "UPDATE membership SET role = 'admin' WHERE org_id = $1 AND user_id = $2", r.b.ID, r.b.Owner)
+	r.refused(t, text, "the admin of B signs in through the provider only")
+	r.exec(t, "UPDATE org_setting SET sso_enforced = false WHERE org_id = $1", r.b.ID)
+	r.deletes(t, month, "or with a password")
 	r.pending(t, r.b.ID, nil)
 	r.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", r.a.Owner)
 	r.refused(t, text, "B is deleted already")
@@ -261,7 +230,7 @@ func TestDeleteBothAdminOrganizations(t *testing.T) {
 	other.holds = r.life.holds
 	errs := make(chan error, 2)
 	require.NoError(t, dbx.System(t.Context(), r.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
-		if err := lockInstallation(t.Context(), tx); err != nil {
+		if err := orgstate.LockInstallation(t.Context(), tx); err != nil {
 			return err
 		}
 		go func() { _, err := r.life.Delete(t.Context(), ownerOf(r.a), r.a.Name); errs <- err }()
