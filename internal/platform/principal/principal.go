@@ -25,6 +25,9 @@ const (
 	AuthMethodOAuth  = "oauth"
 )
 
+// OrgPurging is Principal.OrgState once the purge of the organization has begun.
+const OrgPurging = "purging"
+
 // Principal is the authenticated user acting within one organization.
 // SessionID is the cookie session, CLISessionID the CLI session of a Bearer
 // token; the other is the zero UUID. AgentID and RunID are set together, only
@@ -34,7 +37,9 @@ const (
 // installation (RequireInstanceAdmin); never set for an agent run token nor
 // with IdPBound. IdPBound: an identity provider that does not speak for the
 // user's email domain opened the session, or the one that approved the CLI
-// session: the caller acts in OrgID only (migration 00783).
+// session: the caller acts in OrgID only (migration 00783). OrgState is the
+// state of OrgID when the request came (organization.state, or OrgPurging);
+// "" where nobody read it, which orglife.Gate refuses.
 type Principal struct {
 	UserID, OrgID  uuid.UUID
 	Role           string
@@ -45,6 +50,7 @@ type Principal struct {
 	MFAAt          *time.Time
 	InstanceAdmin  bool
 	IdPBound       bool //nolint:revive // name fixed by contract
+	OrgState       string
 }
 
 // IsAgent reports whether p is an agent run token.

@@ -130,7 +130,7 @@ A person's session keeps the gates and filters it opened with until it ends, and
 
 ### A function leaves a plan and comes back
 
-A function that the license has and the plan of an organization lacks acts for that organization like an unlicensed one. The other organizations are not affected. A frozen plan is different: it freezes module settings like an expired license, and what is configured keeps running. A change of the plan needs no restart.
+A function that the license has and the plan of an organization lacks acts for that organization like an unlicensed one. The other organizations are not affected. A [frozen plan](#a-frozen-plan) is different: it freezes settings, and what is configured keeps running. A change of the plan needs no restart.
 
 | Area | While the plan lacks the function | When it returns |
 | --- | --- | --- |
@@ -152,6 +152,31 @@ A function that the license has and the plan of an organization lacks acts for t
 The key of the authorization server follows the license and not the plan. It keeps signing even when the organization whose store holds it loses `kms`. That organization then cannot change the store's settings; rotate the key to a built-in one ([ssh-ca.md](ssh-ca.md#rotation)). The same applies to the organization's CA keys.
 
 The settings of a function that the plan lacks can be removed, but not changed or turned off ([enterprise.md](enterprise.md#organizations-and-plans) lists what cannot be removed). What is still in use stays: a key store with keys, a cloud secret store that a credential refers to, a review campaign with runs. Before a plan drops `kms`, rotate the keys out of the key store, or signing stops until you do.
+
+### A frozen plan
+
+A plan in the state `frozen` closes the settings of the organization, of the core as well as of the modules: a change answers `organization frozen`. Access is not touched:
+
+- Everything can be read, and [exports of the organization](organization-data.md) can be started and downloaded.
+- Open sessions go on and new ones start. `werbot login`, certificates, agent runs, access requests and their approval, terminating and moderating a session, revoking a CLI session or a grant, a user's own MCP connections and [locks](jit.md#locks) work.
+- An owner can remove the settings of the own recording bucket. That deletes no recording and no object.
+- Members, teams, bindings, policies, resources, gateways and SSH keys are settings: nobody can be added or removed there. To stop a person or a resource at once, create a [lock](jit.md#locks).
+
+A plan that is not known freezes no core setting. If the source of plans fails later, the last known plan applies, also a frozen one.
+
+## An organization that is not active
+
+An instance admin can suspend an organization, and an owner or an instance admin can delete it. A deleted organization keeps its data until its purge begins. Both changes sign everybody out of the organization at once. Who signs in again gets:
+
+| State | Works | Any other request answers |
+| --- | --- | --- |
+| Suspended | Reading, recordings included, for every member as far as the role allows. The owner starts and downloads [exports](organization-data.md). | `organization suspended` |
+| Pending deletion | The same for an owner, who can also restore the organization. Other members see that it is being deleted and can read nothing. | `organization pending deletion` |
+| Purge has begun | Nothing, for nobody | `organization is being purged` |
+
+**A suspension does not stop the owner from reading and exporting the data of the organization.** It stops access to resources and every change. An owner of a suspended organization can still read its audit log, play its recordings and download all of it as an export, once a day and with a fresh second factor. The audit log has `org_export.start`, with the state of the organization in `organization_state`, and `org_export.download`.
+
+Signing in, the second factor, the profile and the change to another organization work in every state, and so do the pages of an instance admin. Requests outside the RPC services answer `403` with the same text, a download of an export `409`. When the server cannot tell the state of an organization, it refuses the request as unavailable.
 
 ## How Werbot protects data
 

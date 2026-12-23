@@ -51,3 +51,18 @@ test('a plan limit refusal says which limit, also through refusal', () => {
 	failToast(new ConnectError('plan limit reached: gateway_pools', Code.Internal));
 	expect(toasts.map((t) => t.text)).toEqual(['Plan limit reached: Gateway pools.', 'Plan limit reached: of_a_newer_server.', m.error_unknown()]);
 });
+
+test('the state of the organization has its own text, also through refusal', () => {
+	const answers: [string, string][] = [
+		['organization suspended', m.error_org_suspended()],
+		['organization pending deletion', m.error_org_pending_deletion()],
+		['organization is being purged', m.error_org_purging()],
+		['organization frozen', m.error_org_frozen()]
+	];
+	for (const [text] of answers) failToast(refusal(new ConnectError(`${text}: failed precondition`, Code.FailedPrecondition)));
+	expect(toasts.map((t) => t.text)).toEqual(answers.map(([, shown]) => shown));
+	// other reasons and other codes keep their texts
+	expect(refusal(new ConnectError('organization is active: failed precondition', Code.FailedPrecondition))).toBe('Organization is active');
+	failToast(new ConnectError('organization suspended', Code.PermissionDenied));
+	expect(toasts.at(-1)?.text).toBe(m.error_permission_denied());
+});

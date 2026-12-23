@@ -70,6 +70,12 @@ func startStack(t *testing.T, opts ...sshtest.Option) *stack {
 // HTTP address (nil: none); it also returns alice's cookie client.
 func startStackEnv(t *testing.T, extra func(httpAddr string) map[string]string, opts ...sshtest.Option) (*stack, *http.Client) {
 	t.Helper()
+	return startStackWith(t, Options{}, extra, opts...)
+}
+
+// startStackWith is startStackEnv with RunWithOptions.
+func startStackWith(t *testing.T, o Options, extra func(httpAddr string) map[string]string, opts ...sshtest.Option) (*stack, *http.Client) {
+	t.Helper()
 	pool, dbURL := dbtest.New(t)
 	httpAddr := freeAddr(t)
 	vars := map[string]string{
@@ -80,7 +86,7 @@ func startStackEnv(t *testing.T, extra func(httpAddr string) map[string]string, 
 	if extra != nil {
 		maps.Copy(vars, extra(httpAddr))
 	}
-	r := startRun(t, []string{"server"}, env(vars)).healthy(t)
+	r := startRunWith(t, []string{"server"}, env(vars), o).healthy(t)
 	s := &stack{pool: pool, sys: dbtest.SystemPool(t, pool), url: r.api, target: sshtest.StartTarget(t, "target-secret", nil, opts...)}
 	ctx := context.Background()
 

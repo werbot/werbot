@@ -22,10 +22,22 @@ const messages: Partial<Record<Code, () => string>> = {
 	[Code.Unavailable]: m.error_unavailable
 };
 
+// the answers of the server for an organization that is not active or whose plan is frozen
+const orgStates: Partial<Record<string, () => string>> = {
+	'organization suspended': m.error_org_suspended,
+	'organization pending deletion': m.error_org_pending_deletion,
+	'organization is being purged': m.error_org_purging,
+	'organization frozen': m.error_org_frozen
+};
+
+const precondition = /: failed precondition$/;
+
 export function errorMessage(e: unknown): string {
 	const c = ConnectError.from(e);
 	const limit = c.code === Code.FailedPrecondition ? planLimitName(c.rawMessage) : null;
 	if (limit) return m.error_plan_limit_reached({ limit: limitLabel(limit) });
+	const state = orgStates[reason(e, Code.FailedPrecondition, precondition)];
+	if (state) return state();
 	return (messages[c.code] ?? m.error_unknown)();
 }
 
@@ -45,8 +57,8 @@ export function serverText(e: unknown): unknown {
 	return reason(e, Code.InvalidArgument, /: invalid argument$/) || e;
 }
 
-/** A FailedPrecondition error shows the reason the server gives ("last instance admin"), first letter upper case; a plan limit and any other error pass unchanged to failToast. */
+/** A FailedPrecondition error shows the reason the server gives ("last instance admin"), first letter upper case; a plan limit, the state of the organization and any other error pass unchanged to failToast. */
 export function refusal(e: unknown): unknown {
-	const text = reason(e, Code.FailedPrecondition, /: failed precondition$/);
-	return text && !planLimitName(text) ? text[0].toUpperCase() + text.slice(1) : e;
+	const text = reason(e, Code.FailedPrecondition, precondition);
+	return text && !planLimitName(text) && !orgStates[text] ? text[0].toUpperCase() + text.slice(1) : e;
 }

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -215,14 +214,7 @@ func TestOptionsOrgPlans(t *testing.T) {
 	a, b, src := dbtest.NewTenant(t, pool, "a"), dbtest.NewTenant(t, pool, "b"), newPlanSource()
 	saml := []sdk.Feature{sdk.FeatureSAML}
 	src.set(a.ID, sdk.Plan{Features: saml})
-	client := func(tn dbtest.Tenant) *http.Client {
-		token := rand.Text()
-		_, err := sys.Exec(t.Context(), `INSERT INTO user_session (token_hash, user_id, org_id, expires_at)
-			VALUES (sha256($1::text::bytea), $2, $3, now() + interval '1 day')`, token, tn.Owner, tn.ID)
-		require.NoError(t, err)
-		return &http.Client{Transport: headerTransport{"Cookie", "werbot_session=" + token}}
-	}
-	inA, inB := client(a), client(b)
+	inA, inB := clientIn(t, sys, a.ID, a.Owner), clientIn(t, sys, b.ID, b.Owner)
 	storeLicense(t, pool, []string{"saml"}, time.Now().AddDate(1, 0, 0))
 	httpAddr := freeAddr(t)
 	r := startRunWith(t, []string{"server"}, env(map[string]string{
@@ -248,7 +240,7 @@ func TestOptionsOrgPlans(t *testing.T) {
 	change(b.ID, sdk.Plan{Features: saml})
 	want(inB, "Set", http.StatusOK, "{}")
 	change(a.ID, sdk.Plan{Features: saml, State: sdk.PlanFrozen})
-	want(inA, "Set", http.StatusBadRequest, "license expired")
+	want(inA, "Set", http.StatusBadRequest, "organization frozen")
 	want(inA, "Get", http.StatusOK, "{}")
 	want(inB, "Set", http.StatusOK, "{}")
 }

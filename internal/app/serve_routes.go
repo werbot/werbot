@@ -9,7 +9,9 @@ import (
 
 	"connectrpc.com/connect"
 	"connectrpc.com/validate"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"github.com/werbot/werbot/deploy"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
@@ -20,6 +22,7 @@ import (
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/mcpremote"
 	hostmodules "github.com/werbot/werbot/internal/modules"
+	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/dbx"
@@ -67,8 +70,16 @@ func handlerOptions(s *services, logger *slog.Logger) connect.HandlerOption {
 	)
 }
 
-// buildRoutes mounts every route of the main server on a new mux. On an
-// error after the remote MCP endpoint exists it closes the endpoint.
+// planFrozen reports whether the plan of orgID is frozen, by the last answer of
+// the source of plans; a plan that is not known freezes nothing.
+func (s *services) planFrozen(ctx context.Context, orgID uuid.UUID) bool {
+	plan, _ := s.Plans.Get(ctx, orgID)
+	return plan.State == sdk.PlanFrozen
+}
+
+// buildRoutes mounts every route of the main server on a new mux, behind the
+// gate for inactive and frozen organizations. On an error after the remote MCP
+// endpoint exists it closes the endpoint.
 func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, o serveOpts,
 	s *services, turl string, reg *metrics.Registry, logger *slog.Logger) (routes, error) {
 	opts := handlerOptions(s, logger)
@@ -83,7 +94,8 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	if err != nil {
 		return routes{}, err
 	}
-	api, err := crossOrigin(cfg, identity.Middleware(s.Identity, bearer)(agentRoutes(mux)))
+	gated := orglife.Gate(mux, hostmodules.MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes), s.planFrozen, logger)
+	api, err := crossOrigin(cfg, identity.Middleware(s.Identity, bearer)(agentRoutes(gated)))
 	if err != nil {
 		return routes{}, err
 	}
@@ -133,7 +145,7 @@ func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterp
 	mux.Handle(werbotv1connect.NewMFAServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewMFAChallengeServiceHandler(idh, opts))
 	s.mount(mux, opts)
-	ws := s.Relay.WebSocketHandler() // inside identity.Middleware and agentRoutes, like every route of mux
+	ws := s.Relay.WebSocketHandler() // inside identity.Middleware, agentRoutes and the gate, like every route of mux
 	mux.Handle("GET /api/terminal", ws)
 	mux.Handle("GET /api/sessions/{id}/live", ws)
 	mux.Handle("GET /api/sessions/{id}/moderate", ws)

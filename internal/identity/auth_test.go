@@ -103,7 +103,7 @@ func TestLogin(t *testing.T) {
 	p, err := svc.AuthenticateSession(ctx, res.Token)
 	require.NoError(t, err)
 	assert.NotEqual(t, uuid.Nil, p.SessionID)
-	assert.Equal(t, principal.Principal{UserID: userID, OrgID: orgID, Role: principal.RoleOwner, SessionID: p.SessionID, AuthMethod: principal.AuthMethodCookie}, p)
+	assert.Equal(t, principal.Principal{UserID: userID, OrgID: orgID, Role: principal.RoleOwner, SessionID: p.SessionID, AuthMethod: principal.AuthMethodCookie, OrgState: "active"}, p)
 
 	_, wrongPw := svc.Login(ctx, "alice@example.com", "wrong horse battery", "test")
 	assert.ErrorIs(t, wrongPw, apperr.ErrUnauthenticated)

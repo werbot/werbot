@@ -21,8 +21,8 @@ func init() {
 	Case("/werbot.v1.OrganizationService/RestoreOrganization", restoreOrganization)
 	for method, before := range map[string]string{"SuspendOrganization": "active", "ResumeOrganization": "suspended", "DeleteOrganization": "active"} {
 		Case("/werbot.v1.InstanceService/"+method, func(t *testing.T, e Env, m protoreflect.MethodDescriptor) {
+			releaseHold(t, e) // before: only an active organization releases one
 			setState(t.Context(), t, e, e.A.ID, before, nil)
-			releaseHold(t, e)
 			instanceOnly(spec{tmpl: func(_ testing.TB, _ Env, tn werbottest.Tenant) string { return `{"orgId": "` + tn.ID.String() + `"}` }})(t, e, m)
 			assert.NotEqual(t, before, stateOf(t, e, e.A.ID), "control: A changed")
 			assert.Equal(t, "active", stateOf(t, e, e.B.ID))

@@ -130,7 +130,7 @@ func (s cliStand) asBearer(t *testing.T, token, role string) principal.Principal
 	t.Helper()
 	c, err := s.prov.VerifyAccessToken(context.Background(), token)
 	require.NoError(t, err)
-	return principal.Principal{UserID: c.UserID, OrgID: c.OrgID, Role: role, AuthMethod: principal.AuthMethodOAuth, CLISessionID: c.CLISessionID}
+	return principal.Principal{UserID: c.UserID, OrgID: c.OrgID, Role: role, AuthMethod: principal.AuthMethodOAuth, CLISessionID: c.CLISessionID, OrgState: "active"}
 }
 
 func (s cliStand) refresh(t *testing.T, token string) cliTokens {
