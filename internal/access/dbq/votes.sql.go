@@ -157,7 +157,7 @@ const insertApprovers = `-- name: InsertApprovers :many
 INSERT INTO approval_approver (approval_id, org_id, step, user_id, source)
 SELECT a.id, a.org_id, a.step, m.user_id, $1
 FROM approval a
-JOIN membership m ON m.org_id = a.org_id AND m.disabled_at IS NULL
+JOIN membership m ON m.org_id = a.org_id AND m.disabled_at IS NULL AND m.support_request_id IS NULL
     AND m.user_id = ANY($2::uuid[]) AND m.user_id <> a.requester_user_id
 WHERE a.id = $3 AND a.org_id = $4
 ON CONFLICT DO NOTHING
@@ -171,8 +171,8 @@ type InsertApproversParams struct {
 	OrgID   uuid.UUID
 }
 
-// Adds the enabled members among user_ids, but the requester, to the current
-// step of the approval; returns those it added.
+// Adds the enabled members among user_ids, but the requester and support, to
+// the current step of the approval; returns those it added.
 func (q *Queries) InsertApprovers(ctx context.Context, arg InsertApproversParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, insertApprovers,
 		arg.Source,
@@ -235,6 +235,7 @@ const listApproversOf = `-- name: ListApproversOf :many
 SELECT a.approval_id, a.step, a.user_id
 FROM approval_approver a
 JOIN membership m ON m.org_id = a.org_id AND m.user_id = a.user_id AND m.disabled_at IS NULL
+    AND m.support_request_id IS NULL
 WHERE a.org_id = $1 AND a.approval_id = ANY($2::uuid[])
 ORDER BY a.approval_id, a.step, a.user_id
 `
@@ -250,7 +251,8 @@ type ListApproversOfRow struct {
 	UserID     uuid.UUID
 }
 
-// The approvers modules added to approval_ids who are enabled members.
+// The approvers modules added to approval_ids who are enabled members, never
+// support.
 func (q *Queries) ListApproversOf(ctx context.Context, arg ListApproversOfParams) ([]ListApproversOfRow, error) {
 	rows, err := q.db.Query(ctx, listApproversOf, arg.OrgID, arg.ApprovalIds)
 	if err != nil {

@@ -992,10 +992,11 @@ const sinkManagerEmails = `-- name: SinkManagerEmails :many
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = $1 AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
+WHERE m.org_id = $1 AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL AND m.support_request_id IS NULL
 ORDER BY u.email
 `
 
+// The enabled owners and admins, without support.
 func (q *Queries) SinkManagerEmails(ctx context.Context, orgID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, sinkManagerEmails, orgID)
 	if err != nil {

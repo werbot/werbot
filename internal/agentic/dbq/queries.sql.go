@@ -122,6 +122,7 @@ SELECT DISTINCT u.id AS user_id, u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
 WHERE m.org_id = $1 AND (m.user_id = $2 OR m.role IN ('owner', 'admin')) AND m.disabled_at IS NULL
+  AND m.support_request_id IS NULL
 ORDER BY u.email
 `
 
@@ -136,7 +137,7 @@ type AlertRecipientsRow struct {
 }
 
 // The user ids and emails of the sponsor and of every owner and admin,
-// each once; a disabled member gets none.
+// each once; a disabled member and support get none.
 func (q *Queries) AlertRecipients(ctx context.Context, arg AlertRecipientsParams) ([]AlertRecipientsRow, error) {
 	rows, err := q.db.Query(ctx, alertRecipients, arg.OrgID, arg.SponsorUserID)
 	if err != nil {
@@ -1096,6 +1097,7 @@ JOIN agent_run r ON r.org_id = c.org_id AND r.agent_id = c.agent_id AND r.id = (
     ORDER BY started_at DESC, id DESC LIMIT 1)
 JOIN agent a ON a.id = r.agent_id AND a.org_id = r.org_id
 LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id AND m.disabled_at IS NULL
+    AND (m.expires_at IS NULL OR m.expires_at > now())
 WHERE c.org_id = $1 AND c.id = $2 AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.agent_id IS NOT NULL AND c.client_id <> 'werbot-cli'
 `
@@ -1118,7 +1120,7 @@ type SessionRunRow struct {
 // The latest run of a live MCP client session of an agent (not revoked, not
 // expired) with its agent's state as RunGate gives it; live: running and not
 // expired, paused: paused and not expired; sponsor_role: the run sponsor's
-// role, ” when no longer an enabled member. No row: no usable session or no run.
+// role, ” when no longer an enabled member or expired. No row: no usable session or no run.
 func (q *Queries) SessionRun(ctx context.Context, arg SessionRunParams) (SessionRunRow, error) {
 	row := q.db.QueryRow(ctx, sessionRun, arg.OrgID, arg.ID)
 	var i SessionRunRow

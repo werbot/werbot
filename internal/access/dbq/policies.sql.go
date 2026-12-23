@@ -14,7 +14,8 @@ import (
 
 const countPolicyRefs = `-- name: CountPolicyRefs :one
 SELECT (SELECT count(*) FROM resource r WHERE r.org_id = $1 AND r.id = ANY($2::uuid[]))::int AS resources,
-       (SELECT count(*) FROM membership m WHERE m.org_id = $1 AND m.user_id = ANY($3::uuid[]))::int AS users,
+       (SELECT count(*) FROM membership m WHERE m.org_id = $1 AND m.user_id = ANY($3::uuid[])
+           AND (m.expires_at IS NULL OR m.expires_at > now()))::int AS users,
        (SELECT count(*) FROM team t WHERE t.org_id = $1 AND t.id = ANY($4::uuid[]))::int AS teams
 `
 

@@ -85,12 +85,12 @@ WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: LockMember :one
 -- The user, then the membership, before the rows that refer to them (lock
--- order: identity.ensureDeletable); a disabled or missing one is no row. A new
+-- order: identity.ensureDeletable); a disabled, expired or missing one is no row. A new
 -- password, a revoke of the member's sessions, the removal and the deletion of
 -- the account wait for this transaction, other sign-ins of the user do not.
 WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = sqlc.narg(user_id)::uuid FOR SHARE)
 SELECT m.user_id FROM u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = @org_id AND m.disabled_at IS NULL FOR SHARE OF m;
+WHERE m.org_id = @org_id AND m.disabled_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now()) FOR SHARE OF m;
 
 -- name: IsSessionLive :one
 -- Whether the browser or the CLI session of a caller has not ended since the
@@ -156,11 +156,12 @@ WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: GetLiveCLISession :one
 -- The session of a refresh token, if live under the current settings and
--- its member enabled. agent_id with client_id werbot-cli: an agent profile;
+-- its member enabled and not expired. agent_id with client_id werbot-cli: an agent profile;
 -- with a URL client_id: an MCP client session.
 SELECT c.id, c.org_id, c.user_id, c.client_id, c.agent_id FROM cli_session c
 JOIN org_setting s ON s.org_id = c.org_id
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
+    AND (m.expires_at IS NULL OR m.expires_at > now())
 WHERE c.refresh_hash = @refresh_hash AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now();
 
@@ -187,10 +188,11 @@ RETURNING org_id;
 
 -- name: LiveCLISessionMember :one
 -- A token exchange subject: its werbot-cli session is live and its user an
--- enabled member; an agent profile also names its agent. An MCP client
+-- enabled member, not expired; an agent profile also names its agent. An MCP client
 -- session is never a subject.
 SELECT c.id, c.agent_id, a.name AS agent_name FROM cli_session c
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
+    AND (m.expires_at IS NULL OR m.expires_at > now())
 LEFT JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
 WHERE c.id = @id AND c.org_id = @org_id AND c.user_id = @user_id AND c.client_id = 'werbot-cli'
   AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now();

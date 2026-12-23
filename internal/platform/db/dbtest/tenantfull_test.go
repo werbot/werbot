@@ -44,3 +44,14 @@ func TestTenantFillsEveryTable(t *testing.T) {
 		}
 	}
 }
+
+// TestRows: a row is counted in its own organization only.
+func TestRows(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	a, b := dbtest.NewFullTenant(t, pool, "a"), dbtest.NewFullTenant(t, pool, "b")
+	before, other := dbtest.Rows(t, pool, a.ID), dbtest.Rows(t, pool, b.ID)
+	dbtest.User(t, pool, a.ID, "member")
+	before["membership"]++
+	assert.Equal(t, before, dbtest.Rows(t, pool, a.ID))
+	assert.Equal(t, other, dbtest.Rows(t, pool, b.ID))
+}

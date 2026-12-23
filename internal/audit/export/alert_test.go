@@ -65,6 +65,11 @@ func TestScheduleAlertsAfterHour(t *testing.T) {
 	owner := dbtest.User(t, e.pool, e.org, "owner")
 	admin := dbtest.User(t, e.pool, e.org, "admin")
 	dbtest.User(t, e.pool, e.org, "member")
+	_, request := dbtest.NewSupport(t, e.pool, dbtest.Tenant{ID: e.org, Name: "a"}) // an admin for a time, who gets no mail
+	dbtest.GrantSupport(t, e.pool, request)
+	b := dbtest.NewTenant(t, e.pool, "b")
+	e.exec(t, "UPDATE audit_sink SET enabled = false WHERE id = $1", b.AuditSink) // else it exports
+	dbtest.Unchanged(t, e.pool, b.ID)
 	h := newHook(t)
 	failing := e.webhookSink(t, h, "native")
 	recent := e.webhookSink(t, h, "native")

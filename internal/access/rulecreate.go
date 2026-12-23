@@ -26,11 +26,12 @@ func (s *Service) evaluator(ctx context.Context, st *dbq.Queries, orgID uuid.UUI
 	return e, err
 }
 
-// ruleEligible reports whether user may vote on the current step of a under
+// ruleEligible reports whether user, who has a vote (hasVote), may vote on the current step of a under
 // its module rule: never the requester (an agent's sponsor), always an
-// approver a module added to the step, else whom the rule finds eligible.
+// approver a module added to the step, else whom the rule finds eligible. Nobody may
+// when the requester is no longer a member, as under the core rule.
 func (e evaluator) ruleEligible(a Approval, user uuid.UUID) (bool, error) {
-	if _, member := e.members[user]; !member || user == a.RequesterID {
+	if _, asks := e.members[a.RequesterID]; !asks || user == a.RequesterID {
 		return false, nil
 	}
 	if a.addedApprover(user, a.Step) {

@@ -142,10 +142,11 @@ ORDER BY org_id, cert_expires_at, hostname
 FOR UPDATE;
 
 -- name: OrgManagerEmails :many
+-- The enabled owners and admins, without support.
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
+WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL AND m.support_request_id IS NULL
 ORDER BY u.email;
 
 -- name: MarkSSHHostsNoticed :exec

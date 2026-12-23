@@ -172,10 +172,11 @@ WHERE enabled AND failing_since < now() - interval '1 hour' AND alerted_at IS NU
 RETURNING id, org_id, name, failing_since, coalesce(last_error, '')::text AS last_error;
 
 -- name: SinkManagerEmails :many
+-- The enabled owners and admins, without support.
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
+WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL AND m.support_request_id IS NULL
 ORDER BY u.email;
 
 -- Sink API (AuditSinkService, Sinks). Update and Reset check the sink's org

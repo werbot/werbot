@@ -1,13 +1,14 @@
 -- name: ListMembers :many
 -- Every enabled member of the organization with role, email, login and
--- teams: a disabled member neither approves nor gets mail.
-SELECT m.user_id, m.role, u.email, u.login,
+-- teams: a disabled member neither approves nor gets mail, nor does one whose
+-- access has expired. support marks a temporary member of support.
+SELECT m.user_id, m.role, u.email, u.login, (m.support_request_id IS NOT NULL)::bool AS support,
     coalesce(array_agg(tm.team_id ORDER BY tm.team_id) FILTER (WHERE tm.team_id IS NOT NULL), '{}')::uuid[] AS team_ids
 FROM membership m
 JOIN users u ON u.id = m.user_id
 LEFT JOIN team_member tm ON tm.org_id = m.org_id AND tm.user_id = m.user_id
-WHERE m.org_id = @org_id AND m.disabled_at IS NULL
-GROUP BY m.user_id, m.role, u.email, u.login
+WHERE m.org_id = @org_id AND m.disabled_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+GROUP BY m.org_id, m.user_id, u.id
 ORDER BY m.user_id;
 
 -- name: ListTargets :many

@@ -100,7 +100,8 @@ func (s *Service) RevokeGrant(ctx context.Context, p principal.Principal, id uui
 }
 
 // ReviewBreakGlass marks a break-glass grant reviewed: by an owner or admin
-// who is not the grant's user, once.
+// who is not the grant's user and is still a permanent member, which support never
+// is, once.
 func (s *Service) ReviewBreakGlass(ctx context.Context, p principal.Principal, grantID uuid.UUID, comment string) error {
 	if !isManager(p.Role) {
 		return denied("only owner and admin review break-glass")
@@ -110,10 +111,16 @@ func (s *Service) ReviewBreakGlass(ctx context.Context, p principal.Principal, g
 		return err
 	}
 	return s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
+		permanent, err := st.IsPermanentMember(ctx, dbq.IsPermanentMemberParams{OrgID: p.OrgID, UserID: p.UserID})
+		if err != nil {
+			return err
+		}
 		g, err := grantForUpdate(ctx, st, p.OrgID, grantID)
 		switch {
 		case err != nil:
 			return err
+		case !permanent:
+			return denied("only a permanent member reviews break-glass")
 		case g.UserID == p.UserID:
 			return denied("you cannot review your own break-glass")
 		case !g.BreakGlass || !g.NeedsReview:

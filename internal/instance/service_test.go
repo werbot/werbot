@@ -15,6 +15,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // TestListOrganizationsMetadata: every organization, oldest first, with the
@@ -25,6 +26,8 @@ func TestListOrganizationsMetadata(t *testing.T) {
 	s.exec(t, "UPDATE organization SET created_at = now() - interval '1 year' WHERE id = $1", b.ID)
 	s.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'test' WHERE org_id = $1 AND user_id = $2", a.ID, a.Member)
 	s.exec(t, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", b.ID, b.Member)
+	_, request := dbtest.NewSupport(t, s.Pool, dbtest.Tenant{ID: a.ID, Name: a.Name})
+	dbtest.GrantSupport(t, s.Pool, request)
 	s.exec(t, "DELETE FROM usage_daily WHERE org_id = ANY($1)", []uuid.UUID{a.ID, b.ID})
 	s.active(t, a.ID, "human", a.Owner, 0)
 	s.active(t, a.ID, "human", a.Owner, 1)
@@ -48,7 +51,7 @@ func TestListOrganizationsMetadata(t *testing.T) {
 	assert.Equal(t, []row{
 		{b.ID.String(), b.Name, "suspended", 2, 0},
 		{s.OrgID.String(), "Acme", "active", 1, 1}, // its owner set it up
-		{a.ID.String(), a.Name, "active", 3, 2},    // a disabled member is a member
+		{a.ID.String(), a.Name, "active", 3, 2},    // a disabled member is a member, support is not
 	}, got)
 
 	first, last := list(1, 2), list(2, 2)

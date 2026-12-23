@@ -12,10 +12,13 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// member is a member of the organization as an approval sees it.
+// member is a member of the organization as an approval sees it. Support, a temporary
+// member of the support of the installation, asks for access as the others do, but
+// never decides (hasVote) and is told of no approval (membersWhere).
 type member struct {
 	approver
 	Email, Login string
+	Support      bool
 }
 
 // isManager reports whether role is owner or admin.
@@ -63,7 +66,7 @@ func loadEvaluator(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) (evalu
 		return e, err
 	}
 	for _, r := range mrows {
-		e.members[r.UserID] = member{approver{UserID: r.UserID, TeamIDs: r.TeamIds, Role: r.Role}, r.Email, r.Login}
+		e.members[r.UserID] = member{approver{UserID: r.UserID, TeamIDs: r.TeamIds, Role: r.Role}, r.Email, r.Login, r.Support}
 	}
 	return e, nil
 }
@@ -113,11 +116,21 @@ func (e evaluator) terms(a Approval) (terms, bool) {
 	return combine(ms), true
 }
 
+// hasVote reports whether user is a permanent member: support has no vote, nor has
+// who is no longer a member.
+func (e evaluator) hasVote(user uuid.UUID) bool {
+	m, ok := e.members[user]
+	return ok && !m.Support
+}
+
 // canDecide reports whether user may decide a under the current policies; a
 // plan only who may decide a command on the resource of every step. An
 // approver a module added to the current step may too, unless the requester.
-// Under a module rule, ruleEligible decides.
+// Under a module rule, ruleEligible decides. Who has no vote (hasVote) never may.
 func (e evaluator) canDecide(a Approval, user uuid.UUID) bool {
+	if !e.hasVote(user) {
+		return false
+	}
 	if a.Rule != "" {
 		ok, _ := e.ruleEligible(a, user)
 		return ok
@@ -140,11 +153,12 @@ func (e evaluator) visible(a Approval, user uuid.UUID) bool {
 		a.addedApprover(user, -1) || a.voted(user)
 }
 
-// membersWhere returns the members keep accepts, by user id.
+// membersWhere returns the members keep accepts, by user id, never support: they
+// are who may decide or whom to tell.
 func (e evaluator) membersWhere(keep func(member) bool) []member {
 	var out []member
 	for _, m := range e.members {
-		if keep(m) {
+		if !m.Support && keep(m) {
 			out = append(out, m)
 		}
 	}

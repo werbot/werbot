@@ -27,12 +27,13 @@ func LockInstallation(ctx context.Context, tx pgx.Tx) error {
 
 // activeMembers are the people who can sign in to an organization other than $1 that
 // is not being deleted: they have accepted the invitation, which makes the membership,
-// and it is not disabled. An account has no state of its own. One with a password
+// and it is not disabled. A temporary membership of support does not count: it ends
+// by itself. An account has no state of its own. One with a password
 // signs in with it, one without came through a provider or SCIM and signs in through
 // the provider. Whether that one still works is not asked: those of modules cannot be
 // seen here. A passkey or an SSH key alone opens no session.
 const activeMembers = ` membership m JOIN users u ON u.id = m.user_id JOIN organization o ON o.id = m.org_id
-	WHERE m.disabled_at IS NULL AND o.state <> 'pending_deletion' AND o.id <> $1`
+	WHERE m.disabled_at IS NULL AND m.support_request_id IS NULL AND o.state <> 'pending_deletion' AND o.id <> $1`
 
 // OwnerRemains reports whether an organization other than exceptOrg that is not being
 // deleted has an owner who can sign in (activeMembers). Unlike AdminRemains it takes a

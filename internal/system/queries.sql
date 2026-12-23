@@ -39,12 +39,14 @@ SELECT id FROM organization ORDER BY id;
 
 -- name: LicenseMailEmails :many
 -- Instance admins with an enabled membership; without any, so that an expiring
--- license does not go unnoticed, the enabled owners of every organization.
+-- license does not go unnoticed, the enabled owners of every organization. A
+-- temporary membership of support does not count.
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.disabled_at IS NULL AND (u.instance_admin OR m.role = 'owner' AND NOT EXISTS (
-    SELECT 1 FROM membership am JOIN users a ON a.id = am.user_id WHERE a.instance_admin AND am.disabled_at IS NULL))
+WHERE m.disabled_at IS NULL AND m.support_request_id IS NULL AND (u.instance_admin OR m.role = 'owner' AND NOT EXISTS (
+    SELECT 1 FROM membership am JOIN users a ON a.id = am.user_id WHERE a.instance_admin AND am.disabled_at IS NULL
+        AND am.support_request_id IS NULL))
 ORDER BY u.email;
 
 -- name: UpdateInstallationUsage :one

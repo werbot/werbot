@@ -15,7 +15,8 @@ import (
 
 const countRuleRefs = `-- name: CountRuleRefs :one
 SELECT (SELECT count(*) FROM resource r WHERE r.org_id = $1 AND r.id = ANY($2::uuid[]))::int AS resources,
-       (SELECT count(*) FROM membership m WHERE m.org_id = $1 AND m.user_id = ANY($3::uuid[]))::int AS users,
+       (SELECT count(*) FROM membership m WHERE m.org_id = $1 AND m.user_id = ANY($3::uuid[])
+           AND (m.expires_at IS NULL OR m.expires_at > now()))::int AS users,
        (SELECT count(*) FROM team t WHERE t.org_id = $1 AND t.id = ANY($4::uuid[]))::int AS teams
 `
 
@@ -581,7 +582,8 @@ func (q *Queries) InsertSlot(ctx context.Context, arg InsertSlotParams) error {
 }
 
 const isMember = `-- name: IsMember :one
-SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = $1 AND user_id = $2)
+SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = $1 AND user_id = $2
+    AND (expires_at IS NULL OR expires_at > now()))
 `
 
 type IsMemberParams struct {

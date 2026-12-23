@@ -27,6 +27,11 @@ FOR UPDATE;
 -- name: RevokeGrant :exec
 UPDATE access_grant SET revoked_at = now() WHERE id = @id AND org_id = @org_id;
 
+-- name: IsPermanentMember :one
+-- Whether the user is an enabled member now, and not one for a time as support is.
+SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = @org_id AND user_id = @user_id AND disabled_at IS NULL
+    AND support_request_id IS NULL);
+
 -- name: ReviewGrant :exec
 UPDATE access_grant SET needs_review = false WHERE id = @id AND org_id = @org_id;
 

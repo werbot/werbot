@@ -132,8 +132,8 @@ func (l *Lifecycle) lockDeletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUI
 // the last accounts, and an installation always keeps an account. It refuses the
 // organization whose key store signs for the installation, and one of an instance admin
 // without which nobody could manage the installation (orgstate.AdminRemains). Without an
-// instance admin among its members, enabled or not, its deletion takes away nobody who
-// manages. tx has orgstate.LockInstallation.
+// instance admin among its members, enabled or not, support aside, its deletion takes away
+// nobody who manages. tx has orgstate.LockInstallation.
 func deletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
 	remains, err := orgstate.OwnerRemains(ctx, tx, orgID)
 	if err != nil {
@@ -141,7 +141,8 @@ func deletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
 	}
 	var signs, hasAdmin bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM oauth_signing_key WHERE org_id = $1),
-		EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 AND u.instance_admin)`, orgID).Scan(&signs, &hasAdmin); err != nil {
+		EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 AND u.instance_admin
+			AND m.support_request_id IS NULL)`, orgID).Scan(&signs, &hasAdmin); err != nil {
 		return fmt.Errorf("orglife: look for the signing key and an instance admin: %w", err)
 	}
 	switch {

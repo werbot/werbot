@@ -57,6 +57,11 @@ func TestNotifyExpiring(t *testing.T) {
 	hosts := inventory.NewHosts(e.pool, e.svc, e.ca, e.creds, emails, "https://werbot.test")
 	admin := dbtest.User(t, e.pool, e.org, "admin")
 	e.member(t)
+	_, request := dbtest.NewSupport(t, e.pool, dbtest.Tenant{ID: e.org, Name: "a"}) // an admin for a time, who gets no mail
+	dbtest.GrantSupport(t, e.pool, request)
+	b := dbtest.NewTenant(t, e.pool, "b")
+	e.exec(t, "UPDATE ssh_host SET cert_expires_at = now() + interval '30 days' WHERE org_id = $1", b.ID) // else it is noticed too
+	dbtest.Unchanged(t, e.pool, b.ID)
 	expiresIn := func(id uuid.UUID, d string) {
 		e.exec(t, "UPDATE ssh_host SET cert_expires_at = now() + $2::interval WHERE id = $1", id, d)
 	}

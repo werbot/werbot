@@ -253,3 +253,24 @@ func TestHostSafeHTTP(t *testing.T) {
 	assert.Equal(t, http.ErrUseLastResponse, c.CheckRedirect(nil, nil), "a redirect is the answer")
 	assert.Equal(t, 30*time.Second, c.Timeout)
 }
+
+// TestSupportNotARecipient: mail of a module to the owners and admins never goes to a
+// temporary member of support in the role admin, nor to organization B.
+func TestSupportNotARecipient(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	f := dbtest.Seed(t, pool)
+	dbtest.Unchanged(t, pool, dbtest.NewFullTenant(t, pool, "b").ID)
+	_, request := dbtest.NewSupport(t, pool, dbtest.Tenant{ID: f.OrgID, Name: "a"})
+	dbtest.GrantSupport(t, pool, request)
+	mails := &dbtest.Mails{}
+	h := keepHost(t, Config{Pool: pool, Box: newTestBox(t), Metrics: metrics.NewRegistry(), Emails: mails}, sdk.Module{Name: "ts",
+		MailTemplates: map[string]sdk.MailTemplate{"alert": {Subject: "a", HTML: `{{define "content"}}a{{end}}`}}})
+	require.NoError(t, dbx.InOrg(t.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+		return h.Mail(t.Context(), tx, sdk.Mail{OrgID: f.OrgID, ToRoles: []string{principal.RoleOwner, principal.RoleAdmin}, Template: "alert"})
+	}))
+	rows, err := dbtest.SystemPool(t, pool).Query(t.Context(), "SELECT email FROM users WHERE id = ANY($1)", []uuid.UUID{f.OwnerID, f.AdminID})
+	require.NoError(t, err)
+	want, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.ElementsMatch(t, want, mails.To("ts.alert"))
+}

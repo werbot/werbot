@@ -67,10 +67,13 @@ func mayDecide(e evaluator, a Approval, uid uuid.UUID, approve bool) error {
 	return err
 }
 
-// mayVote refuses user who may not cast in on a: a vote through a channel
-// first unless the policies allow chat approval of a, then a module's vote
-// for the requester only as onCallSelf allows, any other vote as mayDecide.
+// mayVote refuses user who may not cast in on a: who has no vote (hasVote) always,
+// a vote through a channel unless the policies allow chat approval of a, then a
+// module's vote for the requester only as onCallSelf allows, any other vote as mayDecide.
 func mayVote(e evaluator, a Approval, user uuid.UUID, in voteInput) error {
+	if !e.hasVote(user) {
+		return errCannotDecide
+	}
 	if in.Chat && !chatApprove(e, a) {
 		return errChatDisabled
 	}
@@ -135,7 +138,11 @@ func (s *Service) announce(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e ev
 			return err
 		}
 	}
-	return s.mail(ctx, tx, []member{e.members[a.RequesterID]}, "access_decision", map[string]string{
+	requester, ok := e.members[a.RequesterID]
+	if !ok { // disabled or expired meanwhile
+		return nil
+	}
+	return s.mail(ctx, tx, []member{requester}, "access_decision", map[string]string{
 		"url": s.RequestURL(out.ID), "resource": e.resourceText(a), "status": out.Status, "comment": comment})
 }
 
