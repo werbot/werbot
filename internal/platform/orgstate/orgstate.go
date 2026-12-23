@@ -21,11 +21,13 @@ const (
 	PendingDeletion = "pending_deletion" // its purge waits for organization.purge_after
 )
 
-// The refusals of an organization that is not active.
+// The refusals of an organization that is not active, and ErrFrozen of an active
+// one whose plan is frozen (sdk.PlanFrozen): its settings do not change.
 var (
 	ErrSuspended       = fmt.Errorf("organization suspended: %w", apperr.ErrFailedPrecondition)
 	ErrPendingDeletion = fmt.Errorf("organization pending deletion: %w", apperr.ErrFailedPrecondition)
 	ErrPurging         = fmt.Errorf("organization is being purged: %w", apperr.ErrFailedPrecondition)
+	ErrFrozen          = fmt.Errorf("organization frozen: %w", apperr.ErrFailedPrecondition)
 )
 
 // errBusy: a change of the organization holds its row longer than lockWait.

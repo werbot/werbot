@@ -92,7 +92,7 @@ func TestSnapshotToolPins(t *testing.T) {
 	require.Len(t, before.GetMcpToolPins(), 1, "only the pins of the pool's resources")
 	assert.Equal(t, jira.ID.String(), before.GetMcpToolPins()[0].GetResourceId())
 
-	_, err = s.d.Inventory.DecideToolPin(ctx, principal.Principal{UserID: owner, OrgID: org, Role: "owner"}, jira.ID, "search", inventory.PinBlocked, nil)
+	_, err = s.d.Inventory.DecideToolPin(ctx, principal.Principal{UserID: owner, OrgID: org, Role: "owner"}, jira.ID, "search", inventory.PinBlocked, nil, false)
 	require.NoError(t, err)
 	after := build()
 	assert.NotEqual(t, marshalSnapshot(t, before), marshalSnapshot(t, after), "a decision changes the snapshot")

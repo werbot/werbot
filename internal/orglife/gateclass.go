@@ -66,6 +66,24 @@ var procedures = map[string]served{
 	werbotv1connect.LockServiceCreateLockProcedure:                 inFrozen,
 	werbotv1connect.LockServiceDeleteLockProcedure:                 inFrozen,
 
+	// These settings only take access away, each by its own rules (the last owner,
+	// the second factor). RemoveTeamMember is not one: a team can carry a rule or a
+	// lock, which end for a person who leaves it.
+	werbotv1connect.MemberServiceRemoveMemberProcedure:             inFrozen,
+	werbotv1connect.AccessServiceDeleteBindingProcedure:            inFrozen,
+	werbotv1connect.HostServiceRevokeHostProcedure:                 inFrozen,
+	werbotv1connect.HostServiceRevokeJoinTokenProcedure:            inFrozen,
+	werbotv1connect.GatewayServiceRevokeJoinTokenProcedure:         inFrozen,
+	werbotv1connect.GatewayServiceDeleteGatewayInstanceProcedure:   inFrozen,
+	werbotv1connect.AgentProfileServiceRevokeAgentProfileProcedure: inFrozen,
+	werbotv1connect.SSHKeyServiceDeleteSSHKeyProcedure:             inFrozen,
+	// An agent gets a changed tool back only after an approval. ApprovePin itself
+	// refuses any other tool while the plan is frozen (inventory.DecideToolPin).
+	werbotv1connect.MCPToolServiceApprovePinProcedure: inFrozen,
+	werbotv1connect.MCPToolServiceBlockPinProcedure:   inFrozen,
+	// An owner can leave without paying first. The core writes nothing to the plan.
+	werbotv1connect.OrganizationServiceDeleteOrganizationProcedure: inFrozen,
+
 	// The person, not the organization: signing in and out, the second factor
 	// (an export needs a fresh one), the profile, another organization.
 	werbotv1connect.AuthServiceGetSetupStateProcedure:              always,
@@ -126,12 +144,7 @@ var procedures = map[string]served{
 // of a module, is a reading one by its name.
 func readsByName(procedure string) bool {
 	_, method, _ := strings.Cut(strings.TrimPrefix(procedure, "/"), "/")
-	for _, prefix := range []string{"Get", "List", "Search"} {
-		if strings.HasPrefix(method, prefix) {
-			return true
-		}
-	}
-	return false
+	return strings.HasPrefix(method, "Get") || strings.HasPrefix(method, "List")
 }
 
 // classify returns where a request is served. mutating are the procedures of
@@ -152,7 +165,9 @@ func classify(httpMethod, path string, mutating map[string]bool) served {
 		// core does not know which of them read
 		return inFrozen
 	}
-	return always // the web interface, health, OAuth
+	// The web interface, health, OAuth. A new path of the core that is not under
+	// /api/ or /v1/ lands here too, and no test asks for a decision about it.
+	return always
 }
 
 func classifyProcedure(procedure string, mutating map[string]bool) served {

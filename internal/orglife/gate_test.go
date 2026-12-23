@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,8 +49,16 @@ func (r *gateRig) ask(t *testing.T, request string, p *principal.Principal) (sta
 	if !ok {
 		method, path = http.MethodPost, request
 	}
+	asks := method == "UPGRADE"
+	if asks {
+		method = http.MethodGet
+	}
 	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader("{}"))
 	req.Header.Set("Content-Type", "application/json")
+	if asks {
+		req.Header.Set("Connection", "Upgrade")
+		req.Header.Set("Upgrade", "websocket")
+	}
 	if p != nil {
 		req = req.WithContext(principal.With(req.Context(), *p))
 	}
@@ -76,24 +85,30 @@ const (
 	startExport   = "/werbot.v1.OrgExportService/StartExport"
 	restoreOrg    = "/werbot.v1.OrganizationService/RestoreOrganization"
 	deleteStorage = "/werbot.v1.OrgStorageService/DeleteStorage"
+	removeMember  = "/werbot.v1.MemberService/RemoveMember"
+	leaveTeam     = "/werbot.v1.TeamService/RemoveTeamMember"
+	approvePin    = "/werbot.v1.MCPToolService/ApprovePin"
+	deleteOrg     = "/werbot.v1.OrganizationService/DeleteOrganization"
 	issueCert     = "/werbot.v1.CertService/IssueUserCert"
 	stepUp        = "/werbot.v1.AuthService/BeginStepUp"
 	readModule    = "/werbot.ee.v1.ChainService/GetChain"
 	changeModule  = "/werbot.ee.v1.ChainService/SetChain"
 	narrowModule  = "/werbot.ee.v1.ChainService/DeleteChain"
+	searchModule  = "/werbot.ee.v1.AIService/SearchAudit"
 	recording     = "GET /api/recordings/1.cast"
 	download      = "GET /api/exports/1"
 	terminal      = "GET /api/terminal"
 	modulePath    = "GET /api/ee/reports/runs/1"
+	upgrade       = "UPGRADE /api/terminal" // a GET that asks for a WebSocket
 )
 
 // gateRequests are one request of each kind the gate tells apart.
 var gateRequests = []string{
 	readCore, "/werbot.v1.OrgExportService/GetExport", "/werbot.v1.SessionService/VerifyRecording", changeCore, verifyDomain, startExport,
-	restoreOrg, deleteStorage, issueCert, "/werbot.v1.AgentService/ResumeRun", "/werbot.v1.AccessRequestService/Approve",
-	readModule, "/werbot.ee.v1.AuditService/SearchAudit", changeModule, narrowModule,
+	restoreOrg, deleteStorage, removeMember, leaveTeam, approvePin, deleteOrg, issueCert, "/werbot.v1.AgentService/ResumeRun", "/werbot.v1.AccessRequestService/Approve",
+	readModule, searchModule, changeModule, narrowModule, "GET " + changeCore + "?connect=v1",
 	recording, "HEAD /api/recordings/1.cast", "POST /api/recordings/1.cast", download, "HEAD /api/exports/1", "DELETE /api/exports/1",
-	terminal, "GET /api/sessions/1/live", "GET /api/sessions/1/moderate", "GET /api/mcp-upstream/callback", modulePath, "GET /v1/ssh/1",
+	terminal, upgrade, "GET /api/sessions/1/live", "GET /api/sessions/1/moderate", "GET /api/mcp-upstream/callback", modulePath, "GET /v1/ssh/1",
 	stepUp, "/werbot.v1.MFAChallengeService/ConfirmChallenge", "/werbot.v1.MFAService/EnrollTOTP", "/werbot.v1.AuthService/SwitchOrganization",
 	"/werbot.v1.ProfileService/UpdateProfile", "/werbot.v1.InstanceService/ResumeOrganization", "/werbot.v1.LicenseService/SetLicense",
 	"/werbot.v1.SystemService/GetFeatures", "/werbot.v1.OrganizationService/CreateOrganization", "/werbot.v1.MemberService/AcceptInvite",
@@ -104,10 +119,9 @@ var gateRequests = []string{
 // Everything else gets the answer of the state, and nothing reaches its handler.
 // The active organization B is served all the same requests.
 func TestGateStates(t *testing.T) {
-	outside := gateRequests[27:] // sign-in, second factor, installation, web interface
-	require.Equal(t, stepUp, outside[0])
+	outside := gateRequests[slices.Index(gateRequests, stepUp):] // sign-in, second factor, installation, web interface
 	reads := append([]string{readCore, "/werbot.v1.OrgExportService/GetExport", "/werbot.v1.SessionService/VerifyRecording",
-		readModule, "/werbot.ee.v1.AuditService/SearchAudit", recording, "HEAD /api/recordings/1.cast", download, "HEAD /api/exports/1"}, outside...)
+		readModule, recording, "HEAD /api/recordings/1.cast", download, "HEAD /api/exports/1"}, outside...)
 	for _, c := range []struct {
 		name, state, role string
 		frozen            bool // the plan
@@ -120,9 +134,9 @@ func TestGateStates(t *testing.T) {
 		{"pending deletion, owner", orgstate.PendingDeletion, principal.RoleOwner, false, append([]string{startExport, restoreOrg}, reads...), refusedPending},
 		{"pending deletion, admin", orgstate.PendingDeletion, principal.RoleAdmin, false, outside, refusedPending},
 		{"purge, owner", principal.OrgPurging, principal.RoleOwner, false, outside, refusedPurging},
-		{"frozen plan", orgstate.Active, principal.RoleOwner, true, append([]string{startExport, deleteStorage, issueCert,
-			"/werbot.v1.AgentService/ResumeRun", "/werbot.v1.AccessRequestService/Approve", narrowModule,
-			"POST /api/recordings/1.cast", "DELETE /api/exports/1", terminal, "GET /api/sessions/1/live", "GET /api/sessions/1/moderate",
+		{"frozen plan", orgstate.Active, principal.RoleOwner, true, append([]string{startExport, deleteStorage, removeMember, approvePin, deleteOrg, issueCert,
+			"/werbot.v1.AgentService/ResumeRun", "/werbot.v1.AccessRequestService/Approve", searchModule, narrowModule,
+			"POST /api/recordings/1.cast", "DELETE /api/exports/1", terminal, upgrade, "GET /api/sessions/1/live", "GET /api/sessions/1/moderate",
 			"GET /api/mcp-upstream/callback", modulePath, "GET /v1/ssh/1"}, reads...), refusedFrozen},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -144,7 +158,7 @@ func TestGateStates(t *testing.T) {
 				}
 				assert.Equal(t, c.refusal, refusal, request)
 				want := http.StatusForbidden
-				if strings.HasPrefix(request, connectPrefix) {
+				if strings.Contains(request, connectPrefix) {
 					want = http.StatusBadRequest
 				}
 				if strings.Contains(request, exportsPath) {
@@ -186,7 +200,7 @@ func TestGateUnknownState(t *testing.T) {
 func TestGateAsksPlanLate(t *testing.T) {
 	r := newGateRig()
 	p := principal.Principal{UserID: uuid.New(), OrgID: r.b, Role: principal.RoleOwner, OrgState: orgstate.Active}
-	for _, request := range []string{readCore, readModule, narrowModule, issueCert, terminal, startExport, stepUp, "GET /"} {
+	for _, request := range []string{readCore, readModule, narrowModule, removeMember, approvePin, deleteOrg, issueCert, terminal, startExport, stepUp, "GET /"} {
 		r.ask(t, request, &p)
 	}
 	suspended := p

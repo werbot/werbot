@@ -16,11 +16,12 @@ import (
 //	reads    suspended, pending deletion (owner), frozen plan
 //	export   the same, although it changes something
 //	restore  pending deletion (owner)
-//	frozen   frozen plan: access, and what the comments in procedures say
+//	frozen   frozen plan: access, what only takes it away, and what the comments in
+//	         procedures say
 //	always   outside the gate, also during the purge
 //	closed   nowhere but in an active organization whose plan is not frozen
 //
-// A new method needs a line here. A name that starts with Get, List or Search
+// A new method needs a line here. A name that starts with Get or List
 // reads; one that starts so and changes something needs a decision in procedures.
 const gateDecisions = `
 reads AccessRequestService ListRequests GetRequest ListGrants
@@ -66,6 +67,14 @@ frozen LockService CreateLock DeleteLock
 frozen MCPUpstreamService Connect Disconnect
 frozen OAuthConsentService ApproveAuthRequest DenyAuthRequest LookupDeviceCode ApproveDeviceCode DenyDeviceCode
 frozen SessionService TerminateSession ModerateSession
+frozen MemberService RemoveMember
+frozen AccessService DeleteBinding
+frozen HostService RevokeHost RevokeJoinToken
+frozen GatewayService RevokeJoinToken DeleteGatewayInstance
+frozen AgentProfileService RevokeAgentProfile
+frozen SSHKeyService DeleteSSHKey
+frozen MCPToolService ApprovePin BlockPin
+frozen OrganizationService DeleteOrganization
 
 always AuthService GetSetupState Setup StartLogin Login CompleteMFA Logout GetSession RequestPasswordReset ResetPassword ConfirmEmailChange
 always AuthService BeginStepUp CompleteStepUp ListIdentityProviders LoginExternal ListMyOrganizations SwitchOrganization
@@ -79,26 +88,25 @@ always OrganizationService CreateOrganization
 always ProfileService GetProfile UpdateProfile ChangePassword RequestAccountDeletion ConfirmAccountDeletion
 always SystemService GetVersion ListCountries GetClientIP GetFeatures
 
-closed AccessService CreateBinding DeleteBinding
-closed AgentProfileService CreateAgentProfile RevokeAgentProfile
+closed AccessService CreateBinding
+closed AgentProfileService CreateAgentProfile
 closed AgentService CreateAgent UpdateAgent DeleteAgent
 closed ApprovalPolicyService CreateApprovalPolicy UpdateApprovalPolicy DeleteApprovalPolicy
 closed AuditSinkService Create Update Delete Test Reset
 closed CAService StartRotation FinishRotation
 closed GatewayEnrollService Enroll
-closed GatewayService CreateGateway UpdateGateway DeleteGateway CreateJoinToken RevokeJoinToken DeleteGatewayInstance
-closed HostService Enroll BeginRenew Renew RevokeHost CreateJoinToken RevokeJoinToken
+closed GatewayService CreateGateway UpdateGateway DeleteGateway CreateJoinToken
+closed HostService Enroll BeginRenew Renew CreateJoinToken
 closed IdentityProviderService CreateIdentityProvider UpdateIdentityProvider DeleteIdentityProvider
-closed MCPToolService ApprovePin BlockPin
-closed MemberService InviteMember UpdateMemberRole RemoveMember ReactivateMember
+closed MemberService InviteMember UpdateMemberRole ReactivateMember
 closed OrgStorageService SetStorage
-closed OrganizationService AddDomain VerifyDomain DeleteDomain DeleteOrganization
+closed OrganizationService AddDomain VerifyDomain DeleteDomain
 closed PolicyService SetResourceRules CheckAccess TestCommand CreateCommandRule UpdateCommandRule DeleteCommandRule CreateClassRule DeleteClassRule
 closed PolicyService CreateCustomPolicy UpdateCustomPolicy DeleteCustomPolicy CreatePathRule UpdatePathRule DeletePathRule
 closed PolicyService CreateTerminalRule DeleteTerminalRule CreateMFARule UpdateMFARule DeleteMFARule
 closed ResourcePresetService CreateResourcePreset UpdateResourcePreset DeleteResourcePreset
 closed ResourceService CreateResource UpdateResource DeleteResource SetCredential ClearCredential ClearHostKey
-closed SSHKeyService AddSSHKey UpdateSSHKey DeleteSSHKey
+closed SSHKeyService AddSSHKey UpdateSSHKey
 closed SecretStoreService CreateSecretStore UpdateSecretStore DeleteSecretStore
 closed SettingsService UpdateSettings
 closed TeamService CreateTeam RenameTeam DeleteTeam AddTeamMember RemoveTeamMember

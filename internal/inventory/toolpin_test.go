@@ -179,7 +179,7 @@ func TestReportMCPToolsConcurrentNew(t *testing.T) {
 
 func (e pinEnv) decide(ctx context.Context, tool, status string, hash []byte) (inventory.ToolPin, error) {
 	p, _ := principal.From(ctx)
-	return e.svc.DecideToolPin(ctx, p, e.res.ID, tool, status, hash)
+	return e.svc.DecideToolPin(ctx, p, e.res.ID, tool, status, hash, false)
 }
 
 func TestDecideToolPin(t *testing.T) {
@@ -212,7 +212,7 @@ func TestDecideToolPin(t *testing.T) {
 	_, err = e.decide(otherCtx, "search", inventory.PinBlocked, nil)
 	assert.ErrorIs(t, err, apperr.ErrNotFound, "a pin of another organization")
 	member := principal.Principal{UserID: e.owner, OrgID: e.org, Role: "member"}
-	_, err = e.svc.DecideToolPin(principal.With(context.Background(), member), member, e.res.ID, "search", inventory.PinApproved, next.Hash)
+	_, err = e.svc.DecideToolPin(principal.With(context.Background(), member), member, e.res.ID, "search", inventory.PinApproved, next.Hash, false)
 	assert.ErrorIs(t, err, apperr.ErrPermissionDenied)
 	_, err = e.decide(e.ctx, "search", "maybe", nil)
 	assert.ErrorIs(t, err, apperr.ErrInvalidArgument)

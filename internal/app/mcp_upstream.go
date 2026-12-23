@@ -31,7 +31,7 @@ func mountMCPProxy(mux *http.ServeMux, cfg config.Config, s *services, hc *http.
 	mux.Handle("GET /oauth/mcp-client", u.ClientMetadataHandler())
 	mux.Handle("GET /api/mcp-upstream/callback", u.CallbackHandler())
 	mux.Handle(werbotv1connect.NewMCPUpstreamServiceHandler(credential.NewMCPUpstreamHandler(u), opts...))
-	mux.Handle(werbotv1connect.NewMCPToolServiceHandler(inventory.NewMCPToolHandler(s.Inventory), opts...))
+	mux.Handle(werbotv1connect.NewMCPToolServiceHandler(inventory.NewMCPToolHandler(s.Inventory, s.planFrozen), opts...))
 	return u
 }
 

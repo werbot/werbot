@@ -51,7 +51,9 @@ func (q *Queries) ApprovedToolPins(ctx context.Context, orgID uuid.UUID) ([]McpT
 const blockChangedToolPin = `-- name: BlockChangedToolPin :exec
 UPDATE mcp_tool_pin
 SET hash = $1, description = $2, input_schema = $3, read_only_hint = $4,
-    status = 'blocked', changed_at = now(), decided_by = NULL, decided_at = NULL
+    status = 'blocked', changed_at = now(),
+    decided_by = CASE status WHEN 'blocked' THEN decided_by END,
+    decided_at = CASE status WHEN 'blocked' THEN decided_at END
 WHERE resource_id = $5 AND org_id = $6 AND tool = $7
 `
 
@@ -65,7 +67,9 @@ type BlockChangedToolPinParams struct {
 	Tool         string
 }
 
-// A changed tool keeps its new version blocked until an admin decides.
+// A changed tool keeps its new version blocked until an admin decides. The
+// decision of an admin who blocked an earlier version stays: without one, the
+// version before the change was approved (changedSinceApproval).
 func (q *Queries) BlockChangedToolPin(ctx context.Context, arg BlockChangedToolPinParams) error {
 	_, err := q.db.Exec(ctx, blockChangedToolPin,
 		arg.Hash,

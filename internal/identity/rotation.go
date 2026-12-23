@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
@@ -14,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
@@ -82,17 +84,17 @@ func caAdmin(ctx context.Context, p principal.Principal, purpose string) error {
 }
 
 // ListCAs returns the caller's organization's user, target and host CAs, in
-// that order, creating them on first use, then the AS key for instance
-// admins; owners and admins only.
+// that order, then the AS key for instance admins; owners and admins only. It
+// creates them on first use, but only in an active organization: nothing is made
+// in one that can only be read, whose CAs may then be missing.
 func (s *Service) ListCAs(ctx context.Context, p principal.Principal) ([]CA, error) {
 	if !p.Manager() {
 		return nil, apperr.ErrPermissionDenied
 	}
-	if _, _, err := s.CAKeys(ctx, p.OrgID); err != nil {
-		return nil, err
-	}
-	if _, err := s.ensureCA(ctx, p.OrgID, CAPurposeUser); err != nil {
-		return nil, err
+	if p.OrgState == orgstate.Active {
+		if err := s.ensureCAs(ctx, p.OrgID); err != nil {
+			return nil, err
+		}
 	}
 	var cas []CA
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
@@ -114,6 +116,16 @@ func (s *Service) ListCAs(ctx context.Context, p principal.Principal) ([]CA, err
 		return nil, err
 	}
 	return s.withOAuthCA(ctx, p, cas)
+}
+
+// ensureCAs creates the CAs that orgID does not have yet.
+func (s *Service) ensureCAs(ctx context.Context, orgID uuid.UUID) error {
+	for _, purpose := range []string{CAPurposeUser, CAPurposeTarget, CAPurposeHost} {
+		if _, err := s.ensureCA(ctx, orgID, purpose); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // StartRotation adds a next key to the CA of purpose and moves it to

@@ -13,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 // rotationStand is a seeded organization with a service on its pool.
@@ -223,7 +224,7 @@ func TestListCAs(t *testing.T) {
 	svc, pool, f := rotationStand(t)
 	ctx := context.Background()
 	owner := f.Principal(f.OwnerID)
-	owner.InstanceAdmin = true
+	owner.InstanceAdmin, owner.OrgState = true, orgstate.Active
 
 	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box)) // made at bootstrap
 	cas, err := svc.ListCAs(ctx, owner)

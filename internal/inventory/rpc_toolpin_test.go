@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,7 +20,7 @@ import (
 // carries every field with the hash in hex; ApprovePin needs the shown hash.
 func TestMCPToolServiceRPC(t *testing.T) {
 	e := pinSetup(t)
-	h := inventory.NewMCPToolHandler(e.svc)
+	h := inventory.NewMCPToolHandler(e.svc, func(context.Context, uuid.UUID) bool { return false })
 	shown := tool("search", "1", true)
 	e.report(t, shown)
 	res := e.res.ID.String()

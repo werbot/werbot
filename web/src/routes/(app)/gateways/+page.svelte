@@ -5,7 +5,7 @@
 	import { Badge, Button, Drawer, EmptyState, Label, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
 	import { gateways } from '#lib/api.js';
 	import { keepLast } from '#lib/keepLast.svelte.js';
-	import { failToast } from '#lib/errors.js';
+	import { failToast, orgStateText } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
 	import RowMenu from '#lib/RowMenu.svelte';
@@ -53,7 +53,7 @@
 			toast({ tone: 'success', text: m.common_deleted() });
 			await refresh();
 		} catch (e) {
-			failToast(confirm?.precondition && ConnectError.from(e).code === Code.FailedPrecondition ? confirm.precondition : e);
+			failToast(orgStateText(e) || (confirm?.precondition && ConnectError.from(e).code === Code.FailedPrecondition ? confirm.precondition : e));
 		}
 		confirming = false;
 	}

@@ -13,6 +13,9 @@ test('a ref error names the store problem or keeps the server text', () => {
 	expect(refError(new ConnectError('ref: bad mount', Code.InvalidArgument))).toBe('ref: bad mount');
 	const other = new ConnectError('x', Code.PermissionDenied);
 	expect(refError(other)).toBe(other);
+	// the store is there, but the organization changes nothing now
+	expect(refError(new ConnectError('organization frozen: failed precondition', Code.FailedPrecondition))).toBe(m.error_org_frozen());
+	expect(refError(new ConnectError('organization suspended: failed precondition', Code.FailedPrecondition))).toBe(m.error_org_suspended());
 });
 
 test('a ref starts with one of the offered schemes', () => {

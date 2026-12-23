@@ -16,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -148,8 +149,10 @@ var errToolChanged = fmt.Errorf("%w: tool changed since it was shown", apperr.Er
 
 // DecideToolPin sets a pin of the organization of p (owner or admin) to
 // status, approved or blocked, as p's decision. An approval needs hash, the
-// version the admin saw: another stored hash is errToolChanged.
-func (s *Service) DecideToolPin(ctx context.Context, p principal.Principal, resourceID uuid.UUID, tool, status string, hash []byte) (ToolPin, error) {
+// version the admin saw: another stored hash is errToolChanged. While the plan of
+// the organization is frozen an approval only gives back a tool that changed
+// (changedSinceApproval), any other is orgstate.ErrFrozen.
+func (s *Service) DecideToolPin(ctx context.Context, p principal.Principal, resourceID uuid.UUID, tool, status string, hash []byte, frozen bool) (ToolPin, error) {
 	if !p.Manager() {
 		return ToolPin{}, fmt.Errorf("%w: owner or admin only", apperr.ErrPermissionDenied)
 	}
@@ -166,6 +169,9 @@ func (s *Service) DecideToolPin(ctx context.Context, p principal.Principal, reso
 		if status == PinApproved && !bytes.Equal(cur.Hash, hash) {
 			return errToolChanged
 		}
+		if status == PinApproved && frozen && !changedSinceApproval(cur) {
+			return orgstate.ErrFrozen
+		}
 		row, err := st.DecideToolPin(ctx, dbq.DecideToolPinParams{ResourceID: resourceID, OrgID: p.OrgID, Tool: tool,
 			Status: status, DecidedBy: &p.UserID})
 		if err != nil {
@@ -179,6 +185,12 @@ func (s *Service) DecideToolPin(ctx context.Context, p principal.Principal, reso
 		return ToolPin{}, fmt.Errorf("tool pin not found: %w", apperr.ErrNotFound)
 	}
 	return out, err
+}
+
+// changedSinceApproval reports whether r is blocked only because the tool changed:
+// the version before was approved, and no admin blocked the tool since.
+func changedSinceApproval(r dbq.McpToolPin) bool {
+	return r.Status == PinBlocked && r.DecidedAt == nil
 }
 
 // SnapshotToolPins returns resource, tool, hash and status of the pins of the
@@ -214,7 +226,11 @@ func toolPins(rows []dbq.McpToolPin) []ToolPin {
 	return out
 }
 
+// toolPin leaves out a decision about a version before the last change.
 func toolPin(r dbq.McpToolPin) ToolPin {
+	if r.ChangedAt != nil && r.DecidedAt != nil && r.DecidedAt.Before(*r.ChangedAt) {
+		r.DecidedAt, r.DecidedBy = nil, nil
+	}
 	return ToolPin{ResourceID: r.ResourceID, Tool: r.Tool, Status: r.Status, Description: r.Description, Hash: r.Hash,
 		InputSchema: r.InputSchema, ReadOnlyHint: r.ReadOnlyHint, FirstSeenAt: r.FirstSeenAt, ChangedAt: r.ChangedAt,
 		DecidedAt: r.DecidedAt, DecidedBy: r.DecidedBy}

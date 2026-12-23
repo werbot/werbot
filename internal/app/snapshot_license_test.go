@@ -107,13 +107,19 @@ func storeLicense(t *testing.T, pool *pgxpool.Pool, features []string, expiresAt
 // testLicenseKey and waits for /healthz.
 func startLicensed(t *testing.T, dbURL string, args ...string) replica {
 	t.Helper()
+	return startWithOptions(t, dbURL, Options{LicenseKeys: testLicenseKeys}, args...)
+}
+
+// startWithOptions is startLicensed with RunWithOptions.
+func startWithOptions(t *testing.T, dbURL string, o Options, args ...string) replica {
+	t.Helper()
 	httpAddr := freeAddr(t)
 	getenv := env(map[string]string{
 		"WERBOT_DATABASE_URL": dbURL, "WERBOT_HTTP_ADDR": httpAddr, "WERBOT_PUBLIC_URL": "http://" + httpAddr,
 		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": freeAddr(t), "WERBOT_DATA_DIR": t.TempDir(),
 		"WERBOT_ENV": "development", "WERBOT_GATEWAY_SSH_ADDR": "127.0.0.1:0",
 	})
-	return startRunWith(t, append([]string{"server"}, args...), getenv, Options{LicenseKeys: testLicenseKeys}).healthy(t)
+	return startRunWith(t, append([]string{"server"}, args...), getenv, o).healthy(t)
 }
 
 // ownerOf sets up the owner of the fresh server at base and returns the

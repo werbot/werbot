@@ -36,9 +36,12 @@ export function errorMessage(e: unknown): string {
 	const c = ConnectError.from(e);
 	const limit = c.code === Code.FailedPrecondition ? planLimitName(c.rawMessage) : null;
 	if (limit) return m.error_plan_limit_reached({ limit: limitLabel(limit) });
-	const state = orgStates[reason(e, Code.FailedPrecondition, precondition)];
-	if (state) return state();
-	return (messages[c.code] ?? m.error_unknown)();
+	return orgStateText(e) || (messages[c.code] ?? m.error_unknown)();
+}
+
+/** What the server says when the organization is not active or its plan is frozen; '' for any other error. A page that has its own text for a FailedPrecondition asks here first. */
+export function orgStateText(e: unknown): string {
+	return orgStates[reason(e, Code.FailedPrecondition, precondition)]?.() ?? '';
 }
 
 /** Toasts a server error: an error object goes through errorMessage, a string shows as is. */
@@ -60,5 +63,5 @@ export function serverText(e: unknown): unknown {
 /** A FailedPrecondition error shows the reason the server gives ("last instance admin"), first letter upper case; a plan limit, the state of the organization and any other error pass unchanged to failToast. */
 export function refusal(e: unknown): unknown {
 	const text = reason(e, Code.FailedPrecondition, precondition);
-	return text && !planLimitName(text) && !orgStates[text] ? text[0].toUpperCase() + text.slice(1) : e;
+	return text && !planLimitName(text) && !orgStateText(e) ? text[0].toUpperCase() + text.slice(1) : e;
 }

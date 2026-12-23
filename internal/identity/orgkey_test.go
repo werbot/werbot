@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
@@ -116,7 +117,9 @@ func TestOrgCASealedWithOrgKey(t *testing.T) {
 			ctx, a, b := t.Context(), dbtest.Seed(t, pool), dbtest.Seed(t, pool)
 			owner := a.Principal(a.OwnerID)
 			for _, f := range []dbtest.Fixture{a, b} {
-				_, err := svc.ListCAs(ctx, f.Principal(f.OwnerID))
+				p := f.Principal(f.OwnerID)
+				p.OrgState = orgstate.Active
+				_, err := svc.ListCAs(ctx, p)
 				require.NoError(t, err)
 			}
 			next, err := svc.StartRotation(ctx, owner, CAPurposeHost, "")

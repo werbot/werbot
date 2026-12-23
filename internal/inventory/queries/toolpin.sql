@@ -13,10 +13,14 @@ INSERT INTO mcp_tool_pin (org_id, resource_id, tool, hash, description, input_sc
 VALUES (@org_id, @resource_id, @tool, @hash, @description, @input_schema, @read_only_hint, 'approved');
 
 -- name: BlockChangedToolPin :exec
--- A changed tool keeps its new version blocked until an admin decides.
+-- A changed tool keeps its new version blocked until an admin decides. The
+-- decision of an admin who blocked an earlier version stays: without one, the
+-- version before the change was approved (changedSinceApproval).
 UPDATE mcp_tool_pin
 SET hash = @hash, description = @description, input_schema = @input_schema, read_only_hint = @read_only_hint,
-    status = 'blocked', changed_at = now(), decided_by = NULL, decided_at = NULL
+    status = 'blocked', changed_at = now(),
+    decided_by = CASE status WHEN 'blocked' THEN decided_by END,
+    decided_at = CASE status WHEN 'blocked' THEN decided_at END
 WHERE resource_id = @resource_id AND org_id = @org_id AND tool = @tool;
 
 -- name: ListToolPins :many

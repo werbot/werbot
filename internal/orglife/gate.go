@@ -3,7 +3,6 @@ package orglife
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -22,9 +21,6 @@ const (
 	exportsPath   = "/api/exports/"
 )
 
-// errFrozen refuses a change of settings while the plan of the organization is frozen.
-var errFrozen = fmt.Errorf("organization frozen: %w", apperr.ErrFailedPrecondition)
-
 // gate is the handler of Gate.
 type gate struct {
 	next     http.Handler
@@ -42,7 +38,8 @@ type gate struct {
 //   - suspended: reading, and the start and the download of an export;
 //   - pending deletion: the same to an owner, and the restore; nothing to others;
 //   - from the begin of the purge: nothing;
-//   - active with a frozen plan: reading, exports and access, no settings.
+//   - active with a frozen plan: reading, exports, access, what only takes access
+//     away and the deletion of the organization, no other settings.
 //
 // The state is the one that identity read with the session of this request. A
 // request without a principal passes: its handler finds the organization, if there
@@ -79,7 +76,7 @@ func (g *gate) admit(r *http.Request) error {
 	}
 	if p.OrgState == orgstate.Active {
 		if where&inFrozen == 0 && g.frozen(r.Context(), p.OrgID) {
-			return errFrozen
+			return orgstate.ErrFrozen
 		}
 		return nil
 	}

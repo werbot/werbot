@@ -160,7 +160,10 @@ A plan in the state `frozen` closes the settings of the organization, of the cor
 - Everything can be read, and [exports of the organization](organization-data.md) can be started and downloaded.
 - Open sessions go on and new ones start. `werbot login`, certificates, agent runs, access requests and their approval, terminating and moderating a session, revoking a CLI session or a grant, a user's own MCP connections and [locks](jit.md#locks) work.
 - An owner can remove the settings of the own recording bucket. That deletes no recording and no object.
-- Members, teams, bindings, policies, resources, gateways and SSH keys are settings: nobody can be added or removed there. To stop a person or a resource at once, create a [lock](jit.md#locks).
+- What only takes access away works: removing a member, deleting a binding, a gateway instance or one's own SSH key, revoking a host, an agent profile or a join token of gateways and hosts. The rules of each stay, for example the second factor and the last owner. **Giving it back is a setting: no invitation, join token, agent profile, binding or SSH key can be made before the plan is active.**
+- Owners and admins can block a [tool of an MCP server](mcp-proxy.md#tool-pins), and approve one that was approved before and then changed. A tool that an admin blocked cannot be approved.
+- An owner can delete the organization, with the same confirmation and the same waiting time as always, and restore it. The plan is frozen after that as it was before.
+- Everything else in members, teams, bindings, policies, resources, gateways and SSH keys is closed. That includes removing a person from a team and deleting a team: a rule or a lock on the team would end for that person. To stop a person or a resource at once, create a [lock](jit.md#locks).
 
 A plan that is not known freezes no core setting. If the source of plans fails later, the last known plan applies, also a frozen one.
 
@@ -173,6 +176,8 @@ An instance admin can suspend an organization, and an owner or an instance admin
 | Suspended | Reading, recordings included, for every member as far as the role allows. The owner starts and downloads [exports](organization-data.md). | `organization suspended` |
 | Pending deletion | The same for an owner, who can also restore the organization. Other members see that it is being deleted and can read nothing. | `organization pending deletion` |
 | Purge has begun | Nothing, for nobody | `organization is being purged` |
+
+Reading makes nothing new: the list of the SSH CAs leaves out a CA that the organization never used, and the AI search of the audit log, which spends tokens, is closed.
 
 **A suspension does not stop the owner from reading and exporting the data of the organization.** It stops access to resources and every change. An owner of a suspended organization can still read its audit log, play its recordings and download all of it as an export, once a day and with a fresh second factor. The audit log has `org_export.start`, with the state of the organization in `organization_state`, and `org_export.download`.
 

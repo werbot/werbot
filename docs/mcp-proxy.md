@@ -121,7 +121,7 @@ The gateway hashes each tool it lists: SHA-256 of the description, the input sch
 
 - A new tool is pinned `approved` (trust on first use).
 - A tool whose hash changes is `blocked` at once (audit `mcp.tool.changed` with both hashes): it is hidden, and a call is `werbot: tool <name> is not available` without an upstream call.
-- Owners and admins see the pins on **Resources**, the resource, **Tools**, and approve the new version or block a tool (`MCPToolService.ApprovePin`, `BlockPin`, with a fresh second factor; audit `mcp.tool.approve`, `mcp.tool.block`). An approval carries the hash the admin saw: a tool that changed again meanwhile is `tool changed since it was shown`.
+- Owners and admins see the pins on **Resources**, the resource, **Tools**, and approve the new version or block a tool (`MCPToolService.ApprovePin`, `BlockPin`, with a fresh second factor; audit `mcp.tool.approve`, `mcp.tool.block`). An approval carries the hash the admin saw: a tool that changed again meanwhile is `tool changed since it was shown`. With a [frozen plan](failure-modes.md#a-frozen-plan) only a tool that was approved before it changed can be approved; any other approval is `organization frozen`.
 - Pins reach the gateways with the policy snapshot. A tool without an approved pin is never called, also when the report to the server fails.
 
 A session checks a call against the hash of its last `tools/list`. A tool that changes upstream without a new list (or answers on a resumed `GET` stream) is hashed again only at the session's next list.
