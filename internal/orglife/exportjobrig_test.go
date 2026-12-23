@@ -78,7 +78,8 @@ func (l *syncLog) String() string {
 }
 
 // jobRig is a storesRig whose organizations have an export to make; the tenants
-// bring an open session with an unfinished recording, and an older export.
+// bring an open session with an unfinished recording, and an older export, and get
+// the data key that this one names: without it that key would count as lost.
 type jobRig struct {
 	*storesRig
 	rec      *fakeRecordings
@@ -94,6 +95,11 @@ func newJobRig(t *testing.T) *jobRig {
 	t.Helper()
 	r := &jobRig{storesRig: newStoresRig(t), log: &syncLog{}, dataDir: t.TempDir() + "/data",
 		rec: &fakeRecordings{chunks: map[uuid.UUID][]string{}, fail: map[uuid.UUID]error{}}}
+	for _, tn := range []dbtest.Tenant{r.a, r.b} {
+		_, keyID, err := r.stores.keys.Seal(t.Context(), tn.ID, nil)
+		require.NoError(t, err)
+		r.exec(t, "UPDATE org_export SET enc_key = $2 WHERE id = $1", tn.Export, keyID)
+	}
 	r.ofA, r.ofB = r.pending(t, r.a), r.pending(t, r.b)
 	r.worker = r.exports(r.stores)
 	r.river = r.newClient(t, r.worker)

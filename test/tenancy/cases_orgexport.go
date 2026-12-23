@@ -41,8 +41,9 @@ func init() {
 	Case("/werbot.v1.OrgExportService/StartExport", startExport)
 }
 
-// startExport: the new export of B does not count for A. A gets one, with a fresh
-// second factor, and its archive names A and not B; then it has to wait for a day.
+// startExport: the new export of B does not count for A. A, which never had an
+// export or a data key, gets one, with a fresh second factor, and its archive names A
+// and not B; then it has to wait for a day.
 func startExport(t *testing.T, e Env, m protoreflect.MethodDescriptor) {
 	t.Helper()
 	sql := func(sql string, args ...any) {
@@ -51,6 +52,7 @@ func startExport(t *testing.T, e Env, m protoreflect.MethodDescriptor) {
 		require.NoError(t, err)
 	}
 	sql(`INSERT INTO org_export (org_id, status, store, enc_key, object_key, expires_at) VALUES ($1, 'ready', 'fs', 'org:00000000', 'x', now() + interval '7 days')`, e.B.ID)
+	sql("DELETE FROM org_export WHERE org_id = $1", e.A.ID) // ready without a key: that would count as lost
 	before := Digest(t, e.Srv.Pool, e.B.ID)
 	hc := e.Srv.ClientAs(t, e.A, e.A.Owner)
 	start := func() outcome {

@@ -208,7 +208,7 @@ At most two exports of an organization that are encrypted with the same data key
 - The earlier export is replaced when the new one skipped the same number of recordings or fewer.
 - An earlier export that skipped fewer recordings than the new one stays, until its 7 days are over or a later export is as good. Of several such exports only the one with the fewest skipped recordings stays. It does not stay when it lies in an own bucket that was replaced or removed: nobody can open it then. An export from before the organization set its first own bucket, or from before its plan stopped using the bucket, can still be downloaded and stays.
 
-An export that is encrypted with another data key than the new one is never replaced, wherever it lies. It cannot be downloaded until the lost key is [restored](#restore-a-lost-key), but it stays **Ready** until its 7 days are over and is then deleted like any other.
+An export that is encrypted with another data key than the new one is never replaced, wherever it lies. It cannot be downloaded until the lost key is [restored](#restore-a-lost-key), but it stays **Ready** until its 7 days are over and is then deleted like any other. When it lies in an own bucket whose secret was encrypted with the lost key too, its file stays there until the key is back or the owner enters the secret again.
 
 A replaced export is shown as **Replaced**, or as **Replaced, not complete** when recordings are missing in it, with the start time of the export that took its place, and cannot be downloaded any more. An export that fails or is still running replaces nothing.
 
@@ -241,7 +241,7 @@ An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hou
 | `timeout` | The storage did not answer in time | Check the storage, then start a new export |
 | `too_large` | The archive is over one of the limits above | A shorter retention of recordings makes the next export smaller |
 | `disk_full` | The disk of the server is full. What was written of this export is deleted | Ask the operator to free space or to set up S3 for the recordings, then start a new export |
-| `key_lost` | The data key of the organization is lost or was replaced | [Restore the key](#restore-a-lost-key) |
+| `key_lost` | The data key of the organization is lost or was replaced. An export makes no new key in place of a lost one that a recording, a secret or a ready export still needs | [Restore the key](#restore-a-lost-key). When it is lost for good and only exports were encrypted with it, a new export works after the 7 days of those that are ready |
 | `interrupted` | The server crashed in the last attempt, or the job was cancelled | Start a new export |
 | `failed` | Anything else | Look for `organization export failed` in the server log |
 | Any other | Mostly the code of a request to the storage, such as `AccessDenied` or `dns` | Check the bucket and its permissions |

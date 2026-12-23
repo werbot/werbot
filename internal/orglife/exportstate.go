@@ -136,15 +136,19 @@ func (e *Exports) key(ctx context.Context, a ExportArgs) (cipher.AEAD, string, e
 	return e.keys.AEAD(ctx, a.Org, orgkey.PurposeExport, a.ExportID)
 }
 
-// usedKey reports whether a recording or a secret of org is sealed with a data key
-// of it, secrets of modules too. A table whose key ids are not clear is an error:
-// it may hold one.
+// usedKey reports whether a recording, a secret or an export of org is sealed with a
+// data key of it, secrets of modules too. Of the exports only those that are still
+// ready count: replaceOlder keeps them because their key can come back. A table
+// whose key ids are not clear is an error: it may hold one.
 func usedKey(ctx context.Context, tx pgx.Tx, org uuid.UUID) (used bool, err error) {
 	cols, err := SealedColumns(ctx, tx)
 	if err != nil {
 		return false, err
 	}
-	found := []string{"SELECT 1 FROM recording WHERE org_id = $1 AND enc_version = 1"}
+	found := []string{
+		"SELECT 1 FROM recording WHERE org_id = $1 AND enc_version = 1",
+		"SELECT 1 FROM org_export WHERE org_id = $1 AND status = 'ready' AND expires_at > now()",
+	}
 	for _, c := range cols {
 		found = append(found, fmt.Sprintf("SELECT 1 FROM %s WHERE org_id = $1 AND %s LIKE '%s%%'", c.table(), c.keyID(), orgkey.KeyIDPrefix))
 	}

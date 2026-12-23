@@ -159,12 +159,24 @@ func TestExportChangesMeanwhile(t *testing.T) {
 	})
 }
 
+// withoutKey makes A an organization that never had a data key.
+func (r *jobRig) withoutKey(t *testing.T) {
+	t.Helper()
+	r.exec(t, "DELETE FROM org_export WHERE org_id = $1 AND status = 'ready'", r.a.ID)
+	r.exec(t, "DELETE FROM org_key WHERE org_id = $1", r.a.ID)
+	r.worker.keys.Forget(r.a.ID)
+}
+
 // TestExportKeepsLostKey: an organization without a data key gets one, unless a
-// sealed recording or a sealed secret shows that it had one: a new key would keep
-// the lost one from coming back.
+// sealed recording, a sealed secret or an export that is still ready shows that it
+// had one: a new key would keep the lost one from coming back.
 func TestExportKeepsLostKey(t *testing.T) {
 	t.Parallel()
+	const export = `INSERT INTO org_export (org_id, status, store, enc_key, object_key, expires_at)
+		VALUES ($1, 'ready', 'fs', 'org:00000000', 'x', now() + interval '1 minute')`
 	for name, c := range map[string]struct{ seal, unseal string }{
+		"export until its time is over": {export, "UPDATE org_export SET expires_at = now() WHERE org_id = $1 AND status = 'ready'"},
+		"export until it is replaced":   {export, "UPDATE org_export SET status = 'expired', object_key = NULL WHERE org_id = $1 AND status = 'ready'"},
 		"recording": {"UPDATE recording SET enc_version = 1, enc_key = 'org:00000000' WHERE org_id = $1 AND final_hash IS NOT NULL",
 			"UPDATE recording SET enc_version = 0, enc_key = NULL WHERE org_id = $1"},
 		"credential after the upgrade": {`INSERT INTO credential (org_id, resource_id, kind, slot, username, ciphertext, key_id)
@@ -175,7 +187,7 @@ func TestExportKeepsLostKey(t *testing.T) {
 			t.Parallel()
 			r := newJobRig(t)
 			keys := func() int { return one[int](t, r.rig, "SELECT count(*) FROM org_key WHERE org_id = $1", r.a.ID) }
-			r.exec(t, "DELETE FROM org_key WHERE org_id = $1", r.a.ID)
+			r.withoutKey(t)
 			r.record(t, r.a, "fs", "plain")
 			require.Positive(t, r.exec(t, c.seal, r.a.ID))
 			require.Error(t, r.first(t))
@@ -200,7 +212,7 @@ func TestExportKeepsLostKey(t *testing.T) {
 func TestExportUnclearSecrets(t *testing.T) {
 	t.Parallel()
 	r := newJobRig(t)
-	r.exec(t, "DELETE FROM org_key WHERE org_id = $1", r.a.ID)
+	r.withoutKey(t)
 	owner := dbtest.OwnerPool(t, r.pool)
 	_, err := owner.Exec(t.Context(), "CREATE TABLE extra (org_id uuid NOT NULL, x_ciphertext bytea); SELECT werbot_org_rls('extra')")
 	require.NoError(t, err)

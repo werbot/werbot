@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/jobs"
 )
 
@@ -191,5 +192,31 @@ func TestExportOpensWithRestoredKey(t *testing.T) {
 	assert.Equal(t, ids([]ExportArgs{between, last}), r.ready(t))
 	assert.Equal(t, last.ExportID.String(), r.replacedBy(t, best))
 	assert.Equal(t, last.ExportID.String(), r.replacedBy(t, some))
+	r.requireBUntouched(t)
+}
+
+// TestExportWaitsForLostKey: while the only things sealed with a lost key are ready
+// exports, the next export makes no new key: it fails, they stay as they are, and
+// with the row of the key back they can be downloaded and a new export works.
+func TestExportWaitsForLostKey(t *testing.T) {
+	t.Parallel()
+	r := newReplaceRig(t)
+	r.ofA = r.next(t, 0)
+	before := r.whole(t, r.ofA)
+	row := one[string](t, r.rig, "SELECT to_jsonb(k)::text FROM org_key k WHERE org_id = $1", r.a.ID)
+	r.exec(t, "DELETE FROM org_key WHERE org_id = $1", r.a.ID)
+	r.worker.keys.Forget(r.a.ID)
+
+	a := r.pending(t, r.a)
+	for _, attempt := range []int{1, 5} {
+		require.ErrorIs(t, r.work(t.Context(), r.worker, a, r.queue, attempt), orgkey.ErrNoKey)
+	}
+	assert.Equal(t, "failed key_lost", r.row(t, a))
+	assert.Zero(t, one[int](t, r.rig, "SELECT count(*) FROM org_key WHERE org_id = $1", r.a.ID))
+	require.True(t, before == r.whole(t, r.ofA), "the ready export changed")
+
+	r.exec(t, "INSERT INTO org_key SELECT * FROM jsonb_populate_record(NULL::org_key, $1::jsonb)", row)
+	newDownloadRig(t, r.jobRig).whole(t)
+	assert.Equal(t, r.next(t, 0).ExportID.String(), r.replacedBy(t, r.ofA))
 	r.requireBUntouched(t)
 }
