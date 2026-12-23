@@ -115,6 +115,7 @@ func TestForeignHostLocksNothing(t *testing.T) {
 		"config of": func() error { _, err := store.LockConfigOf(ctx, o); return err },
 		"retain":    func() error { return store.Retain(ctx, o, recordings.ModeGovernance, until) },
 		"hold":      func() error { return store.LegalHold(ctx, o, true) },
+		"held":      func() error { _, err := store.LegalHoldOf(ctx, o); return err },
 		"job": func() error {
 			return session.WorkRecordingLockAttempt(t.Context(), a.pool, p, locks, a.f.OrgID, own.sid, 1)
 		},

@@ -35,6 +35,7 @@ var eeHarmlessColumns = map[string]string{ //nolint:gosec // G101: names of colu
 	"ee_itsm_ticket.key":                            "name of a ticket",
 	"ee_itsm_ticket.requirement":                    "rules of the approval policy for the ticket",
 	"ee_itsm_ticket.url":                            checked,
+	"ee_legal_hold_object.object_key":               "name of an object of a recording, for its owner to turn a legal hold off",
 	"ee_moderation_rule.moderators":                 people,
 	"ee_moderation_rule.resource_selector":          labels,
 	"ee_moderation_rule.subjects":                   people,

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -109,6 +110,12 @@ func (m *memStore) Retain(_ context.Context, o recordings.Object, mode string, u
 func (m *memStore) LegalHold(_ context.Context, o recordings.Object, on bool) error {
 	m.journal(fmt.Sprintf("hold %s@%s %t", o.Key, o.Version, on))
 	return nil
+}
+
+func (m *memStore) LegalHoldOf(_ context.Context, o recordings.Object) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Contains(m.locks, fmt.Sprintf("hold %s@%s true", o.Key, o.Version)), nil
 }
 
 func (m *memStore) journal(s string) {

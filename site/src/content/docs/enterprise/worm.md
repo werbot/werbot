@@ -31,9 +31,11 @@ When the bucket cannot lock or cannot be read, **Create rule** and **Save rule**
 
 When the bucket has a default retention, the banner shows its mode and days. A rule may not be weaker than it: a shorter rule, or a `governance` rule on a `compliance` bucket, is refused with `rule is weaker than the bucket default retention`. Werbot compares them only when you save the rule, so check your rules after you change the bucket or its default retention: a rule that is weaker then locks nothing. The metric `werbot_ee_worm_bucket_lock_ok` is 1 when the bucket of the installation could lock at the last check, which runs at the start of the server and after a change of the license. It says nothing about the own buckets of organizations.
 
-Give the server's credential only what Werbot needs on top of reading and writing recordings: `s3:PutObjectRetention`, `s3:PutObjectLegalHold`, `s3:GetBucketObjectLockConfiguration`, `s3:GetObjectVersion`, `s3:DeleteObjectVersion` and `s3:ListBucket`. Without `s3:ListBucket` AWS S3 answers `AccessDenied` for an object that is missing. A legal hold job then takes the whole bucket for one that refuses and stops at that recording. Do not give it `s3:BypassGovernanceRetention`: Werbot never bypasses a retention.
+Give the server's credential only what Werbot needs on top of reading and writing recordings: `s3:PutObjectRetention`, `s3:PutObjectLegalHold`, `s3:GetObjectLegalHold`, `s3:GetBucketObjectLockConfiguration`, `s3:GetObjectVersion`, `s3:DeleteObjectVersion` and `s3:ListBucket`. Without `s3:ListBucket` AWS S3 answers `AccessDenied` for an object that is missing. A legal hold job then takes the whole bucket for one that refuses and stops at that recording. Do not give it `s3:BypassGovernanceRetention`: Werbot never bypasses a retention.
 
 Neither the state on this page nor the check of an own bucket tests `s3:PutObjectRetention` and `s3:PutObjectLegalHold`. When one of them is missing, the page still says that Object Lock is on, and rules can be saved. The audit log shows it after some minutes: `recording.lock_delayed` when a recording finished and could not be locked, `legal_hold.storage_unavailable` for a legal hold, both with the code `AccessDenied`.
+
+The page does test `s3:GetObjectLegalHold`. Without it, or without `s3:ListBucket`, rules and legal holds work and the page shows a warning: Werbot then cannot see whether an object had a legal hold before, so the release of a hold [leaves it on the object](#legal-holds-that-stay). For the bucket of the installation the server writes the same warning to its log at the start and after a change of the license.
 
 ### The organization's own bucket
 
@@ -88,13 +90,47 @@ While the hold is active:
 - On a bucket with Object Lock every object of the recording gets an S3 legal hold. A recording that finishes under the hold gets it from its `recording.lock` job, which has 25 attempts ([Rules](#rules)); if all of them fail, it gets none. A bucket without Object Lock, or the file system, has no S3 legal hold: the hold works only in the Werbot database.
 - The daily `audit.retention` job keeps every month of audit events that overlaps the window ([Audit export](/audit-export/#retention)). The monthly audit tables are shared by all organizations, so a hold of one organization keeps those months for all of them.
 
-**Release** ends the hold. A background job then turns off the S3 legal hold of every recording that no other active hold covers. The job also runs while only the plan of the organization lacks `worm`; without the feature in the license it waits. An object that is gone from the bucket counts as free. An S3 legal hold has no end date: it stays on the object until that job removes it. A job works on 100 recordings and for a minute at most, then another one goes on from there, also inside a recording with thousands of objects. A hold has one such job at a time, so a hold on very many recordings can take hours. A released hold stays in the list.
+**Release** ends the hold. A background job then turns off the S3 legal holds that Werbot set itself, on every recording that no other active hold covers; the others [stay](#legal-holds-that-stay). The job also runs while only the plan of the organization lacks `worm`; without the feature in the license it waits. An object that is gone from the bucket counts as free. An S3 legal hold has no end date: it stays on the object until that job removes it. A job works on 100 recordings and for a minute at most, then another one goes on from there, also inside a recording with thousands of objects. A hold has one such job at a time, so a hold on very many recordings can take hours. A released hold stays in the list.
+
+### Legal holds that stay
+
+S3 keeps one legal hold for an object version and does not say who set it. Before Werbot sets one, it reads whether the object has one already, and notes the answer. A release turns off only what Werbot set itself. It leaves:
+
+| Reason | What it means |
+| --- | --- |
+| `before_hold` | The object had a legal hold before the first hold of Werbot covered it, or got one after the release. |
+| `before_notes` | Who set the legal hold on recordings that were held before 1.3 is not known. |
+| `unknown` | The bucket did not say whether the object had one, or the server stopped, or an answer got lost, while the legal hold was being changed. |
+| `ours` | Only after a release: Werbot set it and has not turned it off yet. The background job is not over, or it gave up ([When a bucket cannot be read](#when-a-bucket-cannot-be-read)). |
+
+**Release** shows how many objects keep their legal hold, by reason, before you confirm and after it, and **Download the list** saves their keys and versions. A released hold shows the number in the list of holds for as long as the recordings are there, also after the owner of the bucket has turned the legal holds off: Werbot does not ask the bucket again. For a hold that was released before 1.3 Werbot does not know what is locked, and it shows how many recordings that concerns. The API is `LegalHoldService.ListLeft`. When the organization is deleted, the event `organization.purged` has the numbers and up to 100 of the objects in `modules_left`; `ours` there is a legal hold of Werbot that the bucket did not let it turn off. When the bucket cannot be read during the deletion, the event names what may be locked.
+
+S3 does not delete such an object, whatever the retention of the recording says. Werbot keeps the recording and tries to delete it again every day. If nobody needs the legal hold any more, the owner of the bucket turns it off, with a credential that has `s3:PutObjectLegalHold`:
+
+```sh
+aws s3api put-object-legal-hold --bucket BUCKET --key KEY --version-id VERSION --legal-hold Status=OFF
+```
+
+For a whole list, with `ENDPOINT` as `https://s3.REGION.amazonaws.com` or the address of your storage:
+
+```sh
+tail -n +2 legal-hold-ID.tsv | tr '\t' '|' | while IFS='|' read -r key version reason; do
+  aws s3api put-object-legal-hold --endpoint-url ENDPOINT --bucket BUCKET --key "$key" ${version:+--version-id="$version"} --legal-hold Status=OFF
+done
+```
+
+An object of a recording from before the bucket had versions has no version in the list. The command then changes the newest version of the key.
+
+Two things Werbot cannot see:
+
+- **A legal hold set on an object that Werbot holds already.** It changes nothing in S3, so it ends with the hold of Werbot. Nobody else can rely on the legal hold of an object while Werbot holds it: for a hold of your own use a bucket of your own or a copy of the object.
+- **A legal hold set in the moment between the question and the answer.** Werbot reads and sets in two requests, and S3 has none that does both. A legal hold that somebody else sets between them counts as Werbot's.
 
 ### When a bucket cannot be read
 
 While the bucket of a held recording was removed, was replaced by another one or does not answer, Werbot cannot set or remove the S3 legal hold there. The hold itself is not affected: Werbot keeps the recording. The job of the hold, after its creation or its release, first locks or frees the recordings in other buckets. Then it tries the rest again after 1, 4 and 16 minutes and after that every hour, for as long as it takes.
 
-A bucket that refuses with an S3 error code, for example `AccessDenied` because a permission is missing, is tried 25 times in about 20 days: after 1, 4 and 16 minutes, after an hour and then once a day. A refusal without such a code, for example only the HTTP status 403, counts as no answer: the job tries again every hour, without end. An object that is gone from the bucket and should be locked counts as refused too. After the last attempt the audit log gets `legal_hold.given_up` with the case, the number of recordings and the code of the bucket, and the job ends. When another bucket of the same hold cannot be read at that time, the job tries both every hour. The 25 attempts are then over in less than a day, and after `legal_hold.given_up` the job goes on until the other bucket can be read.
+A bucket that refuses with an S3 error code, for example `AccessDenied` because a permission is missing, is tried 25 times in about 20 days: after 1, 4 and 16 minutes, after an hour and then once a day. An error without an S3 error code, for example from a proxy in front of the bucket, counts as a refusal too when the answer is empty, plain text or well-formed XML. When it is any other HTML page, or breaks off, it counts as no answer: the job tries again every hour, without end. An object that is gone from the bucket and should be locked counts as refused too. After the last attempt the audit log gets `legal_hold.given_up` with the case, the number of recordings and the code of the bucket, and the job ends. When another bucket of the same hold cannot be read at that time, the job tries both every hour. The 25 attempts are then over in less than a day, and after `legal_hold.given_up` the job goes on until the other bucket can be read.
 
 Once the job has ended, the S3 legal holds stay as they are. After a release, turn them off in the bucket yourself. For an active hold, repair the permission and create a second hold with the same users, resources, window and session IDs.
 
@@ -114,4 +150,6 @@ When the license expires, rules can no longer be created or changed (`license ex
 
 Removing the Enterprise build keeps S3 retentions and legal holds on the objects: the bucket still refuses to delete them, and `recording.retention` keeps such recordings and tries again. The rules, the legal holds and their windows are Enterprise data in the database: Community does not see them, so held recordings without an S3 legal hold are deleted by their retention again, and `audit.retention` drops audit months under a hold once they pass `WERBOT_AUDIT_RETENTION`.
 
-The trigger `ee_legal_hold_keep_session` on the `session` table stays in the database. When a user or resource is deleted, it still adds their sessions to the active holds that name them, so the holds are complete after a return to Enterprise. If you drop the tables `ee_legal_hold` and `ee_legal_hold_session` by hand, drop this trigger and its function first, or deleting a user or resource that has sessions fails.
+The trigger `ee_legal_hold_keep_session` on the `session` table stays in the database. When a user or resource is deleted, it still adds their sessions to the active holds that name them, so the holds are complete after a return to Enterprise. Community does not turn off S3 legal holds. To know later which ones Werbot set, keep the table `ee_legal_hold_object`: its rows with `origin` `ours` are those.
+
+If you drop the tables `ee_legal_hold` and `ee_legal_hold_session` by hand, drop this trigger and its function first, or deleting a user or resource that has sessions fails.

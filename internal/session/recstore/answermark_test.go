@@ -45,6 +45,7 @@ func bucketCalls(t *testing.T, s *recstore.S3) map[string]func() error {
 			return s.Retain(t.Context(), o, recordings.ModeGovernance, time.Now().Add(time.Hour))
 		},
 		"PutObjectLegalHold": func() error { return s.LegalHold(t.Context(), o, true) },
+		"GetObjectLegalHold": func() error { _, err := s.LegalHoldOf(t.Context(), o); return err },
 	}
 }
 

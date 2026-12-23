@@ -54,4 +54,5 @@ type ObjectLocker interface {
 	// recordings.ModeGovernance or recordings.ModeCompliance.
 	Retain(ctx context.Context, o recordings.Object, mode string, until time.Time) error
 	LegalHold(ctx context.Context, o recordings.Object, on bool) error
+	LegalHoldOf(ctx context.Context, o recordings.Object) (on bool, err error)
 }

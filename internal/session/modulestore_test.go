@@ -32,6 +32,9 @@ func TestModuleStore(t *testing.T) {
 	o := found[0].Objects[0]
 	require.NoError(t, s3.Retain(ctx, o, recordings.ModeCompliance, until))
 	require.NoError(t, s3.LegalHold(ctx, o, true))
+	held, err := s3.LegalHoldOf(ctx, o)
+	require.NoError(t, err)
+	assert.True(t, held)
 	assert.Equal(t, []string{"retain " + o.Key + "@1 COMPLIANCE 2030-01-01T00:00:00Z", "hold " + o.Key + "@1 true"}, e.mem.locks)
 
 	fs := session.NewRecordings(e.pool, session.StaticStores(recstore.NewFS(t.TempDir()), "fs"), e.keys, e.signer, nil, nil).ModuleStore()
@@ -40,4 +43,6 @@ func TestModuleStore(t *testing.T) {
 	require.ErrorIs(t, err, recordings.ErrLockUnsupported)
 	require.ErrorIs(t, fs.Retain(ctx, o, recordings.ModeGovernance, until), recordings.ErrLockUnsupported)
 	require.ErrorIs(t, fs.LegalHold(ctx, o, true), recordings.ErrLockUnsupported)
+	_, err = fs.LegalHoldOf(ctx, o)
+	require.ErrorIs(t, err, recordings.ErrLockUnsupported)
 }

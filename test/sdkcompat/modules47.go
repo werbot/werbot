@@ -23,6 +23,7 @@ func initServer47(ctx context.Context, h sdk.Host) error {
 	h.Jobs().AddCleanupWorker("compat47.clean", func(context.Context, json.RawMessage) error { return nil })
 	h.OnOrgPurge(func(context.Context, uuid.UUID) (map[string]any, error) { return nil, nil })
 	_, _ = h.Recordings().LockConfigOf(ctx, recordings.Object{})
+	_, _ = h.Recordings().LegalHoldOf(ctx, recordings.Object{})
 	h.Handle("/api/ee/compat47/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := h.Auth().Principal(r.Context())
 		if err == nil {

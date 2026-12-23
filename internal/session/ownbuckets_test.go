@@ -73,6 +73,11 @@ func (b lockableBucket) LegalHold(ctx context.Context, o recordings.Object, on b
 	return b.lock.LegalHold(ctx, o, on)
 }
 
+func (b lockableBucket) LegalHoldOf(ctx context.Context, o recordings.Object) (bool, error) {
+	b.note(ctx)
+	return b.lock.LegalHoldOf(ctx, o)
+}
+
 // fakeBucket is an own bucket of kind under the prefix pre/.
 func fakeBucket(t *testing.T, kind string) (ownBucket, *fakes3.Server) {
 	t.Helper()

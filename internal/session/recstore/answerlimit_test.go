@@ -135,6 +135,11 @@ func TestOwnBucketAnswerLimit(t *testing.T) {
 					return s.Retain(t.Context(), object, recordings.ModeGovernance, time.Now().Add(time.Hour))
 				},
 				"LegalHold": func() error { return s.LegalHold(t.Context(), object, true) },
+				"LegalHoldOf": func() error {
+					on, err := s.LegalHoldOf(t.Context(), object)
+					assert.False(t, on)
+					return err
+				},
 			}
 			if f.status != http.StatusOK {
 				calls["Get"] = func() error { _, err := s.Get(t.Context(), org, sess, 0, ""); return err }

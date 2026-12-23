@@ -9,6 +9,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // errKeepsVersions: a deletion by key would leave, or has left, the versions.
@@ -128,6 +130,6 @@ func (s *S3) isLocked(ctx context.Context, v version) bool {
 	if err == nil && r.Retention != nil && aws.ToTime(r.Retention.RetainUntilDate).After(time.Now()) {
 		return true
 	}
-	h, err := s.client.GetObjectLegalHold(ctx, &s3.GetObjectLegalHoldInput{Bucket: aws.String(s.bucket), Key: key, VersionId: id})
-	return err == nil && h.LegalHold != nil && h.LegalHold.Status == types.ObjectLockLegalHoldStatusOn
+	held, err := s.LegalHoldOf(ctx, recordings.Object{Key: v[0], Version: v[1]})
+	return err == nil && held
 }

@@ -74,22 +74,82 @@ func (s *S3) Retain(ctx context.Context, o recordings.Object, mode string, until
 	return nil
 }
 
-// LegalHold turns the legal hold of the object version on or off.
+// LegalHold turns the legal hold of the object version on or off. Off is sent once:
+// when its answer is lost it can have worked, and by the time of a second request the
+// legal hold can be somebody else's. When one request was sent and its answer proves that
+// nothing changed, the error is recordings.ErrSentOnce.
 func (s *S3) LegalHold(ctx context.Context, o recordings.Object, on bool) error {
-	status := types.ObjectLockLegalHoldStatusOff
+	status, attempts := types.ObjectLockLegalHoldStatusOff, 1
 	if on {
-		status = types.ObjectLockLegalHoldStatusOn
+		status, attempts = types.ObjectLockLegalHoldStatusOn, 0 // 0: those of the client
 	}
+	sent := &sends{}
 	_, err := s.client.PutObjectLegalHold(ctx, &s3.PutObjectLegalHoldInput{
 		Bucket:    aws.String(s.bucket),
 		Key:       aws.String(o.Key),
 		VersionId: versionID(o.Version),
 		LegalHold: &types.ObjectLockLegalHold{Status: status},
+	}, func(o *s3.Options) {
+		sent.HTTPClient = o.HTTPClient
+		o.RetryMaxAttempts, o.HTTPClient = attempts, sent
 	})
 	if err != nil {
-		return fmt.Errorf("recstore: legal hold %s: %w", o.Key, s.codeOnly(err))
+		failed := s.codeOnly(err)
+		if failed.is == nil && sent.n == 1 && changedNothing(err) {
+			failed.is = recordings.ErrSentOnce
+		}
+		return fmt.Errorf("recstore: legal hold %s: %w", o.Key, failed)
 	}
 	return nil
+}
+
+// changedNothing reports whether the answer in err proves that its request did not work: S3
+// refused it, sent it elsewhere or asks to slow down. The page of a proxy with such a status
+// proves it too, because the proxy did not pass the request on. A status from 500 and a 408
+// prove nothing: the one who sent them can have given up waiting for a request that worked.
+// Nor does a 200 with an error in it, to which the SDK gives the status 500.
+func changedNothing(err error) bool {
+	status, code := httpStatus(err), errorCode(err)
+	if status == http.StatusServiceUnavailable {
+		return code == "SlowDown" // only S3 says so
+	}
+	return status >= 300 && status < 500 && status != http.StatusRequestTimeout && code != "RequestTimeout"
+}
+
+// sends counts the requests of one call, with its repetitions.
+type sends struct {
+	s3.HTTPClient
+	n int
+}
+
+func (c *sends) Do(r *http.Request) (*http.Response, error) {
+	c.n++
+	return c.HTTPClient.Do(r)
+}
+
+// LegalHoldOf reports whether the object version has a legal hold.
+func (s *S3) LegalHoldOf(ctx context.Context, o recordings.Object) (bool, error) {
+	out, err := s.client.GetObjectLegalHold(ctx, &s3.GetObjectLegalHoldInput{
+		Bucket:    aws.String(s.bucket),
+		Key:       aws.String(o.Key),
+		VersionId: versionID(o.Version),
+	})
+	switch errorCode(err) {
+	case "NoSuchObjectLockConfiguration", "NoSuchObjectLegalHold": // AWS and SeaweedFS: it never had one
+		return false, nil
+	}
+	if err == nil && out.LegalHold != nil {
+		switch out.LegalHold.Status {
+		case types.ObjectLockLegalHoldStatusOn:
+			return true, nil
+		case types.ObjectLockLegalHoldStatusOff:
+			return false, nil
+		}
+	}
+	if err == nil {
+		err = errNotS3
+	}
+	return false, fmt.Errorf("recstore: legal hold of %s: %w", o.Key, s.codeOnly(err))
 }
 
 // versionID is the VersionId of a request: nil addresses the latest version.

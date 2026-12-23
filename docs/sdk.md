@@ -120,7 +120,7 @@ Each extension point is called from one place in the core; without a registered 
 - `sdk/gateway`: `gateway.Secret` (`LogValue` redacts it), `gateway.Resource`, `gateway.User`, `gateway.Session` with kinds `gateway.KindTerminal`, `gateway.KindExec`, `gateway.KindStream`, `gateway.KindDatagram`; `gateway.GateEvent` with `gateway.GateJoined`, `gateway.GateLeft`, `gateway.GatePause`, `gateway.GateResume`, `gateway.GateTerminate`; `gateway.ClientTLS` (the database TLS settings of the connectors).
 - `sdk/secrets`: `secrets.Store`, `secrets.Ref` (`Scheme`, `VersionID`, `Pinned`), `secrets.ParseRef`, `secrets.Register`, `secrets.Lookup`, `secrets.LookupScheme`, `secrets.Kinds`, `secrets.Material` with `secrets.MaterialJWT`, `secrets.MaterialSecret`, `secrets.MaterialSAToken`, `secrets.MaterialCert`, `secrets.RetryHint`, `secrets.Result`, `secrets.ErrUnavailable`, `secrets.ErrNotFound`, `secrets.FetchTimeout`, `secrets.RefetchTimeout`, checks `secrets.ValidStoreName`, `secrets.ValidMount`, `secrets.ValidNamespace`, `secrets.ValidAddress`. A reference of a scheme other than `vault://` parses only when a `secrets.Describer` registered it; `secrets.Register` panics on an empty or taken scheme.
 - `sdk/audit`: `audit.Record`, `audit.SinkConfig` (with `Format`), `audit.RetryAfterError` (text `sink asked to retry after <d>`), `audit.SyslogConfig`, `audit.SendSyslog`, `audit.HTTPClient`. Both senders apply the sink network policy: no proxy, no unspecified, link-local or multicast address after DNS, TLS 1.2+, redirects as responses, no keep-alive.
-- `sdk/recordings`: `recordings.Object`, `recordings.Recording`, `recordings.Filter`, `recordings.Window` (a zero `From` or `To` is open), `recordings.LockConfig`, `recordings.ModeGovernance`, `recordings.ModeCompliance`, `recordings.ErrLockUnsupported`.
+- `sdk/recordings`: `recordings.Object`, `recordings.Recording`, `recordings.Filter`, `recordings.Window` (a zero `From` or `To` is open), `recordings.LockConfig`, `recordings.ModeGovernance`, `recordings.ModeCompliance`, `recordings.ErrLockUnsupported`, `recordings.ErrNotSent`, `recordings.ErrSentOnce`.
 
 ## Implemented by Werbot
 
@@ -147,7 +147,7 @@ Only the core implements these 23 interfaces. Each has an unexported method of i
 | `Gauge` | `Set`, `Add` |
 | `Histogram` | `Observe` |
 | `gateway.GateControl` | `Wait`, `Start`, `Pause`, `Resume`, `Terminate`, `CanWait`, `Events` |
-| `recordings.Store` | `Kind`, `LockConfig`, `LockConfigOf`, `Retain`, `LegalHold`, `Find` |
+| `recordings.Store` | `Kind`, `LockConfig`, `LockConfigOf`, `Retain`, `LegalHold`, `LegalHoldOf`, `Find` |
 | `secrets.Auth` | `Login` |
 | `secrets.WorkloadIdentity` | `JWT`, `Certificate` (optional part of the gateway's auth, type-asserted) |
 | `secrets.Dialer` | `DialContext` (optional part of the gateway's auth, type-asserted) |

@@ -19,6 +19,15 @@ const (
 // ErrLockUnsupported is returned when the recording storage cannot lock objects.
 var ErrLockUnsupported = errors.New("recordings: storage does not support object lock")
 
+// ErrNotSent is in the error of Store.LegalHold when no request was sent: the legal hold
+// is what it was.
+var ErrNotSent = errors.New("recordings: no request was sent")
+
+// ErrSentOnce is in the error of Store.LegalHold when one request was sent and its answer
+// proves that it changed nothing: the legal hold is what it was. After any other error,
+// ErrNotSent apart, the legal hold can have changed.
+var ErrSentOnce = errors.New("recordings: one request was sent and changed nothing")
+
 // Object is one stored object of a recording. Version "" means the storage
 // keeps no versions (file system, unversioned bucket, records made before versions).
 type Object struct {
@@ -61,6 +70,10 @@ type LockConfig struct {
 	Enabled          bool
 	DefaultMode      string
 	DefaultRetention time.Duration
+	// LegalHoldDenied means that the storage refuses to say whether an object has
+	// a legal hold (s3:GetObjectLegalHold is missing). Only Store.LockConfig asks
+	// that; false also means that the storage did not answer the question.
+	LegalHoldDenied bool
 }
 
 // LockHook is implemented by modules that lock or hold recordings.
@@ -93,8 +106,12 @@ type Store interface {
 	LockConfigOf(ctx context.Context, o Object) (LockConfig, error)
 	// Retain sets the retention of the object version; mode is ModeGovernance or ModeCompliance.
 	Retain(ctx context.Context, o Object, mode string, until time.Time) error
-	// LegalHold turns the legal hold of the object version on or off.
+	// LegalHold turns the legal hold of the object version on or off. S3 has one
+	// for a version and does not say who set it: turn off only what you set.
 	LegalHold(ctx context.Context, o Object, on bool) error
+	// LegalHoldOf reports whether the object version has a legal hold, whoever set
+	// it. An error is no answer, never a no.
+	LegalHoldOf(ctx context.Context, o Object) (on bool, err error)
 	// Find returns the finished recordings of the organization that match f.
 	Find(ctx context.Context, orgID uuid.UUID, f Filter) ([]Recording, error)
 	// werbotImplemented seals the interface: embed Implemented.

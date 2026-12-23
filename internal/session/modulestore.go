@@ -25,7 +25,7 @@ var (
 // ModuleStore is the recording store the modules get from Host.Recordings. It
 // works for the organization of the context (contextOrg):
 //
-//   - Retain, LegalHold and LockConfigOf go to the store that the recording of the
+//   - Retain, LegalHold, LegalHoldOf and LockConfigOf go to the store that the recording of the
 //     object lies in, and only for an object of a recording of that organization,
 //     at the version of the recording. An own bucket that is removed, replaced or
 //     cannot be opened is an error.
@@ -81,7 +81,24 @@ func (s moduleStore) LockConfig(ctx context.Context) (recordings.LockConfig, err
 	if !ok {
 		return recordings.LockConfig{}, recordings.ErrLockUnsupported
 	}
-	return l.LockConfig(ctx)
+	cfg, err := l.LockConfig(ctx)
+	if err == nil && cfg.Enabled {
+		cfg.LegalHoldDenied = legalHoldDenied(ctx, l, store.Key(orgID, uuid.New(), 0))
+	}
+	return cfg, err
+}
+
+// legalHoldDenied reports whether l refuses to read the legal hold of an object. key
+// names none, so that a bucket without recordings can be asked too: S3 answers that
+// it is not there, and AccessDenied only when s3:GetObjectLegalHold or s3:ListBucket
+// is missing.
+func legalHoldDenied(ctx context.Context, l ObjectLocker, key string) bool {
+	_, err := l.LegalHoldOf(ctx, recordings.Object{Key: key})
+	coded, ok := errors.AsType[interface {
+		error
+		ErrorCode() string
+	}](err)
+	return ok && coded.ErrorCode() == "AccessDenied"
 }
 
 func (s moduleStore) LockConfigOf(ctx context.Context, o recordings.Object) (recordings.LockConfig, error) {
@@ -98,7 +115,30 @@ func (s moduleStore) Retain(ctx context.Context, o recordings.Object, mode strin
 }
 
 func (s moduleStore) LegalHold(ctx context.Context, o recordings.Object, on bool) error {
-	return s.lock(ctx, o, func(ctx context.Context, l ObjectLocker) error { return l.LegalHold(ctx, o, on) })
+	sent := false
+	err := s.lock(ctx, o, func(ctx context.Context, l ObjectLocker) error {
+		sent = true
+		return l.LegalHold(ctx, o, on)
+	})
+	if err != nil && !sent {
+		return notSent{err}
+	}
+	return err
+}
+
+// notSent is an error from before the request; it is also recordings.ErrNotSent.
+type notSent struct{ error }
+
+func (e notSent) Unwrap() error { return e.error }
+
+func (notSent) Is(target error) bool { return target == recordings.ErrNotSent } //nolint:errorlint // Is itself
+
+func (s moduleStore) LegalHoldOf(ctx context.Context, o recordings.Object) (on bool, err error) {
+	err = s.lock(ctx, o, func(ctx context.Context, l ObjectLocker) (err error) {
+		on, err = l.LegalHoldOf(ctx, o)
+		return err
+	})
+	return on, err
 }
 
 // lock runs fn on the store that the recording of o lies in.

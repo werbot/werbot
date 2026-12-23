@@ -22,7 +22,7 @@ import (
 // the credentials, so callers may show, log and store it.
 type requestError struct {
 	code string
-	is   error // context.Canceled, DeadlineExceeded or ErrRefused, for errors.Is
+	is   error // context.Canceled, DeadlineExceeded, ErrRefused or recordings.ErrSentOnce, for errors.Is
 }
 
 func (e *requestError) Error() string     { return e.code }
@@ -32,7 +32,7 @@ func (e *requestError) Unwrap() error     { return e.is }
 // codeOnly is err of a request of s as a requestError. The installation's bucket
 // logs the whole cause here, the only place that has it: an operator needs the
 // message of a refusal, and callers, jobs among them, get the code.
-func (s *S3) codeOnly(err error) error {
+func (s *S3) codeOnly(err error) *requestError {
 	e := &requestError{code: shownCode(err)}
 	switch {
 	case errors.Is(err, context.Canceled):

@@ -45,6 +45,10 @@ func TestModuleStoreRoutesByRecording(t *testing.T) {
 			return store.Retain(ctx, o, recordings.ModeGovernance, until)
 		},
 		"hold": func(ctx context.Context, o recordings.Object) error { return store.LegalHold(ctx, o, true) },
+		"held": func(ctx context.Context, o recordings.Object) error {
+			_, err := store.LegalHoldOf(ctx, o)
+			return err
+		},
 		"config": func(ctx context.Context, o recordings.Object) error {
 			_, err := store.LockConfigOf(ctx, o)
 			return err
@@ -66,7 +70,7 @@ func TestModuleStoreRoutesByRecording(t *testing.T) {
 			v.Hold, v.Until = false, time.Time{}
 		}
 	}
-	assert.Len(t, p.deadline, 3*2*3)
+	assert.Len(t, p.deadline, 3*2*4)
 	assert.NotContains(t, p.deadline, false)
 
 	requests := len(ofA.Lines()) + len(ofB.Lines())
@@ -123,7 +127,7 @@ func TestModuleStoreLockConfig(t *testing.T) {
 	assert.True(t, enabled(inA))
 	assert.True(t, enabled(principal.With(bare, a.f.Principal(a.f.AdminID))))
 	assert.False(t, enabled(inB))
-	assert.Equal(t, []bool{true, true, true}, p.deadline)
+	assert.Equal(t, []bool{true, true, true, true, true}, p.deadline, "a bucket that can lock is also asked for a legal hold")
 	_, err := store.LockConfig(bare)
 	require.ErrorIs(t, err, recordings.ErrLockUnsupported, "the file system of the installation")
 	_, err = store.LockConfig(principal.With(inA, b.f.Principal(b.f.OwnerID)))
