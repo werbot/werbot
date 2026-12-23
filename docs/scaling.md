@@ -125,6 +125,22 @@ A pool is a name in the UI and the `gateway_id` of a resource; its processes are
 
 - `GOMEMLIMIT` = 90% of the container memory limit (a 1 GiB limit gives `GOMEMLIMIT=920MiB`).
 - Open files: `ulimit -n` at least 4 × `WERBOT_GATEWAY_MAX_SESSIONS` (default 10000, so 40000) plus 32 × the expected UDP sessions (up to 32 sockets per UDP session). Go raises the soft limit to the hard limit, so the hard limit matters: compose `ulimits: { nofile: 65536 }`, systemd `LimitNOFILE=65536`.
+- Cluster commands (`exec`, `attach`, and `cp`, which is an `exec`): a gateway process gives them together half of `GOMEMLIMIT`, or 768 MiB when it is not set. A quarter of that, at most 128 MiB, is for data that waits unread. The rest is for the commands, each counted with 3.4 MiB (SPDY client) or 2 MiB (WebSocket client, the default of `kubectl`), and with 2.75 MiB more when it comes over [`werbot connect`](kubernetes.md#werbot-connect), for the window of its SSH channel. The limit counts the usual use of that channel and is not an exact bound for a client that means harm. A command over the limit is refused with `werbot: too many commands run on this gateway, try again later`; other sessions and API requests go on. A command that waits for an approval counts too. `port-forward` does not count. It takes less than 0.4 MiB while its data flows. It can hold about 2.6 MiB more over `werbot connect` when the pod takes nothing.
+
+  | `GOMEMLIMIT` | SPDY | WebSocket | SPDY, `werbot connect` | WebSocket, `werbot connect` |
+  | --- | --- | --- | --- | --- |
+  | not set | 186 | 315 | 103 | 133 |
+  | `700MiB` (server with 1 GiB) | 76 | 129 | 42 | 54 |
+  | `920MiB` (container with 1 GiB) | 100 | 169 | 55 | 72 |
+  | `1600MiB` (server with 2 GiB) | 195 | 330 | 108 | 140 |
+  | `1843MiB` (container with 2 GiB) | 230 | 390 | 128 | 165 |
+
+  The table gives how many commands of one kind alone fit.
+
+  These numbers, and the machine sizes below, are calculated from the measured cost of one command; no machine was filled to the limit. There is no quota for a person: one user can take the whole limit, also with commands that wait for an approval. The log line of a refusal names the user with most commands.
+
+- Without `GOMEMLIMIT` a gateway that serves clusters needs a machine with 2 GiB of memory. On a server that runs only the gateway set `GOMEMLIMIT=700MiB` with 1 GiB of memory and `GOMEMLIMIT=1600MiB` with 2 GiB; in a systemd unit that is `Environment=GOMEMLIMIT=700MiB`. Keep it at 450 MiB or more. A gateway that also checks database queries needs the memory of the SQL parser on top ([Database connections](#database-connections)).
+- Data of a command that the other side does not read waits in the gateway: at most 1 MiB for a command (512 KiB with a WebSocket client) and 32 MiB for a session. Each SPDY side has 160 KiB of its own; beyond that all commands share the part above. A side without room waits and loses nothing: it goes on when its data is read, and ends with the idle timeout. A session with neither an idle timeout nor a maximum duration keeps such a command.
 - Budgets checked by the load test: gateway instance RSS ≤ 200 MB + 256 KB × active sessions; server replica RSS ≤ 300 MB + 64 KB × tunnel streams; PostgreSQL connections per replica ≤ `pool_max_conns` + 2.
 - Known limit: the exec decision of a command (classifier, path rules, policy) costs time in proportion to the bindings. The p99 stays under 5 ms at 1 000 bindings (tested on every run of the gateway tests). At 10 000 bindings and 200 command rules it measures 8–11 ms p99 and 3–4 ms p50 (person and agent, development machine). Splitting the policies per resource is planned for phase 3; until then keep an organization under about 1 000 bindings if every command must decide in 5 ms.
 - The stand, method and results are in [test/load/README.md](../test/load/README.md) (Linux only, manual).
@@ -162,6 +178,10 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_gateway_session_bytes_total{direction}` | gateway | Session payload bytes; `direction` is `up` (client to target) or `down`. |
 | `werbot_gateway_datagrams_total{direction}` | gateway | Session datagrams; `direction` is `up` or `down`. |
 | `werbot_gateway_datagrams_dropped_total{reason}` | gateway | Datagrams dropped by the `udp` connector; `reason` is `flows` (more than 32 flows) or `size` (over 8192 bytes). |
+| `werbot_gateway_kubernetes_command_bytes` | gateway | Memory the running `exec` and `attach` commands are counted with (gauge). |
+| `werbot_gateway_kubernetes_commands_refused_total` | gateway | Commands refused because that memory was used up. `kubectl` tries SPDY after a refused WebSocket, so one refused `exec` can count twice. |
+| `werbot_gateway_kubernetes_held_bytes` | gateway | Unread data of `exec` and `attach` in the memory all commands share (gauge). |
+| `werbot_gateway_kubernetes_held_waits_total` | gateway | Times a frame of `exec` or `attach` waited because that memory was used up. |
 | `werbot_gateway_health_checks_total{result}` | gateway | Resource health checks; `result` is `ok` or `fail`. |
 | `werbot_gateway_denials_dropped_total` | gateway | Refused connections not reported: more than 100 per heartbeat. |
 | `werbot_web_upstream_errors_total` | web | Proxied requests that failed to reach the API server (answered `503`). |

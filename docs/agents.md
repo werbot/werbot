@@ -131,6 +131,8 @@ In an MCP config set `"env": {"WERBOT_HOME": "/srv/agent-claude/.werbot"}` next 
 
 ## What an agent may do
 
+Agents cannot use Kubernetes clusters ([kubernetes.md](kubernetes.md#tokens-sessions-and-access)).
+
 ### Baseline
 
 Every agent gets built-in policies (`agent:baseline:<name>` in the decision reasons). They come on top of the sponsor's bindings, grants, rules and locks:

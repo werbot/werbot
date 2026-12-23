@@ -14,7 +14,7 @@ import (
 
 // When the page count changes, update README.md, site/astro.config.mjs and this list.
 var docPages = []string{
-	"agents", "api-stability", "apps", "apps-presets", "audit-export", "cli", "configuration", "connect", "connectors", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "idp", "idp-consoles", "install", "jit", "kubernetes", "llm", "mcp-proxy", "mcp-remote", "mfa",
+	"agents", "api-stability", "apps", "apps-presets", "audit-export", "cli", "configuration", "connect", "connectors", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "idp", "idp-consoles", "install", "jit", "kubernetes", "kubernetes-sessions", "llm", "mcp-proxy", "mcp-remote", "mfa",
 	"migrate-from-boundary", "mongodb", "policies", "redis", "scaling", "sdk", "security", "sftp", "ssh-ca", "ssh-hardening", "sso", "upgrading", "vault", "vnet",
 	"web-terminal", "web",
 }

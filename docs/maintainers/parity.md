@@ -3,7 +3,7 @@
 Every parity item of the phase 2 and phase 3 designs has a test or a Playwright spec that proves it; the two phase 3 items that are not built in Community link the page that says so.
 `go test ./test/parity/` checks that each name below exists, that each linked doc anchor exists, and that the tables have 25, 9, 27 and 11 rows.
 
-Red-team tests (`test/redteam`), cluster scenarios (`test/cluster`), `TestSSHD` (`test/sshd`) and Playwright specs run on a stand. The other tests run in `make test`.
+Red-team tests (`test/redteam`), cluster scenarios (`test/cluster`), `TestSSHD` (`test/sshd`), the Kubernetes tests on a kind cluster (`make e2e-kind`, `make redteam-kube`) and Playwright specs run on a stand. The other tests run in `make test`.
 
 ## Parity
 
@@ -100,3 +100,17 @@ The eleven rows of the phase 3 failure matrix. The user-facing table is in [fail
 | Host certificate renewal fails | `TestNotifyExpiring`, `TestRenewRollback` |
 | MCP upstream unavailable | `TestUpstreamDownToolIsError` |
 | Client metadata document unavailable | `TestCIMDTokenWithoutDocument` |
+
+## Kubernetes parity
+
+The rows keep the numbers of the parity list for web applications and clusters. Row 21 (policy per API request) is not built.
+
+| # | Item | Proof |
+| --- | --- | --- |
+| 15 | Cluster credentials: the pod's service account or a kubeconfig, with a warning for a token that never expires | `TestNewClusterInCluster`, `TestNewClusterKubeconfig`, `TestInClusterTokenRotation`, `TestInClusterRefusedOnEmbedded`, `TestCheckLegacyToken`; [modes](../kubernetes.md#modes) |
+| 16 | Impersonation of the user, with client headers removed and `system:` groups refused | `TestIdentityHeaders`, `TestStripClientImpersonation`, `TestIdentitySystemGroupRejected`, `TestKubeClientImpersonationIgnored`, `TestKubeE2ENativeAudit`; [RBAC](../kubernetes.md#rbac) |
+| 17 | Rights of the gateway's account, checked and constrained from 1.36 | `TestCheckConstrainedRBAC`, `TestCheckLegacyRBAC`, `TestCheckExcessRights`, `TestCheckMatchesChartRules`, `TestKubeE2EChartRBAC`; [resource check](../kubernetes.md#resource-check) |
+| 18 | Streaming over WebSocket and SPDY, resize, unbuffered watch | `TestExecWebSocketV5`, `TestExecSPDY`, `TestPortForward`, `TestWatchStreamsUnbuffered`, `TestKubeE2EKubectlMatrix`, `TestKubeE2ETTYExec`; [commands](../kubernetes-sessions.md#commands) |
+| 19 | Every command recorded, a copy hashed | `TestKubeExecRecorded`, `TestKubeExecAlwaysRecorded`, `TestFileTransferHashed`; [copies](../kubernetes-sessions.md#copies) |
+| 20 | API journal with request bodies and no Secret | `TestProxyQuerylog`, `TestSecretBodiesNeverLogged`, `TestKubeSecretBodiesNotInQuerylog`; [journal](../kubernetes-sessions.md#journal) |
+| 22 | Client: `werbot kube login` with an exec plugin and `werbot connect --exec` | `TestKubeLoginWritesContext`, `TestKubeCredentialsOutput`, `TestConnectKubernetesExec`, `TestKubeE2EKubectlMatrix`; [sign in](../kubernetes.md#sign-in-with-kubectl) |

@@ -95,6 +95,7 @@ kubectl --kubeconfig "/tmp/werbot-kube-…/config"
 - The kubeconfig holds the certificate of the port and a token of this run. It is a file of mode `0600` in a new directory of your temporary directory, removed when `werbot connect` ends. After `kill -9`, `SIGQUIT` or a crash it stays, but its port and token are gone with the process.
 - The port asks every request for the token. Without it, or with a foreign `Host` or `Origin`, it answers `403` and nothing reaches the gateway. The token stops at the port: the gateway knows you by your SSH connection.
 - `--exec <command>` runs the command with `KUBECONFIG` set to that file, needs exactly this one resource, and exits with the command's exit code.
+- `kubectl exec`, `attach`, `cp` and `port-forward` work through the port. Each `exec` or `attach` is a session of its own, so it takes one slot of the gateway beside the slot of the connection ([commands](kubernetes-sessions.md#commands)).
 - The gateway opens a stream to a cluster only from such a port. It refuses `ssh -L`, and [`--vnet`](vnet.md#security) gives a cluster no address. This keeps other users of the computer out by default. It does not stop a person from passing their access on.
 
 ```sh

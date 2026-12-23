@@ -11,6 +11,10 @@ Werbot follows semantic versioning from `v1.0.0`:
 
 ## Release notes
 
+### Kubernetes clusters
+
+The `kubernetes` resource type is new ([kubernetes.md](kubernetes.md)). Migrations `01060` (child sessions) and `01062` (resource checks) run at server start. A pool serves clusters once every online instance runs this release.
+
 ### 1.0 → 1.1: client and server binaries
 
 `werbot` is split into two programs. Check these changes before you upgrade:

@@ -145,6 +145,8 @@ Start the local database first: `make dev-db`. The fast checks run on any machin
 | `make e2e-upgrade` | upgrade from a release image, then downgrade by restore | Docker |
 | `make compat` | a gateway of the previous release against the current server | Docker |
 | `make redteam` | red-team scenarios (Go and browser SSO) | `make dev-db`, Docker |
+| `make e2e-kind` | the kubernetes connector on a kind cluster | linux/amd64, `make dev-db`, Docker |
+| `make redteam-kube` | the red-team scenarios that need that cluster | linux/amd64, Docker |
 | `make load` | load tests L1–L6 (manual) | Linux, Docker, Go |
 | `make bench-hot` | hot-path budgets of the database connectors | `make dev-db` |
 | `make fuzz` | Go fuzz targets | Go |
@@ -199,6 +201,7 @@ Stand description and the latest results: [`test/load/README.md`](../test/load/R
 ### Red team, compatibility and upgrade
 
 - `make redteam`: red-team scenarios: Go (test/redteam, tag `redteam`) on the cluster stand, then the browser SSO scenario (web/redteam) with Keycloak (`make redteam-go` and `make redteam-sso` run one each, `REDTEAM_RUN` picks scenarios; CI runs them as the `redteam (go)`, `redteam (p3)` (phase 3 scenarios 7–11 and 13 on the cluster stand with `test/targets/phase3.yaml`), `redteam (p3-export)` (scenario 12, a server killed during an audit export) and `redteam (sso)` jobs); needs `make dev-db` and free ports 18080 and 18180; uses the `10.231.x` subnets of `make e2e-cluster`, so run one stand per host.
+- `make e2e-kind`: the kind tests of `internal/app` (`KIND_TESTS`, default `^TestKubeE2E`) on a throwaway cluster with `kubectl` of each supported minor and the chart. It runs on linux/amd64 only. `KIND_NODE` picks the node image (default 1.36), `KIND_CLUSTER` the name (default `werbot-k4`). The cluster stays for `make redteam-kube`, which runs the red-team scenarios that need a real cluster (`TestKubeKind`); `kind delete cluster -n <name>` removes it. The workflow `.github/workflows/kind.yml` runs both on 1.35 and 1.36, on `main`, on demand and on pull requests that touch the connector, the policies, the approvals, the chart or the stand. The `redteam (go)` job runs the other `TestKube` scenarios.
 - `make compat`: a gateway of the previous release (COMPAT_FROM, default the newest release tag without a suffix) against the current server on the cluster stand (test/compat, tag `compat`); GATEWAY_IMAGE, when set, replaces the release image of the gateways.
 - `make e2e-upgrade`: upgrade from a published release image (UPGRADE_FROM, default the newest v0.* release) to the current build on a seeded database, then the documented downgrade by restore (test/upgrade, tag `upgrade`).
 
