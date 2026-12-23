@@ -80,34 +80,44 @@ func (p *spdyPeer) accept(s httpstream.Stream, replied <-chan struct{}) error {
 }
 
 // await waits until every stream is open and the client was told so: a write to a
-// stream whose reply failed never returns.
+// stream whose reply failed never returns. To a client that was told the command runs, so
+// the end of ctx is no error from then on: it needs a status like any other.
 func (p *spdyPeer) await(ctx context.Context) error {
 	ctx, cancel := context.WithTimeoutCause(ctx, streamsWait, errStreamsMissing)
 	defer cancel()
-	wait := func(c <-chan struct{}) error {
-		select {
-		case <-c:
-			return nil
-		case <-p.conn.closed:
+	p.until(p.ready, ctx.Done())
+	if !p.complete() {
+		if p.gone() {
 			return errClientGone
-		case <-p.sc.CloseChan():
-			return errClientGone
-		case <-ctx.Done():
-			return context.Cause(ctx)
 		}
+		return context.Cause(ctx)
 	}
-	if err := wait(p.ready); err != nil {
-		return err
-	}
+	defer p.conn.closeIn(streamsWait).Stop() // a client that takes no reply
 	for _, c := range p.replies {
-		if err := wait(c); err != nil {
-			return err
-		}
+		p.until(c, nil)
 	}
 	if p.gone() { // a reply that failed is sent for the package too
 		return errClientGone
 	}
 	return nil
+}
+
+// until waits for c, the end of the connection or that of ctx.
+func (p *spdyPeer) until(c, ctx <-chan struct{}) {
+	select {
+	case <-c:
+	case <-p.conn.closed:
+	case <-p.sc.CloseChan():
+	case <-ctx:
+	}
+}
+
+// complete tells whether every stream is open. If not, none is taken any more.
+func (p *spdyPeer) complete() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.over = p.missing > 0
+	return !p.over
 }
 
 func (p *spdyPeer) gone() bool {

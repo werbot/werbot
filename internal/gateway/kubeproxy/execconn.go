@@ -102,7 +102,8 @@ func (e *execConn) ping(t *time.Ticker) {
 }
 
 // run connects the streams and waits for the outputs and then for the status: the
-// other way round the last output could be lost.
+// other way round the last output could be lost. An output may go on after the status, if
+// the command left a process behind; one that broke off then makes no success.
 func (e *execConn) run(ctx context.Context, s Streams) error {
 	ended := make(chan error, 1)
 	go func() { ended <- readStatus(e.sent(chanError)) }()
@@ -127,10 +128,23 @@ func (e *execConn) run(ctx context.Context, s Streams) error {
 	}
 	select {
 	case err := <-ended:
+		if err == nil && !e.whole() {
+			return ErrTruncated
+		}
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// whole tells whether the cluster ended the outputs, once they are over.
+func (e *execConn) whole() bool {
+	for _, s := range e.streams[chanStdout : chanStderr+1] {
+		if s != nil && !e.conn.frames.over(s.Identifier()) {
+			return false
+		}
+	}
+	return true
 }
 
 // sent is what the cluster sends on channel ch.

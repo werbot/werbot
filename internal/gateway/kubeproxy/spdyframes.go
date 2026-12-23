@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"slices"
+	"sync"
 	"sync/atomic"
 )
 
@@ -41,8 +42,10 @@ type spdyFrames struct {
 	held   *share        // counts the data
 	want   int           // streams to open
 	ids    []uint32      // of those that opened
-	ended  []uint32      // of those the other side sends nothing on any more
 	opened chan struct{} // closed when all did
+
+	mu    sync.Mutex
+	ended []uint32 // of those the other side sends nothing on any more: all it sent there came
 
 	left  map[uint32]int64 // what a cluster may still send on its streams
 	asked atomic.Uint32    // the ping of the gateway that waits for its answer; 0: none
@@ -118,6 +121,8 @@ func (f *spdyFrames) piece(r io.Reader) error {
 	flags := f.hdr[4]
 	if f.data -= n; f.data > 0 {
 		flags = 0
+	} else if flags&flagFin != 0 {
+		f.end(binary.BigEndian.Uint32(f.hdr[:]))
 	}
 	f.out = []byte{f.hdr[0], f.hdr[1], f.hdr[2], f.hdr[3], flags, 0, 0, 1, 0} // the length is 1
 	return nil
@@ -188,11 +193,11 @@ func (f *spdyFrames) sends(id uint32, n int64) error {
 	if f.client {
 		longest = maxSPDYClientData
 	}
-	f.lost = slices.Contains(f.ended, id) || f.client && !slices.Contains(f.ids, id)
+	f.lost = f.over(id) || f.client && !slices.Contains(f.ids, id)
 	if n > longest || n > 0 && !f.allowed(id, n) {
 		return errSPDYFrame
 	}
-	if f.hdr[4]&flagFin != 0 {
+	if n == 0 && f.hdr[4]&flagFin != 0 { // else its data comes first
 		f.end(id)
 	}
 	return nil
@@ -215,9 +220,20 @@ func (f *spdyFrames) allowed(id uint32, n int64) bool {
 // end notes that the other side sends nothing on the stream id any more. Every id is
 // there once, whatever comes: a cluster may repeat a reset without end.
 func (f *spdyFrames) end(id uint32) {
-	if slices.Contains(f.ids, id) && !slices.Contains(f.ended, id) {
-		f.ended = append(f.ended, id)
+	if !slices.Contains(f.ids, id) || f.over(id) {
+		return
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ended = append(f.ended, id)
+}
+
+// over tells whether the other side ended the stream id. To the package the end of a
+// connection is the end of its streams too.
+func (f *spdyFrames) over(id uint32) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Contains(f.ended, id)
 }
 
 // command checks a control frame for the stream id. A cluster may end a stream by

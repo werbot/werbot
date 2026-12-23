@@ -37,6 +37,14 @@ func (f *tide) flow(t *testing.T, n int64) (before int64) {
 	return before
 }
 
+// pour writes to c without end.
+func (f *tide) pour(c *rawClient) {
+	f.wait()
+	for b := make([]byte, 32<<10); c.write(b) == nil; {
+		f.sent.Add(int64(len(b)))
+	}
+}
+
 // flooded is a pod whose command x floods its output with f. Any other command is one of
 // shell.
 func flooded(f *tide) http.HandlerFunc {
@@ -156,12 +164,7 @@ func TestHeldOfClientBounded(t *testing.T) {
 	e.kids.opening = func(ctx context.Context, _ gateway.ChildRequest) error { <-ctx.Done(); return context.Cause(ctx) } // so that no other queue is in the way
 	for range kubeproxy.MaxStreams {
 		c := rawSPDY(t, e.half())
-		go func() {
-			f.wait()
-			for b := make([]byte, 32<<10); c.write(b) == nil; {
-				f.sent.Add(int64(len(b)))
-			}
-		}()
+		go f.pour(c)
 	}
 	requireHeld(t, f, kubeproxy.MaxStreams, kubeproxy.MaxStreams*kubeproxy.MaxHeld, mostHeld)
 	require.Empty(t, e.over, "none has ended")
