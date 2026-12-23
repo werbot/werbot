@@ -1489,6 +1489,7 @@
 	"orgdata_export_failed_too_large": "The organization has too much data for one export. If you keep recordings for fewer days, the next export is smaller. Or ask the operator of this installation.",
 	"orgdata_export_failed_disk_full": "The disk of the server is full. Ask the operator of this installation to free space or to set up S3 for the recordings, then start a new export.",
 	"orgdata_export_failed_key_lost": "The encryption key of the organization is missing or was replaced. Ask the operator of this installation to restore it, then start a new export.",
+	"orgdata_export_failed_key_lost_until": "The encryption key of the organization is missing, and exports that are still ready need it. Ask the operator of this installation to restore it, then start a new export. Without a key, no new export is possible until {time}, when the last of them ends.",
 	"orgdata_export_failed_interrupted": "The export was cut off, for example by a crash of the server. Start a new one.",
 	"orgdata_export_failed_other": "Start a new export. If it fails again, ask the operator of this installation: the reason is in the server log.",
 	"orgdata_export_failed_code": "The export failed with the code {code}. If it is a code of the storage, check your own bucket. Else ask the operator of this installation. Then start a new export."

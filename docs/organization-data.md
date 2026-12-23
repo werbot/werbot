@@ -233,7 +233,7 @@ A server that is killed during the upload can leave parts of it in an S3 bucket,
 - The server that makes the export needs free space in `WERBOT_DATA_DIR` for the largest table, the largest month of events or the largest recording of the organization, uncompressed.
 - Without an S3 storage the archives lie in `WERBOT_DATA_DIR` too, on the same disk as the recordings of all organizations. An archive is about as large as all recordings of the organization together. The disk needs room for up to three of each organization that exports: two ready ones and the one that is being written. A replaced one can stay beside them for up to an hour. Each change of the data key adds up to two more, which stay until their 7 days are over. Use S3 for the recordings of an installation whose organizations export a lot ([scaling.md](scaling.md#disk-space-for-exports)).
 
-An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hours, from the beginning. An attempt that was too slow or too large, or that filled the disk, is not made again. Then the export is **Failed** with one of these codes:
+An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hours, from the beginning. An attempt that was too slow or too large, that filled the disk, or that failed only because ready exports need a lost data key, is not made again. Then the export is **Failed** with one of these codes:
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
@@ -241,7 +241,7 @@ An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hou
 | `timeout` | The storage did not answer in time | Check the storage, then start a new export |
 | `too_large` | The archive is over one of the limits above | A shorter retention of recordings makes the next export smaller |
 | `disk_full` | The disk of the server is full. What was written of this export is deleted | Ask the operator to free space or to set up S3 for the recordings, then start a new export |
-| `key_lost` | The data key of the organization is lost or was replaced. An export makes no new key in place of a lost one that a recording, a secret or a ready export still needs | [Restore the key](#restore-a-lost-key). When it is lost for good and only exports were encrypted with it, a new export works after the 7 days of those that are ready |
+| `key_lost` | The data key of the organization is lost or was replaced. An export makes no new key in place of a lost one that a recording, a secret or a ready export still needs | [Restore the key](#restore-a-lost-key). When it is lost for good and only exports were encrypted with it, a new export works after the 7 days of those that are ready: the page names that time, and so does `refused_until` in the server log line `organization export failed` and in the audit event. Only exports are refused. When the organization gets a new key before, because someone stores a secret for example, a new export works with that one, and the older ones stay until their time is over. The lost key can then no longer simply be put back, so do this only when it is lost for good |
 | `interrupted` | The server crashed in the last attempt, or the job was cancelled | Start a new export |
 | `failed` | Anything else | Look for `organization export failed` in the server log |
 | Any other | Mostly the code of a request to the storage, such as `AccessDenied` or `dns` | Check the bucket and its permissions |

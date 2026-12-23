@@ -3,6 +3,7 @@ package orglife
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -164,7 +165,25 @@ func (h *ExportHandler) exports(ctx context.Context, p principal.Principal, cond
 	if err != nil {
 		return nil, fmt.Errorf("orglife: read exports: %w", err)
 	}
+	h.addRefused(ctx, p.OrgID, out)
 	return out, nil
+}
+
+// addRefused sets refused_until on those of out that failed because of a lost key.
+func (h *ExportHandler) addRefused(ctx context.Context, org uuid.UUID, out []*werbotv1.OrgExport) {
+	lost := func(x *werbotv1.OrgExport) bool { return x.GetFailureCode() == failKeyLost }
+	if !slices.ContainsFunc(out, lost) {
+		return
+	}
+	until := refusedUntil(ctx, h.pool, org)
+	if until == nil {
+		return
+	}
+	for _, x := range out {
+		if lost(x) {
+			x.RefusedUntil = timestamppb.New(*until)
+		}
+	}
 }
 
 // exportFields are the columns of scanExport. An export whose time is over is

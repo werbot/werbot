@@ -208,9 +208,7 @@ func TestExportWaitsForLostKey(t *testing.T) {
 	r.worker.keys.Forget(r.a.ID)
 
 	a := r.pending(t, r.a)
-	for _, attempt := range []int{1, 5} {
-		require.ErrorIs(t, r.work(t.Context(), r.worker, a, r.queue, attempt), orgkey.ErrNoKey)
-	}
+	require.ErrorIs(t, r.work(t.Context(), r.worker, a, r.queue, 1), orgkey.ErrNoKey)
 	assert.Equal(t, "failed key_lost", r.row(t, a))
 	assert.Zero(t, one[int](t, r.rig, "SELECT count(*) FROM org_key WHERE org_id = $1", r.a.ID))
 	require.True(t, before == r.whole(t, r.ofA), "the ready export changed")

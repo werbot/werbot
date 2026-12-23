@@ -43,8 +43,11 @@ const failures: Record<string, () => string> = {
 	failed: m.orgdata_export_failed_other
 };
 
-/** Why an export failed and what to do. Any other code is mostly one of the storage and shows as it is. */
-export const failureText = (code: string) => (Object.hasOwn(failures, code) ? failures[code]() : m.orgdata_export_failed_code({ code }));
+/** Why an export failed and what to do. Any other code is mostly one of the storage and shows as it is. refusedUntil comes from the server only: the list does not show what else needs a lost key. */
+export function failureText(code: string, refusedUntil?: Timestamp): string {
+	if (code === 'key_lost' && refusedUntil) return m.orgdata_export_failed_key_lost_until({ time: fmt(refusedUntil) });
+	return Object.hasOwn(failures, code) ? failures[code]() : m.orgdata_export_failed_code({ code });
+}
 
 // which export came in the place of x; the list holds the newest 100 only
 function replacedBy(x: OrgExport, list: OrgExport[]): string {
@@ -61,7 +64,7 @@ export function exportStatus(x: OrgExport, list: OrgExport[] = []): { tone: Badg
 		case 'running':
 			return { tone: 'upcoming', label: m.orgdata_export_running(), detail: m.orgdata_export_wait() };
 		case 'failed':
-			return { tone: 'alert', label: m.orgdata_export_failed(), detail: failureText(x.failureCode) };
+			return { tone: 'alert', label: m.orgdata_export_failed(), detail: failureText(x.failureCode, x.refusedUntil) };
 		case 'ready':
 			if (missing) return { tone: 'alert', label: m.orgdata_export_incomplete(), detail: missing };
 			return { tone: 'accent', label: m.orgdata_export_ready(), detail: '' };

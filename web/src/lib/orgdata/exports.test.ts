@@ -70,6 +70,19 @@ test('every other status has a word of its own', () => {
 	expect(exportStatus(make({ status: 'ready' }))).toEqual({ tone: 'accent', label: 'Ready', detail: '' });
 });
 
+test('an export refused for a lost key says until when only if the server does', () => {
+	const refusedUntil = at('2026-12-28T10:00:31Z');
+	const ready = make({ status: 'ready', expiresAt: at('2026-12-27T10:00:00Z') });
+	const dated = exportStatus(make({ status: 'failed', failureCode: 'key_lost', refusedUntil }), [ready]).detail;
+	expect(dated).toContain('Ask the operator of this installation to restore it');
+	expect(dated).toContain(`no new export is possible until ${fmt(refusedUntil)}`);
+	// other causes: a ready export in the list is no reason to guess a date
+	const undated = exportStatus(make({ status: 'failed', failureCode: 'key_lost' }), [ready]).detail;
+	expect(undated).toMatch(/Ask the operator of this installation to restore it/);
+	expect(undated).not.toMatch(/\d|until/);
+	expect(exportStatus(make({ status: 'failed', failureCode: 'timeout', refusedUntil })).detail).toBe(failureText('timeout'));
+});
+
 test('a failed export says why and what to do', () => {
 	const words = { too_slow: '6 hours', timeout: 'did not answer', too_large: 'too much data', disk_full: 'disk of the server is full', key_lost: 'encryption key', interrupted: 'cut off', failed: 'server log' };
 	for (const [code, part] of Object.entries(words)) {

@@ -187,6 +187,11 @@ message OrgExport {
   // Id of the export that replaced this one when it became ready. Empty unless it
   // expired before its time.
   string replaced_by = 10;
+  // Set only with key_lost, and only while nothing but ready exports needs the lost
+  // data key: every new export fails until then, when the last of them ends, unless
+  // the key comes back or the organization gets another one before. As of this
+  // answer, not of the failure. Unset with any other cause, where no date is known.
+  google.protobuf.Timestamp refused_until = 11;
 }
 
 message StartExportRequest {}

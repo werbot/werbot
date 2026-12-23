@@ -174,14 +174,17 @@ func TestExportKeepsLostKey(t *testing.T) {
 	t.Parallel()
 	const export = `INSERT INTO org_export (org_id, status, store, enc_key, object_key, expires_at)
 		VALUES ($1, 'ready', 'fs', 'org:00000000', 'x', now() + interval '1 minute')`
-	for name, c := range map[string]struct{ seal, unseal string }{
-		"export until its time is over": {export, "UPDATE org_export SET expires_at = now() WHERE org_id = $1 AND status = 'ready'"},
-		"export until it is replaced":   {export, "UPDATE org_export SET status = 'expired', object_key = NULL WHERE org_id = $1 AND status = 'ready'"},
+	for name, c := range map[string]struct {
+		seal, unseal string
+		atOnce       bool // the first attempt ends the export
+	}{
+		"export until its time is over": {export, "UPDATE org_export SET expires_at = now() WHERE org_id = $1 AND status = 'ready'", true},
+		"export until it is replaced":   {export, "UPDATE org_export SET status = 'expired', object_key = NULL WHERE org_id = $1 AND status = 'ready'", true},
 		"recording": {"UPDATE recording SET enc_version = 1, enc_key = 'org:00000000' WHERE org_id = $1 AND final_hash IS NOT NULL",
-			"UPDATE recording SET enc_version = 0, enc_key = NULL WHERE org_id = $1"},
+			"UPDATE recording SET enc_version = 0, enc_key = NULL WHERE org_id = $1", false},
 		"credential after the upgrade": {`INSERT INTO credential (org_id, resource_id, kind, slot, username, ciphertext, key_id)
 			SELECT org_id, id, 'password', 'admin', 'root', 'x', 'org:00000000' FROM resource WHERE org_id = $1 LIMIT 1`,
-			"UPDATE credential SET key_id = '00000000' WHERE org_id = $1 AND slot = 'admin'"},
+			"UPDATE credential SET key_id = '00000000' WHERE org_id = $1 AND slot = 'admin'", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -191,7 +194,9 @@ func TestExportKeepsLostKey(t *testing.T) {
 			r.record(t, r.a, "fs", "plain")
 			require.Positive(t, r.exec(t, c.seal, r.a.ID))
 			require.Error(t, r.first(t))
-			require.Error(t, r.work(t.Context(), r.worker, r.ofA, jobs.QueueOrgExport, 5))
+			if !c.atOnce {
+				require.Error(t, r.work(t.Context(), r.worker, r.ofA, jobs.QueueOrgExport, 5))
+			}
 			assert.Equal(t, "failed - - key_lost 0 -", r.columns(t, r.ofA))
 			assert.Zero(t, keys())
 			assert.Empty(t, r.stored(t))

@@ -115,47 +115,6 @@ func (e *Exports) target(ctx context.Context, a ExportArgs) (t *exportTarget, er
 	return t, err
 }
 
-// key returns the key of the export. The organization gets a data key only when
-// nothing is sealed with one: else its key was lost and may come back from a
-// backup, which a new one would prevent.
-func (e *Exports) key(ctx context.Context, a ExportArgs) (cipher.AEAD, string, error) {
-	aead, id, err := e.keys.OpenAEAD(ctx, a.Org, orgkey.PurposeExport, a.ExportID)
-	if !errors.Is(err, orgkey.ErrNoKey) {
-		return aead, id, err
-	}
-	var used bool
-	if err := dbx.InOrg(ctx, e.pool, a.Org, uuid.Nil, func(tx pgx.Tx) (err error) {
-		used, err = usedKey(ctx, tx, a.Org)
-		return err
-	}); err != nil {
-		return nil, "", err
-	}
-	if used {
-		return nil, "", err
-	}
-	return e.keys.AEAD(ctx, a.Org, orgkey.PurposeExport, a.ExportID)
-}
-
-// usedKey reports whether a recording, a secret or an export of org is sealed with a
-// data key of it, secrets of modules too. Of the exports only those that are still
-// ready count: replaceOlder keeps them because their key can come back. A table
-// whose key ids are not clear is an error: it may hold one.
-func usedKey(ctx context.Context, tx pgx.Tx, org uuid.UUID) (used bool, err error) {
-	cols, err := SealedColumns(ctx, tx)
-	if err != nil {
-		return false, err
-	}
-	found := []string{
-		"SELECT 1 FROM recording WHERE org_id = $1 AND enc_version = 1",
-		"SELECT 1 FROM org_export WHERE org_id = $1 AND status = 'ready' AND expires_at > now()",
-	}
-	for _, c := range cols {
-		found = append(found, fmt.Sprintf("SELECT 1 FROM %s WHERE org_id = $1 AND %s LIKE '%s%%'", c.table(), c.keyID(), orgkey.KeyIDPrefix))
-	}
-	err = tx.QueryRow(ctx, "SELECT EXISTS ("+strings.Join(found, " UNION ALL ")+")", org).Scan(&used)
-	return used, err
-}
-
 // unchanged checks, once the object is stored, that a reader will find it and its
 // key: both can be replaced while the export runs.
 func (e *Exports) unchanged(ctx context.Context, a ExportArgs, t *exportTarget) error {
@@ -172,11 +131,16 @@ func (e *Exports) unchanged(ctx context.Context, a ExportArgs, t *exportTarget) 
 // failExport ends an export that has no result as failed, for the reason code. It
 // is false for one that is over.
 func failExport(ctx context.Context, tx pgx.Tx, a ExportArgs, code string) (bool, error) {
-	n, err := updateExport(ctx, tx, a, "status = 'failed', failure_code = $3", code)
+	return failWith(ctx, tx, a, map[string]any{"code": code})
+}
+
+// failWith is failExport for the reason data["code"], with data in the audit event.
+func failWith(ctx context.Context, tx pgx.Tx, a ExportArgs, data map[string]any) (bool, error) {
+	n, err := updateExport(ctx, tx, a, "status = 'failed', failure_code = $3", data["code"])
 	if err != nil || n == 0 {
 		return false, err
 	}
-	return true, auditExport(ctx, tx, a, "org_export.failed", map[string]any{"code": code})
+	return true, auditExport(ctx, tx, a, "org_export.failed", data)
 }
 
 func auditExport(ctx context.Context, tx pgx.Tx, a ExportArgs, action string, data map[string]any) error {

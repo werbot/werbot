@@ -1140,7 +1140,12 @@ type OrgExport struct {
 	FailureCode string `protobuf:"bytes,9,opt,name=failure_code,json=failureCode,proto3" json:"failure_code,omitempty"`
 	// Id of the export that replaced this one when it became ready. Empty unless it
 	// expired before its time.
-	ReplacedBy    string `protobuf:"bytes,10,opt,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
+	ReplacedBy string `protobuf:"bytes,10,opt,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
+	// Set only with key_lost, and only while nothing but ready exports needs the lost
+	// data key: every new export fails until then, when the last of them ends, unless
+	// the key comes back or the organization gets another one before. As of this
+	// answer, not of the failure. Unset with any other cause, where no date is known.
+	RefusedUntil  *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=refused_until,json=refusedUntil,proto3" json:"refused_until,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1243,6 +1248,13 @@ func (x *OrgExport) GetReplacedBy() string {
 		return x.ReplacedBy
 	}
 	return ""
+}
+
+func (x *OrgExport) GetRefusedUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RefusedUntil
+	}
+	return nil
 }
 
 type StartExportRequest struct {
@@ -1565,7 +1577,7 @@ const file_werbot_v1_organization_proto_rawDesc = "" +
 	"\x10test_object_left\x18\x03 \x01(\bR\x0etestObjectLeft\"\x16\n" +
 	"\x14DeleteStorageRequest\"@\n" +
 	"\x15DeleteStorageResponse\x12'\n" +
-	"\x0frecordings_left\x18\x01 \x01(\x03R\x0erecordingsLeft\"\xf8\x02\n" +
+	"\x0frecordings_left\x18\x01 \x01(\x03R\x0erecordingsLeft\"\xb9\x03\n" +
 	"\tOrgExport\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x14\n" +
@@ -1580,7 +1592,8 @@ const file_werbot_v1_organization_proto_rawDesc = "" +
 	"\ffailure_code\x18\t \x01(\tR\vfailureCode\x12\x1f\n" +
 	"\vreplaced_by\x18\n" +
 	" \x01(\tR\n" +
-	"replacedBy\"\x14\n" +
+	"replacedBy\x12?\n" +
+	"\rrefused_until\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\frefusedUntil\"\x14\n" +
 	"\x12StartExportRequest\"C\n" +
 	"\x13StartExportResponse\x12,\n" +
 	"\x06export\x18\x01 \x01(\v2\x14.werbot.v1.OrgExportR\x06export\",\n" +
@@ -1674,40 +1687,41 @@ var file_werbot_v1_organization_proto_depIdxs = []int32{
 	15, // 12: werbot.v1.SetStorageResponse.storage:type_name -> werbot.v1.OrgStorage
 	30, // 13: werbot.v1.OrgExport.created_at:type_name -> google.protobuf.Timestamp
 	30, // 14: werbot.v1.OrgExport.expires_at:type_name -> google.protobuf.Timestamp
-	22, // 15: werbot.v1.StartExportResponse.export:type_name -> werbot.v1.OrgExport
-	22, // 16: werbot.v1.GetExportResponse.export:type_name -> werbot.v1.OrgExport
-	22, // 17: werbot.v1.ListExportsResponse.exports:type_name -> werbot.v1.OrgExport
-	0,  // 18: werbot.v1.OrganizationService.CreateOrganization:input_type -> werbot.v1.CreateOrganizationRequest
-	3,  // 19: werbot.v1.OrganizationService.ListDomains:input_type -> werbot.v1.ListDomainsRequest
-	5,  // 20: werbot.v1.OrganizationService.AddDomain:input_type -> werbot.v1.AddDomainRequest
-	7,  // 21: werbot.v1.OrganizationService.VerifyDomain:input_type -> werbot.v1.VerifyDomainRequest
-	9,  // 22: werbot.v1.OrganizationService.DeleteDomain:input_type -> werbot.v1.DeleteDomainRequest
-	11, // 23: werbot.v1.OrganizationService.DeleteOrganization:input_type -> werbot.v1.DeleteOrganizationRequest
-	13, // 24: werbot.v1.OrganizationService.RestoreOrganization:input_type -> werbot.v1.RestoreOrganizationRequest
-	16, // 25: werbot.v1.OrgStorageService.GetStorage:input_type -> werbot.v1.GetStorageRequest
-	18, // 26: werbot.v1.OrgStorageService.SetStorage:input_type -> werbot.v1.SetStorageRequest
-	20, // 27: werbot.v1.OrgStorageService.DeleteStorage:input_type -> werbot.v1.DeleteStorageRequest
-	23, // 28: werbot.v1.OrgExportService.StartExport:input_type -> werbot.v1.StartExportRequest
-	25, // 29: werbot.v1.OrgExportService.GetExport:input_type -> werbot.v1.GetExportRequest
-	27, // 30: werbot.v1.OrgExportService.ListExports:input_type -> werbot.v1.ListExportsRequest
-	1,  // 31: werbot.v1.OrganizationService.CreateOrganization:output_type -> werbot.v1.CreateOrganizationResponse
-	4,  // 32: werbot.v1.OrganizationService.ListDomains:output_type -> werbot.v1.ListDomainsResponse
-	6,  // 33: werbot.v1.OrganizationService.AddDomain:output_type -> werbot.v1.AddDomainResponse
-	8,  // 34: werbot.v1.OrganizationService.VerifyDomain:output_type -> werbot.v1.VerifyDomainResponse
-	10, // 35: werbot.v1.OrganizationService.DeleteDomain:output_type -> werbot.v1.DeleteDomainResponse
-	12, // 36: werbot.v1.OrganizationService.DeleteOrganization:output_type -> werbot.v1.DeleteOrganizationResponse
-	14, // 37: werbot.v1.OrganizationService.RestoreOrganization:output_type -> werbot.v1.RestoreOrganizationResponse
-	17, // 38: werbot.v1.OrgStorageService.GetStorage:output_type -> werbot.v1.GetStorageResponse
-	19, // 39: werbot.v1.OrgStorageService.SetStorage:output_type -> werbot.v1.SetStorageResponse
-	21, // 40: werbot.v1.OrgStorageService.DeleteStorage:output_type -> werbot.v1.DeleteStorageResponse
-	24, // 41: werbot.v1.OrgExportService.StartExport:output_type -> werbot.v1.StartExportResponse
-	26, // 42: werbot.v1.OrgExportService.GetExport:output_type -> werbot.v1.GetExportResponse
-	28, // 43: werbot.v1.OrgExportService.ListExports:output_type -> werbot.v1.ListExportsResponse
-	31, // [31:44] is the sub-list for method output_type
-	18, // [18:31] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	30, // 15: werbot.v1.OrgExport.refused_until:type_name -> google.protobuf.Timestamp
+	22, // 16: werbot.v1.StartExportResponse.export:type_name -> werbot.v1.OrgExport
+	22, // 17: werbot.v1.GetExportResponse.export:type_name -> werbot.v1.OrgExport
+	22, // 18: werbot.v1.ListExportsResponse.exports:type_name -> werbot.v1.OrgExport
+	0,  // 19: werbot.v1.OrganizationService.CreateOrganization:input_type -> werbot.v1.CreateOrganizationRequest
+	3,  // 20: werbot.v1.OrganizationService.ListDomains:input_type -> werbot.v1.ListDomainsRequest
+	5,  // 21: werbot.v1.OrganizationService.AddDomain:input_type -> werbot.v1.AddDomainRequest
+	7,  // 22: werbot.v1.OrganizationService.VerifyDomain:input_type -> werbot.v1.VerifyDomainRequest
+	9,  // 23: werbot.v1.OrganizationService.DeleteDomain:input_type -> werbot.v1.DeleteDomainRequest
+	11, // 24: werbot.v1.OrganizationService.DeleteOrganization:input_type -> werbot.v1.DeleteOrganizationRequest
+	13, // 25: werbot.v1.OrganizationService.RestoreOrganization:input_type -> werbot.v1.RestoreOrganizationRequest
+	16, // 26: werbot.v1.OrgStorageService.GetStorage:input_type -> werbot.v1.GetStorageRequest
+	18, // 27: werbot.v1.OrgStorageService.SetStorage:input_type -> werbot.v1.SetStorageRequest
+	20, // 28: werbot.v1.OrgStorageService.DeleteStorage:input_type -> werbot.v1.DeleteStorageRequest
+	23, // 29: werbot.v1.OrgExportService.StartExport:input_type -> werbot.v1.StartExportRequest
+	25, // 30: werbot.v1.OrgExportService.GetExport:input_type -> werbot.v1.GetExportRequest
+	27, // 31: werbot.v1.OrgExportService.ListExports:input_type -> werbot.v1.ListExportsRequest
+	1,  // 32: werbot.v1.OrganizationService.CreateOrganization:output_type -> werbot.v1.CreateOrganizationResponse
+	4,  // 33: werbot.v1.OrganizationService.ListDomains:output_type -> werbot.v1.ListDomainsResponse
+	6,  // 34: werbot.v1.OrganizationService.AddDomain:output_type -> werbot.v1.AddDomainResponse
+	8,  // 35: werbot.v1.OrganizationService.VerifyDomain:output_type -> werbot.v1.VerifyDomainResponse
+	10, // 36: werbot.v1.OrganizationService.DeleteDomain:output_type -> werbot.v1.DeleteDomainResponse
+	12, // 37: werbot.v1.OrganizationService.DeleteOrganization:output_type -> werbot.v1.DeleteOrganizationResponse
+	14, // 38: werbot.v1.OrganizationService.RestoreOrganization:output_type -> werbot.v1.RestoreOrganizationResponse
+	17, // 39: werbot.v1.OrgStorageService.GetStorage:output_type -> werbot.v1.GetStorageResponse
+	19, // 40: werbot.v1.OrgStorageService.SetStorage:output_type -> werbot.v1.SetStorageResponse
+	21, // 41: werbot.v1.OrgStorageService.DeleteStorage:output_type -> werbot.v1.DeleteStorageResponse
+	24, // 42: werbot.v1.OrgExportService.StartExport:output_type -> werbot.v1.StartExportResponse
+	26, // 43: werbot.v1.OrgExportService.GetExport:output_type -> werbot.v1.GetExportResponse
+	28, // 44: werbot.v1.OrgExportService.ListExports:output_type -> werbot.v1.ListExportsResponse
+	32, // [32:45] is the sub-list for method output_type
+	19, // [19:32] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_organization_proto_init() }

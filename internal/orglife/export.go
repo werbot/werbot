@@ -118,7 +118,8 @@ func (*Exports) NextRetry(job *river.Job[ExportArgs]) time.Time {
 }
 
 // Work makes the export from the beginning at each attempt. A stop of the server
-// costs none: River gives it back.
+// costs none: River gives it back. When ready exports need a lost key, any other
+// attempt would end the same for days, so the first one ends the export.
 func (e *Exports) Work(ctx context.Context, job *river.Job[ExportArgs]) error {
 	err := e.attempt(ctx, job)
 	switch {
@@ -130,12 +131,16 @@ func (e *Exports) Work(ctx context.Context, job *river.Job[ExportArgs]) error {
 		return fmt.Errorf("orglife: export stopped: %w", ctx.Err())
 	}
 	err = withoutRows(err)
-	if job.Attempt < job.MaxAttempts && !endsExport(err) {
+	var refused *time.Time
+	if failureCode(err) == failKeyLost {
+		refused = refusedUntil(ctx, e.pool, job.Args.Org)
+	}
+	if job.Attempt < job.MaxAttempts && refused == nil && !endsExport(err) {
 		e.logger.WarnContext(ctx, "organization export: attempt failed", "org_id", job.Args.Org, "export_id", job.Args.ExportID,
 			"attempt", job.Attempt, "of", job.MaxAttempts, "err", err)
 		return err
 	}
-	return e.giveUp(ctx, job.Args, err)
+	return e.giveUp(ctx, job.Args, err, refused)
 }
 
 func (e *Exports) attempt(ctx context.Context, job *river.Job[ExportArgs]) error {
@@ -200,10 +205,16 @@ func (e *Exports) move(ctx context.Context, job *river.Job[ExportArgs]) error {
 }
 
 // giveUp ends the export as failed. When the storage does not let its object go,
-// the row keeps the place.
-func (e *Exports) giveUp(ctx context.Context, a ExportArgs, cause error) error {
+// the row keeps the place. refused is the date until which a lost key refuses every
+// export, or nil; the log and the audit log have it.
+func (e *Exports) giveUp(ctx context.Context, a ExportArgs, cause error, refused *time.Time) error {
 	code := failureCode(cause)
-	e.logger.ErrorContext(ctx, "organization export failed", "org_id", a.Org, "export_id", a.ExportID, "code", code, "err", cause)
+	data, line := map[string]any{"code": code}, []any{"org_id", a.Org, "export_id", a.ExportID, "code", code}
+	if refused != nil {
+		data["refused_until"] = refused.Format(time.RFC3339)
+		line = append(line, "refused_until", data["refused_until"])
+	}
+	e.logger.ErrorContext(ctx, "organization export failed", append(line, "err", cause)...)
 	if code == failDiskFull {
 		e.logger.ErrorContext(ctx, "the disk of this server is full: free space in the data directory and its recordings, or keep recordings in a bucket", "directory", e.tmpDir)
 	}
@@ -212,7 +223,7 @@ func (e *Exports) giveUp(ctx context.Context, a ExportArgs, cause error) error {
 			"org_id", a.Org, "export_id", a.ExportID, "err", withoutRows(err))
 	}
 	err := dbx.InOrg(ctx, e.pool, a.Org, uuid.Nil, func(tx pgx.Tx) error {
-		_, err := failExport(ctx, tx, a, code)
+		_, err := failWith(ctx, tx, a, data)
 		return err
 	})
 	return river.JobCancel(errors.Join(cause, withoutRows(err)))
