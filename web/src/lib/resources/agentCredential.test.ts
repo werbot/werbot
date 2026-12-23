@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { agentKinds, agentRole, agentStatus, hasAgentSlot, hasQuery, splitList } from './agentCredential';
+import { agentKinds, agentRole, agentStatus, hasAgentSlot, hasChildExec, hasQuery, splitList } from './agentCredential';
 
 const types = [
 	{ name: 'postgres', actions: ['postgres.connect', 'postgres.query'] },
@@ -11,6 +11,17 @@ test('only a type with its query action takes SQL', () => {
 	expect(hasQuery(types, 'ssh')).toBe(false);
 	expect(hasQuery(types, 'unknown')).toBe(false);
 	expect(hasQuery([{ name: 'x', actions: ['postgres.query'] }], 'x')).toBe(false);
+});
+
+test('only a type whose sessions are no commands runs them inside a session', () => {
+	const rt = [
+		{ name: 'kubernetes', actions: ['kubernetes.connect', 'kubernetes.exec', 'kubernetes.shell'], kinds: ['http'] },
+		{ name: 'ssh', actions: ['ssh.connect', 'ssh.exec'], kinds: ['terminal', 'exec'] },
+		{ name: 'site', actions: ['site.connect'], kinds: ['http'] },
+		{ name: 'nokinds', actions: ['nokinds.exec'], kinds: [] }
+	];
+	expect(rt.filter((t) => hasChildExec(rt, t.name)).map((t) => t.name)).toEqual(['kubernetes']);
+	expect(hasChildExec(rt, 'unknown')).toBe(false);
 });
 
 test('a site takes queries but has no agent slot', () => {

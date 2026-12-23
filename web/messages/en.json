@@ -652,6 +652,7 @@
 	"policies_test_denied": "Denied",
 	"policies_test_needs_approval": "Needs approval",
 	"policies_test_cwd": "Working folder",
+	"policies_test_pod_hint": "Lines typed in an interactive shell in a pod are not checked one by one: close such shells with a terminal rule.",
 	"policies_test_sql": "SQL query",
 	"policies_custom_title": "Custom Cedar",
 	"policies_custom_new": "New policy",

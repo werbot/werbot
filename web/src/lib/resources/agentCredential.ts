@@ -8,6 +8,10 @@ export const AGENT_SLOT = 'agent_readonly';
 export const hasQuery = (types: readonly { name: string; actions: readonly string[] }[], type: string): boolean =>
 	types.find((t) => t.name === type)?.actions.includes(`${type}.query`) ?? false;
 
+/** A type with a "<name>.exec" action whose sessions are of other kinds runs its commands inside them, in no known working folder. */
+export const hasChildExec = (types: readonly { name: string; actions: readonly string[]; kinds: readonly string[] }[], type: string): boolean =>
+	types.some((t) => t.name === type && t.actions.includes(`${type}.exec`) && t.kinds.length > 0 && !t.kinds.includes('exec'));
+
 /** A site is queried with an agent's primary credential: it has no agent slot. */
 export const hasAgentSlot = (types: Parameters<typeof hasQuery>[0], type: string): boolean => type !== 'site' && hasQuery(types, type);
 

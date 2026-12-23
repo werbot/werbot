@@ -95,3 +95,51 @@ test('path rule template, test box paths, terminal rule, allowlist preset', asyn
 		await rpc(page, 'werbot.v1.ResourceService/DeleteResource', { id: resource.id });
 	}
 });
+
+test('a command is tested on a cluster without a working folder', async ({ page }) => {
+	await loginAsOwner(page);
+	const pool = async () =>
+		((await rpc(page, 'werbot.v1.GatewayService/ListGateways', {})).gateways ?? []).find((g: { name: string }) => g.name === 'local');
+	await expect.poll(pool, { timeout: 30_000 }).toBeTruthy();
+	const { resource } = await rpc(page, 'werbot.v1.ResourceService/CreateResource', {
+		name: 'e2e-pods',
+		type: 'kubernetes',
+		gatewayId: (await pool()).id,
+		config: { '@type': 'type.googleapis.com/werbot.connector.kubernetes.v1.Config', mode: 'kubeconfig', server: 'https://127.0.0.1:1' }
+	});
+	const { user } = await rpc(page, 'werbot.v1.AuthService/GetSession', {});
+	await rpc(page, 'werbot.v1.AccessService/CreateBinding', { subjectType: 'user', subjectId: user.id, resourceId: resource.id });
+	const { rule } = await rpc(page, svc + 'CreatePathRule', {
+		name: 'no-srv',
+		subjects: { allUsers: true },
+		resourceSelector: { resourceIds: [resource.id] },
+		paths: ['/srv/**'],
+		access: 'any',
+		effect: 'deny'
+	});
+
+	try {
+		await page.goto('/policies/commands');
+		await page.getByRole('button', { name: en.policies_test_title }).click();
+		const probe = page.getByRole('dialog', { name: en.policies_test_title });
+		await expect(probe.getByLabel(en.policies_test_cwd)).toBeVisible(); // until a cluster is chosen
+		await choose(probe.getByLabel(en.policies_test_user), 'Owner (owner)');
+		await choose(probe.getByLabel(en.policies_test_resource), 'e2e-pods');
+		await expect(probe.getByLabel(en.policies_test_cwd)).toHaveCount(0);
+		await expect(probe.getByText(en.policies_test_pod_hint)).toBeVisible();
+		const result = probe.getByTestId('test-result');
+		const run = async (command: string) => {
+			await probe.getByLabel(en.policies_test_command).fill(command);
+			await probe.getByRole('button', { name: en.policies_test_run }).click();
+		};
+		await run('cat /etc/hosts');
+		await expect(result.getByText(en.policies_test_allowed)).toBeVisible();
+		// nobody knows the folder the pod runs it in: every rule on reading holds
+		await run('cat notes');
+		await expect(result.getByText(en.policies_test_denied)).toBeVisible();
+		await expect(result.getByText('no-srv', { exact: true })).toBeVisible();
+	} finally {
+		await rpc(page, svc + 'DeletePathRule', { id: rule.id });
+		await rpc(page, 'werbot.v1.ResourceService/DeleteResource', { id: resource.id });
+	}
+});
