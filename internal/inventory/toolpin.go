@@ -147,6 +147,18 @@ func (s *Service) ListToolPins(ctx context.Context, orgID, resourceID uuid.UUID)
 // errToolChanged refuses an approval of a version the admin did not see.
 var errToolChanged = fmt.Errorf("%w: tool changed since it was shown", apperr.ErrFailedPrecondition)
 
+// approvable refuses the decision status about the stored pin cur when it is an
+// approval that DecideToolPin does not allow.
+func approvable(cur dbq.McpToolPin, status string, hash []byte, frozen bool) error {
+	if status == PinApproved && !bytes.Equal(cur.Hash, hash) {
+		return errToolChanged
+	}
+	if status == PinApproved && frozen && !changedSinceApproval(cur) {
+		return orgstate.ErrFrozen
+	}
+	return nil
+}
+
 // DecideToolPin sets a pin of the organization of p (owner or admin) to
 // status, approved or blocked, as p's decision. An approval needs hash, the
 // version the admin saw: another stored hash is errToolChanged. While the plan of
@@ -166,11 +178,8 @@ func (s *Service) DecideToolPin(ctx context.Context, p principal.Principal, reso
 		if err != nil {
 			return err
 		}
-		if status == PinApproved && !bytes.Equal(cur.Hash, hash) {
-			return errToolChanged
-		}
-		if status == PinApproved && frozen && !changedSinceApproval(cur) {
-			return orgstate.ErrFrozen
+		if err := approvable(cur, status, hash, frozen); err != nil {
+			return err
 		}
 		row, err := st.DecideToolPin(ctx, dbq.DecideToolPinParams{ResourceID: resourceID, OrgID: p.OrgID, Tool: tool,
 			Status: status, DecidedBy: &p.UserID})

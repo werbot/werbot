@@ -38,7 +38,7 @@ var (
 // Delete marks the active organization of its owner p for deletion, when
 // confirmName is its exact name, and returns when its data goes at the earliest.
 func (l *Lifecycle) Delete(ctx context.Context, p principal.Principal, confirmName string) (time.Time, error) {
-	return l.delete(ctx, p.OrgID, &p.UserID, func(tx pgx.Tx) (lockedOrg, error) {
+	return l.delete(ctx, p.OrgID, p.UserID, true, func(tx pgx.Tx) (lockedOrg, error) {
 		o, err := lockAsOwner(ctx, tx, p)
 		if err == nil {
 			err = orgstate.Check(o.state, o.purging)
@@ -56,7 +56,7 @@ func (l *Lifecycle) Delete(ctx context.Context, p principal.Principal, confirmNa
 // owner can restore then, also when admin is one: a suspension would end that way.
 // So deleted_by stays NULL; the journal of the installation names admin.
 func (l *Lifecycle) DeleteByAdmin(ctx context.Context, admin principal.Principal, orgID uuid.UUID) (time.Time, error) {
-	return l.delete(ctx, orgID, nil, func(tx pgx.Tx) (lockedOrg, error) {
+	return l.delete(ctx, orgID, admin.UserID, false, func(tx pgx.Tx) (lockedOrg, error) {
 		o, err := lockAsAdmin(ctx, tx, orgID, admin)
 		if err == nil && o.state != orgstate.Suspended {
 			err = orgstate.Check(o.state, o.purging)
@@ -67,11 +67,11 @@ func (l *Lifecycle) DeleteByAdmin(ctx context.Context, admin principal.Principal
 	})
 }
 
-// delete marks orgID for deletion by the owner deletedBy, nil for an instance
-// admin. lock locks it for the caller, when its state permits the deletion;
+// delete marks orgID for deletion, asked for by askedBy, an owner (byOwner) or an
+// instance admin. lock locks it for the caller, when its state permits the deletion;
 // changed audits it. What must not wait with the organization locked is asked before
 // the transaction.
-func (l *Lifecycle) delete(ctx context.Context, orgID uuid.UUID, deletedBy *uuid.UUID, lock func(pgx.Tx) (lockedOrg, error),
+func (l *Lifecycle) delete(ctx context.Context, orgID, askedBy uuid.UUID, byOwner bool, lock func(pgx.Tx) (lockedOrg, error),
 	changed func(pgx.Tx, lockedOrg, *time.Time) error) (purgeAfter time.Time, err error) {
 	if err := l.notHeld(ctx, orgID); err != nil {
 		return time.Time{}, err
@@ -92,7 +92,7 @@ func (l *Lifecycle) delete(ctx context.Context, orgID uuid.UUID, deletedBy *uuid
 		if err != nil {
 			return err
 		}
-		if purgeAfter, err = markDeleted(ctx, tx, orgID, deletedBy, byDefault); err != nil {
+		if purgeAfter, err = markDeleted(ctx, tx, orgID, askedBy, byOwner, byDefault); err != nil {
 			return err
 		}
 		if err := l.signOut(ctx, tx, orgID); err != nil {
@@ -154,14 +154,18 @@ func deletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
 }
 
 // markDeleted sets the state and returns the date of the purge: PendingDeletion
-// from now, or later when a recording is kept longer.
-func markDeleted(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, deletedBy *uuid.UUID, byDefault time.Duration) (purgeAfter time.Time, err error) {
+// from now, or later when a recording is kept longer. deleted_by is askedBy only
+// for an owner (byOwner). The report of the purge has askedBy and the time for
+// organization.purged: for an owner the purge deletes every other trace of them.
+func markDeleted(ctx context.Context, tx pgx.Tx, orgID, askedBy uuid.UUID, byOwner bool, byDefault time.Duration) (purgeAfter time.Time, err error) {
 	kept, err := keptUntil(ctx, tx, orgID, byDefault)
 	if err != nil {
 		return time.Time{}, err
 	}
-	if err := tx.QueryRow(ctx, `UPDATE organization SET state = $2, deleted_by = $3, purge_after = greatest(now() + $4::interval, $5)
-		WHERE id = $1 RETURNING purge_after`, orgID, orgstate.PendingDeletion, deletedBy, PendingDeletion, kept).Scan(&purgeAfter); err != nil {
+	if err := tx.QueryRow(ctx, `UPDATE organization SET state = $2, deleted_by = CASE WHEN $4 THEN $3::uuid END,
+			purge_after = greatest(now() + $5::interval, $6),
+			purge_report = coalesce(purge_report, '{}') || jsonb_build_object('deleted_by', $3::uuid, 'deleted_at', now())
+		WHERE id = $1 RETURNING purge_after`, orgID, orgstate.PendingDeletion, askedBy, byOwner, PendingDeletion, kept).Scan(&purgeAfter); err != nil {
 		return time.Time{}, fmt.Errorf("orglife: mark deleted: %w", err)
 	}
 	return purgeAfter.UTC(), nil

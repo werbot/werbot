@@ -1,7 +1,8 @@
 -- +goose Up
--- purge_report: what the purge of a deleted organization has done and what it
--- leaves, for the next run and for the event organization.purged. The rows that
--- show it are gone by then. internal/orglife (purgeReport) reads and writes it.
+-- purge_report: who asked for the deletion of an organization and when, what
+-- its purge has done and what it leaves, for the next run and for the event
+-- organization.purged. The rows that show it are gone by then. internal/orglife
+-- (purgeReport) reads and writes it.
 ALTER TABLE organization ADD COLUMN purge_report jsonb NULL;
 
 -- +goose Down

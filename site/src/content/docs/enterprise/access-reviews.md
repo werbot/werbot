@@ -26,7 +26,7 @@ Owners and admins click **New campaign**:
 | When overdue | **Keep undecided** or **Revoke undecided** items once the run is due. |
 | Signers | At most 100 users and 100 teams who sign the run off. |
 
-Creating, changing and deleting a campaign ask for your second factor again and are audited as `access_review.campaign.create`, `access_review.campaign.update` and `access_review.campaign.delete`. A campaign that has runs cannot be deleted: its runs are the evidence of the review. To stop such a campaign, set **Every N months** to 0: no further run is planned, and its runs stay. Changing a one-time campaign before its first run keeps that run planned. The first run is planned when the campaign is saved; **Start run** starts one at once and takes the place of a planned run that is already due, so the server does not start a second one.
+Creating, changing and deleting a campaign ask for your second factor again and are audited as `access_review.campaign.create`, `access_review.campaign.update` and `access_review.campaign.delete`, with the campaign's name. `access_review.campaign.update` also has `enabled`: whether a run is still planned after the change; it is also false for a one-time campaign that has had its run. A campaign that has runs cannot be deleted: its runs are the evidence of the review. To stop such a campaign, set **Every N months** to 0: no further run is planned, and its runs stay. Changing a one-time campaign before its first run keeps that run planned. The first run is planned when the campaign is saved; **Start run** starts one at once and takes the place of a planned run that is already due, so the server does not start a second one.
 
 ## Reviewers
 

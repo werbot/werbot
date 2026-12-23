@@ -45,7 +45,8 @@ func (r *purgeRun) last(ctx context.Context) error {
 		if err := accountRemains(ctx, tx); err != nil {
 			return err
 		}
-		if err := r.audit(ctx, tx, "organization.purged", map[string]any{"org_id": r.org, "name": r.name, "rows": r.report.Rows,
+		if err := r.audit(ctx, tx, "organization.purged", map[string]any{"org_id": r.org, "name": r.name,
+			"deleted_by": r.report.DeletedBy, "deleted_at": r.report.DeletedAt, "rows": r.report.Rows,
 			"objects": r.report.Objects, "objects_locked": r.report.locked(), "accounts": accounts,
 			"hooks_failed": append([]string{}, r.report.HooksFailed...), "left": r.report.leaves(),
 			"modules_left": maps.Collect(maps.All(r.report.ModulesLeft)), "modules_left_complete": len(r.report.HooksFailed) == 0}); err != nil {

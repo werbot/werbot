@@ -272,7 +272,7 @@ func (r *purgerRig) requirePurged(t *testing.T) {
 func (r *purgerRig) purged(t *testing.T) (data map[string]any) {
 	t.Helper()
 	data = one[map[string]any](t, r.rig, "SELECT data FROM audit_event WHERE action = 'organization.purged' AND target_id = $1", r.a.ID.String())
-	require.ElementsMatch(t, []string{"org_id", "name", "rows", "objects", "objects_locked", "accounts", "hooks_failed", "left", "modules_left", "modules_left_complete"}, slices.Collect(maps.Keys(data)))
+	require.ElementsMatch(t, []string{"org_id", "name", "deleted_by", "deleted_at", "rows", "objects", "objects_locked", "accounts", "hooks_failed", "left", "modules_left", "modules_left_complete"}, slices.Collect(maps.Keys(data)))
 	return data
 }
 

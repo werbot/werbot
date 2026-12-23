@@ -25,12 +25,14 @@ type purgeReport struct {
 	// of each, but for one with an error that names nothing.
 	ModulesLeft map[string]map[string]any `json:"modules_left"`
 
-	// The rest has other writers than save, each under the lock of the row: begin,
-	// looked, hindered and the command of the operator.
-	InUse  string                  `json:"in_use,omitempty"` // the store of the installation, as the last run found it
-	Stores map[string]purgeRemains `json:"stores,omitempty"` // where the organization has objects
-	Told   map[string]time.Time    `json:"told,omitempty"`   // the last event about a hindrance, by reason
-	Left   map[string]leftBy       `json:"left,omitempty"`   // the stores that an operator gave up
+	// The rest has other writers than save, each under the lock of the row: the
+	// deletion, begin, looked, hindered and the command of the operator.
+	DeletedBy *uuid.UUID              `json:"deleted_by,omitempty"` // the account that asked for the deletion
+	DeletedAt *time.Time              `json:"deleted_at,omitempty"` // when it asked
+	InUse     string                  `json:"in_use,omitempty"`     // the store of the installation, as the last run found it
+	Stores    map[string]purgeRemains `json:"stores,omitempty"`     // where the organization has objects
+	Told      map[string]time.Time    `json:"told,omitempty"`       // the last event about a hindrance, by reason
+	Left      map[string]leftBy       `json:"left,omitempty"`       // the stores that an operator gave up
 }
 
 // hookFailures are the failures of a module in a row.
@@ -51,7 +53,7 @@ func (r *purgeRun) save(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordWait)
 	defer cancel()
 	own := r.report
-	own.InUse, own.Stores, own.Told, own.Left = "", nil, nil, nil
+	own.DeletedBy, own.DeletedAt, own.InUse, own.Stores, own.Told, own.Left = nil, nil, "", nil, nil, nil
 	if err := r.system(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, "UPDATE organization SET purge_report = purge_report || $2 WHERE id = $1 AND purge_started_at IS NOT NULL", r.org, own)
 		return err
