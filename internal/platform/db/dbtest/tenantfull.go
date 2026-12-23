@@ -73,6 +73,9 @@ func (b *builder) approvals(tn Tenant) {
 	b.exec("INSERT INTO approval_vote (approval_id, org_id, user_id, decision) VALUES ($1, $2, $3, 'approve')", tn.AccessRequest, tn.ID, tn.Admin)
 	b.exec(`INSERT INTO approval_plan_step (approval_id, idx, org_id, resource_id, text, sha256, classes, decision)
 		VALUES ($1, 0, $2, $3, 'x', sha256('x'), '{}', 'allow')`, tn.AccessRequest, tn.ID, tn.Resource)
+	// The account of the person who asked is deleted, so the tenant has no other one.
+	b.exec(`INSERT INTO support_access_request (org_id, requester_name, requester_email, reason, role, duration, status, started_at, expires_at)
+		VALUES ($1, 'Support', '', 'A session does not start', 'admin', '1 hour', 'ended', now(), now())`, tn.ID)
 	b.exec("UPDATE access_grant SET approval_id = $1 WHERE id = $2 AND org_id = $3", tn.AccessRequest, tn.Grant, tn.ID)
 	b.exec("UPDATE session SET agent_run_id = $1, tool_call_id = $2 WHERE id = $3 AND org_id = $4", tn.AgentRun, tn.ToolCall, tn.Session, tn.ID)
 }

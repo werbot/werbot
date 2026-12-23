@@ -35,7 +35,8 @@ func with[V any](modules, core map[string]V) map[string]V {
 // The exported columns of the two tables without an org_id. A new column of them
 // is not exported by itself. organization is the row of the organization; users
 // are its members as their administrators see them (ListMembers), without what
-// belongs to the account or to the installation.
+// belongs to the account or to the installation, and without temporary members:
+// support_access_request has their names.
 var (
 	organizationColumns = []string{"id", "name", "created_at"}
 	userColumns         = []string{"id", "email", "login", "name", "created_at"}
@@ -65,6 +66,8 @@ var unexportedColumns = with(eeUnexportedColumns, map[string]string{
 	"org_storage.access_key": "one half of the credential of the bucket",
 	"recording.enc_key":      "id of the data key",
 	"resource_health.error":  "can have the address of an MCP server with a token",
+
+	"support_access_request.requester_email": "an address of the installation, not of the organization",
 })
 
 // suspicious are names that sound like a secret, or like an address, an error

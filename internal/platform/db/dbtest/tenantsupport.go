@@ -1,0 +1,48 @@
+package dbtest
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// NewSupport inserts an instance admin with a confirmed TOTP factor who is a member
+// of no organization, and a pending request of this person for one hour as an admin
+// of tn. The name of the person has that of tn in it.
+func NewSupport(t testing.TB, pool *pgxpool.Pool, tn Tenant) (requester, request uuid.UUID) {
+	t.Helper()
+	if err := asSystem(pool, func(tx pgx.Tx) error {
+		b := &builder{tx: tx, name: "Support of " + tn.Name}
+		h := strings.ReplaceAll(uuid.NewString(), "-", "")
+		b.id(&requester, `INSERT INTO users (email, login, name, password_hash, instance_admin)
+			VALUES ($1, $2, $3, 'x', true) RETURNING id`, h+"@support.example.test", h, b.name)
+		b.exec("INSERT INTO totp_secret (user_id, ciphertext, key_id, confirmed_at) VALUES ($1, 'x', 'x', now())", requester)
+		b.id(&request, `INSERT INTO support_access_request (org_id, requested_by, requester_name, requester_email, reason, role, duration, expires_at)
+			SELECT $1, id, name, email, 'A session does not start', 'admin', '1 hour', now() + interval '12 hours' FROM users WHERE id = $2
+			RETURNING id`, tn.ID, requester)
+		return b.err
+	}); err != nil {
+		t.Fatalf("dbtest: support of %s: %v", tn.Name, err)
+	}
+	return requester, request
+}
+
+// GrantSupport starts the access that request asks for: the request is active and
+// its requester a temporary member until it expires.
+func GrantSupport(t testing.TB, pool *pgxpool.Pool, request uuid.UUID) {
+	t.Helper()
+	if err := asSystem(pool, func(tx pgx.Tx) error {
+		var user uuid.UUID
+		return tx.QueryRow(context.Background(), `WITH r AS (UPDATE support_access_request
+				SET status = 'active', decided_at = now(), started_at = now(), expires_at = now() + duration
+				WHERE id = $1 AND status = 'pending' RETURNING *)
+			INSERT INTO membership (org_id, user_id, role, expires_at, support_request_id)
+			SELECT org_id, requested_by, role, expires_at, id FROM r RETURNING user_id`, request).Scan(&user)
+	}); err != nil {
+		t.Fatalf("dbtest: grant support: %v", err)
+	}
+}

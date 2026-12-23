@@ -47,7 +47,8 @@ func writeRows(ctx context.Context, pool *pgxpool.Pool, a *archive, orgID uuid.U
 	}
 	statements := map[string]string{
 		"organization": exportSQL("organization", organizationColumns, "t.id = $1"),
-		"users":        exportSQL("users", userColumns, "EXISTS (SELECT 1 FROM membership m WHERE m.user_id = t.id AND m.org_id = $1)"),
+		"users": exportSQL("users", userColumns,
+			"EXISTS (SELECT 1 FROM membership m WHERE m.user_id = t.id AND m.org_id = $1 AND m.support_request_id IS NULL)"),
 	}
 	for table, list := range columns {
 		statements[table] = exportSQL(table, list, "t.org_id = $1")

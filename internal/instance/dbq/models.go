@@ -438,6 +438,8 @@ type Membership struct {
 	DisabledAt        *time.Time
 	DisabledReason    *string
 	SessionsRevokedAt *time.Time
+	ExpiresAt         *time.Time
+	SupportRequestID  *uuid.UUID
 }
 
 type MfaChallenge struct {
@@ -648,6 +650,7 @@ type OrgSetting struct {
 	LlmApiKeyCiphertext     []byte
 	LlmKeyID                *string
 	SsoEnforced             bool
+	SupportEmergencyAccess  string
 }
 
 type OrgStorage struct {
@@ -914,6 +917,27 @@ type StreamTicket struct {
 	Command           *string
 	Target            *string
 	ToolCallID        *uuid.UUID
+}
+
+type SupportAccessRequest struct {
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	RequestedBy    *uuid.UUID
+	RequesterName  string
+	RequesterEmail string
+	Reason         string
+	Ticket         string
+	Role           string
+	Duration       pgtype.Interval
+	Emergency      bool
+	Status         string
+	DecidedBy      *uuid.UUID
+	DecidedAt      *time.Time
+	StartedAt      *time.Time
+	ExpiresAt      time.Time
+	CreatedAt      time.Time
+	MailFailedAt   *time.Time
+	GrantedTo      *uuid.UUID
 }
 
 type Team struct {
