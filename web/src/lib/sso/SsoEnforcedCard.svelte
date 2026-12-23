@@ -7,13 +7,16 @@
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
+	// whether single sign-on is required, for the page; absent until the card has read it
+	let { required = $bindable() }: { required?: boolean } = $props();
+
 	let saved = $state(false);
 	let value = $state(false);
 	let loaded = $state(false);
 	let failed = $state(false);
 
 	function show(on: boolean) {
-		saved = value = on;
+		required = saved = value = on;
 	}
 
 	async function load() {
