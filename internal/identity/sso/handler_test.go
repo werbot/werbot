@@ -145,20 +145,21 @@ func TestSSOCallbackLogsNoBody(t *testing.T) {
 }
 
 func TestSSORateLimited(t *testing.T) {
-	dbtest.FreshRateWindow()
 	s := newStand(t, false, "bob@example.com")
+	dbtest.OneRateWindow(t, s.app)
 	res := s.start(s.browser(), "/")
 	require.Equal(t, "https://idp.test/sso", res.Location, "control")
-	for range identity.LoginPerIP - 1 {
+	for range identity.LoginPerIP - 2 {
 		_, err := rate.Allow(context.Background(), s.app, "login:ip:invalid IP", identity.LoginPerIP, time.Minute)
 		require.NoError(t, err)
 	}
+	require.Equal(t, "https://idp.test/sso", s.start(s.browser(), "/").Location, "the last one within the limit")
 
 	assert.Equal(t, loginFailed, s.start(s.browser(), "/").Location)
 	unknown := s.do(s.browser(), mustGet(t, s.srv.URL+"/api/sso/nope/x/start"))
 	assert.Equal(t, loginFailed, unknown.Location, "counted before the kind is resolved")
 	assert.Equal(t, loginFailed, s.callback(s.browser(), "ok").Location)
-	assert.Len(t, s.conn.begun, 1, "the limited start never reaches the connector")
+	assert.Len(t, s.conn.begun, 2, "the limited start never reaches the connector")
 	assert.Zero(t, s.count("SELECT count(*) FROM user_session"))
 }
 

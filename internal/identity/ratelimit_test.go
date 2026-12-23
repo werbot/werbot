@@ -35,7 +35,7 @@ func ipCtx(ip string) context.Context {
 func TestLoginRateLimitPerIPEmail(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	seedUser(t, pool, seedOrg(t, pool, "Acme"), "alice", principal.RoleOwner)
-	dbtest.FreshRateWindow()
+	dbtest.OneRateWindow(t, pool)
 	a := ipCtx("203.0.113.10")
 	for i := range LoginPerIPEmail {
 		_, err := svc.Login(a, "alice@example.com", "wrong horse battery", "test")
@@ -57,7 +57,7 @@ func TestLoginRateLimitPerIPEmail(t *testing.T) {
 func TestLoginRateLimitPerIP(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	seedUser(t, pool, seedOrg(t, pool, "Acme"), "alice", principal.RoleOwner)
-	dbtest.FreshRateWindow()
+	dbtest.OneRateWindow(t, pool)
 	a := ipCtx("203.0.113.20")
 	var wg sync.WaitGroup
 	for i := range LoginPerIP {
@@ -78,6 +78,7 @@ func TestLoginRateLimitPerIP(t *testing.T) {
 func TestResetRateLimit(t *testing.T) {
 	svc, pool, q := newTestService(t)
 	seedUser(t, pool, seedOrg(t, pool, "Acme"), "alice", principal.RoleOwner)
+	dbtest.OneRateWindow(t, pool)
 	ctx := context.Background()
 	for _, email := range []string{"alice@example.com", "nobody@example.com"} {
 		for i := range ResetPerEmail {

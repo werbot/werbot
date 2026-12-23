@@ -132,7 +132,7 @@ func TestVerifyDomainLimit(t *testing.T) {
 	owner := ownerOf(t, s.a)
 	d, err := s.svc.Add(owner, "acme.example.test")
 	require.NoError(t, err)
-	dbtest.FreshRateWindow()
+	dbtest.OneRateWindow(t, s.pool)
 	for range 30 {
 		_, err := s.svc.Verify(owner, s.b.DomainID)
 		require.ErrorIs(t, err, apperr.ErrNotFound)

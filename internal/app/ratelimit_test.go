@@ -39,7 +39,7 @@ func TestLoginRateLimitAcrossReplicas(t *testing.T) {
 	_, err = replicas[0].Setup(ctx, connect.NewRequest(ownerSetup))
 	require.NoError(t, err)
 
-	dbtest.FreshRateWindow() // one fixed rate window for every attempt
+	dbtest.OneRateWindow(t, poolA)
 	wrong := &werbotv1.LoginRequest{Email: ownerSetup.GetEmail(), Password: "wrong horse battery"}
 	for i := range identity.LoginPerIPEmail {
 		_, err := replicas[i%2].Login(ctx, connect.NewRequest(wrong))

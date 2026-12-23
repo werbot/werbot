@@ -30,7 +30,7 @@ func polled(t *testing.T, s stand, userCode string) bool {
 // reaches the storage. Discovery and the device endpoint are not limited.
 func TestTokenGuard(t *testing.T) {
 	s := newStand(t)
-	dbtest.FreshRateWindow()
+	dbtest.OneRateWindow(t, s.app)
 	dr := startDevice(t, s.srv)
 	require.NoError(t, s.p.ApproveDeviceCode(context.Background(), cookieAs(s.fx, s.fx.MemberID), dr.UserCode))
 	exchange := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "client_id": {oauth.ClientCLI},

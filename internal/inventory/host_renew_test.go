@@ -158,7 +158,7 @@ func TestRenewRateLimit(t *testing.T) {
 	e := setupHosts(t)
 	id, _ := e.enrolledHost(t, "web-1")
 	other, _ := e.enrolledHost(t, "web-2")
-	dbtest.FreshRateWindow()
+	dbtest.OneRateWindow(t, e.pool)
 	for range inventory.BeginRenewPerHost {
 		beginRenew(t, e.hosts, id)
 	}

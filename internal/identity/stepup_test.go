@@ -117,6 +117,7 @@ func TestBeginStepUpBearer(t *testing.T) {
 
 func TestVerifyTOTP_AttemptLimit(t *testing.T) {
 	svc, p := stepUpUser(t)
+	dbtest.OneRateWindow(t, svc.pool)
 	secret := dbtest.Fixture{}.TOTP(t, svc.pool, svc.cfg.Box, p.UserID)
 	ctx := context.Background()
 	step := currentStep()

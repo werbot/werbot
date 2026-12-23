@@ -237,10 +237,10 @@ func TestLoginExternalFailingConnector(t *testing.T) {
 }
 
 func TestLoginExternalRateLimited(t *testing.T) {
-	dbtest.FreshRateWindow()
 	idpID := uuid.New()
 	var ldap *formConnectorFake
-	_, client, _ := newConnectorService(t, func(org uuid.UUID) sdk.AuthConnector { ldap = directory(org, idpID); return ldap })
+	svc, client, _ := newConnectorService(t, func(org uuid.UUID) sdk.AuthConnector { ldap = directory(org, idpID); return ldap })
+	dbtest.OneRateWindow(t, svc.pool)
 
 	for i := range LoginPerIPEmail {
 		login := "alice"

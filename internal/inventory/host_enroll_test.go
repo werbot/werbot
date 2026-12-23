@@ -209,7 +209,7 @@ func TestEnrollPrincipalTaken(t *testing.T) {
 func TestEnrollRateLimit(t *testing.T) {
 	e := setupHosts(t)
 	tok, raw := e.joinToken(t, nil, 0)
-	dbtest.FreshRateWindow()
+	dbtest.OneRateWindow(t, e.pool)
 	for range inventory.EnrollPerIP {
 		_, err := e.enroll(t, enrollIn("wht_unknown", hostKey(t), "web-1"))
 		require.ErrorIs(t, err, inventory.ErrInvalidJoinToken)

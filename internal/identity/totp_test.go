@@ -162,6 +162,7 @@ func TestVerifyTOTP_ConcurrentSameCode(t *testing.T) {
 
 func TestConfirmTOTPAttemptLimit(t *testing.T) {
 	svc, pool, p := newMFATest(t)
+	dbtest.OneRateWindow(t, pool)
 	ctx := context.Background()
 	e, err := svc.EnrollTOTP(ctx, p)
 	require.NoError(t, err)

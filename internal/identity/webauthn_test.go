@@ -18,6 +18,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/webauthntest"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -225,6 +226,7 @@ func TestWebAuthnLockedDevice(t *testing.T) {
 // and recovery codes only (contract §3.6); a passkey works past it.
 func TestWebAuthnNotCountedTowardMFALimit(t *testing.T) {
 	svc, _, p := newMFATest(t)
+	dbtest.OneRateWindow(t, svc.pool)
 	ctx := context.Background()
 	a := webauthntest.New(t, testOrigin)
 	registerPasskey(t, svc, p, a)

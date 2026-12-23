@@ -23,6 +23,7 @@ import (
 
 func TestRateAllow(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
 	ctx := context.Background()
 	for i := range 3 {
 		ok, err := rate.Allow(ctx, pool, "login:ip:10.0.0.1", 3, time.Minute)
@@ -60,6 +61,7 @@ func TestRateWindowRollover(t *testing.T) {
 
 func TestRateConcurrent(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
 	var allowed atomic.Int32
 	var wg sync.WaitGroup
 	for range 50 {
@@ -79,6 +81,7 @@ func TestRateConcurrent(t *testing.T) {
 // one counter row per key and window.
 func TestRateSharedAcrossReplicas(t *testing.T) {
 	poolA, url := dbtest.New(t)
+	dbtest.OneRateWindow(t, poolA)
 	ctx := context.Background()
 	poolB, err := db.Open(ctx, url)
 	require.NoError(t, err)
@@ -112,9 +115,11 @@ func TestRateAllowStoreErrorDenies(t *testing.T) {
 // a call stays counted when the caller's effect transaction rolls back.
 func TestRateCountSurvivesCallerRollback(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }() // else a failure waits for this connection
 	ok, err := rate.Allow(ctx, pool, "mfa:u", 1, 5*time.Minute)
 	require.NoError(t, err)
 	require.True(t, ok)
@@ -150,6 +155,7 @@ func TestRateGC(t *testing.T) {
 // synchronous commits (SET LOCAL ends with the transaction).
 func TestRateAllowAsync(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
 	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	ok, err := rate.Allow(ctx, pool, "mcp:k", 12, time.Minute)

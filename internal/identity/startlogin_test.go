@@ -179,7 +179,7 @@ func TestStartLoginConnectorIdP(t *testing.T) {
 func TestStartLoginRateLimited(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	seedUser(t, pool, seedOrg(t, pool, "Acme"), "alice", principal.RoleOwner)
-	dbtest.FreshRateWindow()
+	dbtest.OneRateWindow(t, pool)
 	ctx := ipCtx("203.0.113.40")
 	_, err := svc.Login(ctx, "alice@example.com", testPassword, "test")
 	require.NoError(t, err)
