@@ -131,8 +131,7 @@ func TestUpgradeRefused(t *testing.T) {
 
 	const ws, spdy = "Upgrade: websocket", "Upgrade: SPDY/3.1"
 	targets := []string{
-		"GET " + podsPath + "/web/exec?command=id", "POST " + podsPath + "/web/exec?command=id", "GET " + podsPath + "/web/attach",
-		"GET " + podsPath + "/web/portforward", "GET " + podsPath + "/web/%65xec?command=id", "GET " + podsPath + "/web/proxy/ws",
+		"GET " + podsPath + "/web/exec/x?command=id", "POST " + podsPath + "/web/exec/x?command=id", "GET " + podsPath + "/web/proxy/ws",
 		"GET /api/v1/namespaces/default/services/web/proxy/ws", "GET /api/v1/nodes/n1/proxy/exec/default/web/c", "GET " + podsPath, "GET /",
 	}
 	n, ask := 0, e.kept(t)

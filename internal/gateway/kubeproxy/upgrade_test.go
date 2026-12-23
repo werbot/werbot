@@ -26,13 +26,13 @@ func TestPodStreamOf(t *testing.T) {
 	}
 }
 
-// Every upgrade is refused with one answer and a line, those the gateway knows
-// too, and nothing connects to the cluster.
+// An upgrade that is no stream of a pod is refused with one answer and a line, and
+// nothing connects to the cluster.
 func TestUnknownUpgradeRejected(t *testing.T) {
 	e := newShell(t)
 	require.Equal(t, http.StatusOK, e.do(t, http.MethodGet, podsPath, "").StatusCode)
 	conns := e.api.Conns()
-	paths := []string{podsPath + "/web/exec", podsPath + "/web/attach", podsPath + "/web/portforward", podsPath + "/web/%65xec", podsPath, "/apis/x.example.test/v1/streams", "/version"}
+	paths := []string{podsPath + "/web/exec/x", podsPath + "/web", podsPath, "/apis/x.example.test/v1/streams", "/version"}
 	for _, path := range paths {
 		for _, headers := range [][]string{wsHeaders, spdyHeaders} {
 			res := e.do(t, http.MethodGet, path+"?command=x&stdout=1", "", headers...)

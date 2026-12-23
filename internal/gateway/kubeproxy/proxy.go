@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/http/httpguts"
@@ -41,7 +42,9 @@ type Handler struct {
 	guard   *dbproxy.Guard // writes the querylog; core closes it
 	t0      time.Time      // the zero of the lines' times
 	acts    *dbproxy.Impersonation
-	refused error // why the session has no identity: every request is answered 403
+	refused error           // why the session has no identity: every request is answered 403
+	filter  *gateway.Filter // the output filter; nil: none
+	streams atomic.Int32    // upgraded connections open now (takeStream)
 }
 
 // NewHandler is the handler of s for the cluster c of cfg, which it closes; the
@@ -53,7 +56,7 @@ func NewHandler(ctx context.Context, s *gateway.Session, c *Cluster, cfg *kubern
 	id, refused := NewIdentity(s, cfg)
 	all := gateway.HooksFrom(ctx)
 	hooks := gateway.SessionHooks{Redact: all.Redact, Filter: all.Filter}
-	h := &Handler{session: s, cluster: c, refused: refused, t0: time.Now(),
+	h := &Handler{session: s, cluster: c, refused: refused, filter: hooks.Filter, t0: time.Now(),
 		acts:  &dbproxy.Impersonation{User: id.User, UID: id.UID, Groups: id.Groups},
 		guard: dbproxy.NewGuard(s, hooks, dbproxy.GuardConfig{Type: kubernetes.TypeName, Metrics: s.Metrics})}
 	set, dropped := id.headers(), strip
@@ -88,12 +91,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !ok:
 		h.refuse(w, r, http.StatusBadRequest, reasonBadRequest, errAmbiguousPath)
+	case h.refused != nil:
+		h.refuse(w, r, http.StatusForbidden, reasonForbidden, "werbot: "+h.refused.Error())
 	case upgrades(r):
 		h.upgrade(w, r, path)
 	case nodeRefused(r.Method, t):
 		h.refuse(w, r, http.StatusBadRequest, reasonBadRequest, errNodePath)
-	case h.refused != nil:
-		h.refuse(w, r, http.StatusForbidden, reasonForbidden, "werbot: "+h.refused.Error())
 	default:
 		h.serve(w, r, path, t)
 	}
