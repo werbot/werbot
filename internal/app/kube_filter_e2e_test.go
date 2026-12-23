@@ -50,14 +50,14 @@ func (s hideStream) Write(p []byte) (int, error) {
 
 func (hideStream) Close() error { return nil }
 
-// filterFront makes a further instance of "gw", whose sessions pass a hideFilter, the
-// front of k.
-func (k *execStack) filterFront(t *testing.T, fail *atomic.Bool) {
+// filterFront makes a further instance of "gw", whose sessions pass filter, the
+// front of s, and returns its SSH address.
+func (s *appsStack) filterFront(t *testing.T, filter sdk.SessionFilter) string {
 	t.Helper()
-	https := freeAddr(t)
+	https, ssh := freeAddr(t), freeAddr(t)
 	cfg, err := gateway.LoadConfig(nil, env(map[string]string{
-		"WERBOT_GATEWAY_SERVER_URL": k.url, "WERBOT_GATEWAY_JOIN_TOKEN": k.newJoinToken(t), "WERBOT_GATEWAY_DATA_DIR": t.TempDir(),
-		"WERBOT_GATEWAY_SSH_ADDR": "127.0.0.1:0", "WERBOT_GATEWAY_HTTPS_ADDR": https,
+		"WERBOT_GATEWAY_SERVER_URL": s.url, "WERBOT_GATEWAY_JOIN_TOKEN": s.newJoinToken(t), "WERBOT_GATEWAY_DATA_DIR": t.TempDir(),
+		"WERBOT_GATEWAY_SSH_ADDR": ssh, "WERBOT_GATEWAY_HTTPS_ADDR": https,
 		"WERBOT_GATEWAY_NAME": "filtered", "WERBOT_GATEWAY_DRAIN_TIMEOUT": "1s",
 	}))
 	require.NoError(t, err)
@@ -65,10 +65,11 @@ func (k *execStack) filterFront(t *testing.T, fail *atomic.Bool) {
 		log := slog.New(slog.DiscardHandler)
 		cfg.Metrics, cfg.Runtime = reg, gateway.NewRuntime(reg, log)
 		cfg.Runtime.AddOutputFilter(gateway.OutputFilter{Feature: string(sdk.FeaturePIIMasking),
-			Session: func(context.Context, sdkgw.Session) (sdk.SessionFilter, error) { return hideFilter{fail}, nil }})
+			Session: func(context.Context, sdkgw.Session) (sdk.SessionFilter, error) { return filter, nil }})
 		return gateway.Run(ctx, cfg, log)
 	}))
-	k.fronts[0] = https
+	s.fronts[0] = https
+	return ssh
 }
 
 // Under an output filter the output of a command in a cluster is masked for its client
@@ -92,7 +93,7 @@ func TestKubeOutputFilter(t *testing.T) {
 	require.NoError(t, kubectlExec(t, cfg, "SPDY", remotecommand.StreamOptions{Stdout: io.Discard}, "tar", "cf", "-", "/data"))
 
 	var fail atomic.Bool
-	k.filterFront(t, &fail)
+	k.filterFront(t, hideFilter{&fail})
 	cfg = k.front(t)
 	list := pods(cfg)
 	assert.Contains(t, list, "----")

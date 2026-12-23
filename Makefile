@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-kind e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso redteam-kube load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -190,6 +190,37 @@ redteam-sso: build
 	$(KEYCLOAK) up -d --wait || { $(KEYCLOAK) down -v; exit 1; }
 	cd web && bunx playwright install chromium && WERBOT_E2E_DATABASE_URL='postgres://postgres:password@localhost:27432/werbot_redteam?sslmode=disable' bunx playwright test -c playwright.redteam.config.ts; rc=$$?; \
 	cd .. && $(KEYCLOAK) down -v; exit $$rc
+
+# kind stand (linux/amd64): the kind tests of internal/app against a throwaway cluster with kubectl of every
+# supported minor. The cluster stays, for make redteam-kube. Versions are at least two weeks old and the
+# checksums are the published ones. The other node CI runs, with another KIND_CLUSTER:
+# KIND_NODE=kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+KIND_VERSION ?= v0.33.0
+KIND_SHA256 ?= aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+KIND_CLUSTER ?= werbot-k4
+KIND_NODE ?= kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+KUBECTL_VERSIONS ?= \
+	1.30.14:7ccac981ece0098284d8961973295f5124d78eab7b89ba5023f35591baa16271 \
+	1.31.14:8791ec7c8966b61420d55103a5fb948de9f0ca3d7306d789734975ad9704bdb0 \
+	1.32.13:db2ae479a63f3665d7f704ab18c0d4d4050144237980763221835b7305703c4c \
+	1.33.13:316d712726d857c20744c57cb36aa47cfc79bc0af7e82cebf3780244b654c073 \
+	1.34.13:b4bb494e9466a7a94bb851414548bc0d3e2f8da90757e6eccc3371e648648591 \
+	1.35.12:8f92535a14b567adbda5b48f8192105ad42f53027d9b5f9edb869451809917e6 \
+	1.36.8:ce77dd448bc306a1dee7b5913fa805b2dd1d6039340b8032b17be1b1c0c79f4d \
+	1.37.4:dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8
+HELM_E2E_VERSION ?= v3.19.0
+HELM_E2E_SHA256 ?= a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496
+e2e-kind:
+	KIND_VERSION='$(KIND_VERSION)' KIND_SHA256='$(KIND_SHA256)' KIND_CLUSTER='$(KIND_CLUSTER)' KIND_NODE='$(KIND_NODE)' \
+	KUBECTL_VERSIONS='$(KUBECTL_VERSIONS)' HELM_E2E_VERSION='$(HELM_E2E_VERSION)' HELM_E2E_SHA256='$(HELM_E2E_SHA256)' \
+	sh deploy/e2e/kind/run.sh
+
+# the red-team scenarios that need the cluster make e2e-kind left (redteam-go runs the other TestKube*);
+# its kubeconfig is an administrator's and is gone at the end
+redteam-kube: export PATH := $(CURDIR)/.cache/kind/bin:$(PATH)
+redteam-kube:
+	@kc=$$(mktemp) && trap 'rm -f "$$kc"' EXIT && kind get kubeconfig --internal --name $(KIND_CLUSTER) > "$$kc" && \
+	WERBOT_TEST_KIND="$$kc" $(MAKE) redteam-go REDTEAM_RUN='^TestKubeKind'
 
 redteam: redteam-go redteam-sso
 
