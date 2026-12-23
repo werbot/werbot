@@ -31,7 +31,8 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // break_glass under an active break-glass grant of the user and front "web"
 // for a web session. The gateway
 // names the user, which the server does not trust: a user who is not a member
-// of the organization is apperr.ErrNotFound and gets no session. An ssh
+// of the organization, or a disabled one, is apperr.ErrNotFound and gets no
+// session. An ssh
 // resource that requires host certificates starts only on an instance that
 // reported HostCertCapability (else ErrHostCertUnsupported), and no session starts
 // in an organization that is not active (the errors of orgstate). p.Guard, when
@@ -144,15 +145,16 @@ func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.U
 	return data, agent, nil
 }
 
-// startSession inserts the session, only for a member of the organization (no
-// row otherwise), with the tool call only when it is one of the session's run,
-// and opens the CTE of its audit row, which the caller appends.
+// startSession inserts the session, only for an enabled member of the organization
+// (no row otherwise: checkRevoked compares times only), with the tool call only when
+// it is one of the session's run, and opens the CTE of its audit row, which the
+// caller appends.
 const startSession = `WITH s AS (
 	INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, kind, target, command, classes, paths,
 		agent_run_id, tool_call_id, front, transport)
 	SELECT m.org_id, m.user_id, $3::uuid, $4::uuid, $5::uuid, $6::inet, $7::text, $8::text, NULLIF($9::text, ''), $10::text[], $11::text[],
 		$12::uuid, (SELECT t.id FROM agent_tool_call t WHERE t.id = $13::uuid AND t.run_id = $12::uuid AND t.org_id = m.org_id), $14::text, $15::text
-	FROM membership m WHERE m.org_id = $1 AND m.user_id = $2
+	FROM membership m WHERE m.org_id = $1 AND m.user_id = $2 AND m.disabled_at IS NULL
 	RETURNING id
 ), audit AS (`
 

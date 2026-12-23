@@ -99,19 +99,23 @@ func ensureNotLastOwner(ctx context.Context, st *dbq.Queries, orgID, userID uuid
 }
 
 // ensureNotSoleOwner fails with ErrFailedPrecondition when userID is the only
-// enabled owner of any organization, so deleting the user cannot orphan one. It locks
-// the owner rows of those organizations until the transaction ends.
+// enabled owner of any organization, so deleting the user cannot orphan one. It
+// locks the owners of every organization of the user, as each change of a role
+// does first, and then the memberships of the user: until the transaction ends
+// nobody makes the user an owner, and an owner who remains stays one. The role is
+// the one under these locks. A sign-in and a session start of those owners wait
+// until then too.
 func ensureNotSoleOwner(ctx context.Context, st *dbq.Queries, userID uuid.UUID) error {
-	rows, err := st.LockUserOwnedOrgs(ctx, userID)
+	owners, err := st.LockUserOrgOwners(ctx, userID)
 	if err != nil {
 		return err
 	}
-	owners := map[uuid.UUID][]uuid.UUID{}
-	for _, r := range rows {
-		owners[r.OrgID] = append(owners[r.OrgID], r.UserID)
+	memberships, err := st.LockUserMemberships(ctx, userID)
+	if err != nil {
+		return err
 	}
-	for _, ids := range owners {
-		if len(ids) == 1 && ids[0] == userID {
+	for _, m := range memberships {
+		if m.Owner && !slices.ContainsFunc(owners, func(o dbq.LockUserOrgOwnersRow) bool { return o.OrgID == m.OrgID && o.UserID != userID }) {
 			return fmt.Errorf("sole owner of an organization: %w", apperr.ErrFailedPrecondition)
 		}
 	}

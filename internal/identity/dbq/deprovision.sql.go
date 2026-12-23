@@ -12,7 +12,7 @@ import (
 )
 
 const disableMembership = `-- name: DisableMembership :exec
-UPDATE membership SET disabled_at = now(), disabled_reason = $1::text
+UPDATE membership SET disabled_at = now(), disabled_reason = $1::text, sessions_revoked_at = clock_timestamp()
 WHERE org_id = $2 AND user_id = $3
 `
 
@@ -22,6 +22,9 @@ type DisableMembershipParams struct {
 	UserID uuid.UUID
 }
 
+// Its sessions end with it: RecordSessionsRevoked in internal/session leaves a
+// disabled membership to this one update, because a second update of the row in one
+// transaction locks the user, who comes before the membership (ensureDeletable).
 func (q *Queries) DisableMembership(ctx context.Context, arg DisableMembershipParams) error {
 	_, err := q.db.Exec(ctx, disableMembership, arg.Reason, arg.OrgID, arg.UserID)
 	return err

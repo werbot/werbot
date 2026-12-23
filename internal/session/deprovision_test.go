@@ -84,3 +84,27 @@ func TestTerminateUserSessions(t *testing.T) {
 	assert.Empty(t, e.sent(t))
 	assert.Equal(t, []string{"deprovision"}, e.audits(t, e.mine))
 }
+
+// TestTerminateOfDisabledMember: the sessions of a member who was disabled in the same
+// transaction end without a wait for the user, whom the deletion of the account locks
+// before the membership (identity ensureDeletable).
+func TestTerminateOfDisabledMember(t *testing.T) {
+	e := newTermEnv(t)
+	held, err := e.sys.Begin(t.Context())
+	require.NoError(t, err)
+	defer held.Rollback(t.Context()) //nolint:errcheck // ends the lock
+	_, err = held.Exec(t.Context(), "SELECT 1 FROM users WHERE id = $1 FOR UPDATE", e.a.MemberID)
+	require.NoError(t, err)
+
+	require.NoError(t, dbx.InOrg(t.Context(), e.pool, e.a.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+		// what identity.Deprovision writes
+		if _, err := tx.Exec(t.Context(), `SET LOCAL lock_timeout = '5s'; UPDATE membership
+			SET disabled_at = now(), disabled_reason = 'scim', sessions_revoked_at = clock_timestamp()
+			WHERE org_id = '`+e.a.OrgID.String()+"' AND user_id = '"+e.a.MemberID.String()+"'"); err != nil {
+			return err
+		}
+		return e.svc.TerminateUserSessions(t.Context(), tx, e.a.OrgID, e.a.MemberID, "deprovision")
+	}))
+	at, _ := e.requested(t, e.mine)
+	assert.NotNil(t, at)
+}

@@ -38,8 +38,10 @@ const activeMembers = ` membership m JOIN users u ON u.id = m.user_id JOIN organ
 // deleted has an owner who can sign in (activeMembers). Unlike AdminRemains it takes a
 // session that is bound to the organization too: it is enough to work there, though
 // not to manage the installation. tx runs as werbot_system and has LockInstallation;
-// the last enabled owner can neither go nor be disabled meanwhile (ensureNotLastOwner
-// in internal/identity).
+// the last enabled owner of an organization keeps the role, the membership and the
+// account meanwhile: internal/identity refuses the change of the role and the removal
+// (ensureNotLastOwner), the disabling (lockMember) and the deletion of the account
+// (ensureNotSoleOwner).
 func OwnerRemains(ctx context.Context, tx pgx.Tx, exceptOrg uuid.UUID) (remains bool, err error) {
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM"+activeMembers+" AND m.role = 'owner')", exceptOrg).Scan(&remains); err != nil {
 		return false, fmt.Errorf("orgstate: look for an owner: %w", err)

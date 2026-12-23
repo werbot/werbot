@@ -1033,7 +1033,7 @@ func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingPa
 
 const recordSessionsRevoked = `-- name: RecordSessionsRevoked :exec
 UPDATE membership SET sessions_revoked_at = clock_timestamp()
-WHERE org_id = $1 AND user_id = $2
+WHERE org_id = $1 AND user_id = $2 AND disabled_at IS NULL
 `
 
 type RecordSessionsRevokedParams struct {
@@ -1043,7 +1043,8 @@ type RecordSessionsRevokedParams struct {
 
 // Records when the member's sessions were revoked, by the database clock
 // (the clock of Service.Now, which stamps authentications); Start refuses a
-// session authenticated at or before it.
+// session authenticated at or before it. A disabled membership has it from
+// DisableMembership in internal/identity.
 func (q *Queries) RecordSessionsRevoked(ctx context.Context, arg RecordSessionsRevokedParams) error {
 	_, err := q.db.Exec(ctx, recordSessionsRevoked, arg.OrgID, arg.UserID)
 	return err

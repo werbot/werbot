@@ -185,19 +185,22 @@ DELETE FROM membership WHERE org_id = @org_id AND user_id = @user_id;
 SELECT id FROM agent WHERE org_id = @org_id AND sponsor_user_id = @user_id ORDER BY id FOR UPDATE;
 
 -- name: LockUserMemberships :many
--- The user's memberships in every organization, FOR UPDATE before
--- LockUserAgents: membership before agent, as RemoveMember locks them.
-SELECT org_id FROM membership WHERE user_id = @user_id ORDER BY org_id FOR UPDATE;
+-- The user's memberships in every organization, FOR UPDATE after
+-- LockUserOrgOwners and before LockUserAgents, as RemoveMember locks them.
+SELECT org_id, (role = 'owner' AND disabled_at IS NULL)::bool AS owner FROM membership
+WHERE user_id = @user_id ORDER BY org_id FOR UPDATE;
 
 -- name: LockUserAgents :exec
 -- LockMemberAgents for every organization, before DeleteUser.
 SELECT id FROM agent WHERE sponsor_user_id = @user_id ORDER BY org_id, id FOR UPDATE;
 
--- name: LockUserOwnedOrgs :many
--- Enabled owners of every organization the user owns, locked in (org_id, user_id) order.
+-- name: LockUserOrgOwners :many
+-- Enabled owners of every organization the user belongs to, locked in (org_id,
+-- user_id) order: a change of any role there locks them first (LockOrgOwners). NO
+-- KEY: rows that refer to the membership of an owner are still inserted meanwhile.
 SELECT m.org_id, m.user_id FROM membership m
-WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = @user_id AND o.role = 'owner')
-ORDER BY m.org_id, m.user_id FOR UPDATE OF m;
+WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = @user_id)
+ORDER BY m.org_id, m.user_id FOR NO KEY UPDATE OF m;
 
 -- name: ListTeams :many
 SELECT t.id, t.name, t.created_at,

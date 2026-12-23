@@ -76,7 +76,7 @@ func (s *Service) endSessionRuns(ctx context.Context, tx pgx.Tx, ids []uuid.UUID
 }
 
 // lockedMember is a membership under lock; lastOwner: it is the only
-// enabled owner.
+// enabled owner, by the role read under that lock.
 type lockedMember struct{ disabled, lastOwner bool }
 
 // lockMember locks the enabled owners of orgID, then userID's membership:
@@ -90,7 +90,8 @@ func lockMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (
 	if errors.Is(err, pgx.ErrNoRows) {
 		return lockedMember{}, errNoMember
 	}
-	return lockedMember{disabled: r.Disabled, lastOwner: len(owners) == 1 && owners[0] == userID}, err
+	others := slices.ContainsFunc(owners, func(id uuid.UUID) bool { return id != userID })
+	return lockedMember{disabled: r.Disabled, lastOwner: r.Role == principal.RoleOwner && !r.Disabled && !others}, err
 }
 
 func checkSource(source string) error {

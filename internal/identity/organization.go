@@ -55,8 +55,8 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 	if err != nil {
 		return uuid.Nil, err
 	}
-	for _, orgID := range orgs {
-		if err := systemMemberAudit(ctx, tx, "member.remove", orgID, userID, map[string]any{"reason": "account_deleted"}); err != nil {
+	for _, m := range orgs {
+		if err := systemMemberAudit(ctx, tx, "member.remove", m.OrgID, userID, map[string]any{"reason": "account_deleted"}); err != nil {
 			return uuid.Nil, err
 		}
 	}
@@ -67,7 +67,7 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 // transaction, and returns the organizations that lost the member. It locks
 // the memberships, then the agents, of every organization before the cascade
 // reaches them.
-func deleteAccount(ctx context.Context, st *dbq.Queries, userID uuid.UUID) ([]uuid.UUID, error) {
+func deleteAccount(ctx context.Context, st *dbq.Queries, userID uuid.UUID) ([]dbq.LockUserMembershipsRow, error) {
 	orgs, err := st.LockUserMemberships(ctx, userID)
 	if err != nil {
 		return nil, err

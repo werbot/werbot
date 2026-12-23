@@ -969,24 +969,30 @@ func (q *Queries) LockUserAgents(ctx context.Context, userID uuid.UUID) error {
 }
 
 const lockUserMemberships = `-- name: LockUserMemberships :many
-SELECT org_id FROM membership WHERE user_id = $1 ORDER BY org_id FOR UPDATE
+SELECT org_id, (role = 'owner' AND disabled_at IS NULL)::bool AS owner FROM membership
+WHERE user_id = $1 ORDER BY org_id FOR UPDATE
 `
 
-// The user's memberships in every organization, FOR UPDATE before
-// LockUserAgents: membership before agent, as RemoveMember locks them.
-func (q *Queries) LockUserMemberships(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+type LockUserMembershipsRow struct {
+	OrgID uuid.UUID
+	Owner bool
+}
+
+// The user's memberships in every organization, FOR UPDATE after
+// LockUserOrgOwners and before LockUserAgents, as RemoveMember locks them.
+func (q *Queries) LockUserMemberships(ctx context.Context, userID uuid.UUID) ([]LockUserMembershipsRow, error) {
 	rows, err := q.db.Query(ctx, lockUserMemberships, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []LockUserMembershipsRow
 	for rows.Next() {
-		var org_id uuid.UUID
-		if err := rows.Scan(&org_id); err != nil {
+		var i LockUserMembershipsRow
+		if err := rows.Scan(&i.OrgID, &i.Owner); err != nil {
 			return nil, err
 		}
-		items = append(items, org_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -994,27 +1000,29 @@ func (q *Queries) LockUserMemberships(ctx context.Context, userID uuid.UUID) ([]
 	return items, nil
 }
 
-const lockUserOwnedOrgs = `-- name: LockUserOwnedOrgs :many
+const lockUserOrgOwners = `-- name: LockUserOrgOwners :many
 SELECT m.org_id, m.user_id FROM membership m
-WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = $1 AND o.role = 'owner')
-ORDER BY m.org_id, m.user_id FOR UPDATE OF m
+WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = $1)
+ORDER BY m.org_id, m.user_id FOR NO KEY UPDATE OF m
 `
 
-type LockUserOwnedOrgsRow struct {
+type LockUserOrgOwnersRow struct {
 	OrgID  uuid.UUID
 	UserID uuid.UUID
 }
 
-// Enabled owners of every organization the user owns, locked in (org_id, user_id) order.
-func (q *Queries) LockUserOwnedOrgs(ctx context.Context, userID uuid.UUID) ([]LockUserOwnedOrgsRow, error) {
-	rows, err := q.db.Query(ctx, lockUserOwnedOrgs, userID)
+// Enabled owners of every organization the user belongs to, locked in (org_id,
+// user_id) order: a change of any role there locks them first (LockOrgOwners). NO
+// KEY: rows that refer to the membership of an owner are still inserted meanwhile.
+func (q *Queries) LockUserOrgOwners(ctx context.Context, userID uuid.UUID) ([]LockUserOrgOwnersRow, error) {
+	rows, err := q.db.Query(ctx, lockUserOrgOwners, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []LockUserOwnedOrgsRow
+	var items []LockUserOrgOwnersRow
 	for rows.Next() {
-		var i LockUserOwnedOrgsRow
+		var i LockUserOrgOwnersRow
 		if err := rows.Scan(&i.OrgID, &i.UserID); err != nil {
 			return nil, err
 		}

@@ -277,9 +277,10 @@ FROM jsonb_to_recordset(@events::jsonb) AS e(t timestamptz, kind text, text text
 -- name: RecordSessionsRevoked :exec
 -- Records when the member's sessions were revoked, by the database clock
 -- (the clock of Service.Now, which stamps authentications); Start refuses a
--- session authenticated at or before it.
+-- session authenticated at or before it. A disabled membership has it from
+-- DisableMembership in internal/identity.
 UPDATE membership SET sessions_revoked_at = clock_timestamp()
-WHERE org_id = @org_id AND user_id = @user_id;
+WHERE org_id = @org_id AND user_id = @user_id AND disabled_at IS NULL;
 
 -- name: TerminateUserSessions :many
 -- Asks to end every open session of a user and of the agent runs the user
