@@ -60,6 +60,10 @@ When the [plan of an organization](/enterprise/#organizations-and-plans) lacks `
 
 While the server does not know the plan, for example when the source of plans fails after a restart, the hourly check leaves the organization out: it settles no run, holds no deadline and starts no campaign. Reviewers can decide. The first check that knows the plan goes on by it.
 
+## Suspended and deleted organizations
+
+While an organization is suspended or waits for its deletion, reviewers cannot decide and campaigns cannot be changed. The hourly check starts no run and holds the deadlines of the open runs. After the organization is resumed or restored, each run gets the paused time back, to at least 24 hours ahead. A run whose deadline passed while the organization was away, or that falls due within a day after the return, gets 24 hours more.
+
 ## Sign-off
 
 A signer (one of the signer users or a member of a signer team) can sign a run off once every item is decided: **Sign off** on the run page, with an optional comment and your second factor again. A signer who reviews no item sees only the counts of the run. A signed run never changes: no decision, no sign-off again.

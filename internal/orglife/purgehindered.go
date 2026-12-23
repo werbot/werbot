@@ -54,7 +54,7 @@ func (h *hindrance) Error() string { return h.reason + ": " + h.err.Error() }
 func (h *hindrance) Unwrap() error { return h.err }
 
 // hindered notes why the purge did not get further, once in tellEvery for each
-// reason: a line in the log and organization.purge_blocked in the journal of the
+// reason: a line in the log and organization.purge_blocked in the audit log of the
 // installation. One that was not noted, because the database fails, is only logged,
 // in every run. again is what purge returns.
 func (r *purgeRun) hindered(ctx context.Context, err error) (again bool) {

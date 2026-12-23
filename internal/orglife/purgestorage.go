@@ -18,7 +18,7 @@ import (
 // LeaveStorage gives up what the organization orgID has in store, a storage of the
 // installation that is not in use now and keeps its purge from ending
 // (purgeReport.former). Nothing there is deleted. The instance admin with email answers for
-// it: the journal of the installation has the event, and so has organization.purged.
+// it: the audit log of the installation has the event, and so has organization.purged.
 // The next run goes on without it. where says what stays, in words.
 func LeaveStorage(ctx context.Context, pool *pgxpool.Pool, orgID uuid.UUID, store, email string) (where string, err error) {
 	err = dbx.System(ctx, pool, dbx.ReasonPurge, func(tx pgx.Tx) error {

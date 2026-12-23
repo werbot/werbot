@@ -71,7 +71,7 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 | `Lock hook fails` (Enterprise WORM: `recording.lock` cannot set the retention of a finished recording, for example S3 unreachable) | Not affected. | Not affected. | The recording is readable and verifiable but not locked yet; River retries `recording.lock` (`internal/session/lockjob.go:33`) with River's default policy (no `MaxAttempts`: 25 attempts, backoff `attempt^4` seconds, about 20 days), and its `retain_until` is set only when one succeeds. The audit log of the organization gets `recording.lock_delayed` at the 5th attempt and `recording.lock_given_up` at the last one, with the session and the code of the bucket. Until the job is over `recording.retention` does not delete the recording, so it can stay up to about 20 days longer than its retention. After the 25th failure the job is discarded: the server logs `jobexecutor.JobExecutor: Job errored` (without `; retrying`) with `job_kind` `recording.lock`, and the recording stays unlocked and follows the organization's recording retention. Recordings finished while `worm` is not enforced are never locked by rules. A recording that was never finished, because its gateway did not come back, has no such job: when it is due it is deleted without its rule being asked; legal holds are asked. |
 | `Legal hold job cannot read a bucket, or the bucket refuses` (Enterprise WORM: `worm.hold_apply`, `worm.hold_release`) | Not affected. | Not affected. | Werbot keeps the held recordings; only the S3 legal hold on their objects is missing, or stays after a release. Recordings in other buckets are done first. The job waits 1, 4 and 16 minutes, then an hour each time, without end while the bucket was removed, does not answer or refuses without an S3 error code. A bucket that refuses with one (`AccessDenied`) is tried once a day after the first hour and given up after 25 attempts, about 20 days. While another bucket of the hold cannot be read, both are tried every hour: the 25 attempts are then over in less than a day, and the job goes on after them. The audit log of the organization gets `legal_hold.storage_unavailable` when the waits reach an hour, `legal_hold.storage_available` when none waits any more, and `legal_hold.given_up` after the 25th refusal. A bucket that refuses only to say whether an object has a legal hold (`s3:GetObjectLegalHold`) does not stop the job: the hold is set, and its release leaves the S3 legal hold on the object and names it ([Recording retention](https://docs.werbot.com/enterprise/worm/#when-a-bucket-cannot-be-read)). |
 | `Recordings bucket without Object Lock` (Enterprise WORM rule save) | Not affected. | Not affected. | The rule is not saved: `object lock is not enabled on the recordings bucket`, `recordings storage does not support object lock` (file system), `Cloudflare R2 does not support the S3 Object Lock API; use AWS S3 or SeaweedFS 3.94 or later` (no request is sent), or `the storage does not implement the S3 Object Lock API (SeaweedFS 3.94 or later is required)` (`internal/session/recstore/lock.go:24`). |
-| `Legal holds cannot be read` (Enterprise WORM hook error) | Not affected. | Not affected. | Nothing is deleted: `recording.retention` keeps the recording and counts it in `werbot_recording_retention_skipped_total{reason="failed"}`; `audit.retention` drops no month and fails, so River runs it again. |
+| `Legal holds cannot be read` (Enterprise WORM hook error) | Not affected. | Not affected. | Nothing is deleted: `recording.retention` keeps the recording and counts it in `werbot_recording_retention_skipped_total{reason="failed"}`; `audit.retention` drops no month and fails, so River runs it again. A deletion of an organization is refused, and a [purge waits](#a-purge-that-waits). |
 | `Audit export sink unreachable or refusing` | Not affected. | Not affected. | Events wait in the queue and are retried up to every hour; none are lost unless retention deletes them undelivered, which writes `export.gap` (`WERBOT_AUDIT_RETENTION` drops whole months, the [retention of a plan](usage.md#retention-by-plan) deletes by the day); after 1 hour of failure owners and admins get an email and a banner ([audit-export.md](audit-export.md#failing-sinks)). |
 | `SIEM unavailable` (a module sink kind: Splunk, Elastic, Sentinel, QRadar, Datadog) | Not affected. | Not affected. | As for any sink: events wait and are retried up to every hour, the cursor moves only after the SIEM accepted a batch, and after 1 hour of failure owners and admins get an email and a banner. A late event is still delivered, with the delivery time ([audit-export.md](audit-export.md#sink-kinds)). |
 | `Module sink kind not licensed or no longer installed` | Not affected. | Not affected. | The sink fails with `feature not licensed` or `unknown sink kind` and keeps its cursor: export resumes from the same event when the license or the module is back. Events that retention deletes before that (`WERBOT_AUDIT_RETENTION` by whole months, a plan's retention by the day) are lost, with `export.gap`. Delete the sink otherwise ([audit-export.md](audit-export.md#sink-kinds)). |
@@ -147,7 +147,7 @@ A function that the license has and the plan of an organization lacks acts for t
 | Key stores (`kms`) | Keys of the organization in a store cannot sign (`key store unavailable`): `ssh_ca` sessions, certificates and enrollments fail. Its store settings cannot change; a store that no key uses can be deleted. | Signing works again. |
 | Cloud secret stores | Sessions on a reference to the store are refused with `credential store unavailable`. | They work again. |
 | SIEM sinks | The sink fails with `feature not licensed` and keeps its cursor; audit retention can drop undelivered events (`export.gap`). | Export goes on from the cursor. |
-| Recording retention (WORM) | Recordings that finish get no lock. Existing locks and legal holds keep working. Holds cannot be created, but released: the S3 legal hold then goes off as usual. | New recordings are locked. Those that finished meanwhile never are. |
+| Recording retention (WORM) | Recordings that finish get no lock. Existing locks and legal holds keep working. Holds cannot be created, but released: the S3 legal holds that Werbot set then go off as usual. | New recordings are locked. Those that finished meanwhile never are. |
 
 The key of the authorization server follows the license and not the plan. It keeps signing even when the organization whose store holds it loses `kms`. That organization then cannot change the store's settings; rotate the key to a built-in one ([ssh-ca.md](ssh-ca.md#rotation)). The same applies to the organization's CA keys.
 
@@ -160,8 +160,8 @@ A plan in the state `frozen` closes the settings of the organization, of the cor
 - Everything can be read, and [exports of the organization](organization-data.md) can be started and downloaded.
 - Open sessions go on and new ones start. `werbot login`, certificates, agent runs, access requests and their approval, terminating and moderating a session, revoking a CLI session or a grant, a user's own MCP connections and [locks](jit.md#locks) work.
 - An owner can remove the settings of the own recording bucket. That deletes no recording and no object.
-- What only takes access away works: removing a member, deleting a binding, a gateway instance or one's own SSH key, revoking a host, an agent profile or a join token of gateways and hosts. The rules of each stay, for example the second factor and the last owner. **Giving it back is a setting: no invitation, join token, agent profile, binding or SSH key can be made before the plan is active.** A removed member who comes back in another way, by signing in through a provider that lets new people in or by SCIM, is in no team any more, so the rules and locks of the old teams do not apply.
-- Some protections of [Enterprise modules](enterprise.md#organizations-and-plans) can be removed or switched off, and **cannot be put back before the plan is active**: the approval chain of a policy, a moderation rule, a PII masking rule, a retention rule, the ticket rules of an approval policy, dynamic database users, password rotation, a recurring access review and a report schedule. A legal hold can be released, and a new one can be created. Removing the settings of a ticket system ends the check that takes access away when its ticket is closed, and turning off or removing an LDAP provider ends the check that signs out who left the directory; neither can be set up again before the plan is active.
+- What only takes access away works: removing a member, deleting a binding, a gateway instance or one's own SSH key, revoking a host, an agent profile or a join token of gateways and hosts. The rules of each stay, for example the second factor and the last owner. **Giving it back is a setting: no invitation, join token, agent profile, binding or SSH key can be made before the plan is active.** An invitation that was sent before the plan froze can still be accepted, within the limits of the plan. A removed member who comes back in another way, by signing in through a provider that lets new people in or by SCIM, is in no team any more, so the rules and locks of the old teams do not apply.
+- Some protections of [Enterprise modules](enterprise.md#organizations-and-plans) can be removed or switched off, and **cannot be put back before the plan is active**: the approval chain of a policy, a moderation rule, a PII masking rule, a retention rule, the ticket rules of an approval policy, dynamic database users, password rotation, a recurring access review and a report schedule. A legal hold can be released, and a new one can be created. Removing the settings of a ticket system (saving an empty configuration) ends the check that takes access away when its ticket is closed, and turning off or removing an LDAP provider ends the check that signs out who left the directory; neither can be set up again before the plan is active. Before the [last provider](sso.md#the-last-provider) goes, an owner needs a Werbot password.
 - Owners and admins can block a [tool of an MCP server](mcp-proxy.md#tool-pins), and approve one that was approved before and then changed. A tool that an admin blocked cannot be approved. One that was blocked and then changed before the server had this rule can be: that change erased who had blocked it.
 - An owner can delete the organization, with the same confirmation and the same waiting time as always, and restore it. The plan is frozen after that as it was before.
 - Everything else in members, teams, bindings, policies, resources, gateways and SSH keys is closed. Nobody can be taken out of a team, because a rule or a lock on the team would end for that person; remove the person from the organization as a whole, or create a [lock](jit.md#locks), which stops a person or a resource at once.
@@ -182,12 +182,106 @@ Reading makes nothing new: the list of the SSH CAs leaves out a CA that the orga
 
 **A suspension does not stop the owner from reading and exporting the data of the organization.** It stops access to resources and every change. An owner of a suspended organization can still read its audit log, play its recordings and download all of it as an export, once a day and with a fresh second factor. The audit log has `org_export.start`, with the state of the organization in `organization_state`, and `org_export.download`.
 
+Also refused: accepting an invitation (the link stays unused), a first sign-in through an identity provider that would make a member, a CLI, MCP or device login that was approved earlier, an agent run, a decision on an access request, a command approval, a new session, and the enrollment of a gateway or host (the join token stays unused). While a deletion or suspension is being made, an agent run, an enrollment, an approval or accepting an invitation can answer `organization is being changed, try again later`.
+
+The gateways of the organization get an empty policy. Open sessions end with `access_revoked` within about 2 seconds. Recordings of the ended sessions still upload, and certificate renewal goes on. Audit sinks go on sending. Recording retention, and the audit retention of a plan, wait while the organization is pending deletion and go on while it is suspended. `WERBOT_AUDIT_RETENTION` still drops whole months for all organizations. Mail about old gateway versions is not sent. Do not expect Werbot Enterprise to rotate the passwords of the sessions that a suspension or a deletion ends: their gateway has an empty policy by then, and no rotation is made up later. If that matters, set new passwords on those targets yourself, and store them in Werbot after the organization is resumed or restored. A rotation that had already set the new password is still stored.
+
 Signing in, the second factor, the profile and the change to another organization work in every state, and so do the pages of an instance admin. Requests outside the RPC services answer `403` with the same text, a download of an export `409`. When the server cannot tell the state of an organization, it refuses the request as unavailable.
 
 What an identity provider sends goes on, as far as it takes access away: disabling a member, ending sessions, removing somebody from a team, the way from admin back to member. What gives access is refused and is not made up for when the organization is active again:
 
 - **SCIM** (Enterprise) answers `403` `organization is not active` to a new member, to enabling a member, to adding somebody to a team and to making somebody an admin. A request that adds and removes members of a group is refused as a whole, so its removals are not applied either until the provider sends them again. After the organization is resumed or restored, run a full synchronization at the provider.
 - **Shared Signals** (Enterprise): an `account-enabled` is recorded as `rejected` for good, also when the provider sends the same event again. After the organization is resumed or restored, an admin enables that person on the Members page.
+
+## A purge that waits
+
+The hourly job `orglife.purge` [removes deleted organizations](organization-data.md#delete-the-organization) whose date has come, at most 5 minutes on one organization in a run. Something that forbids it before the first deletion leaves everything in place. Later it stops where it is, and the steps already done stay done. The server logs `the purge of an organization waits; this reason is logged once a day` with `org_id` and `reason`. The audit log of the installation has `organization.purge_blocked` with the same reason. Instance admins read it on **Instance, Audit log**. Without an instance admin who can sign in, look in the server log.
+
+| `reason` | What to do | Next try |
+| --- | --- | --- |
+| `legal_hold` | Restore the organization, release the hold, delete it again. An instance admin resumes it when an instance admin deleted it. In a Community build, see [legal holds after a move back](organizations.md#legal-holds-after-a-move-back-to-community). | In a day |
+| `legal_holds_unreadable` | The holds could not be read, from the module or from the table `ee_legal_hold`. The server log has the cause. | In an hour |
+| `retention` | The storage of the installation keeps recordings longer. | When the retention ends |
+| `retention_unreadable` | The lock configuration of the bucket could not be read. Check `s3:GetBucketObjectLockConfiguration`. | In an hour |
+| `storage` | The recording storage did not list or delete. Check it and its [permissions](scaling.md#session-recordings). | In an hour |
+| `former_storage` | See [below](#a-former-storage). | In an hour |
+| `no_other_owner` | No other organization that is not being deleted has an owner who can sign in. Restore one, or create one whose owner accepts the invitation. | In a day |
+| `last_admin_organization` | No instance admin could manage the installation from another organization. Verify the domain of an instance admin's email there, or make a member there an instance admin who signs in with a password ([organizations.md](organizations.md#make-a-user-an-instance-admin)). | In a day |
+| `last_account` | No account would be left. Set up another organization with an owner who accepts. The data deleted by earlier steps is gone; the organization and the accounts stay. | In a day |
+| `signing_key` | The organization's key store holds the OAuth signing key. Restore the organization, [rotate the key](ssh-ca.md#rotation) to a built-in one, delete again. | In a day |
+| `export_running` | An export waits or runs, or was cut off less than about 6 hours ago. It ends by itself. | In an hour |
+| `jobs_running` | A job of the organization still runs. | In a minute |
+| `tables` | A table refers to Werbot tables in a way that stops the deletion, often a table of your own ([database-roles.md](database-roles.md#policies)). | In an hour |
+| `module_hook` | See [below](#a-module-that-fails). | In an hour |
+| `error` | Anything else. The server log has the cause. | In an hour |
+
+Restoring works only while `purge_started` in the event is `false`. After that release a hold [with SQL](organizations.md#legal-holds-after-a-move-back-to-community). A new deletion starts the 30 days again.
+
+Name the storage of the installation the same way on every server (same endpoint, same directory). Two names count as two storages, and a purge waits for the one a server cannot see. Once the purge has emptied the storage under the new name, [give up](#a-former-storage) the old name.
+
+### A module that fails
+
+Before it deletes anything, the purge lets each module clean up what it keeps elsewhere. With Werbot Enterprise, `worm` turns off the S3 legal holds that Werbot set and that released holds left on recordings. A module that fails holds the purge back. Once a day the server log names the module, its error and the end of the wait, and `organization.purge_blocked` has `modules` and `waits_until`.
+
+When a module has only failed for seven days, the purge goes on without it. The seven days count while the purge keeps calling the module. After more than two days without a call, for example while a legal hold stops the purge or no server runs, they start again.
+
+The purge then writes `organization.purge_hook_failed`. `organization.purged` names the module in `hooks_failed`, has what it named last in `modules_left`, and `modules_left_complete` is `false`. What the module would have removed stays. For `worm` these are S3 legal holds: the bucket of the installation keeps their objects, they are counted in `objects_locked`, and the owner of the bucket removes the legal holds ([Legal holds that stay](https://docs.werbot.com/enterprise/worm/#legal-holds-that-stay)). Legal holds in an own bucket stay too and are not counted. An active legal hold has no such limit.
+
+### A former storage
+
+The installation may use another storage than the one a recording or export was written to, for example the file system before S3. The purge then does everything else and stays unfinished. Nothing says `organization.purged` until you choose one of two ways:
+
+- Set the old storage again, on every server, until `organization.purged` is there: the next hourly run empties it. This changes the storage of all organizations. Meanwhile recordings and exports in the present storage cannot be read, and new recordings go to the old one and cannot be replayed after you change back. Do it when no session is recorded.
+- Give it up. Nothing there is deleted. Delete the objects under the prefixes that the event names yourself. Recordings of version 1.2 and older are not encrypted and stay readable there. Run this with the environment of the server and the email of an instance admin (Enterprise: `werbot-ee`):
+
+```sh
+werbot-server purge-leave-storage --organization <id> --storage <store> --by <email of an instance admin>
+```
+
+`<store>` is the field `store` of the list `stores` in `organization.purge_blocked`, for example `fs`, `s3` or `s3:https://host/bucket`. With the compose files: `docker compose exec werbot /werbot-server purge-leave-storage …`.
+
+The command writes `organization.purge_storage_left`. The purge goes on without that storage at its next run, and `organization.purged` names it in `left`.
+
+Werbot does not keep track of a former storage of the same kind, another bucket or another directory. Copy its objects before you change the configuration ([configuration.md](configuration.md#session-recordings)). What stays there of an organization that is purged later is not deleted, and `organization.purged` does not name it: delete it there yourself.
+
+## A restored backup and a copy of the database
+
+Nothing ties a bucket or a directory to one installation. A server deletes files by what its database says, also when that database is older than the files or a copy:
+
+- Recording retention deletes recordings, in own buckets too. It runs a day after the start and then every day. It does not know a legal hold or a longer retention that was set after the backup.
+- The purge runs every hour. It deletes expired exports, in own buckets too, and organizations whose date has come. An organization can be one of them although it was restored after the backup or lives on in the original.
+
+Jobs that waited in the backup run right after the start. So do what follows **before the first start** of the server. Run the SQL in the database as the user of `WERBOT_DATABASE_URL`; with the compose files: `docker compose exec postgres psql -U werbot werbot`. A dump does not have the database roles. On a PostgreSQL server that Werbot has not used yet, run the [SQL for the roles](database-roles.md#without-createrole) in the new database before `pg_restore`. Without them `pg_restore` reports errors and leaves out the row-level security policies.
+
+### Restore a backup
+
+1. Put the purges off, and remove the retention jobs that waited in the backup: they would run before you can set a legal hold again. A backup of 1.2 or older has neither this column nor the role: run only the `DELETE` then.
+
+   ```sql
+   BEGIN;
+   SET LOCAL ROLE werbot_system;
+   UPDATE organization SET purge_after = greatest(purge_after, now() + interval '30 days') WHERE state = 'pending_deletion';
+   DELETE FROM river_job WHERE kind = 'recording.retention';
+   COMMIT;
+   ```
+
+2. Start the server. Set the legal holds and the longer retentions that came after the backup again at once.
+3. Under **Instance, Organizations**, resume the organizations that were restored after the backup, then set their legal holds and retentions. A purge that had begun in the backup cannot be stopped: it goes on after those 30 days.
+4. An organization that was deleted after the backup is back, with its data key. Delete it again.
+
+### Run a copy beside the original
+
+1. Give the copy a storage of its own, of the same kind: another `WERBOT_RECORDINGS_S3_BUCKET` or another `WERBOT_DATA_DIR`. With another kind a purge in the copy waits for the [former storage](#a-former-storage).
+2. Take the own buckets of the organizations out of the copy. **Never run this in the original.** Without these settings the copy sends nothing to those buckets. What lies there stays and cannot be opened in the copy, and new recordings go to the storage of the copy. Do not set the same bucket again in the copy. With Werbot Enterprise a purge in the copy can wait seven days for [`worm`](#a-module-that-fails), when recordings of a released hold lie in such a bucket. A copy of a database of 1.2 or older has no such table: leave this step out.
+
+   ```sql
+   BEGIN;
+   SET LOCAL ROLE werbot_system;
+   DELETE FROM org_storage;
+   COMMIT;
+   ```
+
+3. Start the copy in a network where it reaches only its own database and storage. Elsewhere it delivers to the audit sinks, sends waiting mail and chat messages, uses the refresh tokens of identity providers and takes Shared Signals events away from the original. Its gateway, also the built-in one of the compose file, can change passwords on targets and end dynamic database users of the original.
 
 ## How Werbot protects data
 

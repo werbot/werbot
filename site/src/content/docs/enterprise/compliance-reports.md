@@ -96,6 +96,10 @@ Creating or deleting a schedule asks for your second factor again. These actions
 
 Werbot checks for due schedules every hour. The first run is one period after creation. Each run covers the time since the previous run (one period for the first run, at most 400 days). Werbot emails the report link to the recipients who are still enabled owners or admins (the role is checked again at each delivery). A scheduled link works for 30 days. Each delivery is audited as `report.deliver`. Periods missed while the server was down are not caught up: the next run covers the whole gap.
 
+## Suspended and deleted organizations
+
+While an organization is suspended or waits for its deletion, no report is delivered and no member is disabled. The schedules stay due and deliver one report after the organization is resumed or restored. The 90 days without a sign-in count from the later of the last sign-in and the last return, in the report and when members are disabled. A report counted from the return says so. Stored reports cannot be downloaded meanwhile.
+
 ## Disable inactive members
 
 A schedule of **Inactive accounts** can also disable the members it finds (PCI DSS 8.2.6). Only owners see **Disable inactive members** and can turn it on. Each run then:

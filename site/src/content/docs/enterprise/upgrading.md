@@ -40,7 +40,7 @@ What changes while Community runs:
 - **Dynamic database users and password rotation.** Sessions use the resource's own credential, and rotation stops. The admin credential of a resource is kept. Users left from sessions before the move keep their `wb-` names; drop them by hand ([Dynamic database users](/enterprise/dynamic-db-users/)).
 - **Key stores.** Rotate CA keys and the OAuth signing key back to built-in keys before the move: Community has no key store kind, so every signature of a key in a store is refused with `key store unavailable`.
 - **SIEM sinks.** A sink of a module kind stays listed and fails with `unknown sink kind`; it keeps its cursor, so no event is lost. Delete it if you stay on Community.
-- **WORM.** S3 retentions and legal holds stay on the objects; the rules and holds in the database are not seen ([Back to Community](/enterprise/worm/#back-to-community)).
+- **WORM.** S3 retentions and legal holds stay on the objects. Retention in Community does not see the rules and holds in the database, but an active hold still refuses the deletion of its organization ([Back to Community](/enterprise/worm/#back-to-community)).
 - **Access reviews.** Rights that a review revoked stay revoked.
 
 ## License changes

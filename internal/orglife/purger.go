@@ -57,7 +57,7 @@ type PurgeDeps struct {
 // What can forbid it is asked before anything goes (purgeRun.begin), and the legal
 // holds again before each step. Every step can be repeated, so a purge that was cut
 // off begins again at the first one. What stands in its way it writes to the log and to
-// the journal of the installation (purgeRun.hindered).
+// the audit log of the installation (purgeRun.hindered).
 type Purger struct {
 	pool   *pgxpool.Pool
 	stores *Stores

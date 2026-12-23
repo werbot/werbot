@@ -87,4 +87,4 @@ A plan that shortens retention makes the next daily run delete the organization'
 
 Without a source of plans every organization has every licensed feature and no limits. The usage page shows who was active, and the plan limits table reads **Unlimited** in every row, or **Included** for the own recording bucket. Retention follows the settings alone.
 
-The user and agent limits of a license are a different thing: they never refuse anything ([enterprise.md](enterprise.md#usage-and-limits)).
+The user and agent limits of a license are a different thing: they never refuse anything ([enterprise.md](enterprise.md#usage-and-limits)). The purge of a deleted organization deletes its activity marks with the rest ([organization-data.md](organization-data.md#delete-the-organization)), so the count of the license can fall then. A person who is also active elsewhere still counts once.

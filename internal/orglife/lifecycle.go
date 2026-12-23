@@ -202,7 +202,7 @@ func changedByOwner(ctx context.Context, tx pgx.Tx, p principal.Principal, verb 
 }
 
 // changedByAdmin audits a change by an instance admin and tells the replicas:
-// "instance.org.<verb>" with who did it in the journal of the installation, and
+// "instance.org.<verb>" with who did it in the audit log of the installation, and
 // "organization.<verb>" by the system in that of o, as for the removal of a member
 // by an instance admin. So the admin does not count as active in o.
 func changedByAdmin(ctx context.Context, tx pgx.Tx, admin principal.Principal, o lockedOrg, verb string, purgeAfter *time.Time) error {

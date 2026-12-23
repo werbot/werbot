@@ -97,6 +97,8 @@ Migration `00761` classifies every table of schema `public` and puts `ENABLE` an
 
 The tables of modules get their policies from the module's own migrations, with the same functions ([For developers](#for-developers)). `FORCE` applies the policies to the table owner too. The monthly partitions of `audit_event` and `query_event` get the policies when they are created. A row whose `org_id` is `NULL`, such as an installation audit event, is visible to no organization, only to `werbot_system`.
 
+**Your own tables.** The [purge](organization-data.md#delete-the-organization) of a deleted organization reads the catalog. It waits with the reason `tables` when it finds a table that it cannot empty, or a foreign key that would stop it. Keep your own tables out of schema `public`, and refer to Werbot tables only with `ON DELETE CASCADE`, or `SET NULL` on a column that may be empty. Rows that refer with `CASCADE` go with their organization.
+
 ## River jobs
 
 A job of an organization names it in the `org_id` key of its JSON arguments. The worker middleware (`internal/tenancy`) runs the job in that organization. Installation-wide kinds (`tenancy.SystemJobs`, and the periodic kinds of modules) run without one. Any other job without an `org_id` is cancelled with `tenancy: job without org`, and the server logs a warning `job without org` with the job's `kind` and `id`. A module that enqueues such a job gets `sdk: job args without org`.

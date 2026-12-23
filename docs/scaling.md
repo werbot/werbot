@@ -100,9 +100,11 @@ The `mysql` connector also opens one database connection per session and relays 
 
 ## Session recordings
 
-The file system (`WERBOT_DATA_DIR/recordings`, used while `WERBOT_RECORDINGS_S3_BUCKET` is empty) is for one server replica or a ReadWriteMany volume. With more than one replica use S3-compatible storage (AWS S3, R2, SeaweedFS) through `WERBOT_RECORDINGS_S3_*`. Otherwise chunks of one session land on different nodes and `Verify` reports `chunk_missing`.
+The file system (`WERBOT_DATA_DIR/recordings`, used while `WERBOT_RECORDINGS_S3_BUCKET` is empty) is for one server replica or a ReadWriteMany volume. With more than one replica use S3-compatible storage (AWS S3, R2, SeaweedFS) through `WERBOT_RECORDINGS_S3_*`. Otherwise chunks of one session land on different nodes and `Verify` reports `chunk_missing`. Before you change from one bucket or directory to another, copy the objects there and read [configuration.md](configuration.md#session-recordings).
 
 An unreachable S3 does not drop sessions: chunks wait in the gateway spool and upload later.
+
+The access key of the bucket needs `s3:PutObject`, `s3:GetObject`, `s3:GetObjectVersion`, `s3:DeleteObject`, `s3:DeleteObjectVersion`, `s3:ListBucket`, `s3:ListBucketVersions`, `s3:GetBucketVersioning`, `s3:GetBucketObjectLockConfiguration`, `s3:GetObjectRetention`, `s3:GetObjectLegalHold` and `s3:AbortMultipartUpload`. Without the lock configuration no organization can be deleted, and without the listings no [purge](organization-data.md#delete-the-organization) begins. WORM rules of Werbot Enterprise need [more](https://docs.werbot.com/enterprise/worm/). Name the storage the same way on every server: same endpoint and bucket, or the same directory.
 
 Every object is written with `Content-MD5` (`internal/session/recstore/s3.go:91`). Finishing a recording writes its signed manifest as the object `manifest.json` beside its chunks (`internal/session/recording.go:20`, [object keys](organization-data.md#session-recordings)) and keeps the version id S3 returns for every chunk and the manifest; replay, `Verify` and query logs read exactly those versions, so a newer object under the same key is never read.
 

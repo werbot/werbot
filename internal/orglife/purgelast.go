@@ -25,7 +25,7 @@ var (
 )
 
 // last deletes the organization and the accounts of its members who belong to no
-// other one, and says in the journal of the installation what the purge did and what
+// other one, and says in the audit log of the installation what the purge did and what
 // it leaves. It is one transaction: when anything fails nothing of it happened. The
 // locks are those of lastLook, then the rows that go: what else hangs on the organization,
 // and for each account its agents.
@@ -79,7 +79,7 @@ func accountRemains(ctx context.Context, tx pgx.Tx) error {
 // lockMembers locks the installation, the accounts of the members in the order of their
 // ids, and their memberships. The organization comes after them. It is the order of the
 // deletion of an account (identity.ensureDeletable) and of a deprovisioning, which locks
-// the enabled owners before the member: both write to the journal of the organization at
+// the enabled owners before the member: both write to the audit log of the organization at
 // their end.
 func (r *purgeRun) lockMembers(ctx context.Context, tx pgx.Tx) error {
 	if err := orgstate.LockInstallation(ctx, tx); err != nil {

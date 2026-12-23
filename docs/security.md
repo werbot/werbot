@@ -71,6 +71,7 @@ Running `curl | sh` trusts two parties: your Werbot server, which serves the scr
 - Credentials are issued per session and only for resources of that instance's pool. A gateway does not cache them: without the server, new sessions are refused.
 - Recordings are protected by a hash chain and a manifest signed by the server.
 - Secrets of an organization are encrypted with a key of its own, which is stored encrypted with `WERBOT_SECRET_KEY` ([organization-data.md](organization-data.md#keys)); secrets of accounts and of the installation are encrypted with `WERBOT_SECRET_KEY` itself (AES-256-GCM). Only the server holds the keys.
+- A suspended organization, or one that waits for its deletion, can be read but not changed, and no session runs in it ([failure-modes.md](failure-modes.md#an-organization-that-is-not-active)). A suspension does not stop the owner from reading and exporting the data. The purge of a deleted organization destroys its data key, so sealed copies of its data cannot be read without a database backup from before ([organization-data.md](organization-data.md#delete-the-organization)).
 - Do not publish `/metrics` (`WERBOT_METRICS_ADDR`, `WERBOT_GATEWAY_HTTP_ADDR`) to the outside.
 - A compromised server is outside the threat model.
 - A compromised gateway can flood the audit log with denials. Each instance reports at most 100 denials per 15s heartbeat, so it adds at most 100 `session.deny` and `session.command_denied` rows per 15s; the rest only count in `werbot_gateway_denials_dropped_total`.

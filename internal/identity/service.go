@@ -81,7 +81,7 @@ func (s *Service) Setup(ctx context.Context, in SetupInput, userAgent string) (t
 
 // SetupByOperator is Setup for the operator of the server, without a session: it
 // works whenever nobody has an account, also when the installation was set up before.
-// The journal of the installation keeps it.
+// The audit log of the installation keeps it.
 func (s *Service) SetupByOperator(ctx context.Context, in SetupInput) error {
 	return s.setUp(ctx, in, true, func(tx pgx.Tx, orgID, userID uuid.UUID) error {
 		return auditlog.Write(ctx, tx, auditlog.Event{ActorKind: "system", Action: "instance.setup", TargetType: "user", TargetID: userID.String(),

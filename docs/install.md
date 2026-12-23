@@ -19,7 +19,7 @@ sed -i.bak \
 docker compose up -d --wait
 ```
 
-On a remote server, read [Remote access](#remote-access) before the first login. On this host open http://localhost:8080: the setup page creates the first account and its organization.
+On a remote server, read [Remote access](#remote-access) before the first login. On this host open http://localhost:8080: the setup page creates the first account and its organization. `werbot-server setup` does the same from a shell ([organizations.md](organizations.md#set-up-on-the-server)).
 
 What runs (project `werbot`):
 

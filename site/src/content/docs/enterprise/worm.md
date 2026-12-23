@@ -140,6 +140,12 @@ A legal hold job can also fail because of the database, for example when a hold 
 
 Recordings that finish while the organization does not have the feature `worm` are kept by the hold in the Werbot database only. They get no S3 legal hold, also not when the feature returns; only the release of another hold that names them too adds it, for the holds that are left. To add it yourself, create a second hold with the same users, resources and window, and name the session IDs of recordings whose user or resource was deleted.
 
+## Suspended and deleted organizations
+
+An active legal hold refuses the deletion of an organization, by an owner and by an instance admin. Release it first. In a suspended organization, or one that waits for its deletion, holds can be read but not created or released. For a suspended organization with a hold, an instance admin resumes it first, then you release and delete. If a hold was created while the organization was being deleted, the purge waits for it: restore, release and delete again.
+
+Retention of recordings waits while the organization waits for its deletion, and goes on while it is suspended. A lock that keeps recordings in the storage of the installation can move the date of the purge later. Before the purge, Werbot turns off the S3 legal holds that it set and that released holds left on objects. The others [stay](#legal-holds-that-stay). Objects that a lock still keeps stay in the bucket ([what stays](/organization-data/#what-stays)).
+
 ## License
 
 Without the feature `worm` new recordings are not locked, and rules and holds cannot be created or changed. If only the [plan of the organization](/enterprise/#organizations-and-plans) lacks it, the page still shows the rules and holds left, and you can delete the rules and release the holds. Without it in the license the page shows none. Locks already set stay in the bucket until their date. Active holds keep working: retention still skips held recordings and the audit months of their windows.
@@ -148,7 +154,7 @@ When the license expires, rules can no longer be created or changed (`license ex
 
 ## Back to Community
 
-Removing the Enterprise build keeps S3 retentions and legal holds on the objects: the bucket still refuses to delete them, and `recording.retention` keeps such recordings and tries again. The rules, the legal holds and their windows are Enterprise data in the database: Community does not see them, so held recordings without an S3 legal hold are deleted by their retention again, and `audit.retention` drops audit months under a hold once they pass `WERBOT_AUDIT_RETENTION`.
+Removing the Enterprise build keeps S3 retentions and legal holds on the objects: the bucket still refuses to delete them, and `recording.retention` keeps such recordings and tries again. The rules, the legal holds and their windows are Enterprise data in the database: recording retention and audit retention in Community do not see them, so held recordings without an S3 legal hold are deleted by their retention again, and `audit.retention` drops audit months under a hold once they pass `WERBOT_AUDIT_RETENTION`. The deletion of an organization and its purge do see the holds: an active one refuses them ([Legal holds after a move back to Community](/organizations/#legal-holds-after-a-move-back-to-community)).
 
 The trigger `ee_legal_hold_keep_session` on the `session` table stays in the database. When a user or resource is deleted, it still adds their sessions to the active holds that name them, so the holds are complete after a return to Enterprise. Community does not turn off S3 legal holds. To know later which ones Werbot set, keep the table `ee_legal_hold_object`: its rows with `origin` `ours` are those.
 

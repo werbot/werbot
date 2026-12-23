@@ -1,6 +1,6 @@
 # Data of an organization
 
-Every organization has a data key of its own. Werbot encrypts the secrets and the session recordings of the organization with it, so a value of one organization does not open with the key of another.
+Every organization has a data key of its own. Werbot encrypts the secrets and the session recordings of the organization with it, so a value of one organization does not open with the key of another. [Deleting the organization](#delete-the-organization) destroys that key.
 
 ## Keys
 
@@ -25,7 +25,7 @@ The state is in the database:
 SELECT resealed_key_id FROM installation;
 ```
 
-It holds the id of the current installation key when a look found no secret of an organization under an installation key and no data key under a previous one, and is empty while something is left. It stays empty for good while there is a value that cannot be moved. The server log says `moving stored secrets to the keys of their organizations` with the number of organizations, `secrets moved to the key of the organization` for each of them, and `stored secrets of all organizations are sealed with their own keys` at the end. The last line and the state come with the next look, a minute or more after the jobs.
+It holds the id of the current installation key when a look found no secret of an organization under an installation key and no data key under a previous one, and is empty while something is left. It stays empty for good while there is a value that cannot be moved. It does not prove that every value opens: a value under a lost key is reported when something reads it. The server log says `moving stored secrets to the keys of their organizations` with the number of organizations, `secrets moved to the key of the organization` for each of them, and `stored secrets of all organizations are sealed with their own keys` at the end. The last line and the state come with the next look, a minute or more after the jobs.
 
 Every server looks again: while something is left after one minute and then less often, up to one hour; every hour when nothing is left, and once a day after a day without a finding. So the secrets that an old server still writes are moved too.
 
@@ -141,6 +141,37 @@ While a bucket is set, the page counts the recordings of that bucket only, not t
 
 A session that is running during the change keeps its recording in the gateway until the old settings return. It ends with `recording_unavailable` once its unsent data passes 64 MiB. If the old settings never return, what an ended session has not sent stays in the gateway spool: it counts against `WERBOT_GATEWAY_SPOOL_MAX` and can hold new chunks of the organization back by up to 30 s ([failure-modes.md](failure-modes.md#failure-matrix)). Change or remove the bucket while no session of the organization is being recorded.
 
+## Delete the organization
+
+An owner deletes the organization on **Organization, Organization data**, an instance admin under **Instance, Organizations**. Who can do what, the refusals and how to restore are in [organizations.md](organizations.md#suspend-delete-and-restore-an-organization). The data stays for at least 30 days. Then an hourly job, the purge, removes it for good. An active legal hold refuses a deletion. A suspended organization cannot release a hold, so an instance admin resumes it first ([organizations.md](organizations.md#suspend-delete-and-restore-an-organization)). A Community build [counts the holds of Enterprise too](organizations.md#legal-holds-after-a-move-back-to-community).
+
+Take what you need before the purge date:
+
+- Download an [export](#export). It has no stored secrets, and recordings can be missing from it. The purge deletes the exports that lie in the storage of the installation.
+- With Enterprise password rotation only Werbot knows the passwords that rotation set, and it does not show them. Before you delete the organization, turn rotation off and set a new password on each target yourself. No export has these passwords, and after the purge nobody has them.
+
+### What the purge does
+
+1. Enterprise modules remove what they keep elsewhere. Today that is the S3 legal holds that Werbot set and that released holds left on recordings. A [module that fails](failure-modes.md#a-module-that-fails) holds the purge back.
+2. It deletes the recordings and exports of the organization in the storage of the installation, with all their versions.
+3. It deletes the queued jobs of the organization. Emails that are already queued are sent as usual.
+4. It destroys the data key. From then on a copy of an encrypted object or secret cannot be read without a backup of the database.
+5. It deletes the rows of the organization, then looks into the storage again.
+6. It deletes the organization and the accounts of its members who belong to no other organization and are not instance admins.
+
+A purge that has begun cannot be stopped or undone. A server that stops in the middle goes on at a later run. When something forbids the purge, it [waits](failure-modes.md#a-purge-that-waits).
+
+### What stays
+
+- Objects that a retention or a legal hold locks in the bucket of the installation. Werbot never deletes them later: remove them yourself, or with a lifecycle rule, after the lock ends. Recordings of version 1.2 and older were never encrypted, so a locked one stays readable. With Enterprise, `modules_left` in `organization.purged` names objects that keep a legal hold after a hold of Werbot.
+- A former bucket or directory of the installation of the same kind as the present one: the purge does not know it, and `organization.purged` does not name it. The operator deletes `orgs/<organization id>/` and `<organization id>/` there ([before you change the storage](configuration.md#session-recordings)).
+- Your own bucket, the present one and earlier ones: the purge deletes nothing there. With Enterprise it only turns off the S3 legal holds that Werbot set and that released holds left, in the bucket that is set. When recordings of a released hold lie in a bucket that was removed, does not answer or refuses, the purge [waits for the module](failure-modes.md#a-module-that-fails). Recordings stay under `<prefix><organization id>/`, exports under `<prefix><organization id>/exports/`. Without the key they cannot be opened, except the `manifest.json` of each recording. Delete them yourself.
+- Accounts that belong to another organization, also with a disabled membership, and accounts of instance admins. People who were removed from the organization before the purge keep their accounts.
+- Downloaded exports, events that audit sinks received, and backups. A database backup from before the purge holds the data key, encrypted with `WERBOT_SECRET_KEY`. With both, what stayed can be read again.
+- The events about the organization in the audit log of the installation, with its id and name. The last one, `organization.purged`, lists what stayed and where. It also keeps the id of the account that asked for the deletion, also when that account is deleted.
+
+Other servers can keep opened CA and key store signers and Jira access tokens of the organization in memory until they restart. Restart them if that matters.
+
 ## Export
 
 An owner can export the data of the organization as one `tar.gz` file: **Organization → Organization data**, **Start export**. Admins and members do not see the section, and the server refuses them. The export is not a backup and does not have everything: read below what is left out.
@@ -185,7 +216,7 @@ One recording that cannot be read does not stop the export. Werbot leaves it out
 
 ### Start and download
 
-Starting an export needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). Werbot makes the export in the background, which can take hours; you can leave the page. An organization makes one export at a time: while one is waiting or running, however long, the button is closed and the API answers `an export of the organization is not finished yet`. After that one export is possible in 24 hours, counted from the start of the last one. An export that failed does not count. The page shows the time of the next possible start, and the API answers `next export possible at <time>: too many requests`.
+Starting an export needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). Werbot makes the export in the background, which can take hours; you can leave the page. An organization makes one export at a time: while one is waiting or running, however long, the button is closed and the API answers `an export of the organization is not finished yet`. After that one export is possible in 24 hours, counted from the start of the last one. An export that failed does not count. The page shows the time of the next possible start, and the API answers `next export possible at <time>: too many requests`. Export works while the plan is frozen. In a suspended organization, and in one that waits for its deletion, the owner can still start and download it ([organizations.md](organizations.md#suspend-delete-and-restore-an-organization)). After the purge begins, nothing can be started or downloaded.
 
 A ready export can be downloaded for 7 days or until a newer one [replaces](#a-new-export-replaces-the-earlier-one) it, by any owner, as often as needed. Each download needs a fresh second factor too:
 

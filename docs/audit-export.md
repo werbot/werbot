@@ -13,6 +13,8 @@ This page is about sending events to another system all the time. To take the da
 
 An export of the organization does not move the cursor of a sink and does not replace one: it has no OCSF format, and it is deleted after 7 days, or when a newer one [replaces](organization-data.md#a-new-export-replaces-the-earlier-one) it. Its own events `org_export.*` go to the sinks with the category `audit`.
 
+An organization that is suspended or waits for its deletion can still be exported, and its sinks go on sending until the purge deletes them. Events that a sink had not delivered by then are lost. The purge deletes the exports in the storage of the installation. Those in an own bucket stay there and cannot be opened any more ([organization-data.md](organization-data.md#delete-the-organization)).
+
 ## Sinks
 
 | Kind | Transport | Formats |

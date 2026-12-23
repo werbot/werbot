@@ -214,6 +214,8 @@ A refused, unknown or menu-login request gets `false` without payload, so it rev
 
 ## Channel checks
 
+A suspended organization, or one that waits for its deletion, gives its gateways an empty policy: open sessions end and no new one starts ([failure-modes.md](failure-modes.md#an-organization-that-is-not-active)). The [purge](organization-data.md#delete-the-organization) deletes the pools, instances and join tokens of the organization. Stop those gateways; an [embedded gateway](#embedded-gateway) changes to another organization by itself.
+
 Every channel is checked when it opens:
 
 - A stream or datagram target must be `host:port` with a port above 0.

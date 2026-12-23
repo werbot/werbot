@@ -84,6 +84,10 @@ With the setting `sso_enforced` (`SettingsService/UpdateSettings`) the members o
 
 With several organizations, a member whose address is outside the verified domains is not offered the IdP. Give such a member the direct link: `<WERBOT_WEB_URL>/api/oidc/<idp_id>/start`, or `<WERBOT_WEB_URL>/api/sso/<kind>/<idp_id>/start` for a SAML [connector](#external-connectors-enterprise). An LDAP provider has no such link: with several organizations its form opens after the email step only for an address of a verified domain, or when a signed-in member switches into an organization that requires SSO.
 
+### The last provider
+
+An owner can switch off or delete the last identity provider, and the web UI warns first. People without a Werbot password then cannot sign in once their sessions end. So before the last provider goes, an owner needs a Werbot password. An owner whose account came from a provider cannot set one ([No password for IdP users](#no-password-for-idp-users)). Invite somebody who has no account yet as owner: they set a password when they accept. Or make a member who has a password an owner. Do this before you remove the provider, while the plan is active. A [frozen plan](failure-modes.md#a-frozen-plan) refuses new invitations and role changes, but SAML and LDAP providers can still be switched off or removed.
+
 ## Claims mapping
 
 The mapping (`claims_mapping` in the API) is a list of rules stored with the IdP. In the web UI, open it from the row menu of the IdP on **Settings, Single sign-on** (**Claim mapping**); the IdP drawer holds the connection fields only.
@@ -152,6 +156,7 @@ Werbot keeps the IdP refresh token of each linked user (sealed with the [key of 
 - The IdP accepts the token: the check passes and a new refresh token, when issued, replaces the old one.
 - The IdP answers `invalid_grant` (user disabled or deleted, session ended, token revoked): Werbot ends the cookie sessions of the user in the IdP's organization, revokes the CLI sessions there with the reason `idp`, drops the token and writes the audit event `idp.recheck.revoke`.
 - The IdP is unreachable (network error, timeout, 5xx): nothing changes. Sessions stay, and the link is asked again 50 minutes later. An unreachable IdP does not hold back the links of other IdPs.
+- Werbot cannot open the stored token, because the data key of the organization is lost or cannot be read: the IdP is not asked and nothing changes. The log has `idp recheck: links` with the organization. [Restore the key](organization-data.md#restore-a-lost-key), or end the sessions yourself.
 
 The same check runs when a CLI session renews its token ([cli.md](cli.md)) and refreshes only links not checked for 50 minutes. If the IdP refuses, the renewal fails and the sessions of the user are revoked. If the IdP is unreachable, the renewal goes on.
 

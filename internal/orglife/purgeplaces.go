@@ -18,7 +18,7 @@ type purgeRemains struct {
 	// the installation. A storage that it did not use at the begin has no place: the
 	// rows name its kind only.
 	Store string `json:"store"`
-	// Endpoint and Bucket are those of an own bucket, "" when the journal of the
+	// Endpoint and Bucket are those of an own bucket, "" when the audit log of the
 	// organization does not have them any more.
 	Endpoint string `json:"endpoint,omitempty"`
 	Bucket   string `json:"bucket,omitempty"`

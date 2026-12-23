@@ -112,7 +112,7 @@ func (r *purgeRun) hooksFailed(ctx context.Context, failed []string, err error) 
 	})
 }
 
-// audit writes action to the journal of the installation: that of the organization
+// audit writes action to the audit log of the installation: that of the organization
 // goes with it.
 func (r *purgeRun) audit(ctx context.Context, tx pgx.Tx, action string, data map[string]any) error {
 	return auditlog.Write(ctx, tx, auditlog.Event{ActorKind: "system", Action: action,

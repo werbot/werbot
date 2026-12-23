@@ -17,7 +17,7 @@ A CLI token stays in the organization it was issued for; `werbot login --org` an
 
 - **Login page.** It asks for the email first and then offers what [`StartLogin`](sso.md#sign-in-by-email-address) answers for it: the password field, a button for each identity provider, or both. **Use another email** goes back to the first step. When the organization requires SSO, only the buttons show, with the link **Owner? Sign in with your password**. With one organization the buttons also appear after the email step, no longer on the first one.
 - **Organization switcher.** The profile menu lists the user's organizations and marks the current one; choosing another one switches to it. It is hidden for a user with one organization who may not create another. **Create organization** shows when `org_creation` allows it and opens the new organization. An organization that requires SSO sends the browser to its identity provider, and a missing fresh second factor opens the step-up dialog first. After a switch the other tabs of the browser reload.
-- **Instance.** Instance admins get the section **Instance**: **Organizations** (list and create), **Settings** (`org_creation`), **Audit log** (the events of the installation), **Users** (delete an account) and, in Enterprise, **License**. A user without the flag who opens these pages is sent to the start page.
+- **Instance.** Instance admins get the section **Instance**: **Organizations** (list, create, suspend, resume and delete), **Settings** (`org_creation`), **Audit log** (the events of the installation), **Users** (delete an account) and, in Enterprise, **License**. A user without the flag who opens these pages is sent to the start page.
 - **Email domains.** **Organization, Security, Email domains** (`/settings/domains`) adds, verifies and deletes the organization's [verified domains](sso.md#verified-domains) and shows the TXT record of each.
 
 Organization creation dates and the checked and missing-since days of domains are calendar days in the time zone of the browser, as is the date filter of the audit log. The audit log and the **Added** column of Email domains show how long ago. License dates are UTC days.
@@ -87,7 +87,7 @@ Through a provider or SCIM a person gets the role `member`, or `admin` when the 
 
 ## Create an organization
 
-An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization or deletes it: create the organization again. The empty one stays in the list.
+An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization: create the organization again and [delete](#suspend-delete-and-restore-an-organization) the empty one.
 
 `OrganizationService/CreateOrganization` (`{"name": "Globex"}`) creates an organization owned by the caller. The setting `org_creation` decides who may call it:
 
@@ -119,6 +119,54 @@ An instance admin who is an admin or member, not an owner, of an organization th
 
 Sessions keep what they were opened with. A domain that loses its verification ends no session; the next sign-in follows the new state. A browser session ends 7 days after its last use, so remove the member to end one at once.
 
+## Suspend, delete and restore an organization
+
+| Who | Can | Where |
+| --- | --- | --- |
+| An owner | Delete the active organization; restore a deletion by an owner | **Organization, Organization data**; **Restore** in the banner at the top. `OrganizationService/DeleteOrganization` (`{"confirmName": "Acme"}`), `RestoreOrganization` |
+| An instance admin | Suspend, resume, delete | **Instance, Organizations**, the menu of a row. `InstanceService/SuspendOrganization`, `ResumeOrganization`, `DeleteOrganization` (`{"orgId": "…"}`) |
+
+All of these need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). A suspension and a deletion sign everybody out of the organization at once. CLI sessions, agent profiles and MCP clients of the organization end, with the agent runs they opened. What works afterwards is in [failure-modes.md](failure-modes.md#an-organization-that-is-not-active).
+
+**Suspend** takes an active organization. Members can sign in again and read what their role allows. Nobody can change anything, and no session runs. **Resume** makes it active again. A suspension does not stop the owner from reading and exporting the data of the organization.
+
+**Delete** by an owner takes an active organization, and the name typed exactly. Then only owners can open it, to read, export or restore it. **Delete** by an instance admin takes an active or suspended one. No owner can restore that deletion, also when the instance admin is an owner: an instance admin does, with **Resume**.
+
+An owner restores a deletion that an owner asked for. If that person is no longer an owner, or the account is gone, only an instance admin can. Restoring and resuming work until the purge begins. Nothing that ended comes back: people sign in again, MCP clients are connected again, agent runs are started again, and agent profiles are created again, which a frozen plan refuses.
+
+The data is removed 30 days after the deletion at the earliest. The date is later when an S3 Object Lock keeps a recording in the storage of the installation longer: by a retention rule of Werbot Enterprise or by the default retention of the bucket. The recording retention in **Settings, Session recordings** of the organization does not move the date. Recordings in an own bucket do not either, and neither do exports. The [purge](organization-data.md#delete-the-organization) runs every hour.
+
+A deletion, by an owner or by an instance admin, is refused with:
+
+| Answer | What to do |
+| --- | --- |
+| `type the organization name to confirm` | Type the name as it is shown. |
+| `organization has an active legal hold: release it in the Enterprise edition first, an expired license is enough` | Release the hold first. A suspended organization cannot release it: an instance admin resumes it first. In a Community build, see [below](#legal-holds-after-a-move-back-to-community). |
+| `organization holds the installation signing key; rotate it to built-in keys first` | [Rotate the OAuth signing key](ssh-ca.md#rotation) to a built-in key. |
+| `this organization cannot be deleted: no other organization that is not being deleted has an active owner` | Another organization needs an owner who is not disabled ([Instance admins](#instance-admins)). |
+| `the last organization of an instance admin cannot be deleted: …` | An instance admin must be able to manage the installation from another organization. Verify the domain of the admin's email there, or make a member there an instance admin who signs in with a password. |
+| `the legal holds cannot be read, try again later` | The server log names the cause. |
+| `the retention of the recordings cannot be read, try again later` | Check that the access key of the recording storage has `s3:GetBucketObjectLockConfiguration`. The server log names the cause. |
+
+### Legal holds after a move back to Community
+
+A legal hold of Werbot Enterprise stays in the database when you move back to Community. While it is active, the deletion of its organization is refused and a purge waits. For this alone the core reads the table `ee_legal_hold`. If the table cannot be read, the deletion is refused with `the legal holds cannot be read, try again later`, and the server log names the table. A table that was dropped or moved to another schema counts as no table, and then nothing is held. Recording retention and audit retention in Community do not see these holds.
+
+Whoever placed the hold decides whether it may end. Ask that person first. Then release it in one of two ways.
+
+- In the Enterprise build of the same version. An expired license is enough. A hold cannot be released in a suspended organization or in one that waits for its deletion, so resume or restore it first. Release the hold, wait until Werbot has turned off the S3 legal holds that it set, and go back to Community.
+- With SQL, when you have no Enterprise build. Run this in the database as the user of `WERBOT_DATABASE_URL`, with the id of the organization in both places. Run it first without the `UPDATE` line: it lists the active holds and changes nothing.
+
+```sql
+BEGIN;
+SET LOCAL ROLE werbot_system;
+SELECT id, case_name, created_at FROM ee_legal_hold WHERE org_id = '<organization id>' AND released_at IS NULL;
+UPDATE ee_legal_hold SET released_at = now() WHERE org_id = '<organization id>' AND released_at IS NULL;
+COMMIT;
+```
+
+The script ends every active hold of that organization and changes nothing else. `released_by` stays empty and no event is written, so write down who decided it, when and why. The S3 legal holds stay on the objects. The purge cannot delete those objects and counts them in `objects_locked`. The owner of the bucket removes their legal holds ([Legal holds that stay](https://docs.werbot.com/enterprise/worm/#legal-holds-that-stay)). A purge that waited goes on at its next date, at most a day later.
+
 ## Delete a user account
 
 `InstanceService/DeleteUser` (`{"email": "bob@example.com"}`) deletes the account with its memberships in every organization, the AI agents the user sponsors and their runs, SSH keys, second factors, identity provider links, and browser and CLI sessions. The next API request with one of those sessions is refused. It cannot be undone. The call is refused with
@@ -142,10 +190,15 @@ Events of the installation belong to no organization. Only instance admins read 
 | Event | When |
 | --- | --- |
 | `instance.org.create` | An organization was created, by an instance admin or by a user for themselves; data has `org_id` and `name`. |
+| `instance.org.suspend`, `.resume`, `.delete` | An instance admin suspended, resumed or deleted an organization; data has `org_id` and `name`, and `purge_after` for a deletion. |
+| `organization.purge_blocked` | A purge [waits](failure-modes.md#a-purge-that-waits); data has `org_id`, `name`, `reason` and `purge_started`; for `former_storage` also `stores`, for `module_hook` also `modules` and `waits_until`. |
+| `organization.purge_hook_failed` | A module failed for seven days, so the purge goes on without it. |
+| `organization.purge_storage_left` | An operator [gave up a former storage](failure-modes.md#a-former-storage). |
+| `organization.purged` | A purge ended; data has `org_id`, `name`, `deleted_by` and `deleted_at` (the id of the account that asked for the deletion, and when it asked), `rows`, `objects`, `objects_locked`, `accounts`, `hooks_failed`, `modules_left`, `modules_left_complete` and `left`, the places where something stayed. |
 | `instance.setup` | An operator [set the installation up on the server](#set-up-on-the-server); the target is the account, data has `email`, and `org_id` and `name` of its organization. |
 | `instance.settings.update` | The installation settings changed; data has `org_creation`. |
 | `instance.user.delete` | An instance admin deleted an account; data has `email`. |
 | `license.set`, `license.delete` | The license was uploaded or removed. |
 | `auth.password_reset_request`, `auth.password_reset` | A user without any membership reset the password. |
 
-The organizations see their side in their own audit log: `organization.create` when a user created it for themselves, `member.invite` for the invited owner, and `member.remove` with the reason `account_deleted` when an account was deleted. The actor of that `member.remove` is the system; the instance admin is named only in the event of the installation. An organization also records `auth.login` with the method `switch` when a user switches into it, and `org_domain.add`, `org_domain.verify`, `org_domain.delete` and `org_domain.unverify` with the `domain`. The system writes `org_domain.unverify` with the `reason` `txt_missing` (no record) or `dns_unavailable` (no answer from DNS).
+The organizations see their side in their own audit log: `organization.create` when a user created it for themselves, `member.invite` for the invited owner, and `member.remove` with the reason `account_deleted` when an account was deleted. The actor of that `member.remove` is the system; the instance admin is named only in the event of the installation. Suspending, resuming, deleting and restoring write `organization.suspend`, `.resume`, `.delete` and `.restore` there; the actor is the system when an instance admin did it. These events go with the organization when it is purged. An organization also records `auth.login` with the method `switch` when a user switches into it, and `org_domain.add`, `org_domain.verify`, `org_domain.delete` and `org_domain.unverify` with the `domain`. The system writes `org_domain.unverify` with the `reason` `txt_missing` (no record) or `dns_unavailable` (no answer from DNS).

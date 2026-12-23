@@ -16,7 +16,7 @@ import (
 )
 
 // maxPurgeLeft bounds what one hook names as left, in bytes of JSON: it stays in the
-// journal of the installation for good.
+// audit log of the installation for good.
 const maxPurgeLeft = 64 << 10
 
 // maxPurgeDepth bounds how deep it is nested, itself included: the report around it
@@ -52,7 +52,7 @@ func (m *module) OnOrgPurge(fn func(ctx context.Context, orgID uuid.UUID) (left 
 	})
 }
 
-// storable copies left as the report of a purge and the journal store it (jsonb), so
+// storable copies left as the report of a purge and the audit log store it (jsonb), so
 // that a module cannot change it later. What they cannot store is an error of the
 // module: found only when it is stored, it would stop the purge for good.
 func storable(left map[string]any) (stored map[string]any, err error) {
