@@ -93,8 +93,8 @@ func readStatus(r io.Reader) error {
 		return ErrTruncated
 	case s.Reason == reasonExitCode:
 		for _, c := range s.Details.Causes {
-			if code, err := strconv.Atoi(c.Message); c.Reason == causeExitCode && err == nil && code != 0 {
-				return &ExitError{Code: code}
+			if code, err := strconv.ParseInt(c.Message, 10, 32); c.Reason == causeExitCode && err == nil && code != 0 { // 32: the session keeps no more
+				return &ExitError{Code: int(code)}
 			}
 		}
 	}

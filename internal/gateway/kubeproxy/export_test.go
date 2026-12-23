@@ -43,3 +43,6 @@ func PassFrames(client bool) func(p []byte) (int, error) {
 	f.left = map[uint32]int64{1: clusterSends[chanStdout], 3: clusterSends[chanStderr], 5: clusterSends[chanError]}
 	return f.pass
 }
+
+// ReadStatus is readStatus.
+var ReadStatus = readStatus
