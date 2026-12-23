@@ -8,6 +8,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -47,6 +48,11 @@ func (s *Service) startOAuthRotation(ctx context.Context, p principal.Principal,
 		return CA{}, err
 	}
 	ca, err := s.rotateOAuth(ctx, p, "ca.rotation.start", func(tx pgx.Tx) (oauth.KeyState, map[string]any, error) {
+		if key.OrgID != nil { // a deletion of that organization asks for this key once, under the same lock
+			if err := orgstate.RequireActive(ctx, tx, *key.OrgID); err != nil {
+				return oauth.KeyState{}, nil, err
+			}
+		}
 		k, err := oauth.StartRotation(ctx, tx, key, time.Now())
 		return k, withKeyStore(map[string]any{}, keyStore), err
 	})

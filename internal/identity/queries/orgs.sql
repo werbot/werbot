@@ -18,3 +18,10 @@ SELECT (org_creation = 'users')::bool AS allowed FROM installation;
 -- time of its last second factor. 0 rows: the old session has ended already.
 WITH old AS (DELETE FROM user_session o WHERE o.id = @old_id AND o.org_id = @org_id RETURNING o.mfa_at)
 UPDATE user_session s SET mfa_at = old.mfa_at FROM old WHERE s.token_hash = @token_hash;
+
+-- name: IsOrphaned :one
+-- Whether the user has no membership left, a disabled one included, and is not
+-- an instance admin. The caller has the lock of LockUserForDeletion: no
+-- membership appears after the answer.
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = @id AND NOT u.instance_admin
+    AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id));

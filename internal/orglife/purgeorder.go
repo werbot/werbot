@@ -32,10 +32,10 @@ var unpurged = map[string]string{
 //
 // It fails when the catalog shows a foreign key, a missing right or a policy that
 // would stop a purge half way. Only tables that lose rows with an organization
-// count, or that name one of them. It does not see: a trigger that refuses although
-// the organization is gone, or after an update, or on organization itself; a check,
-// or a MATCH FULL, that a cleared column breaks; a rule on a table that no batch
-// empties.
+// count, or that name one of them. It does not see: a trigger that refuses or skips
+// the row although the organization is gone, or after an update, or on organization
+// itself; a check, or a MATCH FULL, that a cleared column breaks; a rule on a table
+// that no batch empties. So the purge looks for rows once more at its end.
 func PurgeOrder(ctx context.Context, tx pgx.Tx) (batches, last []string, err error) {
 	g, err := readPurgeGraph(ctx, tx)
 	if err != nil {

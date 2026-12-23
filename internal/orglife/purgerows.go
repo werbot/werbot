@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -18,11 +19,11 @@ import (
 const purgeBatch = 10_000
 
 // PurgeTables deletes the rows of the organization org for good, table by table in
-// the order of PurgeOrder, and returns how many. What it leaves goes with the row
-// of the organization. It can be stopped at any time and called again. It asks
+// the order of PurgeOrder but for those of leave, and returns how many. What it
+// leaves goes with the row of the organization. It can be stopped at any time and called again. It asks
 // nobody: the caller has read the state of the organization and its legal holds, and
 // that no key of the installation needs its key store (unpurged).
-func PurgeTables(ctx context.Context, pool *pgxpool.Pool, org uuid.UUID) (int64, error) {
+func PurgeTables(ctx context.Context, pool *pgxpool.Pool, org uuid.UUID, leave ...string) (int64, error) {
 	var tables []string
 	if err := dbx.System(ctx, pool, dbx.ReasonPurge, func(tx pgx.Tx) (err error) {
 		tables, _, err = PurgeOrder(ctx, tx)
@@ -32,6 +33,9 @@ func PurgeTables(ctx context.Context, pool *pgxpool.Pool, org uuid.UUID) (int64,
 	}
 	var total int64
 	for _, table := range tables {
+		if slices.Contains(leave, table) {
+			continue
+		}
 		n, err := purgeRows(ctx, pool, org, table, purgeBatch)
 		total += n
 		if err != nil {

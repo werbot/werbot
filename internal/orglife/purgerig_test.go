@@ -52,7 +52,7 @@ func (r *purgeRig) purgeServer(t *testing.T, stores *Stores) *river.Client[pgx.T
 	logger := slog.New(slog.NewTextHandler(r.log, nil))
 	workers := river.NewWorkers()
 	river.AddWorker(workers, r.jobRig.exports(stores))
-	RegisterPurge(workers, r.pool, stores, logger)
+	RegisterPurge(workers, r.pool, stores, PurgeDeps{}, logger)
 	c, err := jobs.NewClient(r.pool, workers, nil, logger, tenancy.Middleware(tenancy.SystemJobs, logger))
 	require.NoError(t, err)
 	return c

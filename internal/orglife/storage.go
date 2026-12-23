@@ -65,7 +65,7 @@ func (s *Stores) settings(ctx context.Context, orgID uuid.UUID) (row storageRow,
 			Scan(append(row.fields(), &row.secret, &row.keyID)...)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		s.forget(orgID)
+		s.Forget(orgID)
 		return storageRow{}, errNoStorage
 	}
 	if err != nil {
@@ -228,7 +228,7 @@ func (s *Storage) Delete(ctx context.Context) (left int64, err error) {
 	if err != nil {
 		return 0, err
 	}
-	s.stores.forget(p.OrgID)
+	s.stores.Forget(p.OrgID)
 	return left, nil
 }
 

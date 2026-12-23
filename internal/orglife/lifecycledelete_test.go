@@ -17,6 +17,11 @@ import (
 
 const month = 30 * 24 * time.Hour
 
+const (
+	refusedHeld   = "organization has an active legal hold: release it in the Enterprise edition first, an expired license is enough: failed precondition"
+	refusedUnread = "the legal holds cannot be read, try again later: unavailable"
+)
+
 // ways are the two deletions of A.
 func (r *lifeRig) ways(t *testing.T) map[string]func() (time.Time, error) {
 	return map[string]func() (time.Time, error){
@@ -106,8 +111,7 @@ func TestDeleteBlockedByLegalHold(t *testing.T) {
 	held := func(org uuid.UUID) []recordings.Window {
 		return []recordings.Window{{OrgID: org, To: time.Now().Add(-time.Hour)}}
 	}
-	const text = "organization has an active legal hold: failed precondition"
-	const unread = "the legal holds cannot be read, try again later: unavailable"
+	const text, unread = refusedHeld, refusedUnread
 
 	r.holds = func(int) ([]recordings.Window, error) { return held(r.b.ID), nil }
 	r.deletes(t, month, "control: a hold of B")
@@ -161,7 +165,7 @@ func TestDeleteHoldsHang(t *testing.T) {
 		return nil, ctx.Err()
 	}
 	r.life.holdsWait = 100 * time.Millisecond
-	r.refused(t, "the legal holds cannot be read, try again later: unavailable", "no answer")
+	r.refused(t, refusedUnread, "no answer")
 
 	hang = false
 	r.life.deleting <- struct{}{} // another deletion
@@ -170,7 +174,7 @@ func TestDeleteHoldsHang(t *testing.T) {
 	idle := r.pool.Stat().AcquireCount()
 	_, err := r.life.Delete(ctx, ownerOf(r.a), r.a.Name)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.Equal(t, idle, r.pool.Stat().AcquireCount(), "it waits without a connection")
+	assert.Equal(t, idle+1, r.pool.Stat().AcquireCount(), "one for the look at the table before; it waits without a connection")
 	<-r.life.deleting
 	r.deletes(t, month, "control")
 }

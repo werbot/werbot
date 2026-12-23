@@ -17,6 +17,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
@@ -210,4 +211,24 @@ func TestOrphanedKeyStoreKey(t *testing.T) {
 	as, err := oauth.ReadState(ctx, svc.pool)
 	require.NoError(t, err)
 	assert.Empty(t, as.NextKeyStore, "the orphaned AS key is not used")
+}
+
+// TestSigningKeyNeedsActiveOrg: the key store of an organization that is deleted at the
+// same moment does not get the key that signs for the installation: the start of the
+// rotation waits for the deletion and is refused. A built-in key belongs to no
+// organization.
+func TestSigningKeyNeedsActiveOrg(t *testing.T) {
+	svc, pool, f := rotationStand(t)
+	svc.cfg.KeyStores = newStoreRig(t).reg
+	ctx := context.Background()
+	owner := f.Principal(f.OwnerID)
+	owner.InstanceAdmin = true
+	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box))
+	start := func(keyStore string) func() error {
+		return func() error { _, err := svc.StartRotation(ctx, owner, CAPurposeOAuth, keyStore); return err }
+	}
+	err := lockedDuring(t, pool, start("test"), "", lock(`UPDATE organization SET state = 'pending_deletion', purge_after = now() WHERE id = $1`, f.OrgID), nothing)
+	require.ErrorIs(t, err, orgstate.ErrPendingDeletion)
+	assert.Zero(t, count(t, pool, "SELECT count(*) FROM oauth_signing_key WHERE org_id IS NOT NULL OR rotation_state = 'rotating'"))
+	require.NoError(t, start("")())
 }

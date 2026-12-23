@@ -671,6 +671,7 @@ type Organization struct {
 	PurgeAfter     *time.Time
 	DeletedBy      *uuid.UUID
 	PurgeStartedAt *time.Time
+	PurgeReport    []byte
 }
 
 type PathRule struct {

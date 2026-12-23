@@ -115,7 +115,7 @@ func (s *Stores) Current(ctx context.Context, orgID uuid.UUID) (string, error) {
 	}
 	switch {
 	case errors.Is(err, errNoStorage), errors.Is(err, sdk.ErrLimitReached):
-		s.forget(orgID)
+		s.Forget(orgID)
 		return s.installKind, nil
 	case err != nil:
 		return "", err
@@ -195,9 +195,9 @@ func (s *Stores) open(ctx context.Context, in StorageSettings, secret string) (*
 		AccessKey: in.AccessKey, SecretKey: secret}, s.ownHTTP, nil)
 }
 
-// forget drops the client of the own bucket of orgID, and its secret with it,
+// Forget drops the client of the own bucket of orgID, and its secret with it,
 // after the settings went or the plan did, and ends the limit of uploads.
-func (s *Stores) forget(orgID uuid.UUID) {
+func (s *Stores) Forget(orgID uuid.UUID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e := s.own[orgID]; e != nil {

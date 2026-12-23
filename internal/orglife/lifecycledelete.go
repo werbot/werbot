@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,7 +25,7 @@ const (
 
 var (
 	errConfirmName = fmt.Errorf("type the organization name to confirm: %w", apperr.ErrInvalidArgument)
-	errHeld        = fmt.Errorf("organization has an active legal hold: %w", apperr.ErrFailedPrecondition)
+	errHeld        = fmt.Errorf("organization has an active legal hold: release it in the Enterprise edition first, an expired license is enough: %w", apperr.ErrFailedPrecondition)
 	errSigningKey  = fmt.Errorf("organization holds the installation signing key; rotate it to built-in keys first: %w", apperr.ErrFailedPrecondition)
 	errLastOfAdmin = fmt.Errorf("the last organization of an instance admin cannot be deleted: an instance admin must be able to manage the installation from another organization; "+
 		"that takes an enabled membership in one that is not being deleted, and there a sign-in with a password or a verified email domain: %w", apperr.ErrFailedPrecondition)
@@ -204,7 +203,7 @@ func (s *Stores) installRetention(ctx context.Context) (time.Duration, error) {
 // notHeld refuses an organization with an active legal hold, and any while the
 // holds cannot be read.
 func (l *Lifecycle) notHeld(ctx context.Context, orgID uuid.UUID) error {
-	held, err := heldNow(ctx, l.holds, l.holdsWait, orgID)
+	held, err := heldNow(ctx, l.system, l.holds, l.holdsWait, orgID)
 	switch {
 	case err != nil:
 		l.logger.ErrorContext(ctx, "delete organization: the legal holds cannot be read", "org_id", orgID, "err", err)
@@ -213,16 +212,4 @@ func (l *Lifecycle) notHeld(ctx context.Context, orgID uuid.UUID) error {
 		return errHeld
 	}
 	return nil
-}
-
-// heldNow reports whether orgID has an active legal hold; holds may take wait. A
-// window without an organization holds every one. With an error it is true.
-func heldNow(ctx context.Context, holds func(context.Context) ([]recordings.Window, error), wait time.Duration, orgID uuid.UUID) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
-	windows, err := holds(ctx)
-	if err != nil {
-		return true, err
-	}
-	return slices.ContainsFunc(windows, func(w recordings.Window) bool { return w.OrgID == orgID || w.OrgID == uuid.Nil }), nil
 }

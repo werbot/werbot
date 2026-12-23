@@ -77,3 +77,32 @@ func deleteAccount(ctx context.Context, st *dbq.Queries, userID uuid.UUID) ([]db
 	}
 	return orgs, st.DeleteUser(ctx, userID)
 }
+
+// DeleteOrphanedAccounts deletes the accounts of userIDs, the members of an
+// organization that tx has deleted, that belong to no organization any more, and
+// returns how many. An instance admin stays. So does whoever joins another
+// organization at the same moment: the answer comes under the lock of the account,
+// which every new membership needs. The caller has the lock of the installation.
+func (s *Service) DeleteOrphanedAccounts(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID) (deleted int, err error) {
+	st := newStore(tx)
+	for _, id := range userIDs {
+		switch err := ensureDeletable(ctx, tx, id); {
+		case errors.Is(err, apperr.ErrNotFound), errors.Is(err, apperr.ErrFailedPrecondition):
+			continue
+		case err != nil:
+			return 0, err
+		}
+		orphaned, err := st.IsOrphaned(ctx, id)
+		if err != nil {
+			return 0, err
+		}
+		if !orphaned {
+			continue
+		}
+		if _, err := deleteAccount(ctx, st, id); err != nil {
+			return 0, err
+		}
+		deleted++
+	}
+	return deleted, nil
+}

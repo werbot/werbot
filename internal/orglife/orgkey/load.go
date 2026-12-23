@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 // errOtherOrg means that the row of an organization holds the key of another.
@@ -126,8 +127,18 @@ func stored(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lock string) (wrapp
 }
 
 // insert stores a new random key unless orgID has one by now. It waits for
-// another transaction that is storing one.
+// another transaction that is storing one. An organization whose purge has begun
+// gets none (orgstate.ErrPurging): a new key would outlive the destroyed one. The
+// purge begins with the row FOR UPDATE, which waits for a key that is being stored.
 func (k *Keys) insert(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (created bool, err error) {
+	var purging bool
+	err = tx.QueryRow(ctx, "SELECT purge_started_at IS NOT NULL FROM organization WHERE id = $1 FOR KEY SHARE", orgID).Scan(&purging)
+	switch {
+	case err != nil && !errors.Is(err, pgx.ErrNoRows): // without a row the foreign key refuses
+		return false, fmt.Errorf("orgkey: lock organization: %w", err)
+	case purging:
+		return false, orgstate.ErrPurging
+	}
 	secret := make([]byte, keyLen)
 	if _, err := rand.Read(secret); err != nil {
 		return false, fmt.Errorf("orgkey: random: %w", err)

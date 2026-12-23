@@ -31,6 +31,7 @@ type module struct {
 	part    sdk.SnapshotPart // AddSnapshotPart; nil: none
 	reqs    []sdk.SessionRequirement
 	maskers []sdk.TextMasker // AddTextMasker, in the order added
+	purges  []purgeHook      // OnOrgPurge, in the order added
 }
 
 var _ sdk.Host = (*module)(nil)

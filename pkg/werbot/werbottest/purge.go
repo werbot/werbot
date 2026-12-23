@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
@@ -17,6 +18,17 @@ import (
 func NewFullTenant(t testing.TB, pool *pgxpool.Pool, name string) Tenant {
 	t.Helper()
 	return dbtest.NewFullTenant(t, pool, name)
+}
+
+// LegalHold is what the core itself finds in the database of pool about a legal hold of
+// the organization org, without asking the module that keeps the holds.
+func LegalHold(t testing.TB, pool *pgxpool.Pool, org uuid.UUID) (held bool, err error) {
+	t.Helper()
+	err = System(context.Background(), pool, func(tx pgx.Tx) (err error) {
+		held, err = orglife.HeldByModule(context.Background(), tx, org)
+		return err
+	})
+	return held, err
 }
 
 // PurgeTables deletes the rows of the organization org as its purge does, those of

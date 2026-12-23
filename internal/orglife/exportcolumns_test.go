@@ -23,6 +23,7 @@ var notOfTheOrganization = map[string]string{
 	"organization.purge_after":      "of the deletion, which the archive outlives",
 	"organization.deleted_by":       "of the deletion; can be an instance admin",
 	"organization.purge_started_at": "of the deletion",
+	"organization.purge_report":     "of the deletion",
 }
 
 func undecided(columns []ExportColumn) (out []string) {

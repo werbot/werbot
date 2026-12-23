@@ -120,7 +120,8 @@ type Host interface {
 	// organization of the principal of ctx, or of WithOrg or the job: each one
 	// present must be orgID ("sdk: organization mismatch"). Without any,
 	// orgID alone names it. Never call it in a transaction that inserts the
-	// organization or holds its row FOR UPDATE.
+	// organization or holds its row FOR UPDATE. An organization whose purge has
+	// begun gets no new key.
 	//
 	// The first use of a key reads it from the database: it can wait up to 5 s
 	// and fail for a time. Before a step that cannot be repeated, such as
@@ -266,6 +267,34 @@ type Host interface {
 	SearchAudit(ctx context.Context, f AuditFilter) ([]AuditRecord, error)
 	// AddPolicyContext adds pc, asked for the context attributes of every new approval while pc.Feature() is enforced for its organization (policycontext.go); call it only from Init.
 	AddPolicyContext(pc PolicyContext)
+	// OnOrgPurge adds fn, called before the core deletes anything of a deleted
+	// organization for good: its objects, its data key, its rows in the core and
+	// in tables of modules with an org_id. fn removes what lies elsewhere for the
+	// organization, such as an account with an outside service. ctx is in the
+	// organization (WithOrg) and ends after 30 s; fn must return then. One that does
+	// not has failed and goes on beside its next call. fn runs whatever the license
+	// and the plan grant, and in a server whose module queue is off.
+	//
+	// An error, a panic or a call that does not return makes the purge wait, but it
+	// protects no data: when a module has only failed for seven days, the purge goes on
+	// without it (organization.purge_hook_failed). When something else stops the purge
+	// for more than two days, the seven days start again. A module that must forbid the
+	// deletion answers with HoldWindows of a hook of AddRecordingLock: that is asked
+	// before the deletion and before each step of the purge, without a time limit.
+	// fn is called again mostly within the next hour, and also after it worked, when
+	// another module failed or the server ended. So it must be idempotent and take up
+	// where it stopped. The text of an error goes to the log of the server: keep
+	// secrets and personal data out of it.
+	//
+	// left is what the module leaves elsewhere, nil for nothing; name it with an error
+	// too, for one that names nothing keeps the answer before. organization.purged
+	// repeats it for the operator (modules_left) and keeps it for good: no secrets, no
+	// personal data. It is copied as JSON, at most 64 KiB, nested at most 32 deep and
+	// without NUL characters, anything else is an error; write ids and large numbers as
+	// strings. Of two hooks of one module with the same key the last one counts.
+	//
+	// Call it only from Init. It panics on a call after Init and a nil fn.
+	OnOrgPurge(fn func(ctx context.Context, orgID uuid.UUID) (left map[string]any, err error))
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()
 }

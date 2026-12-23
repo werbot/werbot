@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/limits"
+	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/httpserver"
@@ -104,7 +105,7 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 // listenNotify runs the process's only pgnotify.Listen until ctx ends: org
 // changes, command decisions, stream openings, terminations and MFA confirmations go to hub, GeoIP changes reload the database,
 // license changes call licenseChanged (it must not block), AS key changes
-// reload the keys (keysReload), plan changes clear plans (orgPlanChanged), a changed state of an organization its key in orgKeys
+// reload the keys (keysReload), plan changes clear plans (orgPlanChanged), a changed state of an organization what is kept of it in orgKeys
 // (orgStateChanged), module subscriptions (subs, sealed here) run
 // after the core handler of their channel. A reconnect may have lost
 // notifications, so it clears every plan and organization key before the hub rebuilds its snapshots
@@ -118,7 +119,7 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 // (docs/organization-data.md). The channel
 // closes after Listen and the reloaders (with a reload in flight) ended.
 func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, plans *limits.Plans, reload func(context.Context) error, licenseChanged func(),
-	keysReload func(context.Context) error, orgKeys *orgkey.Keys, subs *subscriptions, logger *slog.Logger) <-chan struct{} {
+	keysReload func(context.Context) error, orgKeys orgMemory, subs *subscriptions, logger *slog.Logger) <-chan struct{} {
 	geoip, geoipDone := reloader(ctx, "geoip", reload, logger)
 	keys, keysDone := reloader(ctx, "oauth keys", keysReload, logger)
 	license := func(string) { licenseChanged() }
@@ -152,10 +153,28 @@ func onReconnect(resync func(), geoip, license, keys func(string)) func() {
 	}
 }
 
+// orgMemory is what this replica keeps of organizations until their state changes.
+type orgMemory interface {
+	Forget(orgID uuid.UUID)
+	ForgetAll()
+}
+
+// orgReplica are the data keys and the clients of own buckets, which have the secret
+// of the bucket. All of them go with the keys only: a client is checked at each use.
+type orgReplica struct {
+	*orgkey.Keys
+	stores *orglife.Stores
+}
+
+func (s orgReplica) Forget(orgID uuid.UUID) {
+	s.Keys.Forget(orgID)
+	s.stores.Forget(orgID)
+}
+
 // orgStateChanged handles werbot_org_state_changed: it forgets the cached key
 // of the organization in the payload, whose stored key may be gone. Any session
 // can NOTIFY: other payloads are logged and dropped.
-func orgStateChanged(keys *orgkey.Keys, logger *slog.Logger) func(payload string) {
+func orgStateChanged(keys orgMemory, logger *slog.Logger) func(payload string) {
 	return func(payload string) {
 		org, err := uuid.Parse(payload)
 		if err != nil || org == uuid.Nil {

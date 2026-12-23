@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hkdf"
 	"crypto/sha256"
+	"iter"
 	"log/slog"
 	"sync"
 	"time"
@@ -214,7 +215,8 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},
 		cfg.AuditRetention, s.Stores, s.registries.Locks, s.Limits)...)
 	orglife.RegisterReseal(workers, pool, keys, logger)
-	periodic = append(periodic, orglife.RegisterPurge(workers, pool, s.Stores, logger)...)
+	periodic = append(periodic, orglife.RegisterPurge(workers, pool, s.Stores, orglife.PurgeDeps{Holds: s.registries.Locks.HoldWindows,
+		Hooks: s.purgeHooks, DeleteAccounts: s.Identity.DeleteOrphanedAccounts}, logger)...)
 	river.AddWorker(workers, orglife.NewExports(pool, keys, s.Stores, s.Recordings, cfg.DataDir, logger))
 	s.workers, s.periodic = workers, periodic
 	return s, nil
@@ -228,6 +230,11 @@ func (s *services) orgGrant(ctx context.Context, orgID uuid.UUID, f sdk.Feature)
 		return sdk.Grant{}
 	}
 	return s.modules.Grant(ctx, orgID, f)
+}
+
+// purgeHooks are the purge hooks of the modules, read when asked, as orgGrant.
+func (s *services) purgeHooks() iter.Seq2[string, orglife.PurgeHook] {
+	return s.modules.PurgeHooks()
 }
 
 // oidcConfig is the OIDC login config; the cookie keys derive from WERBOT_SECRET_KEY.

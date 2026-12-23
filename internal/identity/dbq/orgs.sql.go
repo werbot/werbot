@@ -11,6 +11,21 @@ import (
 	"github.com/google/uuid"
 )
 
+const isOrphaned = `-- name: IsOrphaned :one
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND NOT u.instance_admin
+    AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id))
+`
+
+// Whether the user has no membership left, a disabled one included, and is not
+// an instance admin. The caller has the lock of LockUserForDeletion: no
+// membership appears after the answer.
+func (q *Queries) IsOrphaned(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isOrphaned, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listUserOrganizations = `-- name: ListUserOrganizations :many
 SELECT o.id, o.name, o.state, m.role, s.sso_enforced
 FROM membership m

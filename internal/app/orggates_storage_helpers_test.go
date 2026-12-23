@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -136,11 +137,15 @@ func (r storageRig) job(t *testing.T, args river.JobArgs) {
 	t.Helper()
 	res, err := r.d.Jobs.Insert(t.Context(), args, nil)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool {
-		var state string
-		err := r.sys.QueryRow(t.Context(), "SELECT state::text FROM river_job WHERE id = $1", res.Job.ID).Scan(&state)
-		return err == nil && state == "completed"
-	}, 20*time.Second, 20*time.Millisecond, args.Kind())
+	var job string
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		require.NoError(t, r.sys.QueryRow(t.Context(), `SELECT concat_ws(' ', state, 'attempt', attempt, 'due in', scheduled_at - now(), 'errors', errors)
+			FROM river_job WHERE id = $1`, res.Job.ID).Scan(&job))
+		if strings.HasPrefix(job, "completed") {
+			return
+		}
+		require.True(t, time.Now().Before(end), "%s: %s", args.Kind(), job)
+	}
 }
 
 // recording inserts a recording of f, finished two days ago.
