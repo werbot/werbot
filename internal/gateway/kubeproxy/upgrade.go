@@ -8,12 +8,11 @@ import (
 // PodStream is what an upgrade to a subresource of a pod is for.
 type PodStream struct{ Namespace, Pod, Verb string }
 
-// podUpgrades serve the upgrades the gateway can answer for, by Verb. A port-forward
-// is refused until it is journaled.
+// podUpgrades serve the upgrades the gateway can answer for, by Verb.
 var podUpgrades = map[string]func(*Handler, http.ResponseWriter, *http.Request, PodStream){
 	"exec":        (*Handler).exec,
 	"attach":      (*Handler).exec,
-	"portforward": (*Handler).refusePodUpgrade,
+	"portforward": (*Handler).portForward,
 }
 
 // podStreamOf reads the canonical path of such an upgrade; false for any other
@@ -34,10 +33,6 @@ func (h *Handler) upgrade(w http.ResponseWriter, r *http.Request, path string) {
 		podUpgrades[p.Verb](h, w, r, p)
 		return
 	}
-	h.refuseUpgrade(w, r)
-}
-
-func (h *Handler) refusePodUpgrade(w http.ResponseWriter, r *http.Request, _ PodStream) {
 	h.refuseUpgrade(w, r)
 }
 
