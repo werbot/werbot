@@ -60,9 +60,9 @@ require (
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	google.golang.org/protobuf v1.36.12
 	gvisor.dev/gvisor v0.0.0-20250503011706-39ed1f5ac29c
-	k8s.io/apimachinery v0.37.3
-	k8s.io/client-go v0.37.3
-	k8s.io/streaming v0.37.3
+	k8s.io/apimachinery v0.37.4
+	k8s.io/client-go v0.37.4
+	k8s.io/streaming v0.37.4
 	mvdan.cc/sh/v3 v3.14.1
 )
 
@@ -170,7 +170,7 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261110000943-09e21b237f2c // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
-	k8s.io/api v0.37.3 // indirect
+	k8s.io/api v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad // indirect
 	k8s.io/utils v0.0.0-20260626114624-be93311217bd // indirect
