@@ -35,6 +35,9 @@ type OpenRequest struct {
 	Action string
 	app    *AppSession // KindHTTP: the app session openApp checked
 	parent *parentRef  // the session it is a child of (Session.Child); nil: none
+	// portToken is the resource whose local port the SSH connection said asks
+	// for a token (PortToken); uuid.Nil: none.
+	portToken uuid.UUID
 }
 
 // recording reports whether the session r opens on typ is recorded, and in

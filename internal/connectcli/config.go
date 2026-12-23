@@ -48,7 +48,8 @@ type Config struct {
 	OpenBrowser func(string) error
 	Stdin       io.Reader
 	// Exec (--exec) runs a command with the URL and token of the only http
-	// resource in WERBOT_SITE_URL and WERBOT_SITE_TOKEN; Run ends with it.
+	// resource in WERBOT_SITE_URL and WERBOT_SITE_TOKEN, for a cluster with
+	// KUBECONFIG; Run ends with it.
 	Exec string
 	// Once (--once) closes each TCP port after its first connection.
 	Once bool
@@ -115,7 +116,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	fs.StringVar(&c.Login, "login", getenv(envLogin), "Werbot login")
 	fs.StringVar(&c.Identity, "i", "", "private key file (default: ssh-agent from SSH_AUTH_SOCK, else ~/.ssh/id_ed25519)")
 	fs.StringVar(&c.KnownHosts, "known-hosts", "", "known_hosts file (default ~/.ssh/known_hosts)")
-	fs.StringVar(&c.Exec, "exec", "", "run a command (split on spaces) with WERBOT_SITE_URL and WERBOT_SITE_TOKEN of the http resource; exit with its code")
+	fs.StringVar(&c.Exec, "exec", "", "run a command (split on spaces) with WERBOT_SITE_URL and WERBOT_SITE_TOKEN of the http resource, or KUBECONFIG of a cluster; exit with its code")
 	fs.BoolVar(&c.Once, "once", false, "close each TCP port after its first connection")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) { // parse errors are returned, help is printed

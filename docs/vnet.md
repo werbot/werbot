@@ -23,7 +23,7 @@ It runs until Ctrl+C (exit code 0) and then removes what it set up.
 
 ## Which resources
 
-Only resources you may open now (`ACCESS` `allowed` in `werbot ls`) with the `stream` kind (TCP) or the `datagram` kind (UDP) get an address: `tcp`, `udp`, `telnet` and `ssh` resources, databases, `mcp`, and the `http` kinds `site` and `kubernetes`. An `ssh` resource without `port_forwarding` gets an address, but the gateway refuses its connections. Resources you can only request get no address until access is granted (at the next refresh).
+Only resources you may open now (`ACCESS` `allowed` in `werbot ls`) with the `stream` kind (TCP) or the `datagram` kind (UDP) get an address: `tcp`, `udp`, `telnet` and `ssh` resources, databases, `mcp` and `site`. A `kubernetes` resource gets none ([Security](#security)). An `ssh` resource without `port_forwarding` gets an address, but the gateway refuses its connections. Resources you can only request get no address until access is granted (at the next refresh).
 
 Every TCP connection opens a `direct-tcpip` channel through the gateway: one gateway session and one access check each, as with [`werbot connect`](connect.md). UDP to a resource port uses one `datagram@werbot.com` channel with a flow per local socket, at most 32; a flow with no traffic for 2 minutes is freed. Each resource gets its own SSH connection to its pool as `<login>+<resource>`, dialed on the first connection over SSH or the pool's WebSocket URL ([connect.md](connect.md#websocket)), with the pool host key from the resource list. An MFA rule asks in the terminal, one prompt at a time; under `sudo` the browser is not opened and the MFA URL is printed.
 
@@ -51,7 +51,8 @@ A DNS proxy or filter on the computer (a network extension such as an encrypted-
 ## Security
 
 - Every process and every local user of the computer can reach the resources through the addresses while `--vnet` runs, with your access. Do not run it on shared machines.
-- That includes `site` and `kubernetes` resources: their addresses speak plain HTTP and ask for no token, unlike a port of [`werbot connect <resource>`](connect.md#sites). An agent that runs as another OS user can use them too, and acts on the application or the cluster as you.
+- That includes `site` resources: their addresses speak plain HTTP and ask for no token, unlike a port of [`werbot connect <resource>`](connect.md#sites). An agent that runs as another OS user can use them too, and acts on the application as you.
+- A `kubernetes` resource gets no address, and `--vnet` says so once: `<name>: no address: a cluster opens with werbot connect <name> or werbot kube login <name>`. The gateway opens a cluster only through a port that asks for a token ([`werbot connect`](connect.md#clusters)). This keeps other users of the computer out by default. It does not stop a person from passing their access on.
 - Only packets from the interface address enter: traffic that other hosts route to the prefix is dropped. Containers whose traffic the host NATs (Docker's default bridge) leave with the interface address, so they count as local processes and reach the resources too.
 
 ## Cleanup

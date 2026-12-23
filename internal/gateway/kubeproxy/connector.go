@@ -44,6 +44,10 @@ func (*Connector) Kinds() []gateway.Kind { return []gateway.Kind{gateway.KindHTT
 // only through Session.Dial.
 func (*Connector) DialsTarget() {}
 
+// NeedsPortToken marks the connector: a stream to a cluster comes from a local
+// port that asks for a token (werbot connect), never from ssh -L.
+func (*Connector) NeedsPortToken() {}
+
 // AcceptsBearerAppToken is true: kubectl sends the app session token as
 // Authorization: Bearer.
 func (*Connector) AcceptsBearerAppToken() bool { return true }

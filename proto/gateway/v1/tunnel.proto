@@ -121,9 +121,11 @@ message Denial {
   string target = 5 [(buf.validate.field).string.max_bytes = 1024];
   string client_ip = 6 [(buf.validate.field).string = {ip: true, max_bytes: 64}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   // pii_unsupported: an output filter applies to a stream its connector
-  // cannot filter; pii_filter_failed: an output filter failed before start
+  // cannot filter; pii_filter_failed: an output filter failed before start;
+  // local_token_required: a stream not said to come from a local port with a
+  // token
   string reason = 7 [(buf.validate.field).string = {
-    in: ["denied", "target_not_allowed", "unsupported_type", "unsupported_kind", "busy", "spool_full", "auth_failed", "approval_denied", "approval_timeout", "module_unavailable", "restricted", "pii_unsupported", "pii_filter_failed"]
+    in: ["denied", "target_not_allowed", "unsupported_type", "unsupported_kind", "busy", "spool_full", "auth_failed", "approval_denied", "approval_timeout", "module_unavailable", "restricted", "pii_unsupported", "pii_filter_failed", "local_token_required"]
   }];
   google.protobuf.Timestamp at = 8;
   // the agent run of the attempt, when RecordDenial was not reachable

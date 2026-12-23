@@ -65,7 +65,7 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 	if r, ok := errors.AsType[restriction](err); ok {
 		return string(r)
 	}
-	return cmp.Or(filterText(err, resource, kind, pol), secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
+	return cmp.Or(filterText(err, resource, kind, pol), secretText(err), agentRunText(err), mfaText(err), portTokenText(err, resource), CommandErrorText(err))
 }
 
 // filterText is the user text of a refusal of the output filters; "" for

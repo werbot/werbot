@@ -76,7 +76,7 @@ func denialReason(err error) string {
 	case errors.Is(err, ErrModuleUnavailable):
 		return "module_unavailable"
 	}
-	return cmp.Or(filterReason(err), restrictedReason(err), "denied")
+	return cmp.Or(filterReason(err), restrictedReason(err), portTokenReason(err), "denied")
 }
 
 // newDenial builds a Denial that passes the wire bounds: every string is cut to

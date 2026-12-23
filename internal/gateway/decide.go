@@ -77,6 +77,9 @@ func (p *Pipeline) servable(ctx context.Context, r OpenRequest, res Resource, ho
 	if r.parent == nil && !slices.Contains(c.Kinds(), r.Kind) {
 		return ErrUnsupportedKind
 	}
+	if portTokenMissing(c, r, res) {
+		return errNoPortToken
+	}
 	if _, dials := c.(TargetDialer); dials {
 		return p.guard.allowHost(ctx, dialHost(res, host))
 	}

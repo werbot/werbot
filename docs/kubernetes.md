@@ -193,6 +193,12 @@ What happens to the kubeconfig:
 
 The plugin records the absolute path of `werbot`: run `kube login` again after you move or update the binary to another path. The cache compares the server's expiry with your clock, so keep the clock synchronised: a slow one can reuse a dead token, a fast one asks for a new token every time.
 
+## werbot connect
+
+[`werbot connect prod`](connect.md#clusters) opens a local HTTPS port for the cluster and prints a kubeconfig of its own, which is removed when the command ends. `werbot connect --exec k9s prod` runs a command with `KUBECONFIG` set to it. These requests go through the SSH entry of the gateway, so they need no apps domain.
+
+The port asks for the token in that kubeconfig. The gateway opens a stream to a cluster only from such a port: it refuses `ssh -L`, and `werbot connect --vnet` gives a cluster no address. This keeps other users of the computer out by default. It does not stop a person from passing their access on.
+
 ## Tokens, sessions and access
 
 A token lives at most 1 hour, less when the resource's `max_duration` is shorter or your CLI session ends sooner, by idle time too. `kubectl` then gets a new one. All requests with one token share one session on a gateway instance; each instance that serves the token opens its own. `kubectl` sends it as `Authorization: Bearer`. A script may instead send a CLI access token in `Werbot-Token` ([CI](apps.md#ci-and-agents)). A browser cookie never opens a cluster.
@@ -215,7 +221,7 @@ A replaced kubeconfig credential serves the next session; a running one keeps th
 
 A rule that asks for a fresh second factor applies when a session opens. The front cannot ask: the request gets `403`, and `werbot kube login` lets you step up. Command, class and path rules and command approvals do not apply to API requests. Custom Cedar policies see `context.kind` `http` (or `stream`). A cluster under a moderation rule or a PII output rule is refused.
 
-AI agents cannot use clusters: no token is issued to them, and the gateway answers their requests with `403`, whatever the policy says. Where a custom policy lets an agent's session open, the refused session holds a slot until it idles out and writes no journal line. This holds for sessions of an agent. A program that runs as your OS user, such as an agent in the [shared profile mode](agents.md#shared-the-sponsors-profile), can use your kubeconfig and act as you: run agents as another user with an [agent profile](agents.md#isolated-an-agent-profile). That does not keep them out while `werbot connect --vnet` or an `ssh -L` port to the cluster runs ([Limits of this version](#limits-of-this-version)).
+AI agents cannot use clusters: no token is issued to them, and the gateway answers their requests with `403`, whatever the policy says. Where a custom policy lets an agent's session open, the refused session holds a slot until it idles out and writes no journal line. This holds for sessions of an agent. A program that runs as your OS user, such as an agent in the [shared profile mode](agents.md#shared-the-sponsors-profile), can use your kubeconfig and act as you: run agents as another user with an [agent profile](agents.md#isolated-an-agent-profile).
 
 ## Journal
 
@@ -246,11 +252,14 @@ The journal has the API requests only. What a workload does after a request crea
 | `401 werbot: authentication required` | No token, or one that expired, was revoked or belongs to another organization or pool. Run `werbot kube login`. |
 | `403 werbot: access denied` | No access, a token of another resource, a lock, an old second factor, a moderation or PII rule, a `server` address the [embedded gateway](configuration.md#embedded-gateway) may not reach, or a kubeconfig in a [secret store](vault.md) that the gateway cannot read. See below. |
 | `403` with a Kubernetes status | An agent under a custom policy, the cluster's RBAC for `werbot:<login>` and the groups, or a group missing from `resourceNames`. |
+| `open failed: … Resource <name> takes no open port …` | A stream to a cluster from `ssh -L`, or from a `werbot` older than this one. Use [`werbot connect`](connect.md#clusters) or `werbot kube login`. The `session.deny` reason is `local_token_required`. |
 | `404 werbot: unknown application` | The host names no resource of the pool, or the gateway has not got it yet. |
 | `503 werbot: gateway is not ready, try again later` | No server connection, or the gateway cannot read the resource (no kubeconfig credential): see its log. |
 | `503 werbot: gateway is busy, try again later` | The session limit or the spool is full. |
 | `503 … cannot use its own cluster identity`, `… is not running in a cluster` | [`in_cluster`](#modes). |
 | `503 werbot: kubernetes API unavailable` | The gateway got no answer that it can pass on; the cluster may still have carried out the request ([Journal](#journal)). A suffix names the cause: `its certificate is not trusted`, `no answer in time`, `the gateway cannot read its service account token`, or `the cluster refused the gateway's credential` (a `401` of the API server or of an aggregated one behind it). |
+
+A refused connection of `werbot connect` can show as two `session.deny` events, one of them without a session kind.
 
 For `403 werbot: access denied` the [audit log](audit-export.md) has a `session.deny` with its reason: `denied`, `target_not_allowed` for an address the embedded gateway may not reach, `pii_unsupported` or `pii_filter_failed` for a PII rule. A moderation refusal is a session that ended with `gate_denied`. An unreadable secret store is a session that ended with `error`; see the gateway log.
 
@@ -263,8 +272,7 @@ This rule covers the `nodes` of the cluster the resource names. It does not cove
 ## Limits of this version
 
 - No `kubectl exec`, `attach`, `cp` or `port-forward`. A command that creates something and then attaches to it (`kubectl run -i`, `kubectl debug -it`) may leave the object behind.
-- `werbot connect` opens a plain HTTP port for a cluster and writes no kubeconfig. `kubectl` sends no token to an `http` address, so it cannot use that port.
-- `werbot connect --vnet` and `ssh -L` open a cluster over plain HTTP without a token, to any client that speaks plain HTTP. While `--vnet` runs, every process and every OS user of the computer acts on the cluster as the person who is signed in ([vnet.md](vnet.md#security)). A port of `ssh -L` is open to every OS user of the computer too.
+- `ssh -L` and `werbot connect --vnet` do not open a cluster ([werbot connect](#werbot-connect)).
 - Output filters are not supported: a cluster under a PII rule is refused.
 - Sessions of AI agents are refused.
 - The gateway does not check its own rights in the cluster; a missing rule shows up as a refused request.

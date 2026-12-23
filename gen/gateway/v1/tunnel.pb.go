@@ -278,7 +278,9 @@ type Denial struct {
 	Target   string `protobuf:"bytes,5,opt,name=target,proto3" json:"target,omitempty"`
 	ClientIp string `protobuf:"bytes,6,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	// pii_unsupported: an output filter applies to a stream its connector
-	// cannot filter; pii_filter_failed: an output filter failed before start
+	// cannot filter; pii_filter_failed: an output filter failed before start;
+	// local_token_required: a stream not said to come from a local port with a
+	// token
 	Reason string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
 	At     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=at,proto3" json:"at,omitempty"`
 	// the agent run of the attempt, when RecordDenial was not reachable
@@ -3671,17 +3673,17 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\n" +
 	"bytes_down\x18\x03 \x01(\x03R\tbytesDown\x12!\n" +
 	"\fdatagrams_up\x18\x04 \x01(\x03R\vdatagramsUp\x12%\n" +
-	"\x0edatagrams_down\x18\x05 \x01(\x03R\rdatagramsDown\"\x9f\x06\n" +
+	"\x0edatagrams_down\x18\x05 \x01(\x03R\rdatagramsDown\"\xb5\x06\n" +
 	"\x06Denial\x12$\n" +
 	"\auser_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\x121\n" +
 	"\x0fkey_fingerprint\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\x0ekeyFingerprint\x12#\n" +
 	"\bresource\x18\x03 \x01(\tB\a\xbaH\x04r\x02(?R\bresource\x12\x1b\n" +
 	"\x04kind\x18\x04 \x01(\tB\a\xbaH\x04r\x02(\x10R\x04kind\x12 \n" +
 	"\x06target\x18\x05 \x01(\tB\b\xbaH\x05r\x03(\x80\bR\x06target\x12)\n" +
-	"\tclient_ip\x18\x06 \x01(\tB\f\xbaH\t\xd8\x01\x01r\x04(@p\x01R\bclientIp\x12\xe6\x01\n" +
-	"\x06reason\x18\a \x01(\tB\xcd\x01\xbaH\xc9\x01r\xc6\x01R\x06deniedR\x12target_not_allowedR\x10unsupported_typeR\x10unsupported_kindR\x04busyR\n" +
+	"\tclient_ip\x18\x06 \x01(\tB\f\xbaH\t\xd8\x01\x01r\x04(@p\x01R\bclientIp\x12\xfc\x01\n" +
+	"\x06reason\x18\a \x01(\tB\xe3\x01\xbaH\xdf\x01r\xdc\x01R\x06deniedR\x12target_not_allowedR\x10unsupported_typeR\x10unsupported_kindR\x04busyR\n" +
 	"spool_fullR\vauth_failedR\x0fapproval_deniedR\x10approval_timeoutR\x12module_unavailableR\n" +
-	"restrictedR\x0fpii_unsupportedR\x11pii_filter_failedR\x06reason\x12*\n" +
+	"restrictedR\x0fpii_unsupportedR\x11pii_filter_failedR\x14local_token_requiredR\x06reason\x12*\n" +
 	"\x02at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12-\n" +
 	"\fagent_run_id\x18\t \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"agentRunId\x12*\n" +

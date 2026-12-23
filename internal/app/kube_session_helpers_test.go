@@ -20,6 +20,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/gateway/kubeproxy/kubetest"
+	"github.com/werbot/werbot/internal/platform/sshdgram"
 )
 
 const (
@@ -84,9 +85,19 @@ func (k *kubeStack) get(t *testing.T, h http.Header) reply {
 	return do(t, k.browser(t, 0, nil), http.MethodGet, kubeHost+kubePods, h)
 }
 
+// tellLocalToken says on c what werbot connect says for a cluster: that its
+// local port asks for a token. The gateway opens no stream to one without it.
+func tellLocalToken(t *testing.T, c *gossh.Client) {
+	t.Helper()
+	ok, _, err := c.SendRequest(sshdgram.ResourceRequest, true, []byte(sshdgram.LocalTokenSign))
+	require.NoError(t, err)
+	require.True(t, ok)
+}
+
 // podsOver lists the pods over a stream of c, as werbot connect does.
 func (k *kubeStack) podsOver(t *testing.T, c *gossh.Client) reply {
 	t.Helper()
+	tellLocalToken(t, c)
 	nc, err := c.Dial("tcp", "prod:"+k.kube.URL.Port())
 	require.NoError(t, err)
 	defer nc.Close() //nolint:errcheck // test client

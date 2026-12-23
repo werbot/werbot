@@ -266,6 +266,7 @@ func (h *sshHandler) request(ctx ssh.Context, resource string, kind Kind, w Wind
 		r.Identity, r.Handshake = a.id, &Handshake{User: a.u, At: a.at}
 	}
 	r.Transport, _ = ctx.Value(transportKey{}).(string)
+	r.portToken, _ = ctx.Value(portTokenKey{}).(uuid.UUID)
 	r.MFA.Method, _ = ctx.Value(mfaMethodKey{}).(string)
 	sid, _ := ctx.Value(ssh.ContextKeySessionID).(string) // hex, set with the connection metadata
 	r.MFA.Session, _ = hex.DecodeString(sid)

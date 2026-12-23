@@ -64,7 +64,7 @@ func run(ctx context.Context, opts Options, sys system) error {
 	if err != nil {
 		return err
 	}
-	suffix, rs, cleanup, err := setup(ctx, opts, sys, dev)
+	suffix, all, cleanup, err := setup(ctx, opts, sys, dev)
 	if err != nil {
 		return errors.Join(err, dev.Close())
 	}
@@ -78,7 +78,7 @@ func run(ctx context.Context, opts Options, sys system) error {
 		_ = d.Close()
 		return errors.Join(err, regain(), cleanup(), dev.Close())
 	}
-	err = serve(ctx, e, opts, suffix, rs, sys.out)
+	err = serve(ctx, e, opts, suffix, all, sys.out)
 	serr := e.stop() // nothing dials or writes the profile as root
 	rerr := regain() // root for the OS cleanup, then close the TUN
 	cerr := cleanup()
@@ -87,7 +87,7 @@ func run(ctx context.Context, opts Options, sys system) error {
 
 // setup calls the API with root dropped, then sets up the interface and the
 // OS DNS as root. A failed regain stops it before any OS change.
-func setup(ctx context.Context, opts Options, sys system, dev tun.Device) (string, []Resource, func() error, error) {
+func setup(ctx context.Context, opts Options, sys system, dev tun.Device) (string, []*werbotv1.AccessibleResource, func() error, error) {
 	name, err := dev.Name()
 	if err != nil {
 		return "", nil, nil, err
@@ -96,7 +96,7 @@ func setup(ctx context.Context, opts Options, sys system, dev tun.Device) (strin
 	if err != nil {
 		return "", nil, nil, err
 	}
-	suffix, rs, err := fetch(ctx, opts)
+	suffix, all, err := fetch(ctx, opts)
 	if rerr := regain(); rerr != nil {
 		return "", nil, nil, rerr
 	}
@@ -104,39 +104,42 @@ func setup(ctx context.Context, opts Options, sys system, dev tun.Device) (strin
 		return "", nil, nil, err
 	}
 	cleanup, err := sys.configure(name, IfaceAddr(opts.Prefix), opts.Prefix, suffix)
-	return suffix, rs, cleanup, err
+	return suffix, all, cleanup, err
 }
 
-// fetch is the DNS suffix of the organization and the resources to map.
-func fetch(ctx context.Context, opts Options) (string, []Resource, error) {
+// fetch is the DNS suffix of the organization and its accessible resources.
+func fetch(ctx context.Context, opts Options) (string, []*werbotv1.AccessibleResource, error) {
 	p := opts.Profile
 	sess, err := werbotv1connect.NewAuthServiceClient(p.HTTPClient(), p.Server).
 		GetSession(ctx, connect.NewRequest(&werbotv1.GetSessionRequest{}))
 	if err != nil {
 		return "", nil, err
 	}
-	rs, err := list(ctx, opts)
-	return OrgLabel(sess.Msg.GetOrganization().GetName(), p.OrgID) + ".werbot", rs, err
+	all, err := list(ctx, opts)
+	return OrgLabel(sess.Msg.GetOrganization().GetName(), p.OrgID) + ".werbot", all, err
 }
 
-func list(ctx context.Context, opts Options) ([]Resource, error) {
+func list(ctx context.Context, opts Options) ([]*werbotv1.AccessibleResource, error) {
 	p := opts.Profile
 	res, err := werbotv1connect.NewResourceServiceClient(p.HTTPClient(), p.Server).
 		ListAccessibleResources(ctx, connect.NewRequest(&werbotv1.ListAccessibleResourcesRequest{}))
 	if err != nil {
 		return nil, err
 	}
-	return resourcesOf(res.Msg.GetResources()), nil
+	return res.Msg.GetResources(), nil
 }
 
-// serve maps rs, then fetches the list every refreshEvery until ctx ends.
-// A failed refresh keeps the last list; the lines are printed when they change.
-func serve(ctx context.Context, e *engine, opts Options, suffix string, rs []Resource, out io.Writer) error {
-	as, err := e.SetResources(rs)
+// serve maps the resources of all, then fetches the list every refreshEvery
+// until ctx ends. A failed refresh keeps the last list; the lines are printed
+// when they change, the word about a cluster once.
+func serve(ctx context.Context, e *engine, opts Options, suffix string, all []*werbotv1.AccessibleResource, out io.Writer) error {
+	as, err := e.SetResources(resourcesOf(all))
 	if err != nil {
 		return err
 	}
 	printAssignments(out, suffix, as)
+	told := map[string]bool{}
+	tellClusters(out, told, all)
 	tick := time.NewTicker(refreshEvery)
 	defer tick.Stop()
 	for {
@@ -146,9 +149,10 @@ func serve(ctx context.Context, e *engine, opts Options, suffix string, rs []Res
 		case <-tick.C:
 		}
 		var next []Assignment
-		rs, err := list(ctx, opts)
+		all, err := list(ctx, opts)
 		if err == nil {
-			next, err = e.SetResources(rs)
+			tellClusters(out, told, all)
+			next, err = e.SetResources(resourcesOf(all))
 		}
 		switch {
 		case err != nil && ctx.Err() == nil:

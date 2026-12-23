@@ -252,10 +252,14 @@ func (g *guard) refusal(r *http.Request) string {
 	return ""
 }
 
-// sameOrigin reports whether r has no Origin or one equal to its own Host.
+// sameOrigin reports whether r has no Origin or one of its own scheme and Host.
 func sameOrigin(r *http.Request) bool {
+	scheme := "http://"
+	if r.TLS != nil {
+		scheme = "https://"
+	}
 	o := r.Header.Values("Origin")
-	return len(o) == 0 || len(o) == 1 && o[0] == "http://"+r.Host
+	return len(o) == 0 || len(o) == 1 && o[0] == scheme+r.Host
 }
 
 // hasToken compares the token of h, from SessionHeader or else from

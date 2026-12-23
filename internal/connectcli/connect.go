@@ -75,6 +75,8 @@ type binding struct {
 	ln     net.Listener   // tcp
 	pc     net.PacketConn // udp
 	token  string         // session token of an http resource's port
+	kube   *clusterPort   // set for a cluster: its port speaks TLS
+	once   bool           // --once on a cluster's port
 	stderr io.Writer
 }
 
@@ -134,24 +136,54 @@ func setup(ctx context.Context, c *ssh.Client, sp Spec, cfg Config, stdout, stde
 		return nil, err
 	}
 	local := cmp.Or(sp.LocalPort, DefaultLocalPort(target))
-	spec := ListenSpec{Once: cfg.Once, OnReject: func(reason string) {
-		_, _ = fmt.Fprintf(stderr, "%s: local connection refused: %s\n", sp.Resource, reason)
-	}}
-	if slices.Contains(info.Kinds, "http") {
-		spec.Token = NewToken()
-	}
-	ln, pc, err := listen(ctx, udp, local, spec, sp.Resource)
+	b, err := openPort(ctx, info, sp.Resource, udp, local, cfg.Once, stderr)
 	if err != nil {
 		return nil, err
 	}
-	b := &binding{target: uint32(target), ln: ln, pc: pc, token: spec.Token, stderr: stderr}
+	b.target = uint32(target)
 	b.announce(stdout, sp.Resource, info.Type, local, cfg.Exec == "")
 	return b, nil
 }
 
-// announce prints where the local port of resource listens: for an http
-// resource its URL and, unless --exec takes the token, a curl line with it.
+// openPort opens the local port of resource: with a session token for the http
+// kind, and for a cluster as a TLS port with a kubeconfig, which checks the
+// token itself (serveCluster).
+func openPort(ctx context.Context, info sshdgram.ResourceInfo, resource string, udp bool, local uint16, once bool, stderr io.Writer) (*binding, error) {
+	cluster := info.Type == TypeKubernetes
+	spec := ListenSpec{Once: once && !cluster, OnReject: func(reason string) {
+		_, _ = fmt.Fprintf(stderr, "%s: local connection refused: %s\n", resource, reason)
+	}}
+	b := &binding{once: once, stderr: stderr}
+	if cluster || slices.Contains(info.Kinds, "http") { // a cluster's port never opens without one
+		b.token = NewToken()
+	}
+	if !cluster {
+		spec.Token = b.token
+	}
+	var err error
+	if b.ln, b.pc, err = listen(ctx, udp, local, spec, resource); err != nil {
+		return nil, err
+	}
+	if cluster {
+		if b.kube, err = newClusterPort(b.ln.Addr().String(), b.token); err != nil {
+			_ = b.ln.Close()
+			return nil, err
+		}
+	}
+	return b, nil
+}
+
+// announce prints where the local port of resource listens. Unless --exec
+// takes the token it adds how to use it: for an http resource a curl line with
+// the token, for a cluster the kubectl flag that reads it.
 func (b *binding) announce(w io.Writer, resource, typ string, port uint16, showToken bool) {
+	if b.kube != nil {
+		_, _ = fmt.Fprintf(w, "%s → 127.0.0.1:%d (kubernetes)\n", resource, port)
+		if showToken {
+			_, _ = fmt.Fprintf(w, "kubectl --kubeconfig \"%s\"\n", b.kube.path)
+		}
+		return
+	}
 	if b.token != "" {
 		_, _ = fmt.Fprintf(w, "%s → http://127.0.0.1:%d (http)\n", resource, port)
 		if showToken {
@@ -170,7 +202,7 @@ func (b *binding) announce(w io.Writer, resource, typ string, port uint16, showT
 }
 
 // runExec runs cfg.Exec, split on spaces, with the URL and the token of b's
-// http port in its environment only.
+// http port in its environment only; for a cluster with KUBECONFIG.
 func (b *binding) runExec(ctx context.Context, cfg Config, stdout, stderr io.Writer) error {
 	argv := strings.Fields(cfg.Exec)
 	switch {
@@ -180,7 +212,11 @@ func (b *binding) runExec(ctx context.Context, cfg Config, stdout, stderr io.Wri
 		return errors.New("--exec: the command is empty")
 	}
 	c := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // the command is the user's own
-	c.Env = append(os.Environ(), "WERBOT_SITE_URL=http://"+b.ln.Addr().String(), "WERBOT_SITE_TOKEN="+b.token)
+	if b.kube != nil {
+		c.Env = append(os.Environ(), "KUBECONFIG="+b.kube.path)
+	} else {
+		c.Env = append(os.Environ(), "WERBOT_SITE_URL=http://"+b.ln.Addr().String(), "WERBOT_SITE_TOKEN="+b.token)
+	}
 	c.Stdin, c.Stdout, c.Stderr = cfg.Stdin, stdout, stderr
 	if c.Stdin == nil {
 		c.Stdin = os.Stdin
@@ -192,9 +228,13 @@ func (b *binding) runExec(ctx context.Context, cfg Config, stdout, stderr io.Wri
 func (b *binding) serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
-	if b.ln != nil {
+	switch {
+	case b.kube != nil:
+		defer b.kube.remove() // after the port closed
+		wg.Go(func() { b.serveCluster(ctx) })
+	case b.ln != nil:
 		wg.Go(func() { b.serveTCP(ctx) })
-	} else {
+	default:
 		wg.Go(func() { newUDPRelay(b).serve(ctx) })
 	}
 	err := b.link.run(ctx)
@@ -223,6 +263,17 @@ func (b *binding) openChannel(ctx context.Context, typ string, from net.Addr) (s
 	c, err := b.link.get(ctx)
 	if err != nil {
 		return nil, nil, err
+	}
+	if b.kube != nil {
+		// Before every channel: the gateway keeps the word for one resource, and
+		// the name of the connection may mean another by now. One that does not
+		// know the word ignores it; a refusal shows at the channel.
+		if _, _, err := c.SendRequest(sshdgram.ResourceRequest, true, []byte(sshdgram.LocalTokenSign)); err != nil {
+			return nil, nil, err
+		}
+		if err := ctx.Err(); err != nil { // the local client left: no empty session
+			return nil, nil, err
+		}
 	}
 	return c.OpenChannel(typ, OpenData(b.link.resource, b.target, from))
 }

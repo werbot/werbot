@@ -10,11 +10,11 @@ werbot connect --gateway gw.example.com --login alice pg
 psql -h 127.0.0.1 -p 5432
 ```
 
-It opens a local port per resource on `127.0.0.1` and prints `<resource> → 127.0.0.1:<port> (tcp|udp)`; for an `mcp` resource also `MCP: http://127.0.0.1:<port>/mcp`, the URL for the MCP client ([mcp-proxy.md](mcp-proxy.md#people)). A resource with the `http` kind (`site`) gets a port with a session token instead: see [Sites](#sites).
+It opens a local port per resource on `127.0.0.1` and prints `<resource> → 127.0.0.1:<port> (tcp|udp)`; for an `mcp` resource also `MCP: http://127.0.0.1:<port>/mcp`, the URL for the MCP client ([mcp-proxy.md](mcp-proxy.md#people)). A resource with the `http` kind gets a port with a session token instead: see [Sites](#sites) and [Clusters](#clusters).
 
 Variables and flags `WERBOT_CONNECT_GATEWAY` (`--gateway`, required, `host[:port]`, port defaults to `2222`, or a `ws://`/`wss://` URL: see [WebSocket](#websocket)) and `WERBOT_CONNECT_LOGIN` (`--login`, required): see [configuration.md](configuration.md#client-werbot-connect-werbot-login).
 
-Other flags: `-i <key>` (otherwise the ssh-agent at `SSH_AUTH_SOCK` when it answers, otherwise `~/.ssh/id_ed25519`; an encrypted key file fails with `key <path> is encrypted; load it into ssh-agent`; the agent is never forwarded), `--known-hosts <path>` (default `~/.ssh/known_hosts`), `--once` (each TCP port closes after its first connection; the connection keeps working) and `--exec <command>` ([Sites](#sites)).
+Other flags: `-i <key>` (otherwise the ssh-agent at `SSH_AUTH_SOCK` when it answers, otherwise `~/.ssh/id_ed25519`; an encrypted key file fails with `key <path> is encrypted; load it into ssh-agent`; the agent is never forwarded), `--known-hosts <path>` (default `~/.ssh/known_hosts`), `--once` (each TCP port closes after its first connection; the connection keeps working) and `--exec <command>` ([Sites](#sites), [Clusters](#clusters)).
 
 - Each resource gets its own SSH connection as `<login>+<resource>`. The client asks `resource@werbot.com` for the resource and opens a UDP port when it has the `datagram` kind, otherwise a TCP port for `stream` (otherwise `Resource <resource> does not support port access`).
 - Target port: `:<target_port>`, or the only port of the resource. A resource without ports, with several ports or with a range needs `:<target_port>` (`resource web has several ports (8000-8002); use web:<port>`).
@@ -80,6 +80,27 @@ werbot connect --exec ./do.sh <resource>
 
 `--exec` starts the file without a shell, so it needs the `#!` line and the execute permission. A request that needs an approval waits; if the CLI gives up first, run it again after the decision: the approval holds for 10 minutes. Whether a version of `hcloud` refuses a token of another length than Hetzner's own is not verified by Werbot.
 
+<a id="clusters"></a>
+
+## Clusters
+
+A `kubernetes` resource ([kubernetes.md](kubernetes.md)) gets a local port that speaks HTTPS, with a certificate made for the run, and a kubeconfig of its own. The certificate is valid for 30 days: restart a run that is older than that.
+
+```sh
+werbot connect prod
+prod → 127.0.0.1:10443 (kubernetes)
+kubectl --kubeconfig "/tmp/werbot-kube-…/config"
+```
+
+- The kubeconfig holds the certificate of the port and a token of this run. It is a file of mode `0600` in a new directory of your temporary directory, removed when `werbot connect` ends. After `kill -9`, `SIGQUIT` or a crash it stays, but its port and token are gone with the process.
+- The port asks every request for the token. Without it, or with a foreign `Host` or `Origin`, it answers `403` and nothing reaches the gateway. The token stops at the port: the gateway knows you by your SSH connection.
+- `--exec <command>` runs the command with `KUBECONFIG` set to that file, needs exactly this one resource, and exits with the command's exit code.
+- The gateway opens a stream to a cluster only from such a port. It refuses `ssh -L`, and [`--vnet`](vnet.md#security) gives a cluster no address. This keeps other users of the computer out by default. It does not stop a person from passing their access on.
+
+```sh
+werbot connect --exec k9s prod
+```
+
 ## With werbot login
 
 After [`werbot login`](cli.md) the login, the gateway, the key and `known_hosts` come from the profile, so `werbot connect pg` is enough. The gateway is the address of the resources' pool; resources in different pools need `--gateway`. The key is the profile certificate (renewed on each reconnect); `-i` and `--known-hosts` override the profile. Without a profile `werbot connect` works as described above.
@@ -106,7 +127,7 @@ werbot connect --gateway wss://gw.example.com/v1/ssh --login alice pg
 
 ## Without the client
 
-TCP and Telnet need no client: `ssh -L <port>:<resource>:<port> <login>+<resource>@<gateway> -p 2222`, then connect to `127.0.0.1:<port>` (for Telnet, `telnet 127.0.0.1 2323` after `-L 2323:<resource>:23`). Every resource with the `stream` kind opens this way: databases, `mcp`, `site` and `kubernetes` too; an `ssh` resource needs `port_forwarding`. The port asks for no token, so every OS user of the computer can use it. UDP works only through `werbot connect`.
+TCP and Telnet need no client: `ssh -L <port>:<resource>:<port> <login>+<resource>@<gateway> -p 2222`, then connect to `127.0.0.1:<port>` (for Telnet, `telnet 127.0.0.1 2323` after `-L 2323:<resource>:23`). Every resource with the `stream` kind opens this way: databases, `mcp` and `site` too; an `ssh` resource needs `port_forwarding`. The port asks for no token, so every OS user of the computer can use it. A `kubernetes` resource does not open this way ([Clusters](#clusters)). UDP works only through `werbot connect`.
 
 ## Host keys
 

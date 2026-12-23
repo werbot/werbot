@@ -142,7 +142,8 @@ func TestEmbeddedGatewayRefusesLocalCluster(t *testing.T) {
 	s.resourceReady(t, "prod")
 	c, _, err := s.dial(s.gwSSH, "alice+prod", s.key)
 	require.NoError(t, err)
-	defer c.Close() //nolint:errcheck // test client
+	defer c.Close()      //nolint:errcheck // test client
+	tellLocalToken(t, c) // past the refusal of a port without a token, to the address
 	_, err = c.Dial("tcp", "prod:"+api.URL.Port())
 	require.Error(t, err)
 	assert.Zero(t, sessionCount(t, s, prod), "refused before StartSession")
