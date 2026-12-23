@@ -15,7 +15,9 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/internal/tunnel"
 )
 
 // supportServices are the real services with staff as a temporary admin of f.
@@ -86,6 +88,21 @@ func TestExpiredSupportMCPAndTickets(t *testing.T) {
 	}
 	_, _, err = users.ByWebTicket(ctx, s.f.OrgID, ticket.InstanceID, ticket.ID)
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+}
+
+// TestSupportAgentStartTellsAccessLeft: the gateway learns the end of the access also for
+// a session of an agent of support.
+func TestSupportAgentStartTellsAccessLeft(t *testing.T) {
+	s := newSupportServices(t)
+	s.exec(t, "INSERT INTO access_binding (org_id, subject_type, subject_id, resource_id, created_by) VALUES ($1, 'user', $2, $3, $2)",
+		s.f.OrgID, s.staff, s.f.ResourceID)
+	run := dbtest.AgentRun(t, s.pool, s.f.OrgID, dbtest.Agent(t, s.pool, s.f.OrgID, s.staff, "a1"), 10, 4)
+	var left time.Duration
+	_, err := newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Sessions.Start(t.Context(), tunnel.SessionStart{
+		OrgID: s.f.OrgID, UserID: s.staff, ResourceID: s.f.ResourceID, GatewayID: s.f.GatewayID, InstanceID: s.f.InstanceID,
+		ClientIP: netip.MustParseAddr("203.0.113.7"), Kind: "exec", Command: "uname", AgentRunID: &run, AccessLeft: &left})
+	require.NoError(t, err)
+	assert.InDelta(t, time.Hour, left, float64(time.Minute))
 }
 
 // TestSupportEndEndsGatewaySessions: the end asks the gateways to end the sessions of

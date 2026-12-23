@@ -1206,6 +1206,52 @@ func (q *Queries) SessionResourceType(ctx context.Context, arg SessionResourceTy
 	return i, err
 }
 
+const sessionSupportRequest = `-- name: SessionSupportRequest :one
+SELECT support_request_id FROM session
+WHERE id = $1 AND org_id = $2 AND gateway_instance_id = $3::uuid AND resource_id = $4::uuid
+`
+
+type SessionSupportRequestParams struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	InstanceID uuid.UUID
+	ResourceID uuid.UUID
+}
+
+// The support access request of a session of the instance on the resource, NULL for
+// a session of a regular member.
+func (q *Queries) SessionSupportRequest(ctx context.Context, arg SessionSupportRequestParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, sessionSupportRequest,
+		arg.ID,
+		arg.OrgID,
+		arg.InstanceID,
+		arg.ResourceID,
+	)
+	var support_request_id *uuid.UUID
+	err := row.Scan(&support_request_id)
+	return support_request_id, err
+}
+
+const supportAccessLeft = `-- name: SupportAccessLeft :one
+SELECT greatest(extract(epoch FROM expires_at - clock_timestamp()), 0)::float8 AS seconds_left FROM membership
+WHERE org_id = $1 AND user_id = $2 AND support_request_id = $3::uuid AND disabled_at IS NULL
+`
+
+type SupportAccessLeftParams struct {
+	OrgID            uuid.UUID
+	UserID           uuid.UUID
+	SupportRequestID uuid.UUID
+}
+
+// What is left of a support access in seconds, by the database clock; 0 once it has
+// ended but the membership is not removed yet.
+func (q *Queries) SupportAccessLeft(ctx context.Context, arg SupportAccessLeftParams) (float64, error) {
+	row := q.db.QueryRow(ctx, supportAccessLeft, arg.OrgID, arg.UserID, arg.SupportRequestID)
+	var seconds_left float64
+	err := row.Scan(&seconds_left)
+	return seconds_left, err
+}
+
 const terminalTarget = `-- name: TerminalTarget :one
 SELECT r.id AS resource_id,
        (SELECT i.id FROM gateway_instance i

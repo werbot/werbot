@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	gossh "golang.org/x/crypto/ssh"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
@@ -118,6 +120,7 @@ func (h *Handler) byCert(ctx context.Context, orgID uuid.UUID, c *gatewayv1.Cert
 // then records the session with its kind and target; an
 // agent's session counts an action of its run (Sessions.Start refuses it).
 // A recording that cannot begin ends the session with "error": none runs unrecorded.
+// The answer has what is left of the user's support access, if that is what they have.
 func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gatewayv1.StartSessionRequest]) (*connect.Response[gatewayv1.StartSessionResponse], error) {
 	g, err := caller(ctx)
 	if err != nil {
@@ -143,6 +146,8 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
+	var left time.Duration
+	s.AccessLeft = &left
 	id, err := h.d.Sessions.Start(ctx, s)
 	if err != nil {
 		if errors.Is(err, apperr.ErrFailedPrecondition) { // e.g. an old gateway on host_cert_required: its user sees only a denial
@@ -153,8 +158,12 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {
 		return nil, h.unrecorded(ctx, g, id, err)
 	}
-	return connect.NewResponse(&gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(secret),
-		AdminCredential: admin, RequiredModules: route.required}), nil
+	res := &gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(secret),
+		AdminCredential: admin, RequiredModules: route.required}
+	if left > 0 {
+		res.AccessLeft = durationpb.New(left)
+	}
+	return connect.NewResponse(res), nil
 }
 
 // unrecorded ends session id, whose recording failed to begin with err, and answers Unavailable.
@@ -257,7 +266,11 @@ func (h *Handler) PinHostKey(ctx context.Context, req *connect.Request[gatewayv1
 	if _, err := h.ownResource(ctx, g, resourceID); err != nil {
 		return nil, err
 	}
-	if err := h.d.Resources.PinHostKey(ctx, g.OrgID, resourceID, key); err != nil {
+	support, err := h.supportOf(ctx, g, resourceID, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := h.d.Resources.PinHostKey(ctx, g.OrgID, resourceID, key, support); err != nil {
 		return nil, h.fail(ctx, "pin host key", err)
 	}
 	return connect.NewResponse(&gatewayv1.PinHostKeyResponse{}), nil

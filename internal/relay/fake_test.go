@@ -29,9 +29,17 @@ type fakeTickets struct {
 	org, inst uuid.UUID
 	mu        sync.Mutex
 	m         map[uuid.UUID]Ticket
-	err       error     // Create* fails with it when set
-	pool      uuid.UUID // the only pool CheckRelay finds; zero: any
-	checkErr  error     // CheckRelay fails with it when set
+	err       error                                                                   // Create* fails with it when set
+	pool      uuid.UUID                                                               // the only pool CheckRelay finds; zero: any
+	checkErr  error                                                                   // CheckRelay fails with it when set
+	left      func(ctx context.Context, p principal.Principal) (time.Duration, error) // SupportLeft; nil: an hour
+}
+
+func (f *fakeTickets) SupportLeft(ctx context.Context, p principal.Principal) (time.Duration, error) {
+	if f.left == nil {
+		return time.Hour, nil
+	}
+	return f.left(ctx, p)
 }
 
 func (f *fakeTickets) add(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {

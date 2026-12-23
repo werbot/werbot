@@ -81,6 +81,7 @@ var membershipReads = map[string]membershipRead{
 
 	"internal/session/queries/core.sql MembersAmong":          {anyMember, "a denial names its person"},
 	"internal/session/queries/core.sql RecordSessionsRevoked": {anyMember, "the end of an access revokes sessions too"},
+	"internal/session/queries/core.sql SupportAccessLeft":     {anyMember, "reads how long the access lasts"},
 	"internal/session/service.go startSession":                {unexpired, "no session starts after the end"},
 	"internal/session/start_revoked.go revokedSince":          {anyMember, "compares times only: startSession decides"},
 

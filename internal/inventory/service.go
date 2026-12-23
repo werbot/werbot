@@ -35,12 +35,16 @@ func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(*dbq.Queries,
 }
 
 func audit(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, action string, id uuid.UUID, data map[string]any) error {
+	return auditlog.Write(ctx, tx, eventOf(ctx, orgID, action, id, data))
+}
+
+func eventOf(ctx context.Context, orgID uuid.UUID, action string, id uuid.UUID, data map[string]any) auditlog.Event {
 	e := auditlog.Event{OrgID: &orgID, ActorKind: "system", Action: action,
 		TargetType: "resource", TargetID: id.String(), IP: clientip.From(ctx), Data: data}
 	if p, ok := principal.From(ctx); ok {
 		e.ActorUserID, e.ActorKind = &p.UserID, "user"
 	}
-	return auditlog.Write(ctx, tx, e)
+	return e
 }
 
 // notFound maps no rows and a foreign-key miss (resource of another org) to ErrNotFound,

@@ -75,11 +75,11 @@ func TestSnapshotToolPins(t *testing.T) {
 	deps := newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	sum := sha256.Sum256([]byte("v1"))
 	tool := &gatewayv1.MCPTool{Name: "search", Hash: sum[:], Description: "d", InputSchemaJson: `{"type":"object"}`}
-	pins, err := deps.MCPTools.ReportMCPTools(context.Background(), org, gw, jira.ID, []*gatewayv1.MCPTool{tool})
+	pins, err := deps.MCPTools.ReportMCPTools(context.Background(), org, gw, jira.ID, []*gatewayv1.MCPTool{tool}, nil)
 	require.NoError(t, err)
 	require.Len(t, pins, 1)
 	assert.Equal(t, "approved", pins[0].GetStatus())
-	_, err = deps.MCPTools.ReportMCPTools(context.Background(), org, other.ID, foreign.ID, []*gatewayv1.MCPTool{tool})
+	_, err = deps.MCPTools.ReportMCPTools(context.Background(), org, other.ID, foreign.ID, []*gatewayv1.MCPTool{tool}, nil)
 	require.NoError(t, err)
 
 	build := func() *gatewayv1.Snapshot {

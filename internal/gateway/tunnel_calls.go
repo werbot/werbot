@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math"
 	"net/netip"
@@ -159,13 +158,15 @@ func authRequest(id Identity, ip netip.Addr) *gatewayv1.AuthenticateUserRequest 
 }
 
 // started is a session the server recorded: its credential, the admin slot
-// when a module this instance runs asked for it (nil: none) and the
-// modules it requires, ascending.
+// when a module this instance runs asked for it (nil: none), the
+// modules it requires, ascending, and when the support access of its user
+// ends (zero: a regular member).
 type started struct {
-	ID       uuid.UUID
-	Secret   Secret
-	Admin    *Secret
-	Required []string
+	ID         uuid.UUID
+	Secret     Secret
+	Admin      *Secret
+	Required   []string
+	AccessEnds time.Time
 }
 
 // StartSession records a session of kind (target: host:port for a stream; an
@@ -175,6 +176,7 @@ type started struct {
 func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (started, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
+	sent := time.Now()
 	resp, err := c.conn.Load().rpc.StartSession(ctx, connect.NewRequest(&gatewayv1.StartSessionRequest{
 		UserId: userID.String(), ResourceId: resourceID.String(), ClientIp: ip.String(), Kind: string(kind), Target: target,
 		Command: TruncateUTF8(command, 65536), Classes: classes, Paths: paths[:min(len(paths), shellclass.MaxPaths)],
@@ -196,6 +198,11 @@ func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid
 	if a := resp.Msg.GetAdminCredential(); a != nil {
 		admin := secretOf(a)
 		st.Admin = &admin
+	}
+	if left := resp.Msg.GetAccessLeft(); left != nil {
+		// from before the call, so a slow answer never moves the end back; by the
+		// monotonic clock, so a changed wall clock moves nothing
+		st.AccessEnds = sent.Add(left.AsDuration())
 	}
 	return st, nil
 }
@@ -222,19 +229,6 @@ func (c *tunnelClient) EndSession(ctx context.Context, sessionID uuid.UUID, reas
 		}
 	}
 	_, err := c.conn.Load().rpc.EndSession(ctx, connect.NewRequest(req))
-	return err
-}
-
-// PinHostKey pins the target host key on first use; a different pinned key is ErrHostKeyMismatch.
-func (c *tunnelClient) PinHostKey(ctx context.Context, resourceID uuid.UUID, alg string, key []byte) error {
-	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
-	defer cancel()
-	_, err := c.conn.Load().rpc.PinHostKey(ctx, connect.NewRequest(&gatewayv1.PinHostKeyRequest{
-		ResourceId: resourceID.String(), Alg: alg, PublicKey: key,
-	}))
-	if connect.CodeOf(err) == connect.CodeFailedPrecondition {
-		return fmt.Errorf("%w: %w", ErrHostKeyMismatch, err)
-	}
 	return err
 }
 

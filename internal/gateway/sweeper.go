@@ -12,6 +12,9 @@ const (
 	reevalEvery = 60 * time.Second // re-evaluation of every session (schedules)
 )
 
+// causeSupport ends a session with the support access of its user (activeSessions.add).
+const causeSupport endCause = "support_access"
+
 // End reasons set by the sweeper.
 const (
 	causeIdle    endCause = "idle_timeout"

@@ -130,7 +130,7 @@ func (s tunnelSessions) Start(ctx context.Context, st tunnel.SessionStart) (uuid
 	start := session.Start{OrgID: st.OrgID, UserID: st.UserID, ResourceID: st.ResourceID,
 		GatewayID: st.GatewayID, InstanceID: st.InstanceID, ClientIP: st.ClientIP, Kind: st.Kind, Front: st.Front, Transport: st.Transport, Target: st.Target,
 		Command: st.Command, Classes: st.Classes, Paths: st.Paths, AgentRunID: st.AgentRunID, ToolCallID: st.ToolCallID,
-		DBName: st.DBName, AuthAt: st.AuthAt, Guard: actionGuard(s.agents, st)}
+		DBName: st.DBName, AuthAt: st.AuthAt, AccessLeft: st.AccessLeft, Guard: actionGuard(s.agents, st)}
 	if st.AgentRunID == nil {
 		return s.Service.Start(ctx, start)
 	}

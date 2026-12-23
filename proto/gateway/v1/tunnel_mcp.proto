@@ -8,6 +8,9 @@ import "buf/validate/validate.proto";
 message ReportMCPToolsRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   repeated MCPTool tools = 2 [(buf.validate.field).repeated.max_items = 1000];
+  // the session that listed the tools: one of the calling instance on
+  // resource_id; empty from an older gateway
+  string session_id = 3 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
 }
 
 // MCPTool is one tool as the upstream server lists it.

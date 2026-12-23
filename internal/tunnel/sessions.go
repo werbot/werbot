@@ -20,6 +20,9 @@ type SessionStart struct {
 	AgentRunID, ToolCallID                           *uuid.UUID // an agent's session; nil for a person
 	DBName                                           string     // the database a client asked for; "" when none
 	AuthAt                                           time.Time  // when AuthenticateUser authenticated the user; zero: unknown
+	// AccessLeft, when set, receives from Sessions.Start what is left of the user's
+	// support access, more than zero; it is not touched for a regular member.
+	AccessLeft *time.Duration
 }
 
 // SessionResult is what a session ran: for a console, the last checked

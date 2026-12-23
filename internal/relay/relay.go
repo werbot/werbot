@@ -90,6 +90,9 @@ type Tickets interface {
 	CheckRelay(ctx context.Context, p principal.Principal, poolID uuid.UUID) error
 	CreateRelay(ctx context.Context, p principal.Principal, poolID, target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)
 	Consume(ctx context.Context, ticketID uuid.UUID) (Ticket, error)
+	// SupportLeft is how long the support access of p still lasts by the clock of
+	// the database, zero once it has ended or was revoked.
+	SupportLeft(ctx context.Context, p principal.Principal) (time.Duration, error)
 }
 
 // Relay is one server replica in the cluster.

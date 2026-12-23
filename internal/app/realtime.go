@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -103,6 +104,10 @@ func (a ticketsAdapter) Consume(ctx context.Context, ticketID uuid.UUID) (relay.
 	t, err := a.s.ConsumeStreamTicket(ctx, ticketID)
 	return relay.Ticket{ID: t.ID, OrgID: t.OrgID, UserID: t.UserID, InstanceID: t.InstanceID, TargetServerID: t.TargetServerID,
 		Mode: t.Mode, SessionID: t.SessionID, ResourceID: t.ResourceID, Cols: t.Cols, Rows: t.Rows}, err
+}
+
+func (a ticketsAdapter) SupportLeft(ctx context.Context, p principal.Principal) (time.Duration, error) {
+	return a.s.SupportLeft(ctx, p)
 }
 
 // bridger is relay.Relay as tunnel.Bridger: the calling gateway instance

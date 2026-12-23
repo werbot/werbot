@@ -29,6 +29,8 @@ var closeCodes = map[string]websocket.StatusCode{
 	ReasonNotFound: 4004,
 	ReasonLimit:    4008,
 	"mfa_required": 4001,
+
+	ReasonSupportEnded: 4003,
 }
 
 // CloseCode is the WebSocket close code of a stream close reason; 1011 for
@@ -171,7 +173,17 @@ func (r *Relay) serveWS(w http.ResponseWriter, req *http.Request, kind wsKind, o
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	var wg sync.WaitGroup
+	if p, _ := principal.From(ctx); kind.watches() && p.SupportRequestID != nil {
+		left, reason := r.checkAccess(ctx, p, accessCheck) // before the view shows anything
+		if left <= 0 {
+			_ = pipe.Close(reason)
+			_ = conn.Close(CloseCode(reason), reason)
+			return
+		}
+		wg.Go(func() { r.endWithAccess(ctx, p, pipe, left) })
+	}
 	wg.Go(func() { toBrowser(ctx, conn, pipe, kind) })
 	wg.Go(func() { r.pingBrowser(ctx, conn, pipe) })
 	fromBrowser(ctx, conn, pipe, kind)

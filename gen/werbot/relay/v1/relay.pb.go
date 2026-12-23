@@ -228,7 +228,7 @@ type PipeFrame_Resize struct {
 }
 
 type PipeFrame_Close struct {
-	// "closed", "denied", "not_found", "limit" or "error"
+	// "closed", "denied", "not_found", "limit", "support_access" or "error"
 	Close string `protobuf:"bytes,4,opt,name=close,proto3,oneof"`
 }
 

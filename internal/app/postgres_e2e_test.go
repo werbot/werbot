@@ -148,12 +148,18 @@ func (s *stack) pgConnect(t *testing.T, target, db string) *pgx.Conn {
 // makes it the stack's SSH address; it returns the log.
 func (s *stack) loggedGateway(t *testing.T) *syncBuffer {
 	t.Helper()
+	return s.secondGateway(t, 100)
+}
+
+// secondGateway is loggedGateway for up to maxSessions sessions at once.
+func (s *stack) secondGateway(t *testing.T, maxSessions int) *syncBuffer {
+	t.Helper()
 	logs := &syncBuffer{}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	require.NoError(t, runUntilUp(t, func(ctx context.Context, reg *metrics.Registry) error {
 		cfg := gateway.Config{ServerURL: s.url, JoinToken: s.token, DataDir: t.TempDir(), Name: "gw-logged",
-			IdleTimeout: time.Minute, DrainTimeout: time.Second, MaxSessions: 100, Metrics: reg}
+			IdleTimeout: time.Minute, DrainTimeout: time.Second, MaxSessions: maxSessions, Metrics: reg}
 		return gateway.Serve(ctx, cfg, ln, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	}))
 	s.gwSSH = ln.Addr().String()

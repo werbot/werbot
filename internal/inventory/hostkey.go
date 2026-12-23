@@ -10,12 +10,15 @@ import (
 
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/auditlog"
 )
 
 // PinHostKey pins key on first use (TOFU). Pinning the same key again is a no-op;
 // a different key is ErrFailedPrecondition until ClearHostKey. A new pin and a
-// clear notify the organization's gateways: their snapshots carry the pin.
-func (s *Service) PinHostKey(ctx context.Context, orgID, resourceID uuid.UUID, key ssh.PublicKey) error {
+// clear notify the organization's gateways: their snapshots carry the pin. support is
+// the request of the support access whose session met the key, nil without one; it
+// marks the event of a new pin.
+func (s *Service) PinHostKey(ctx context.Context, orgID, resourceID uuid.UUID, key ssh.PublicKey, support *uuid.UUID) error {
 	fp := ssh.FingerprintSHA256(key)
 	return notFound(s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		n, err := st.InsertHostKey(ctx, dbq.InsertHostKeyParams{
@@ -28,7 +31,9 @@ func (s *Service) PinHostKey(ctx context.Context, orgID, resourceID uuid.UUID, k
 			if err := st.NotifyHostKeyChanged(ctx, orgID); err != nil {
 				return err
 			}
-			return audit(ctx, tx, orgID, "resource.host_key.pin", resourceID, map[string]any{"fingerprint": fp})
+			e := eventOf(ctx, orgID, "resource.host_key.pin", resourceID, map[string]any{"fingerprint": fp})
+			e.SupportRequestID = support
+			return auditlog.Write(ctx, tx, e)
 		}
 		pinned, err := st.GetHostKeyFingerprint(ctx, dbq.GetHostKeyFingerprintParams{ResourceID: resourceID, OrgID: orgID})
 		if err != nil {

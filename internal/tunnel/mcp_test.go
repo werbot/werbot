@@ -27,12 +27,13 @@ type mcpToolsFake struct {
 type mcpReport struct {
 	org, pool, resource uuid.UUID
 	tools               []*gatewayv1.MCPTool
+	support             *uuid.UUID
 }
 
-func (m *mcpToolsFake) ReportMCPTools(_ context.Context, orgID, gatewayID, resourceID uuid.UUID, tools []*gatewayv1.MCPTool) ([]*gatewayv1.MCPToolPin, error) {
+func (m *mcpToolsFake) ReportMCPTools(_ context.Context, orgID, gatewayID, resourceID uuid.UUID, tools []*gatewayv1.MCPTool, support *uuid.UUID) ([]*gatewayv1.MCPToolPin, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.reports = append(m.reports, mcpReport{orgID, gatewayID, resourceID, tools})
+	m.reports = append(m.reports, mcpReport{orgID, gatewayID, resourceID, tools, support})
 	out := make([]*gatewayv1.MCPToolPin, len(tools))
 	for i, t := range tools {
 		out[i] = &gatewayv1.MCPToolPin{ResourceId: resourceID.String(), Tool: t.GetName(), Hash: t.GetHash(), Status: "approved"}

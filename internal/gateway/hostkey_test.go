@@ -1,13 +1,17 @@
 package gateway
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
+
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
 func newHostKey(t *testing.T) gossh.PublicKey {
@@ -84,4 +88,25 @@ func TestPinKeyEntryLeavesWithResource(t *testing.T) {
 	e.pinSnapshot(t, "", true) // back in the pool, its pin cleared meanwhile
 	require.NoError(t, e.open(t, "fake", KindTerminal).PinKey(key.Type(), key.Marshal()))
 	require.Equal(t, 1, e.pinCalls())
+}
+
+// The server gets the session that met a new key: it marks the event of one of support.
+func TestPinKeyNamesItsSession(t *testing.T) {
+	e := newPipeEnv(t, 10)
+	key := newHostKey(t)
+	for range 2 {
+		s := e.open(t, "fake", KindTerminal)
+		require.NoError(t, s.PinKey(key.Type(), key.Marshal()))
+		e.f.with(func(f *fakeControl) { require.Equal(t, s.ID, f.pinSession) })
+	}
+}
+
+func (f *fakeTunnel) PinHostKey(_ context.Context, r *connect.Request[gatewayv1.PinHostKeyRequest]) (*connect.Response[gatewayv1.PinHostKeyResponse], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pins = append(f.pins, r.Msg)
+	if f.pinErr != nil {
+		return nil, f.pinErr
+	}
+	return connect.NewResponse(&gatewayv1.PinHostKeyResponse{}), nil
 }

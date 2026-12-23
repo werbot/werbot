@@ -52,11 +52,12 @@ type ToolPin struct {
 // ReportMCPTools pins the tools that the mcp resource resourceID of pool
 // gatewayID lists (TOFU, like PinHostKey): a new tool is pinned approved, the
 // same hash keeps its pin, another hash blocks the tool until an admin
-// decides and is audited as mcp.tool.changed. Tools the report leaves out
+// decides and is audited as mcp.tool.changed, marked with support, the request of
+// the support access whose session listed the tools (nil: none). Tools the report leaves out
 // keep their pins; a report naming a tool twice is refused. It returns the
 // pins of the reported tools. Reports of one resource run one at a time under
 // its row lock.
-func (s *Service) ReportMCPTools(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID, tools []ToolReport) ([]ToolPin, error) {
+func (s *Service) ReportMCPTools(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID, tools []ToolReport, support *uuid.UUID) ([]ToolPin, error) {
 	if duplicateName(tools) {
 		return nil, invalid("duplicate tool name")
 	}
@@ -67,7 +68,7 @@ func (s *Service) ReportMCPTools(ctx context.Context, orgID, gatewayID, resource
 			return err
 		}
 		for _, t := range tools {
-			p, err := reportTool(ctx, st, tx, orgID, resourceID, cur, t)
+			p, err := reportTool(ctx, st, tx, orgID, resourceID, cur, t, support)
 			if err != nil {
 				return err
 			}
@@ -112,7 +113,7 @@ func lockToolPins(ctx context.Context, st *dbq.Queries, orgID, gatewayID, resour
 }
 
 // reportTool pins one reported tool against its stored pin in cur.
-func reportTool(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, resourceID uuid.UUID, cur map[string]dbq.ResourceToolPinsRow, t ToolReport) (ToolPin, error) {
+func reportTool(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, resourceID uuid.UUID, cur map[string]dbq.ResourceToolPinsRow, t ToolReport, support *uuid.UUID) (ToolPin, error) {
 	pin := ToolPin{ResourceID: resourceID, Tool: t.Name, Hash: t.Hash, Status: PinApproved}
 	old, ok := cur[t.Name]
 	switch {
@@ -129,7 +130,7 @@ func reportTool(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, resource
 		return ToolPin{}, err
 	}
 	return pin, auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorKind: "gateway", Action: "mcp.tool.changed",
-		TargetType: "resource", TargetID: resourceID.String(),
+		TargetType: "resource", TargetID: resourceID.String(), SupportRequestID: support,
 		Data: map[string]any{"tool": t.Name, "old_hash": hex.EncodeToString(old.Hash), "new_hash": hex.EncodeToString(t.Hash)}})
 }
 

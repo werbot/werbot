@@ -335,6 +335,11 @@ message StartSessionResponse {
   Credential admin_credential = 3;
   // the modules the session requires (sdk.Requirement.Required), ascending
   repeated string required_modules = 4;
+  // support access: what was left of it when the server recorded the session, by
+  // the clock of its database, at least 1 ms. The gateway counts it from the moment
+  // before its call, so the session ends no later than the access. A duration: the
+  // clocks of the two may differ. Absent: a regular member
+  google.protobuf.Duration access_left = 5;
 }
 
 message Credential {
@@ -389,9 +394,10 @@ message EndSessionRequest {
   // policy_stale: a strict organization's tunnel was down too long;
   // module_unavailable: a module the session requires is not running here;
   // gate_denied: a session gate refused the session before it started;
-  // pii_filter_failed: the session's output filter failed
+  // pii_filter_failed: the session's output filter failed;
+  // support_access: the support access of the user has ended (access_left)
   string reason = 2 [(buf.validate.field).string = {
-    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable", "gate_denied", "pii_filter_failed"]
+    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable", "gate_denied", "pii_filter_failed", "support_access"]
   }];
   // final totals; unset keeps the stored ones; session_id must equal session_id above
   SessionCounters counters = 3;
@@ -417,6 +423,9 @@ message PinHostKeyRequest {
   // SSH: alg = PublicKey.Type(), public_key = PublicKey.Marshal()
   bytes public_key = 2 [(buf.validate.field).bytes = {min_len: 1, max_len: 8192}];
   string alg = 3 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  // the session that met the key: one of the calling instance on resource_id;
+  // empty from an older gateway
+  string session_id = 4 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
 }
 
 message PinHostKeyResponse {}

@@ -1846,8 +1846,13 @@ type StartSessionResponse struct {
 	AdminCredential *Credential `protobuf:"bytes,3,opt,name=admin_credential,json=adminCredential,proto3" json:"admin_credential,omitempty"`
 	// the modules the session requires (sdk.Requirement.Required), ascending
 	RequiredModules []string `protobuf:"bytes,4,rep,name=required_modules,json=requiredModules,proto3" json:"required_modules,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// support access: what was left of it when the server recorded the session, by
+	// the clock of its database, at least 1 ms. The gateway counts it from the moment
+	// before its call, so the session ends no later than the access. A duration: the
+	// clocks of the two may differ. Absent: a regular member
+	AccessLeft    *durationpb.Duration `protobuf:"bytes,5,opt,name=access_left,json=accessLeft,proto3" json:"access_left,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartSessionResponse) Reset() {
@@ -1904,6 +1909,13 @@ func (x *StartSessionResponse) GetAdminCredential() *Credential {
 func (x *StartSessionResponse) GetRequiredModules() []string {
 	if x != nil {
 		return x.RequiredModules
+	}
+	return nil
+}
+
+func (x *StartSessionResponse) GetAccessLeft() *durationpb.Duration {
+	if x != nil {
+		return x.AccessLeft
 	}
 	return nil
 }
@@ -2304,7 +2316,8 @@ type EndSessionRequest struct {
 	// policy_stale: a strict organization's tunnel was down too long;
 	// module_unavailable: a module the session requires is not running here;
 	// gate_denied: a session gate refused the session before it started;
-	// pii_filter_failed: the session's output filter failed
+	// pii_filter_failed: the session's output filter failed;
+	// support_access: the support access of the user has ended (access_left)
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	// final totals; unset keeps the stored ones; session_id must equal session_id above
 	Counters *SessionCounters `protobuf:"bytes,3,opt,name=counters,proto3" json:"counters,omitempty"`
@@ -2462,8 +2475,11 @@ type PinHostKeyRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	// SSH: alg = PublicKey.Type(), public_key = PublicKey.Marshal()
-	PublicKey     []byte `protobuf:"bytes,2,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
-	Alg           string `protobuf:"bytes,3,opt,name=alg,proto3" json:"alg,omitempty"`
+	PublicKey []byte `protobuf:"bytes,2,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
+	Alg       string `protobuf:"bytes,3,opt,name=alg,proto3" json:"alg,omitempty"`
+	// the session that met the key: one of the calling instance on resource_id;
+	// empty from an older gateway
+	SessionId     string `protobuf:"bytes,4,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2515,6 +2531,13 @@ func (x *PinHostKeyRequest) GetPublicKey() []byte {
 func (x *PinHostKeyRequest) GetAlg() string {
 	if x != nil {
 		return x.Alg
+	}
+	return ""
+}
+
+func (x *PinHostKeyRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
 	}
 	return ""
 }
@@ -3281,7 +3304,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"R\x03sshR\x03webR\x05front\x12@\n" +
 	"\ttransport\x18\v \x01(\tB\"\xbaH\x1f\xd8\x01\x01r\x1aR\x03tcpR\x02wsR\binternalR\x05relayR\ttransport\x12 \n" +
 	"\adb_name\x18\f \x01(\tB\a\xbaH\x04r\x02(?R\x06dbName\x12E\n" +
-	"\x10authenticated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\"\xdb\x01\n" +
+	"\x10authenticated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\"\x97\x02\n" +
 	"\x14StartSessionResponse\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x126\n" +
@@ -3289,7 +3312,9 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"credential\x18\x02 \x01(\v2\x16.gateway.v1.CredentialR\n" +
 	"credential\x12A\n" +
 	"\x10admin_credential\x18\x03 \x01(\v2\x16.gateway.v1.CredentialR\x0fadminCredential\x12)\n" +
-	"\x10required_modules\x18\x04 \x03(\tR\x0frequiredModules\"d\n" +
+	"\x10required_modules\x18\x04 \x03(\tR\x0frequiredModules\x12:\n" +
+	"\vaccess_left\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\n" +
+	"accessLeft\"d\n" +
 	"\n" +
 	"Credential\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
@@ -3324,12 +3349,12 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"credential\x18\x01 \x01(\v2\x16.gateway.v1.CredentialR\n" +
 	"credential\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xdb\x05\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xeb\x05\n" +
 	"\x11EndSessionRequest\x12'\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\xe2\x01\n" +
-	"\x06reason\x18\x02 \x01(\tB\xc9\x01\xbaH\xc5\x01r\xc2\x01R\x06closedR\x05errorR\x0einternal_errorR\x10gateway_shutdownR\x15recording_unavailableR\fidle_timeoutR\fmax_durationR\x0eaccess_revokedR\fpolicy_staleR\n" +
-	"terminatedR\x12module_unavailableR\vgate_deniedR\x11pii_filter_failedR\x06reason\x127\n" +
+	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\xf2\x01\n" +
+	"\x06reason\x18\x02 \x01(\tB\xd9\x01\xbaH\xd5\x01r\xd2\x01R\x06closedR\x05errorR\x0einternal_errorR\x10gateway_shutdownR\x15recording_unavailableR\fidle_timeoutR\fmax_durationR\x0eaccess_revokedR\fpolicy_staleR\n" +
+	"terminatedR\x12module_unavailableR\vgate_deniedR\x11pii_filter_failedR\x0esupport_accessR\x06reason\x127\n" +
 	"\bcounters\x18\x03 \x01(\v2\x1b.gateway.v1.SessionCountersR\bcounters\x12 \n" +
 	"\texit_code\x18\x04 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12/\n" +
 	"\routput_sha256\x18\x05 \x01(\fB\n" +
@@ -3343,14 +3368,16 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x0esecret_fetches\x18\x06 \x03(\v2\x17.gateway.v1.SecretFetchB\b\xbaH\x05\x92\x01\x02\x10@R\rsecretFetchesB\f\n" +
 	"\n" +
 	"_exit_code\"\x14\n" +
-	"\x12EndSessionResponse\"\x86\x01\n" +
+	"\x12EndSessionResponse\"\xb2\x01\n" +
 	"\x11PinHostKeyRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12)\n" +
 	"\n" +
 	"public_key\x18\x02 \x01(\fB\n" +
 	"\xbaH\az\x05\x10\x01\x18\x80@R\tpublicKey\x12\x1b\n" +
-	"\x03alg\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x03alg\"\x14\n" +
+	"\x03alg\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x03alg\x12*\n" +
+	"\n" +
+	"session_id\x18\x04 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\tsessionId\"\x14\n" +
 	"\x12PinHostKeyResponse\">\n" +
 	"\x17RenewCertificateRequest\x12#\n" +
 	"\acsr_der\x18\x01 \x01(\fB\n" +
@@ -3547,67 +3574,68 @@ var file_gateway_v1_tunnel_proto_depIdxs = []int32{
 	43, // 28: gateway.v1.StartSessionRequest.authenticated_at:type_name -> google.protobuf.Timestamp
 	20, // 29: gateway.v1.StartSessionResponse.credential:type_name -> gateway.v1.Credential
 	20, // 30: gateway.v1.StartSessionResponse.admin_credential:type_name -> gateway.v1.Credential
-	20, // 31: gateway.v1.GetWriteCredentialResponse.credential:type_name -> gateway.v1.Credential
-	20, // 32: gateway.v1.GetProbeCredentialResponse.credential:type_name -> gateway.v1.Credential
-	20, // 33: gateway.v1.RefreshCredentialResponse.credential:type_name -> gateway.v1.Credential
-	43, // 34: gateway.v1.RefreshCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
-	2,  // 35: gateway.v1.EndSessionRequest.counters:type_name -> gateway.v1.SessionCounters
-	52, // 36: gateway.v1.EndSessionRequest.secret_fetches:type_name -> gateway.v1.SecretFetch
-	43, // 37: gateway.v1.RequestApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	10, // 38: gateway.v1.LicenseGrants.GrantsEntry.value:type_name -> gateway.v1.Grant
-	0,  // 39: gateway.v1.TunnelService.Connect:input_type -> gateway.v1.ConnectRequest
-	15, // 40: gateway.v1.TunnelService.AuthenticateUser:input_type -> gateway.v1.AuthenticateUserRequest
-	18, // 41: gateway.v1.TunnelService.StartSession:input_type -> gateway.v1.StartSessionRequest
-	27, // 42: gateway.v1.TunnelService.EndSession:input_type -> gateway.v1.EndSessionRequest
-	29, // 43: gateway.v1.TunnelService.PinHostKey:input_type -> gateway.v1.PinHostKeyRequest
-	31, // 44: gateway.v1.TunnelService.RenewCertificate:input_type -> gateway.v1.RenewCertificateRequest
-	33, // 45: gateway.v1.TunnelService.UploadRecordingChunk:input_type -> gateway.v1.UploadRecordingChunkRequest
-	35, // 46: gateway.v1.TunnelService.FinishRecording:input_type -> gateway.v1.FinishRecordingRequest
-	37, // 47: gateway.v1.TunnelService.RequestApproval:input_type -> gateway.v1.RequestApprovalRequest
-	39, // 48: gateway.v1.TunnelService.GetApproval:input_type -> gateway.v1.GetApprovalRequest
-	53, // 49: gateway.v1.TunnelService.RecordDenial:input_type -> gateway.v1.RecordDenialRequest
-	54, // 50: gateway.v1.TunnelService.Stream:input_type -> gateway.v1.StreamRequest
-	55, // 51: gateway.v1.TunnelService.CreateMFAChallenge:input_type -> gateway.v1.CreateMFAChallengeRequest
-	56, // 52: gateway.v1.TunnelService.VerifyMFATOTP:input_type -> gateway.v1.VerifyMFATOTPRequest
-	57, // 53: gateway.v1.TunnelService.GetMFAChallenge:input_type -> gateway.v1.GetMFAChallengeRequest
-	21, // 54: gateway.v1.TunnelService.GetWriteCredential:input_type -> gateway.v1.GetWriteCredentialRequest
-	23, // 55: gateway.v1.TunnelService.GetProbeCredential:input_type -> gateway.v1.GetProbeCredentialRequest
-	58, // 56: gateway.v1.TunnelService.ReportMCPTools:input_type -> gateway.v1.ReportMCPToolsRequest
-	25, // 57: gateway.v1.TunnelService.RefreshCredential:input_type -> gateway.v1.RefreshCredentialRequest
-	59, // 58: gateway.v1.TunnelService.SignTargetCert:input_type -> gateway.v1.SignTargetCertRequest
-	60, // 59: gateway.v1.TunnelService.GetSecretStoreAuth:input_type -> gateway.v1.GetSecretStoreAuthRequest
-	61, // 60: gateway.v1.TunnelService.IssueWorkloadJWT:input_type -> gateway.v1.IssueWorkloadJWTRequest
-	62, // 61: gateway.v1.TunnelService.IssueWorkloadCert:input_type -> gateway.v1.IssueWorkloadCertRequest
-	63, // 62: gateway.v1.TunnelService.ModuleCall:input_type -> gateway.v1.ModuleCallRequest
-	6,  // 63: gateway.v1.TunnelService.Connect:output_type -> gateway.v1.ConnectResponse
-	17, // 64: gateway.v1.TunnelService.AuthenticateUser:output_type -> gateway.v1.AuthenticateUserResponse
-	19, // 65: gateway.v1.TunnelService.StartSession:output_type -> gateway.v1.StartSessionResponse
-	28, // 66: gateway.v1.TunnelService.EndSession:output_type -> gateway.v1.EndSessionResponse
-	30, // 67: gateway.v1.TunnelService.PinHostKey:output_type -> gateway.v1.PinHostKeyResponse
-	32, // 68: gateway.v1.TunnelService.RenewCertificate:output_type -> gateway.v1.RenewCertificateResponse
-	34, // 69: gateway.v1.TunnelService.UploadRecordingChunk:output_type -> gateway.v1.UploadRecordingChunkResponse
-	36, // 70: gateway.v1.TunnelService.FinishRecording:output_type -> gateway.v1.FinishRecordingResponse
-	38, // 71: gateway.v1.TunnelService.RequestApproval:output_type -> gateway.v1.RequestApprovalResponse
-	40, // 72: gateway.v1.TunnelService.GetApproval:output_type -> gateway.v1.GetApprovalResponse
-	64, // 73: gateway.v1.TunnelService.RecordDenial:output_type -> gateway.v1.RecordDenialResponse
-	65, // 74: gateway.v1.TunnelService.Stream:output_type -> gateway.v1.StreamResponse
-	66, // 75: gateway.v1.TunnelService.CreateMFAChallenge:output_type -> gateway.v1.CreateMFAChallengeResponse
-	67, // 76: gateway.v1.TunnelService.VerifyMFATOTP:output_type -> gateway.v1.VerifyMFATOTPResponse
-	68, // 77: gateway.v1.TunnelService.GetMFAChallenge:output_type -> gateway.v1.GetMFAChallengeResponse
-	22, // 78: gateway.v1.TunnelService.GetWriteCredential:output_type -> gateway.v1.GetWriteCredentialResponse
-	24, // 79: gateway.v1.TunnelService.GetProbeCredential:output_type -> gateway.v1.GetProbeCredentialResponse
-	69, // 80: gateway.v1.TunnelService.ReportMCPTools:output_type -> gateway.v1.ReportMCPToolsResponse
-	26, // 81: gateway.v1.TunnelService.RefreshCredential:output_type -> gateway.v1.RefreshCredentialResponse
-	70, // 82: gateway.v1.TunnelService.SignTargetCert:output_type -> gateway.v1.SignTargetCertResponse
-	71, // 83: gateway.v1.TunnelService.GetSecretStoreAuth:output_type -> gateway.v1.GetSecretStoreAuthResponse
-	72, // 84: gateway.v1.TunnelService.IssueWorkloadJWT:output_type -> gateway.v1.IssueWorkloadJWTResponse
-	73, // 85: gateway.v1.TunnelService.IssueWorkloadCert:output_type -> gateway.v1.IssueWorkloadCertResponse
-	74, // 86: gateway.v1.TunnelService.ModuleCall:output_type -> gateway.v1.ModuleCallResponse
-	63, // [63:87] is the sub-list for method output_type
-	39, // [39:63] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	49, // 31: gateway.v1.StartSessionResponse.access_left:type_name -> google.protobuf.Duration
+	20, // 32: gateway.v1.GetWriteCredentialResponse.credential:type_name -> gateway.v1.Credential
+	20, // 33: gateway.v1.GetProbeCredentialResponse.credential:type_name -> gateway.v1.Credential
+	20, // 34: gateway.v1.RefreshCredentialResponse.credential:type_name -> gateway.v1.Credential
+	43, // 35: gateway.v1.RefreshCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 36: gateway.v1.EndSessionRequest.counters:type_name -> gateway.v1.SessionCounters
+	52, // 37: gateway.v1.EndSessionRequest.secret_fetches:type_name -> gateway.v1.SecretFetch
+	43, // 38: gateway.v1.RequestApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 39: gateway.v1.LicenseGrants.GrantsEntry.value:type_name -> gateway.v1.Grant
+	0,  // 40: gateway.v1.TunnelService.Connect:input_type -> gateway.v1.ConnectRequest
+	15, // 41: gateway.v1.TunnelService.AuthenticateUser:input_type -> gateway.v1.AuthenticateUserRequest
+	18, // 42: gateway.v1.TunnelService.StartSession:input_type -> gateway.v1.StartSessionRequest
+	27, // 43: gateway.v1.TunnelService.EndSession:input_type -> gateway.v1.EndSessionRequest
+	29, // 44: gateway.v1.TunnelService.PinHostKey:input_type -> gateway.v1.PinHostKeyRequest
+	31, // 45: gateway.v1.TunnelService.RenewCertificate:input_type -> gateway.v1.RenewCertificateRequest
+	33, // 46: gateway.v1.TunnelService.UploadRecordingChunk:input_type -> gateway.v1.UploadRecordingChunkRequest
+	35, // 47: gateway.v1.TunnelService.FinishRecording:input_type -> gateway.v1.FinishRecordingRequest
+	37, // 48: gateway.v1.TunnelService.RequestApproval:input_type -> gateway.v1.RequestApprovalRequest
+	39, // 49: gateway.v1.TunnelService.GetApproval:input_type -> gateway.v1.GetApprovalRequest
+	53, // 50: gateway.v1.TunnelService.RecordDenial:input_type -> gateway.v1.RecordDenialRequest
+	54, // 51: gateway.v1.TunnelService.Stream:input_type -> gateway.v1.StreamRequest
+	55, // 52: gateway.v1.TunnelService.CreateMFAChallenge:input_type -> gateway.v1.CreateMFAChallengeRequest
+	56, // 53: gateway.v1.TunnelService.VerifyMFATOTP:input_type -> gateway.v1.VerifyMFATOTPRequest
+	57, // 54: gateway.v1.TunnelService.GetMFAChallenge:input_type -> gateway.v1.GetMFAChallengeRequest
+	21, // 55: gateway.v1.TunnelService.GetWriteCredential:input_type -> gateway.v1.GetWriteCredentialRequest
+	23, // 56: gateway.v1.TunnelService.GetProbeCredential:input_type -> gateway.v1.GetProbeCredentialRequest
+	58, // 57: gateway.v1.TunnelService.ReportMCPTools:input_type -> gateway.v1.ReportMCPToolsRequest
+	25, // 58: gateway.v1.TunnelService.RefreshCredential:input_type -> gateway.v1.RefreshCredentialRequest
+	59, // 59: gateway.v1.TunnelService.SignTargetCert:input_type -> gateway.v1.SignTargetCertRequest
+	60, // 60: gateway.v1.TunnelService.GetSecretStoreAuth:input_type -> gateway.v1.GetSecretStoreAuthRequest
+	61, // 61: gateway.v1.TunnelService.IssueWorkloadJWT:input_type -> gateway.v1.IssueWorkloadJWTRequest
+	62, // 62: gateway.v1.TunnelService.IssueWorkloadCert:input_type -> gateway.v1.IssueWorkloadCertRequest
+	63, // 63: gateway.v1.TunnelService.ModuleCall:input_type -> gateway.v1.ModuleCallRequest
+	6,  // 64: gateway.v1.TunnelService.Connect:output_type -> gateway.v1.ConnectResponse
+	17, // 65: gateway.v1.TunnelService.AuthenticateUser:output_type -> gateway.v1.AuthenticateUserResponse
+	19, // 66: gateway.v1.TunnelService.StartSession:output_type -> gateway.v1.StartSessionResponse
+	28, // 67: gateway.v1.TunnelService.EndSession:output_type -> gateway.v1.EndSessionResponse
+	30, // 68: gateway.v1.TunnelService.PinHostKey:output_type -> gateway.v1.PinHostKeyResponse
+	32, // 69: gateway.v1.TunnelService.RenewCertificate:output_type -> gateway.v1.RenewCertificateResponse
+	34, // 70: gateway.v1.TunnelService.UploadRecordingChunk:output_type -> gateway.v1.UploadRecordingChunkResponse
+	36, // 71: gateway.v1.TunnelService.FinishRecording:output_type -> gateway.v1.FinishRecordingResponse
+	38, // 72: gateway.v1.TunnelService.RequestApproval:output_type -> gateway.v1.RequestApprovalResponse
+	40, // 73: gateway.v1.TunnelService.GetApproval:output_type -> gateway.v1.GetApprovalResponse
+	64, // 74: gateway.v1.TunnelService.RecordDenial:output_type -> gateway.v1.RecordDenialResponse
+	65, // 75: gateway.v1.TunnelService.Stream:output_type -> gateway.v1.StreamResponse
+	66, // 76: gateway.v1.TunnelService.CreateMFAChallenge:output_type -> gateway.v1.CreateMFAChallengeResponse
+	67, // 77: gateway.v1.TunnelService.VerifyMFATOTP:output_type -> gateway.v1.VerifyMFATOTPResponse
+	68, // 78: gateway.v1.TunnelService.GetMFAChallenge:output_type -> gateway.v1.GetMFAChallengeResponse
+	22, // 79: gateway.v1.TunnelService.GetWriteCredential:output_type -> gateway.v1.GetWriteCredentialResponse
+	24, // 80: gateway.v1.TunnelService.GetProbeCredential:output_type -> gateway.v1.GetProbeCredentialResponse
+	69, // 81: gateway.v1.TunnelService.ReportMCPTools:output_type -> gateway.v1.ReportMCPToolsResponse
+	26, // 82: gateway.v1.TunnelService.RefreshCredential:output_type -> gateway.v1.RefreshCredentialResponse
+	70, // 83: gateway.v1.TunnelService.SignTargetCert:output_type -> gateway.v1.SignTargetCertResponse
+	71, // 84: gateway.v1.TunnelService.GetSecretStoreAuth:output_type -> gateway.v1.GetSecretStoreAuthResponse
+	72, // 85: gateway.v1.TunnelService.IssueWorkloadJWT:output_type -> gateway.v1.IssueWorkloadJWTResponse
+	73, // 86: gateway.v1.TunnelService.IssueWorkloadCert:output_type -> gateway.v1.IssueWorkloadCertResponse
+	74, // 87: gateway.v1.TunnelService.ModuleCall:output_type -> gateway.v1.ModuleCallResponse
+	64, // [64:88] is the sub-list for method output_type
+	40, // [40:64] is the sub-list for method input_type
+	40, // [40:40] is the sub-list for extension type_name
+	40, // [40:40] is the sub-list for extension extendee
+	0,  // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_gateway_v1_tunnel_proto_init() }

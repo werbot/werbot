@@ -49,11 +49,16 @@ type tracked struct {
 	parts     [32]byte // Runtime.partsSum when the session opened
 	started   time.Time
 	idle, max time.Duration // 0: no limit
-	held      int           // console checks running (hold): the idle limit waits
-	rec       RecordingSink // the recording Open made; an *observedSink for a terminal
-	gate      *gateRun      // the session's gates (moderate.go); nil: none
-	c         *counters
-	sent      [4]int64 // the counters in the last heartbeat
+	// accessEnds is when the support access of the user ends (zero: a regular
+	// member); access then ends the session, set by add. Neither the policy nor
+	// the tunnel moves it.
+	accessEnds time.Time
+	access     *time.Timer
+	held       int           // console checks running (hold): the idle limit waits
+	rec        RecordingSink // the recording Open made; an *observedSink for a terminal
+	gate       *gateRun      // the session's gates (moderate.go); nil: none
+	c          *counters
+	sent       [4]int64 // the counters in the last heartbeat
 }
 
 func newActiveSessions(gauge *metrics.Gauge, logger *slog.Logger) *activeSessions {
@@ -116,6 +121,7 @@ func (a *activeSessions) idle() <-chan struct{} {
 }
 
 // add tracks an opened session; t.c is set when nil, t.cause to a cause keepEarly kept.
+// It ends with support_access at t.accessEnds, unless another limit comes first.
 func (a *activeSessions) add(id uuid.UUID, t *tracked) {
 	if t.c == nil {
 		t.c = newCounters(t.started)
@@ -127,6 +133,9 @@ func (a *activeSessions) add(id uuid.UUID, t *tracked) {
 	}
 	delete(a.early, id)
 	a.sessions[id] = t
+	if !t.accessEnds.IsZero() {
+		t.access = time.AfterFunc(time.Until(t.accessEnds), func() { a.cancel(id, causeSupport) })
+	}
 }
 
 // bind stores the cancel of a running session and returns its counters. A cancel
@@ -224,6 +233,9 @@ func (a *activeSessions) hold(id uuid.UUID) (release func()) {
 func (a *activeSessions) done(id uuid.UUID) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if t := a.sessions[id]; t != nil && t.access != nil {
+		t.access.Stop()
+	}
 	delete(a.sessions, id)
 }
 

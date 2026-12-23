@@ -88,7 +88,7 @@ func TestSnapshotBuildCarriesPinnedHostKey(t *testing.T) {
 	}
 
 	require.Empty(t, pinned())
-	require.NoError(t, s.d.Inventory.PinHostKey(ctx, org, id, key))
+	require.NoError(t, s.d.Inventory.PinHostKey(ctx, org, id, key, nil))
 	assert.Equal(t, gossh.FingerprintSHA256(key), pinned())
 	require.NoError(t, s.d.Inventory.ClearHostKey(ctx, org, id))
 	assert.Empty(t, pinned())

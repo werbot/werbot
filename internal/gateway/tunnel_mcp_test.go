@@ -22,7 +22,7 @@ import (
 )
 
 // ReportMCPTools of the plain fake: a server without it.
-func (*fakeControl) ReportMCPTools(context.Context, uuid.UUID, []MCPTool) ([]MCPToolPin, error) {
+func (*fakeControl) ReportMCPTools(context.Context, uuid.UUID, uuid.UUID, []MCPTool) ([]MCPToolPin, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, nil)
 }
 
@@ -73,14 +73,15 @@ func gwTool(name string, schema string) MCPTool {
 func TestGatewayReportMCPToolsRPC(t *testing.T) {
 	f := &mcpTunnel{}
 	c := newWriteTunnel(t, f)
-	res := uuid.New()
-	pins, err := c.ReportMCPTools(t.Context(), res, []MCPTool{gwTool("search", `{"type":"object"}`),
+	session, res := uuid.New(), uuid.New()
+	pins, err := c.ReportMCPTools(t.Context(), session, res, []MCPTool{gwTool("search", `{"type":"object"}`),
 		gwTool("bad name", `{}`), gwTool("list", `[]`), gwTool("null", `null`), gwTool("big", `{}`)})
 	require.NoError(t, err)
 	assert.Equal(t, []MCPToolPin{{Tool: "search", Hash: [32]byte{1, 2, 3}, Status: "approved"}, {Tool: "big", Hash: [32]byte{1, 2, 3}, Status: "approved"}}, pins)
 	require.Len(t, f.reports, 1)
 	want := &gatewayv1.MCPTool{Name: "search", Hash: bytes.Repeat([]byte{0}, 32), Description: "d search", InputSchemaJson: `{"type":"object"}`, ReadOnlyHint: true}
 	copy(want.Hash, []byte{1, 2, 3})
+	assert.Equal(t, session.String(), f.reports[0].GetSessionId())
 	assert.Equal(t, res.String(), f.reports[0].GetResourceId())
 	assert.True(t, proto.Equal(want, f.reports[0].GetTools()[0]), "%v", f.reports[0].GetTools()[0])
 
@@ -90,12 +91,12 @@ func TestGatewayReportMCPToolsRPC(t *testing.T) {
 	badUTF8.Description = "\xff"
 	nulDesc, nulSchema := gwTool("nul", `{}`), gwTool("nulschema", `{"default":"a\u0000b"}`)
 	nulDesc.Description = "a\x00b"
-	_, err = c.ReportMCPTools(t.Context(), res, []MCPTool{long, badUTF8, nulDesc, nulSchema})
+	_, err = c.ReportMCPTools(t.Context(), session, res, []MCPTool{long, badUTF8, nulDesc, nulSchema})
 	require.NoError(t, err)
 	assert.Len(t, f.reports, 1, "nothing left to report: no call")
 
 	f.reports = nil
-	pins, err = c.ReportMCPTools(t.Context(), res, []MCPTool{gwTool("dup", `{}`), gwTool("one", `{}`), gwTool("dup", `{"v":2}`)})
+	pins, err = c.ReportMCPTools(t.Context(), session, res, []MCPTool{gwTool("dup", `{}`), gwTool("one", `{}`), gwTool("dup", `{"v":2}`)})
 	require.NoError(t, err)
 	assert.Equal(t, []MCPToolPin{{Tool: "one", Hash: [32]byte{1, 2, 3}, Status: "approved"}}, pins, "every copy of a duplicated name is left out")
 	require.Len(t, f.reports, 1)
@@ -106,10 +107,11 @@ func TestGatewayReportMCPToolsRPC(t *testing.T) {
 	for i := range many {
 		many[i] = gwTool(fmt.Sprintf("t%d", i), `{}`)
 	}
-	_, err = c.ReportMCPTools(t.Context(), res, many)
+	_, err = c.ReportMCPTools(t.Context(), session, res, many)
 	require.NoError(t, err)
 	require.Len(t, f.reports, 2)
 	assert.Len(t, f.reports[0].GetTools(), 1000)
+	assert.Equal(t, session.String(), f.reports[1].GetSessionId(), "every part names the session")
 
 	f.reports = nil
 	wide := make([]MCPTool, 100)
@@ -117,7 +119,7 @@ func TestGatewayReportMCPToolsRPC(t *testing.T) {
 		wide[i] = gwTool(fmt.Sprintf("w%d", i), `{}`)
 		wide[i].Description = strings.Repeat("x", 65536)
 	}
-	_, err = c.ReportMCPTools(t.Context(), res, wide)
+	_, err = c.ReportMCPTools(t.Context(), session, res, wide)
 	require.NoError(t, err)
 	require.Greater(t, len(f.reports), 1, "a report over the request limit is split")
 	for _, r := range f.reports {
@@ -126,7 +128,7 @@ func TestGatewayReportMCPToolsRPC(t *testing.T) {
 
 	f.calls.Store(0)
 	f.err = connect.NewError(connect.CodeUnavailable, errors.New("down"))
-	_, err = c.ReportMCPTools(t.Context(), res, []MCPTool{gwTool("search", `{}`)})
+	_, err = c.ReportMCPTools(t.Context(), session, res, []MCPTool{gwTool("search", `{}`)})
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	assert.EqualValues(t, 1, f.calls.Load(), "no retry")
 }
@@ -159,12 +161,12 @@ func TestGatewayRefreshCredentialRPC(t *testing.T) {
 // mcpControl records the MCP calls of the session hooks.
 type mcpControl struct {
 	*fakeControl
-	resource, session uuid.UUID
-	tools             []MCPTool
+	resource, session, reported uuid.UUID
+	tools                       []MCPTool
 }
 
-func (c *mcpControl) ReportMCPTools(_ context.Context, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error) {
-	c.resource, c.tools = resourceID, tools
+func (c *mcpControl) ReportMCPTools(_ context.Context, sessionID, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error) {
+	c.reported, c.resource, c.tools = sessionID, resourceID, tools
 	return []MCPToolPin{{Tool: "search", Status: "approved"}}, nil
 }
 
@@ -193,6 +195,7 @@ func TestHooksMCP(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []MCPToolPin{{Tool: "search", Status: "approved"}}, pins)
 	assert.Equal(t, res, ctl.resource)
+	assert.Equal(t, s.ID, ctl.reported)
 	assert.Len(t, ctl.tools, 1)
 	sec, err := h.RefreshCredential(t.Context())
 	require.NoError(t, err)

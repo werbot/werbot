@@ -37,7 +37,8 @@ type Users interface {
 type Resources interface {
 	// OwnedBy reports whether the pool gatewayID serves the resource, and its type.
 	OwnedBy(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID) (resourceType string, owned bool, err error)
-	PinHostKey(ctx context.Context, orgID, resourceID uuid.UUID, key gossh.PublicKey) error
+	// PinHostKey pins key; support marks its event (Sessions.SessionSupport).
+	PinHostKey(ctx context.Context, orgID, resourceID uuid.UUID, key gossh.PublicKey, support *uuid.UUID) error
 }
 
 // Credentials reveals resource secrets.
@@ -82,6 +83,10 @@ type Sessions interface {
 	StreamOpenInfo(ctx context.Context, orgID, instanceID, ticketID uuid.UUID) (mode string, clientIP netip.Addr, err error)
 	// Now is the clock of the members' sessions revokes, which stamps AuthenticateUser.
 	Now(ctx context.Context) (time.Time, error)
+	// SessionSupport is the support access request that session id of the instance
+	// on the resource was started by, nil for a regular member's; any other
+	// session is apperr.ErrNotFound.
+	SessionSupport(ctx context.Context, orgID, instanceID, resourceID, id uuid.UUID) (*uuid.UUID, error)
 }
 
 // Health stores the probe results of an instance.

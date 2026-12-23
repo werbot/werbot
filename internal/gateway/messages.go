@@ -123,11 +123,12 @@ func say(w io.Writer, msg string) {
 // filterFailedText is what a user reads when the output filter failed.
 const filterFailedText = "PII filter failed"
 
-// closeText is what a terminal reads when the sweeper, a terminate or a
-// failed output filter ends it.
+// closeText is what a terminal reads when the sweeper, a terminate, the end of a
+// support access or a failed output filter ends it.
 var closeText = map[string]string{
 	string(causeIdle):     "Session closed: idle timeout",
 	string(causeMax):      "Session closed: max duration reached",
 	"terminated":          "Session closed: terminated",
+	string(causeSupport):  "Session closed: support access ended",
 	EndReasonFilterFailed: filterFailedText,
 }

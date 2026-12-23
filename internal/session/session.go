@@ -38,6 +38,9 @@ type Start struct {
 	AuthAt time.Time
 	// Guard runs in the start transaction before the insert; its error refuses the start.
 	Guard func(ctx context.Context, tx pgx.Tx) error
+	// AccessLeft, when set, receives what is left of the support access of the user
+	// by the database clock, more than zero; it is not touched for a regular member.
+	AccessLeft *time.Duration
 }
 
 // Result is what a session ran: for a console, the last checked command, its

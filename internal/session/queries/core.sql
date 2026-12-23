@@ -34,6 +34,18 @@ WHERE r.org_id = @org_id AND r.requested_by = ANY(@user_ids::uuid[]) AND r.start
 -- name: SessionOfInstanceExists :one
 SELECT EXISTS (SELECT 1 FROM session WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid);
 
+-- name: SessionSupportRequest :one
+-- The support access request of a session of the instance on the resource, NULL for
+-- a session of a regular member.
+SELECT support_request_id FROM session
+WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND resource_id = @resource_id::uuid;
+
+-- name: SupportAccessLeft :one
+-- What is left of a support access in seconds, by the database clock; 0 once it has
+-- ended but the membership is not removed yet.
+SELECT greatest(extract(epoch FROM expires_at - clock_timestamp()), 0)::float8 AS seconds_left FROM membership
+WHERE org_id = @org_id AND user_id = @user_id AND support_request_id = @support_request_id::uuid AND disabled_at IS NULL;
+
 -- name: OpenAgentSession :one
 -- An open session of an agent run served by the instance.
 SELECT agent_run_id::uuid AS agent_run_id, resource_id::uuid AS resource_id FROM session

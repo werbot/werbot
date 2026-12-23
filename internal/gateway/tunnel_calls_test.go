@@ -127,19 +127,20 @@ func TestTunnelRenewsOnTimer(t *testing.T) {
 
 func TestPinHostKeyMismatch(t *testing.T) {
 	e := newTunnelEnv(t, nil, time.Hour)
-	rid := uuid.New()
-	require.NoError(t, e.c.PinHostKey(t.Context(), rid, "ssh-ed25519", []byte("key")))
+	sid, rid := uuid.New(), uuid.New()
+	require.NoError(t, e.c.PinHostKey(t.Context(), sid, rid, "ssh-ed25519", []byte("key")))
 	e.f.with(func(f *fakeTunnel) {
+		require.Equal(t, sid.String(), f.pins[0].GetSessionId())
 		require.Equal(t, rid.String(), f.pins[0].GetResourceId())
 		require.Equal(t, "ssh-ed25519", f.pins[0].GetAlg())
 		require.Equal(t, []byte("key"), f.pins[0].GetPublicKey())
 		f.pinErr = connect.NewError(connect.CodeFailedPrecondition, errors.New("host key mismatch"))
 	})
-	err := e.c.PinHostKey(t.Context(), rid, "ssh-ed25519", []byte("other"))
+	err := e.c.PinHostKey(t.Context(), sid, rid, "ssh-ed25519", []byte("other"))
 	require.ErrorIs(t, err, ErrHostKeyMismatch)
 
 	e.f.with(func(f *fakeTunnel) { f.pinErr = connect.NewError(connect.CodeInternal, errors.New("db down")) })
-	err = e.c.PinHostKey(t.Context(), rid, "ssh-ed25519", []byte("other"))
+	err = e.c.PinHostKey(t.Context(), sid, rid, "ssh-ed25519", []byte("other"))
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrHostKeyMismatch)
 }

@@ -21,6 +21,9 @@ const (
 	// ReasonNotConnected is an mcp stream refused because its user has not
 	// connected the upstream account.
 	ReasonNotConnected = "not_connected"
+	// ReasonSupportEnded is a live view closed because the support access of the
+	// viewer ended; the replica that holds the browser sets it.
+	ReasonSupportEnded = "support_access"
 )
 
 // Stream limits: one received message, one sent data frame and the window

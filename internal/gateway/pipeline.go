@@ -48,11 +48,11 @@ type control interface {
 	AuthenticateUser(ctx context.Context, id Identity, ip netip.Addr) (User, error)
 	StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (started, error)
 	RecordDenial(ctx context.Context, runID uuid.UUID, resource, command string, classes, reasons []string) (paused bool, err error)
-	PinHostKey(ctx context.Context, resourceID uuid.UUID, alg string, key []byte) error
+	PinHostKey(ctx context.Context, sessionID, resourceID uuid.UUID, alg string, key []byte) error
 	RequestApproval(ctx context.Context, r approvalRequest) (approvalTicket, error)
 	GetWriteCredential(ctx context.Context, sessionID uuid.UUID, approvalID string, opSHA [32]byte) (Secret, error)
 	GetProbeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
-	ReportMCPTools(ctx context.Context, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error)
+	ReportMCPTools(ctx context.Context, sessionID, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error)
 	RefreshCredential(ctx context.Context, sessionID uuid.UUID) (Secret, error)
 	secrets.Control // login material of the secret stores
 	SignTargetCert(ctx context.Context, sessionID uuid.UUID, login string, publicKey []byte) ([]byte, error)
@@ -182,14 +182,14 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	}
 	id, secret := st.ID, st.Secret
 	rec := p.recording(id, r, recorded, recordFormat(r, typ))
-	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), parts: parts, started: time.Now(), rec: rec}
+	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), parts: parts, started: time.Now(), accessEnds: st.AccessEnds, rec: rec}
 	t.idle, t.max = limits(res, p.cfg)
 	p.track(id, t) // reported in heartbeats from now on, so the server keeps the session
 	s := &Session{
 		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target, Stream: stream,
 		PreSession: args.preState, Command: r.Command, Classes: req.Classes, Paths: req.Paths, Console: req.Console,
 		SignCert: p.signCert(id), CheckHostCert: p.checkHostCert, admin: st.Admin,
-		PinKey:       func(alg string, key []byte) error { return p.pinKey(res, alg, key) },
+		PinKey:       func(alg string, key []byte) error { return p.pinKey(id, res, alg, key) },
 		Dial:         p.dial,
 		Recording:    rec,
 		Metrics:      p.cfg.Metrics,
@@ -203,7 +203,8 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 
 // Run serves s on c until it ends, then spools the session end with its counters,
 // closes the recording and frees the slot. A connector panic ends only this
-// session. A terminal ended by the sweeper is told why.
+// session. A terminal ended by the sweeper is told why, once the session has ended: a
+// client that does not read holds only the text.
 func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	sctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -220,10 +221,10 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 		p.log.Warn("session: connector failed", "session_id", s.ID, "type", c.Type(), "error", s.redact(err.Error()))
 	}
 	s.gate.stop() // a pause no longer holds the close text
+	p.finish(ctx, s, reason)
 	if text := cmp.Or(s.gate.closeText(reason), closeText[reason]); text != "" && s.Terminal != nil {
 		say(s.Terminal, text) // after Serve: never concurrent with the connector's writes
 	}
-	p.finish(ctx, s, reason)
 	return err
 }
 

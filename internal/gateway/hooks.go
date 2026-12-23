@@ -127,7 +127,7 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 		},
 		RefreshCredential: p.refreshCredential(s),
 		ReportMCPTools: func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error) {
-			return p.ctl.ReportMCPTools(ctx, s.Resource.ID, tools)
+			return p.ctl.ReportMCPTools(ctx, s.ID, s.Resource.ID, tools)
 		},
 		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
 		Filter:     s.filter,

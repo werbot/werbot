@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -101,9 +102,13 @@ func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 	}
 	var id uuid.UUID
 	var support bool
-	err = tx.QueryRow(ctx, startSession+audit+") SELECT s.id, audit.support FROM s, audit", append(args, auditArgs...)...).Scan(&id, &support)
+	var left *time.Duration
+	err = tx.QueryRow(ctx, startSession+audit+") SELECT s.id, audit.support, "+accessLeft+" FROM m, s, audit", append(args, auditArgs...)...).Scan(&id, &support, &left)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, errNotMember
+	}
+	if left != nil && p.AccessLeft != nil {
+		*p.AccessLeft = *left
 	}
 	if err != nil || support { // support access is no usage of the organization
 		return id, err
@@ -152,15 +157,22 @@ func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.U
 // events of the session also when the membership is gone, and with the tool call only when
 // it is one of the session's run, and opens the CTE of its audit row, which the
 // caller appends.
-const startSession = `WITH s AS (
+const startSession = `WITH m AS (
+	SELECT org_id, user_id, support_request_id, expires_at FROM membership
+	WHERE org_id = $1 AND user_id = $2 AND disabled_at IS NULL AND (expires_at IS NULL OR expires_at > now())
+), s AS (
 	INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, kind, target, command, classes, paths,
 		agent_run_id, tool_call_id, front, transport, support_request_id)
 	SELECT m.org_id, m.user_id, $3::uuid, $4::uuid, $5::uuid, $6::inet, $7::text, $8::text, NULLIF($9::text, ''), $10::text[], $11::text[],
 		$12::uuid, (SELECT t.id FROM agent_tool_call t WHERE t.id = $13::uuid AND t.run_id = $12::uuid AND t.org_id = m.org_id), $14::text, $15::text, m.support_request_id
-	FROM membership m WHERE m.org_id = $1 AND m.user_id = $2 AND m.disabled_at IS NULL
-		AND (m.expires_at IS NULL OR m.expires_at > now())
+	FROM m
 	RETURNING id
 ), audit AS (`
+
+// accessLeft is what is left of the support access of the membership m of
+// startSession, NULL for a regular member. Read when the session is there and never
+// below 1 ms, so an access that ends meanwhile ends the session at once.
+const accessLeft = "CASE WHEN m.expires_at IS NOT NULL THEN greatest(m.expires_at - clock_timestamp(), interval '1 millisecond') END"
 
 var errNotMember = fmt.Errorf("user not found: %w", apperr.ErrNotFound)
 

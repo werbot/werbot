@@ -46,7 +46,7 @@ func TestListProxyTools(t *testing.T) {
 		s.bind(ctx, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: owner.String(), ResourceId: r.ID.String()})
 	}
 	report := func(r inventory.Resource, tools ...inventory.ToolReport) {
-		_, err := s.d.Inventory.ReportMCPTools(ctx, org, gw, r.ID, tools)
+		_, err := s.d.Inventory.ReportMCPTools(ctx, org, gw, r.ID, tools, nil)
 		require.NoError(t, err)
 	}
 	report(jira, toolReport("get_issue", "v1", true), toolReport("delete_issue", "v1", false), toolReport("export", "v1", true))

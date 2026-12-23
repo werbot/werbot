@@ -51,7 +51,7 @@ func tool(name, v string, readOnly bool) inventory.ToolReport {
 
 func (e pinEnv) report(t *testing.T, tools ...inventory.ToolReport) []inventory.ToolPin {
 	t.Helper()
-	pins, err := e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID, tools)
+	pins, err := e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID, tools, nil)
 	require.NoError(t, err)
 	return pins
 }
@@ -133,10 +133,10 @@ func TestReportMCPToolsForeignPool(t *testing.T) {
 
 	bg := context.Background()
 	for name, call := range map[string]func() error{
-		"another pool": func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, foreign.ID, nil); return err },
-		"type ssh":     func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, sshRes.ID, nil); return err },
-		"another org":  func() error { _, err := e.svc.ReportMCPTools(bg, otherOrg, g.ID, e.res.ID, nil); return err },
-		"unknown":      func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, uuid.New(), nil); return err },
+		"another pool": func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, foreign.ID, nil, nil); return err },
+		"type ssh":     func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, sshRes.ID, nil, nil); return err },
+		"another org":  func() error { _, err := e.svc.ReportMCPTools(bg, otherOrg, g.ID, e.res.ID, nil, nil); return err },
+		"unknown":      func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, uuid.New(), nil, nil); return err },
 	} {
 		assert.ErrorIs(t, call(), apperr.ErrPermissionDenied, name)
 	}
@@ -149,7 +149,9 @@ func (e pinEnv) concurrently(t *testing.T, n int, tools ...inventory.ToolReport)
 	var wg sync.WaitGroup
 	errs := make([]error, n)
 	for i := range n {
-		wg.Go(func() { _, errs[i] = e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID, tools) })
+		wg.Go(func() {
+			_, errs[i] = e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID, tools, nil)
+		})
 	}
 	wg.Wait()
 	for _, err := range errs {
@@ -240,7 +242,7 @@ func TestSnapshotToolPins(t *testing.T) {
 	e := pinSetup(t)
 	other := e.newPool(t, "other")
 	foreign := e.mcpResource(t, "elsewhere", &other.ID)
-	_, err := e.svc.ReportMCPTools(context.Background(), e.org, other.ID, foreign.ID, []inventory.ToolReport{tool("x", "1", false)})
+	_, err := e.svc.ReportMCPTools(context.Background(), e.org, other.ID, foreign.ID, []inventory.ToolReport{tool("x", "1", false)}, nil)
 	require.NoError(t, err)
 	e.report(t, tool("b", "1", false), tool("a", "1", false))
 	e.report(t, tool("b", "2", false))
@@ -268,7 +270,7 @@ func TestSnapshotToolPins(t *testing.T) {
 func TestReportMCPToolsDuplicateName(t *testing.T) {
 	e := pinSetup(t)
 	_, err := e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID,
-		[]inventory.ToolReport{tool("search", "1", false), tool("create", "1", false), tool("search", "2", false)})
+		[]inventory.ToolReport{tool("search", "1", false), tool("create", "1", false), tool("search", "2", false)}, nil)
 	require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 	assert.ErrorContains(t, err, "duplicate tool name")
 	assert.Zero(t, e.count(t, "SELECT count(*) FROM mcp_tool_pin"))
