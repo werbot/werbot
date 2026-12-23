@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -133,36 +134,20 @@ func TestS3LegalHoldSentOnce(t *testing.T) {
 // recordings.ErrSentOnce, for on and for off: a refusal by S3, or by a proxy that did not ask
 // it, and SlowDown. After any other the request can have worked, for a proxy or S3 itself
 // can give up waiting: a status from 500, 408, a 200 with an error, half an answer.
+//
+// Each answer has its own bucket and they are asked together, because the client waits
+// some seconds between its repetitions.
 func TestS3LegalHoldAnswers(t *testing.T) {
-	s, f := fakeStore(t)
 	const page = "<html><body>x</body></html>"
 	document := func(code string) string { return "<Error><Code>" + code + "</Code></Error>" }
-	type answer struct {
+	var asked sync.WaitGroup
+	for _, c := range []struct {
 		status    int
 		body      string
 		cut       bool
 		code      string
 		unchanged bool
-	}
-	var next atomic.Pointer[answer]
-	var n atomic.Int32
-	f.Intercept = func(w http.ResponseWriter, _ *http.Request) bool {
-		n.Add(1)
-		c := next.Load()
-		if c.cut {
-			w.Header().Set("Content-Length", "1000")
-		}
-		if c.status/100 == 3 {
-			w.Header().Set("Location", f.URL+"/other")
-		}
-		w.WriteHeader(c.status)
-		_, _ = io.WriteString(w, c.body)
-		if c.cut {
-			panic(http.ErrAbortHandler)
-		}
-		return true
-	}
-	for _, c := range []answer{
+	}{
 		{http.StatusForbidden, document("AccessDenied"), false, "AccessDenied", true},
 		{http.StatusForbidden, page, false, "Forbidden", true},
 		{http.StatusForbidden, "", false, "Forbidden", true},
@@ -190,17 +175,36 @@ func TestS3LegalHoldAnswers(t *testing.T) {
 		{http.StatusOK, document("AccessDenied"), false, "AccessDenied", false},
 		{http.StatusOK, document("SlowDown"), false, "SlowDown", false},
 	} {
-		next.Store(&c)
-		for _, on := range []bool{true, false} {
-			n.Store(0)
-			err := s.LegalHold(t.Context(), recordings.Object{Key: "k", Version: "1"}, on)
-			require.EqualError(t, err, "recstore: legal hold k: "+c.code, "%d %q", c.status, c.body)
-			assert.Equal(t, c.unchanged && n.Load() == 1, errors.Is(err, recordings.ErrSentOnce), "%d %q on=%t: %d requests", c.status, c.body, on, n.Load())
-			if !on {
-				assert.EqualValues(t, 1, n.Load())
+		s, f := fakeStore(t)
+		var n atomic.Int32
+		f.Intercept = func(w http.ResponseWriter, _ *http.Request) bool {
+			n.Add(1)
+			if c.cut {
+				w.Header().Set("Content-Length", "1000")
 			}
+			if c.status/100 == 3 {
+				w.Header().Set("Location", f.URL+"/other")
+			}
+			w.WriteHeader(c.status)
+			_, _ = io.WriteString(w, c.body)
+			if c.cut {
+				panic(http.ErrAbortHandler)
+			}
+			return true
 		}
+		asked.Go(func() {
+			for _, on := range []bool{true, false} {
+				n.Store(0)
+				err := s.LegalHold(t.Context(), recordings.Object{Key: "k", Version: "1"}, on)
+				assert.EqualError(t, err, "recstore: legal hold k: "+c.code, "%d %q", c.status, c.body)
+				assert.Equal(t, c.unchanged && n.Load() == 1, errors.Is(err, recordings.ErrSentOnce), "%d %q on=%t: %d requests", c.status, c.body, on, n.Load())
+				if !on {
+					assert.EqualValues(t, 1, n.Load())
+				}
+			}
+		})
 	}
+	asked.Wait()
 }
 
 // TestS3LockLegalHoldOf: the flags of a real server, by version: never set, on, off,
