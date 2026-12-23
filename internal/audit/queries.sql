@@ -1,6 +1,18 @@
 -- name: ListAuditEvents :many
 -- The LEFT JOIN keeps events of deleted users. Events without an org_id never match.
-SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, e.actor_kind, e.action,
+-- A person of support has the name of the request, during the access and after it,
+-- when row-level security hides the account. Others are the actor of an event with a
+-- request too, the owner who decides about it: the name is only that of its
+-- requester. Without the account that is everybody but those of the four actions.
+-- A subquery and not a join: it runs for the rows of the page only. The id is a
+-- subquery too: row-level security keeps a comparison with the data itself away
+-- from the index. Only auditlog writes the key, always an id.
+SELECT e.id, e.actor_user_id, coalesce((
+           SELECT sr.requester_name FROM support_access_request sr
+           WHERE sr.org_id = e.org_id AND sr.id = (SELECT (e.data->>'support_request_id')::uuid)
+             AND (sr.requested_by = e.actor_user_id OR (sr.requested_by IS NULL AND e.actor_user_id IS NOT NULL
+                  AND e.action NOT IN ('support_access.approve', 'support_access.deny', 'support_access.revoke', 'support_access.end')))
+       ), u.login, '')::text AS actor_login, e.actor_kind, e.action,
        e.target_type, e.target_id, e.ip, e.data, e.created_at,
        -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
        (count(*) OVER ())::int AS total
@@ -46,7 +58,15 @@ LIMIT @row_limit::int OFFSET @row_offset::int;
 -- statement's own snapshot. Every join carries org_id.
 
 -- name: ReadAuditEvents :many
+-- support_name: the name of support as in ListAuditEvents, no element for anybody else.
+-- Only a marked event is looked up: an export reads every event.
 SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, coalesce(u.email, '')::text AS actor_email,
+       (CASE WHEN e.data ? 'support_request_id' THEN ARRAY(
+           SELECT sr.requester_name FROM support_access_request sr
+           WHERE sr.org_id = e.org_id AND sr.id = (SELECT (e.data->>'support_request_id')::uuid)
+             AND (sr.requested_by = e.actor_user_id OR (sr.requested_by IS NULL AND e.actor_user_id IS NOT NULL
+                  AND e.action NOT IN ('support_access.approve', 'support_access.deny', 'support_access.revoke', 'support_access.end')))
+       ) END)::text[] AS support_name,
        e.actor_kind, e.action, e.target_type, e.target_id, e.ip, e.data, e.created_at, e.xid
 FROM audit_event e
 LEFT JOIN users u ON u.id = e.actor_user_id
@@ -57,9 +77,13 @@ ORDER BY e.xid, e.id
 LIMIT @lim::int;
 
 -- name: ReadQueryEvents :many
--- The session user is the actor (the sponsor of an agent run).
+-- The session user is the actor (the sponsor of an agent run). Support has the name of
+-- the request, and its id beside it: they chose the name themselves.
 SELECT q.id, q.session_id, q.t, q.kind, q.text, q.db, q.classes, q.tables, q.decision, q.rows, q.duration_us, q.error,
-       q.created_at, q.xid, s.user_id, coalesce(u.login, '')::text AS user_login, coalesce(u.email, '')::text AS user_email,
+       q.created_at, q.xid, s.user_id, s.support_request_id, coalesce(CASE WHEN s.support_request_id IS NOT NULL THEN (
+           SELECT sr.requester_name FROM support_access_request sr WHERE sr.id = s.support_request_id AND sr.org_id = s.org_id
+       ) END, u.login, '')::text AS user_login,
+       (CASE WHEN s.support_request_id IS NULL THEN coalesce(u.email, '') ELSE '' END)::text AS user_email,
        s.client_ip, coalesce(s.kind, '')::text AS session_kind, s.agent_run_id, s.resource_id,
        coalesce(r.name, '')::text AS resource_name, coalesce(r.type, '')::text AS resource_type,
        coalesce(a.name, '')::text AS agent_name

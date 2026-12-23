@@ -23,7 +23,13 @@ WHERE s.id = c.id AND s.org_id = @org_id AND s.gateway_instance_id = @instance_i
 SELECT name, id FROM resource WHERE org_id = @org_id AND name = ANY(@names::text[]);
 
 -- name: MembersAmong :many
-SELECT user_id FROM membership WHERE org_id = @org_id AND user_id = ANY(@user_ids::uuid[]);
+-- Who had support access until a day ago counts, as in auditlog: a refusal can
+-- arrive after the access ended.
+SELECT m.user_id FROM membership m WHERE m.org_id = @org_id AND m.user_id = ANY(@user_ids::uuid[])
+UNION
+SELECT r.requested_by::uuid FROM support_access_request r
+WHERE r.org_id = @org_id AND r.requested_by = ANY(@user_ids::uuid[]) AND r.started_at IS NOT NULL
+  AND r.expires_at > now() - interval '1 day';
 
 -- name: SessionOfInstanceExists :one
 SELECT EXISTS (SELECT 1 FROM session WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid);
@@ -124,11 +130,15 @@ FROM recording
 WHERE session_id = @session_id AND org_id = @org_id;
 
 -- name: ListSessions :many
--- LEFT JOINs keep the history of deleted users and resources.
-SELECT s.id, s.user_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
+-- LEFT JOINs keep the history of deleted users and resources. A person of support has
+-- the name of the request, also after the access and without the account. They chose
+-- it themselves: support_request_id tells them from everybody else.
+SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
        s.kind, s.target, s.front,
        (s.ended_at IS NULL AND s.kind = 'terminal' AND s.gateway_instance_id IS NOT NULL)::bool AS live, coalesce(s.command, '')::text AS command, s.classes, s.paths, s.bytes_up, s.bytes_down, s.datagrams_up, s.datagrams_down,
-       coalesce(u.login, '')::text AS user_login,
+       coalesce((
+           SELECT sr.requester_name FROM support_access_request sr WHERE sr.id = s.support_request_id AND sr.org_id = s.org_id
+       ), u.login, '')::text AS user_login,
        coalesce(r.name, '')::text AS resource_name,
        coalesce(s.end_reason, '')::text AS end_reason,
        coalesce(rec.chunks, 0)::int AS chunks,

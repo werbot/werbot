@@ -30,11 +30,14 @@ type ListFilter struct {
 }
 
 // Summary is a session with its user, resource and recording state.
-// The ids are nil once the user, resource or gateway is deleted. Live is an
+// The ids are nil once the user, resource or gateway is deleted. SupportRequestID
+// is the request of a person of support, whose UserLogin is the name in it; nil
+// for anybody else. Live is an
 // open terminal session with a gateway instance: it can be watched or terminated.
 type Summary struct {
 	ID                                 uuid.UUID
 	UserID, ResourceID, GatewayID      *uuid.UUID
+	SupportRequestID                   *uuid.UUID
 	UserLogin, ResourceName, EndReason string
 	ClientIP                           netip.Addr
 	StartedAt                          time.Time
@@ -128,7 +131,7 @@ func (s *Service) list(ctx context.Context, p principal.Principal, arg dbq.ListS
 }
 
 func summary(r dbq.ListSessionsRow) Summary {
-	return Summary{ID: r.ID, UserID: r.UserID, ResourceID: r.ResourceID, GatewayID: r.GatewayID,
+	return Summary{ID: r.ID, UserID: r.UserID, ResourceID: r.ResourceID, GatewayID: r.GatewayID, SupportRequestID: r.SupportRequestID,
 		UserLogin: r.UserLogin, ResourceName: r.ResourceName, EndReason: r.EndReason,
 		ClientIP: r.ClientIp, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
 		Chunks: int(r.Chunks), Bytes: r.Bytes, Finished: r.Finished,

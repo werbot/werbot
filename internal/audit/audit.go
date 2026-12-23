@@ -10,7 +10,8 @@ import (
 )
 
 // Event is one audit record. ActorUserID is nil for gateway and system events
-// and once the user is deleted; ActorLogin is then empty. IP is the zero value when unknown.
+// and once the user is deleted; ActorLogin is then empty, and for support access the
+// name of the request, also without the account. IP is the zero value when unknown.
 type Event struct {
 	ID                            uuid.UUID
 	ActorUserID                   *uuid.UUID

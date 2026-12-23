@@ -67,6 +67,23 @@ func TestOCSFAgentActor(t *testing.T) {
 	assert.EqualValues(t, 1, m["status_id"], "a finding is New")
 }
 
+// TestOCSFKeepsSupportRequest: the request of support access is in the data of every
+// query event, that of a rename included, which adds its new path. The event itself
+// stays as it was, for the other formats.
+func TestOCSFKeepsSupportRequest(t *testing.T) {
+	const request = "01900000-0000-7000-8000-0000000000ab"
+	for text, want := range map[string]map[string]any{
+		"open /a":         {"support_request_id": request},
+		"rename /a -> /b": {"support_request_id": request, "new_path": "/b"},
+	} {
+		n := queryNative("file", "ssh", text)
+		n.Data = map[string]any{"support_request_id": request}
+		_, m := mapped(t, n)
+		assert.Equal(t, want, m["unmapped"].(map[string]any)["werbot"].(map[string]any)["data"], text)
+		assert.Len(t, n.Data, 1, text)
+	}
+}
+
 func TestOCSFSecurityControl(t *testing.T) {
 	n := auditNative("session.deny")
 	n.Data = map[string]any{"policy_ids": []any{"p1", "p2"}}

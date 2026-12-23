@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/policy/dbq"
@@ -92,6 +93,7 @@ func (s *Service) CreateCustomTx(ctx context.Context, tx pgx.Tx, p principal.Pri
 			c := customPolicyChange("custom_policy.create", row)
 			data := make(map[string]any, len(in.AuditData)+len(c.Data))
 			maps.Copy(data, in.AuditData)
+			delete(data, auditlog.SupportKey) // only auditlog sets the mark
 			maps.Copy(data, c.Data)
 			c.Data = data
 			return c, nil

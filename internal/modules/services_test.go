@@ -93,6 +93,8 @@ func TestHostServices(t *testing.T) {
 				TargetType: "t", TargetID: "1", Data: struct {
 					N int `json:"n"`
 				}{7}}))
+			require.NoError(t, h.Audit(ctx, tx, sdk.AuditEvent{OrgID: f.OrgID, ActorUserID: &f.OwnerID, Action: "t.marks",
+				Data: map[string]any{"n": 7, "support_request_id": uuid.New()}}))
 			assert.Error(t, h.Audit(ctx, tx, sdk.AuditEvent{Action: "t.bad", Data: []int{1}}), "data must be an object")
 			return nil
 		}))
@@ -106,6 +108,8 @@ func TestHostServices(t *testing.T) {
 		assert.Equal(t, "user", kind)
 		assert.JSONEq(t, `{"n": 7}`, data)
 		assert.Equal(t, &f.OrgID, org)
+		require.NoError(t, sys.QueryRow(ctx, "SELECT data::text FROM audit_event WHERE action = 't.marks'").Scan(&data))
+		assert.JSONEq(t, `{"n": 7}`, data, "a module cannot mark its event as one of support, and still gets it")
 		require.NoError(t, sys.QueryRow(ctx, "SELECT actor_kind, org_id FROM audit_event WHERE action = 't.tick'").Scan(&kind, &org))
 		assert.Equal(t, "system", kind)
 		assert.Nil(t, org, "uuid.Nil: no organization")

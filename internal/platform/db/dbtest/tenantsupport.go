@@ -46,3 +46,16 @@ func GrantSupport(t testing.TB, pool *pgxpool.Pool, request uuid.UUID) {
 		t.Fatalf("dbtest: grant support: %v", err)
 	}
 }
+
+// EndSupport ends the access of request: the membership is gone, the request stays.
+func EndSupport(t testing.TB, pool *pgxpool.Pool, request uuid.UUID) {
+	t.Helper()
+	if err := asSystem(pool, func(tx pgx.Tx) error {
+		var id uuid.UUID
+		return tx.QueryRow(context.Background(), `WITH m AS (DELETE FROM membership WHERE support_request_id = $1)
+			UPDATE support_access_request SET status = 'ended', expires_at = least(expires_at, now())
+			WHERE id = $1 AND status = 'active' RETURNING id`, request).Scan(&id)
+	}); err != nil {
+		t.Fatalf("dbtest: end support: %v", err)
+	}
+}

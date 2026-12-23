@@ -870,6 +870,7 @@ type Session struct {
 	TerminateReason      *string
 	Transport            string
 	Queries              int64
+	SupportRequestID     *uuid.UUID
 }
 
 type SigningKey struct {

@@ -59,6 +59,7 @@ WITH active AS (
     SELECT subject_id FROM active
     UNION
     SELECT n.user_id FROM membership n WHERE n.org_id = $2 AND n.disabled_at IS NULL AND n.created_at >= $4
+      AND n.support_request_id IS NULL
 )
 SELECT (SELECT count(*) FROM placed) AS used,
     EXISTS (SELECT 1 FROM active WHERE active.subject_id = $1::uuid) AS known
@@ -77,7 +78,8 @@ type CountHumansRow struct {
 }
 
 // Who takes a place: the people active since first_day and the enabled
-// members who joined since. known: the subject is one of the active ones.
+// members who joined since, not a temporary member of support. known: the
+// subject is one of the active ones.
 func (q *Queries) CountHumans(ctx context.Context, arg CountHumansParams) (CountHumansRow, error) {
 	row := q.db.QueryRow(ctx, countHumans,
 		arg.Subject,

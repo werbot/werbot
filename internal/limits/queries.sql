@@ -13,7 +13,8 @@ SELECT pg_advisory_xact_lock(hashtextextended(@lock_key::text, 0));
 
 -- name: CountHumans :one
 -- Who takes a place: the people active since first_day and the enabled
--- members who joined since. known: the subject is one of the active ones.
+-- members who joined since, not a temporary member of support. known: the
+-- subject is one of the active ones.
 WITH active AS (
     SELECT DISTINCT d.subject_id FROM usage_daily d
     WHERE d.org_id = @org_id AND d.kind = 'human' AND d.day >= @first_day
@@ -21,6 +22,7 @@ WITH active AS (
     SELECT subject_id FROM active
     UNION
     SELECT n.user_id FROM membership n WHERE n.org_id = @org_id AND n.disabled_at IS NULL AND n.created_at >= @since
+      AND n.support_request_id IS NULL
 )
 SELECT (SELECT count(*) FROM placed) AS used,
     EXISTS (SELECT 1 FROM active WHERE active.subject_id = @subject::uuid) AS known;

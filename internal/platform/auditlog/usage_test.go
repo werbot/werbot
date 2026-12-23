@@ -58,7 +58,7 @@ func TestWriteRecordsUsage(t *testing.T) {
 		"gateway for a run":   {ctx: run, event: func(tn tenant, e *auditlog.Event) { e.ActorKind, e.ActorAgentID = "gateway", &tn.Agent }},
 		"no organization":     {event: func(_ tenant, e *auditlog.Event) { e.OrgID = nil }},
 		"no person":           {event: func(_ tenant, e *auditlog.Event) { e.ActorUserID = nil }},
-		"support access":      {event: func(_ tenant, e *auditlog.Event) { e.Data = map[string]any{"support_request_id": "r"} }},
+		"support access":      {event: func(_ tenant, e *auditlog.Event) { e.SupportRequestID = new(uuid.New()) }},
 		"failed MFA":          {event: func(_ tenant, e *auditlog.Event) { e.Action = "auth.mfa.fail" }},
 		"password reset link": {event: func(_ tenant, e *auditlog.Event) { e.Action = "auth.password_reset_request" }},
 		"password reset":      {event: func(_ tenant, e *auditlog.Event) { e.Action = "auth.password_reset" }},

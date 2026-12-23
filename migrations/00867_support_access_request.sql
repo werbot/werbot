@@ -87,6 +87,10 @@ CREATE TRIGGER membership_support_fixed BEFORE UPDATE ON membership
         OR NEW.support_request_id IS NOT NULL AND (NEW.created_at > OLD.created_at OR NEW.expires_at > OLD.expires_at))
     EXECUTE FUNCTION membership_support_fixed();
 
+-- The request whose temporary member the session was started by. It is history, as
+-- decided_by, and has no foreign key: the membership it is copied from has one.
+ALTER TABLE session ADD COLUMN support_request_id uuid NULL;
+
 -- +goose Down
 -- The lock waits for a server that is starting an access and stops the next one.
 LOCK TABLE membership, support_access_request IN ACCESS EXCLUSIVE MODE;
@@ -101,5 +105,6 @@ DROP FUNCTION membership_support_fixed();
 ALTER TABLE membership
     DROP COLUMN support_request_id, -- its foreign key and checks go with it
     DROP COLUMN expires_at;
+ALTER TABLE session DROP COLUMN support_request_id;
 DROP TABLE support_access_request;
 DROP FUNCTION support_request_forget_email();

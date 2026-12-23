@@ -20,6 +20,8 @@ func TestExportSupportRequests(t *testing.T) {
 	dbtest.GrantSupport(t, r.pool, request)
 	_, waiting := dbtest.NewSupport(t, r.pool, r.a)
 	_, ofB := dbtest.NewSupport(t, r.pool, r.b)
+	r.exec(t, "INSERT INTO session (org_id, user_id, client_ip, support_request_id) VALUES ($1, $2, '10.0.0.1', $3)",
+		r.a.ID, requester, request)
 	before := r.dump(t, r.b.ID)
 
 	files := r.export(t, r.a.ID)
@@ -39,6 +41,12 @@ func TestExportSupportRequests(t *testing.T) {
 		members = append(members, row["id"])
 	}
 	assert.ElementsMatch(t, []any{r.a.Owner.String(), r.a.Admin.String(), r.a.Member.String()}, members)
+	var sessions []any
+	for _, row := range rows(t, files["tables/session.ndjson"]) {
+		require.Contains(t, row, "support_request_id")
+		sessions = append(sessions, row["support_request_id"])
+	}
+	assert.ElementsMatch(t, []any{nil, request.String()}, sessions, "a session names the request behind it")
 	assert.Contains(t, files["tables/membership.ndjson"], requester.String(), "the membership itself is there, by the id")
 	for path, file := range files {
 		assert.NotContains(t, file, "@support.example.test", path)

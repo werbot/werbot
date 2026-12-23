@@ -60,7 +60,7 @@ var membershipReads = map[string]membershipRead{
 	"internal/inventory/queries/host.sql OrgManagerEmails": {permanent, "mail to owners and admins"},
 	"internal/inventory/queries/notice.sql OrgOwnerEmails": {owners, "mail to owners"},
 
-	"internal/limits/queries.sql CountHumans": {anyMember, "places are taken here"},
+	"internal/limits/queries.sql CountHumans": {permanent, "support takes no place"},
 
 	"internal/modules/services.go recipients": {permanent, "mail of modules by role"},
 
@@ -72,6 +72,7 @@ var membershipReads = map[string]membershipRead{
 	"internal/orglife/purgelast.go deleteOrg":            {anyMember, "the purge takes every row"},
 	"internal/orglife/purgelast.go lockMembers":          {anyMember + twice, "the purge takes every row"},
 	"internal/orglife/purgesteps.go rows":                {anyMember, "the purge takes every row"},
+	"internal/platform/auditlog/support.go actorSQL":     {anyMember, "reads the request itself, for the mark of an event"},
 	"internal/platform/db/roles.go checkRolesSQL":        {noQuery, "membership in a role of PostgreSQL"},
 	"internal/platform/orgstate/admins.go activeMembers": {permanent, "support is never the remaining admin"},
 
@@ -80,7 +81,7 @@ var membershipReads = map[string]membershipRead{
 
 	"internal/session/queries/core.sql MembersAmong":          {anyMember, "a denial names its person"},
 	"internal/session/queries/core.sql RecordSessionsRevoked": {anyMember, "the end of an access revokes sessions too"},
-	"internal/session/service.go startSession":                {anyMember, "sessions start here"},
+	"internal/session/service.go startSession":                {unexpired, "no session starts after the end"},
 	"internal/session/start_revoked.go revokedSince":          {anyMember, "compares times only: startSession decides"},
 
 	"internal/system/queries.sql LicenseMailEmails": {permanent + twice, "an instance admin gets the mail as a member of an own organization"},

@@ -58,7 +58,9 @@ func (m *module) Audit(ctx context.Context, tx pgx.Tx, e sdk.AuditEvent) error {
 	return auditlog.Write(ctx, tx, ev)
 }
 
-// auditData turns v into a JSON object; nil stays nil.
+// auditData turns v into a JSON object; nil stays nil. The mark of support access
+// is dropped, since only auditlog sets it: a module that passes on data with this
+// key still gets its event.
 func auditData(v any) (map[string]any, error) {
 	if v == nil {
 		return nil, nil
@@ -71,6 +73,7 @@ func auditData(v any) (map[string]any, error) {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, fmt.Errorf("sdk: audit data must be a JSON object: %w", err)
 	}
+	delete(out, auditlog.SupportKey)
 	return out, nil
 }
 

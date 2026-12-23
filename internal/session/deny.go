@@ -16,7 +16,8 @@ import (
 
 // Deny audits refused attempts as "session.deny", or as "session.command_denied"
 // for a command refused inside a session. The gateway is not trusted
-// with identities: a user id that is no member of orgID is stored as nil. The
+// with identities: a user id that is no member of orgID and had no support
+// access to it within the last day is stored as nil. The
 // target is the resource id when the name matches a resource, else the name;
 // a set At is stored as "at" (RFC 3339, UTC), a set AgentRunID as "agent_run_id".
 func (s *Service) Deny(ctx context.Context, orgID uuid.UUID, ds []Denial) error {

@@ -526,10 +526,12 @@ func (q *Queries) InstanceReports(ctx context.Context, arg InstanceReportsParams
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT s.id, s.user_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
+SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
        s.kind, s.target, s.front,
        (s.ended_at IS NULL AND s.kind = 'terminal' AND s.gateway_instance_id IS NOT NULL)::bool AS live, coalesce(s.command, '')::text AS command, s.classes, s.paths, s.bytes_up, s.bytes_down, s.datagrams_up, s.datagrams_down,
-       coalesce(u.login, '')::text AS user_login,
+       coalesce((
+           SELECT sr.requester_name FROM support_access_request sr WHERE sr.id = s.support_request_id AND sr.org_id = s.org_id
+       ), u.login, '')::text AS user_login,
        coalesce(r.name, '')::text AS resource_name,
        coalesce(s.end_reason, '')::text AS end_reason,
        coalesce(rec.chunks, 0)::int AS chunks,
@@ -566,36 +568,39 @@ type ListSessionsParams struct {
 }
 
 type ListSessionsRow struct {
-	ID            uuid.UUID
-	UserID        *uuid.UUID
-	ResourceID    *uuid.UUID
-	GatewayID     *uuid.UUID
-	ClientIp      netip.Addr
-	StartedAt     time.Time
-	EndedAt       *time.Time
-	Kind          string
-	Target        string
-	Front         string
-	Live          bool
-	Command       string
-	Classes       []string
-	Paths         []string
-	BytesUp       int64
-	BytesDown     int64
-	DatagramsUp   int64
-	DatagramsDown int64
-	UserLogin     string
-	ResourceName  string
-	EndReason     string
-	Chunks        int32
-	Bytes         int64
-	Finished      bool
-	Queries       int64
-	RecordFormat  string
-	Total         int32
+	ID               uuid.UUID
+	UserID           *uuid.UUID
+	SupportRequestID *uuid.UUID
+	ResourceID       *uuid.UUID
+	GatewayID        *uuid.UUID
+	ClientIp         netip.Addr
+	StartedAt        time.Time
+	EndedAt          *time.Time
+	Kind             string
+	Target           string
+	Front            string
+	Live             bool
+	Command          string
+	Classes          []string
+	Paths            []string
+	BytesUp          int64
+	BytesDown        int64
+	DatagramsUp      int64
+	DatagramsDown    int64
+	UserLogin        string
+	ResourceName     string
+	EndReason        string
+	Chunks           int32
+	Bytes            int64
+	Finished         bool
+	Queries          int64
+	RecordFormat     string
+	Total            int32
 }
 
-// LEFT JOINs keep the history of deleted users and resources.
+// LEFT JOINs keep the history of deleted users and resources. A person of support has
+// the name of the request, also after the access and without the account. They chose
+// it themselves: support_request_id tells them from everybody else.
 func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]ListSessionsRow, error) {
 	rows, err := q.db.Query(ctx, listSessions,
 		arg.OrgID,
@@ -618,6 +623,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.SupportRequestID,
 			&i.ResourceID,
 			&i.GatewayID,
 			&i.ClientIp,
@@ -829,7 +835,11 @@ func (q *Queries) LostSessionOrgs(ctx context.Context, lostAfterSecs float64) ([
 }
 
 const membersAmong = `-- name: MembersAmong :many
-SELECT user_id FROM membership WHERE org_id = $1 AND user_id = ANY($2::uuid[])
+SELECT m.user_id FROM membership m WHERE m.org_id = $1 AND m.user_id = ANY($2::uuid[])
+UNION
+SELECT r.requested_by::uuid FROM support_access_request r
+WHERE r.org_id = $1 AND r.requested_by = ANY($2::uuid[]) AND r.started_at IS NOT NULL
+  AND r.expires_at > now() - interval '1 day'
 `
 
 type MembersAmongParams struct {
@@ -837,6 +847,8 @@ type MembersAmongParams struct {
 	UserIds []uuid.UUID
 }
 
+// Who had support access until a day ago counts, as in auditlog: a refusal can
+// arrive after the access ended.
 func (q *Queries) MembersAmong(ctx context.Context, arg MembersAmongParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, membersAmong, arg.OrgID, arg.UserIds)
 	if err != nil {

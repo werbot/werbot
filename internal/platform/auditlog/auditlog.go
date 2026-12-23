@@ -2,9 +2,11 @@
 package auditlog
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -31,7 +33,16 @@ type Event struct {
 	// principal of its run. It only counts the agent as active and is not
 	// stored.
 	ActorAgentID *uuid.UUID
+	// SupportRequestID marks an event about a support access request whose actor
+	// is no member yet or decides about it (support_access.*). Every other event
+	// of support gets its mark from Write.
+	SupportRequestID *uuid.UUID
 }
+
+// SupportKey is the mark of an event that support access causes, in its data.
+// It decides what counts as usage and whose name the log shows, so data that
+// already has it is refused: only Write and InsertFrom set it.
+const SupportKey = "support_request_id"
 
 var actorKinds = []string{"user", "gateway", "system"}
 
@@ -46,17 +57,40 @@ func ActorKind(actor *uuid.UUID) string {
 // columns is the audit_event insert of Write and InsertFrom.
 const columns = "INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id, ip, data)"
 
+// returning tells whether the event got the mark of support access.
+const returning = " RETURNING data ? '" + SupportKey + "' AS support"
+
+const insert = columns + " VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb"
+
 // Write inserts e into audit_event inside tx and marks its actor active in
-// the organization (usage.Record).
+// the organization (usage.Record), unless support access caused the event.
 func Write(ctx context.Context, tx pgx.Tx, e Event) error {
+	p := principalOf(ctx, e)
+	e.SupportRequestID = cmp.Or(e.SupportRequestID, p.SupportRequestID)
 	args, err := values(e)
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, columns+" VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", args...); err != nil {
+	session, actor := lookups(e, p)
+	bySession, byActor := "", ""
+	if session != nil {
+		args, bySession = append(args, session), "$9"
+	}
+	if actor {
+		byActor = "$2"
+	}
+	sql := insert + markSQL("$1", bySession, byActor) + ")"
+	kind, id, active := activeSubject(ctx, e)
+	support := e.SupportRequestID != nil
+	if active && actor {
+		err = tx.QueryRow(ctx, sql+returning, args...).Scan(&support)
+	} else {
+		_, err = tx.Exec(ctx, sql, args...)
+	}
+	if err != nil {
 		return fmt.Errorf("auditlog: insert: %w", err)
 	}
-	if kind, id, ok := activeSubject(ctx, e); ok {
+	if active && !support {
 		return usage.Record(ctx, tx, *e.OrgID, kind, id)
 	}
 	return nil
@@ -69,12 +103,9 @@ var anonymous = []string{"auth.mfa.fail", "auth.password_reset_request", "auth.p
 
 // activeSubject is the person or the agent e shows to be active in its
 // organization; ok is false when it shows nobody. The agent of a run counts,
-// not its sponsor, and nobody counts for an action during support access.
+// not its sponsor.
 func activeSubject(ctx context.Context, e Event) (kind usage.Kind, id uuid.UUID, ok bool) {
 	if e.OrgID == nil || e.ActorKind != "user" || slices.Contains(anonymous, e.Action) {
-		return "", uuid.Nil, false
-	}
-	if _, support := e.Data["support_request_id"]; support {
 		return "", uuid.Nil, false
 	}
 	agent := e.ActorAgentID
@@ -95,8 +126,9 @@ func activeSubject(ctx context.Context, e Event) (kind usage.Kind, id uuid.UUID,
 // query name of the caller's statement, such as a CTE), with data[key] set to
 // the text of that row's column. Its placeholders start at $first; args are
 // their values. from and column are SQL identifiers and must be constants.
-// Unlike Write it marks nobody active: the caller calls usage.Record after
-// the statement.
+// It looks up the request of support access by the actor, and unlike Write it
+// marks nobody active: the caller calls usage.Record after the statement,
+// unless the returned column support is true.
 func InsertFrom(e Event, from, column, key string, first int) (sql string, args []any, err error) {
 	if args, err = values(e); err != nil {
 		return "", nil, err
@@ -107,11 +139,12 @@ func InsertFrom(e Event, from, column, key string, first int) (sql string, args 
 		p[i] = "$" + strconv.Itoa(first+i)
 	}
 	sql = columns + " SELECT " + strings.Join(p[:7], ", ") + ", " + p[7] + "::jsonb || jsonb_build_object(" + p[8] +
-		"::text, " + from + "." + column + "::text) FROM " + from
+		"::text, " + from + "." + column + "::text)" + markSQL(p[0], "", p[1]) + " FROM " + from + returning
 	return sql, args, nil
 }
 
-// values checks e and returns the values of columns in order.
+// values checks e and returns the values of columns in order; the data has the
+// request that e names.
 func values(e Event) ([]any, error) {
 	if e.Action == "" {
 		return nil, fmt.Errorf("auditlog: empty action")
@@ -119,9 +152,13 @@ func values(e Event) ([]any, error) {
 	if !slices.Contains(actorKinds, e.ActorKind) {
 		return nil, fmt.Errorf("auditlog: invalid actor kind %q", e.ActorKind)
 	}
-	data := e.Data
-	if data == nil {
-		data = map[string]any{}
+	if _, ok := e.Data[SupportKey]; ok {
+		return nil, fmt.Errorf("auditlog: %s is not allowed in the data of an event", SupportKey)
+	}
+	data := map[string]any{}
+	maps.Copy(data, e.Data)
+	if e.SupportRequestID != nil {
+		data[SupportKey] = e.SupportRequestID
 	}
 	raw, err := json.Marshal(data)
 	if err != nil {

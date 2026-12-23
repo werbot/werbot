@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/werbot/werbot/internal/platform/auditlog"
 )
 
 // Native is the format-independent event as Read returns it: the native
@@ -21,8 +23,14 @@ type Native struct {
 	IP          string         `json:"ip,omitempty"`
 	SessionID   *uuid.UUID     `json:"session_id,omitempty"`
 	SessionKind string         `json:"session_kind,omitempty"`
-	Data        map[string]any `json:"data,omitempty"`  // audit_event.data
+	Data        map[string]any `json:"data,omitempty"`  // audit_event.data; of a query event only the support request
 	Query       *NativeQuery   `json:"query,omitempty"` // query events only
+}
+
+// supportRequest is the request of the support access that caused n, or "".
+func supportRequest(n Native) string {
+	id, _ := n.Data[auditlog.SupportKey].(string)
+	return id
 }
 
 // NativeActor is who acted; for an agent run the user is its sponsor.
