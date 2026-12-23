@@ -7,11 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -163,4 +165,32 @@ func TestApprovePinFrozenWaits(t *testing.T) {
 	require.NoError(t, blocked)
 	assert.ErrorContains(t, approved, "organization frozen")
 	assert.Equal(t, inventory.PinBlocked, f.pin(t, "search").Status)
+}
+
+// TestToolPinTimes: the time of a decision and of a change is that of its write: the
+// later one is later also when its transaction began first.
+func TestToolPinTimes(t *testing.T) {
+	f := frozenPinSetup(t)
+	early := func(meanwhile func(), write func(*dbq.Queries) error) {
+		t.Helper()
+		require.NoError(t, pgx.BeginFunc(t.Context(), f.sys, func(tx pgx.Tx) error {
+			_, err := tx.Exec(t.Context(), "SELECT now()")
+			require.NoError(t, err)
+			meanwhile()
+			return write(dbq.New(tx))
+		}))
+	}
+	next := tool("search", "3", false)
+	f.report(t, tool("search", "1", false))
+	early(func() { f.report(t, tool("search", "2", false)) }, func(q *dbq.Queries) error {
+		_, err := q.DecideToolPin(t.Context(), dbq.DecideToolPinParams{ResourceID: f.res.ID, OrgID: f.org, Tool: "search",
+			Status: inventory.PinBlocked, DecidedBy: &f.owner})
+		return err
+	})
+	assert.Equal(t, &f.owner, f.pin(t, "search").DecidedBy, "the version shown was blocked by the owner")
+	early(func() { f.block(t, "search") }, func(q *dbq.Queries) error {
+		return q.BlockChangedToolPin(t.Context(), dbq.BlockChangedToolPinParams{OrgID: f.org, ResourceID: f.res.ID, Tool: "search",
+			Hash: next.Hash, Description: next.Description, InputSchema: next.InputSchema})
+	})
+	assert.Nil(t, f.pin(t, "search").DecidedBy, "nobody decided about the new version")
 }

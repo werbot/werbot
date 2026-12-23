@@ -51,7 +51,7 @@ func (q *Queries) ApprovedToolPins(ctx context.Context, orgID uuid.UUID) ([]McpT
 const blockChangedToolPin = `-- name: BlockChangedToolPin :exec
 UPDATE mcp_tool_pin
 SET hash = $1, description = $2, input_schema = $3, read_only_hint = $4,
-    status = 'blocked', changed_at = now(),
+    status = 'blocked', changed_at = clock_timestamp(),
     decided_by = CASE status WHEN 'blocked' THEN decided_by END,
     decided_at = CASE status WHEN 'blocked' THEN decided_at END
 WHERE resource_id = $5 AND org_id = $6 AND tool = $7
@@ -69,7 +69,9 @@ type BlockChangedToolPinParams struct {
 
 // A changed tool keeps its new version blocked until an admin decides. The
 // decision of an admin who blocked an earlier version stays: without one, the
-// version before the change was approved (changedSinceApproval).
+// version before the change was approved (changedSinceApproval). The times are those
+// of the writes, which wait for each other, not of the transactions: toolPin
+// compares them.
 func (q *Queries) BlockChangedToolPin(ctx context.Context, arg BlockChangedToolPinParams) error {
 	_, err := q.db.Exec(ctx, blockChangedToolPin,
 		arg.Hash,
@@ -84,7 +86,7 @@ func (q *Queries) BlockChangedToolPin(ctx context.Context, arg BlockChangedToolP
 }
 
 const decideToolPin = `-- name: DecideToolPin :one
-UPDATE mcp_tool_pin SET status = $1, decided_by = $2, decided_at = now()
+UPDATE mcp_tool_pin SET status = $1, decided_by = $2, decided_at = clock_timestamp()
 WHERE resource_id = $3 AND org_id = $4 AND tool = $5
 RETURNING org_id, resource_id, tool, hash, description, input_schema, read_only_hint, status, first_seen_at, changed_at, decided_by, decided_at
 `

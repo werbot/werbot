@@ -55,7 +55,8 @@ func (s *lifeServer) rowsOf(t *testing.T, org uuid.UUID) map[string]int {
 
 // TestReadingMakesNoRows: in a suspended organization and in one that waits for its
 // deletion no reading method of the core makes a row. In an active one the first
-// ListCAs does: it makes the certificate authorities.
+// ListCAs does: it makes the certificate authorities. The test counts rows: it sees
+// neither a row that changes nor a table without org_id.
 func TestReadingMakesNoRows(t *testing.T) {
 	s := startLifeServer(t)
 	exec := func(sql string, args ...any) {
