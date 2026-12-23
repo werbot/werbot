@@ -25,11 +25,11 @@ func (q *Queries) GetOrgCreation(ctx context.Context) (string, error) {
 }
 
 const listOrganizations = `-- name: ListOrganizations :many
-SELECT o.id, o.name, o.created_at,
+SELECT o.id, o.name, o.state, o.created_at,
     (SELECT count(*) FROM membership m WHERE m.org_id = o.id) AS members,
     (SELECT count(DISTINCT u.subject_id) FROM usage_daily u
      WHERE u.org_id = o.id AND u.kind = 'human' AND u.day > $1::date - 30) AS active_30d
-FROM (SELECT id, name, created_at FROM organization
+FROM (SELECT id, name, state, created_at FROM organization
       WHERE $2::uuid IS NULL OR id = $2
       ORDER BY created_at, id LIMIT $4 OFFSET $3) o
 ORDER BY o.created_at, o.id
@@ -45,6 +45,7 @@ type ListOrganizationsParams struct {
 type ListOrganizationsRow struct {
 	ID        uuid.UUID
 	Name      string
+	State     string
 	CreatedAt time.Time
 	Members   int64
 	Active30d int64
@@ -71,6 +72,7 @@ func (q *Queries) ListOrganizations(ctx context.Context, arg ListOrganizationsPa
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.State,
 			&i.CreatedAt,
 			&i.Members,
 			&i.Active30d,

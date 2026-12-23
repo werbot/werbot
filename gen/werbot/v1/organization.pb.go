@@ -542,6 +542,167 @@ func (*DeleteDomainResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{10}
 }
 
+type DeleteOrganizationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ConfirmName   string                 `protobuf:"bytes,1,opt,name=confirm_name,json=confirmName,proto3" json:"confirm_name,omitempty"` // the exact name of the organization
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteOrganizationRequest) Reset() {
+	*x = DeleteOrganizationRequest{}
+	mi := &file_werbot_v1_organization_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteOrganizationRequest) ProtoMessage() {}
+
+func (x *DeleteOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_organization_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*DeleteOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *DeleteOrganizationRequest) GetConfirmName() string {
+	if x != nil {
+		return x.ConfirmName
+	}
+	return ""
+}
+
+type DeleteOrganizationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 30 days from now, or later: when no recording is under retention any more.
+	PurgeAfter    *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=purge_after,json=purgeAfter,proto3" json:"purge_after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteOrganizationResponse) Reset() {
+	*x = DeleteOrganizationResponse{}
+	mi := &file_werbot_v1_organization_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteOrganizationResponse) ProtoMessage() {}
+
+func (x *DeleteOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_organization_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*DeleteOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *DeleteOrganizationResponse) GetPurgeAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PurgeAfter
+	}
+	return nil
+}
+
+type RestoreOrganizationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreOrganizationRequest) Reset() {
+	*x = RestoreOrganizationRequest{}
+	mi := &file_werbot_v1_organization_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreOrganizationRequest) ProtoMessage() {}
+
+func (x *RestoreOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_organization_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*RestoreOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{13}
+}
+
+type RestoreOrganizationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreOrganizationResponse) Reset() {
+	*x = RestoreOrganizationResponse{}
+	mi := &file_werbot_v1_organization_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreOrganizationResponse) ProtoMessage() {}
+
+func (x *RestoreOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_organization_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*RestoreOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{14}
+}
+
 // The secret access key is never returned.
 type OrgStorage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -558,7 +719,7 @@ type OrgStorage struct {
 
 func (x *OrgStorage) Reset() {
 	*x = OrgStorage{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[11]
+	mi := &file_werbot_v1_organization_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -570,7 +731,7 @@ func (x *OrgStorage) String() string {
 func (*OrgStorage) ProtoMessage() {}
 
 func (x *OrgStorage) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[11]
+	mi := &file_werbot_v1_organization_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -583,7 +744,7 @@ func (x *OrgStorage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgStorage.ProtoReflect.Descriptor instead.
 func (*OrgStorage) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{11}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *OrgStorage) GetEndpoint() string {
@@ -643,7 +804,7 @@ type GetStorageRequest struct {
 
 func (x *GetStorageRequest) Reset() {
 	*x = GetStorageRequest{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[12]
+	mi := &file_werbot_v1_organization_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -655,7 +816,7 @@ func (x *GetStorageRequest) String() string {
 func (*GetStorageRequest) ProtoMessage() {}
 
 func (x *GetStorageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[12]
+	mi := &file_werbot_v1_organization_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -668,7 +829,7 @@ func (x *GetStorageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStorageRequest.ProtoReflect.Descriptor instead.
 func (*GetStorageRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{12}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{16}
 }
 
 type GetStorageResponse struct {
@@ -683,7 +844,7 @@ type GetStorageResponse struct {
 
 func (x *GetStorageResponse) Reset() {
 	*x = GetStorageResponse{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[13]
+	mi := &file_werbot_v1_organization_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -695,7 +856,7 @@ func (x *GetStorageResponse) String() string {
 func (*GetStorageResponse) ProtoMessage() {}
 
 func (x *GetStorageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[13]
+	mi := &file_werbot_v1_organization_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -708,7 +869,7 @@ func (x *GetStorageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStorageResponse.ProtoReflect.Descriptor instead.
 func (*GetStorageResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{13}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetStorageResponse) GetStorage() *OrgStorage {
@@ -740,7 +901,7 @@ type SetStorageRequest struct {
 
 func (x *SetStorageRequest) Reset() {
 	*x = SetStorageRequest{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[14]
+	mi := &file_werbot_v1_organization_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -752,7 +913,7 @@ func (x *SetStorageRequest) String() string {
 func (*SetStorageRequest) ProtoMessage() {}
 
 func (x *SetStorageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[14]
+	mi := &file_werbot_v1_organization_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -765,7 +926,7 @@ func (x *SetStorageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetStorageRequest.ProtoReflect.Descriptor instead.
 func (*SetStorageRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{14}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SetStorageRequest) GetEndpoint() string {
@@ -824,7 +985,7 @@ type SetStorageResponse struct {
 
 func (x *SetStorageResponse) Reset() {
 	*x = SetStorageResponse{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[15]
+	mi := &file_werbot_v1_organization_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -836,7 +997,7 @@ func (x *SetStorageResponse) String() string {
 func (*SetStorageResponse) ProtoMessage() {}
 
 func (x *SetStorageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[15]
+	mi := &file_werbot_v1_organization_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -849,7 +1010,7 @@ func (x *SetStorageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetStorageResponse.ProtoReflect.Descriptor instead.
 func (*SetStorageResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{15}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetStorageResponse) GetStorage() *OrgStorage {
@@ -881,7 +1042,7 @@ type DeleteStorageRequest struct {
 
 func (x *DeleteStorageRequest) Reset() {
 	*x = DeleteStorageRequest{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[16]
+	mi := &file_werbot_v1_organization_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -893,7 +1054,7 @@ func (x *DeleteStorageRequest) String() string {
 func (*DeleteStorageRequest) ProtoMessage() {}
 
 func (x *DeleteStorageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[16]
+	mi := &file_werbot_v1_organization_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -906,7 +1067,7 @@ func (x *DeleteStorageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteStorageRequest.ProtoReflect.Descriptor instead.
 func (*DeleteStorageRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{16}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{20}
 }
 
 type DeleteStorageResponse struct {
@@ -918,7 +1079,7 @@ type DeleteStorageResponse struct {
 
 func (x *DeleteStorageResponse) Reset() {
 	*x = DeleteStorageResponse{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[17]
+	mi := &file_werbot_v1_organization_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -930,7 +1091,7 @@ func (x *DeleteStorageResponse) String() string {
 func (*DeleteStorageResponse) ProtoMessage() {}
 
 func (x *DeleteStorageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[17]
+	mi := &file_werbot_v1_organization_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -943,7 +1104,7 @@ func (x *DeleteStorageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteStorageResponse.ProtoReflect.Descriptor instead.
 func (*DeleteStorageResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{17}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DeleteStorageResponse) GetRecordingsLeft() int64 {
@@ -957,9 +1118,9 @@ type OrgExport struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// pending, running, ready, failed, expired. An export that becomes ready
-	// replaces older ones: they are expired at once. Up to two stay ready: the
-	// newest and, when it is another one, the one with the fewest skipped recordings
-	// among those that can still be opened.
+	// replaces older ones: they are expired at once. Up to two of those with the
+	// same data key stay ready: the newest and, when it is another one, the one with
+	// the fewest skipped recordings among those that can still be opened.
 	Status      string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
 	Bytes       int64                  `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"` // size in the storage, encrypted; 0 until the export is ready
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
@@ -986,7 +1147,7 @@ type OrgExport struct {
 
 func (x *OrgExport) Reset() {
 	*x = OrgExport{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[18]
+	mi := &file_werbot_v1_organization_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -998,7 +1159,7 @@ func (x *OrgExport) String() string {
 func (*OrgExport) ProtoMessage() {}
 
 func (x *OrgExport) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[18]
+	mi := &file_werbot_v1_organization_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1011,7 +1172,7 @@ func (x *OrgExport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgExport.ProtoReflect.Descriptor instead.
 func (*OrgExport) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{18}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *OrgExport) GetId() string {
@@ -1092,7 +1253,7 @@ type StartExportRequest struct {
 
 func (x *StartExportRequest) Reset() {
 	*x = StartExportRequest{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[19]
+	mi := &file_werbot_v1_organization_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1104,7 +1265,7 @@ func (x *StartExportRequest) String() string {
 func (*StartExportRequest) ProtoMessage() {}
 
 func (x *StartExportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[19]
+	mi := &file_werbot_v1_organization_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1117,7 +1278,7 @@ func (x *StartExportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartExportRequest.ProtoReflect.Descriptor instead.
 func (*StartExportRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{19}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{23}
 }
 
 type StartExportResponse struct {
@@ -1129,7 +1290,7 @@ type StartExportResponse struct {
 
 func (x *StartExportResponse) Reset() {
 	*x = StartExportResponse{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[20]
+	mi := &file_werbot_v1_organization_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1141,7 +1302,7 @@ func (x *StartExportResponse) String() string {
 func (*StartExportResponse) ProtoMessage() {}
 
 func (x *StartExportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[20]
+	mi := &file_werbot_v1_organization_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1154,7 +1315,7 @@ func (x *StartExportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartExportResponse.ProtoReflect.Descriptor instead.
 func (*StartExportResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{20}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *StartExportResponse) GetExport() *OrgExport {
@@ -1173,7 +1334,7 @@ type GetExportRequest struct {
 
 func (x *GetExportRequest) Reset() {
 	*x = GetExportRequest{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[21]
+	mi := &file_werbot_v1_organization_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1185,7 +1346,7 @@ func (x *GetExportRequest) String() string {
 func (*GetExportRequest) ProtoMessage() {}
 
 func (x *GetExportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[21]
+	mi := &file_werbot_v1_organization_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1198,7 +1359,7 @@ func (x *GetExportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetExportRequest.ProtoReflect.Descriptor instead.
 func (*GetExportRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{21}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetExportRequest) GetId() string {
@@ -1217,7 +1378,7 @@ type GetExportResponse struct {
 
 func (x *GetExportResponse) Reset() {
 	*x = GetExportResponse{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[22]
+	mi := &file_werbot_v1_organization_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1229,7 +1390,7 @@ func (x *GetExportResponse) String() string {
 func (*GetExportResponse) ProtoMessage() {}
 
 func (x *GetExportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[22]
+	mi := &file_werbot_v1_organization_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1242,7 +1403,7 @@ func (x *GetExportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetExportResponse.ProtoReflect.Descriptor instead.
 func (*GetExportResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{22}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetExportResponse) GetExport() *OrgExport {
@@ -1260,7 +1421,7 @@ type ListExportsRequest struct {
 
 func (x *ListExportsRequest) Reset() {
 	*x = ListExportsRequest{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[23]
+	mi := &file_werbot_v1_organization_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1272,7 +1433,7 @@ func (x *ListExportsRequest) String() string {
 func (*ListExportsRequest) ProtoMessage() {}
 
 func (x *ListExportsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[23]
+	mi := &file_werbot_v1_organization_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1285,7 +1446,7 @@ func (x *ListExportsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExportsRequest.ProtoReflect.Descriptor instead.
 func (*ListExportsRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{23}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{27}
 }
 
 type ListExportsResponse struct {
@@ -1297,7 +1458,7 @@ type ListExportsResponse struct {
 
 func (x *ListExportsResponse) Reset() {
 	*x = ListExportsResponse{}
-	mi := &file_werbot_v1_organization_proto_msgTypes[24]
+	mi := &file_werbot_v1_organization_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1309,7 +1470,7 @@ func (x *ListExportsResponse) String() string {
 func (*ListExportsResponse) ProtoMessage() {}
 
 func (x *ListExportsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_organization_proto_msgTypes[24]
+	mi := &file_werbot_v1_organization_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1322,7 +1483,7 @@ func (x *ListExportsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExportsResponse.ProtoReflect.Descriptor instead.
 func (*ListExportsResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{24}
+	return file_werbot_v1_organization_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListExportsResponse) GetExports() []*OrgExport {
@@ -1366,7 +1527,14 @@ const file_werbot_v1_organization_proto_rawDesc = "" +
 	"\x06domain\x18\x01 \x01(\v2\x14.werbot.v1.OrgDomainR\x06domain\"/\n" +
 	"\x13DeleteDomainRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x16\n" +
-	"\x14DeleteDomainResponse\"\x87\x02\n" +
+	"\x14DeleteDomainResponse\"H\n" +
+	"\x19DeleteOrganizationRequest\x12+\n" +
+	"\fconfirm_name\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\vconfirmName\"Y\n" +
+	"\x1aDeleteOrganizationResponse\x12;\n" +
+	"\vpurge_after\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"purgeAfter\"\x1c\n" +
+	"\x1aRestoreOrganizationRequest\"\x1d\n" +
+	"\x1bRestoreOrganizationResponse\"\x87\x02\n" +
 	"\n" +
 	"OrgStorage\x12\x1a\n" +
 	"\bendpoint\x18\x01 \x01(\tR\bendpoint\x12\x16\n" +
@@ -1422,13 +1590,15 @@ const file_werbot_v1_organization_proto_rawDesc = "" +
 	"\x06export\x18\x01 \x01(\v2\x14.werbot.v1.OrgExportR\x06export\"\x14\n" +
 	"\x12ListExportsRequest\"E\n" +
 	"\x13ListExportsResponse\x12.\n" +
-	"\aexports\x18\x01 \x03(\v2\x14.werbot.v1.OrgExportR\aexports2\xb0\x03\n" +
+	"\aexports\x18\x01 \x03(\v2\x14.werbot.v1.OrgExportR\aexports2\xf9\x04\n" +
 	"\x13OrganizationService\x12a\n" +
 	"\x12CreateOrganization\x12$.werbot.v1.CreateOrganizationRequest\x1a%.werbot.v1.CreateOrganizationResponse\x12L\n" +
 	"\vListDomains\x12\x1d.werbot.v1.ListDomainsRequest\x1a\x1e.werbot.v1.ListDomainsResponse\x12F\n" +
 	"\tAddDomain\x12\x1b.werbot.v1.AddDomainRequest\x1a\x1c.werbot.v1.AddDomainResponse\x12O\n" +
 	"\fVerifyDomain\x12\x1e.werbot.v1.VerifyDomainRequest\x1a\x1f.werbot.v1.VerifyDomainResponse\x12O\n" +
-	"\fDeleteDomain\x12\x1e.werbot.v1.DeleteDomainRequest\x1a\x1f.werbot.v1.DeleteDomainResponse2\xfd\x01\n" +
+	"\fDeleteDomain\x12\x1e.werbot.v1.DeleteDomainRequest\x1a\x1f.werbot.v1.DeleteDomainResponse\x12a\n" +
+	"\x12DeleteOrganization\x12$.werbot.v1.DeleteOrganizationRequest\x1a%.werbot.v1.DeleteOrganizationResponse\x12d\n" +
+	"\x13RestoreOrganization\x12%.werbot.v1.RestoreOrganizationRequest\x1a&.werbot.v1.RestoreOrganizationResponse2\xfd\x01\n" +
 	"\x11OrgStorageService\x12I\n" +
 	"\n" +
 	"GetStorage\x12\x1c.werbot.v1.GetStorageRequest\x1a\x1d.werbot.v1.GetStorageResponse\x12I\n" +
@@ -1454,81 +1624,90 @@ func file_werbot_v1_organization_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_organization_proto_rawDescData
 }
 
-var file_werbot_v1_organization_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_werbot_v1_organization_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_werbot_v1_organization_proto_goTypes = []any{
-	(*CreateOrganizationRequest)(nil),  // 0: werbot.v1.CreateOrganizationRequest
-	(*CreateOrganizationResponse)(nil), // 1: werbot.v1.CreateOrganizationResponse
-	(*OrgDomain)(nil),                  // 2: werbot.v1.OrgDomain
-	(*ListDomainsRequest)(nil),         // 3: werbot.v1.ListDomainsRequest
-	(*ListDomainsResponse)(nil),        // 4: werbot.v1.ListDomainsResponse
-	(*AddDomainRequest)(nil),           // 5: werbot.v1.AddDomainRequest
-	(*AddDomainResponse)(nil),          // 6: werbot.v1.AddDomainResponse
-	(*VerifyDomainRequest)(nil),        // 7: werbot.v1.VerifyDomainRequest
-	(*VerifyDomainResponse)(nil),       // 8: werbot.v1.VerifyDomainResponse
-	(*DeleteDomainRequest)(nil),        // 9: werbot.v1.DeleteDomainRequest
-	(*DeleteDomainResponse)(nil),       // 10: werbot.v1.DeleteDomainResponse
-	(*OrgStorage)(nil),                 // 11: werbot.v1.OrgStorage
-	(*GetStorageRequest)(nil),          // 12: werbot.v1.GetStorageRequest
-	(*GetStorageResponse)(nil),         // 13: werbot.v1.GetStorageResponse
-	(*SetStorageRequest)(nil),          // 14: werbot.v1.SetStorageRequest
-	(*SetStorageResponse)(nil),         // 15: werbot.v1.SetStorageResponse
-	(*DeleteStorageRequest)(nil),       // 16: werbot.v1.DeleteStorageRequest
-	(*DeleteStorageResponse)(nil),      // 17: werbot.v1.DeleteStorageResponse
-	(*OrgExport)(nil),                  // 18: werbot.v1.OrgExport
-	(*StartExportRequest)(nil),         // 19: werbot.v1.StartExportRequest
-	(*StartExportResponse)(nil),        // 20: werbot.v1.StartExportResponse
-	(*GetExportRequest)(nil),           // 21: werbot.v1.GetExportRequest
-	(*GetExportResponse)(nil),          // 22: werbot.v1.GetExportResponse
-	(*ListExportsRequest)(nil),         // 23: werbot.v1.ListExportsRequest
-	(*ListExportsResponse)(nil),        // 24: werbot.v1.ListExportsResponse
-	(*Organization)(nil),               // 25: werbot.v1.Organization
-	(*timestamppb.Timestamp)(nil),      // 26: google.protobuf.Timestamp
+	(*CreateOrganizationRequest)(nil),   // 0: werbot.v1.CreateOrganizationRequest
+	(*CreateOrganizationResponse)(nil),  // 1: werbot.v1.CreateOrganizationResponse
+	(*OrgDomain)(nil),                   // 2: werbot.v1.OrgDomain
+	(*ListDomainsRequest)(nil),          // 3: werbot.v1.ListDomainsRequest
+	(*ListDomainsResponse)(nil),         // 4: werbot.v1.ListDomainsResponse
+	(*AddDomainRequest)(nil),            // 5: werbot.v1.AddDomainRequest
+	(*AddDomainResponse)(nil),           // 6: werbot.v1.AddDomainResponse
+	(*VerifyDomainRequest)(nil),         // 7: werbot.v1.VerifyDomainRequest
+	(*VerifyDomainResponse)(nil),        // 8: werbot.v1.VerifyDomainResponse
+	(*DeleteDomainRequest)(nil),         // 9: werbot.v1.DeleteDomainRequest
+	(*DeleteDomainResponse)(nil),        // 10: werbot.v1.DeleteDomainResponse
+	(*DeleteOrganizationRequest)(nil),   // 11: werbot.v1.DeleteOrganizationRequest
+	(*DeleteOrganizationResponse)(nil),  // 12: werbot.v1.DeleteOrganizationResponse
+	(*RestoreOrganizationRequest)(nil),  // 13: werbot.v1.RestoreOrganizationRequest
+	(*RestoreOrganizationResponse)(nil), // 14: werbot.v1.RestoreOrganizationResponse
+	(*OrgStorage)(nil),                  // 15: werbot.v1.OrgStorage
+	(*GetStorageRequest)(nil),           // 16: werbot.v1.GetStorageRequest
+	(*GetStorageResponse)(nil),          // 17: werbot.v1.GetStorageResponse
+	(*SetStorageRequest)(nil),           // 18: werbot.v1.SetStorageRequest
+	(*SetStorageResponse)(nil),          // 19: werbot.v1.SetStorageResponse
+	(*DeleteStorageRequest)(nil),        // 20: werbot.v1.DeleteStorageRequest
+	(*DeleteStorageResponse)(nil),       // 21: werbot.v1.DeleteStorageResponse
+	(*OrgExport)(nil),                   // 22: werbot.v1.OrgExport
+	(*StartExportRequest)(nil),          // 23: werbot.v1.StartExportRequest
+	(*StartExportResponse)(nil),         // 24: werbot.v1.StartExportResponse
+	(*GetExportRequest)(nil),            // 25: werbot.v1.GetExportRequest
+	(*GetExportResponse)(nil),           // 26: werbot.v1.GetExportResponse
+	(*ListExportsRequest)(nil),          // 27: werbot.v1.ListExportsRequest
+	(*ListExportsResponse)(nil),         // 28: werbot.v1.ListExportsResponse
+	(*Organization)(nil),                // 29: werbot.v1.Organization
+	(*timestamppb.Timestamp)(nil),       // 30: google.protobuf.Timestamp
 }
 var file_werbot_v1_organization_proto_depIdxs = []int32{
-	25, // 0: werbot.v1.CreateOrganizationResponse.organization:type_name -> werbot.v1.Organization
-	26, // 1: werbot.v1.OrgDomain.verified_at:type_name -> google.protobuf.Timestamp
-	26, // 2: werbot.v1.OrgDomain.checked_at:type_name -> google.protobuf.Timestamp
-	26, // 3: werbot.v1.OrgDomain.created_at:type_name -> google.protobuf.Timestamp
-	26, // 4: werbot.v1.OrgDomain.missing_since:type_name -> google.protobuf.Timestamp
+	29, // 0: werbot.v1.CreateOrganizationResponse.organization:type_name -> werbot.v1.Organization
+	30, // 1: werbot.v1.OrgDomain.verified_at:type_name -> google.protobuf.Timestamp
+	30, // 2: werbot.v1.OrgDomain.checked_at:type_name -> google.protobuf.Timestamp
+	30, // 3: werbot.v1.OrgDomain.created_at:type_name -> google.protobuf.Timestamp
+	30, // 4: werbot.v1.OrgDomain.missing_since:type_name -> google.protobuf.Timestamp
 	2,  // 5: werbot.v1.ListDomainsResponse.domains:type_name -> werbot.v1.OrgDomain
 	2,  // 6: werbot.v1.AddDomainResponse.domain:type_name -> werbot.v1.OrgDomain
 	2,  // 7: werbot.v1.VerifyDomainResponse.domain:type_name -> werbot.v1.OrgDomain
-	26, // 8: werbot.v1.OrgStorage.verified_at:type_name -> google.protobuf.Timestamp
-	26, // 9: werbot.v1.OrgStorage.updated_at:type_name -> google.protobuf.Timestamp
-	11, // 10: werbot.v1.GetStorageResponse.storage:type_name -> werbot.v1.OrgStorage
-	11, // 11: werbot.v1.SetStorageResponse.storage:type_name -> werbot.v1.OrgStorage
-	26, // 12: werbot.v1.OrgExport.created_at:type_name -> google.protobuf.Timestamp
-	26, // 13: werbot.v1.OrgExport.expires_at:type_name -> google.protobuf.Timestamp
-	18, // 14: werbot.v1.StartExportResponse.export:type_name -> werbot.v1.OrgExport
-	18, // 15: werbot.v1.GetExportResponse.export:type_name -> werbot.v1.OrgExport
-	18, // 16: werbot.v1.ListExportsResponse.exports:type_name -> werbot.v1.OrgExport
-	0,  // 17: werbot.v1.OrganizationService.CreateOrganization:input_type -> werbot.v1.CreateOrganizationRequest
-	3,  // 18: werbot.v1.OrganizationService.ListDomains:input_type -> werbot.v1.ListDomainsRequest
-	5,  // 19: werbot.v1.OrganizationService.AddDomain:input_type -> werbot.v1.AddDomainRequest
-	7,  // 20: werbot.v1.OrganizationService.VerifyDomain:input_type -> werbot.v1.VerifyDomainRequest
-	9,  // 21: werbot.v1.OrganizationService.DeleteDomain:input_type -> werbot.v1.DeleteDomainRequest
-	12, // 22: werbot.v1.OrgStorageService.GetStorage:input_type -> werbot.v1.GetStorageRequest
-	14, // 23: werbot.v1.OrgStorageService.SetStorage:input_type -> werbot.v1.SetStorageRequest
-	16, // 24: werbot.v1.OrgStorageService.DeleteStorage:input_type -> werbot.v1.DeleteStorageRequest
-	19, // 25: werbot.v1.OrgExportService.StartExport:input_type -> werbot.v1.StartExportRequest
-	21, // 26: werbot.v1.OrgExportService.GetExport:input_type -> werbot.v1.GetExportRequest
-	23, // 27: werbot.v1.OrgExportService.ListExports:input_type -> werbot.v1.ListExportsRequest
-	1,  // 28: werbot.v1.OrganizationService.CreateOrganization:output_type -> werbot.v1.CreateOrganizationResponse
-	4,  // 29: werbot.v1.OrganizationService.ListDomains:output_type -> werbot.v1.ListDomainsResponse
-	6,  // 30: werbot.v1.OrganizationService.AddDomain:output_type -> werbot.v1.AddDomainResponse
-	8,  // 31: werbot.v1.OrganizationService.VerifyDomain:output_type -> werbot.v1.VerifyDomainResponse
-	10, // 32: werbot.v1.OrganizationService.DeleteDomain:output_type -> werbot.v1.DeleteDomainResponse
-	13, // 33: werbot.v1.OrgStorageService.GetStorage:output_type -> werbot.v1.GetStorageResponse
-	15, // 34: werbot.v1.OrgStorageService.SetStorage:output_type -> werbot.v1.SetStorageResponse
-	17, // 35: werbot.v1.OrgStorageService.DeleteStorage:output_type -> werbot.v1.DeleteStorageResponse
-	20, // 36: werbot.v1.OrgExportService.StartExport:output_type -> werbot.v1.StartExportResponse
-	22, // 37: werbot.v1.OrgExportService.GetExport:output_type -> werbot.v1.GetExportResponse
-	24, // 38: werbot.v1.OrgExportService.ListExports:output_type -> werbot.v1.ListExportsResponse
-	28, // [28:39] is the sub-list for method output_type
-	17, // [17:28] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	30, // 8: werbot.v1.DeleteOrganizationResponse.purge_after:type_name -> google.protobuf.Timestamp
+	30, // 9: werbot.v1.OrgStorage.verified_at:type_name -> google.protobuf.Timestamp
+	30, // 10: werbot.v1.OrgStorage.updated_at:type_name -> google.protobuf.Timestamp
+	15, // 11: werbot.v1.GetStorageResponse.storage:type_name -> werbot.v1.OrgStorage
+	15, // 12: werbot.v1.SetStorageResponse.storage:type_name -> werbot.v1.OrgStorage
+	30, // 13: werbot.v1.OrgExport.created_at:type_name -> google.protobuf.Timestamp
+	30, // 14: werbot.v1.OrgExport.expires_at:type_name -> google.protobuf.Timestamp
+	22, // 15: werbot.v1.StartExportResponse.export:type_name -> werbot.v1.OrgExport
+	22, // 16: werbot.v1.GetExportResponse.export:type_name -> werbot.v1.OrgExport
+	22, // 17: werbot.v1.ListExportsResponse.exports:type_name -> werbot.v1.OrgExport
+	0,  // 18: werbot.v1.OrganizationService.CreateOrganization:input_type -> werbot.v1.CreateOrganizationRequest
+	3,  // 19: werbot.v1.OrganizationService.ListDomains:input_type -> werbot.v1.ListDomainsRequest
+	5,  // 20: werbot.v1.OrganizationService.AddDomain:input_type -> werbot.v1.AddDomainRequest
+	7,  // 21: werbot.v1.OrganizationService.VerifyDomain:input_type -> werbot.v1.VerifyDomainRequest
+	9,  // 22: werbot.v1.OrganizationService.DeleteDomain:input_type -> werbot.v1.DeleteDomainRequest
+	11, // 23: werbot.v1.OrganizationService.DeleteOrganization:input_type -> werbot.v1.DeleteOrganizationRequest
+	13, // 24: werbot.v1.OrganizationService.RestoreOrganization:input_type -> werbot.v1.RestoreOrganizationRequest
+	16, // 25: werbot.v1.OrgStorageService.GetStorage:input_type -> werbot.v1.GetStorageRequest
+	18, // 26: werbot.v1.OrgStorageService.SetStorage:input_type -> werbot.v1.SetStorageRequest
+	20, // 27: werbot.v1.OrgStorageService.DeleteStorage:input_type -> werbot.v1.DeleteStorageRequest
+	23, // 28: werbot.v1.OrgExportService.StartExport:input_type -> werbot.v1.StartExportRequest
+	25, // 29: werbot.v1.OrgExportService.GetExport:input_type -> werbot.v1.GetExportRequest
+	27, // 30: werbot.v1.OrgExportService.ListExports:input_type -> werbot.v1.ListExportsRequest
+	1,  // 31: werbot.v1.OrganizationService.CreateOrganization:output_type -> werbot.v1.CreateOrganizationResponse
+	4,  // 32: werbot.v1.OrganizationService.ListDomains:output_type -> werbot.v1.ListDomainsResponse
+	6,  // 33: werbot.v1.OrganizationService.AddDomain:output_type -> werbot.v1.AddDomainResponse
+	8,  // 34: werbot.v1.OrganizationService.VerifyDomain:output_type -> werbot.v1.VerifyDomainResponse
+	10, // 35: werbot.v1.OrganizationService.DeleteDomain:output_type -> werbot.v1.DeleteDomainResponse
+	12, // 36: werbot.v1.OrganizationService.DeleteOrganization:output_type -> werbot.v1.DeleteOrganizationResponse
+	14, // 37: werbot.v1.OrganizationService.RestoreOrganization:output_type -> werbot.v1.RestoreOrganizationResponse
+	17, // 38: werbot.v1.OrgStorageService.GetStorage:output_type -> werbot.v1.GetStorageResponse
+	19, // 39: werbot.v1.OrgStorageService.SetStorage:output_type -> werbot.v1.SetStorageResponse
+	21, // 40: werbot.v1.OrgStorageService.DeleteStorage:output_type -> werbot.v1.DeleteStorageResponse
+	24, // 41: werbot.v1.OrgExportService.StartExport:output_type -> werbot.v1.StartExportResponse
+	26, // 42: werbot.v1.OrgExportService.GetExport:output_type -> werbot.v1.GetExportResponse
+	28, // 43: werbot.v1.OrgExportService.ListExports:output_type -> werbot.v1.ListExportsResponse
+	31, // [31:44] is the sub-list for method output_type
+	18, // [18:31] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_organization_proto_init() }
@@ -1543,7 +1722,7 @@ func file_werbot_v1_organization_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_organization_proto_rawDesc), len(file_werbot_v1_organization_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   25,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

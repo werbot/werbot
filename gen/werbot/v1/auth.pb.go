@@ -10,6 +10,7 @@ import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -768,8 +769,13 @@ type GetSessionResponse struct {
 	MfaEnrollmentRequired bool `protobuf:"varint,4,opt,name=mfa_enrollment_required,json=mfaEnrollmentRequired,proto3" json:"mfa_enrollment_required,omitempty"`
 	// The user manages the installation: its license and the OAuth signing key.
 	InstanceAdmin bool `protobuf:"varint,5,opt,name=instance_admin,json=instanceAdmin,proto3" json:"instance_admin,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// "active", "suspended" or "pending_deletion".
+	OrganizationState string `protobuf:"bytes,7,opt,name=organization_state,json=organizationState,proto3" json:"organization_state,omitempty"`
+	// When the data of an organization that is pending deletion goes at the
+	// earliest; else unset.
+	OrganizationPurgeAfter *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=organization_purge_after,json=organizationPurgeAfter,proto3" json:"organization_purge_after,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetSessionResponse) Reset() {
@@ -835,6 +841,20 @@ func (x *GetSessionResponse) GetInstanceAdmin() bool {
 		return x.InstanceAdmin
 	}
 	return false
+}
+
+func (x *GetSessionResponse) GetOrganizationState() string {
+	if x != nil {
+		return x.OrganizationState
+	}
+	return ""
+}
+
+func (x *GetSessionResponse) GetOrganizationPurgeAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OrganizationPurgeAfter
+	}
+	return nil
 }
 
 type RequestPasswordResetRequest struct {
@@ -1700,7 +1720,7 @@ type MyOrganization struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Role  Role                   `protobuf:"varint,3,opt,name=role,proto3,enum=werbot.v1.Role" json:"role,omitempty"`
-	// "active".
+	// "active", "suspended" or "pending_deletion".
 	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
 	// Set when the caller may open the organization only through its identity
 	// providers: SwitchOrganization refuses it.
@@ -1858,7 +1878,7 @@ var File_werbot_v1_auth_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x14werbot/v1/auth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14werbot/v1/user.proto\"\x16\n" +
+	"\x14werbot/v1/auth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14werbot/v1/user.proto\"\x16\n" +
 	"\x14GetSetupStateRequest\"8\n" +
 	"\x15GetSetupStateResponse\x12\x1f\n" +
 	"\vneeds_setup\x18\x01 \x01(\bR\n" +
@@ -1906,13 +1926,15 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\x13CompleteMFAResponse\"\x0f\n" +
 	"\rLogoutRequest\"\x10\n" +
 	"\x0eLogoutResponse\"\x13\n" +
-	"\x11GetSessionRequest\"\xfa\x01\n" +
+	"\x11GetSessionRequest\"\xff\x02\n" +
 	"\x12GetSessionResponse\x12#\n" +
 	"\x04user\x18\x01 \x01(\v2\x0f.werbot.v1.UserR\x04user\x12;\n" +
 	"\forganization\x18\x02 \x01(\v2\x17.werbot.v1.OrganizationR\forganization\x12#\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x0f.werbot.v1.RoleR\x04role\x126\n" +
 	"\x17mfa_enrollment_required\x18\x04 \x01(\bR\x15mfaEnrollmentRequired\x12%\n" +
-	"\x0einstance_admin\x18\x05 \x01(\bR\rinstanceAdmin\"?\n" +
+	"\x0einstance_admin\x18\x05 \x01(\bR\rinstanceAdmin\x12-\n" +
+	"\x12organization_state\x18\a \x01(\tR\x11organizationState\x12T\n" +
+	"\x18organization_purge_after\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x16organizationPurgeAfter\"?\n" +
 	"\x1bRequestPasswordResetRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\"\x1e\n" +
@@ -2050,53 +2072,55 @@ var file_werbot_v1_auth_proto_goTypes = []any{
 	(*User)(nil),                                     // 35: werbot.v1.User
 	(*Organization)(nil),                             // 36: werbot.v1.Organization
 	(Role)(0),                                        // 37: werbot.v1.Role
+	(*timestamppb.Timestamp)(nil),                    // 38: google.protobuf.Timestamp
 }
 var file_werbot_v1_auth_proto_depIdxs = []int32{
 	6,  // 0: werbot.v1.StartLoginResponse.methods:type_name -> werbot.v1.LoginMethod
 	35, // 1: werbot.v1.GetSessionResponse.user:type_name -> werbot.v1.User
 	36, // 2: werbot.v1.GetSessionResponse.organization:type_name -> werbot.v1.Organization
 	37, // 3: werbot.v1.GetSessionResponse.role:type_name -> werbot.v1.Role
-	27, // 4: werbot.v1.AuthServiceListIdentityProvidersResponse.providers:type_name -> werbot.v1.IdentityProviderRef
-	32, // 5: werbot.v1.ListMyOrganizationsResponse.organizations:type_name -> werbot.v1.MyOrganization
-	37, // 6: werbot.v1.MyOrganization.role:type_name -> werbot.v1.Role
-	6,  // 7: werbot.v1.MyOrganization.sso_methods:type_name -> werbot.v1.LoginMethod
-	0,  // 8: werbot.v1.AuthService.GetSetupState:input_type -> werbot.v1.GetSetupStateRequest
-	2,  // 9: werbot.v1.AuthService.Setup:input_type -> werbot.v1.SetupRequest
-	4,  // 10: werbot.v1.AuthService.StartLogin:input_type -> werbot.v1.StartLoginRequest
-	7,  // 11: werbot.v1.AuthService.Login:input_type -> werbot.v1.LoginRequest
-	9,  // 12: werbot.v1.AuthService.CompleteMFA:input_type -> werbot.v1.CompleteMFARequest
-	11, // 13: werbot.v1.AuthService.Logout:input_type -> werbot.v1.LogoutRequest
-	13, // 14: werbot.v1.AuthService.GetSession:input_type -> werbot.v1.GetSessionRequest
-	15, // 15: werbot.v1.AuthService.RequestPasswordReset:input_type -> werbot.v1.RequestPasswordResetRequest
-	17, // 16: werbot.v1.AuthService.ResetPassword:input_type -> werbot.v1.ResetPasswordRequest
-	19, // 17: werbot.v1.AuthService.ConfirmEmailChange:input_type -> werbot.v1.ConfirmEmailChangeRequest
-	21, // 18: werbot.v1.AuthService.BeginStepUp:input_type -> werbot.v1.BeginStepUpRequest
-	23, // 19: werbot.v1.AuthService.CompleteStepUp:input_type -> werbot.v1.CompleteStepUpRequest
-	25, // 20: werbot.v1.AuthService.ListIdentityProviders:input_type -> werbot.v1.AuthServiceListIdentityProvidersRequest
-	28, // 21: werbot.v1.AuthService.LoginExternal:input_type -> werbot.v1.LoginExternalRequest
-	30, // 22: werbot.v1.AuthService.ListMyOrganizations:input_type -> werbot.v1.ListMyOrganizationsRequest
-	33, // 23: werbot.v1.AuthService.SwitchOrganization:input_type -> werbot.v1.SwitchOrganizationRequest
-	1,  // 24: werbot.v1.AuthService.GetSetupState:output_type -> werbot.v1.GetSetupStateResponse
-	3,  // 25: werbot.v1.AuthService.Setup:output_type -> werbot.v1.SetupResponse
-	5,  // 26: werbot.v1.AuthService.StartLogin:output_type -> werbot.v1.StartLoginResponse
-	8,  // 27: werbot.v1.AuthService.Login:output_type -> werbot.v1.LoginResponse
-	10, // 28: werbot.v1.AuthService.CompleteMFA:output_type -> werbot.v1.CompleteMFAResponse
-	12, // 29: werbot.v1.AuthService.Logout:output_type -> werbot.v1.LogoutResponse
-	14, // 30: werbot.v1.AuthService.GetSession:output_type -> werbot.v1.GetSessionResponse
-	16, // 31: werbot.v1.AuthService.RequestPasswordReset:output_type -> werbot.v1.RequestPasswordResetResponse
-	18, // 32: werbot.v1.AuthService.ResetPassword:output_type -> werbot.v1.ResetPasswordResponse
-	20, // 33: werbot.v1.AuthService.ConfirmEmailChange:output_type -> werbot.v1.ConfirmEmailChangeResponse
-	22, // 34: werbot.v1.AuthService.BeginStepUp:output_type -> werbot.v1.BeginStepUpResponse
-	24, // 35: werbot.v1.AuthService.CompleteStepUp:output_type -> werbot.v1.CompleteStepUpResponse
-	26, // 36: werbot.v1.AuthService.ListIdentityProviders:output_type -> werbot.v1.AuthServiceListIdentityProvidersResponse
-	29, // 37: werbot.v1.AuthService.LoginExternal:output_type -> werbot.v1.LoginExternalResponse
-	31, // 38: werbot.v1.AuthService.ListMyOrganizations:output_type -> werbot.v1.ListMyOrganizationsResponse
-	34, // 39: werbot.v1.AuthService.SwitchOrganization:output_type -> werbot.v1.SwitchOrganizationResponse
-	24, // [24:40] is the sub-list for method output_type
-	8,  // [8:24] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	38, // 4: werbot.v1.GetSessionResponse.organization_purge_after:type_name -> google.protobuf.Timestamp
+	27, // 5: werbot.v1.AuthServiceListIdentityProvidersResponse.providers:type_name -> werbot.v1.IdentityProviderRef
+	32, // 6: werbot.v1.ListMyOrganizationsResponse.organizations:type_name -> werbot.v1.MyOrganization
+	37, // 7: werbot.v1.MyOrganization.role:type_name -> werbot.v1.Role
+	6,  // 8: werbot.v1.MyOrganization.sso_methods:type_name -> werbot.v1.LoginMethod
+	0,  // 9: werbot.v1.AuthService.GetSetupState:input_type -> werbot.v1.GetSetupStateRequest
+	2,  // 10: werbot.v1.AuthService.Setup:input_type -> werbot.v1.SetupRequest
+	4,  // 11: werbot.v1.AuthService.StartLogin:input_type -> werbot.v1.StartLoginRequest
+	7,  // 12: werbot.v1.AuthService.Login:input_type -> werbot.v1.LoginRequest
+	9,  // 13: werbot.v1.AuthService.CompleteMFA:input_type -> werbot.v1.CompleteMFARequest
+	11, // 14: werbot.v1.AuthService.Logout:input_type -> werbot.v1.LogoutRequest
+	13, // 15: werbot.v1.AuthService.GetSession:input_type -> werbot.v1.GetSessionRequest
+	15, // 16: werbot.v1.AuthService.RequestPasswordReset:input_type -> werbot.v1.RequestPasswordResetRequest
+	17, // 17: werbot.v1.AuthService.ResetPassword:input_type -> werbot.v1.ResetPasswordRequest
+	19, // 18: werbot.v1.AuthService.ConfirmEmailChange:input_type -> werbot.v1.ConfirmEmailChangeRequest
+	21, // 19: werbot.v1.AuthService.BeginStepUp:input_type -> werbot.v1.BeginStepUpRequest
+	23, // 20: werbot.v1.AuthService.CompleteStepUp:input_type -> werbot.v1.CompleteStepUpRequest
+	25, // 21: werbot.v1.AuthService.ListIdentityProviders:input_type -> werbot.v1.AuthServiceListIdentityProvidersRequest
+	28, // 22: werbot.v1.AuthService.LoginExternal:input_type -> werbot.v1.LoginExternalRequest
+	30, // 23: werbot.v1.AuthService.ListMyOrganizations:input_type -> werbot.v1.ListMyOrganizationsRequest
+	33, // 24: werbot.v1.AuthService.SwitchOrganization:input_type -> werbot.v1.SwitchOrganizationRequest
+	1,  // 25: werbot.v1.AuthService.GetSetupState:output_type -> werbot.v1.GetSetupStateResponse
+	3,  // 26: werbot.v1.AuthService.Setup:output_type -> werbot.v1.SetupResponse
+	5,  // 27: werbot.v1.AuthService.StartLogin:output_type -> werbot.v1.StartLoginResponse
+	8,  // 28: werbot.v1.AuthService.Login:output_type -> werbot.v1.LoginResponse
+	10, // 29: werbot.v1.AuthService.CompleteMFA:output_type -> werbot.v1.CompleteMFAResponse
+	12, // 30: werbot.v1.AuthService.Logout:output_type -> werbot.v1.LogoutResponse
+	14, // 31: werbot.v1.AuthService.GetSession:output_type -> werbot.v1.GetSessionResponse
+	16, // 32: werbot.v1.AuthService.RequestPasswordReset:output_type -> werbot.v1.RequestPasswordResetResponse
+	18, // 33: werbot.v1.AuthService.ResetPassword:output_type -> werbot.v1.ResetPasswordResponse
+	20, // 34: werbot.v1.AuthService.ConfirmEmailChange:output_type -> werbot.v1.ConfirmEmailChangeResponse
+	22, // 35: werbot.v1.AuthService.BeginStepUp:output_type -> werbot.v1.BeginStepUpResponse
+	24, // 36: werbot.v1.AuthService.CompleteStepUp:output_type -> werbot.v1.CompleteStepUpResponse
+	26, // 37: werbot.v1.AuthService.ListIdentityProviders:output_type -> werbot.v1.AuthServiceListIdentityProvidersResponse
+	29, // 38: werbot.v1.AuthService.LoginExternal:output_type -> werbot.v1.LoginExternalResponse
+	31, // 39: werbot.v1.AuthService.ListMyOrganizations:output_type -> werbot.v1.ListMyOrganizationsResponse
+	34, // 40: werbot.v1.AuthService.SwitchOrganization:output_type -> werbot.v1.SwitchOrganizationResponse
+	25, // [25:41] is the sub-list for method output_type
+	9,  // [9:25] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_auth_proto_init() }

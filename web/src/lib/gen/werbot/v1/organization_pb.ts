@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/organization.proto.
  */
 export const file_werbot_v1_organization: GenFile = /*@__PURE__*/
-  fileDesc("Chx3ZXJib3QvdjEvb3JnYW5pemF0aW9uLnByb3RvEgl3ZXJib3QudjEiNQoZQ3JlYXRlT3JnYW5pemF0aW9uUmVxdWVzdBIYCgRuYW1lGAEgASgJQgq6SAdyBRABGIABIksKGkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEi0KDG9yZ2FuaXphdGlvbhgBIAEoCzIXLndlcmJvdC52MS5Pcmdhbml6YXRpb24i+gEKCU9yZ0RvbWFpbhIKCgJpZBgBIAEoCRIOCgZkb21haW4YAiABKAkSDQoFdG9rZW4YAyABKAkSLwoLdmVyaWZpZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNoZWNrZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKDW1pc3Npbmdfc2luY2UYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3REb21haW5zUmVxdWVzdCI8ChNMaXN0RG9tYWluc1Jlc3BvbnNlEiUKB2RvbWFpbnMYASADKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIiwKEEFkZERvbWFpblJlcXVlc3QSGAoGZG9tYWluGAEgASgJQgi6SAVyAxj9ASI5ChFBZGREb21haW5SZXNwb25zZRIkCgZkb21haW4YASABKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIisKE1ZlcmlmeURvbWFpblJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjwKFFZlcmlmeURvbWFpblJlc3BvbnNlEiQKBmRvbWFpbhgBIAEoCzIULndlcmJvdC52MS5PcmdEb21haW4iKwoTRGVsZXRlRG9tYWluUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiFgoURGVsZXRlRG9tYWluUmVzcG9uc2UiwwEKCk9yZ1N0b3JhZ2USEAoIZW5kcG9pbnQYASABKAkSDgoGYnVja2V0GAIgASgJEg4KBnByZWZpeBgDIAEoCRIOCgZyZWdpb24YBCABKAkSEgoKYWNjZXNzX2tleRgFIAEoCRIvCgt2ZXJpZmllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiEwoRR2V0U3RvcmFnZVJlcXVlc3QiVQoSR2V0U3RvcmFnZVJlc3BvbnNlEiYKB3N0b3JhZ2UYASABKAsyFS53ZXJib3QudjEuT3JnU3RvcmFnZRIXCg9yZWNvcmRpbmdzX2xlZnQYAiABKAMivgEKEVNldFN0b3JhZ2VSZXF1ZXN0EhoKCGVuZHBvaW50GAEgASgJQgi6SAVyAxj/ARIXCgZidWNrZXQYAiABKAlCB7pIBHICGD8SGAoGcHJlZml4GAMgASgJQgi6SAVyAxiAAhIXCgZyZWdpb24YBCABKAlCB7pIBHICGEASHAoKYWNjZXNzX2tleRgFIAEoCUIIukgFcgMYgAESIwoRc2VjcmV0X2FjY2Vzc19rZXkYBiABKAlCCLpIBXIDGIAIIm8KElNldFN0b3JhZ2VSZXNwb25zZRImCgdzdG9yYWdlGAEgASgLMhUud2VyYm90LnYxLk9yZ1N0b3JhZ2USFwoPcmVjb3JkaW5nc19sZWZ0GAIgASgDEhgKEHRlc3Rfb2JqZWN0X2xlZnQYAyABKAgiFgoURGVsZXRlU3RvcmFnZVJlcXVlc3QiMAoVRGVsZXRlU3RvcmFnZVJlc3BvbnNlEhcKD3JlY29yZGluZ3NfbGVmdBgBIAEoAyKJAgoJT3JnRXhwb3J0EgoKAmlkGAEgASgJEg4KBnN0YXR1cxgCIAEoCRINCgVieXRlcxgDIAEoAxIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxyZXF1ZXN0ZWRfYnkYBiABKAkSFAoMZG93bmxvYWRfdXJsGAcgASgJEhoKEnNraXBwZWRfcmVjb3JkaW5ncxgIIAEoBRIUCgxmYWlsdXJlX2NvZGUYCSABKAkSEwoLcmVwbGFjZWRfYnkYCiABKAkiFAoSU3RhcnRFeHBvcnRSZXF1ZXN0IjsKE1N0YXJ0RXhwb3J0UmVzcG9uc2USJAoGZXhwb3J0GAEgASgLMhQud2VyYm90LnYxLk9yZ0V4cG9ydCIoChBHZXRFeHBvcnRSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASI5ChFHZXRFeHBvcnRSZXNwb25zZRIkCgZleHBvcnQYASABKAsyFC53ZXJib3QudjEuT3JnRXhwb3J0IhQKEkxpc3RFeHBvcnRzUmVxdWVzdCI8ChNMaXN0RXhwb3J0c1Jlc3BvbnNlEiUKB2V4cG9ydHMYASADKAsyFC53ZXJib3QudjEuT3JnRXhwb3J0MrADChNPcmdhbml6YXRpb25TZXJ2aWNlEmEKEkNyZWF0ZU9yZ2FuaXphdGlvbhIkLndlcmJvdC52MS5DcmVhdGVPcmdhbml6YXRpb25SZXF1ZXN0GiUud2VyYm90LnYxLkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEkwKC0xpc3REb21haW5zEh0ud2VyYm90LnYxLkxpc3REb21haW5zUmVxdWVzdBoeLndlcmJvdC52MS5MaXN0RG9tYWluc1Jlc3BvbnNlEkYKCUFkZERvbWFpbhIbLndlcmJvdC52MS5BZGREb21haW5SZXF1ZXN0Ghwud2VyYm90LnYxLkFkZERvbWFpblJlc3BvbnNlEk8KDFZlcmlmeURvbWFpbhIeLndlcmJvdC52MS5WZXJpZnlEb21haW5SZXF1ZXN0Gh8ud2VyYm90LnYxLlZlcmlmeURvbWFpblJlc3BvbnNlEk8KDERlbGV0ZURvbWFpbhIeLndlcmJvdC52MS5EZWxldGVEb21haW5SZXF1ZXN0Gh8ud2VyYm90LnYxLkRlbGV0ZURvbWFpblJlc3BvbnNlMv0BChFPcmdTdG9yYWdlU2VydmljZRJJCgpHZXRTdG9yYWdlEhwud2VyYm90LnYxLkdldFN0b3JhZ2VSZXF1ZXN0Gh0ud2VyYm90LnYxLkdldFN0b3JhZ2VSZXNwb25zZRJJCgpTZXRTdG9yYWdlEhwud2VyYm90LnYxLlNldFN0b3JhZ2VSZXF1ZXN0Gh0ud2VyYm90LnYxLlNldFN0b3JhZ2VSZXNwb25zZRJSCg1EZWxldGVTdG9yYWdlEh8ud2VyYm90LnYxLkRlbGV0ZVN0b3JhZ2VSZXF1ZXN0GiAud2VyYm90LnYxLkRlbGV0ZVN0b3JhZ2VSZXNwb25zZTL2AQoQT3JnRXhwb3J0U2VydmljZRJMCgtTdGFydEV4cG9ydBIdLndlcmJvdC52MS5TdGFydEV4cG9ydFJlcXVlc3QaHi53ZXJib3QudjEuU3RhcnRFeHBvcnRSZXNwb25zZRJGCglHZXRFeHBvcnQSGy53ZXJib3QudjEuR2V0RXhwb3J0UmVxdWVzdBocLndlcmJvdC52MS5HZXRFeHBvcnRSZXNwb25zZRJMCgtMaXN0RXhwb3J0cxIdLndlcmJvdC52MS5MaXN0RXhwb3J0c1JlcXVlc3QaHi53ZXJib3QudjEuTGlzdEV4cG9ydHNSZXNwb25zZUKYAQoNY29tLndlcmJvdC52MUIRT3JnYW5pemF0aW9uUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_werbot_v1_user]);
+  fileDesc("Chx3ZXJib3QvdjEvb3JnYW5pemF0aW9uLnByb3RvEgl3ZXJib3QudjEiNQoZQ3JlYXRlT3JnYW5pemF0aW9uUmVxdWVzdBIYCgRuYW1lGAEgASgJQgq6SAdyBRABGIABIksKGkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEi0KDG9yZ2FuaXphdGlvbhgBIAEoCzIXLndlcmJvdC52MS5Pcmdhbml6YXRpb24i+gEKCU9yZ0RvbWFpbhIKCgJpZBgBIAEoCRIOCgZkb21haW4YAiABKAkSDQoFdG9rZW4YAyABKAkSLwoLdmVyaWZpZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNoZWNrZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKDW1pc3Npbmdfc2luY2UYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3REb21haW5zUmVxdWVzdCI8ChNMaXN0RG9tYWluc1Jlc3BvbnNlEiUKB2RvbWFpbnMYASADKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIiwKEEFkZERvbWFpblJlcXVlc3QSGAoGZG9tYWluGAEgASgJQgi6SAVyAxj9ASI5ChFBZGREb21haW5SZXNwb25zZRIkCgZkb21haW4YASABKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIisKE1ZlcmlmeURvbWFpblJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjwKFFZlcmlmeURvbWFpblJlc3BvbnNlEiQKBmRvbWFpbhgBIAEoCzIULndlcmJvdC52MS5PcmdEb21haW4iKwoTRGVsZXRlRG9tYWluUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiFgoURGVsZXRlRG9tYWluUmVzcG9uc2UiOwoZRGVsZXRlT3JnYW5pemF0aW9uUmVxdWVzdBIeCgxjb25maXJtX25hbWUYASABKAlCCLpIBXIDGIABIk0KGkRlbGV0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEi8KC3B1cmdlX2FmdGVyGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIcChpSZXN0b3JlT3JnYW5pemF0aW9uUmVxdWVzdCIdChtSZXN0b3JlT3JnYW5pemF0aW9uUmVzcG9uc2UiwwEKCk9yZ1N0b3JhZ2USEAoIZW5kcG9pbnQYASABKAkSDgoGYnVja2V0GAIgASgJEg4KBnByZWZpeBgDIAEoCRIOCgZyZWdpb24YBCABKAkSEgoKYWNjZXNzX2tleRgFIAEoCRIvCgt2ZXJpZmllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiEwoRR2V0U3RvcmFnZVJlcXVlc3QiVQoSR2V0U3RvcmFnZVJlc3BvbnNlEiYKB3N0b3JhZ2UYASABKAsyFS53ZXJib3QudjEuT3JnU3RvcmFnZRIXCg9yZWNvcmRpbmdzX2xlZnQYAiABKAMivgEKEVNldFN0b3JhZ2VSZXF1ZXN0EhoKCGVuZHBvaW50GAEgASgJQgi6SAVyAxj/ARIXCgZidWNrZXQYAiABKAlCB7pIBHICGD8SGAoGcHJlZml4GAMgASgJQgi6SAVyAxiAAhIXCgZyZWdpb24YBCABKAlCB7pIBHICGEASHAoKYWNjZXNzX2tleRgFIAEoCUIIukgFcgMYgAESIwoRc2VjcmV0X2FjY2Vzc19rZXkYBiABKAlCCLpIBXIDGIAIIm8KElNldFN0b3JhZ2VSZXNwb25zZRImCgdzdG9yYWdlGAEgASgLMhUud2VyYm90LnYxLk9yZ1N0b3JhZ2USFwoPcmVjb3JkaW5nc19sZWZ0GAIgASgDEhgKEHRlc3Rfb2JqZWN0X2xlZnQYAyABKAgiFgoURGVsZXRlU3RvcmFnZVJlcXVlc3QiMAoVRGVsZXRlU3RvcmFnZVJlc3BvbnNlEhcKD3JlY29yZGluZ3NfbGVmdBgBIAEoAyKJAgoJT3JnRXhwb3J0EgoKAmlkGAEgASgJEg4KBnN0YXR1cxgCIAEoCRINCgVieXRlcxgDIAEoAxIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxyZXF1ZXN0ZWRfYnkYBiABKAkSFAoMZG93bmxvYWRfdXJsGAcgASgJEhoKEnNraXBwZWRfcmVjb3JkaW5ncxgIIAEoBRIUCgxmYWlsdXJlX2NvZGUYCSABKAkSEwoLcmVwbGFjZWRfYnkYCiABKAkiFAoSU3RhcnRFeHBvcnRSZXF1ZXN0IjsKE1N0YXJ0RXhwb3J0UmVzcG9uc2USJAoGZXhwb3J0GAEgASgLMhQud2VyYm90LnYxLk9yZ0V4cG9ydCIoChBHZXRFeHBvcnRSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASI5ChFHZXRFeHBvcnRSZXNwb25zZRIkCgZleHBvcnQYASABKAsyFC53ZXJib3QudjEuT3JnRXhwb3J0IhQKEkxpc3RFeHBvcnRzUmVxdWVzdCI8ChNMaXN0RXhwb3J0c1Jlc3BvbnNlEiUKB2V4cG9ydHMYASADKAsyFC53ZXJib3QudjEuT3JnRXhwb3J0MvkEChNPcmdhbml6YXRpb25TZXJ2aWNlEmEKEkNyZWF0ZU9yZ2FuaXphdGlvbhIkLndlcmJvdC52MS5DcmVhdGVPcmdhbml6YXRpb25SZXF1ZXN0GiUud2VyYm90LnYxLkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEkwKC0xpc3REb21haW5zEh0ud2VyYm90LnYxLkxpc3REb21haW5zUmVxdWVzdBoeLndlcmJvdC52MS5MaXN0RG9tYWluc1Jlc3BvbnNlEkYKCUFkZERvbWFpbhIbLndlcmJvdC52MS5BZGREb21haW5SZXF1ZXN0Ghwud2VyYm90LnYxLkFkZERvbWFpblJlc3BvbnNlEk8KDFZlcmlmeURvbWFpbhIeLndlcmJvdC52MS5WZXJpZnlEb21haW5SZXF1ZXN0Gh8ud2VyYm90LnYxLlZlcmlmeURvbWFpblJlc3BvbnNlEk8KDERlbGV0ZURvbWFpbhIeLndlcmJvdC52MS5EZWxldGVEb21haW5SZXF1ZXN0Gh8ud2VyYm90LnYxLkRlbGV0ZURvbWFpblJlc3BvbnNlEmEKEkRlbGV0ZU9yZ2FuaXphdGlvbhIkLndlcmJvdC52MS5EZWxldGVPcmdhbml6YXRpb25SZXF1ZXN0GiUud2VyYm90LnYxLkRlbGV0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEmQKE1Jlc3RvcmVPcmdhbml6YXRpb24SJS53ZXJib3QudjEuUmVzdG9yZU9yZ2FuaXphdGlvblJlcXVlc3QaJi53ZXJib3QudjEuUmVzdG9yZU9yZ2FuaXphdGlvblJlc3BvbnNlMv0BChFPcmdTdG9yYWdlU2VydmljZRJJCgpHZXRTdG9yYWdlEhwud2VyYm90LnYxLkdldFN0b3JhZ2VSZXF1ZXN0Gh0ud2VyYm90LnYxLkdldFN0b3JhZ2VSZXNwb25zZRJJCgpTZXRTdG9yYWdlEhwud2VyYm90LnYxLlNldFN0b3JhZ2VSZXF1ZXN0Gh0ud2VyYm90LnYxLlNldFN0b3JhZ2VSZXNwb25zZRJSCg1EZWxldGVTdG9yYWdlEh8ud2VyYm90LnYxLkRlbGV0ZVN0b3JhZ2VSZXF1ZXN0GiAud2VyYm90LnYxLkRlbGV0ZVN0b3JhZ2VSZXNwb25zZTL2AQoQT3JnRXhwb3J0U2VydmljZRJMCgtTdGFydEV4cG9ydBIdLndlcmJvdC52MS5TdGFydEV4cG9ydFJlcXVlc3QaHi53ZXJib3QudjEuU3RhcnRFeHBvcnRSZXNwb25zZRJGCglHZXRFeHBvcnQSGy53ZXJib3QudjEuR2V0RXhwb3J0UmVxdWVzdBocLndlcmJvdC52MS5HZXRFeHBvcnRSZXNwb25zZRJMCgtMaXN0RXhwb3J0cxIdLndlcmJvdC52MS5MaXN0RXhwb3J0c1JlcXVlc3QaHi53ZXJib3QudjEuTGlzdEV4cG9ydHNSZXNwb25zZUKYAQoNY29tLndlcmJvdC52MUIRT3JnYW5pemF0aW9uUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_werbot_v1_user]);
 
 /**
  * @generated from message werbot.v1.CreateOrganizationRequest
@@ -237,6 +237,70 @@ export const DeleteDomainResponseSchema: GenMessage<DeleteDomainResponse> = /*@_
   messageDesc(file_werbot_v1_organization, 10);
 
 /**
+ * @generated from message werbot.v1.DeleteOrganizationRequest
+ */
+export type DeleteOrganizationRequest = Message<"werbot.v1.DeleteOrganizationRequest"> & {
+  /**
+   * the exact name of the organization
+   *
+   * @generated from field: string confirm_name = 1;
+   */
+  confirmName: string;
+};
+
+/**
+ * Describes the message werbot.v1.DeleteOrganizationRequest.
+ * Use `create(DeleteOrganizationRequestSchema)` to create a new message.
+ */
+export const DeleteOrganizationRequestSchema: GenMessage<DeleteOrganizationRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 11);
+
+/**
+ * @generated from message werbot.v1.DeleteOrganizationResponse
+ */
+export type DeleteOrganizationResponse = Message<"werbot.v1.DeleteOrganizationResponse"> & {
+  /**
+   * 30 days from now, or later: when no recording is under retention any more.
+   *
+   * @generated from field: google.protobuf.Timestamp purge_after = 1;
+   */
+  purgeAfter?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.DeleteOrganizationResponse.
+ * Use `create(DeleteOrganizationResponseSchema)` to create a new message.
+ */
+export const DeleteOrganizationResponseSchema: GenMessage<DeleteOrganizationResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 12);
+
+/**
+ * @generated from message werbot.v1.RestoreOrganizationRequest
+ */
+export type RestoreOrganizationRequest = Message<"werbot.v1.RestoreOrganizationRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.RestoreOrganizationRequest.
+ * Use `create(RestoreOrganizationRequestSchema)` to create a new message.
+ */
+export const RestoreOrganizationRequestSchema: GenMessage<RestoreOrganizationRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 13);
+
+/**
+ * @generated from message werbot.v1.RestoreOrganizationResponse
+ */
+export type RestoreOrganizationResponse = Message<"werbot.v1.RestoreOrganizationResponse"> & {
+};
+
+/**
+ * Describes the message werbot.v1.RestoreOrganizationResponse.
+ * Use `create(RestoreOrganizationResponseSchema)` to create a new message.
+ */
+export const RestoreOrganizationResponseSchema: GenMessage<RestoreOrganizationResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 14);
+
+/**
  * The secret access key is never returned.
  *
  * @generated from message werbot.v1.OrgStorage
@@ -289,7 +353,7 @@ export type OrgStorage = Message<"werbot.v1.OrgStorage"> & {
  * Use `create(OrgStorageSchema)` to create a new message.
  */
 export const OrgStorageSchema: GenMessage<OrgStorage> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 11);
+  messageDesc(file_werbot_v1_organization, 15);
 
 /**
  * @generated from message werbot.v1.GetStorageRequest
@@ -302,7 +366,7 @@ export type GetStorageRequest = Message<"werbot.v1.GetStorageRequest"> & {
  * Use `create(GetStorageRequestSchema)` to create a new message.
  */
 export const GetStorageRequestSchema: GenMessage<GetStorageRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 12);
+  messageDesc(file_werbot_v1_organization, 16);
 
 /**
  * @generated from message werbot.v1.GetStorageResponse
@@ -329,7 +393,7 @@ export type GetStorageResponse = Message<"werbot.v1.GetStorageResponse"> & {
  * Use `create(GetStorageResponseSchema)` to create a new message.
  */
 export const GetStorageResponseSchema: GenMessage<GetStorageResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 13);
+  messageDesc(file_werbot_v1_organization, 17);
 
 /**
  * @generated from message werbot.v1.SetStorageRequest
@@ -377,7 +441,7 @@ export type SetStorageRequest = Message<"werbot.v1.SetStorageRequest"> & {
  * Use `create(SetStorageRequestSchema)` to create a new message.
  */
 export const SetStorageRequestSchema: GenMessage<SetStorageRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 14);
+  messageDesc(file_werbot_v1_organization, 18);
 
 /**
  * @generated from message werbot.v1.SetStorageResponse
@@ -409,7 +473,7 @@ export type SetStorageResponse = Message<"werbot.v1.SetStorageResponse"> & {
  * Use `create(SetStorageResponseSchema)` to create a new message.
  */
 export const SetStorageResponseSchema: GenMessage<SetStorageResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 15);
+  messageDesc(file_werbot_v1_organization, 19);
 
 /**
  * @generated from message werbot.v1.DeleteStorageRequest
@@ -422,7 +486,7 @@ export type DeleteStorageRequest = Message<"werbot.v1.DeleteStorageRequest"> & {
  * Use `create(DeleteStorageRequestSchema)` to create a new message.
  */
 export const DeleteStorageRequestSchema: GenMessage<DeleteStorageRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 16);
+  messageDesc(file_werbot_v1_organization, 20);
 
 /**
  * @generated from message werbot.v1.DeleteStorageResponse
@@ -441,7 +505,7 @@ export type DeleteStorageResponse = Message<"werbot.v1.DeleteStorageResponse"> &
  * Use `create(DeleteStorageResponseSchema)` to create a new message.
  */
 export const DeleteStorageResponseSchema: GenMessage<DeleteStorageResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 17);
+  messageDesc(file_werbot_v1_organization, 21);
 
 /**
  * @generated from message werbot.v1.OrgExport
@@ -454,9 +518,9 @@ export type OrgExport = Message<"werbot.v1.OrgExport"> & {
 
   /**
    * pending, running, ready, failed, expired. An export that becomes ready
-   * replaces older ones: they are expired at once. Up to two stay ready: the
-   * newest and, when it is another one, the one with the fewest skipped recordings
-   * among those that can still be opened.
+   * replaces older ones: they are expired at once. Up to two of those with the
+   * same data key stay ready: the newest and, when it is another one, the one with
+   * the fewest skipped recordings among those that can still be opened.
    *
    * @generated from field: string status = 2;
    */
@@ -529,7 +593,7 @@ export type OrgExport = Message<"werbot.v1.OrgExport"> & {
  * Use `create(OrgExportSchema)` to create a new message.
  */
 export const OrgExportSchema: GenMessage<OrgExport> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 18);
+  messageDesc(file_werbot_v1_organization, 22);
 
 /**
  * @generated from message werbot.v1.StartExportRequest
@@ -542,7 +606,7 @@ export type StartExportRequest = Message<"werbot.v1.StartExportRequest"> & {
  * Use `create(StartExportRequestSchema)` to create a new message.
  */
 export const StartExportRequestSchema: GenMessage<StartExportRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 19);
+  messageDesc(file_werbot_v1_organization, 23);
 
 /**
  * @generated from message werbot.v1.StartExportResponse
@@ -559,7 +623,7 @@ export type StartExportResponse = Message<"werbot.v1.StartExportResponse"> & {
  * Use `create(StartExportResponseSchema)` to create a new message.
  */
 export const StartExportResponseSchema: GenMessage<StartExportResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 20);
+  messageDesc(file_werbot_v1_organization, 24);
 
 /**
  * @generated from message werbot.v1.GetExportRequest
@@ -576,7 +640,7 @@ export type GetExportRequest = Message<"werbot.v1.GetExportRequest"> & {
  * Use `create(GetExportRequestSchema)` to create a new message.
  */
 export const GetExportRequestSchema: GenMessage<GetExportRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 21);
+  messageDesc(file_werbot_v1_organization, 25);
 
 /**
  * @generated from message werbot.v1.GetExportResponse
@@ -593,7 +657,7 @@ export type GetExportResponse = Message<"werbot.v1.GetExportResponse"> & {
  * Use `create(GetExportResponseSchema)` to create a new message.
  */
 export const GetExportResponseSchema: GenMessage<GetExportResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 22);
+  messageDesc(file_werbot_v1_organization, 26);
 
 /**
  * @generated from message werbot.v1.ListExportsRequest
@@ -606,7 +670,7 @@ export type ListExportsRequest = Message<"werbot.v1.ListExportsRequest"> & {
  * Use `create(ListExportsRequestSchema)` to create a new message.
  */
 export const ListExportsRequestSchema: GenMessage<ListExportsRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 23);
+  messageDesc(file_werbot_v1_organization, 27);
 
 /**
  * @generated from message werbot.v1.ListExportsResponse
@@ -623,7 +687,7 @@ export type ListExportsResponse = Message<"werbot.v1.ListExportsResponse"> & {
  * Use `create(ListExportsResponseSchema)` to create a new message.
  */
 export const ListExportsResponseSchema: GenMessage<ListExportsResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_organization, 24);
+  messageDesc(file_werbot_v1_organization, 28);
 
 /**
  * The caller's organization and new ones. Email domains: owner and admin
@@ -683,6 +747,33 @@ export const OrganizationService: GenService<{
     methodKind: "unary";
     input: typeof DeleteDomainRequestSchema;
     output: typeof DeleteDomainResponseSchema;
+  },
+  /**
+   * Marks the caller's organization for deletion and signs everybody out of it.
+   * Owner only, with a fresh second factor. Its data goes at purge_after at the
+   * earliest; until then RestoreOrganization brings it back.
+   * FailedPrecondition while a legal hold is active, while a key store of the
+   * organization holds the signing key of the installation, and for the last
+   * organization of an instance admin.
+   *
+   * @generated from rpc werbot.v1.OrganizationService.DeleteOrganization
+   */
+  deleteOrganization: {
+    methodKind: "unary";
+    input: typeof DeleteOrganizationRequestSchema;
+    output: typeof DeleteOrganizationResponseSchema;
+  },
+  /**
+   * Takes the deletion of the caller's organization back. Owner only, with a
+   * fresh second factor. FailedPrecondition when an instance admin deleted it
+   * and once its data is being removed.
+   *
+   * @generated from rpc werbot.v1.OrganizationService.RestoreOrganization
+   */
+  restoreOrganization: {
+    methodKind: "unary";
+    input: typeof RestoreOrganizationRequestSchema;
+    output: typeof RestoreOrganizationResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_organization, 0);

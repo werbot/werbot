@@ -17,6 +17,15 @@ UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
 WHERE user_id = @user_id AND id <> @keep_id AND revoked_at IS NULL
 RETURNING id;
 
+-- name: DeleteOrgSessions :exec
+-- With them go the CLI codes they approved (approved_session).
+DELETE FROM user_session WHERE org_id = @org_id;
+
+-- name: RevokeOrgCLISessions :many
+UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
+WHERE org_id = @org_id AND revoked_at IS NULL
+RETURNING id;
+
 -- name: LookupCertUser :one
 -- An SSH certificate: its live cli_session, the member, the principal login. Team sub-select as LookupLoginUser.
 SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,

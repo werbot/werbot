@@ -29,9 +29,9 @@ var (
 	ErrSwitchRestricted = fmt.Errorf("sign in again to open another organization: %w", apperr.ErrFailedPrecondition)
 )
 
-// MyOrganization is an organization the caller may open. State is "active".
-// SSOMethods are its identity providers when the caller's role signs in only
-// through them.
+// MyOrganization is an organization the caller may open. State is one of
+// orgstate. SSOMethods are its identity providers when the caller's role signs
+// in only through them.
 type MyOrganization struct {
 	ID                uuid.UUID
 	Name, Role, State string
@@ -67,7 +67,7 @@ func (s *Service) ListMyOrganizations(ctx context.Context) (MyOrganizations, err
 		return MyOrganizations{}, err
 	}
 	for _, r := range rows {
-		o := MyOrganization{ID: r.ID, Name: r.Name, Role: r.Role, State: "active"}
+		o := MyOrganization{ID: r.ID, Name: r.Name, Role: r.Role, State: r.State}
 		if r.SsoEnforced && r.Role != principal.RoleOwner {
 			if o.SSOMethods, err = s.orgIdPs(ctx, r.ID); err != nil {
 				return MyOrganizations{}, err

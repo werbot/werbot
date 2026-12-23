@@ -40,6 +40,31 @@ func (h *Handler) CreateOrganization(ctx context.Context, req *connect.Request[w
 	return connect.NewResponse(&werbotv1.InstanceServiceCreateOrganizationResponse{Organization: toProto(o)}), nil
 }
 
+// SuspendOrganization suspends an active organization.
+func (h *Handler) SuspendOrganization(ctx context.Context, req *connect.Request[werbotv1.SuspendOrganizationRequest]) (*connect.Response[werbotv1.SuspendOrganizationResponse], error) {
+	if err := h.svc.SuspendOrganization(ctx, req.Msg.GetOrgId()); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.SuspendOrganizationResponse{}), nil
+}
+
+// ResumeOrganization makes a suspended or deleted organization active again.
+func (h *Handler) ResumeOrganization(ctx context.Context, req *connect.Request[werbotv1.ResumeOrganizationRequest]) (*connect.Response[werbotv1.ResumeOrganizationResponse], error) {
+	if err := h.svc.ResumeOrganization(ctx, req.Msg.GetOrgId()); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.ResumeOrganizationResponse{}), nil
+}
+
+// DeleteOrganization marks an organization for deletion.
+func (h *Handler) DeleteOrganization(ctx context.Context, req *connect.Request[werbotv1.InstanceServiceDeleteOrganizationRequest]) (*connect.Response[werbotv1.InstanceServiceDeleteOrganizationResponse], error) {
+	purge, err := h.svc.DeleteOrganization(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.InstanceServiceDeleteOrganizationResponse{PurgeAfter: timestamppb.New(purge)}), nil
+}
+
 // GetInstanceSettings returns the settings of the installation.
 func (h *Handler) GetInstanceSettings(ctx context.Context, _ *connect.Request[werbotv1.GetInstanceSettingsRequest]) (*connect.Response[werbotv1.GetInstanceSettingsResponse], error) {
 	set, err := h.svc.Settings(ctx)

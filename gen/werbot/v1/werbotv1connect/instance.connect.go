@@ -39,6 +39,15 @@ const (
 	// InstanceServiceCreateOrganizationProcedure is the fully-qualified name of the InstanceService's
 	// CreateOrganization RPC.
 	InstanceServiceCreateOrganizationProcedure = "/werbot.v1.InstanceService/CreateOrganization"
+	// InstanceServiceSuspendOrganizationProcedure is the fully-qualified name of the InstanceService's
+	// SuspendOrganization RPC.
+	InstanceServiceSuspendOrganizationProcedure = "/werbot.v1.InstanceService/SuspendOrganization"
+	// InstanceServiceResumeOrganizationProcedure is the fully-qualified name of the InstanceService's
+	// ResumeOrganization RPC.
+	InstanceServiceResumeOrganizationProcedure = "/werbot.v1.InstanceService/ResumeOrganization"
+	// InstanceServiceDeleteOrganizationProcedure is the fully-qualified name of the InstanceService's
+	// DeleteOrganization RPC.
+	InstanceServiceDeleteOrganizationProcedure = "/werbot.v1.InstanceService/DeleteOrganization"
 	// InstanceServiceGetInstanceSettingsProcedure is the fully-qualified name of the InstanceService's
 	// GetInstanceSettings RPC.
 	InstanceServiceGetInstanceSettingsProcedure = "/werbot.v1.InstanceService/GetInstanceSettings"
@@ -60,6 +69,15 @@ type InstanceServiceClient interface {
 	// Creates an organization and invites its owner by email. The caller does
 	// not become a member.
 	CreateOrganization(context.Context, *connect.Request[v1.InstanceServiceCreateOrganizationRequest]) (*connect.Response[v1.InstanceServiceCreateOrganizationResponse], error)
+	// Suspends an active organization and signs everybody out of it. The three
+	// methods that change a state need a fresh second factor.
+	SuspendOrganization(context.Context, *connect.Request[v1.SuspendOrganizationRequest]) (*connect.Response[v1.SuspendOrganizationResponse], error)
+	// Makes a suspended or deleted organization active again. FailedPrecondition
+	// once its data is being removed.
+	ResumeOrganization(context.Context, *connect.Request[v1.ResumeOrganizationRequest]) (*connect.Response[v1.ResumeOrganizationResponse], error)
+	// Marks an active or suspended organization for deletion, as its owner does
+	// (OrganizationService.DeleteOrganization); its owner cannot restore it.
+	DeleteOrganization(context.Context, *connect.Request[v1.InstanceServiceDeleteOrganizationRequest]) (*connect.Response[v1.InstanceServiceDeleteOrganizationResponse], error)
 	GetInstanceSettings(context.Context, *connect.Request[v1.GetInstanceSettingsRequest]) (*connect.Response[v1.GetInstanceSettingsResponse], error)
 	UpdateInstanceSettings(context.Context, *connect.Request[v1.UpdateInstanceSettingsRequest]) (*connect.Response[v1.UpdateInstanceSettingsResponse], error)
 	// Lists the audit events that belong to no organization, newest first.
@@ -90,6 +108,24 @@ func NewInstanceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+InstanceServiceCreateOrganizationProcedure,
 			connect.WithSchema(instanceServiceMethods.ByName("CreateOrganization")),
+			connect.WithClientOptions(opts...),
+		),
+		suspendOrganization: connect.NewClient[v1.SuspendOrganizationRequest, v1.SuspendOrganizationResponse](
+			httpClient,
+			baseURL+InstanceServiceSuspendOrganizationProcedure,
+			connect.WithSchema(instanceServiceMethods.ByName("SuspendOrganization")),
+			connect.WithClientOptions(opts...),
+		),
+		resumeOrganization: connect.NewClient[v1.ResumeOrganizationRequest, v1.ResumeOrganizationResponse](
+			httpClient,
+			baseURL+InstanceServiceResumeOrganizationProcedure,
+			connect.WithSchema(instanceServiceMethods.ByName("ResumeOrganization")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteOrganization: connect.NewClient[v1.InstanceServiceDeleteOrganizationRequest, v1.InstanceServiceDeleteOrganizationResponse](
+			httpClient,
+			baseURL+InstanceServiceDeleteOrganizationProcedure,
+			connect.WithSchema(instanceServiceMethods.ByName("DeleteOrganization")),
 			connect.WithClientOptions(opts...),
 		),
 		getInstanceSettings: connect.NewClient[v1.GetInstanceSettingsRequest, v1.GetInstanceSettingsResponse](
@@ -123,6 +159,9 @@ func NewInstanceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 type instanceServiceClient struct {
 	listOrganizations      *connect.Client[v1.ListOrganizationsRequest, v1.ListOrganizationsResponse]
 	createOrganization     *connect.Client[v1.InstanceServiceCreateOrganizationRequest, v1.InstanceServiceCreateOrganizationResponse]
+	suspendOrganization    *connect.Client[v1.SuspendOrganizationRequest, v1.SuspendOrganizationResponse]
+	resumeOrganization     *connect.Client[v1.ResumeOrganizationRequest, v1.ResumeOrganizationResponse]
+	deleteOrganization     *connect.Client[v1.InstanceServiceDeleteOrganizationRequest, v1.InstanceServiceDeleteOrganizationResponse]
 	getInstanceSettings    *connect.Client[v1.GetInstanceSettingsRequest, v1.GetInstanceSettingsResponse]
 	updateInstanceSettings *connect.Client[v1.UpdateInstanceSettingsRequest, v1.UpdateInstanceSettingsResponse]
 	listInstanceAudit      *connect.Client[v1.ListInstanceAuditRequest, v1.ListInstanceAuditResponse]
@@ -137,6 +176,21 @@ func (c *instanceServiceClient) ListOrganizations(ctx context.Context, req *conn
 // CreateOrganization calls werbot.v1.InstanceService.CreateOrganization.
 func (c *instanceServiceClient) CreateOrganization(ctx context.Context, req *connect.Request[v1.InstanceServiceCreateOrganizationRequest]) (*connect.Response[v1.InstanceServiceCreateOrganizationResponse], error) {
 	return c.createOrganization.CallUnary(ctx, req)
+}
+
+// SuspendOrganization calls werbot.v1.InstanceService.SuspendOrganization.
+func (c *instanceServiceClient) SuspendOrganization(ctx context.Context, req *connect.Request[v1.SuspendOrganizationRequest]) (*connect.Response[v1.SuspendOrganizationResponse], error) {
+	return c.suspendOrganization.CallUnary(ctx, req)
+}
+
+// ResumeOrganization calls werbot.v1.InstanceService.ResumeOrganization.
+func (c *instanceServiceClient) ResumeOrganization(ctx context.Context, req *connect.Request[v1.ResumeOrganizationRequest]) (*connect.Response[v1.ResumeOrganizationResponse], error) {
+	return c.resumeOrganization.CallUnary(ctx, req)
+}
+
+// DeleteOrganization calls werbot.v1.InstanceService.DeleteOrganization.
+func (c *instanceServiceClient) DeleteOrganization(ctx context.Context, req *connect.Request[v1.InstanceServiceDeleteOrganizationRequest]) (*connect.Response[v1.InstanceServiceDeleteOrganizationResponse], error) {
+	return c.deleteOrganization.CallUnary(ctx, req)
 }
 
 // GetInstanceSettings calls werbot.v1.InstanceService.GetInstanceSettings.
@@ -166,6 +220,15 @@ type InstanceServiceHandler interface {
 	// Creates an organization and invites its owner by email. The caller does
 	// not become a member.
 	CreateOrganization(context.Context, *connect.Request[v1.InstanceServiceCreateOrganizationRequest]) (*connect.Response[v1.InstanceServiceCreateOrganizationResponse], error)
+	// Suspends an active organization and signs everybody out of it. The three
+	// methods that change a state need a fresh second factor.
+	SuspendOrganization(context.Context, *connect.Request[v1.SuspendOrganizationRequest]) (*connect.Response[v1.SuspendOrganizationResponse], error)
+	// Makes a suspended or deleted organization active again. FailedPrecondition
+	// once its data is being removed.
+	ResumeOrganization(context.Context, *connect.Request[v1.ResumeOrganizationRequest]) (*connect.Response[v1.ResumeOrganizationResponse], error)
+	// Marks an active or suspended organization for deletion, as its owner does
+	// (OrganizationService.DeleteOrganization); its owner cannot restore it.
+	DeleteOrganization(context.Context, *connect.Request[v1.InstanceServiceDeleteOrganizationRequest]) (*connect.Response[v1.InstanceServiceDeleteOrganizationResponse], error)
 	GetInstanceSettings(context.Context, *connect.Request[v1.GetInstanceSettingsRequest]) (*connect.Response[v1.GetInstanceSettingsResponse], error)
 	UpdateInstanceSettings(context.Context, *connect.Request[v1.UpdateInstanceSettingsRequest]) (*connect.Response[v1.UpdateInstanceSettingsResponse], error)
 	// Lists the audit events that belong to no organization, newest first.
@@ -192,6 +255,24 @@ func NewInstanceServiceHandler(svc InstanceServiceHandler, opts ...connect.Handl
 		InstanceServiceCreateOrganizationProcedure,
 		svc.CreateOrganization,
 		connect.WithSchema(instanceServiceMethods.ByName("CreateOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
+	instanceServiceSuspendOrganizationHandler := connect.NewUnaryHandler(
+		InstanceServiceSuspendOrganizationProcedure,
+		svc.SuspendOrganization,
+		connect.WithSchema(instanceServiceMethods.ByName("SuspendOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
+	instanceServiceResumeOrganizationHandler := connect.NewUnaryHandler(
+		InstanceServiceResumeOrganizationProcedure,
+		svc.ResumeOrganization,
+		connect.WithSchema(instanceServiceMethods.ByName("ResumeOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
+	instanceServiceDeleteOrganizationHandler := connect.NewUnaryHandler(
+		InstanceServiceDeleteOrganizationProcedure,
+		svc.DeleteOrganization,
+		connect.WithSchema(instanceServiceMethods.ByName("DeleteOrganization")),
 		connect.WithHandlerOptions(opts...),
 	)
 	instanceServiceGetInstanceSettingsHandler := connect.NewUnaryHandler(
@@ -224,6 +305,12 @@ func NewInstanceServiceHandler(svc InstanceServiceHandler, opts ...connect.Handl
 			instanceServiceListOrganizationsHandler.ServeHTTP(w, r)
 		case InstanceServiceCreateOrganizationProcedure:
 			instanceServiceCreateOrganizationHandler.ServeHTTP(w, r)
+		case InstanceServiceSuspendOrganizationProcedure:
+			instanceServiceSuspendOrganizationHandler.ServeHTTP(w, r)
+		case InstanceServiceResumeOrganizationProcedure:
+			instanceServiceResumeOrganizationHandler.ServeHTTP(w, r)
+		case InstanceServiceDeleteOrganizationProcedure:
+			instanceServiceDeleteOrganizationHandler.ServeHTTP(w, r)
 		case InstanceServiceGetInstanceSettingsProcedure:
 			instanceServiceGetInstanceSettingsHandler.ServeHTTP(w, r)
 		case InstanceServiceUpdateInstanceSettingsProcedure:
@@ -247,6 +334,18 @@ func (UnimplementedInstanceServiceHandler) ListOrganizations(context.Context, *c
 
 func (UnimplementedInstanceServiceHandler) CreateOrganization(context.Context, *connect.Request[v1.InstanceServiceCreateOrganizationRequest]) (*connect.Response[v1.InstanceServiceCreateOrganizationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.InstanceService.CreateOrganization is not implemented"))
+}
+
+func (UnimplementedInstanceServiceHandler) SuspendOrganization(context.Context, *connect.Request[v1.SuspendOrganizationRequest]) (*connect.Response[v1.SuspendOrganizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.InstanceService.SuspendOrganization is not implemented"))
+}
+
+func (UnimplementedInstanceServiceHandler) ResumeOrganization(context.Context, *connect.Request[v1.ResumeOrganizationRequest]) (*connect.Response[v1.ResumeOrganizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.InstanceService.ResumeOrganization is not implemented"))
+}
+
+func (UnimplementedInstanceServiceHandler) DeleteOrganization(context.Context, *connect.Request[v1.InstanceServiceDeleteOrganizationRequest]) (*connect.Response[v1.InstanceServiceDeleteOrganizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.InstanceService.DeleteOrganization is not implemented"))
 }
 
 func (UnimplementedInstanceServiceHandler) GetInstanceSettings(context.Context, *connect.Request[v1.GetInstanceSettingsRequest]) (*connect.Response[v1.GetInstanceSettingsResponse], error) {

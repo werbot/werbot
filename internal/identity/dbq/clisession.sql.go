@@ -36,6 +36,16 @@ func (q *Queries) DeleteApprovedDeviceCodes(ctx context.Context, userID uuid.UUI
 	return err
 }
 
+const deleteOrgSessions = `-- name: DeleteOrgSessions :exec
+DELETE FROM user_session WHERE org_id = $1
+`
+
+// With them go the CLI codes they approved (approved_session).
+func (q *Queries) DeleteOrgSessions(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOrgSessions, orgID)
+	return err
+}
+
 const listCLISessions = `-- name: ListCLISessions :many
 SELECT id, user_id, client_id, hostname, ip, created_at, last_used_at, expires_at, absolute_expires_at
 FROM cli_session
@@ -163,6 +173,37 @@ func (q *Queries) RevokeCLISession(ctx context.Context, arg RevokeCLISessionPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const revokeOrgCLISessions = `-- name: RevokeOrgCLISessions :many
+UPDATE cli_session SET revoked_at = now(), revoke_reason = $1::text
+WHERE org_id = $2 AND revoked_at IS NULL
+RETURNING id
+`
+
+type RevokeOrgCLISessionsParams struct {
+	Reason string
+	OrgID  uuid.UUID
+}
+
+func (q *Queries) RevokeOrgCLISessions(ctx context.Context, arg RevokeOrgCLISessionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeOrgCLISessions, arg.Reason, arg.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revokeUserCLISessions = `-- name: RevokeUserCLISessions :many

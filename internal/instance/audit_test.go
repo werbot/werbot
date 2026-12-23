@@ -16,12 +16,12 @@ import (
 func TestInstanceAuditWithChange(t *testing.T) {
 	s := newStand(t)
 	a := s.NewOrg(t, "a")
-	all := calls(s.api, s.emailOf(t, a.Member))
+	all := calls(s.api, s.targets(t, a.Member))
 	changes := map[string]func(context.Context) error{"own organization": func(context.Context) error {
 		_, err := s.create(t, s.Client, "Own")
 		return err
 	}}
-	for _, name := range []string{"CreateOrganization", "UpdateInstanceSettings", "DeleteUser"} {
+	for _, name := range []string{"CreateOrganization", "UpdateInstanceSettings", "DeleteUser", "SuspendOrganization", "ResumeOrganization", "DeleteOrganization"} {
 		changes[name] = all[name]
 	}
 	owner := dbtest.OwnerPool(t, s.Pool)
@@ -33,7 +33,8 @@ func TestInstanceAuditWithChange(t *testing.T) {
 	state := func() map[string]int {
 		return map[string]int{"organizations": s.count(t, "organization"), "invitations": s.count(t, "one_time_token"),
 			"users": s.count(t, "users"), "default settings": s.count(t, "installation WHERE org_creation = 'admins'"),
-			"events": s.count(t, "audit_event")}
+			"events": s.count(t, "audit_event"), "active": s.count(t, "organization WHERE state = 'active'"),
+			"deleted": s.count(t, "organization WHERE state = 'pending_deletion'")}
 	}
 	before := state()
 

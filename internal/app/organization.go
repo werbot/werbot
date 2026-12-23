@@ -13,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/instance"
 	"github.com/werbot/werbot/internal/orgdomain"
+	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -21,13 +22,15 @@ import (
 type organizationService struct {
 	*orgdomain.Handler
 	*instance.OrgHandler
+	*orglife.LifecycleHandler
 }
 
 // mountOrganizations registers OrganizationService and InstanceService on mux.
 func (s *services) mountOrganizations(mux *http.ServeMux, opts ...connect.HandlerOption) {
-	inst := instance.New(s.pool, s.Identity, instanceAudit{s.Audit})
+	life := orglife.NewLifecycle(s.pool, s.Stores, s.registries.Locks.HoldWindows, s.Identity.RevokeOrgSessions, s.Logger)
+	inst := instance.New(s.pool, s.Identity, life, instanceAudit{s.Audit})
 	mux.Handle(werbotv1connect.NewOrganizationServiceHandler(
-		organizationService{orgdomain.NewHandler(s.Domains), instance.NewOrgHandler(inst)}, opts...))
+		organizationService{orgdomain.NewHandler(s.Domains), instance.NewOrgHandler(inst), orglife.NewLifecycleHandler(life)}, opts...))
 	mux.Handle(werbotv1connect.NewInstanceServiceHandler(instance.NewHandler(inst), opts...))
 }
 

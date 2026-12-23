@@ -75,7 +75,7 @@ func TestStartExport(t *testing.T) {
 	assert.Nil(t, x.GetExpiresAt())
 	args := ExportArgs{Org: r.a.ID, ExportID: uuid.MustParse(x.GetId())}
 	assert.Equal(t, "org_export available 0/5", r.jobs(t, args))
-	assert.Equal(t, "user org_export.start org_export {}", r.audited(t, args))
+	assert.Equal(t, `user org_export.start org_export {"organization_state": "active"}`, r.audited(t, args))
 	assert.Equal(t, r.a.Owner, one[uuid.UUID](t, r.rig, "SELECT actor_user_id FROM audit_event WHERE action = 'org_export.start'"))
 
 	created := x.GetCreatedAt().AsTime()

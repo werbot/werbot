@@ -1,7 +1,7 @@
 -- name: ListUserOrganizations :many
 -- The organizations where the membership of the user is enabled, by name; with
 -- only_org_id that one alone.
-SELECT o.id, o.name, m.role, s.sso_enforced
+SELECT o.id, o.name, o.state, m.role, s.sso_enforced
 FROM membership m
 JOIN organization o ON o.id = m.org_id
 JOIN org_setting s ON s.org_id = m.org_id

@@ -53,7 +53,7 @@ WHERE id = @id AND org_id = @org_id;
 DELETE FROM user_session WHERE id = @id AND org_id = @org_id;
 
 -- name: GetSessionInfo :one
-SELECT u.id, u.email, u.login, u.name, u.created_at, o.name AS org_name, m.role
+SELECT u.id, u.email, u.login, u.name, u.created_at, o.name AS org_name, o.state AS org_state, o.purge_after, m.role
 FROM membership m
 JOIN users u ON u.id = m.user_id
 JOIN organization o ON o.id = m.org_id

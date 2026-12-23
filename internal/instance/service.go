@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rpcid"
 )
 
 // Service manages the installation. Every method but CreateOwnOrganization is
@@ -24,12 +25,13 @@ import (
 type Service struct {
 	pool  *pgxpool.Pool
 	orgs  Orgs
+	life  Lifecycle
 	audit Audit
 }
 
 // New returns a Service over pool.
-func New(pool *pgxpool.Pool, orgs Orgs, audit Audit) *Service {
-	return &Service{pool: pool, orgs: orgs, audit: audit}
+func New(pool *pgxpool.Pool, orgs Orgs, life Lifecycle, audit Audit) *Service {
+	return &Service{pool: pool, orgs: orgs, life: life, audit: audit}
 }
 
 // admin returns the caller, an instance admin.
@@ -80,7 +82,7 @@ func organizations(ctx context.Context, q *dbq.Queries, arg dbq.ListOrganization
 	rows, err := q.ListOrganizations(ctx, arg)
 	out := make([]Organization, len(rows))
 	for i, r := range rows {
-		out[i] = Organization{ID: r.ID, Name: r.Name, State: stateActive, CreatedAt: r.CreatedAt, Members: r.Members, Active30d: r.Active30d}
+		out[i] = Organization{ID: r.ID, Name: r.Name, State: r.State, CreatedAt: r.CreatedAt, Members: r.Members, Active30d: r.Active30d}
 	}
 	return out, err
 }
@@ -113,6 +115,44 @@ func (s *Service) CreateOrganization(ctx context.Context, name, ownerEmail strin
 		return nil
 	})
 	return out, err
+}
+
+// SuspendOrganization suspends the organization orgID (Lifecycle.Suspend).
+func (s *Service) SuspendOrganization(ctx context.Context, orgID string) error {
+	p, id, err := adminOf(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	return s.life.Suspend(ctx, p, id)
+}
+
+// ResumeOrganization makes the organization orgID active (Lifecycle.Resume).
+func (s *Service) ResumeOrganization(ctx context.Context, orgID string) error {
+	p, id, err := adminOf(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	return s.life.Resume(ctx, p, id)
+}
+
+// DeleteOrganization marks the organization orgID for deletion
+// (Lifecycle.DeleteByAdmin).
+func (s *Service) DeleteOrganization(ctx context.Context, orgID string) (time.Time, error) {
+	p, id, err := adminOf(ctx, orgID)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return s.life.DeleteByAdmin(ctx, p, id)
+}
+
+// adminOf is admin with the organization of the request.
+func adminOf(ctx context.Context, orgID string) (principal.Principal, uuid.UUID, error) {
+	p, err := admin(ctx)
+	if err != nil {
+		return p, uuid.Nil, err
+	}
+	id, err := rpcid.One(orgID)
+	return p, id, err
 }
 
 // Settings returns the settings of the installation.

@@ -597,6 +597,22 @@ type OrgDomain struct {
 	CreatedAt    time.Time
 }
 
+type OrgExport struct {
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RequestedBy       *uuid.UUID
+	Status            string
+	Store             *string
+	EncKey            *string
+	ObjectKey         *string
+	Bytes             int64
+	SkippedRecordings int32
+	FailureCode       *string
+	ExpiresAt         *time.Time
+	CreatedAt         time.Time
+	ReplacedBy        *uuid.UUID
+}
+
 type OrgKey struct {
 	OrgID     uuid.UUID
 	Wrapped   []byte
@@ -647,9 +663,13 @@ type OrgStorage struct {
 }
 
 type Organization struct {
-	ID        uuid.UUID
-	Name      string
-	CreatedAt time.Time
+	ID             uuid.UUID
+	Name           string
+	CreatedAt      time.Time
+	State          string
+	PurgeAfter     *time.Time
+	DeletedBy      *uuid.UUID
+	PurgeStartedAt *time.Time
 }
 
 type PathRule struct {

@@ -12,7 +12,7 @@ import (
 )
 
 const listUserOrganizations = `-- name: ListUserOrganizations :many
-SELECT o.id, o.name, m.role, s.sso_enforced
+SELECT o.id, o.name, o.state, m.role, s.sso_enforced
 FROM membership m
 JOIN organization o ON o.id = m.org_id
 JOIN org_setting s ON s.org_id = m.org_id
@@ -29,6 +29,7 @@ type ListUserOrganizationsParams struct {
 type ListUserOrganizationsRow struct {
 	ID          uuid.UUID
 	Name        string
+	State       string
 	Role        string
 	SsoEnforced bool
 }
@@ -47,6 +48,7 @@ func (q *Queries) ListUserOrganizations(ctx context.Context, arg ListUserOrganiz
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.State,
 			&i.Role,
 			&i.SsoEnforced,
 		); err != nil {

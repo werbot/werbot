@@ -2,6 +2,7 @@ syntax = "proto3";
 package werbot.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
 import "werbot/v1/user.proto";
 
 service AuthService {
@@ -124,6 +125,11 @@ message GetSessionResponse {
   bool mfa_enrollment_required = 4;
   // The user manages the installation: its license and the OAuth signing key.
   bool instance_admin = 5;
+  // "active", "suspended" or "pending_deletion".
+  string organization_state = 7;
+  // When the data of an organization that is pending deletion goes at the
+  // earliest; else unset.
+  google.protobuf.Timestamp organization_purge_after = 8;
 }
 
 message RequestPasswordResetRequest {
@@ -208,7 +214,7 @@ message MyOrganization {
   string id = 1;
   string name = 2;
   Role role = 3;
-  // "active".
+  // "active", "suspended" or "pending_deletion".
   string state = 4;
   // Set when the caller may open the organization only through its identity
   // providers: SwitchOrganization refuses it.

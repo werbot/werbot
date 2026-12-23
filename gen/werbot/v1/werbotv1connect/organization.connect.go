@@ -52,6 +52,12 @@ const (
 	// OrganizationServiceDeleteDomainProcedure is the fully-qualified name of the OrganizationService's
 	// DeleteDomain RPC.
 	OrganizationServiceDeleteDomainProcedure = "/werbot.v1.OrganizationService/DeleteDomain"
+	// OrganizationServiceDeleteOrganizationProcedure is the fully-qualified name of the
+	// OrganizationService's DeleteOrganization RPC.
+	OrganizationServiceDeleteOrganizationProcedure = "/werbot.v1.OrganizationService/DeleteOrganization"
+	// OrganizationServiceRestoreOrganizationProcedure is the fully-qualified name of the
+	// OrganizationService's RestoreOrganization RPC.
+	OrganizationServiceRestoreOrganizationProcedure = "/werbot.v1.OrganizationService/RestoreOrganization"
 	// OrgStorageServiceGetStorageProcedure is the fully-qualified name of the OrgStorageService's
 	// GetStorage RPC.
 	OrgStorageServiceGetStorageProcedure = "/werbot.v1.OrgStorageService/GetStorage"
@@ -86,6 +92,17 @@ type OrganizationServiceClient interface {
 	// holds a domain verified. At most 30 calls a minute per organization.
 	VerifyDomain(context.Context, *connect.Request[v1.VerifyDomainRequest]) (*connect.Response[v1.VerifyDomainResponse], error)
 	DeleteDomain(context.Context, *connect.Request[v1.DeleteDomainRequest]) (*connect.Response[v1.DeleteDomainResponse], error)
+	// Marks the caller's organization for deletion and signs everybody out of it.
+	// Owner only, with a fresh second factor. Its data goes at purge_after at the
+	// earliest; until then RestoreOrganization brings it back.
+	// FailedPrecondition while a legal hold is active, while a key store of the
+	// organization holds the signing key of the installation, and for the last
+	// organization of an instance admin.
+	DeleteOrganization(context.Context, *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error)
+	// Takes the deletion of the caller's organization back. Owner only, with a
+	// fresh second factor. FailedPrecondition when an instance admin deleted it
+	// and once its data is being removed.
+	RestoreOrganization(context.Context, *connect.Request[v1.RestoreOrganizationRequest]) (*connect.Response[v1.RestoreOrganizationResponse], error)
 }
 
 // NewOrganizationServiceClient constructs a client for the werbot.v1.OrganizationService service.
@@ -129,16 +146,30 @@ func NewOrganizationServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(organizationServiceMethods.ByName("DeleteDomain")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteOrganization: connect.NewClient[v1.DeleteOrganizationRequest, v1.DeleteOrganizationResponse](
+			httpClient,
+			baseURL+OrganizationServiceDeleteOrganizationProcedure,
+			connect.WithSchema(organizationServiceMethods.ByName("DeleteOrganization")),
+			connect.WithClientOptions(opts...),
+		),
+		restoreOrganization: connect.NewClient[v1.RestoreOrganizationRequest, v1.RestoreOrganizationResponse](
+			httpClient,
+			baseURL+OrganizationServiceRestoreOrganizationProcedure,
+			connect.WithSchema(organizationServiceMethods.ByName("RestoreOrganization")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // organizationServiceClient implements OrganizationServiceClient.
 type organizationServiceClient struct {
-	createOrganization *connect.Client[v1.CreateOrganizationRequest, v1.CreateOrganizationResponse]
-	listDomains        *connect.Client[v1.ListDomainsRequest, v1.ListDomainsResponse]
-	addDomain          *connect.Client[v1.AddDomainRequest, v1.AddDomainResponse]
-	verifyDomain       *connect.Client[v1.VerifyDomainRequest, v1.VerifyDomainResponse]
-	deleteDomain       *connect.Client[v1.DeleteDomainRequest, v1.DeleteDomainResponse]
+	createOrganization  *connect.Client[v1.CreateOrganizationRequest, v1.CreateOrganizationResponse]
+	listDomains         *connect.Client[v1.ListDomainsRequest, v1.ListDomainsResponse]
+	addDomain           *connect.Client[v1.AddDomainRequest, v1.AddDomainResponse]
+	verifyDomain        *connect.Client[v1.VerifyDomainRequest, v1.VerifyDomainResponse]
+	deleteDomain        *connect.Client[v1.DeleteDomainRequest, v1.DeleteDomainResponse]
+	deleteOrganization  *connect.Client[v1.DeleteOrganizationRequest, v1.DeleteOrganizationResponse]
+	restoreOrganization *connect.Client[v1.RestoreOrganizationRequest, v1.RestoreOrganizationResponse]
 }
 
 // CreateOrganization calls werbot.v1.OrganizationService.CreateOrganization.
@@ -166,6 +197,16 @@ func (c *organizationServiceClient) DeleteDomain(ctx context.Context, req *conne
 	return c.deleteDomain.CallUnary(ctx, req)
 }
 
+// DeleteOrganization calls werbot.v1.OrganizationService.DeleteOrganization.
+func (c *organizationServiceClient) DeleteOrganization(ctx context.Context, req *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error) {
+	return c.deleteOrganization.CallUnary(ctx, req)
+}
+
+// RestoreOrganization calls werbot.v1.OrganizationService.RestoreOrganization.
+func (c *organizationServiceClient) RestoreOrganization(ctx context.Context, req *connect.Request[v1.RestoreOrganizationRequest]) (*connect.Response[v1.RestoreOrganizationResponse], error) {
+	return c.restoreOrganization.CallUnary(ctx, req)
+}
+
 // OrganizationServiceHandler is an implementation of the werbot.v1.OrganizationService service.
 type OrganizationServiceHandler interface {
 	// Creates an organization owned by the caller. Who may: the org_creation
@@ -180,6 +221,17 @@ type OrganizationServiceHandler interface {
 	// holds a domain verified. At most 30 calls a minute per organization.
 	VerifyDomain(context.Context, *connect.Request[v1.VerifyDomainRequest]) (*connect.Response[v1.VerifyDomainResponse], error)
 	DeleteDomain(context.Context, *connect.Request[v1.DeleteDomainRequest]) (*connect.Response[v1.DeleteDomainResponse], error)
+	// Marks the caller's organization for deletion and signs everybody out of it.
+	// Owner only, with a fresh second factor. Its data goes at purge_after at the
+	// earliest; until then RestoreOrganization brings it back.
+	// FailedPrecondition while a legal hold is active, while a key store of the
+	// organization holds the signing key of the installation, and for the last
+	// organization of an instance admin.
+	DeleteOrganization(context.Context, *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error)
+	// Takes the deletion of the caller's organization back. Owner only, with a
+	// fresh second factor. FailedPrecondition when an instance admin deleted it
+	// and once its data is being removed.
+	RestoreOrganization(context.Context, *connect.Request[v1.RestoreOrganizationRequest]) (*connect.Response[v1.RestoreOrganizationResponse], error)
 }
 
 // NewOrganizationServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -219,6 +271,18 @@ func NewOrganizationServiceHandler(svc OrganizationServiceHandler, opts ...conne
 		connect.WithSchema(organizationServiceMethods.ByName("DeleteDomain")),
 		connect.WithHandlerOptions(opts...),
 	)
+	organizationServiceDeleteOrganizationHandler := connect.NewUnaryHandler(
+		OrganizationServiceDeleteOrganizationProcedure,
+		svc.DeleteOrganization,
+		connect.WithSchema(organizationServiceMethods.ByName("DeleteOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
+	organizationServiceRestoreOrganizationHandler := connect.NewUnaryHandler(
+		OrganizationServiceRestoreOrganizationProcedure,
+		svc.RestoreOrganization,
+		connect.WithSchema(organizationServiceMethods.ByName("RestoreOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.OrganizationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OrganizationServiceCreateOrganizationProcedure:
@@ -231,6 +295,10 @@ func NewOrganizationServiceHandler(svc OrganizationServiceHandler, opts ...conne
 			organizationServiceVerifyDomainHandler.ServeHTTP(w, r)
 		case OrganizationServiceDeleteDomainProcedure:
 			organizationServiceDeleteDomainHandler.ServeHTTP(w, r)
+		case OrganizationServiceDeleteOrganizationProcedure:
+			organizationServiceDeleteOrganizationHandler.ServeHTTP(w, r)
+		case OrganizationServiceRestoreOrganizationProcedure:
+			organizationServiceRestoreOrganizationHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -258,6 +326,14 @@ func (UnimplementedOrganizationServiceHandler) VerifyDomain(context.Context, *co
 
 func (UnimplementedOrganizationServiceHandler) DeleteDomain(context.Context, *connect.Request[v1.DeleteDomainRequest]) (*connect.Response[v1.DeleteDomainResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrganizationService.DeleteDomain is not implemented"))
+}
+
+func (UnimplementedOrganizationServiceHandler) DeleteOrganization(context.Context, *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrganizationService.DeleteOrganization is not implemented"))
+}
+
+func (UnimplementedOrganizationServiceHandler) RestoreOrganization(context.Context, *connect.Request[v1.RestoreOrganizationRequest]) (*connect.Response[v1.RestoreOrganizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrganizationService.RestoreOrganization is not implemented"))
 }
 
 // OrgStorageServiceClient is a client for the werbot.v1.OrgStorageService service.

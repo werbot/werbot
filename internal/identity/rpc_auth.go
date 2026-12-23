@@ -5,6 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -76,8 +77,8 @@ func (h *Handler) Logout(ctx context.Context, _ *connect.Request[werbotv1.Logout
 	return res, nil
 }
 
-// GetSession returns the caller's user, organization, role and instance admin
-// flag.
+// GetSession returns the caller's user, organization with its state, role and
+// instance admin flag.
 func (h *Handler) GetSession(ctx context.Context, _ *connect.Request[werbotv1.GetSessionRequest]) (*connect.Response[werbotv1.GetSessionResponse], error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -87,13 +88,18 @@ func (h *Handler) GetSession(ctx context.Context, _ *connect.Request[werbotv1.Ge
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.GetSessionResponse{
+	res := &werbotv1.GetSessionResponse{
 		User:                  userToProto(info.User),
 		Organization:          &werbotv1.Organization{Id: info.OrgID.String(), Name: info.OrgName},
 		Role:                  roleToProto(info.Role),
 		MfaEnrollmentRequired: EnrollmentRequired(ctx),
 		InstanceAdmin:         p.InstanceAdmin,
-	}), nil
+		OrganizationState:     info.OrgState,
+	}
+	if info.PurgeAfter != nil {
+		res.OrganizationPurgeAfter = timestamppb.New(*info.PurgeAfter)
+	}
+	return connect.NewResponse(res), nil
 }
 
 // RequestPasswordReset is public and answers the same for known and unknown emails.

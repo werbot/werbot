@@ -18,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -47,7 +48,8 @@ func NewExportHandler(pool *pgxpool.Pool, stores *Stores, jobs exportInserter) *
 	return &ExportHandler{pool: pool, stores: stores, jobs: jobs}
 }
 
-// StartExport queues an export of the organization (org_export.start).
+// StartExport queues an export of the organization (org_export.start). It works in
+// every state of the organization until its purge begins.
 func (h *ExportHandler) StartExport(ctx context.Context, _ *connect.Request[werbotv1.StartExportRequest]) (*connect.Response[werbotv1.StartExportResponse], error) {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner)
 	if err != nil {
@@ -67,7 +69,8 @@ func (h *ExportHandler) start(ctx context.Context, p principal.Principal) (x *we
 		return nil, err
 	}
 	err = dbx.InOrg(ctx, h.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		if err := exportDue(ctx, tx, p.OrgID); err != nil {
+		state, err := exportDue(ctx, tx, p.OrgID)
+		if err != nil {
 			return err
 		}
 		x, err = scanExport(tx.QueryRow(ctx, "INSERT INTO org_export (org_id, requested_by) VALUES ($1, $2) RETURNING "+exportFields, p.OrgID, p.UserID))
@@ -78,35 +81,41 @@ func (h *ExportHandler) start(ctx context.Context, p principal.Principal) (x *we
 		if _, err := h.jobs.InsertTx(ctx, tx, args, &river.InsertOpts{Queue: queue}); err != nil {
 			return fmt.Errorf("orglife: queue export: %w", err)
 		}
-		return auditOwner(ctx, tx, p, args.ExportID, "org_export.start", nil)
+		return auditOwner(ctx, tx, p, args.ExportID, "org_export.start", map[string]any{"organization_state": state})
 	})
 	return x, err
 }
 
-// exportDue is apperr.ErrFailedPrecondition while an export of orgID is not
-// finished, however old it is, and apperr.ErrResourceExhausted, with the time of
-// the next export, while there is one that is younger than exportEvery and did not
-// fail. It locks the organization until tx ends, so two starts see each other; keys
-// and other rows of it can still be added.
-func exportDue(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
-	if err := tx.QueryRow(ctx, "SELECT id FROM organization WHERE id = $1 FOR NO KEY UPDATE", orgID).Scan(&orgID); err != nil {
-		return fmt.Errorf("orglife: lock organization: %w", err)
+// exportDue returns the state of orgID when an export of it may start. It is
+// orgstate.ErrPurging once its purge has begun, apperr.ErrFailedPrecondition while
+// an export is not finished, however old it is, and apperr.ErrResourceExhausted,
+// with the time of the next export, while there is one that is younger than
+// exportEvery and did not fail. It locks the organization until tx ends, so two
+// starts see each other, and a purge waits for a start or refuses it; keys and other
+// rows of it can still be added.
+func exportDue(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (state string, err error) {
+	var purging bool
+	if err := tx.QueryRow(ctx, "SELECT state, purge_started_at IS NOT NULL FROM organization WHERE id = $1 FOR NO KEY UPDATE", orgID).Scan(&state, &purging); err != nil {
+		return "", fmt.Errorf("orglife: lock organization: %w", err)
+	}
+	if purging {
+		return "", orgstate.ErrPurging
 	}
 	var unfinished bool
 	var next *time.Time
-	err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status IN ('pending', 'running')) > 0,
+	err = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status IN ('pending', 'running')) > 0,
 		max(created_at + $2::interval) FILTER (WHERE status <> 'failed' AND created_at > now() - $2::interval)
 		FROM org_export WHERE org_id = $1`, orgID, exportEvery).Scan(&unfinished, &next)
 	switch {
 	case err != nil:
-		return fmt.Errorf("orglife: last export: %w", err)
+		return "", fmt.Errorf("orglife: last export: %w", err)
 	case unfinished:
-		return fmt.Errorf("an export of the organization is not finished yet: %w", apperr.ErrFailedPrecondition)
+		return "", fmt.Errorf("an export of the organization is not finished yet: %w", apperr.ErrFailedPrecondition)
 	case next == nil:
-		return nil
+		return state, nil
 	}
 	possible := next.UTC().Add(time.Second).Truncate(time.Second) // never before it is possible
-	return fmt.Errorf("next export possible at %s: %w", possible.Format(time.RFC3339), apperr.ErrResourceExhausted)
+	return "", fmt.Errorf("next export possible at %s: %w", possible.Format(time.RFC3339), apperr.ErrResourceExhausted)
 }
 
 // GetExport returns one export.

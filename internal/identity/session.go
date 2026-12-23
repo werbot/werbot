@@ -111,7 +111,7 @@ func (s *Service) CurrentSession(ctx context.Context) (SessionInfo, error) {
 		}
 		info = SessionInfo{
 			User:  User{ID: r.ID, Email: r.Email, Login: r.Login, Name: r.Name, CreatedAt: r.CreatedAt},
-			OrgID: p.OrgID, OrgName: r.OrgName, Role: r.Role,
+			OrgID: p.OrgID, OrgName: r.OrgName, Role: r.Role, OrgState: r.OrgState, PurgeAfter: r.PurgeAfter,
 		}
 		return nil
 	})

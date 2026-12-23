@@ -1,5 +1,5 @@
 // Package instance is the installation above its organizations: instance
-// admins list and create organizations, change the installation settings,
+// admins list, create, suspend and delete organizations, change its settings,
 // read its audit events and delete accounts (InstanceService), and users
 // create organizations of their own when the settings let them.
 package instance
@@ -35,9 +35,6 @@ const (
 	maxPage         = 10_000_000 // as the proto rule; maxPage*maxPageSize fits int32
 )
 
-// stateActive is the state of every organization.
-const stateActive = "active"
-
 // Orgs is identity's side of the organizations: each function works in the
 // caller's werbot_system transaction and leaves the check of the caller and
 // the installation audit to this package.
@@ -45,6 +42,15 @@ type Orgs interface {
 	CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error)
 	InviteOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) error
 	DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid.UUID, error)
+}
+
+// Lifecycle changes the state of an organization for the instance admin admin.
+// Whether the caller is one is the check of this package; both audits are its own.
+type Lifecycle interface {
+	Suspend(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error
+	Resume(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error
+	// DeleteByAdmin returns when the data of the organization goes at the earliest.
+	DeleteByAdmin(ctx context.Context, admin principal.Principal, orgID uuid.UUID) (time.Time, error)
 }
 
 // Audit reads the events of the installation: those without an organization.

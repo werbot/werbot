@@ -52,6 +52,10 @@ type SessionInfo struct {
 	OrgID   uuid.UUID
 	OrgName string
 	Role    string
+	// OrgState is orgstate.Active, Suspended or PendingDeletion; PurgeAfter is set
+	// with the last one only.
+	OrgState   string
+	PurgeAfter *time.Time
 }
 
 // SetupInput is the first owner and organization created by Setup.

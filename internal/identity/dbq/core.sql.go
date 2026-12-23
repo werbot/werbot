@@ -550,7 +550,7 @@ func (q *Queries) GetResetUser(ctx context.Context, email string) (GetResetUserR
 }
 
 const getSessionInfo = `-- name: GetSessionInfo :one
-SELECT u.id, u.email, u.login, u.name, u.created_at, o.name AS org_name, m.role
+SELECT u.id, u.email, u.login, u.name, u.created_at, o.name AS org_name, o.state AS org_state, o.purge_after, m.role
 FROM membership m
 JOIN users u ON u.id = m.user_id
 JOIN organization o ON o.id = m.org_id
@@ -563,13 +563,15 @@ type GetSessionInfoParams struct {
 }
 
 type GetSessionInfoRow struct {
-	ID        uuid.UUID
-	Email     string
-	Login     string
-	Name      string
-	CreatedAt time.Time
-	OrgName   string
-	Role      string
+	ID         uuid.UUID
+	Email      string
+	Login      string
+	Name       string
+	CreatedAt  time.Time
+	OrgName    string
+	OrgState   string
+	PurgeAfter *time.Time
+	Role       string
 }
 
 func (q *Queries) GetSessionInfo(ctx context.Context, arg GetSessionInfoParams) (GetSessionInfoRow, error) {
@@ -582,6 +584,8 @@ func (q *Queries) GetSessionInfo(ctx context.Context, arg GetSessionInfoParams) 
 		&i.Name,
 		&i.CreatedAt,
 		&i.OrgName,
+		&i.OrgState,
+		&i.PurgeAfter,
 		&i.Role,
 	)
 	return i, err

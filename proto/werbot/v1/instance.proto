@@ -16,6 +16,15 @@ service InstanceService {
   // Creates an organization and invites its owner by email. The caller does
   // not become a member.
   rpc CreateOrganization(InstanceServiceCreateOrganizationRequest) returns (InstanceServiceCreateOrganizationResponse);
+  // Suspends an active organization and signs everybody out of it. The three
+  // methods that change a state need a fresh second factor.
+  rpc SuspendOrganization(SuspendOrganizationRequest) returns (SuspendOrganizationResponse);
+  // Makes a suspended or deleted organization active again. FailedPrecondition
+  // once its data is being removed.
+  rpc ResumeOrganization(ResumeOrganizationRequest) returns (ResumeOrganizationResponse);
+  // Marks an active or suspended organization for deletion, as its owner does
+  // (OrganizationService.DeleteOrganization); its owner cannot restore it.
+  rpc DeleteOrganization(InstanceServiceDeleteOrganizationRequest) returns (InstanceServiceDeleteOrganizationResponse);
   rpc GetInstanceSettings(GetInstanceSettingsRequest) returns (GetInstanceSettingsResponse);
   rpc UpdateInstanceSettings(UpdateInstanceSettingsRequest) returns (UpdateInstanceSettingsResponse);
   // Lists the audit events that belong to no organization, newest first.
@@ -28,7 +37,7 @@ service InstanceService {
 message InstanceOrganization {
   string id = 1;
   string name = 2;
-  string state = 3; // "active"
+  string state = 3; // "active", "suspended" or "pending_deletion"
   google.protobuf.Timestamp created_at = 4;
   int64 members = 6;
   int64 active_30d = 7; // people active in the organization on the last 30 UTC days, today included
@@ -55,6 +64,23 @@ message InstanceServiceCreateOrganizationRequest {
 }
 message InstanceServiceCreateOrganizationResponse {
   InstanceOrganization organization = 1;
+}
+
+message SuspendOrganizationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message SuspendOrganizationResponse {}
+
+message ResumeOrganizationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message ResumeOrganizationResponse {}
+
+message InstanceServiceDeleteOrganizationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message InstanceServiceDeleteOrganizationResponse {
+  google.protobuf.Timestamp purge_after = 1; // as in OrganizationService.DeleteOrganization
 }
 
 message GetInstanceSettingsRequest {}

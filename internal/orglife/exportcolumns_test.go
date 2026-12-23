@@ -18,6 +18,11 @@ var notOfTheOrganization = map[string]string{
 	"users.updated_at":        "shows what the person does elsewhere",
 	"users.email_verified_at": "state of the account",
 	"users.instance_admin":    "right in the installation",
+
+	"organization.state":            "of the installation, not of the organization",
+	"organization.purge_after":      "of the deletion, which the archive outlives",
+	"organization.deleted_by":       "of the deletion; can be an instance admin",
+	"organization.purge_started_at": "of the deletion",
 }
 
 func undecided(columns []ExportColumn) (out []string) {

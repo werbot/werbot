@@ -20,9 +20,23 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// calls are one request of every method of InstanceService; email is the
-// account DeleteUser deletes.
-func calls(api werbotv1connect.InstanceServiceHandler, email string) map[string]func(context.Context) error {
+// targets are what the calls change: the account that DeleteUser deletes and an
+// organization for each change of a state.
+type targets struct {
+	email                         string
+	toSuspend, toResume, toDelete uuid.UUID
+}
+
+// targets adds the organizations, of which one is suspended, for calls about user.
+func (s stand) targets(t *testing.T, user uuid.UUID) targets {
+	t.Helper()
+	on := targets{s.emailOf(t, user), s.NewOrg(t, "s").ID, s.NewOrg(t, "r").ID, s.NewOrg(t, "d").ID}
+	s.exec(t, "UPDATE organization SET state = 'suspended' WHERE id = $1", on.toResume)
+	return on
+}
+
+// calls are one request of every method of InstanceService.
+func calls(api werbotv1connect.InstanceServiceHandler, on targets) map[string]func(context.Context) error {
 	return map[string]func(context.Context) error{
 		"ListOrganizations": func(ctx context.Context) error {
 			_, err := api.ListOrganizations(ctx, connect.NewRequest(&werbotv1.ListOrganizationsRequest{}))
@@ -47,7 +61,19 @@ func calls(api werbotv1connect.InstanceServiceHandler, email string) map[string]
 			return err
 		},
 		"DeleteUser": func(ctx context.Context) error {
-			_, err := api.DeleteUser(ctx, connect.NewRequest(&werbotv1.DeleteUserRequest{Email: email}))
+			_, err := api.DeleteUser(ctx, connect.NewRequest(&werbotv1.DeleteUserRequest{Email: on.email}))
+			return err
+		},
+		"SuspendOrganization": func(ctx context.Context) error {
+			_, err := api.SuspendOrganization(ctx, connect.NewRequest(&werbotv1.SuspendOrganizationRequest{OrgId: on.toSuspend.String()}))
+			return err
+		},
+		"ResumeOrganization": func(ctx context.Context) error {
+			_, err := api.ResumeOrganization(ctx, connect.NewRequest(&werbotv1.ResumeOrganizationRequest{OrgId: on.toResume.String()}))
+			return err
+		},
+		"DeleteOrganization": func(ctx context.Context) error {
+			_, err := api.DeleteOrganization(ctx, connect.NewRequest(&werbotv1.InstanceServiceDeleteOrganizationRequest{OrgId: on.toDelete.String()}))
 			return err
 		},
 	}
@@ -59,15 +85,16 @@ func calls(api werbotv1connect.InstanceServiceHandler, email string) map[string]
 func TestInstanceServiceRequiresInstanceAdmin(t *testing.T) {
 	s := newStand(t)
 	a, b := s.NewOrg(t, "a"), s.NewOrg(t, "b")
-	for name, call := range calls(s.api, s.emailOf(t, a.Member)) {
+	for name, call := range calls(s.api, s.targets(t, a.Member)) {
 		require.NoError(t, call(t.Context()), "control: the instance admin: %s", name)
 	}
-	require.Len(t, calls(s.api, ""), werbotv1.File_werbot_v1_instance_proto.Services().ByName("InstanceService").Methods().Len())
+	require.Len(t, calls(s.api, targets{}), werbotv1.File_werbot_v1_instance_proto.Services().ByName("InstanceService").Methods().Len())
 	s.exec(t, "UPDATE installation SET org_creation = 'admins'")
 	state := func() []any {
 		return []any{s.count(t, "organization"), s.count(t, "users"), s.count(t, "one_time_token"),
-			s.count(t, "installation WHERE org_creation = 'admins'"), s.events(t, nil)}
+			s.count(t, "installation WHERE org_creation = 'admins'"), s.count(t, "organization WHERE state = 'active'"), s.events(t, nil)}
 	}
+	onB := s.targets(t, b.Member)
 	before := state()
 
 	for _, tc := range []struct {
@@ -80,7 +107,7 @@ func TestInstanceServiceRequiresInstanceAdmin(t *testing.T) {
 		{"an agent run token", s.BearerAs(t, b, b.Member, b.AgentRun), connect.CodePermissionDenied, "not allowed for agent tokens"},
 		{"nobody", http.DefaultClient, connect.CodeUnauthenticated, "unauthenticated"},
 	} {
-		for name, call := range calls(werbotv1connect.NewInstanceServiceClient(tc.hc, s.URL), s.emailOf(t, b.Member)) {
+		for name, call := range calls(werbotv1connect.NewInstanceServiceClient(tc.hc, s.URL), onB) {
 			assertCode(t, tc.code, tc.text, call(t.Context()), tc.who+": "+name)
 		}
 	}
@@ -95,11 +122,11 @@ func TestInstanceServiceChecksFirst(t *testing.T) {
 		"an owner without the flag": {UserID: uuid.New(), OrgID: uuid.New(), Role: principal.RoleOwner},
 		"an agent run token":        {UserID: uuid.New(), OrgID: uuid.New(), Role: principal.RoleOwner, InstanceAdmin: true, AgentID: &agent},
 	} {
-		for name, call := range calls(instance.NewHandler(instance.New(nil, nil, nil)), "x@example.test") {
+		for name, call := range calls(instance.NewHandler(instance.New(nil, nil, nil, nil)), targets{email: "x@example.test"}) {
 			assertCode(t, connect.CodePermissionDenied, "instance admin required", call(principal.With(t.Context(), p)), who+": "+name)
 		}
 	}
-	for name, call := range calls(instance.NewHandler(instance.New(nil, nil, nil)), "x@example.test") {
+	for name, call := range calls(instance.NewHandler(instance.New(nil, nil, nil, nil)), targets{email: "x@example.test"}) {
 		assertCode(t, connect.CodeUnauthenticated, "unauthenticated", call(t.Context()), name)
 	}
 }

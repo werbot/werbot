@@ -48,12 +48,12 @@ func instanceOnly(s spec) CaseFunc {
 	}
 }
 
-// installationRows are the organizations, the settings and the number of
-// events of the installation.
+// installationRows are the organizations with their state, the settings and the
+// number of events of the installation.
 func installationRows(t testing.TB, e Env) (rows string) {
 	t.Helper()
 	require.NoError(t, e.Srv.Pool.QueryRow(t.Context(), `SELECT concat_ws(' ', (SELECT org_creation FROM installation),
-		(SELECT count(*) FROM audit_event WHERE org_id IS NULL), (SELECT string_agg(id::text, ',' ORDER BY id) FROM organization))`).Scan(&rows))
+		(SELECT count(*) FROM audit_event WHERE org_id IS NULL), (SELECT string_agg(id::text || state, ',' ORDER BY id) FROM organization))`).Scan(&rows))
 	return rows
 }
 

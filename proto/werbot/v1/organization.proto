@@ -21,6 +21,17 @@ service OrganizationService {
   // holds a domain verified. At most 30 calls a minute per organization.
   rpc VerifyDomain(VerifyDomainRequest) returns (VerifyDomainResponse);
   rpc DeleteDomain(DeleteDomainRequest) returns (DeleteDomainResponse);
+  // Marks the caller's organization for deletion and signs everybody out of it.
+  // Owner only, with a fresh second factor. Its data goes at purge_after at the
+  // earliest; until then RestoreOrganization brings it back.
+  // FailedPrecondition while a legal hold is active, while a key store of the
+  // organization holds the signing key of the installation, and for the last
+  // organization of an instance admin.
+  rpc DeleteOrganization(DeleteOrganizationRequest) returns (DeleteOrganizationResponse);
+  // Takes the deletion of the caller's organization back. Owner only, with a
+  // fresh second factor. FailedPrecondition when an instance admin deleted it
+  // and once its data is being removed.
+  rpc RestoreOrganization(RestoreOrganizationRequest) returns (RestoreOrganizationResponse);
 }
 
 // The own S3-compatible bucket of the organization for its new recordings. A
@@ -96,6 +107,17 @@ message DeleteDomainRequest {
 }
 message DeleteDomainResponse {}
 
+message DeleteOrganizationRequest {
+  string confirm_name = 1 [(buf.validate.field).string.max_len = 128]; // the exact name of the organization
+}
+message DeleteOrganizationResponse {
+  // 30 days from now, or later: when no recording is under retention any more.
+  google.protobuf.Timestamp purge_after = 1;
+}
+
+message RestoreOrganizationRequest {}
+message RestoreOrganizationResponse {}
+
 // The secret access key is never returned.
 message OrgStorage {
   string endpoint = 1; // https://host[:port]
@@ -141,9 +163,9 @@ message DeleteStorageResponse {
 message OrgExport {
   string id = 1;
   // pending, running, ready, failed, expired. An export that becomes ready
-  // replaces older ones: they are expired at once. Up to two stay ready: the
-  // newest and, when it is another one, the one with the fewest skipped recordings
-  // among those that can still be opened.
+  // replaces older ones: they are expired at once. Up to two of those with the
+  // same data key stay ready: the newest and, when it is another one, the one with
+  // the fewest skipped recordings among those that can still be opened.
   string status = 2;
   int64 bytes = 3; // size in the storage, encrypted; 0 until the export is ready
   google.protobuf.Timestamp created_at = 4;

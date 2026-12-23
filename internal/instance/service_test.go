@@ -29,6 +29,7 @@ func TestListOrganizationsMetadata(t *testing.T) {
 	s.active(t, a.ID, "human", a.Owner, 0)
 	s.active(t, a.ID, "human", a.Owner, 1)
 	s.active(t, a.ID, "human", a.Admin, 29)
+	s.exec(t, "UPDATE organization SET state = 'suspended' WHERE id = $1", b.ID)
 	list := func(page, size int32) *werbotv1.ListOrganizationsResponse {
 		t.Helper()
 		res, err := s.api.ListOrganizations(t.Context(), connect.NewRequest(&werbotv1.ListOrganizationsRequest{Page: page, PageSize: size}))
@@ -45,7 +46,7 @@ func TestListOrganizationsMetadata(t *testing.T) {
 		got = append(got, row{o.GetId(), o.GetName(), o.GetState(), o.GetMembers(), o.GetActive_30D()})
 	}
 	assert.Equal(t, []row{
-		{b.ID.String(), b.Name, "active", 2, 0},
+		{b.ID.String(), b.Name, "suspended", 2, 0},
 		{s.OrgID.String(), "Acme", "active", 1, 1}, // its owner set it up
 		{a.ID.String(), a.Name, "active", 3, 2},    // a disabled member is a member
 	}, got)

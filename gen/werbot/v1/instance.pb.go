@@ -28,7 +28,7 @@ type InstanceOrganization struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // "active"
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // "active", "suspended" or "pending_deletion"
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	Members       int64                  `protobuf:"varint,6,opt,name=members,proto3" json:"members,omitempty"`
 	Active_30D    int64                  `protobuf:"varint,7,opt,name=active_30d,json=active30d,proto3" json:"active_30d,omitempty"` // people active in the organization on the last 30 UTC days, today included
@@ -354,6 +354,254 @@ func (x *InstanceServiceCreateOrganizationResponse) GetOrganization() *InstanceO
 	return nil
 }
 
+type SuspendOrganizationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SuspendOrganizationRequest) Reset() {
+	*x = SuspendOrganizationRequest{}
+	mi := &file_werbot_v1_instance_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SuspendOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SuspendOrganizationRequest) ProtoMessage() {}
+
+func (x *SuspendOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_instance_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SuspendOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*SuspendOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SuspendOrganizationRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type SuspendOrganizationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SuspendOrganizationResponse) Reset() {
+	*x = SuspendOrganizationResponse{}
+	mi := &file_werbot_v1_instance_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SuspendOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SuspendOrganizationResponse) ProtoMessage() {}
+
+func (x *SuspendOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_instance_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SuspendOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*SuspendOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{7}
+}
+
+type ResumeOrganizationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResumeOrganizationRequest) Reset() {
+	*x = ResumeOrganizationRequest{}
+	mi := &file_werbot_v1_instance_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResumeOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResumeOrganizationRequest) ProtoMessage() {}
+
+func (x *ResumeOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_instance_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResumeOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*ResumeOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ResumeOrganizationRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type ResumeOrganizationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResumeOrganizationResponse) Reset() {
+	*x = ResumeOrganizationResponse{}
+	mi := &file_werbot_v1_instance_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResumeOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResumeOrganizationResponse) ProtoMessage() {}
+
+func (x *ResumeOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_instance_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResumeOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*ResumeOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{9}
+}
+
+type InstanceServiceDeleteOrganizationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstanceServiceDeleteOrganizationRequest) Reset() {
+	*x = InstanceServiceDeleteOrganizationRequest{}
+	mi := &file_werbot_v1_instance_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstanceServiceDeleteOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstanceServiceDeleteOrganizationRequest) ProtoMessage() {}
+
+func (x *InstanceServiceDeleteOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_instance_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstanceServiceDeleteOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*InstanceServiceDeleteOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *InstanceServiceDeleteOrganizationRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type InstanceServiceDeleteOrganizationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PurgeAfter    *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=purge_after,json=purgeAfter,proto3" json:"purge_after,omitempty"` // as in OrganizationService.DeleteOrganization
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstanceServiceDeleteOrganizationResponse) Reset() {
+	*x = InstanceServiceDeleteOrganizationResponse{}
+	mi := &file_werbot_v1_instance_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstanceServiceDeleteOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstanceServiceDeleteOrganizationResponse) ProtoMessage() {}
+
+func (x *InstanceServiceDeleteOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_instance_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstanceServiceDeleteOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*InstanceServiceDeleteOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *InstanceServiceDeleteOrganizationResponse) GetPurgeAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PurgeAfter
+	}
+	return nil
+}
+
 type GetInstanceSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -362,7 +610,7 @@ type GetInstanceSettingsRequest struct {
 
 func (x *GetInstanceSettingsRequest) Reset() {
 	*x = GetInstanceSettingsRequest{}
-	mi := &file_werbot_v1_instance_proto_msgTypes[6]
+	mi := &file_werbot_v1_instance_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -374,7 +622,7 @@ func (x *GetInstanceSettingsRequest) String() string {
 func (*GetInstanceSettingsRequest) ProtoMessage() {}
 
 func (x *GetInstanceSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_instance_proto_msgTypes[6]
+	mi := &file_werbot_v1_instance_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -387,7 +635,7 @@ func (x *GetInstanceSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInstanceSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetInstanceSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{6}
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{12}
 }
 
 type GetInstanceSettingsResponse struct {
@@ -399,7 +647,7 @@ type GetInstanceSettingsResponse struct {
 
 func (x *GetInstanceSettingsResponse) Reset() {
 	*x = GetInstanceSettingsResponse{}
-	mi := &file_werbot_v1_instance_proto_msgTypes[7]
+	mi := &file_werbot_v1_instance_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -411,7 +659,7 @@ func (x *GetInstanceSettingsResponse) String() string {
 func (*GetInstanceSettingsResponse) ProtoMessage() {}
 
 func (x *GetInstanceSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_instance_proto_msgTypes[7]
+	mi := &file_werbot_v1_instance_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -424,7 +672,7 @@ func (x *GetInstanceSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInstanceSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetInstanceSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{7}
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetInstanceSettingsResponse) GetSettings() *InstanceSettings {
@@ -445,7 +693,7 @@ type UpdateInstanceSettingsRequest struct {
 
 func (x *UpdateInstanceSettingsRequest) Reset() {
 	*x = UpdateInstanceSettingsRequest{}
-	mi := &file_werbot_v1_instance_proto_msgTypes[8]
+	mi := &file_werbot_v1_instance_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -457,7 +705,7 @@ func (x *UpdateInstanceSettingsRequest) String() string {
 func (*UpdateInstanceSettingsRequest) ProtoMessage() {}
 
 func (x *UpdateInstanceSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_instance_proto_msgTypes[8]
+	mi := &file_werbot_v1_instance_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -470,7 +718,7 @@ func (x *UpdateInstanceSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInstanceSettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateInstanceSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{8}
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UpdateInstanceSettingsRequest) GetSettings() *InstanceSettings {
@@ -496,7 +744,7 @@ type UpdateInstanceSettingsResponse struct {
 
 func (x *UpdateInstanceSettingsResponse) Reset() {
 	*x = UpdateInstanceSettingsResponse{}
-	mi := &file_werbot_v1_instance_proto_msgTypes[9]
+	mi := &file_werbot_v1_instance_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -508,7 +756,7 @@ func (x *UpdateInstanceSettingsResponse) String() string {
 func (*UpdateInstanceSettingsResponse) ProtoMessage() {}
 
 func (x *UpdateInstanceSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_instance_proto_msgTypes[9]
+	mi := &file_werbot_v1_instance_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -521,7 +769,7 @@ func (x *UpdateInstanceSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInstanceSettingsResponse.ProtoReflect.Descriptor instead.
 func (*UpdateInstanceSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{9}
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateInstanceSettingsResponse) GetSettings() *InstanceSettings {
@@ -545,7 +793,7 @@ type ListInstanceAuditRequest struct {
 
 func (x *ListInstanceAuditRequest) Reset() {
 	*x = ListInstanceAuditRequest{}
-	mi := &file_werbot_v1_instance_proto_msgTypes[10]
+	mi := &file_werbot_v1_instance_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -557,7 +805,7 @@ func (x *ListInstanceAuditRequest) String() string {
 func (*ListInstanceAuditRequest) ProtoMessage() {}
 
 func (x *ListInstanceAuditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_instance_proto_msgTypes[10]
+	mi := &file_werbot_v1_instance_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -570,7 +818,7 @@ func (x *ListInstanceAuditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInstanceAuditRequest.ProtoReflect.Descriptor instead.
 func (*ListInstanceAuditRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{10}
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListInstanceAuditRequest) GetAction() string {
@@ -618,7 +866,7 @@ type ListInstanceAuditResponse struct {
 
 func (x *ListInstanceAuditResponse) Reset() {
 	*x = ListInstanceAuditResponse{}
-	mi := &file_werbot_v1_instance_proto_msgTypes[11]
+	mi := &file_werbot_v1_instance_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -630,7 +878,7 @@ func (x *ListInstanceAuditResponse) String() string {
 func (*ListInstanceAuditResponse) ProtoMessage() {}
 
 func (x *ListInstanceAuditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_instance_proto_msgTypes[11]
+	mi := &file_werbot_v1_instance_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -643,7 +891,7 @@ func (x *ListInstanceAuditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInstanceAuditResponse.ProtoReflect.Descriptor instead.
 func (*ListInstanceAuditResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{11}
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListInstanceAuditResponse) GetEvents() []*AuditEvent {
@@ -669,7 +917,7 @@ type DeleteUserRequest struct {
 
 func (x *DeleteUserRequest) Reset() {
 	*x = DeleteUserRequest{}
-	mi := &file_werbot_v1_instance_proto_msgTypes[12]
+	mi := &file_werbot_v1_instance_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -681,7 +929,7 @@ func (x *DeleteUserRequest) String() string {
 func (*DeleteUserRequest) ProtoMessage() {}
 
 func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_instance_proto_msgTypes[12]
+	mi := &file_werbot_v1_instance_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -694,7 +942,7 @@ func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserRequest.ProtoReflect.Descriptor instead.
 func (*DeleteUserRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{12}
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeleteUserRequest) GetEmail() string {
@@ -712,7 +960,7 @@ type DeleteUserResponse struct {
 
 func (x *DeleteUserResponse) Reset() {
 	*x = DeleteUserResponse{}
-	mi := &file_werbot_v1_instance_proto_msgTypes[13]
+	mi := &file_werbot_v1_instance_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -724,7 +972,7 @@ func (x *DeleteUserResponse) String() string {
 func (*DeleteUserResponse) ProtoMessage() {}
 
 func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_instance_proto_msgTypes[13]
+	mi := &file_werbot_v1_instance_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -737,7 +985,7 @@ func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserResponse.ProtoReflect.Descriptor instead.
 func (*DeleteUserResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{13}
+	return file_werbot_v1_instance_proto_rawDescGZIP(), []int{19}
 }
 
 var File_werbot_v1_instance_proto protoreflect.FileDescriptor
@@ -769,7 +1017,18 @@ const file_werbot_v1_instance_proto_rawDesc = "" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\n" +
 	"ownerEmail\"p\n" +
 	")InstanceServiceCreateOrganizationResponse\x12C\n" +
-	"\forganization\x18\x01 \x01(\v2\x1f.werbot.v1.InstanceOrganizationR\forganization\"\x1c\n" +
+	"\forganization\x18\x01 \x01(\v2\x1f.werbot.v1.InstanceOrganizationR\forganization\"=\n" +
+	"\x1aSuspendOrganizationRequest\x12\x1f\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x1d\n" +
+	"\x1bSuspendOrganizationResponse\"<\n" +
+	"\x19ResumeOrganizationRequest\x12\x1f\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x1c\n" +
+	"\x1aResumeOrganizationResponse\"K\n" +
+	"(InstanceServiceDeleteOrganizationRequest\x12\x1f\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"h\n" +
+	")InstanceServiceDeleteOrganizationResponse\x12;\n" +
+	"\vpurge_after\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"purgeAfter\"\x1c\n" +
 	"\x1aGetInstanceSettingsRequest\"V\n" +
 	"\x1bGetInstanceSettingsResponse\x127\n" +
 	"\bsettings\x18\x01 \x01(\v2\x1b.werbot.v1.InstanceSettingsR\bsettings\"\xa5\x01\n" +
@@ -791,10 +1050,13 @@ const file_werbot_v1_instance_proto_rawDesc = "" +
 	"\x11DeleteUserRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\"\x14\n" +
-	"\x12DeleteUserResponse2\xf2\x04\n" +
+	"\x12DeleteUserResponse2\xbc\a\n" +
 	"\x0fInstanceService\x12^\n" +
 	"\x11ListOrganizations\x12#.werbot.v1.ListOrganizationsRequest\x1a$.werbot.v1.ListOrganizationsResponse\x12\x7f\n" +
 	"\x12CreateOrganization\x123.werbot.v1.InstanceServiceCreateOrganizationRequest\x1a4.werbot.v1.InstanceServiceCreateOrganizationResponse\x12d\n" +
+	"\x13SuspendOrganization\x12%.werbot.v1.SuspendOrganizationRequest\x1a&.werbot.v1.SuspendOrganizationResponse\x12a\n" +
+	"\x12ResumeOrganization\x12$.werbot.v1.ResumeOrganizationRequest\x1a%.werbot.v1.ResumeOrganizationResponse\x12\x7f\n" +
+	"\x12DeleteOrganization\x123.werbot.v1.InstanceServiceDeleteOrganizationRequest\x1a4.werbot.v1.InstanceServiceDeleteOrganizationResponse\x12d\n" +
 	"\x13GetInstanceSettings\x12%.werbot.v1.GetInstanceSettingsRequest\x1a&.werbot.v1.GetInstanceSettingsResponse\x12m\n" +
 	"\x16UpdateInstanceSettings\x12(.werbot.v1.UpdateInstanceSettingsRequest\x1a).werbot.v1.UpdateInstanceSettingsResponse\x12^\n" +
 	"\x11ListInstanceAudit\x12#.werbot.v1.ListInstanceAuditRequest\x1a$.werbot.v1.ListInstanceAuditResponse\x12I\n" +
@@ -815,7 +1077,7 @@ func file_werbot_v1_instance_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_instance_proto_rawDescData
 }
 
-var file_werbot_v1_instance_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_werbot_v1_instance_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_werbot_v1_instance_proto_goTypes = []any{
 	(*InstanceOrganization)(nil),                      // 0: werbot.v1.InstanceOrganization
 	(*InstanceSettings)(nil),                          // 1: werbot.v1.InstanceSettings
@@ -823,46 +1085,59 @@ var file_werbot_v1_instance_proto_goTypes = []any{
 	(*ListOrganizationsResponse)(nil),                 // 3: werbot.v1.ListOrganizationsResponse
 	(*InstanceServiceCreateOrganizationRequest)(nil),  // 4: werbot.v1.InstanceServiceCreateOrganizationRequest
 	(*InstanceServiceCreateOrganizationResponse)(nil), // 5: werbot.v1.InstanceServiceCreateOrganizationResponse
-	(*GetInstanceSettingsRequest)(nil),                // 6: werbot.v1.GetInstanceSettingsRequest
-	(*GetInstanceSettingsResponse)(nil),               // 7: werbot.v1.GetInstanceSettingsResponse
-	(*UpdateInstanceSettingsRequest)(nil),             // 8: werbot.v1.UpdateInstanceSettingsRequest
-	(*UpdateInstanceSettingsResponse)(nil),            // 9: werbot.v1.UpdateInstanceSettingsResponse
-	(*ListInstanceAuditRequest)(nil),                  // 10: werbot.v1.ListInstanceAuditRequest
-	(*ListInstanceAuditResponse)(nil),                 // 11: werbot.v1.ListInstanceAuditResponse
-	(*DeleteUserRequest)(nil),                         // 12: werbot.v1.DeleteUserRequest
-	(*DeleteUserResponse)(nil),                        // 13: werbot.v1.DeleteUserResponse
-	(*timestamppb.Timestamp)(nil),                     // 14: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),                     // 15: google.protobuf.FieldMask
-	(*AuditEvent)(nil),                                // 16: werbot.v1.AuditEvent
+	(*SuspendOrganizationRequest)(nil),                // 6: werbot.v1.SuspendOrganizationRequest
+	(*SuspendOrganizationResponse)(nil),               // 7: werbot.v1.SuspendOrganizationResponse
+	(*ResumeOrganizationRequest)(nil),                 // 8: werbot.v1.ResumeOrganizationRequest
+	(*ResumeOrganizationResponse)(nil),                // 9: werbot.v1.ResumeOrganizationResponse
+	(*InstanceServiceDeleteOrganizationRequest)(nil),  // 10: werbot.v1.InstanceServiceDeleteOrganizationRequest
+	(*InstanceServiceDeleteOrganizationResponse)(nil), // 11: werbot.v1.InstanceServiceDeleteOrganizationResponse
+	(*GetInstanceSettingsRequest)(nil),                // 12: werbot.v1.GetInstanceSettingsRequest
+	(*GetInstanceSettingsResponse)(nil),               // 13: werbot.v1.GetInstanceSettingsResponse
+	(*UpdateInstanceSettingsRequest)(nil),             // 14: werbot.v1.UpdateInstanceSettingsRequest
+	(*UpdateInstanceSettingsResponse)(nil),            // 15: werbot.v1.UpdateInstanceSettingsResponse
+	(*ListInstanceAuditRequest)(nil),                  // 16: werbot.v1.ListInstanceAuditRequest
+	(*ListInstanceAuditResponse)(nil),                 // 17: werbot.v1.ListInstanceAuditResponse
+	(*DeleteUserRequest)(nil),                         // 18: werbot.v1.DeleteUserRequest
+	(*DeleteUserResponse)(nil),                        // 19: werbot.v1.DeleteUserResponse
+	(*timestamppb.Timestamp)(nil),                     // 20: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),                     // 21: google.protobuf.FieldMask
+	(*AuditEvent)(nil),                                // 22: werbot.v1.AuditEvent
 }
 var file_werbot_v1_instance_proto_depIdxs = []int32{
-	14, // 0: werbot.v1.InstanceOrganization.created_at:type_name -> google.protobuf.Timestamp
+	20, // 0: werbot.v1.InstanceOrganization.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 1: werbot.v1.ListOrganizationsResponse.organizations:type_name -> werbot.v1.InstanceOrganization
 	0,  // 2: werbot.v1.InstanceServiceCreateOrganizationResponse.organization:type_name -> werbot.v1.InstanceOrganization
-	1,  // 3: werbot.v1.GetInstanceSettingsResponse.settings:type_name -> werbot.v1.InstanceSettings
-	1,  // 4: werbot.v1.UpdateInstanceSettingsRequest.settings:type_name -> werbot.v1.InstanceSettings
-	15, // 5: werbot.v1.UpdateInstanceSettingsRequest.update_mask:type_name -> google.protobuf.FieldMask
-	1,  // 6: werbot.v1.UpdateInstanceSettingsResponse.settings:type_name -> werbot.v1.InstanceSettings
-	14, // 7: werbot.v1.ListInstanceAuditRequest.from:type_name -> google.protobuf.Timestamp
-	14, // 8: werbot.v1.ListInstanceAuditRequest.to:type_name -> google.protobuf.Timestamp
-	16, // 9: werbot.v1.ListInstanceAuditResponse.events:type_name -> werbot.v1.AuditEvent
-	2,  // 10: werbot.v1.InstanceService.ListOrganizations:input_type -> werbot.v1.ListOrganizationsRequest
-	4,  // 11: werbot.v1.InstanceService.CreateOrganization:input_type -> werbot.v1.InstanceServiceCreateOrganizationRequest
-	6,  // 12: werbot.v1.InstanceService.GetInstanceSettings:input_type -> werbot.v1.GetInstanceSettingsRequest
-	8,  // 13: werbot.v1.InstanceService.UpdateInstanceSettings:input_type -> werbot.v1.UpdateInstanceSettingsRequest
-	10, // 14: werbot.v1.InstanceService.ListInstanceAudit:input_type -> werbot.v1.ListInstanceAuditRequest
-	12, // 15: werbot.v1.InstanceService.DeleteUser:input_type -> werbot.v1.DeleteUserRequest
-	3,  // 16: werbot.v1.InstanceService.ListOrganizations:output_type -> werbot.v1.ListOrganizationsResponse
-	5,  // 17: werbot.v1.InstanceService.CreateOrganization:output_type -> werbot.v1.InstanceServiceCreateOrganizationResponse
-	7,  // 18: werbot.v1.InstanceService.GetInstanceSettings:output_type -> werbot.v1.GetInstanceSettingsResponse
-	9,  // 19: werbot.v1.InstanceService.UpdateInstanceSettings:output_type -> werbot.v1.UpdateInstanceSettingsResponse
-	11, // 20: werbot.v1.InstanceService.ListInstanceAudit:output_type -> werbot.v1.ListInstanceAuditResponse
-	13, // 21: werbot.v1.InstanceService.DeleteUser:output_type -> werbot.v1.DeleteUserResponse
-	16, // [16:22] is the sub-list for method output_type
-	10, // [10:16] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	20, // 3: werbot.v1.InstanceServiceDeleteOrganizationResponse.purge_after:type_name -> google.protobuf.Timestamp
+	1,  // 4: werbot.v1.GetInstanceSettingsResponse.settings:type_name -> werbot.v1.InstanceSettings
+	1,  // 5: werbot.v1.UpdateInstanceSettingsRequest.settings:type_name -> werbot.v1.InstanceSettings
+	21, // 6: werbot.v1.UpdateInstanceSettingsRequest.update_mask:type_name -> google.protobuf.FieldMask
+	1,  // 7: werbot.v1.UpdateInstanceSettingsResponse.settings:type_name -> werbot.v1.InstanceSettings
+	20, // 8: werbot.v1.ListInstanceAuditRequest.from:type_name -> google.protobuf.Timestamp
+	20, // 9: werbot.v1.ListInstanceAuditRequest.to:type_name -> google.protobuf.Timestamp
+	22, // 10: werbot.v1.ListInstanceAuditResponse.events:type_name -> werbot.v1.AuditEvent
+	2,  // 11: werbot.v1.InstanceService.ListOrganizations:input_type -> werbot.v1.ListOrganizationsRequest
+	4,  // 12: werbot.v1.InstanceService.CreateOrganization:input_type -> werbot.v1.InstanceServiceCreateOrganizationRequest
+	6,  // 13: werbot.v1.InstanceService.SuspendOrganization:input_type -> werbot.v1.SuspendOrganizationRequest
+	8,  // 14: werbot.v1.InstanceService.ResumeOrganization:input_type -> werbot.v1.ResumeOrganizationRequest
+	10, // 15: werbot.v1.InstanceService.DeleteOrganization:input_type -> werbot.v1.InstanceServiceDeleteOrganizationRequest
+	12, // 16: werbot.v1.InstanceService.GetInstanceSettings:input_type -> werbot.v1.GetInstanceSettingsRequest
+	14, // 17: werbot.v1.InstanceService.UpdateInstanceSettings:input_type -> werbot.v1.UpdateInstanceSettingsRequest
+	16, // 18: werbot.v1.InstanceService.ListInstanceAudit:input_type -> werbot.v1.ListInstanceAuditRequest
+	18, // 19: werbot.v1.InstanceService.DeleteUser:input_type -> werbot.v1.DeleteUserRequest
+	3,  // 20: werbot.v1.InstanceService.ListOrganizations:output_type -> werbot.v1.ListOrganizationsResponse
+	5,  // 21: werbot.v1.InstanceService.CreateOrganization:output_type -> werbot.v1.InstanceServiceCreateOrganizationResponse
+	7,  // 22: werbot.v1.InstanceService.SuspendOrganization:output_type -> werbot.v1.SuspendOrganizationResponse
+	9,  // 23: werbot.v1.InstanceService.ResumeOrganization:output_type -> werbot.v1.ResumeOrganizationResponse
+	11, // 24: werbot.v1.InstanceService.DeleteOrganization:output_type -> werbot.v1.InstanceServiceDeleteOrganizationResponse
+	13, // 25: werbot.v1.InstanceService.GetInstanceSettings:output_type -> werbot.v1.GetInstanceSettingsResponse
+	15, // 26: werbot.v1.InstanceService.UpdateInstanceSettings:output_type -> werbot.v1.UpdateInstanceSettingsResponse
+	17, // 27: werbot.v1.InstanceService.ListInstanceAudit:output_type -> werbot.v1.ListInstanceAuditResponse
+	19, // 28: werbot.v1.InstanceService.DeleteUser:output_type -> werbot.v1.DeleteUserResponse
+	20, // [20:29] is the sub-list for method output_type
+	11, // [11:20] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_instance_proto_init() }
@@ -877,7 +1152,7 @@ func file_werbot_v1_instance_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_instance_proto_rawDesc), len(file_werbot_v1_instance_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
