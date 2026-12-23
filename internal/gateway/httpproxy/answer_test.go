@@ -190,7 +190,7 @@ func TestAgentAnswerOfAnotherLength(t *testing.T) {
 	w := do(short, get("/x"))
 	assert.Equal(t, http.StatusBadGateway, w.Code)
 	assert.Equal(t, errUnavailable+"\n", w.Body.String())
-	assert.Equal(t, errUnavailable, lines(t, short, rec)[0].Error)
+	assert.Equal(t, errTruncated, lines(t, short, rec)[0].Error)
 
 	long, _ := maskingProxy(t, raw(len(doc)-1), agentHooks(nil))
 	assert.Equal(t, Masked, do(long, get("/x")).Body.String())

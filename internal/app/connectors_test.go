@@ -30,7 +30,7 @@ func TestSetCredentialRejectsTCP(t *testing.T) {
 // registers every real connector (connectors.go).
 func TestProtocolConnectorsMarked(t *testing.T) {
 	for typ, marked := range map[string]bool{
-		"postgres": true, "mysql": true, "mongodb": true, "elasticsearch": true, "mcp": true, "site": true,
+		"postgres": true, "mysql": true, "mongodb": true, "elasticsearch": true, "mcp": true, "site": true, "kubernetes": true,
 		"redis": false, "tcp": false, "udp": false, "ssh": false, "telnet": false,
 	} {
 		c, ok := gateway.LookupConnector(typ)

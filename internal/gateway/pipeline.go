@@ -250,7 +250,7 @@ func (p *Pipeline) serve(ctx context.Context, s *Session, c Connector, cancel co
 	if !p.startGated(ctx, s, c, cancel) {
 		return false, nil
 	}
-	defer filterOutput(s)()             // after the mask: closes the filter streams after its flush
+	defer filterOutput(ctx, s)()        // after the mask: closes the filter streams after its flush
 	defer maskExec(s, p.ctl.Policy())() // flushes right after Serve, before Run returns
 	ctx = WithHooks(ctx, p.hooks(s))
 	if s.Console {

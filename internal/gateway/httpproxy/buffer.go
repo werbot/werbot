@@ -1,6 +1,8 @@
 package httpproxy
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -52,7 +54,8 @@ func (m *answerMask) release(in *inbound) {
 
 // read is the whole body of resp, taken from the buffer as it comes: a slow answer
 // has only what arrived. One that declares more than the limit or the whole buffer
-// is refused unread. An answer past the limit is a refusedAnswer.
+// is refused unread. An answer past the limit is a refusedAnswer, one that ends
+// before its end ErrBrokeOff.
 func (m *answerMask) read(resp *http.Response) ([]byte, error) {
 	if resp.ContentLength > m.limit {
 		return nil, overLimit(m.limit)
@@ -80,6 +83,9 @@ func (r *bufferReader) Read(p []byte) (int, error) {
 	}
 	if full := r.m.hold(size); full != nil {
 		return n, full
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		err = fmt.Errorf("%w: %w", ErrBrokeOff, err)
 	}
 	return n, err
 }

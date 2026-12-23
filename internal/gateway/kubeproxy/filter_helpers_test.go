@@ -5,7 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"sync/atomic"
+	"testing"
+
+	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/kubeproxy/kubetest"
 )
 
 // testPAN is a published card-network test number, escaped its form with an escape
@@ -62,4 +67,45 @@ func (s *panStream) Write(p []byte) (int, error) {
 func (s *panStream) Close() error {
 	_, err := s.dst.Write(maskPAN(s.held))
 	return err
+}
+
+// newFiltered is newEnv of a session whose output f filters; nil: none does.
+func newFiltered(t testing.TB, f *panFilter, routes map[string]http.HandlerFunc) *env {
+	t.Helper()
+	e := newEnv(t, kubetest.Options{Routes: routes})
+	e.session.Resource = resource(t, e.cfg)
+	if f != nil {
+		e.hooks.Filter = gateway.NewFilter(f)
+	}
+	return e
+}
+
+// saying answers with body.
+func saying(status int, contentType, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}
+}
+
+// parting answers with each of parts as it comes, until parts is closed or the
+// request ends.
+func parting(contentType string, parts <-chan string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(http.StatusOK)
+		for {
+			_ = http.NewResponseController(w).Flush()
+			select {
+			case p, ok := <-parts:
+				if !ok {
+					return
+				}
+				_, _ = io.WriteString(w, p)
+			case <-r.Context().Done():
+				return
+			}
+		}
+	}
 }

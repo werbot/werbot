@@ -29,7 +29,9 @@ const (
 	// is still held whole while the session masks: a secret of several lines
 	// would not be found in one of them. A text with a NUL byte is refused; any
 	// other text that is no UTF-8 goes to the filter as it is, as in a terminal,
-	// where StreamNone refuses it.
+	// where StreamNone refuses it. The \u escapes of JSON reach the filter, and so
+	// the client, as the characters they stand for (unescape); in HTML or XML one of
+	// them could be read as markup, so these are refused.
 	StreamText
 )
 
@@ -62,7 +64,7 @@ func (m *answerMask) streamed(resp *http.Response, mt string, mode StreamMode) e
 	switch {
 	case mode == StreamLines && strings.Contains(mt, "json"):
 		body.next = (&lineReader{src: bufio.NewReader(resp.Body), m: m, pass: m.filtered(resp, true, m.json)}).next
-	case mode == StreamText && (mt == "" || strings.HasPrefix(mt, "text/")):
+	case mode == StreamText && (mt == "" || strings.HasPrefix(mt, "text/") && mt != "text/html" && mt != "text/xml"):
 		t := &textReader{src: resp.Body, filter: m.filter, foreign: refused}
 		body.next, body.Closer = t.next, t
 	default:

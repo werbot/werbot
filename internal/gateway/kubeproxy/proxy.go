@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"net/http"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -43,7 +42,7 @@ type Handler struct {
 	t0      time.Time      // the zero of the lines' times
 	acts    *dbproxy.Impersonation
 	refused error           // why the session has no identity: every request is answered 403
-	filter  *gateway.Filter // the output filter; nil: none
+	filter  *gateway.Filter // every answer passes it; nil: none
 	streams atomic.Int32    // upgraded connections open now (takeStream)
 }
 
@@ -59,15 +58,11 @@ func NewHandler(ctx context.Context, s *gateway.Session, c *Cluster, cfg *kubern
 	h := &Handler{session: s, cluster: c, refused: refused, filter: hooks.Filter, t0: time.Now(),
 		acts:  &dbproxy.Impersonation{User: id.User, UID: id.UID, Groups: id.Groups},
 		guard: dbproxy.NewGuard(s, hooks, dbproxy.GuardConfig{Type: kubernetes.TypeName, Metrics: s.Metrics})}
-	set, dropped := id.headers(), strip
-	if hooks.Filter != nil { // which reads JSON and text, not protobuf
-		set.Set("Accept", "application/json")
-		dropped = append(slices.Clone(strip), "Accept")
-	}
 	core, err := httpproxy.New(s, httpproxy.Config{
-		Upstream: c.host, Transport: c, SetHeaders: set, StripExtra: dropped,
+		Upstream: c.host, Transport: c, SetHeaders: id.headers(), StripExtra: strip,
 		Injection: httpproxy.Injection{Secret: s.Secret}, // not injected, only masked: the Cluster signs in
-		Guard:     h.guard, Hooks: hooks, LogBodies: true, Annotate: h.annotate, Stream: streamMode, Unavailable: unavailable,
+		Guard:     h.guard, Hooks: hooks, LogBodies: true, Annotate: h.annotate, Stream: streamMode,
+		Unavailable: unavailable, Refused: refuseAnswer,
 	})
 	if err != nil {
 		h.guard.Close()
@@ -116,6 +111,9 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, path string, t t
 	u := *r.URL
 	u.Path, u.RawPath = path, ""
 	r.URL = &u
+	if h.filter != nil {
+		r.Header = askJSON(r.Header)
+	}
 	if st != nil && st.endless {
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{}) // a writer without one has no deadline to lift
 		h.guard.Log(h.line("stream_start", r))

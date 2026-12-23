@@ -219,13 +219,13 @@ Terminating ends the session of one gateway instance; the token stops working on
 
 A replaced kubeconfig credential serves the next session; a running one keeps the old.
 
-A rule that asks for a fresh second factor applies when a session opens. The front cannot ask: the request gets `403`, and `werbot kube login` lets you step up. Command, class and path rules and command approvals do not apply to API requests. Custom Cedar policies see `context.kind` `http` (or `stream`). A cluster under a moderation rule or a PII output rule is refused.
+A rule that asks for a fresh second factor applies when a session opens. The front cannot ask: the request gets `403`, and `werbot kube login` lets you step up. Command, class and path rules and command approvals do not apply to API requests. Custom Cedar policies see `context.kind` `http` (or `stream`). A cluster under a moderation rule is refused. Under a PII output rule its answers are masked ([PII rules](#pii-rules)).
 
 AI agents cannot use clusters: no token is issued to them, and the gateway answers their requests with `403`, whatever the policy says. Where a custom policy lets an agent's session open, the refused session holds a slot until it idles out and writes no journal line. This holds for sessions of an agent. A program that runs as your OS user, such as an agent in the [shared profile mode](agents.md#shared-the-sponsors-profile), can use your kubeconfig and act as you: run agents as another user with an [agent profile](agents.md#isolated-an-agent-profile).
 
 ## Journal
 
-A cluster session is recorded as a query log ([databases.md](databases.md#query-log)). Each request has a line of kind `request`. A watch and `kubectl logs -f` also get a line of kind `stream_start` when they begin, so they show while they still run. That line has no query, status or counts. A request that the https front refuses has no line, nor has one of a session the gateway refuses as a whole (an AI agent, or [`in_cluster`](#modes) where the gateway may not use it).
+A cluster session is recorded as a query log ([databases.md](databases.md#query-log)). Each request has a line of kind `request`. A watch, `kubectl logs -f` and a followed node log (`containerLogs`) also get a line of kind `stream_start` when they begin, so they show while they still run. That line has no query, status or counts. A request that the https front refuses has no line, nor has one of a session the gateway refuses as a whole (an AI agent, or [`in_cluster`](#modes) where the gateway may not use it).
 
 | Key | Meaning |
 | --- | --- |
@@ -240,7 +240,7 @@ A line with `error` `truncated`, or with status `503`, does not say that the clu
 
 Answers are never written. In `body`, the values of keys that contain `password`, `secret`, `token` or `key` are masked (so `secretName` is too). The whole body is left out for a path with a `secrets` segment and for a body that holds a `Secret` or `SecretList`. The `kubectl.kubernetes.io/last-applied-configuration` annotation is dropped. A value that no key names as secret is kept: for example the `value` of an `env` entry of a pod, or the `value` of a JSON patch outside Secret paths. Treat the journal as sensitive.
 
-The journal has the API requests only. What a workload does after a request created it is not in it. A followed node log (`containerLogs`) has no `stream_start` line.
+The journal has the API requests only. What a workload does after a request created it is not in it.
 
 ## Refusals
 
@@ -250,18 +250,35 @@ The journal has the API requests only. What a workload does after a request crea
 | `400 werbot: ambiguous request path` | A path two servers could read differently. |
 | `400 werbot: this path of a node is not supported` | [Node proxy](#nodes). |
 | `401 werbot: authentication required` | No token, or one that expired, was revoked or belongs to another organization or pool. Run `werbot kube login`. |
-| `403 werbot: access denied` | No access, a token of another resource, a lock, an old second factor, a moderation or PII rule, a `server` address the [embedded gateway](configuration.md#embedded-gateway) may not reach, or a kubeconfig in a [secret store](vault.md) that the gateway cannot read. See below. |
+| `403 werbot: access denied` | No access, a token of another resource, a lock, an old second factor, a moderation rule, a PII filter that failed, a `server` address the [embedded gateway](configuration.md#embedded-gateway) may not reach, or a kubeconfig in a [secret store](vault.md) that the gateway cannot read. See below. |
 | `403` with a Kubernetes status | An agent under a custom policy, the cluster's RBAC for `werbot:<login>` and the groups, or a group missing from `resourceNames`. |
 | `open failed: … Resource <name> takes no open port …` | A stream to a cluster from `ssh -L`, or from a `werbot` older than this one. Use [`werbot connect`](connect.md#clusters) or `werbot kube login`. The `session.deny` reason is `local_token_required`. |
 | `404 werbot: unknown application` | The host names no resource of the pool, or the gateway has not got it yet. |
+| `502 werbot: response format <type> cannot be masked`, `502 werbot: response exceeds the output filter buffer`, `502 werbot: pii filter failed` | [PII rules](#pii-rules). |
 | `503 werbot: gateway is not ready, try again later` | No server connection, or the gateway cannot read the resource (no kubeconfig credential): see its log. |
 | `503 werbot: gateway is busy, try again later` | The session limit or the spool is full. |
 | `503 … cannot use its own cluster identity`, `… is not running in a cluster` | [`in_cluster`](#modes). |
-| `503 werbot: kubernetes API unavailable` | The gateway got no answer that it can pass on; the cluster may still have carried out the request ([Journal](#journal)). A suffix names the cause: `its certificate is not trusted`, `no answer in time`, `the gateway cannot read its service account token`, or `the cluster refused the gateway's credential` (a `401` of the API server or of an aggregated one behind it). |
+| `503 werbot: kubernetes API unavailable` | The gateway got no answer that it can pass on; the cluster may still have carried out the request ([Journal](#journal)). A suffix names the cause: `its certificate is not trusted`, `no answer in time`, `its answer broke off`, `the gateway cannot read its service account token`, or `the cluster refused the gateway's credential` (a `401` of the API server or of an aggregated one behind it). |
 
 A refused connection of `werbot connect` can show as two `session.deny` events, one of them without a session kind.
 
-For `403 werbot: access denied` the [audit log](audit-export.md) has a `session.deny` with its reason: `denied`, `target_not_allowed` for an address the embedded gateway may not reach, `pii_unsupported` or `pii_filter_failed` for a PII rule. A moderation refusal is a session that ended with `gate_denied`. An unreadable secret store is a session that ended with `error`; see the gateway log.
+For `403 werbot: access denied` the [audit log](audit-export.md) has a `session.deny` with its reason: `denied`, `target_not_allowed` for an address the embedded gateway may not reach, or `pii_filter_failed` for a PII filter that failed. A moderation refusal is a session that ended with `gate_denied`. An unreadable secret store is a session that ended with `error`; see the gateway log.
+
+## PII rules
+
+Under a PII output rule ([output filters](gateway.md#output-filters)) the gateway asks the cluster for JSON and masks each answer:
+
+| Answer | Under the rule |
+| --- | --- |
+| JSON | Read whole, then masked. The answers a session holds at one time share 64 MiB. |
+| A watch | Line by line. A line over 1 MiB ends the watch. |
+| Pod logs, and node logs through `containerLogs` and `logs` | As text, as they come. `\u` escapes of JSON appear as their characters. A NUL byte ends the log. A `containerLogs` answer sent as HTML or XML is refused. |
+| Other text: `/metrics`, a listing of node logs or an HTML or XML file among them, a page behind a `proxy` path | Read whole, then masked as text. |
+| Protobuf, YAML, images and every other type | `502 werbot: response format <type> cannot be masked`. |
+
+Not found: a value escaped twice (JSON inside a JSON string) or encoded in another way, and in text that is no log a value with `\u` escapes behind other text. Response headers are not filtered. One of them is `Warning`, which `kubectl` prints and whose text can come from an admission webhook.
+
+A filter that fails ends the session.
 
 ## Nodes
 
@@ -273,6 +290,5 @@ This rule covers the `nodes` of the cluster the resource names. It does not cove
 
 - No `kubectl exec`, `attach`, `cp` or `port-forward`. A command that creates something and then attaches to it (`kubectl run -i`, `kubectl debug -it`) may leave the object behind.
 - `ssh -L` and `werbot connect --vnet` do not open a cluster ([werbot connect](#werbot-connect)).
-- Output filters are not supported: a cluster under a PII rule is refused.
 - Sessions of AI agents are refused.
 - The gateway does not check its own rights in the cluster; a missing rule shows up as a refused request.

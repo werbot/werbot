@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/httpproxy"
 )
 
 // Reasons of a Status, as the API server names them.
@@ -47,6 +48,9 @@ func unavailable(w http.ResponseWriter, err error) {
 }
 
 func cause(err error) string {
+	if errors.Is(err, httpproxy.ErrBrokeOff) {
+		return ": its answer broke off"
+	}
 	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
 		return ": its certificate is not trusted"
 	}

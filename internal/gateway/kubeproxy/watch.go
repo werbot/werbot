@@ -15,6 +15,7 @@ import (
 type stream struct {
 	mode    httpproxy.StreamMode // how its answer passes an output filter
 	endless bool                 // the answer has no end of its own: a watch or a followed log
+	file    bool                 // a file of a node: a log, or a listing or anything else
 	events  eventCounter         // of a watch
 }
 
@@ -33,7 +34,9 @@ func newStream(method string, t target, query url.Values) *stream {
 		return nil
 	}
 	switch {
-	case t.resource == "pods" && t.sub == "log":
+	case t.nodePath("logs"):
+		return &stream{mode: httpproxy.StreamText, file: true}
+	case t.resource == "pods" && t.sub == "log", t.nodePath("containerLogs"):
 		return &stream{mode: httpproxy.StreamText, endless: truthy(query, "follow")}
 	case t.sub != "proxy" && (t.watch || t.resource != "" && t.name == "" && truthy(query, "watch")):
 		return &stream{mode: httpproxy.StreamLines, endless: true}
@@ -41,20 +44,15 @@ func newStream(method string, t target, query url.Values) *stream {
 	return nil
 }
 
+// nodePath reports a request for path of the kubelet of a node.
+func (t target) nodePath(path string) bool {
+	return t.resource == "nodes" && t.sub == "proxy" && t.behind == path
+}
+
 // truthy reads a flag of a query as the API server does.
 func truthy(query url.Values, key string) bool {
 	vs := query[key]
 	return len(vs) > 0 && vs[0] != "0" && !strings.EqualFold(vs[0], "false")
-}
-
-// streamMode is how resp passes the output filter: an answer that is not 200 is
-// a whole Status, whatever the request was.
-func streamMode(resp *http.Response) httpproxy.StreamMode {
-	st := streamOf(resp.Request.Context())
-	if st == nil || resp.StatusCode != http.StatusOK {
-		return httpproxy.StreamNone
-	}
-	return st.mode
 }
 
 // watchWriter counts the events of the answer to a watch.

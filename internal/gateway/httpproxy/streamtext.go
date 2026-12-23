@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"strconv"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/werbot/werbot/internal/gateway"
 )
@@ -72,28 +75,85 @@ func (t *textReader) copy(out *filterOut) {
 // pass writes src to w; the error, io.EOF at the end of src, is why it stopped. A
 // NUL byte is of UTF-16 or of no text at all: a value would not be found. It runs
 // on the goroutine of copy, where no caller recovers: a panic of src ends the
-// answer (the Filter turns one of its own methods into its failure).
+// answer (the Filter turns one of its own methods into its failure). The escapes of
+// JSON are decoded first (unescape), for the filter reads text.
 func (t *textReader) pass(w io.Writer) (err error) {
 	defer func() {
 		if recover() != nil {
 			err = errStreamPanic
 		}
 	}()
-	buf := make([]byte, textChunk)
+	buf, held := make([]byte, textChunk), 0 // held bytes at the start of buf wait for the rest of an escape
 	for {
-		n, end := t.src.Read(buf)
-		if bytes.IndexByte(buf[:n], 0) >= 0 {
+		n, end := t.src.Read(buf[held:])
+		if bytes.IndexByte(buf[held:held+n], 0) >= 0 {
 			return t.foreign
 		}
-		if n > 0 {
-			if _, err := w.Write(buf[:n]); err != nil {
+		text, cut := unescape(buf[:held+n])
+		if errors.Is(end, io.EOF) {
+			text = append(text, cut...)
+		}
+		if len(text) > 0 {
+			if _, err := w.Write(text); err != nil {
 				return filterFailure(err)
 			}
 		}
 		if end != nil {
 			return end
 		}
+		held = copy(buf, cut)
 	}
+}
+
+// unescape is b, a part of a text that may hold JSON anywhere, with the characters
+// that its \u escapes stand for, and cut, what may be the start of an escape at the
+// end of b. The JSON keeps its values. An escape stays when its character would
+// change the JSON (a quote, a backslash), or a terminal that shows the text (one
+// that is not graphic), and half of a surrogate pair does too.
+func unescape(b []byte) (text, cut []byte) {
+	i := bytes.IndexByte(b, '\\')
+	if i < 0 {
+		return b, nil
+	}
+	text = make([]byte, 0, len(b))
+	for ; i >= 0; i = bytes.IndexByte(b, '\\') {
+		text, b = append(text, b[:i]...), b[i:]
+		n, r := escape(b)
+		switch {
+		case n > len(b):
+			return text, b
+		case r != 0:
+			text = utf8.AppendRune(text, r)
+		default:
+			text = append(text, b[:n]...)
+		}
+		b = b[n:]
+	}
+	return append(text, b...), nil
+}
+
+// escape reads the escape b starts with: its length, which is past the end of b for
+// one that b may have cut, and the character to put in its place, 0 for none.
+func escape(b []byte) (n int, r rune) {
+	const short, long = len(`\n`), len(`\u0000`)
+	if len(b) < short {
+		return short, 0
+	}
+	if b[1] != 'u' {
+		return short, 0
+	}
+	digits := b[short:min(long, len(b))]
+	if len(bytes.TrimLeft(digits, "0123456789abcdefABCDEF")) > 0 { // no JSON
+		return short, 0
+	}
+	if len(b) < long {
+		return long, 0
+	}
+	v, _ := strconv.ParseUint(string(digits), 16, 16) // of four hex digits
+	if r = rune(v); !unicode.IsGraphic(r) || r == '"' || r == '\\' {
+		return long, 0
+	}
+	return long, r
 }
 
 // filterOut is where a filter writes to, from any goroutine.

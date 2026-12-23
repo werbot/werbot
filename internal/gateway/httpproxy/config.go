@@ -21,7 +21,13 @@ type Config struct {
 	// Unavailable answers a request the upstream did not answer, in place of the
 	// text and the status 502 of the proxy. err may name the upstream's address: it
 	// is not for the client. It also sets gateway.AnswerMark. nil: the proxy answers.
+	// An answer that broke off before anything of it was passed on is ErrBrokeOff.
 	Unavailable func(w http.ResponseWriter, err error)
+	// Refused answers a request whose answer the masking or the output filter does
+	// not pass on, in place of the ErrorBody and the status 502 of the proxy. The
+	// text of err says why and is for the client. It also sets gateway.AnswerMark.
+	// nil: the proxy answers.
+	Refused func(w http.ResponseWriter, err error)
 	// JWT sets JWTHeader ("" is AssertionHeader) to the value of Assertion on
 	// every request, in Authorization as a bearer token; an Assertion error
 	// answers 503 without calling the upstream.
