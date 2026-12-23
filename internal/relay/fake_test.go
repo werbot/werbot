@@ -194,6 +194,7 @@ type cluster struct {
 	ca    *tlsca.CA
 	tk    *fakeTickets
 	rs    []*Relay
+	lns   []*countedListener // of rs
 	stops []func() error
 }
 
@@ -208,7 +209,10 @@ func newCluster(t testing.TB, n int, tune func(i int, r *Relay)) *cluster {
 			tune(i, r)
 		}
 		c.rs = append(c.rs, r)
-		c.stops = append(c.stops, start(t, r))
+		ln, err := r.Listen()
+		require.NoError(t, err)
+		c.lns = append(c.lns, &countedListener{Listener: ln})
+		c.stops = append(c.stops, startOn(t, r, c.lns[i]))
 	}
 	return c
 }

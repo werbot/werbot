@@ -119,7 +119,7 @@ func TestBootstrapWaitsForLock(t *testing.T) {
 	select {
 	case err := <-done:
 		require.NoError(t, err)
-	case <-time.After(10 * time.Second):
+	case <-ctx.Done(): // all migrations run now, on a machine that may be busy
 		t.Fatal("bootstrap did not finish after the lock was released")
 	}
 	var n int

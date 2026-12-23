@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	relayv1 "github.com/werbot/werbot/gen/werbot/relay/v1"
@@ -213,4 +214,57 @@ func echoes(t *testing.T, ws *websocket.Conn, msg string) {
 func streamsAre(t *testing.T, r *Relay, want int64, d time.Duration, msg string) {
 	t.Helper()
 	require.Eventually(t, func() bool { return streams(t, r) == want }, d, 20*time.Millisecond, msg)
+}
+
+// stopping stops replica i. The returned function waits until its server has ended
+// and says how long that took: every stream closed or given up, every connection of
+// another replica gone. The removal of its row comes after that and has a limit of
+// its own, which it can need when the database stands still.
+func (c *cluster) stopping(t *testing.T, i int) (ended func() time.Duration) {
+	t.Helper()
+	start, stopped := time.Now(), make(chan error, 1)
+	go func() { stopped <- c.stops[i]() }()
+	return func() time.Duration {
+		t.Helper()
+		require.Eventually(t, c.lns[i].ended, wait, 10*time.Millisecond, "the server ended")
+		took := time.Since(start)
+		require.NoError(t, take(t, stopped))
+		assert.Less(t, time.Since(start)-took, 7*time.Second, "the row has 5 s")
+		return took
+	}
+}
+
+// countedListener counts its open connections.
+type countedListener struct {
+	net.Listener
+	closed atomic.Bool
+	open   atomic.Int64
+}
+
+func (l *countedListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	l.open.Add(1)
+	return &countedConn{Conn: conn, gone: sync.OnceFunc(func() { l.open.Add(-1) })}, nil
+}
+
+func (l *countedListener) Close() error {
+	l.closed.Store(true)
+	return l.Listener.Close()
+}
+
+// ended tells whether the shutdown of the server is over: it closes the listener
+// first and then waits for the connections.
+func (l *countedListener) ended() bool { return l.closed.Load() && l.open.Load() == 0 }
+
+type countedConn struct {
+	net.Conn
+	gone func()
+}
+
+func (c *countedConn) Close() error {
+	defer c.gone()
+	return c.Conn.Close()
 }

@@ -178,13 +178,11 @@ func TestStalledClientsDoNotDelayShutdown(t *testing.T) {
 			good, _ := open()
 
 			start := time.Now()
-			stopped := make(chan error, 1)
-			go func() { stopped <- c.stops[l.stop]() }()
+			ended := c.stopping(t, l.stop)
 			code, reason := closed(t, good)
 			assert.Equal(t, [2]any{websocket.StatusInternalError, ReasonError}, [2]any{code, reason})
 			assert.Less(t, time.Since(start), httpserver.CloseLimit/2, "the other client hears of it at once")
-			require.NoError(t, take(t, stopped))
-			assert.Less(t, time.Since(start), limit, "the replica stopped")
+			assert.Less(t, ended(), limit, "the replica stopped")
 			if l.stop == 0 {
 				assert.Zero(t, streams(t, c.rs[0]), "after its streams ended")
 			}
@@ -200,9 +198,12 @@ func TestStalledClientsDoNotDelayShutdown(t *testing.T) {
 // both ways: no other stream moves there that could wake its write.
 func TestStalledStreamAloneEnds(t *testing.T) {
 	t.Parallel()
-	for name, end := range map[string]func(*cluster, *h2Gateway){
-		"replica of the gateway stops": func(c *cluster, _ *h2Gateway) { _ = c.stops[1]() },
-		"gateway is lost":              func(_ *cluster, g *h2Gateway) { g.cut() },
+	for name, end := range map[string]func(*testing.T, *cluster, *h2Gateway) (ended func() time.Duration){
+		"replica of the gateway stops": func(t *testing.T, c *cluster, _ *h2Gateway) func() time.Duration { return c.stopping(t, 1) },
+		"gateway is lost": func(t *testing.T, _ *cluster, g *h2Gateway) func() time.Duration {
+			within(t, func() any { g.cut(); return nil })
+			return func() time.Duration { return 0 }
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -215,9 +216,10 @@ func TestStalledStreamAloneEnds(t *testing.T) {
 			require.EqualValues(t, 1, streams(t, c.rs[1]))
 
 			start := time.Now()
-			within(t, func() any { end(c, g); return nil })
+			ended := end(t, c, g)
 			require.NoError(t, take(t, g.results))
-			assert.Less(t, time.Since(start), httpserver.CloseLimit+time.Second)
+			assert.Less(t, time.Since(start), httpserver.CloseLimit+time.Second, "the gateway's stream ended")
+			assert.Less(t, ended(), httpserver.CloseLimit+time.Second, "the replica stopped")
 			drained(t, c.rs...)
 		})
 	}

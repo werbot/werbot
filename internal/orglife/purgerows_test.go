@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -220,6 +221,32 @@ func TestPurgeErrorOnce(t *testing.T) {
 	assert.Equal(t, 2, one[int](t, r, "SELECT nextval('attempts')"), "one attempt")
 }
 
+// awaitBlockedBy waits until a connection waits for a lock that the connection holder
+// has: a wait for any other lock says nothing about where the purge is. When the test
+// fails, then or later, it logs what every connection did at the last look.
+func (r *rig) awaitBlockedBy(t *testing.T, holder int, msg string) {
+	t.Helper()
+	login := dbtest.LoginPool(t, r.pool)
+	var last atomic.Value
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("connections at the last look, the test holds the lock in %d:\n%v", holder, last.Load())
+		}
+	})
+	require.Eventually(t, func() bool {
+		var blocked bool
+		var all string
+		err := login.QueryRow(t.Context(), `SELECT bool_or($1 = ANY (blockers)),
+				string_agg(format('%s (%s) blocked by %s, %s %s/%s: %s', pid, backend_type, blockers, state, wait_event_type, wait_event, query), E'\n')
+			FROM pg_stat_activity, pg_blocking_pids(pid) blockers WHERE datname = current_database()`, holder).Scan(&blocked, &all)
+		if err != nil {
+			all = err.Error()
+		}
+		last.Store(all)
+		return blocked
+	}, time.Minute, 20*time.Millisecond, msg)
+}
+
 // TestPurgeGoesOn: a purge that stops in the middle has deleted whole batches only
 // and the next one does the rest.
 func TestPurgeGoesOn(t *testing.T) {
@@ -231,8 +258,8 @@ func TestPurgeGoesOn(t *testing.T) {
 	tx, err := r.sys.Begin(t.Context())
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	_, err = tx.Exec(t.Context(), "SELECT FROM session WHERE org_id = $1 FOR UPDATE", r.a.ID)
-	require.NoError(t, err)
+	var holder int
+	require.NoError(t, tx.QueryRow(t.Context(), "SELECT pg_backend_pid() FROM session WHERE org_id = $1 FOR UPDATE", r.a.ID).Scan(&holder))
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -243,13 +270,7 @@ func TestPurgeGoesOn(t *testing.T) {
 		first = n
 		stopped <- err
 	}()
-	login := dbtest.LoginPool(t, r.pool)
-	require.Eventually(t, func() bool {
-		var waits bool
-		err := login.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waits)
-		return err == nil && waits
-	}, time.Minute, 20*time.Millisecond, "the purge waits for the session")
+	r.awaitBlockedBy(t, holder, "the purge waits for the session")
 	cancel()
 	err = <-stopped
 	require.ErrorIs(t, err, context.Canceled)

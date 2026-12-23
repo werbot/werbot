@@ -93,9 +93,7 @@ func TestDeadGatewayDoesNotDelayShutdown(t *testing.T) {
 			g.dead.Store(true)
 			stalled(t, sent)
 
-			start := time.Now()
-			within(t, func() any { return c.stops[bridge]() })
-			assert.Less(t, time.Since(start), 5*time.Second, "the replica stopped")
+			assert.Less(t, c.stopping(t, bridge)(), 5*time.Second, "the replica stopped")
 			require.EqualValues(t, 1, streams(t, c.rs[bridge]), "the connection still holds the slot")
 			g.cut()
 			drained(t, c.rs...)

@@ -50,6 +50,9 @@ func TestModuleStoreLegalHoldDenied(t *testing.T) {
 // TestModuleStoreNotSent: a legal hold for which no request left is told apart from one
 // whose bucket failed, which can have changed it. The text of the error names the cause.
 func TestModuleStoreNotSent(t *testing.T) {
+	// The SDK then pauses up to 50 and 100 ms before it repeats a request, not 2 and
+	// 4 s, which can use up the 5 s of the request before the last answer.
+	t.Setenv("AWS_NEW_RETRIES_2026", "true")
 	a, b, p, ofA, _ := twoBuckets(t)
 	own, store := a.old(t, p, bucketA, 1, "1 day"), a.rec.ModuleStore()
 	inA, inB := tenancy.WithOrg(t.Context(), a.f.OrgID), tenancy.WithOrg(t.Context(), b.f.OrgID)

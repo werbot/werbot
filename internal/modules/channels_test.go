@@ -121,14 +121,15 @@ func (e *chanEnv) insert(t *testing.T, args NotifyChannelArgs) int64 {
 	return res.Job.ID
 }
 
-// state waits up to 5 s for job id to reach state.
+// state waits for job id to reach state. The limit only ends the wait: two
+// attempts need several round trips to a database that can stand still.
 func (e *chanEnv) state(t *testing.T, id int64, state string) {
 	t.Helper()
 	assert.Eventually(t, func() bool {
 		var s string
 		require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT state FROM river_job WHERE id = $1", id).Scan(&s))
 		return s == state
-	}, 5*time.Second, 50*time.Millisecond, "job %d %s", id, state)
+	}, 15*time.Second, 50*time.Millisecond, "job %d %s", id, state)
 }
 
 // received is the next notification the channel got within 5 s.

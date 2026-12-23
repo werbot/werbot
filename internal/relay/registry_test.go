@@ -78,10 +78,16 @@ func newRelay(t testing.TB, pool *pgxpool.Pool, ca *tlsca.CA) *Relay {
 // start runs r until the test ends and waits for its first registration.
 func start(t testing.TB, r *Relay) (stop func() error) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
 	ln, err := r.Listen()
 	require.NoError(t, err)
+	return startOn(t, r, ln)
+}
+
+// startOn is start with ln as the listener of r.
+func startOn(t testing.TB, r *Relay, ln net.Listener) (stop func() error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
 	go func() { done <- r.Run(ctx, ln) }()
 	require.Eventually(t, r.registered.Load, 5*time.Second, 10*time.Millisecond)
 	var once sync.Once
