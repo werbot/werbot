@@ -219,11 +219,18 @@ func toBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind
 // fromBrowser copies the terminal's keystrokes and in-bounds resizes, or a
 // moderator's commands, to the stream until the browser goes; a live view
 // drops all browser input, and malformed text is skipped. An SSH client sends
-// its connection's bytes, any text is skipped.
+// its connection's bytes, any text is skipped. While the gateway does not take
+// a message, probeBlocked watches the client.
 func fromBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind) {
 	for {
 		typ, b, err := conn.Read(ctx)
-		if err != nil || forward(pipe, kind, typ, b) != nil {
+		if err != nil {
+			return
+		}
+		stop := probeBlocked(ctx, conn, pipe)
+		err = forward(pipe, kind, typ, b)
+		stop()
+		if err != nil {
 			return
 		}
 	}

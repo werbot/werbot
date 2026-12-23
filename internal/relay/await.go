@@ -245,15 +245,18 @@ func (s *stream) send(f func() error) error {
 	return f()
 }
 
+// Close holds the slot until the gateway stream was closed; a later call
+// returns at once and leaves the slot to the first one.
 func (s *stream) Close(reason string) error {
-	var err error
-	if s.reason.CompareAndSwap(nil, &reason) {
-		s.mu.RLock()
-		if !s.gone {
-			err = s.Pipe.Close(reason)
-		}
-		s.mu.RUnlock()
+	if !s.reason.CompareAndSwap(nil, &reason) {
+		return nil
 	}
+	var err error
+	s.mu.RLock()
+	if !s.gone {
+		err = s.Pipe.Close(reason)
+	}
+	s.mu.RUnlock()
 	s.finish()
 	return err
 }
