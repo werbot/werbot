@@ -160,26 +160,37 @@ func TestRunValidateRefuses(t *testing.T) {
 	}
 }
 
+// jobCtx tells its reader a deadline and never ends, so a stall of the test
+// database cannot use up the time of the job.
+type jobCtx struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c *jobCtx) Deadline() (time.Time, bool) { return c.deadline, true }
+
 // TestRunLeavesBatchWithoutTime: a batch starts only while the job's
 // deadline leaves the kind's Timeout; the rest waits for the next run, with
 // no error and the cursor after the delivered batch.
 func TestRunLeavesBatchWithoutTime(t *testing.T) {
+	const timeout = 5 * time.Minute
+	job := &jobCtx{Context: t.Context(), deadline: time.Now().Add(timeout + time.Minute)}
 	f := &fakeSIEM{}
 	e := kindEnv(t, f.kind("slow_siem", func(k *sdk.AuditSinkKind) {
-		k.MaxBatch, k.Timeout = 1, 2*time.Second
+		k.MaxBatch, k.Timeout = 1, timeout
 		deliver := k.Deliver
 		k.Deliver = func(ctx context.Context, cfg sdkaudit.SinkConfig, recs []sdkaudit.Record) error {
-			time.Sleep(time.Second)
+			job.deadline = time.Now().Add(timeout - time.Minute) // as after a slow delivery
 			return deliver(ctx, cfg, recs)
 		}
 	}))
 	sink := e.moduleSink(t, "slow_siem", "native", nil)
 	ids := e.events(t, acts("member.invite", "team.create")...)
 	readWant(t, e.pool, e.org, StreamAudit, 2)
-	ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
-	defer cancel()
-	require.NoError(t, Run(ctx, e.deps, e.org, sink))
-	require.Equal(t, []int{1}, sizes(f.got()), "1.5 s left < Timeout 2 s: the second batch waits")
+	start := time.Now()
+	require.NoError(t, Run(job, e.deps, e.org, sink))
+	assert.Less(t, time.Since(start), runBudget, "the run ends, it does not ask again until its budget is spent")
+	require.Equal(t, []int{1}, sizes(f.got()), "4 min left < Timeout 5 min: the second batch waits")
 	s := e.state(t, sink)
 	assert.Nil(t, s.LastError)
 	assert.Nil(t, s.FailingSince)

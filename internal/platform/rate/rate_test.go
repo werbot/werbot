@@ -48,6 +48,9 @@ func TestRateWindowRollover(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, ok)
 
+	var recent bool
+	require.NoError(t, sys.QueryRow(ctx, "SELECT window_start > now() - interval '2 minutes' FROM rate_limit").Scan(&recent))
+	assert.True(t, recent, "the window is the one of now")
 	_, err = sys.Exec(ctx, "UPDATE rate_limit SET window_start = window_start - interval '1 minute'")
 	require.NoError(t, err)
 	ok, err = rate.Allow(ctx, pool, "k", 1, time.Minute)

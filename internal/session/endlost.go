@@ -35,10 +35,11 @@ const endLostBatch = 100
 // the others. A blocked organization, and those a stopped run did not reach,
 // are tried again in every run.
 func (s *Service) EndLost(ctx context.Context, lostAfter time.Duration) (int64, error) {
-	return s.endLost(ctx, lostAfter, endLostPerOrg)
+	return s.endLost(ctx, lostAfter, func(uuid.UUID) time.Duration { return endLostPerOrg })
 }
 
-func (s *Service) endLost(ctx context.Context, lostAfter, perOrg time.Duration) (int64, error) {
+// endLost is EndLost with perOrg for the time of each organization.
+func (s *Service) endLost(ctx context.Context, lostAfter time.Duration, perOrg func(orgID uuid.UUID) time.Duration) (int64, error) {
 	var orgs []uuid.UUID
 	err := dbx.System(ctx, s.pool, dbx.ReasonMaintenance, func(tx pgx.Tx) (err error) {
 		orgs, err = newStore(tx).LostSessionOrgs(ctx, lostAfter.Seconds())
@@ -49,7 +50,7 @@ func (s *Service) endLost(ctx context.Context, lostAfter, perOrg time.Duration) 
 		if ctx.Err() != nil {
 			return n, errors.Join(err, ctx.Err())
 		}
-		orgCtx, cancel := context.WithTimeout(ctx, perOrg)
+		orgCtx, cancel := context.WithTimeout(ctx, perOrg(org))
 		ended, orgErr := s.endLostOf(orgCtx, org, lostAfter)
 		cancel()
 		n, err = n+ended, errors.Join(err, orgErr)
