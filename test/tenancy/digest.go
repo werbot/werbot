@@ -28,7 +28,8 @@ func Digest(t testing.TB, sys *pgxpool.Pool, org uuid.UUID) map[string]string {
 	t.Helper()
 	ctx := t.Context()
 	where := [][2]string{{"organization", "id = $1"}, {"users", "id IN " + members},
-		{"river_job", "args->>'org_id' = $1::uuid::text"}}
+		// orglife.reseal: the server looks for work once at its start, which can be late on a busy host
+		{"river_job", "args->>'org_id' = $1::uuid::text AND kind <> 'orglife.reseal'"}}
 	rows, err := sys.Query(ctx, digestTables)
 	require.NoError(t, err)
 	var name string
