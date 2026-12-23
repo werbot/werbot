@@ -32,7 +32,7 @@ func TestKubernetesTypeRegistered(t *testing.T) {
 	assert.Equal(t, kinds, ty.Recorded)
 	assert.Equal(t, connector.RecordQuerylog, ty.RecordFormat)
 	assert.Equal(t, []connector.CredentialKind{connector.CredentialKubeconfig}, ty.Credentials)
-	assert.Equal(t, []string{"kubernetes.connect"}, ty.Actions)
+	assert.Equal(t, []string{"kubernetes.connect", "kubernetes.exec", "kubernetes.shell"}, ty.Actions, "connect first: callers use Actions[0]")
 	assert.True(t, ty.PrimaryCheck, "the check reads the primary credential")
 	assert.False(t, ty.ReadonlyPrimary)
 	assert.False(t, ty.AgentPrimary)

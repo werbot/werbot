@@ -51,7 +51,24 @@ func parseExec(p PodStream, q url.Values) (x execRequest, refusal string) {
 		}
 	}
 	return x, cmp.Or(unrecordable("the command", x.text(), maxCommand),
-		unrecordable("the name of the namespace, pod or container", x.target(), maxTarget))
+		unrecordable("the name of the namespace, pod or container", x.target(), maxTarget), x.misnamed())
+}
+
+// labelName and podName are the names kubernetes allows: DNS labels of a namespace and a
+// container, up to 253 bytes of a DNS subdomain of a pod.
+var (
+	labelName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	podName   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+)
+
+// misnamed is why no cluster has a pod or container as x names it, "" if one may: such a
+// name is not for a record or an approver.
+func (x execRequest) misnamed() string {
+	if !labelName.MatchString(x.Namespace) || !podName.MatchString(x.Pod) || len(x.Pod) > 253 ||
+		(x.Container != "" && !labelName.MatchString(x.Container)) {
+		return "werbot: the namespace, pod or container has a name kubernetes does not allow"
+	}
+	return ""
 }
 
 // unrecordable is why a child session would not store text as it is, "" if it would.
@@ -80,24 +97,6 @@ func (x execRequest) path() string {
 // target is where the command runs, as the child session names it.
 func (x execRequest) target() string {
 	return strings.TrimSuffix(x.Namespace+"/"+x.Pod+"/"+x.Container, "/")
-}
-
-// plainWord is an argument that reads the same without quotes.
-var plainWord = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
-
-// text is the command as the child session names it: its arguments with a space
-// between them, quoted for a shell where they would else read as something else.
-func (x execRequest) text() string {
-	if x.Command == nil {
-		return x.Verb
-	}
-	words := slices.Clone(x.Command)
-	for i, w := range words {
-		if !plainWord.MatchString(w) {
-			words[i] = gateway.ShellQuote(w)
-		}
-	}
-	return strings.Join(words, " ")
 }
 
 // exec runs the exec or attach r asks for in a child session, which records it, and
@@ -167,7 +166,10 @@ func (h *Handler) runExec(ctx context.Context, client *ClientStreams, x execRequ
 // openChild opens the child session x runs in, or says in words for the client why
 // there is none.
 func (h *Handler) openChild(ctx context.Context, client *ClientStreams, x execRequest) (context.Context, *gateway.Session, func(error), *StatusError) {
-	copies := copiesOut(x.Command) || copiesIn(x.Command) // with any streams: what is no copy to hash may carry files too
+	copies, what := copiesOut(x.Command) || copiesIn(x.Command), x.Verb // with any streams: what is no copy to hash may carry files too
+	if copies {
+		what = "copy"
+	}
 	switch {
 	case h.session.Child == nil:
 		return nil, nil, nil, forbidden("exec is not available")
@@ -175,10 +177,10 @@ func (h *Handler) openChild(ctx context.Context, client *ClientStreams, x execRe
 		return nil, nil, nil, forbidden(errCopyRestricted)
 	}
 	cctx, child, end, err := h.session.Child(ctx, gateway.ChildRequest{
-		Kind: x.kind(), Target: x.target(), Command: x.text(), Stdin: client.Stdin, Stdout: client.Stdout, Stderr: client.Stderr,
+		Kind: x.kind(), Target: x.target(), Command: x.text(), Approval: x.approval(), Stdin: client.Stdin, Stdout: client.Stdout, Stderr: client.Stderr,
 	})
 	if err != nil {
-		return nil, nil, nil, childRefusal(err)
+		return nil, nil, nil, childRefusal(what, err)
 	}
 	if copies && child.Restrictions.NoFileTransfer { // a rule of its own, or one newer than the session
 		end(nil)

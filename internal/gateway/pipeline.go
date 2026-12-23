@@ -165,7 +165,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	if err := p.shellBeforeCommand(pol, req, r, typ); err != nil {
 		return nil, req, err
 	}
-	if pol, req, err = p.authorizeCommand(ctx, pol, withExecAction(req, r, typ), commandInput{Text: r.Command, Cwd: "~"}, r.Notice); err != nil {
+	if pol, req, err = p.authorizeCommand(ctx, pol, withExecAction(req, r, typ), commandInput{Text: r.Command, Cwd: "~", Shown: r.approval()}, r.Notice); err != nil {
 		return nil, req, err
 	}
 	var gates []Gate

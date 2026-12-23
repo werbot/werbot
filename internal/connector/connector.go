@@ -224,6 +224,14 @@ func (t Type) ExecAction() (string, bool) {
 	return "", false
 }
 
+// ChildExec reports a type whose commands run only in child sessions: it has an
+// exec action, but its own sessions are of other kinds. Nobody knows the home and
+// the working folder of such a command, and agents run none.
+func (t Type) ChildExec() bool {
+	_, exec := t.ExecAction()
+	return exec && len(t.Kinds) > 0 && !slices.Contains(t.Kinds, KindExec)
+}
+
 // ShellAction returns the action of t that opens a terminal without a
 // command ("<name>.shell"); "" and false when t has none.
 func (t Type) ShellAction() (string, bool) {

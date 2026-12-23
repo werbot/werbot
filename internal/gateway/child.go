@@ -29,8 +29,11 @@ var (
 // A nil Stdin is empty, a nil Stdout or Stderr drops what it gets.
 type ChildRequest struct {
 	Kind            Kind   // KindExec, or KindTerminal for one with a TTY
-	Target, Command string // for the record: where it runs, cut to 300 bytes, and what
-	Window          Window // KindTerminal: the initial size; zero is 80x24 in the recording
+	Target, Command string // for the record: where it runs, cut to 300 bytes, and what; the rules read Command
+	// Approval is what the approvers read and a granted approval is matched by: the
+	// command and where it runs, with what a client wrote escaped; "": Command.
+	Approval string
+	Window   Window // KindTerminal: the initial size; zero is 80x24 in the recording
 	// The client's side; a terminal has no Stderr. The pipeline writes to it too,
 	// until end returns. A write must return soon after the context of the child
 	// ended: the caller then closes the connection under it.
@@ -64,10 +67,19 @@ type ChildRequest struct {
 type ChildOpener func(ctx context.Context, r ChildRequest) (_ context.Context, child *Session, end func(err error), _ error)
 
 // parentRef is what a child takes from its parent: its id and the request it is
-// allowed on now.
+// allowed on now; and ChildRequest.Approval.
 type parentRef struct {
-	id  uuid.UUID
-	req AccessRequest
+	id       uuid.UUID
+	req      AccessRequest
+	approval string
+}
+
+// approval is ChildRequest.Approval of a child; "" for any other session.
+func (r OpenRequest) approval() string {
+	if r.parent == nil {
+		return ""
+	}
+	return r.parent.approval
 }
 
 // withChildren gives an http or stream session its Child while it is served
@@ -109,6 +121,9 @@ func (p *Pipeline) openChild(ctx, pctx context.Context, parent *Session, set *ch
 	}
 	s, err := p.Open(cctx, p.childRequest(parent, r))
 	if err != nil {
+		if errors.Is(err, context.Canceled) { // cut while it waited for its approvers
+			err = cmp.Or(context.Cause(cctx), err)
+		}
 		over()
 		return nil, nil, nil, err
 	}
@@ -168,14 +183,19 @@ func (a *activeSessions) parentRequest(id uuid.UUID, now time.Time) AccessReques
 }
 
 // childRequest is the Open of a child: the user of parent as it is known now,
-// with the sign-in and second factor of parent.
+// with the sign-in and second factor of parent. That it waits for its approvers is
+// told on its error output, or on the output of a terminal.
 func (p *Pipeline) childRequest(parent *Session, r ChildRequest) OpenRequest {
 	req := p.active.parentRequest(parent.ID, p.now())
 	u := req.User
 	u.AuthAt, u.MFAAgeSeconds, u.MFAMethod = parent.start.AuthAt, req.MFAAgeSeconds, req.MFAMethod
+	notice := r.Stderr
+	if r.Kind == KindTerminal {
+		notice = r.Stdout
+	}
 	return OpenRequest{Front: parent.Front, Transport: parent.start.Transport, ClientIP: parent.ClientIP,
-		Kind: r.Kind, Resource: parent.Resource.Name, Target: TruncateUTF8(r.Target, maxChildTarget), Command: r.Command, Window: r.Window,
-		Handshake: &Handshake{User: u, At: p.now()}, parent: &parentRef{id: parent.ID, req: req}}
+		Kind: r.Kind, Resource: parent.Resource.Name, Target: TruncateUTF8(r.Target, maxChildTarget), Command: r.Command, Window: r.Window, Notice: notice,
+		Handshake: &Handshake{User: u, At: p.now()}, parent: &parentRef{id: parent.ID, req: req, approval: r.Approval}}
 }
 
 // childStartErr maps a StartSession error of a child: the server has no open

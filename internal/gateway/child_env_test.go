@@ -25,6 +25,8 @@ func (c sessionConn) Handler(_ context.Context, s *Session) (http.Handler, error
 	return c.h, nil
 }
 
+func (c sessionConn) session() *Session { return <-c.got }
+
 // childStart is what the control plane got for a child.
 type childStart struct {
 	kind            Kind
@@ -103,7 +105,16 @@ type childEnv struct {
 
 func newChildEnv(t *testing.T) *childEnv {
 	t.Helper()
-	e := &childEnv{httpEnv: newHTTPEnv(t)}
+	return serveParent(t, newHTTPEnv(t), sessionConn{webConn{h: theWebHandler}, make(chan *Session, 1)})
+}
+
+// serveParent runs the parent, a session on the resource "web" of env, on conn.
+func serveParent(t *testing.T, env *httpEnv, conn interface {
+	Connector
+	session() *Session
+}) *childEnv {
+	t.Helper()
+	e := &childEnv{httpEnv: env}
 	e.ctl = &childCtl{appCtl: e.httpEnv.ctl}
 	e.p.ctl = e.ctl
 	e.p.cfg.Recording = func(id uuid.UUID, _, _ int, format string) RecordingSink {
@@ -111,14 +122,13 @@ func newChildEnv(t *testing.T) *childEnv {
 		e.casts.Store(id, s)
 		return s
 	}
-	conn := sessionConn{webConn{h: theWebHandler}, make(chan *Session, 1)}
 	swapConnector(t, conn)
 	r := e.req("web")
 	r.Transport = "ws"
 	s, err := e.p.Open(t.Context(), r)
 	require.NoError(t, err)
 	e.end, e.done = e.run(t, s)
-	e.parent = <-conn.got
+	e.parent = conn.session()
 	return e
 }
 

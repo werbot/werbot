@@ -113,7 +113,7 @@ func TestRegisterConnector(t *testing.T) {
 	require.Equal(t, "fake", c.Type())
 	_, ok = LookupConnector("nope")
 	require.False(t, ok)
-	require.Equal(t, []string{"bearerapp", "blocker", "consoley", "echo", "eof", "execy", "failing", "fake", "masky", "nohandler", "panicky", "plainstream", "preconn", "querylogger", "quiet", "rfwd", "rfwdbare", "rocheck", "rocheckp", "site", "spy", "ssh-hostcert", "streamonly", "warmq", "webapp", "webx"}, connectors())
+	require.Equal(t, []string{"bearerapp", "blocker", "cagey", "consoley", "echo", "eof", "execy", "failing", "fake", "masky", "nohandler", "panicky", "plainstream", "preconn", "querylogger", "quiet", "rfwd", "rfwdbare", "rocheck", "rocheckp", "site", "spy", "ssh-hostcert", "streamonly", "warmq", "webapp", "webx"}, connectors())
 }
 
 func TestPinKeyCallsServer(t *testing.T) {

@@ -152,8 +152,8 @@ func forbidden(text string) *StatusError {
 }
 
 // childRefusals are the reasons a child does not open that say more to a client
-// than a denied access, in the words of the gateway. Those of agents and approvals
-// are not among them: a cluster has neither.
+// than a denied access, in the words of the gateway. Those of agents are not among
+// them: a cluster has none.
 var childRefusals = []struct {
 	err  error
 	busy bool // not a refusal of this user
@@ -161,7 +161,9 @@ var childRefusals = []struct {
 }{
 	{gateway.ErrMFARequired, false, "a fresh second factor is required, run `werbot kube login` and try again"},
 	{gateway.ErrParentEnded, false, "the session has ended, run the command again"},
-	{gateway.ErrShellDenied, false, "an interactive shell is not allowed"},
+	{gateway.ErrShellDenied, false, "an interactive shell is not allowed: a rule closes terminals on this cluster"},
+	{gateway.ErrApprovalDenied, false, "approval denied"},
+	{gateway.ErrApprovalTimeout, false, "the approval timed out"},
 	{gateway.ErrRestricted, false, "file transfer is not allowed in this session"},
 	{gateway.ErrFilterUnsupported, false, "PII masking is not supported for this command"},
 	{gateway.ErrFilterFailed, false, "PII filter failed"},
@@ -174,17 +176,21 @@ var childRefusals = []struct {
 	{gateway.ErrNotReady, true, "the gateway is not ready, try again later"},
 }
 
-// childRefusal tells a client why its child did not open. The text of err is not for
-// it: it has what the server and the network said.
-func childRefusal(err error) *StatusError {
+// childRefusal tells a client why the child for its exec, attach or copy (what) did not open.
+// The text of err is not for it, it has what the server and the network said; the
+// message of the rule that refused the command is.
+func childRefusal(what string, err error) *StatusError {
 	if gate, ok := errors.AsType[*gateway.GateError](err); ok {
-		return forbidden("exec denied: " + gate.Text)
+		return forbidden(what + " denied: " + gate.Text)
+	}
+	if rule, ok := errors.AsType[*gateway.CommandDeniedError](err); ok && rule.Message != "" {
+		return forbidden(what + " denied: " + rule.Message)
 	}
 	for _, r := range childRefusals {
 		if !errors.Is(err, r.err) {
 			continue
 		}
-		s := forbidden("exec denied: " + r.text)
+		s := forbidden(what + " denied: " + r.text)
 		if r.busy {
 			s.Code, s.Reason = http.StatusServiceUnavailable, reasonUnavailable
 		}
@@ -193,5 +199,5 @@ func childRefusal(err error) *StatusError {
 	if endReason.MatchString(err.Error()) { // cut before it opened
 		return closed(err)
 	}
-	return forbidden("exec denied: access denied")
+	return forbidden(what + " denied: access denied")
 }

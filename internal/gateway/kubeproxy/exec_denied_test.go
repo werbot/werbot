@@ -20,13 +20,13 @@ import (
 
 // requireRefused runs an exec, which is refused with message; the cluster gets
 // nothing, and the line says that it was refused.
-func (e *execEnv) requireRefused(t *testing.T, protocol, message string, code int, args ...string) {
+func (e *execEnv) requireRefused(t *testing.T, protocol, message string, args ...string) {
 	t.Helper()
 	asked, had := len(e.api.Requests()), len(e.sink.kept())
 	require.EqualError(t, e.at.stream(t, protocol, execPath, command(args...), remotecommand.StreamOptions{Stdout: io.Discard}), message)
 	require.Len(t, e.api.Requests(), asked, "the cluster got the exec")
 	l := e.lines(t, had+1)[had]
-	require.Equal(t, []any{"deny", code, message}, []any{l.Decision, l.Status, l.Error})
+	require.Equal(t, []any{"deny", http.StatusForbidden, message}, []any{l.Decision, l.Status, l.Error})
 	require.Nil(t, l.Impersonated)
 }
 
@@ -44,7 +44,7 @@ func TestExecDeniedWithoutChild(t *testing.T) {
 		e.mu.Lock()
 		e.session.Child = nil
 		e.mu.Unlock()
-		e.requireRefused(t, protocol, "werbot: exec is not available", http.StatusForbidden, "echo", "hi")
+		e.requireRefused(t, protocol, "werbot: exec is not available", "echo", "hi")
 	})
 }
 
@@ -52,9 +52,9 @@ func TestExecDeniedByChildOpen(t *testing.T) {
 	eachWay(t, shell, func(t *testing.T, e *execEnv, protocol string) {
 		e.requireRuns(t, protocol)
 		e.kids.err = fmt.Errorf("%w: internal: dial tcp 10.1.2.3:8443", gateway.ErrDenied)
-		e.requireRefused(t, protocol, "werbot: exec denied: access denied", http.StatusForbidden, "echo", "hi")
+		e.requireRefused(t, protocol, "werbot: exec denied: access denied", "echo", "hi")
 		e.kids.err = &gateway.GateError{Text: "approval needed"}
-		e.requireRefused(t, protocol, "werbot: exec denied: approval needed", http.StatusForbidden, "echo", "hi")
+		e.requireRefused(t, protocol, "werbot: exec denied: approval needed", "echo", "hi")
 		require.Len(t, e.kids.opened(), 1)
 	})
 }
@@ -70,7 +70,7 @@ func TestChildRefusalTexts(t *testing.T) {
 	}{
 		{gateway.ErrMFARequired, 403, denied + "a fresh second factor is required, run `werbot kube login` and try again"},
 		{gateway.ErrParentEnded, 403, denied + "the session has ended, run the command again"},
-		{gateway.ErrShellDenied, 403, denied + "an interactive shell is not allowed"},
+		{gateway.ErrShellDenied, 403, denied + "an interactive shell is not allowed: a rule closes terminals on this cluster"},
 		{gateway.ErrRestricted, 403, denied + "file transfer is not allowed in this session"},
 		{gateway.ErrFilterUnsupported, 403, denied + "PII masking is not supported for this command"},
 		{gateway.ErrFilterFailed, 403, denied + "PII filter failed"},
@@ -82,7 +82,8 @@ func TestChildRefusalTexts(t *testing.T) {
 		{gateway.ErrSpoolMax, busy, denied + "the gateway is busy, try again later"},
 		{gateway.ErrNotReady, busy, denied + "the gateway is not ready, try again later"},
 		{gateway.ErrDenied, 403, denied + "access denied"},
-		{gateway.ErrApprovalDenied, 403, denied + "access denied"},
+		{gateway.ErrApprovalDenied, 403, denied + "approval denied"},
+		{gateway.ErrApprovalTimeout, 403, denied + "the approval timed out"},
 		{errors.New("something else"), 403, denied + "access denied"},
 		{reason("terminated"), 403, "werbot: session closed: terminated"},
 	} {
@@ -104,8 +105,12 @@ func TestExecUnrecordableRefused(t *testing.T) {
 	exec := func(container string, args ...string) string {
 		return execPath + "?" + url.Values{"command": args, "container": {container}, "stdout": {"1"}}.Encode()
 	}
-	for _, longest := range []url.Values{command("echo", long(64<<10-len("echo "))), {"command": {"echo", "hi"}, "container": {long(300 - len("default/web/"))}}} {
-		require.NoError(t, e.at.stream(t, "SPDY", execPath, longest, remotecommand.StreamOptions{Stdout: io.Discard}), "positive control")
+	for _, longest := range []struct {
+		path string
+		q    url.Values
+	}{{execPath, command("echo", long(64<<10-len("echo ")))},
+		{podsPath + "/" + long(253) + "/exec", url.Values{"command": {"echo", "hi"}, "container": {long(300 - len("default//") - 253)}}}} {
+		require.NoError(t, e.at.stream(t, "SPDY", longest.path, longest.q, remotecommand.StreamOptions{Stdout: io.Discard}), "positive control")
 	}
 	ran := e.kids.opened()
 	require.Len(t, ran, 2)
@@ -113,7 +118,7 @@ func TestExecUnrecordableRefused(t *testing.T) {
 	require.Len(t, ran[1].req.Target, 300)
 	e.lines(t, len(ran)) // of the controls: written soon after their clients have the status
 
-	const place = "werbot: the name of the namespace, pod or container "
+	const place, misnamed = "werbot: the name of the namespace, pod or container ", "werbot: the namespace, pod or container has a name kubernetes does not allow"
 	for name, c := range map[string]struct{ target, message string }{
 		"a long command":               {exec("app", "echo", long(64<<10-len("echo ")+1)), "werbot: the command is too long to be recorded"},
 		"long once it is quoted":       {exec("app", "echo", strings.Repeat("'", 20000)), "werbot: the command is too long to be recorded"},
@@ -125,6 +130,15 @@ func TestExecUnrecordableRefused(t *testing.T) {
 		"a container with a NUL":       {exec("a\x00", "echo"), place + "is not valid UTF-8 text"},
 		"a long pod":                   {podsPath + "/" + long(300) + "/exec?command=echo&stdout=1", place + "is too long to be recorded"},
 		"a container to attach to":     {podsPath + "/web/attach?stdout=1&container=a%FF", place + "is not valid UTF-8 text"},
+		"a line in a container":        {exec("a\nb", "echo"), misnamed},
+		"a character nobody sees":      {exec("a\u202eb", "echo"), misnamed},
+		"a container in capitals":      {exec("App", "echo"), misnamed},
+		"a dot in a container":         {exec("a.b", "echo"), misnamed},
+		"a namespace that is none":     {"/api/v1/namespaces/a%20b/pods/web/exec?command=echo&stdout=1", misnamed},
+		"a pod that is none":           {podsPath + "/Web/exec?command=echo&stdout=1", misnamed},
+		"a container of 64 bytes":      {exec(long(64), "echo"), misnamed},
+		"a pod of 254 bytes":           {podsPath + "/" + long(254) + "/exec?command=echo&stdout=1", misnamed},
+		"a pod to attach to":           {podsPath + "/Web/attach?stdout=1", misnamed},
 	} {
 		had := len(e.sink.kept())
 		res := e.open(t, http.MethodGet, c.target, "", wsHeaders...)
@@ -156,7 +170,10 @@ func TestExecFailsAtCluster(t *testing.T) {
 	eachWay(t, failing, func(t *testing.T, e *execEnv, protocol string) {
 		e.requireRuns(t, protocol)
 		run := func(args ...string) error {
-			return e.at.stream(t, protocol, execPath, command(args...), remotecommand.StreamOptions{Stdout: io.Discard})
+			had := len(e.sink.kept())
+			err := e.at.stream(t, protocol, execPath, command(args...), remotecommand.StreamOptions{Stdout: io.Discard})
+			e.lines(t, had+1) // soon after the client has the status; the next command would come between
+			return err
 		}
 		require.EqualError(t, run("mysql -phunter2"), `exec: "mysql -phunter2": not found`)
 		require.EqualError(t, run("odd"), "odd")

@@ -59,7 +59,7 @@ func init() {
 		NewConfig:    func() proto.Message { return &kubernetesv1.Config{} },
 		Validate:     Validate,
 		Credentials:  []connector.CredentialKind{connector.CredentialKubeconfig},
-		Actions:      []string{"kubernetes.connect"},
+		Actions:      []string{"kubernetes.connect", "kubernetes.exec", "kubernetes.shell"}, // connect first: callers use Actions[0]
 		Level:        "L2",
 		Kinds:        kinds,
 		Recorded:     kinds,

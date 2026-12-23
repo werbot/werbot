@@ -15,8 +15,15 @@ func CopyOf(verb string, query url.Values) int {
 	return x.copied()
 }
 
-// ChildRefusal is childRefusal.
-func ChildRefusal(err error) error { return childRefusal(err) }
+// ChildRefusal is childRefusal of an exec.
+func ChildRefusal(err error) error { return childRefusal("exec", err) }
+
+// ExecTexts are the command of a request for query as the rules read it and what the
+// approvers read.
+func ExecTexts(p PodStream, query url.Values) (text, approval string) {
+	x, _ := parseExec(p, query)
+	return x.text(), x.approval()
+}
 
 // FilterWords is filterWords.
 func FilterWords(f *gateway.Filter, err error) error { return filterWords(f, err) }

@@ -48,9 +48,16 @@ func sftpActions(types []connector.Type) []string {
 // operationActions are the actions that run one operation, which command
 // rules cover: the exec actions, then the query, the call and the sftp
 // actions of the registered types.
-func operationActions() []string {
-	types := connector.Types()
-	return slices.Concat(execActions(), queryActions(types), callActions(types), sftpActions(types))
+func operationActions() []string { return operationsOf(connector.Types()) }
+
+// agentOperationActions are the operationActions a rule can open to agents: they
+// run no commands of a ChildExec type.
+func agentOperationActions() []string {
+	return operationsOf(slices.DeleteFunc(connector.Types(), connector.Type.ChildExec))
+}
+
+func operationsOf(types []connector.Type) []string {
+	return slices.Concat(execActions(types), queryActions(types), callActions(types), sftpActions(types))
 }
 
 // operationAction is the action of t that runs one operation and the kind of

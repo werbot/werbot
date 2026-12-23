@@ -68,6 +68,7 @@ func wrapped(name string, wr wrapper, args []word, sc scope) scope {
 // run adds the paths of a command that is not a wrapper.
 func (w *pathWalk) run(name string, args []word, sc scope) string {
 	r, known := pathRoles[name]
+	w.unresolved = w.unresolved || (w.hidden != nil && w.hidden(name, args))
 	switch {
 	case !args[0].plain():
 		w.generic(args, sc)

@@ -111,12 +111,17 @@ func TestAttach(t *testing.T) {
 	}
 	eachWay(t, hello, func(t *testing.T, e *execEnv, protocol string) {
 		var out bytes.Buffer
-		require.NoError(t, e.at.stream(t, protocol, podsPath+"/web/attach", url.Values{"container": {"app"}}, remotecommand.StreamOptions{Stdout: &out, Tty: true}))
+		attach := func() error {
+			return e.at.stream(t, protocol, podsPath+"/web/attach", url.Values{"container": {"app"}}, remotecommand.StreamOptions{Stdout: &out, Tty: true})
+		}
+		require.NoError(t, attach())
 		require.Equal(t, "hello", out.String())
 		k := e.kids.only(t)
 		require.Equal(t, []any{gateway.KindTerminal, "default/web/app", "attach"}, []any{k.req.Kind, k.req.Target, k.req.Command})
 		require.Equal(t, "hello", k.of("o:"))
 		require.Equal(t, podsPath+"/web/attach", e.lines(t, 1)[0].Path)
+		e.kids.err = gateway.ErrDenied
+		require.EqualError(t, attach(), "werbot: attach denied: access denied")
 	})
 }
 

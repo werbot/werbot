@@ -40,7 +40,7 @@ const maxCwdBytes = 1024
 // orgID and the host of the resource and decides it for userID from ip at the
 // time at (zero: now): connect first, then the exec action of the resource
 // type. A type with a query action and no exec action classifies command as
-// SQL instead (testQuery); cwd is not used.
+// SQL instead (testQuery); cwd is not used, nor for a ChildExec type.
 func (s *Service) TestCommand(ctx context.Context, orgID, userID, resourceID uuid.UUID, command, cwd string, ip netip.Addr, at time.Time) (CommandResult, error) {
 	if err := s.requireMember(ctx, orgID, userID); err != nil {
 		return CommandResult{}, err
@@ -67,11 +67,10 @@ func (s *Service) testCommand(ctx context.Context, orgID uuid.UUID, sub subject,
 		return CommandResult{}, fmt.Errorf("resource type has no exec or query action: %w", apperr.ErrFailedPrecondition)
 	}
 	c.req.Kind = "exec"
-	a, err := analyze(c.snap, command, c.res.Host, cwd)
+	out, err := c.analyzed(command, cwd)
 	if err != nil {
 		return CommandResult{}, err
 	}
-	out := result(a, c.snap.PathEvalRules())
 	out.Decision = c.ps.Authorize(c.req)
 	if !out.Allow {
 		return out, nil
@@ -95,6 +94,27 @@ func (s *Service) requireMember(ctx context.Context, orgID, userID uuid.UUID) er
 	return err
 }
 
+// analyzed are the classes and paths of command on the resource of c and the path
+// rules it hits or leaves, as the gateway finds them.
+func (c check) analyzed(command, cwd string) (CommandResult, error) {
+	rules := c.snap.PathEvalRules()
+	if c.typ.ChildExec() {
+		cl, err := classifier(c.snap)
+		if err != nil {
+			return CommandResult{}, err
+		}
+		a, hits, outside := cl.AnalyzePlaceless(command, shellclass.CompilePaths(rules))
+		out := CommandResult{PathHits: hits, PathOutside: outside}
+		out.Classes, out.Paths = a.Strings()
+		return out, nil
+	}
+	a, err := analyze(c.snap, command, c.res.Host, cwd)
+	if err != nil {
+		return CommandResult{}, err
+	}
+	return result(a, rules), nil
+}
+
 // analyze analyzes command from cwd ("" is "~") as the gateway does with the
 // class rules of snap; a cwd other than "~", "~/…" or a clean absolute path of
 // at most maxCwdBytes without control characters is invalid.
@@ -103,15 +123,24 @@ func analyze(snap Snapshot, command, host, cwd string) (shellclass.Analysis, err
 	if !validCwd(cwd) {
 		return shellclass.Analysis{}, invalid("invalid cwd")
 	}
+	c, err := classifier(snap)
+	if err != nil {
+		return shellclass.Analysis{}, err
+	}
+	return c.Analyze(command, host, cwd), nil
+}
+
+// classifier classifies commands with the class rules of snap.
+func classifier(snap Snapshot) (*shellclass.Classifier, error) {
 	overrides := make([]shellclass.Override, len(snap.ClassRules))
 	for i, r := range snap.ClassRules {
 		overrides[i] = shellclass.Override{Pattern: r.Pattern, Classes: classesOf(r.Classes)}
 	}
 	c, err := shellclass.New(overrides)
 	if err != nil {
-		return shellclass.Analysis{}, fmt.Errorf("policy: class rules: %w", err)
+		return nil, fmt.Errorf("policy: class rules: %w", err)
 	}
-	return c.Analyze(command, host, cwd), nil
+	return c, nil
 }
 
 func validCwd(cwd string) bool {

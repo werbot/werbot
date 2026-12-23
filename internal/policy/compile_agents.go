@@ -25,9 +25,9 @@ func agentEntities(entities cedar.EntityMap, agents []SnapshotAgent) {
 }
 
 // writeBaseline emits the built-in agent policies of types: connect for an
-// exec, commands of exactly the read class, never a dangerous class, a
-// terminal, an sftp or remote_forward action, a frozen agent, and no blocked
-// run. A database (databaseTypes) opens to agents only with a
+// exec and commands of exactly the read class (neither on a ChildExec type),
+// never a dangerous class, a terminal, an sftp or remote_forward action, a
+// frozen agent, and no blocked run. A database (databaseTypes) opens to agents only with a
 // verified agent_readonly credential (db_connect, db_read, db_readonly); the
 // connect is a stream, or the resource info check (empty kind, no channel)
 // db_query makes to learn the port:
@@ -41,7 +41,7 @@ func agentEntities(entities cedar.EntityMap, agents []SnapshotAgent) {
 func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uuid.UUID) {
 	var connect, exec, rf []string
 	for _, t := range types {
-		if a, ok := t.ExecAction(); ok {
+		if a, ok := t.ExecAction(); ok && !t.ChildExec() {
 			exec = append(exec, actionRef(a))
 			if c := t.Name + ".connect"; slices.Contains(t.Actions, c) {
 				connect = append(connect, actionRef(c))
