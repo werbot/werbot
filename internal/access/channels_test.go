@@ -237,7 +237,7 @@ func TestChannelViewText(t *testing.T) {
 	require.NoError(t, err)
 	v, err = e.svc.ChannelView(bg, e.f.OrgID, a.ID, sdk.NotifyApproval)
 	require.NoError(t, err)
-	assert.True(t, strings.HasSuffix(v.Text, "Reason: "+strings.Repeat("é", 500)), "the reason is cut to 500 characters")
+	assert.True(t, strings.HasSuffix(v.Text, "Reason: "+strings.Repeat("é", 500)+"… (cut, open the request)"), "the reason is cut to 500 characters and says so")
 
 	setPolicy(t, e.pool, e.policy, "break_glass = true")
 	a, err = e.svc.CreateRequest(bg, e.f.Principal(e.f.MemberID), access.CreateRequestInput{ResourceID: &e.f.ResourceID,
@@ -254,7 +254,7 @@ func TestChannelViewText(t *testing.T) {
 }
 
 // The command reaches a channel masked with the resource's secrets and the
-// known patterns, then cut to 500 characters.
+// known patterns, then cut to 500 characters, which the text says.
 func TestChannelViewCommandMasked(t *testing.T) {
 	x := newExplainEnv(t)
 	x.secrets[x.f.ResourceID] = [][]byte{[]byte("hunter2")}
@@ -268,5 +268,5 @@ func TestChannelViewCommandMasked(t *testing.T) {
 	var res string
 	require.NoError(t, x.pool.QueryRow(bg, "SELECT name FROM resource WHERE id = $1", x.f.ResourceID).Scan(&res))
 	masked := []rune("echo [masked] [masked] " + strings.Repeat("x", 2000))
-	assert.True(t, strings.HasSuffix(v.Text, " wants to run on "+res+": "+string(masked[:500])), v.Text)
+	assert.True(t, strings.HasSuffix(v.Text, " wants to run on "+res+": "+string(masked[:500])+"… (cut, open the request)"), v.Text)
 }

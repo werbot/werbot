@@ -156,10 +156,13 @@ func (s *Service) maskCommand(ctx context.Context, a Approval) (string, error) {
 	return clip(text), err
 }
 
-// clip cuts s to channelTextMax characters.
+// clipped ends a text that clip cut: who decides from a chat has not read all of it.
+const clipped = "… (cut, open the request)"
+
+// clip cuts s to channelTextMax characters and says so.
 func clip(s string) string {
 	if r := []rune(s); len(r) > channelTextMax {
-		return string(r[:channelTextMax])
+		return string(r[:channelTextMax]) + clipped
 	}
 	return s
 }
