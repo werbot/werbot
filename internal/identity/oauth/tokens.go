@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 // claimOrg is the private claim of the access token that names its organization.
@@ -70,7 +71,8 @@ func (s *storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 // openSession consumes a grant that userID approved in orgID and opens its
 // cli_session, audited as cli.login of flow, in one transaction; a grant
 // already consumed (or ended with the session that approved it) is
-// invalid_grant, and so is one of a disabled member, which stays unspent.
+// invalid_grant, and so is one of a disabled member or of an organization that is
+// not active, which stays unspent.
 func (s *storage) openSession(ctx context.Context, flow string, orgID uuid.UUID, userID *uuid.UUID, consume func(*dbq.Queries) (dbq.ConsumeAuthRequestRow, error)) (string, string, time.Time, error) {
 	raw, hash := newRefreshToken()
 	var id uuid.UUID
@@ -78,6 +80,12 @@ func (s *storage) openSession(ctx context.Context, flow string, orgID uuid.UUID,
 		q := dbq.New(tx)
 		var row dbq.ConsumeAuthRequestRow
 		_, err := q.LockMember(ctx, dbq.LockMemberParams{OrgID: orgID, UserID: userID})
+		if err == nil {
+			err = orgstate.RequireActive(ctx, tx, orgID)
+		}
+		if inactiveOrg(err) {
+			return errInactiveOrg()
+		}
 		if err == nil {
 			row, err = consume(q)
 		}
@@ -111,6 +119,16 @@ func (s *storage) openSession(ctx context.Context, flow string, orgID uuid.UUID,
 		return "", "", time.Time{}, err
 	}
 	return id.String(), raw, time.Now().Add(AccessTokenTTL), nil
+}
+
+// inactiveOrg reports whether err is the refusal of an organization that is not active.
+func inactiveOrg(err error) bool {
+	return errors.Is(err, orgstate.ErrSuspended) || errors.Is(err, orgstate.ErrPendingDeletion) || errors.Is(err, orgstate.ErrPurging)
+}
+
+// errInactiveOrg tells a client that an organization that is not active gives no token.
+func errInactiveOrg() error {
+	return oidc.ErrInvalidGrant().WithDescription("organization is not active")
 }
 
 // GetPrivateClaimsFromRequest implements op.CanGetPrivateClaimsFromRequest:

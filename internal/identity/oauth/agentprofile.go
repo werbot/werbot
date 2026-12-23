@@ -57,7 +57,8 @@ func person(pr principal.Principal) error {
 // CreateAgentProfile opens a profile of the caller's own agent (owner and
 // admin included: another sponsor's agent is ErrNotFound) and returns it with
 // its refresh token, shown only here. ttl 0 is cli_session_max; a frozen
-// agent and one with MaxAgentProfiles live profiles are refused. Audit
+// agent, one with MaxAgentProfiles live profiles and an organization that is not
+// active (the errors of orgstate) are refused. Audit
 // agent.profile.create, without the token.
 func (p *Provider) CreateAgentProfile(ctx context.Context, pr principal.Principal, agentID uuid.UUID, ttl time.Duration, label string) (AgentProfile, string, error) {
 	if err := person(pr); err != nil {
@@ -66,10 +67,10 @@ func (p *Provider) CreateAgentProfile(ctx context.Context, pr principal.Principa
 	raw, hash := newRefreshToken()
 	out := AgentProfile{AgentID: agentID, SponsorID: pr.UserID, Label: cleanText(label, maxHostname)}
 	err := dbx.InOrg(ctx, p.pool, pr.OrgID, pr.UserID, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		if err := lockCaller(ctx, q, pr); err != nil {
+		if err := lockCaller(ctx, tx, pr); err != nil {
 			return err
 		}
+		q := dbq.New(tx)
 		name, ttl, err := lockProfileAgent(ctx, q, pr, agentID, ttl)
 		if err != nil {
 			return err

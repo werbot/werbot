@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk"
 )
@@ -36,9 +37,11 @@ var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenie
 // user ref.Lookup finds for the subject; else the member with the verified
 // email; else, with AllowSignup and a verified email, a new member without a
 // password. Otherwise it is ErrNoAccount, also when ref.Link refuses the
-// link as a duplicate, or a limits.LimitError when the plan has no place left
-// for a new member. A disabled member is ErrMembershipDisabled before
-// anything is written. ref.Link, the mapping of ref, the session and
+// link as a duplicate, or for a new member the refusal of an organization that
+// is not active or a limits.LimitError when the plan has no place left. A
+// disabled member is ErrMembershipDisabled before anything is written. In an
+// organization that is not active the mapping of ref only takes away (syncMapping).
+// ref.Link, the mapping of ref, the session and
 // auth.login {method: ref.Kind, idp_id[, role]} share one transaction. A
 // form login (ref.Password) of a user with a second factor commits the link
 // and the mapping with an mfa_token instead of the session: CompleteMFA opens
@@ -164,10 +167,13 @@ func externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, ref IdPRef, id
 
 // signupUser creates a member without a password (owner decision O2). An email
 // that may not sign up (checkSignup) is ErrNoAccount also when the plan has no
-// place left: only who would get an account hears of the limit.
+// place left or orgID is not active: only who would get an account hears of it.
 func signupUser(ctx context.Context, tx pgx.Tx, org limits.Org, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
 	st := newStore(tx)
 	if err := checkSignup(ctx, st, orgID, email); err != nil {
+		return uuid.Nil, err
+	}
+	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
 		return uuid.Nil, err
 	}
 	if err := org.Check(ctx, tx, sdk.LimitActiveHumans); err != nil {

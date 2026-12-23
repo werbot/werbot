@@ -14,6 +14,7 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 // RequestCommandApproval asks the approvers of a session's resource to allow
@@ -46,7 +47,7 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 		}
 	}
 	err = s.tx(ctx, in.OrgID, in.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
-		found, ok, err := existing(ctx, st, a)
+		found, ok, err := existing(ctx, st, tx, a)
 		if err != nil || ok {
 			a = found
 			return err
@@ -62,16 +63,20 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 
 // existingCommand is existing in a transaction of its own.
 func (s *Service) existingCommand(ctx context.Context, a Approval) (found Approval, ok bool, err error) {
-	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st *dbq.Queries, _ pgx.Tx) error {
-		found, ok, err = existing(ctx, st, a)
+	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st *dbq.Queries, tx pgx.Tx) error {
+		found, ok, err = existing(ctx, st, tx, a)
 		return err
 	})
 	return found, ok, err
 }
 
 // existing is the approval that already decides command a: an approved plan
-// step of its run (matchPlan) or an approval to reuse (reuseCommand).
-func existing(ctx context.Context, st *dbq.Queries, a Approval) (Approval, bool, error) {
+// step of its run (matchPlan) or an approval to reuse (reuseCommand). An
+// organization that is not active allows no command, also one approved before.
+func existing(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a Approval) (Approval, bool, error) {
+	if err := orgstate.RequireActive(ctx, tx, a.OrgID); err != nil {
+		return a, false, err
+	}
 	if plan, ok, err := matchPlan(ctx, st, a); err != nil || ok {
 		return plan, ok, err
 	}

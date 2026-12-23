@@ -13,9 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -27,13 +29,17 @@ func TestHostIdentityMapsErrors(t *testing.T) {
 		fmt.Errorf("member: %w", apperr.ErrNotFound):       sdk.ErrNotFound,
 		fmt.Errorf("team: %w", apperr.ErrAlreadyExists):    sdk.ErrAlreadyExists,
 		fmt.Errorf("email: %w", apperr.ErrInvalidArgument): sdk.ErrInvalidArgument,
+		orgstate.ErrSuspended:                              sdk.ErrOrgInactive,
+		orgstate.ErrPendingDeletion:                        sdk.ErrOrgInactive,
+		orgstate.ErrPurging:                                sdk.ErrOrgInactive,
 	} {
 		err := sdkErr(core)
 		require.ErrorIs(t, err, want, core.Error())
 		assert.Equal(t, want.Error()+": "+core.Error(), err.Error())
 	}
-	other := errors.New("db down")
-	assert.Equal(t, other, sdkErr(other), "other errors pass as they are")
+	for _, other := range []error{errors.New("db down"), &limits.LimitError{Limit: sdk.LimitActiveHumans}} {
+		assert.Equal(t, other, sdkErr(other), "other errors pass as they are")
+	}
 	assert.NoError(t, sdkErr(nil))
 
 	pool, _ := dbtest.New(t)

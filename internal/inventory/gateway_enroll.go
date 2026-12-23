@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 )
 
@@ -56,7 +57,8 @@ func (g *Gateways) issue(csrDER []byte, gatewayID, instanceID uuid.UUID) ([]byte
 
 // Enroll spends one use of the join token and registers a new instance of its
 // pool. Any failure after the spend rolls it back, also a gateway version the
-// server does not accept, which only the holder of a valid token learns. A host
+// server does not accept or an organization that is not active (the errors of
+// orgstate), which only the holder of a valid token learns. A host
 // key that cannot be opened spends nothing: the pool never gets another one.
 func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, error) {
 	hash, fingerprint, ok := parseJoinToken(r.JoinToken)
@@ -90,7 +92,7 @@ func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, err
 		if err != nil {
 			return err
 		}
-		if err := checkEnrollVersion(ctx, st, r); err != nil {
+		if err := mayEnroll(ctx, tx, tok.OrgID, r); err != nil {
 			return err
 		}
 		instanceID, err := uuid.NewV7()
@@ -115,6 +117,15 @@ func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, err
 		return Enrollment{}, err
 	}
 	return out, nil
+}
+
+// mayEnroll refuses r in an organization that is not active and with a version the
+// server does not accept.
+func mayEnroll(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, r EnrollRequest) error {
+	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
+		return err
+	}
+	return checkEnrollVersion(ctx, newStore(tx), r)
 }
 
 // Renew issues a new certificate with the same common name. The serial the

@@ -2,6 +2,9 @@ package identity
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/url"
@@ -176,16 +179,19 @@ func TestRevokeEndsCodesBeforeCLISessions(t *testing.T) {
 	s := newCLIStand(t)
 	org := seedOrg(t, s.pool, "Acme")
 	alice := sessionOf(t, s.svc, sessionIn(t, s.svc, s.pool, seedUser(t, s.pool, org, "alice", principal.RoleMember), org))
-	var d struct {
-		DeviceCode string `json:"device_code"`
-		UserCode   string `json:"user_code"`
-	}
-	s.postForm(t, "/oauth/device_authorization", url.Values{"client_id": {oauth.ClientCLI}, "scope": {"openid offline_access"}}, &d)
-	require.NoError(t, s.prov.ApproveDeviceCode(t.Context(), alice, d.UserCode))
+	agent := dbtest.Agent(t, s.pool, org, alice.UserID, "client")
+	code, verifier := rand.Text(), rand.Text()+rand.Text()
+	challenge := sha256.Sum256([]byte(verifier))
+	_, err := s.pool.Exec(t.Context(), `INSERT INTO oauth_auth_request (client_id, redirect_uri, code_challenge, code_hash, scopes, user_id, org_id, agent_id, approved_session, expires_at)
+		SELECT $1, 'http://127.0.0.1/cb', $2, $3, '{openid,offline_access}', user_id, org_id, $4, id, now() + interval '10 minutes' FROM user_session WHERE id = $5`,
+		oauth.ClientCLI, base64.RawURLEncoding.EncodeToString(challenge[:]), hashSecret(code), agent, alice.SessionID)
+	require.NoError(t, err)
+	// The exchange locks the organization before it spends the code; the new
+	// session refers to the agent, so there it holds the code.
 	first, second := dbtest.InOrder(t, s.pool, func() error {
 		var tr cliTokens
 		if s.postForm(t, "/oauth/token", url.Values{
-			"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "client_id": {oauth.ClientCLI}, "device_code": {d.DeviceCode},
+			"grant_type": {"authorization_code"}, "client_id": {oauth.ClientCLI}, "code": {code}, "code_verifier": {verifier}, "redirect_uri": {"http://127.0.0.1/cb"},
 		}, &tr) != http.StatusOK {
 			return errors.New(tr.Error)
 		}
@@ -195,7 +201,7 @@ func TestRevokeEndsCodesBeforeCLISessions(t *testing.T) {
 			_, _, err := revokeSessions(context.Background(), newStore(tx), org, alice.UserID, "idp")
 			return err
 		})
-	}, "SELECT 1 FROM organization WHERE id = $1 FOR UPDATE", org)
+	}, "SELECT 1 FROM agent WHERE id = $1 FOR UPDATE", agent)
 	require.NoError(t, first, "control: the exchange succeeds")
 	require.NoError(t, second)
 	assert.Equal(t, 1, count(t, s.pool, "SELECT count(*) FROM cli_session WHERE user_id = $1", alice.UserID), "control: it opened a session")

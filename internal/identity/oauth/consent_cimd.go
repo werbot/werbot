@@ -64,11 +64,10 @@ func (p *Provider) approveCIMD(ctx context.Context, pr principal.Principal, id u
 		return "", err
 	}
 	err = dbx.System(ctx, p.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		if err := lockCaller(ctx, q, pr); err != nil {
+		if err := lockCaller(ctx, tx, pr); err != nil {
 			return err
 		}
-		n, err := q.ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID,
+		n, err := dbq.New(tx).ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID,
 			AgentID: &agentID, IdpBound: pr.IdPBound, SessionID: &pr.SessionID})
 		if err == nil && n == 0 {
 			return errNoRequest

@@ -377,8 +377,9 @@ const getLoginUser = `-- name: GetLoginUser :one
 SELECT u.id, u.password_hash, m.org_id, (m.disabled_at IS NOT NULL)::bool AS disabled
 FROM users u LEFT JOIN membership m ON m.user_id = u.id AND (m.role = 'owner'
     OR NOT EXISTS (SELECT 1 FROM org_setting s WHERE s.org_id = m.org_id AND s.sso_enforced))
+LEFT JOIN organization o ON o.id = m.org_id
 WHERE lower(u.email) = $1
-ORDER BY (m.disabled_at IS NOT NULL), m.created_at
+ORDER BY (m.disabled_at IS NOT NULL), (o.state <> 'active'), m.created_at
 LIMIT 1
 `
 
@@ -389,10 +390,10 @@ type GetLoginUserRow struct {
 	Disabled     bool
 }
 
-// The user's first enabled membership (by created_at) a password may open a
-// session in is the organization of the session: with sso_enforced only an
-// owner's counts. disabled is set when every such membership is disabled. A
-// user without one is still found.
+// The user's first enabled membership (in an active organization, then by
+// created_at) a password may open a session in is the organization of the
+// session: with sso_enforced only an owner's counts. disabled is set when every
+// such membership is disabled. A user without one is still found.
 func (q *Queries) GetLoginUser(ctx context.Context, email string) (GetLoginUserRow, error) {
 	row := q.db.QueryRow(ctx, getLoginUser, email)
 	var i GetLoginUserRow
@@ -1098,6 +1099,18 @@ func (q *Queries) LookupSSHKeyUser(ctx context.Context, arg LookupSSHKeyUserPara
 		&i.TeamIds,
 	)
 	return i, err
+}
+
+const orgActive = `-- name: OrgActive :one
+SELECT (state = 'active')::bool FROM organization WHERE id = $1
+`
+
+// Read without a lock: a sign-in does not wait for a change of the state.
+func (q *Queries) OrgActive(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, orgActive, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const removeTeamMember = `-- name: RemoveTeamMember :execrows

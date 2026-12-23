@@ -13,6 +13,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -23,8 +24,9 @@ type ProvisionInput = sdk.ProvisionInput
 // the caller's tx; an existing membership keeps its role and state. A user
 // the organization may not link, also one with a password who never proved the
 // address, or an account it may not create (emailTrust), is ErrAlreadyExists
-// before anything is written; so is a limits.LimitError, when the plan has no
-// place left for a new member. The plan is the one cached when the module asked
+// before anything is written; so are the refusal of an organization that is not
+// active (requireJoinable) and a limits.LimitError, when the plan has no place
+// left for a new member. The plan is the one cached when the module asked
 // for the grant of orgID, before it opened tx: one that is not cached is asked
 // for while tx holds a connection. A new user (created) has no password, as an IdP
 // signup: its login comes from in.LoginHint, else from the email; its name is
@@ -38,6 +40,9 @@ func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in 
 	st := newStore(tx)
 	userID, created, err = provisionTarget(ctx, st, orgID, email)
 	if err == nil {
+		err = requireJoinable(ctx, tx, orgID, userID)
+	}
+	if err == nil {
 		err = checkJoin(ctx, tx, org, orgID, userID)
 	}
 	if err == nil && created {
@@ -47,6 +52,22 @@ func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in 
 		return uuid.Nil, false, err
 	}
 	return userID, created, st.JoinOrg(ctx, dbq.JoinOrgParams{OrgID: orgID, UserID: userID})
+}
+
+// requireJoinable refuses userID (uuid.Nil: a user not created yet) as a new
+// member of an organization that is not active (orgstate.RequireActive). A member
+// passes: nothing is joined, and an identity provider that creates the user again
+// to disable them must get that far.
+func requireJoinable(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error {
+	refused := orgstate.RequireActive(ctx, tx, orgID)
+	if !errors.Is(refused, apperr.ErrFailedPrecondition) {
+		return refused
+	}
+	_, err := newStore(tx).GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return refused
+	}
+	return err
 }
 
 // provisionTarget finds the user with email that orgID may make its member;

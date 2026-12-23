@@ -15,7 +15,8 @@ import (
 // the session ended before the cutoff @before (NULL: none is due by age).
 // @left_out are the stores and data keys whose recordings the pass leaves as they
 // are. A recording whose recording.lock job is not finished is not due yet: its
-// lock rules were not asked (Ruling T7b-b).
+// lock rules were not asked (Ruling T7b-b). An organization that is to be deleted
+// has none due, also when the deletion commits during a pass.
 //
 // It is not in queries, because sqlc does not know river_job. NOT IN is one
 // lookup for the page; NOT EXISTS reads the jobs again for each recording and
@@ -25,6 +26,7 @@ const dueRecordings = `
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.org_id = @org_id AND s.ended_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = @org_id AND o.state = 'pending_deletion')
   AND ((r.retain_until IS NOT NULL AND r.retain_until <= @now)
     OR (r.retain_until IS NULL AND s.ended_at < @before))
   AND r.store <> ALL(@left_out::text[]) AND (r.enc_key IS NULL OR r.enc_key <> ALL(@left_out::text[]))

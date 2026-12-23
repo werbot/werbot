@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/audit/dbq"
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
@@ -135,7 +136,8 @@ func (r *OrgRetention) organizations(ctx context.Context) (orgs []*orgPass, err 
 }
 
 // turn deletes days of o for r.slice; more means that some may be left. The
-// plan is that of the turn, the hold windows are read again for every day.
+// plan is that of the turn, the hold windows are read again for every day. An
+// organization that is to be deleted loses nothing: its owner can bring it back.
 func (r *OrgRetention) turn(ctx context.Context, o *orgPass, now time.Time) (more bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, r.limit)
 	defer cancel()
@@ -144,13 +146,7 @@ func (r *OrgRetention) turn(ctx context.Context, o *orgPass, now time.Time) (mor
 	if err != nil {
 		return false, err
 	}
-	cutoff := func(tx pgx.Tx) (time.Time, error) {
-		d, err := keep(ctx, tx, r.setting)
-		if err != nil || !r.shorter(d) {
-			return time.Time{}, err
-		}
-		return utcDay(now.Add(-d)), nil
-	}
+	cutoff := func(tx pgx.Tx) (time.Time, error) { return r.cutoff(ctx, tx, o.id, keep, now) }
 	var before time.Time
 	if err := dbx.System(ctx, r.pool, dbx.ReasonRetention, func(tx pgx.Tx) (err error) {
 		before, err = cutoff(tx)
@@ -164,6 +160,21 @@ func (r *OrgRetention) turn(ctx context.Context, o *orgPass, now time.Time) (mor
 			return more, err
 		}
 	}
+}
+
+// cutoff is the UTC day before which orgID loses its events by keep, the answer of
+// PlanKeep; zero: it loses none.
+func (r *OrgRetention) cutoff(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, keep func(context.Context, pgx.Tx, time.Duration) (time.Duration, error), now time.Time) (time.Time, error) {
+	d, err := keep(ctx, tx, r.setting)
+	if err != nil || !r.shorter(d) {
+		return time.Time{}, err
+	}
+	var deleting bool
+	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM organization WHERE id = $1 AND state = $2)", orgID, orgstate.PendingDeletion).Scan(&deleting)
+	if err != nil || deleting {
+		return time.Time{}, err
+	}
+	return utcDay(now.Add(-d)), nil
 }
 
 // shorter reports whether an organization that keeps its events for d loses

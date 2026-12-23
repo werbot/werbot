@@ -10,6 +10,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -27,6 +28,9 @@ var _ sdk.Identity = hostIdentity{}
 // sdkErrs are the core errors a module can tell apart, most specific first.
 var sdkErrs = []struct{ core, sdk error }{
 	{identity.ErrLastOwner, sdk.ErrLastOwner},
+	{orgstate.ErrSuspended, sdk.ErrOrgInactive},
+	{orgstate.ErrPendingDeletion, sdk.ErrOrgInactive},
+	{orgstate.ErrPurging, sdk.ErrOrgInactive},
 	{apperr.ErrNotFound, sdk.ErrNotFound},
 	{apperr.ErrAlreadyExists, sdk.ErrAlreadyExists},
 	{apperr.ErrInvalidArgument, sdk.ErrInvalidArgument},
@@ -44,7 +48,8 @@ func sdkErr(err error) error {
 }
 
 func (h hostIdentity) ExternalLogin(ctx context.Context, ref sdk.IdPRef, id sdk.ExternalIdentity, userAgent string) (sdk.LoginResult, error) {
-	return h.svc.ExternalLogin(ctx, ref, id, userAgent)
+	res, err := h.svc.ExternalLogin(ctx, ref, id, userAgent)
+	return res, sdkErr(err)
 }
 
 func (h hostIdentity) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {

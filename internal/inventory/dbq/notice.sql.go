@@ -48,7 +48,8 @@ func (q *Queries) OrgOwnerEmails(ctx context.Context, orgID uuid.UUID) ([]OrgOwn
 const orgsWithRecentInstances = `-- name: OrgsWithRecentInstances :many
 SELECT org_id, array_agg(DISTINCT version)::text[] AS versions
 FROM gateway_instance
-WHERE org_id > $1 AND last_seen_at > now() - make_interval(secs => $2::float8)
+WHERE org_id > $1 AND EXISTS (SELECT 1 FROM organization o WHERE o.id = org_id AND o.state = 'active')
+  AND last_seen_at > now() - make_interval(secs => $2::float8)
 GROUP BY org_id
 ORDER BY org_id
 LIMIT $3
@@ -66,8 +67,8 @@ type OrgsWithRecentInstancesRow struct {
 }
 
 // A page of organizations after the given id that have an instance seen within
-// the window, with the versions of those instances. Read by the fan-out in a
-// system transaction, over every organization.
+// the window, with the versions of those instances; one that is not active gets
+// no letter. Read by the fan-out in a system transaction, over every organization.
 func (q *Queries) OrgsWithRecentInstances(ctx context.Context, arg OrgsWithRecentInstancesParams) ([]OrgsWithRecentInstancesRow, error) {
 	rows, err := q.db.Query(ctx, orgsWithRecentInstances, arg.After, arg.WindowSeconds, arg.Page)
 	if err != nil {

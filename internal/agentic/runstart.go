@@ -11,12 +11,18 @@ import (
 	"github.com/werbot/werbot/internal/agentic/dbq"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 // startRun starts a run of agent agentID inside tx (audit agent.run.start):
 // the shared body of StartRun and RunForSession. cliSessionID is the CLI
-// session that opens the run (nil: none); its revoke ends the run.
+// session that opens the run (nil: none); its revoke ends the run. An
+// organization that is not active starts none (the errors of orgstate); it is
+// locked first, as a change of its state locks it before the sessions and runs.
 func startRun(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, agentID uuid.UUID, client, reason string, cliSessionID *uuid.UUID) (Run, error) {
+	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
+		return Run{}, err
+	}
 	g, err := openGate(ctx, st, orgID, agentID)
 	if err != nil {
 		return Run{}, err

@@ -27,6 +27,10 @@ var (
 	// ErrLastOwner refuses to disable the last enabled owner of an
 	// organization.
 	ErrLastOwner = errors.New("sdk: last owner cannot be disabled")
+	// ErrOrgInactive refuses to give access in an organization that is
+	// suspended, waits for its deletion or is being purged. Taking access away
+	// still works there, and so does a call that changes nothing.
+	ErrOrgInactive = errors.New("sdk: organization is not active")
 )
 
 // The reasons Identity.Deprovision and Identity.RevokeSessions accept.
@@ -120,13 +124,14 @@ type LoginResult struct {
 // errors above with errors.Is, and an error leaves tx for the caller to
 // roll back, unless the method says it keeps tx usable.
 type Identity interface {
-	// ExternalLogin signs in the user id that ref vouched for: the user
-	// linked to the subject, else the member with the verified email, else
-	// a new member when ref allows signup. Anything else is a permission
-	// error, or ErrLimitReached when the plan of the organization has no
-	// place left for a new member. The mapping of ref syncs the user's teams
-	// and role (an owner keeps the role). A form login (ref.Password) of a
-	// user with a second factor answers MFAToken instead of Token.
+	// ExternalLogin signs in the user id that ref vouched for: the user linked
+	// to the subject, else the member with the verified email, else a new
+	// member when ref allows signup. Anything else is a permission error, or,
+	// for a new member, ErrOrgInactive when the organization is not active and
+	// ErrLimitReached when its plan has no place left. The mapping of ref
+	// syncs the user's teams and role (an owner keeps the role). A form login
+	// (ref.Password) of a user with a second factor answers MFAToken instead
+	// of Token.
 	ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error)
 	// Deprovision disables the membership of userID in orgID for reason
 	// (ReasonSCIM, ReasonSSF, ReasonIdP or ReasonInactive; source, 1-128 bytes, names the
@@ -138,11 +143,12 @@ type Identity interface {
 	Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error
 	// Reactivate enables a disabled membership; role and teams stay, no
 	// session is restored. An enabled member is left as is. A source outside
-	// 1-128 bytes is ErrInvalidArgument, a user outside orgID ErrNotFound.
-	// Without a place left in the plan of orgID it is ErrLimitReached; call
-	// Host.Grant for orgID before you open tx, as for Provision. Call it before
-	// Deprovision and RevokeSessions, or in a transaction of its own: after
-	// them it can deadlock with another change of the members.
+	// 1-128 bytes is ErrInvalidArgument, a user outside orgID ErrNotFound. It
+	// is ErrOrgInactive when orgID is not active, and ErrLimitReached without
+	// a place left in its plan; both keep tx usable. Call Host.Grant for orgID
+	// before you open tx, as for Provision. Call it before Deprovision and
+	// RevokeSessions, or in a transaction of its own: after them it can
+	// deadlock with another change of the members.
 	Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error
 	// RevokeSessions ends the user's sessions in orgID for reason, as
 	// Deprovision does, and keeps the membership. Another reason is
@@ -161,8 +167,9 @@ type Identity interface {
 	// An email without a local part and a domain is ErrInvalidArgument. It
 	// looks up users of the whole installation: call it with the tx of
 	// Host.System("module:<Name>:provision").
-	// A new member without a place left in the plan of orgID is
-	// ErrLimitReached. Call Host.Grant for orgID before you open tx: a plan
+	// A new member is ErrOrgInactive when orgID is not active, and
+	// ErrLimitReached without a place left in its plan.
+	// Call Host.Grant for orgID before you open tx: a plan
 	// that is not cached is asked for while tx holds a connection, and a
 	// limit that cannot be read in time does not apply. In one transaction it
 	// comes before Deprovision and RevokeSessions, as Reactivate does.
@@ -171,7 +178,8 @@ type Identity interface {
 	// rules of ref.Mapping over groups: the highest match, "member" when no
 	// rule matches, unchanged without role rules. Team rules are ignored;
 	// an owner is never changed and never granted; a user outside
-	// ref.OrgID is left alone (nil).
+	// ref.OrgID is left alone (nil). Making somebody an admin of an
+	// organization that is not active is ErrOrgInactive and keeps tx usable.
 	ApplyRoleMapping(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, groups []string) error
 	// CreateTeam creates an empty team: a name of 1-64 characters
 	// (ErrInvalidArgument), unique in orgID (ErrAlreadyExists, which ends
@@ -185,7 +193,8 @@ type Identity interface {
 	DeleteTeam(ctx context.Context, tx pgx.Tx, orgID, teamID uuid.UUID) error
 	// SetTeamMember adds userID to the team teamID (member) or removes it;
 	// it keeps tx usable when nothing changes. A team or user outside orgID
-	// is ErrNotFound.
+	// is ErrNotFound. Adding to a team of an organization that is not active
+	// is ErrOrgInactive and keeps tx usable.
 	SetTeamMember(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) error
 	// UserByVerifiedEmail returns the enabled member of orgID whose email is
 	// email (any case) and verified: proven by an accepted invite, a

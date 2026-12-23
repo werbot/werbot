@@ -199,13 +199,14 @@ func (q *Queries) RecordingRetentionCutoff(ctx context.Context, arg RecordingRet
 const recordingRetentionOrgs = `-- name: RecordingRetentionOrgs :many
 
 SELECT o.id FROM organization o
-WHERE EXISTS (SELECT 1 FROM recording r WHERE r.org_id = o.id)
+WHERE o.state <> 'pending_deletion' AND EXISTS (SELECT 1 FROM recording r WHERE r.org_id = o.id)
 ORDER BY random()
 `
 
 // Recording retention (recording.retention). A system job that takes one
 // organization at a time.
 // The organizations with recordings, in random order: none is always the last.
+// One that is to be deleted keeps its recordings: its owner can bring it back.
 func (q *Queries) RecordingRetentionOrgs(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, recordingRetentionOrgs)
 	if err != nil {

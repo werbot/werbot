@@ -33,7 +33,7 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		Users:        tunnelUsers{s.Identity, s.Agents, s.Sessions},
 		Resources:    tunnelResources{s.Inventory},
 		Credentials:  creds,
-		Snapshots:    tunnelSnapshots{s: s, logger: logger},
+		Snapshots:    activeSnapshots{tunnelSnapshots{s: s, logger: logger}},
 		Sessions:     tunnelSessions{s.Sessions, s.Agents, openWait, make(chan struct{}, maxWaiting)},
 		Recordings:   s.Recordings,
 		Health:       tunnelResources{s.Inventory},

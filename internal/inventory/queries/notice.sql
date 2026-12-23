@@ -24,11 +24,12 @@ ORDER BY u.email;
 
 -- name: OrgsWithRecentInstances :many
 -- A page of organizations after the given id that have an instance seen within
--- the window, with the versions of those instances. Read by the fan-out in a
--- system transaction, over every organization.
+-- the window, with the versions of those instances; one that is not active gets
+-- no letter. Read by the fan-out in a system transaction, over every organization.
 SELECT org_id, array_agg(DISTINCT version)::text[] AS versions
 FROM gateway_instance
-WHERE org_id > @after AND last_seen_at > now() - make_interval(secs => @window_seconds::float8)
+WHERE org_id > @after AND EXISTS (SELECT 1 FROM organization o WHERE o.id = org_id AND o.state = 'active')
+  AND last_seen_at > now() - make_interval(secs => @window_seconds::float8)
 GROUP BY org_id
 ORDER BY org_id
 LIMIT @page;

@@ -184,6 +184,11 @@ Reading makes nothing new: the list of the SSH CAs leaves out a CA that the orga
 
 Signing in, the second factor, the profile and the change to another organization work in every state, and so do the pages of an instance admin. Requests outside the RPC services answer `403` with the same text, a download of an export `409`. When the server cannot tell the state of an organization, it refuses the request as unavailable.
 
+What an identity provider sends goes on, as far as it takes access away: disabling a member, ending sessions, removing somebody from a team, the way from admin back to member. What gives access is refused and is not made up for when the organization is active again:
+
+- **SCIM** (Enterprise) answers `403` `organization is not active` to a new member, to enabling a member, to adding somebody to a team and to making somebody an admin. A request that adds and removes members of a group is refused as a whole, so its removals are not applied either until the provider sends them again. After the organization is resumed or restored, run a full synchronization at the provider.
+- **Shared Signals** (Enterprise): an `account-enabled` is recorded as `rejected` for good, also when the provider sends the same event again. After the organization is resumed or restored, an admin enables that person on the Members page.
+
 ## How Werbot protects data
 
 - Only idempotent operations are retried, through the spool: a chunk by `seq`, `FinishRecording`, `EndSession`.

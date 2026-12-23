@@ -17,14 +17,19 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
-// enroll is the locking transaction of Enroll. Lock order: token row, the
+// enroll is the locking transaction of Enroll. Lock order: the organization,
+// which must be active (the errors of orgstate), the token row, the
 // organization's host lock, its org_ca rows, then the host row. No CA or
 // other pool use happens here (Ruling T5-b); the CA state the certificate
 // was signed in is checked against the locked rows (Ruling T4-a).
 func (h *Hosts) enroll(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e *enrollment) error {
+	if err := orgstate.RequireActive(ctx, tx, e.tok.OrgID); err != nil {
+		return err
+	}
 	tok, err := st.LockHostJoinToken(ctx, hostTokenHash(e.in.Token))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrInvalidJoinToken

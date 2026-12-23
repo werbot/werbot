@@ -33,8 +33,9 @@ WHERE session_id = @session_id AND org_id = @org_id;
 
 -- name: RecordingRetentionOrgs :many
 -- The organizations with recordings, in random order: none is always the last.
+-- One that is to be deleted keeps its recordings: its owner can bring it back.
 SELECT o.id FROM organization o
-WHERE EXISTS (SELECT 1 FROM recording r WHERE r.org_id = o.id)
+WHERE o.state <> 'pending_deletion' AND EXISTS (SELECT 1 FROM recording r WHERE r.org_id = o.id)
 ORDER BY random();
 
 -- name: RecordingRetentionCutoff :many

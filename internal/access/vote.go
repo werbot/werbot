@@ -13,6 +13,7 @@ import (
 
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -46,9 +47,12 @@ type locked struct {
 
 // vote records the vote of user on approval id and decides the approval by
 // its rule: the core rule lets the first vote decide, a module rule
-// evaluates the votes so far. It holds the approval row from the first
-// statement to the end of tx, so concurrent votes run one by one.
+// evaluates the votes so far. It holds the organization, which must be active,
+// and the approval row to the end of tx, so concurrent votes run one by one.
 func (s *Service) vote(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, user, id uuid.UUID, in voteInput, set Settings) (Approval, error) {
+	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
+		return Approval{}, err
+	}
 	l, err := s.lockDecidable(ctx, st, orgID, user, id, in)
 	if err != nil {
 		return Approval{}, err

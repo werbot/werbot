@@ -19,7 +19,7 @@ The IdP is the transmitter, Werbot the receiver. The connection is a stream: Wer
 | RISC `account-purged` | The same as `account-disabled`. The member stays, disabled. |
 | RISC `account-enabled` | Enables the membership again, whatever disabled it (SCIM, the hourly check or an earlier event). |
 
-Other event types are ignored. Each applied event is audited as `ssf.event` with the type, the subject format and the result: `applied`, `unresolved` (no single member matches the subject) or `rejected` (the last enabled owner, who is never disabled). A disable is audited as `member.deprovision` with the source `ssf:<stream id>`.
+Other event types are ignored. Each applied event is audited as `ssf.event` with the type, the subject format and the result: `applied`, `unresolved` (no single member matches the subject) or `rejected` (the last enabled owner, who is never disabled, and an `account-enabled` that the plan or the state of the organization does not allow). A rejected event is final. An `account-enabled` that came while the organization was suspended or waited for its deletion is not made up for later: once the organization is active again, an admin enables that person on the Members page. A disable is audited as `member.deprovision` with the source `ssf:<stream id>`.
 
 ## Subjects
 

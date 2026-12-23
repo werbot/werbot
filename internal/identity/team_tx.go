@@ -38,9 +38,10 @@ func (s *Service) DeleteTeamTx(ctx context.Context, tx pgx.Tx, orgID, teamID uui
 }
 
 // SetTeamMemberTx adds userID to the team teamID of orgID (member) or
-// removes it; nothing to change is nil.
+// removes it; nothing to change is nil. An organization that is not active
+// refuses a new member of a team (the errors of orgstate) and keeps tx usable.
 func (s *Service) SetTeamMemberTx(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) error {
-	_, err := setTeamMember(ctx, newStore(tx), orgID, teamID, userID, member)
+	_, err := setTeamMember(ctx, tx, orgID, teamID, userID, member)
 	return err
 }
 
@@ -50,7 +51,7 @@ func (s *Service) SetTeamMemberTx(ctx context.Context, tx pgx.Tx, orgID, teamID,
 // unlike the functions above. A team outside orgID or a user not in the
 // team is ErrNotFound and leaves tx usable.
 func (s *Service) RemoveTeamMemberTx(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, actor *uuid.UUID, reason string) error {
-	changed, err := setTeamMember(ctx, newStore(tx), orgID, teamID, userID, false)
+	changed, err := setTeamMember(ctx, tx, orgID, teamID, userID, false)
 	if errors.Is(err, apperr.ErrNotFound) || err == nil && !changed {
 		return fmt.Errorf("team member not found: %w", apperr.ErrNotFound)
 	}
@@ -87,8 +88,10 @@ func deleteTeam(ctx context.Context, st *dbq.Queries, orgID, teamID uuid.UUID) (
 }
 
 // setTeamMember adds or removes userID; changed reports whether a row did.
-// The team and the member must exist in orgID, checked before any write.
-func setTeamMember(ctx context.Context, st *dbq.Queries, orgID, teamID, userID uuid.UUID, member bool) (changed bool, err error) {
+// The team and the member must exist in orgID, checked before any write; nobody
+// joins a team of an organization that is not active (whileActive).
+func setTeamMember(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) (changed bool, err error) {
+	st := newStore(tx)
 	ok, err := st.TeamAndMemberExist(ctx, dbq.TeamAndMemberExistParams{TeamID: teamID, OrgID: orgID, UserID: userID})
 	if err != nil {
 		return false, err
@@ -96,11 +99,12 @@ func setTeamMember(ctx context.Context, st *dbq.Queries, orgID, teamID, userID u
 	if !ok {
 		return false, fmt.Errorf("team or member not found: %w", apperr.ErrNotFound)
 	}
-	var n int64
 	if member {
-		n, err = st.JoinTeam(ctx, dbq.JoinTeamParams{TeamID: teamID, OrgID: orgID, UserID: userID})
-	} else {
-		n, err = st.RemoveTeamMember(ctx, dbq.RemoveTeamMemberParams{TeamID: teamID, OrgID: orgID, UserID: userID})
+		return whileActive(ctx, tx, orgID, func(tx pgx.Tx) (bool, error) {
+			n, err := newStore(tx).JoinTeam(ctx, dbq.JoinTeamParams{TeamID: teamID, OrgID: orgID, UserID: userID})
+			return n > 0, err
+		})
 	}
+	n, err := st.RemoveTeamMember(ctx, dbq.RemoveTeamMemberParams{TeamID: teamID, OrgID: orgID, UserID: userID})
 	return n > 0, err
 }

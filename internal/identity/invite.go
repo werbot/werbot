@@ -13,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk"
 )
@@ -107,7 +108,8 @@ func (s *Service) sendInvite(ctx context.Context, tx pgx.Tx, in invitation) erro
 // each way verifies the invited email. Both get a session in the organization,
 // unless the user has a second factor or the organization lets the invited role
 // sign in only through its identity provider: then token is "" and the user
-// signs in through the login page. A plan without a place left refuses a new
+// signs in through the login page. An organization that is not active takes
+// nobody (orgstate.RequireActive), and a plan without a place left refuses a new
 // member (limits.LimitError). Any failure leaves the token unspent.
 func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent string) (string, error) {
 	orgID, err := s.inviteOrg(ctx, in.Token)
@@ -157,7 +159,8 @@ func (s *Service) inviteOrg(ctx context.Context, raw string) (uuid.UUID, error) 
 }
 
 // joinInvitee makes the invitee of c a member and returns the user, who is
-// created only after the limit check.
+// created only after the limit check. The organization, which must be active, is
+// asked last: user, limit, membership, organization. A refusal undoes the rest.
 func joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, in AcceptInput) (uuid.UUID, error) {
 	st := newStore(tx)
 	userID, create, err := invitee(ctx, st, c.Email, in)
@@ -174,7 +177,10 @@ func joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, 
 			return uuid.Nil, err
 		}
 	}
-	return userID, joinInvited(ctx, tx, st, userID, c)
+	if err := joinInvited(ctx, tx, st, userID, c); err != nil {
+		return uuid.Nil, err
+	}
+	return userID, orgstate.RequireActive(ctx, tx, *c.OrgID)
 }
 
 // inviteSession opens the session of an invitee who is not signed in; a user

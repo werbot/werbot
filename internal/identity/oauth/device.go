@@ -146,11 +146,11 @@ func (p *Provider) ApproveDeviceCode(ctx context.Context, pr principal.Principal
 	if err := matchOrgHint(r.OrgHint, pr.OrgID, r.OrgName); err != nil {
 		return err
 	}
-	return p.update(ctx, errNoDevice, func(q *dbq.Queries) (int64, error) {
-		if err := lockCaller(ctx, q, pr); err != nil {
+	return p.update(ctx, errNoDevice, func(tx pgx.Tx) (int64, error) {
+		if err := lockCaller(ctx, tx, pr); err != nil {
 			return 0, err
 		}
-		return q.ApproveDeviceCode(ctx, dbq.ApproveDeviceCodeParams{UserCode: code, UserID: &pr.UserID, OrgID: &pr.OrgID,
+		return dbq.New(tx).ApproveDeviceCode(ctx, dbq.ApproveDeviceCodeParams{UserCode: code, UserID: &pr.UserID, OrgID: &pr.OrgID,
 			IdpBound: pr.IdPBound, SessionID: &pr.SessionID})
 	})
 }
@@ -161,7 +161,7 @@ func (p *Provider) DenyDeviceCode(ctx context.Context, pr principal.Principal, u
 	if err != nil {
 		return err
 	}
-	return p.update(ctx, errNoDevice, func(q *dbq.Queries) (int64, error) { return q.DenyDeviceCode(ctx, code) })
+	return p.update(ctx, errNoDevice, func(tx pgx.Tx) (int64, error) { return dbq.New(tx).DenyDeviceCode(ctx, code) })
 }
 
 // consentUserCode: a browser session and a well-formed user code.

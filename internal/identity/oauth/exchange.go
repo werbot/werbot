@@ -47,7 +47,8 @@ var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 // and starts one run of it; client and reason describe the run, and the
 // subject's CLI session cliSessionID opens it (its revoke ends the run).
 // apperr.ErrPermissionDenied (agent frozen or locked),
-// apperr.ErrUnauthenticated (the session revoked meanwhile) and
+// apperr.ErrUnauthenticated (the session revoked meanwhile),
+// the refusals of orgstate (the organization is not active) and
 // sdk.ErrLimitReached (no room for a new agent; the client reads its text)
 // answer invalid_grant, any other error is a server error; either way no
 // token is issued.
@@ -122,6 +123,9 @@ func (s *storage) CreateTokenExchangeRequest(ctx context.Context, _ op.TokenExch
 	}
 	if errors.Is(err, apperr.ErrUnauthenticated) { // revoked after liveSubject
 		return oidc.ErrInvalidGrant().WithDescription("cli session ended")
+	}
+	if inactiveOrg(err) {
+		return errInactiveOrg()
 	}
 	if errors.Is(err, sdk.ErrLimitReached) {
 		return oidc.ErrInvalidGrant().WithDescription("%s", err)

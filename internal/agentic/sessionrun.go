@@ -11,6 +11,7 @@ import (
 	"github.com/werbot/werbot/internal/agentic/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 var (
@@ -69,10 +70,14 @@ func (s *Service) latestSessionRun(ctx context.Context, orgID, cliSessionID uuid
 	return run, err == nil, err
 }
 
-// openSessionRun is the slow path inside tx: lock the agent and the
-// session, re-read its latest run (a concurrent call may have started one)
-// and start a run when none is live. It returns the id of the live run.
+// openSessionRun is the slow path inside tx: lock the organization, which must
+// be active (see startRun), the agent and the session, re-read its latest run (a
+// concurrent call may have started one) and start a run when none is live. It
+// returns the id of the live run.
 func openSessionRun(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, cliSessionID uuid.UUID, client string) (uuid.UUID, error) {
+	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
+		return uuid.Nil, err
+	}
 	agentID, err := lockSession(ctx, st, orgID, cliSessionID)
 	if err != nil {
 		return uuid.Nil, err

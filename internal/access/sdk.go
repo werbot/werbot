@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/tenancy"
 	"github.com/werbot/werbot/sdk"
@@ -37,6 +38,9 @@ var sdkErrs = []struct{ core, sdk error }{
 	{errCannotDecide, sdk.ErrNotEligible},
 	{errChatDisabled, sdk.ErrNotEligible},
 	{errAlreadyVoted, sdk.ErrNotEligible},
+	{orgstate.ErrSuspended, sdk.ErrNotEligible},
+	{orgstate.ErrPendingDeletion, sdk.ErrNotEligible},
+	{orgstate.ErrPurging, sdk.ErrNotEligible},
 	{errNotPending, sdk.ErrNotPending},
 	{errExpired, sdk.ErrNotPending},
 	{apperr.ErrNotFound, sdk.ErrNotFound},

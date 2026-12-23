@@ -14,6 +14,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk"
 )
@@ -185,8 +186,9 @@ func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID u
 
 // Reactivate enables userID's disabled membership in orgID in the caller's
 // tx and audits member.reactivate by the system. Role and teams stay as
-// they were; no session is restored. An enabled member is left as is. Without
-// a place left in the plan it is a limits.LimitError; as to the plan, see
+// they were; no session is restored. An enabled member is left as is. An
+// organization that is not active refuses (orgstate.RequireActive), and one
+// without a place left in the plan with a limits.LimitError; as to the plan, see
 // Provision.
 func (s *Service) Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error {
 	if err := checkSource(source); err != nil {
@@ -223,6 +225,7 @@ func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, u
 // locks, and then runs audit; an enabled member is left as is and not audited.
 // The place in the plan is checked first because of the lock order, but a
 // refusal counts only once lock let the caller in and the member is disabled.
+// So does that of an organization that is not active.
 func enableMember(ctx context.Context, tx pgx.Tx, org limits.Org, orgID, userID uuid.UUID, lock func(*dbq.Queries) error, audit func() error) error {
 	full := org.CheckSubject(ctx, tx, sdk.LimitActiveHumans, userID)
 	if full != nil && !errors.Is(full, sdk.ErrLimitReached) {
@@ -234,6 +237,9 @@ func enableMember(ctx context.Context, tx pgx.Tx, org limits.Org, orgID, userID 
 	}
 	m, err := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID})
 	if err != nil || !m.Disabled {
+		return err
+	}
+	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
 		return err
 	}
 	if full != nil {

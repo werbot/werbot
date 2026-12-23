@@ -53,6 +53,7 @@ type Config struct {
 	// DenyHosts (not from env) are the server's own hosts, its database: with
 	// DenyLocalTargets every address they resolve to is refused too.
 	DenyHosts []string
+	OrgID     uuid.UUID         // not from env: the organization of JoinToken where the caller knows it, kept with the identity
 	Recording RecordingFactory  // not from env: nil means NopRecording
 	Metrics   *metrics.Registry // not from env: nil means a private registry
 	Modules   []string          // not from env: modules initialized here (InitGateway), ascending; sent in heartbeats

@@ -13,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/session/dbq"
 )
 
@@ -32,7 +33,8 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // names the user, which the server does not trust: a user who is not a member
 // of the organization is apperr.ErrNotFound and gets no session. An ssh
 // resource that requires host certificates starts only on an instance that
-// reported HostCertCapability (else ErrHostCertUnsupported). p.Guard, when
+// reported HostCertCapability (else ErrHostCertUnsupported), and no session starts
+// in an organization that is not active (the errors of orgstate). p.Guard, when
 // set, runs in the same transaction before the insert, after checkRevoked:
 // the revoke paths lock the membership before the agent runs, and so does Start.
 func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
@@ -109,8 +111,8 @@ func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 
 // startData is the session.start audit data of p: its kind, target and transport, front
 // "web" for a web session, the database asked for and break_glass under an active break-glass grant.
-// Its query also refuses an instance that does not check the resource's host certificates
-// and returns the agent of p's run, nil without one.
+// Its query also refuses an organization that is not active and an instance that does not
+// check the resource's host certificates, and returns the agent of p's run, nil without one.
 func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.UUID, error) {
 	data := map[string]any{"kind": p.Kind, "target": p.Target, "transport": p.Transport}
 	if p.Front == "web" {
@@ -119,11 +121,18 @@ func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.U
 	if p.DBName != "" {
 		data["db_name"] = p.DBName
 	}
-	var breakGlass, noHostCert bool
+	var breakGlass, noHostCert, purging bool
 	var agent *uuid.UUID
+	var state string
 	err := tx.QueryRow(ctx, startChecks, p.OrgID, p.UserID, p.ResourceID, p.InstanceID, HostCertCapability, p.AgentRunID).
-		Scan(&breakGlass, &noHostCert, &agent)
+		Scan(&breakGlass, &noHostCert, &agent, &state, &purging)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, errNotMember
+	}
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := orgstate.Check(state, purging); err != nil {
 		return nil, nil, err
 	}
 	if noHostCert {

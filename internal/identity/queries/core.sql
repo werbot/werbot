@@ -21,16 +21,21 @@ RETURNING id;
 -- name: CreateMembership :exec
 INSERT INTO membership (org_id, user_id, role) VALUES (@org_id, @user_id, @role);
 
+-- name: OrgActive :one
+-- Read without a lock: a sign-in does not wait for a change of the state.
+SELECT (state = 'active')::bool FROM organization WHERE id = @id;
+
 -- name: GetLoginUser :one
--- The user's first enabled membership (by created_at) a password may open a
--- session in is the organization of the session: with sso_enforced only an
--- owner's counts. disabled is set when every such membership is disabled. A
--- user without one is still found.
+-- The user's first enabled membership (in an active organization, then by
+-- created_at) a password may open a session in is the organization of the
+-- session: with sso_enforced only an owner's counts. disabled is set when every
+-- such membership is disabled. A user without one is still found.
 SELECT u.id, u.password_hash, m.org_id, (m.disabled_at IS NOT NULL)::bool AS disabled
 FROM users u LEFT JOIN membership m ON m.user_id = u.id AND (m.role = 'owner'
     OR NOT EXISTS (SELECT 1 FROM org_setting s WHERE s.org_id = m.org_id AND s.sso_enforced))
+LEFT JOIN organization o ON o.id = m.org_id
 WHERE lower(u.email) = @email
-ORDER BY (m.disabled_at IS NOT NULL), m.created_at
+ORDER BY (m.disabled_at IS NOT NULL), (o.state <> 'active'), m.created_at
 LIMIT 1;
 
 -- name: CreateSession :execrows
