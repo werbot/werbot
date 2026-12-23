@@ -188,3 +188,45 @@ func TestDeleteBlockedBySigningKey(t *testing.T) {
 	r.exec(t, "UPDATE oauth_signing_key SET org_id = $1", r.a.ID)
 	r.refused(t, "organization holds the installation signing key; rotate it to built-in keys first: failed precondition", "a key of A")
 }
+
+// TestLifecycleLocksAccountFirst: while the account of the caller is being deleted, no
+// change of the state holds the organization, which that deletion can wait for. Only the
+// deletion by an owner needs the account, because deleted_by refers to it: it waits and
+// is refused, when the account is gone.
+func TestLifecycleLocksAccountFirst(t *testing.T) {
+	r := newLifeRig(t)
+	r.exec(t, "UPDATE membership SET role = 'owner' WHERE org_id = $1 AND user_id = $2", r.a.ID, r.a.Admin)
+	for _, c := range []struct {
+		name string
+		do   func() error
+	}{
+		{"suspend", func() error { return r.life.Suspend(t.Context(), r.admin, r.a.ID) }},
+		{"resume", func() error { return r.life.Resume(t.Context(), r.admin, r.a.ID) }},
+		{"delete by admin", func() error { _, err := r.life.DeleteByAdmin(t.Context(), r.admin, r.a.ID); return err }},
+		{"restore", func() error {
+			r.pending(t, r.a.ID, &r.a.Admin)
+			return r.life.Restore(t.Context(), ownerOf(r.a))
+		}},
+		{"delete", func() error { _, err := r.life.Delete(t.Context(), ownerOf(r.a), r.a.Name); return err }},
+	} {
+		tx, err := r.sys.Begin(t.Context())
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+		_, err = tx.Exec(t.Context(), "SELECT FROM users WHERE id IN ($1, $2) FOR UPDATE", r.a.Owner, r.admin.UserID) // as DeleteUser begins
+		require.NoError(t, err)
+		done := make(chan error, 1)
+		go func() { done <- c.do() }()
+		if c.name != "delete" {
+			require.NoError(t, <-done, c.name)
+			require.NoError(t, tx.Rollback(t.Context()))
+			continue
+		}
+		r.waitLock(t, 1)
+		_, err = tx.Exec(t.Context(), "SELECT FROM organization WHERE id = $1 FOR UPDATE NOWAIT", r.a.ID)
+		require.NoError(t, err, "the organization is free")
+		_, err = tx.Exec(t.Context(), "DELETE FROM users WHERE id = $1", r.a.Owner)
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit(t.Context()))
+		require.EqualError(t, <-done, "permission denied")
+	}
+}

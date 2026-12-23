@@ -70,6 +70,11 @@ func (h *ExportHandler) start(ctx context.Context, p principal.Principal) (x *we
 		return nil, err
 	}
 	err = dbx.InOrg(ctx, h.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+		// The account comes before the organization (identity.ensureDeletable), because
+		// requested_by refers to it.
+		if err := still(ctx, tx, apperr.ErrPermissionDenied, "SELECT FROM users WHERE id = $1 FOR KEY SHARE", p.UserID); err != nil {
+			return err
+		}
 		state, err := exportDue(ctx, tx, p.OrgID)
 		if err != nil {
 			return err

@@ -39,6 +39,11 @@ var (
 // confirmName is its exact name, and returns when its data goes at the earliest.
 func (l *Lifecycle) Delete(ctx context.Context, p principal.Principal, confirmName string) (time.Time, error) {
 	return l.delete(ctx, p.OrgID, p.UserID, true, func(tx pgx.Tx) (lockedOrg, error) {
+		// The account comes before the organization (identity.ensureDeletable), because
+		// deleted_by refers to it.
+		if err := still(ctx, tx, apperr.ErrPermissionDenied, "SELECT FROM users WHERE id = $1 FOR KEY SHARE", p.UserID); err != nil {
+			return lockedOrg{}, err
+		}
 		o, err := lockAsOwner(ctx, tx, p)
 		if err == nil {
 			err = orgstate.Check(o.state, o.purging)
