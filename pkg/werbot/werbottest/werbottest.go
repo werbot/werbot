@@ -126,7 +126,8 @@ func Start(t testing.TB, opts Options) *Server {
 		args = append(args, "--with-gateway")
 	}
 	log := &markLog{w: cmp.Or[io.Writer](opts.Log, io.Discard)}
-	r := startServer(t, dbURL, args, log, opts.Plans, func(vars map[string]string) {
+	system := dbtest.SystemPool(t, pool)
+	r := startServer(t, dbURL, system, args, log, opts.Plans, func(vars map[string]string) {
 		if opts.LocalTargets {
 			vars["WERBOT_LOCAL_POOL_ALLOW_LOOPBACK"] = "true"
 		}
@@ -135,7 +136,7 @@ func Start(t testing.TB, opts Options) *Server {
 		}
 	})
 	vars, stopped := r.vars, r.stopped
-	s := &Server{URL: "http://" + vars["WERBOT_HTTP_ADDR"], Pool: dbtest.SystemPool(t, pool), secretKey: vars["WERBOT_SECRET_KEY"],
+	s := &Server{URL: "http://" + vars["WERBOT_HTTP_ADDR"], Pool: system, secretKey: vars["WERBOT_SECRET_KEY"],
 		plans: opts.Plans, log: log}
 	s.setup(t)
 	if opts.Gateway {

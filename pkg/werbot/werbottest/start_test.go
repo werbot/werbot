@@ -3,8 +3,10 @@ package werbottest
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -61,6 +63,30 @@ func TestStartRetriesTakenGatewaySSHPort(t *testing.T) {
 	s := Start(t, Options{Gateway: true})
 	assert.Equal(t, 2, envs, "one start on the taken port, one on fresh ports")
 	assert.NotEqual(t, ln.Addr().String(), s.GatewaySSHAddr)
+}
+
+// TestStartRetriesTakenHTTPPort: another process took the HTTP port and
+// answers 200 on /readyz while the own server is still starting. Start does
+// not take that answer for its server's: it starts it again on fresh ports.
+func TestStartRetriesTakenHTTPPort(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "ok")
+	}))
+	t.Cleanup(other.Close)
+	envs := 0
+	newEnv = func(t testing.TB, dbURL string) map[string]string {
+		vars := serverEnv(t, dbURL)
+		if envs == 0 {
+			vars["WERBOT_HTTP_ADDR"], vars["WERBOT_PUBLIC_URL"] = other.Listener.Addr().String(), other.URL
+		}
+		envs++
+		return vars
+	}
+	t.Cleanup(func() { newEnv = serverEnv })
+
+	s := Start(t, Options{})
+	assert.Equal(t, 2, envs, "one start on the taken port, one on fresh ports")
+	assert.NotEqual(t, other.URL, s.URL)
 }
 
 // TestStartLogCapture: Options.Log receives the server's JSON log lines.
