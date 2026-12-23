@@ -34,7 +34,7 @@ var (
 var errBusy = fmt.Errorf("organization is being changed, try again later: %w", apperr.ErrUnavailable)
 
 const (
-	// lockWait bounds the wait of RequireActive, which keeps a connection of the
+	// lockWait bounds the wait of requireActive, which keeps a connection of the
 	// pool: a deletion that looks at the legal holds has the row for seconds.
 	lockWait = "1s"
 	// lockNotAvailable is SQLSTATE lock_not_available (lock_timeout).
@@ -65,7 +65,22 @@ func Check(state string, purging bool) error {
 // Call it before tx locks sessions, runs or other rows that a change of the state
 // locks after the organization.
 func RequireActive(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
-	state, purging, err := lockShared(ctx, tx, orgID)
+	return requireActive(ctx, tx, orgID, "SHARE")
+}
+
+// LockNotDeleted is RequireActive that lets a suspended organization pass too, as
+// support access does, and locks the row for tx alone: of two transactions the second
+// one waits, and a statement after this one sees what the first one wrote.
+func LockNotDeleted(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
+	if err := requireActive(ctx, tx, orgID, "NO KEY UPDATE"); !errors.Is(err, ErrSuspended) {
+		return err
+	}
+	return nil
+}
+
+// requireActive is RequireActive with the lock mode, a constant.
+func requireActive(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, mode string) error {
+	state, purging, err := lock(ctx, tx, orgID, mode)
 	var pe *pgconn.PgError
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -78,13 +93,13 @@ func RequireActive(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
 	return Check(state, purging)
 }
 
-// lockShared reads and locks the row of orgID in one round trip. werbot.lock_timeout
+// lock reads and locks the row of orgID in one round trip. werbot.lock_timeout
 // keeps the lock_timeout of tx meanwhile.
-func lockShared(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (state string, purging bool, err error) {
+func lock(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, mode string) (state string, purging bool, err error) {
 	b := &pgx.Batch{}
 	b.Queue("SELECT set_config('werbot.lock_timeout', current_setting('lock_timeout'), true)")
 	b.Queue("SELECT set_config('lock_timeout', $1, true)", lockWait)
-	b.Queue("SELECT state, purge_started_at IS NOT NULL FROM organization WHERE id = $1 FOR SHARE", orgID).
+	b.Queue("SELECT state, purge_started_at IS NOT NULL FROM organization WHERE id = $1 FOR "+mode, orgID).
 		QueryRow(func(row pgx.Row) error { return row.Scan(&state, &purging) })
 	b.Queue("SELECT set_config('lock_timeout', current_setting('werbot.lock_timeout'), true)")
 	err = tx.SendBatch(ctx, b).Close()

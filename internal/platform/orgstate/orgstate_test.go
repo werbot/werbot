@@ -105,3 +105,41 @@ func TestRequireActiveBusy(t *testing.T) {
 		return dbx.InOrg(ctx, pool, b, uuid.Nil, func(tx pgx.Tx) error { return orgstate.RequireActive(ctx, tx, b) })
 	}))
 }
+
+// TestLockNotDeleted: an active and a suspended organization pass, one that is being
+// deleted and an unknown one do not. Of two transactions the second one waits, also
+// for one that only shares the row.
+func TestLockNotDeleted(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
+	a := dbtest.Org(t, pool)
+	lock := func(org uuid.UUID, then func() error) error {
+		return dbx.System(t.Context(), pool, dbx.ReasonSupport, func(tx pgx.Tx) error {
+			if err := orgstate.LockNotDeleted(t.Context(), tx, org); err != nil {
+				return err
+			}
+			return then()
+		})
+	}
+	nothing := func() error { return nil }
+	for set, want := range map[string]error{
+		"state = 'active', purge_after = NULL, purge_started_at = NULL":             nil,
+		"state = 'suspended', purge_after = NULL, purge_started_at = NULL":          nil,
+		"state = 'pending_deletion', purge_after = now(), purge_started_at = NULL":  orgstate.ErrPendingDeletion,
+		"state = 'pending_deletion', purge_after = now(), purge_started_at = now()": orgstate.ErrPurging,
+	} {
+		_, err := sys.Exec(t.Context(), "UPDATE organization SET "+set+" WHERE id = $1", a)
+		require.NoError(t, err)
+		assert.Equal(t, want, lock(a, nothing), set)
+	}
+	assert.ErrorIs(t, lock(uuid.New(), nothing), apperr.ErrNotFound)
+
+	_, err := sys.Exec(t.Context(), "UPDATE organization SET state = 'active', purge_after = NULL, purge_started_at = NULL WHERE id = $1", a)
+	require.NoError(t, err)
+	require.NoError(t, lock(a, func() error {
+		assert.EqualError(t, lock(a, nothing), "organization is being changed, try again later: unavailable")
+		err := dbx.InOrg(t.Context(), pool, a, uuid.Nil, func(tx pgx.Tx) error { return orgstate.RequireActive(t.Context(), tx, a) })
+		assert.ErrorIs(t, err, apperr.ErrUnavailable)
+		return nil
+	}))
+}

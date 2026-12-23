@@ -1,0 +1,7 @@
+{{define "content"}}<p>{{.requester}} asks for support access to <strong>{{.org}}</strong> with the role {{.role}} for {{.duration}}.</p>
+<p>Reason: {{.reason}}</p>
+{{if .ticket}}<p>Ticket: {{.ticket}}</p>
+{{end}}<p>There is no access until an owner approves the request. Without a decision it expires at {{.expires_at}}. If an owner denies the request, support cannot start an emergency access for 24 hours.</p>
+{{template "support_scope" false}}<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Review request</a></p>
+{{end}}
+{{define "footer"}}You get this email because you are an owner of {{.org}}.{{end}}

@@ -1,0 +1,120 @@
+// Package supportaccess lets an instance admin work in an organization of somebody
+// else for a short time: the request, the temporary membership that an owner's
+// approval or an emergency gives, and what the owners are told about it.
+package supportaccess
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/supportaccess/dbq"
+)
+
+const (
+	// DecisionTTL is how long an owner can decide about a request.
+	DecisionTTL = 12 * time.Hour
+	// MinDuration is the shortest access.
+	MinDuration = 15 * time.Minute
+	// MaxDuration is the longest access that an owner approves.
+	MaxDuration = 4 * time.Hour
+	// MaxEmergency is the longest access that no owner approves.
+	MaxEmergency = time.Hour
+	// RequestLimit is how many requests a person makes to one organization within
+	// RequestWindow: each one writes to every owner.
+	RequestLimit = 5
+	// RequestWindow is the window of RequestLimit.
+	RequestWindow = time.Hour
+)
+
+// The refusals of a request and of its start. An organization that is being deleted
+// is orgstate.ErrPendingDeletion or orgstate.ErrPurging; a suspended one is no refusal.
+// ErrEmergencyUsed and ErrEmergencyDenied come with the time from which an emergency
+// access is possible again.
+var (
+	ErrNotPending        = fmt.Errorf("request is not pending: %w", apperr.ErrFailedPrecondition)
+	ErrAlreadyMember     = fmt.Errorf("already a member of the organization: %w", apperr.ErrFailedPrecondition)
+	ErrOpenRequest       = fmt.Errorf("support request already open: %w", apperr.ErrAlreadyExists)
+	ErrEmergencyDisabled = fmt.Errorf("emergency support access is disabled: %w", apperr.ErrFailedPrecondition)
+	ErrEmergencyUsed     = fmt.Errorf("emergency support access was already used in the last 24 hours: %w", apperr.ErrFailedPrecondition)
+	ErrEmergencyDenied   = fmt.Errorf("support access was denied in the last 24 hours: %w", apperr.ErrFailedPrecondition)
+	ErrNoMailDelivery    = fmt.Errorf("email delivery is not configured: %w", apperr.ErrFailedPrecondition)
+	ErrNoOwner           = fmt.Errorf("no enabled owner to notify: %w", apperr.ErrFailedPrecondition)
+	ErrNoMFAFactor       = fmt.Errorf("mfa factor required for support access: %w", apperr.ErrFailedPrecondition)
+	ErrTooManyRequests   = fmt.Errorf("too many support requests: %w", apperr.ErrResourceExhausted)
+)
+
+// Identity keeps the temporary membership (*identity.Service). Both work in the
+// caller's tx, which runs as werbot_system.
+type Identity interface {
+	AddSupportMember(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, role string, expiresAt time.Time, requestID uuid.UUID) error
+	RemoveSupportMember(ctx context.Context, tx pgx.Tx, orgID, userID, requestID uuid.UUID) error
+}
+
+// EmailQueue queues an email in the caller's tx (*notify.Queue). ref is the request
+// that MailFailed gets when the email cannot be sent.
+type EmailQueue interface {
+	EnqueueRefTx(ctx context.Context, tx pgx.Tx, to, template string, ref uuid.UUID, data map[string]string) error
+}
+
+// ChannelEvent is a notification of the approval channels with its texts.
+type ChannelEvent struct {
+	Kind             string // sdk.NotifySupportAccess
+	OrgID            uuid.UUID
+	Recipients       []uuid.UUID
+	Title, Text, URL string
+}
+
+// ChannelQueue queues an event for the approval channels in the caller's tx.
+type ChannelQueue interface {
+	EnqueueTx(ctx context.Context, tx pgx.Tx, ev ChannelEvent) error
+}
+
+// Config is what a Service works with.
+type Config struct {
+	Pool         *pgxpool.Pool
+	Identity     Identity
+	Emails       EmailQueue
+	Channels     ChannelQueue // nil: no channels
+	WebURL       string       // base of the links (config.WebURL)
+	MailDelivery bool         // emails reach their recipients (SMTP configured); false: no emergency access
+}
+
+// Service decides who gets support access and until when.
+type Service struct{ cfg Config }
+
+// New returns a Service.
+func New(cfg Config) *Service { return &Service{cfg: cfg} }
+
+// Request is a support access request. ExpiresAt is until when an owner can decide,
+// once the access has started when it ends or has ended. RequestedBy is nil and
+// RequesterEmail "" when the account is deleted. The address is not for the events,
+// the emails or the channels. OrgName is set by Create only.
+type Request struct {
+	ID, OrgID            uuid.UUID
+	RequestedBy          *uuid.UUID
+	OrgName              string
+	RequesterName        string
+	RequesterEmail       string
+	Reason, Ticket       string
+	Role, Status         string
+	Duration             time.Duration
+	Emergency            bool
+	MailFailed           bool // an owner did not get the email about it
+	DecidedBy            *uuid.UUID
+	DecidedAt, StartedAt *time.Time
+	ExpiresAt, CreatedAt time.Time
+}
+
+func fromRow(r dbq.SupportAccessRequest) Request {
+	return Request{ID: r.ID, OrgID: r.OrgID, RequestedBy: r.RequestedBy, RequesterName: r.RequesterName, RequesterEmail: r.RequesterEmail,
+		Reason: r.Reason, Ticket: r.Ticket, Role: r.Role, Status: r.Status,
+		Duration:  time.Duration(r.Duration.Microseconds) * time.Microsecond, // at most 4 hours, so without days
+		Emergency: r.Emergency, MailFailed: r.MailFailedAt != nil, DecidedBy: r.DecidedBy, DecidedAt: r.DecidedAt,
+		StartedAt: r.StartedAt, ExpiresAt: r.ExpiresAt, CreatedAt: r.CreatedAt}
+}

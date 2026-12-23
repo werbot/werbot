@@ -84,6 +84,9 @@ var membershipReads = map[string]membershipRead{
 	"internal/session/service.go startSession":                {unexpired, "no session starts after the end"},
 	"internal/session/start_revoked.go revokedSince":          {anyMember, "compares times only: startSession decides"},
 
+	"internal/supportaccess/queries.sql EnabledOwners": {owners, "mail to owners"},
+	"internal/supportaccess/queries.sql RequestFacts":  {permanent, "a member needs no support access; one who has it is told by the open request"},
+
 	"internal/system/queries.sql LicenseMailEmails": {permanent + twice, "an instance admin gets the mail as a member of an own organization"},
 
 	"migrations/00760_rls_roles.sql werbot_user_rls":                       {anyMember, "the customer sees the account of support while the row is there"},

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 
 	"github.com/werbot/werbot/internal/platform/jobs"
@@ -23,15 +24,18 @@ type Mailer interface {
 
 // SendEmailArgs is the send_email job. Template is "invite", "password_reset",
 // "email_change", "account_deletion", "access_request", "access_decision", "break_glass",
-// "agent_alert", "host_cert_expiring", "gateway_version_notice", "audit_sink_failing", "license_expiring"
-// or "license_over_limit" (or a module template of AddTemplate); SealedData is the secretbox-sealed
-// JSON of the template data, so links with one-time tokens never sit in
-// river_job in clear.
+// "agent_alert", "host_cert_expiring", "gateway_version_notice", "audit_sink_failing", "license_expiring",
+// "license_over_limit", "support_access_requested" or "support_access_emergency" (or a module template
+// of AddTemplate); SealedData is the secretbox-sealed JSON of the template data, so links with one-time
+// tokens never sit in river_job in clear. Ref is what the email is about when
+// somebody has to know that it was not sent (Worker.Failed).
 type SendEmailArgs struct {
 	To         string `json:"to"`
 	Template   string `json:"template"`
 	SealedData []byte `json:"sealed_data"`
 	KeyID      string `json:"key_id"`
+
+	Ref *uuid.UUID `json:"ref,omitempty"`
 }
 
 // Kind implements river.JobArgs.
@@ -69,7 +73,9 @@ var subjects = map[string]func(d map[string]string) string{
 	"license_expiring": func(d map[string]string) string {
 		return "Werbot Enterprise license " + d["status"] + ": expires " + d["expires_at"]
 	},
-	"license_over_limit": func(map[string]string) string { return "Werbot Enterprise license limits exceeded" },
+	"license_over_limit":       func(map[string]string) string { return "Werbot Enterprise license limits exceeded" },
+	"support_access_requested": func(d map[string]string) string { return "Support access requested for " + d["org"] },
+	"support_access_emergency": func(d map[string]string) string { return "Emergency support access to " + d["org"] + " started" },
 }
 
 // funcs are the functions of the core templates. lines splits a value of the
@@ -79,7 +85,7 @@ var funcs = template.FuncMap{"lines": func(s string) []string { return strings.S
 var templates = func() map[string]*template.Template {
 	m := make(map[string]*template.Template, len(subjects))
 	for name := range subjects {
-		m[name] = template.Must(template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/"+name+".html")).
+		m[name] = template.Must(template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/support_scope.html", "templates/"+name+".html")).
 			Option("missingkey=error")
 	}
 	return m

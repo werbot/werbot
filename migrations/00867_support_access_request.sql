@@ -38,6 +38,9 @@ CREATE TABLE support_access_request (
 CREATE UNIQUE INDEX support_access_open ON support_access_request (org_id, requested_by) WHERE status IN ('pending', 'active');
 CREATE INDEX support_access_due ON support_access_request (expires_at) WHERE status IN ('pending', 'active');
 CREATE INDEX support_access_org ON support_access_request (org_id, created_at DESC);
+-- An emergency access looks for the last ones and for the last denials.
+CREATE INDEX support_access_emergency ON support_access_request (org_id, started_at) WHERE emergency;
+CREATE INDEX support_access_denied ON support_access_request (org_id, decided_at) WHERE status = 'denied';
 -- Deleting an account looks for its requests.
 CREATE INDEX support_access_requester ON support_access_request (requested_by) WHERE requested_by IS NOT NULL;
 SELECT werbot_org_rls('support_access_request');

@@ -1,0 +1,7 @@
+{{define "content"}}<p>{{.requester}} started emergency support access to <strong>{{.org}}</strong> with the role {{.role}}. No owner has approved it.</p>
+<p>Reason: {{.reason}}</p>
+{{if .ticket}}<p>Ticket: {{.ticket}}</p>
+{{end}}<p>The access ends at {{.expires_at}}. An owner can revoke it before.</p>
+{{template "support_scope" true}}<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Review access</a></p>
+{{end}}
+{{define "footer"}}You get this email because you are an owner of {{.org}}.{{end}}
