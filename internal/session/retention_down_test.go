@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -186,7 +187,11 @@ func TestRetentionBucketIsDown(t *testing.T) {
 			a.oldMany(t, bucketA, 150)
 			a.keep1Day(t)
 			stores := &answers{lockable: p, errs: tc.errs}
-			n, err := session.ApplyRecordingRetentionTurns(t.Context(), a.pool, stores, a.keys, nil, 2*time.Second)
+			limit := time.Minute // no stall of the test database uses it up
+			if slices.Contains(tc.errs, errSlow) {
+				limit = 2 * time.Second // the bucket waits for the end of the turn
+			}
+			n, err := session.ApplyRecordingRetentionTurns(t.Context(), a.pool, stores, a.keys, nil, limit)
 			require.NoError(t, err)
 			assert.Equal(t, 150-tc.stays, n)
 			assert.Equal(t, tc.stays, a.rows(t, bucketA))
