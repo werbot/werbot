@@ -102,13 +102,14 @@ func TestExportReadyWhileUserGoes(t *testing.T) {
 	for round := 1; ; round++ {
 		require.Less(t, round, 6, "the database always ended the other transaction")
 		old, a := r.next(t, 0), r.pending(t, r.a)
+		keyID := one[string](t, r.rig, "SELECT enc_key FROM org_export WHERE id = $1", old.ExportID)
 		ended := make(chan error, 1)
 		tx, err := r.sys.Begin(t.Context())
 		require.NoError(t, err)
 		_, err = tx.Exec(t.Context(), leave, old.Org, old.ExportID)
 		require.NoError(t, err)
 		go func() {
-			ended <- r.worker.finish(rivertest.WorkContext(t.Context(), r.river), a, &exportTarget{kind: "fs", keyID: "org:00000000"}, 1, 0)
+			ended <- r.worker.finish(rivertest.WorkContext(t.Context(), r.river), a, &exportTarget{kind: "fs", keyID: keyID}, 1, 0)
 		}()
 		r.waiting(t, 1)
 		_, deadlock := tx.Exec(t.Context(), leave, a.Org, a.ExportID)

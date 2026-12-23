@@ -64,7 +64,7 @@ With asynchronous replication a failover can lose a key as well. If the first ke
 Without its row an organization can read neither its secrets nor its encrypted recordings, and a ready [export](#export) cannot be downloaded, while its 7 days go on. When rows of `org_key` were lost and the rest of the database is intact:
 
 1. Stop every server. A running one keeps keys in memory, and it makes a new key for an organization that has none as soon as it encrypts something. The log line `organization key created` with the organization and the key id shows when that happened.
-2. Look for the row of the organization in `org_key`. If there is one, a new key was made after the loss. Do not overwrite or delete it: values encrypted since then need it, and the older ones need the lost row. Keep a copy of both rows and ask for help. Start no export of this organization until the question of the key is settled: with a new key, the next export that becomes ready replaces the older ones that need the lost row, and those can no longer be downloaded.
+2. Look for the row of the organization in `org_key`. If there is one, a new key was made after the loss. Do not overwrite or delete it: values encrypted since then need it, and the older ones need the lost row. Keep a copy of both rows and ask for help.
 3. If there is no row, insert the one from the backup, with `org_id`, `wrapped`, `wrap_key_id` and `created_at` unchanged. The installation key it was wrapped with must be in `WERBOT_SECRET_KEY` or `WERBOT_SECRET_KEY_PREVIOUS`.
 4. Start the servers.
 
@@ -203,10 +203,12 @@ The start, the end and each download are in the audit log as `org_export.start`,
 
 ### A new export replaces the earlier one
 
-At most two exports of an organization are ready at a time: the one that became ready last, and an earlier one if fewer recordings are missing in it. When a new export becomes ready, Werbot compares it with the ready ones:
+At most two exports of an organization that are encrypted with the same data key are ready at a time: the one that became ready last, and an earlier one if fewer recordings are missing in it. When a new export becomes ready, Werbot compares it with the ready ones of its data key:
 
 - The earlier export is replaced when the new one skipped the same number of recordings or fewer.
-- An earlier export that skipped fewer recordings than the new one stays, until its 7 days are over or a later export is as good. Of several such exports only the one with the fewest skipped recordings stays. It does not stay when the data key was replaced, or when it lies in an own bucket that was replaced or removed: nobody can open it then. An export from before the organization set its first own bucket, or from before its plan stopped using the bucket, can still be downloaded and stays.
+- An earlier export that skipped fewer recordings than the new one stays, until its 7 days are over or a later export is as good. Of several such exports only the one with the fewest skipped recordings stays. It does not stay when it lies in an own bucket that was replaced or removed: nobody can open it then. An export from before the organization set its first own bucket, or from before its plan stopped using the bucket, can still be downloaded and stays.
+
+An export that is encrypted with another data key than the new one is never replaced, wherever it lies. It cannot be downloaded until the lost key is [restored](#restore-a-lost-key), but it stays **Ready** until its 7 days are over and is then deleted like any other.
 
 A replaced export is shown as **Replaced**, or as **Replaced, not complete** when recordings are missing in it, with the start time of the export that took its place, and cannot be downloaded any more. An export that fails or is still running replaces nothing.
 
@@ -229,7 +231,7 @@ A server that is killed during the upload can leave parts of it in an S3 bucket,
 - Recordings are read one after another, and only the chunks of one recording are read at the same time. So for many recordings of a single chunk, such as those of short commands and agents, the speed of the storage decides which limit comes first. From an S3 storage that needs 50 ms for each answer, about 300,000 of them are read in 6 hours, and the time ends first. With 20 ms the time would be enough for more than 400,000, and `manifest.json` is full first.
 - In an S3 storage the encrypted file may have 312 GiB (10,000 parts of 32 MiB).
 - The server that makes the export needs free space in `WERBOT_DATA_DIR` for the largest table, the largest month of events or the largest recording of the organization, uncompressed.
-- Without an S3 storage the archives lie in `WERBOT_DATA_DIR` too, on the same disk as the recordings of all organizations. An archive is about as large as all recordings of the organization together. The disk needs room for up to three of each organization that exports: two ready ones and the one that is being written. A replaced one can stay beside them for up to an hour. Use S3 for the recordings of an installation whose organizations export a lot ([scaling.md](scaling.md#disk-space-for-exports)).
+- Without an S3 storage the archives lie in `WERBOT_DATA_DIR` too, on the same disk as the recordings of all organizations. An archive is about as large as all recordings of the organization together. The disk needs room for up to three of each organization that exports: two ready ones and the one that is being written. A replaced one can stay beside them for up to an hour. Each change of the data key adds up to two more, which stay until their 7 days are over. Use S3 for the recordings of an installation whose organizations export a lot ([scaling.md](scaling.md#disk-space-for-exports)).
 
 An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hours, from the beginning. An attempt that was too slow or too large, or that filled the disk, is not made again. Then the export is **Failed** with one of these codes:
 

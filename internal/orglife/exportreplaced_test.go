@@ -95,8 +95,8 @@ func TestReplacedExportDeleted(t *testing.T) {
 
 // TestExportKeepsReadable: the most complete export keeps its place while it can
 // still be opened, wherever the new ones go. It loses it only when the own bucket
-// that has it was replaced or removed, or when its key was. What is not clear loses
-// nothing. Never more than two are ready.
+// that has it was replaced or removed. What is not clear loses nothing. Never more
+// than two are ready. TestExportKeepsOtherKey has the change of the key.
 func TestExportKeepsReadable(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -122,12 +122,6 @@ func TestExportKeepsReadable(t *testing.T) {
 		"own bucket replaced": {true, func(t *testing.T, r *replaceRig) { r.set(t, r.a, newOwnFake(t).settings()) }, jobs.QueueOrgExportOwn, false, false},
 		"own bucket removed": {true, func(t *testing.T, r *replaceRig) {
 			_, err := r.storage.Delete(owner(t, r.a))
-			require.NoError(t, err)
-		}, jobs.QueueOrgExport, false, false},
-		"key replaced": {false, func(t *testing.T, r *replaceRig) {
-			r.exec(t, "DELETE FROM org_key WHERE org_id = $1", r.a.ID)
-			r.worker.keys.Forget(r.a.ID)
-			_, _, err := r.worker.keys.Seal(t.Context(), r.a.ID, []byte("a new key"))
 			require.NoError(t, err)
 		}, jobs.QueueOrgExport, false, false},
 	} {

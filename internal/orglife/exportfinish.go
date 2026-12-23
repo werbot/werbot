@@ -83,16 +83,21 @@ type replacedExport struct {
 // replaceOlder expires the ready exports of the organization before their time but
 // for two: a, which became ready in tx, and the one that skipped the fewest
 // recordings, when a skipped more. So an export that misses recordings never takes
-// the place of a more complete one, and an organization keeps two archives at most.
+// the place of a more complete one, and an organization keeps two archives of a key
+// at most.
 //
-// One that nobody can open any more has no such place: its key is not keyID, that of
-// a, or it lies in an own bucket that is not own, the one that is set. The storage of
-// the installation counts always, as for the purge: its setting can come back. The
-// caller holds the lock of the organization and has seen that a can be opened.
+// One that is sealed with another key than keyID, that of a, is neither counted nor
+// expired, wherever it lies: a lost key can come back, and a deletion cannot be
+// undone. It goes when its time is over, as any other.
+//
+// The most complete one has no such place in an own bucket that is not own, the one
+// that is set: nobody can open it any more. The storage of the installation counts
+// always, as for the purge: its setting can come back. The caller holds the lock of
+// the organization and has seen that a can be opened.
 func replaceOlder(ctx context.Context, tx pgx.Tx, a ExportArgs, skipped int, own, keyID string) error {
-	const ready = "org_id = $1 AND status = 'ready' AND expires_at > now()"
+	const ready = "org_id = $1 AND status = 'ready' AND expires_at > now() AND enc_key = $4"
 	rows, err := tx.Query(ctx, "UPDATE org_export SET status = 'expired', replaced_by = $2 WHERE "+ready+` AND id <> $2
-		AND id <> (SELECT id FROM org_export WHERE `+ready+` AND (store IN ('fs', 's3') OR store = $3) AND enc_key = $4
+		AND id <> (SELECT id FROM org_export WHERE `+ready+` AND (store IN ('fs', 's3') OR store = $3)
 			ORDER BY skipped_recordings, id = $2 DESC, expires_at DESC, id DESC LIMIT 1)
 		RETURNING id, store, skipped_recordings`, a.Org, a.ExportID, own, keyID)
 	if err != nil {
