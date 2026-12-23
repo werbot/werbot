@@ -219,11 +219,18 @@ func floodSSH(t *testing.T, cfg Config, typ string) *sshEnv {
 	} else {
 		withConnector(t, funcConn{typ: typ, kinds: []Kind{KindTerminal, KindExec, KindStream, KindDatagram}, serve: flood})
 	}
+	return serveFlood(t, cfg, typ, policies, stuckGraceTest)
+}
+
+// serveFlood is an SSH front with grace over the resource "flood" of type typ,
+// whose connector is there.
+func serveFlood(t *testing.T, cfg Config, typ, policies string, grace time.Duration) *sshEnv {
+	t.Helper()
 	e := newSSHEnv(t, cfg)
 	e.m["rflood"] = uuid.New()
 	e.f.setPolicy(compileTest(t, e.m, policies, nil, res{"rflood", "flood", typ}))
 	f := e.front(cfg, e.host)
-	f.stuckGrace = stuckGraceTest
+	f.stuckGrace = grace
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	e.addr = e.serve(t, f, ln)
@@ -266,9 +273,15 @@ func (e *sshEnv) opened(t *testing.T, open func()) uuid.UUID {
 func (e *sshEnv) flooded(t *testing.T, c *gossh.Client, kind string) uuid.UUID {
 	t.Helper()
 	id := e.opened(t, func() { openKinds[kind](t, c) })
-	if kind == "silent stream" || kind == "unanswered forward" {
-		return id
+	if kind != "silent stream" && kind != "unanswered forward" {
+		e.requireFull(t, id)
 	}
+	return id
+}
+
+// requireFull waits until the writes of session id wait for the client.
+func (e *sshEnv) requireFull(t *testing.T, id uuid.UUID) {
+	t.Helper()
 	var last int64
 	require.Eventually(t, func() bool {
 		n := e.p.active.countersOf(id).load()[1]
@@ -276,5 +289,4 @@ func (e *sshEnv) flooded(t *testing.T, c *gossh.Client, kind string) uuid.UUID {
 		last = n
 		return full
 	}, 10*time.Second, 20*time.Millisecond, "the writes never waited")
-	return id
 }

@@ -53,8 +53,8 @@ func startKubeExec(t *testing.T) *execStack {
 	return k
 }
 
-// run is what the pod does: a greeting that ends with 3, the two ends of a copy, or a
-// command that ends only when its client leaves.
+// run is what the pod does: a greeting that ends with 3, the two ends of a copy, output
+// without an end, or a command that ends only when its client leaves.
 func (k *execStack) run(ctx context.Context, c *kubetest.Command) error {
 	switch strings.Join(c.Args, " ") {
 	case "greet":
@@ -66,6 +66,12 @@ func (k *execStack) run(ctx context.Context, c *kubetest.Command) error {
 	case "tar -xmf - -C /data":
 		_, err := io.Copy(io.Discard, c.Stdin)
 		return err
+	case "flood":
+		for block := make([]byte, 32<<10); ; k.events.Add(1) {
+			if _, err := c.Stdout.Write(block); err != nil {
+				return err
+			}
+		}
 	}
 	_, _ = fmt.Fprintln(c.Stdout, "ready")
 	<-ctx.Done()

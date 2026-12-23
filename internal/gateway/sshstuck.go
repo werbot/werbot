@@ -21,13 +21,14 @@ import (
 // release of a credential) waits in no such call and is left alone.
 type sshClient struct {
 	calls atomic.Int64 // calls that wait for the client and keep the session from ending
-	ch    *sshChannel  // the session's own channel; nil: a remote forward, which has one per connection
+	ch    *sshChannel  // the session's own channel; nil: a remote forward, which has one per connection, and a child
 	grace time.Duration
 	conn  io.Closer // the SSH connection
 	log   *slog.Logger
 	id    uuid.UUID
-	once  sync.Once     // the first watch: children of the session are served under its context
 	ended chan struct{} // closed once Run returned
+
+	parent *sshClient // of a child: whose calls wait for the client
 }
 
 // sshClientKey holds the *sshClient of a session on the context of its Run.
@@ -41,11 +42,24 @@ func (h *sshHandler) run(ctx context.Context, cl *sshClient, s *Session, c Conne
 	return h.p.Run(context.WithValue(ctx, sshClientKey{}, cl), s, c)
 }
 
+// ofParent is ctx for the Run of a child with cl, a client that watches the one of
+// its parent, served under pctx. For what is no SSH connection it is ctx: a front of
+// its own ends the writes of a child itself. After an end that took no access away
+// nothing is closed, for the channel is the parent's.
+func (cl *sshClient) ofParent(ctx, pctx context.Context) context.Context {
+	cl.parent, _ = pctx.Value(sshClientKey{}).(*sshClient)
+	if cl.parent == nil {
+		return ctx
+	}
+	cl.grace, cl.conn, cl.log = cl.parent.grace, cl.parent.conn, cl.parent.log
+	return context.WithValue(ctx, sshClientKey{}, cl)
+}
+
 // watchClient watches the client of the session served under ctx from the end
 // of ctx on; a session of another front has none.
 func watchClient(ctx context.Context) {
 	if cl, _ := ctx.Value(sshClientKey{}).(*sshClient); cl != nil {
-		cl.once.Do(func() { context.AfterFunc(ctx, func() { cl.watch(context.Cause(ctx)) }) })
+		context.AfterFunc(ctx, func() { cl.watch(context.Cause(ctx)) })
 	}
 }
 
@@ -70,6 +84,10 @@ func accessTaken(cause error) bool {
 func (cl *sshClient) watch(cause error) {
 	t := time.NewTicker(cl.grace / 2)
 	defer t.Stop()
+	calls := &cl.calls
+	if cl.parent != nil {
+		calls = &cl.parent.calls
+	}
 	for waited := false; ; {
 		select {
 		case <-cl.ended:
@@ -77,7 +95,7 @@ func (cl *sshClient) watch(cause error) {
 		case <-t.C:
 		}
 		switch {
-		case cl.calls.Load() == 0:
+		case calls.Load() == 0:
 			waited = false
 		case !waited:
 			if cl.ch != nil {

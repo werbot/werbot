@@ -102,8 +102,12 @@ func newDenial(reason string, user uuid.UUID, fingerprint, resource string, kind
 
 // deny reports a refused Open of req: an agent's policy denial at once
 // (reportAgentDenial), anything else in the next heartbeat; the target of a
-// request with a command is the command.
+// request with a command is the command, for a child behind the place it was to
+// run in.
 func (p *Pipeline) deny(ctx context.Context, r OpenRequest, req AccessRequest, err error) {
+	if r.parent != nil && r.Target != "" {
+		r.Command = r.Target + " " + r.Command
+	}
 	if !p.reportAgentDenial(ctx, r, req, err) {
 		p.denyLater(r, req.User.ID, err)
 	}

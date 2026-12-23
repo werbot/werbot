@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -57,11 +58,14 @@ func startUDPEcho(t *testing.T) string {
 
 // cutProxy relays TCP to a gateway; cut closes every relayed connection, as a
 // killed instance behind a load balancer does; down also stops the listener.
+// While suspended is set nothing passes and every connection lives, as with a
+// suspended client.
 type cutProxy struct {
-	addr  string
-	ln    net.Listener
-	mu    sync.Mutex
-	conns []net.Conn
+	suspended atomic.Bool
+	addr      string
+	ln        net.Listener
+	mu        sync.Mutex
+	conns     []net.Conn
 }
 
 func startCutProxy(t *testing.T, to string) *cutProxy {
@@ -84,11 +88,25 @@ func startCutProxy(t *testing.T, to string) *cutProxy {
 			p.mu.Lock()
 			p.conns = append(p.conns, c, up)
 			p.mu.Unlock()
-			go func() { _, _ = io.Copy(up, c); _ = up.Close() }()
-			go func() { _, _ = io.Copy(c, up); _ = c.Close() }()
+			go func() { _, _ = io.Copy(up, suspendable{c, &p.suspended}); _ = up.Close() }()
+			go func() { _, _ = io.Copy(c, suspendable{up, &p.suspended}); _ = c.Close() }()
 		}
 	}()
 	return p
+}
+
+// suspendable passes nothing on while suspended is set.
+type suspendable struct {
+	io.Reader
+	suspended *atomic.Bool
+}
+
+func (s suspendable) Read(p []byte) (int, error) {
+	n, err := s.Reader.Read(p)
+	for s.suspended.Load() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	return n, err
 }
 
 // down closes the listener and every relayed connection: the target is gone.
@@ -98,6 +116,7 @@ func (p *cutProxy) down() {
 }
 
 func (p *cutProxy) cut() {
+	p.suspended.Store(false)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, c := range p.conns {

@@ -134,16 +134,39 @@ func TestWatchClient(t *testing.T) {
 			close(cl.ended)
 		})
 	})
-	t.Run("a child ends", func(t *testing.T) {
+	ofChild := func(t *testing.T, parent context.Context, cause error) *sshClient {
+		child := &sshClient{ended: make(chan struct{})}
+		ctx, end := context.WithCancelCause(child.ofParent(t.Context(), parent))
+		watchClient(ctx)
+		end(cause)
+		return child
+	}
+	for cause, closed := range map[error]int32{causeRevoked: 1, causeStale: 1, endCause("terminated"): 1,
+		causeIdle: 0, causeMax: 0, endCause("recording_unavailable"): 0, errServed: 0} {
+		t.Run("a child ends: "+cause.Error(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				cl, ch, conn, parent, end := setup(t)
+				defer end(nil)
+				child := ofChild(t, parent, cause)
+				time.Sleep(10 * grace)
+				assert.Zero(t, conn.Load(), "nothing waits for the client")
+				go func() { _, _ = cl.ch.Write(nil) }()
+				time.Sleep(2 * grace)
+				assert.Equal(t, closed, conn.Load())
+				assert.Zero(t, ch.closes.Load(), "the channel is the parent's")
+				close(ch.free)
+				close(child.ended)
+				close(cl.ended)
+			})
+		})
+	}
+	t.Run("a child is over", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			cl, ch, conn, ctx, end := setup(t)
-			defer end(nil)
-			child, endChild := context.WithCancelCause(ctx)
-			watchClient(child)
-			endChild(causeRevoked)
-			go func() { _, _ = cl.ch.Write(nil) }()
+			cl, ch, conn, parent, _ := setup(t)
+			close(ofChild(t, parent, causeRevoked).ended)
+			go func() { _, _ = cl.ch.Write(nil) }() // of the next command
 			time.Sleep(10 * grace)
-			assert.Zero(t, ch.closes.Load()+conn.Load(), "its parent goes on")
+			assert.Zero(t, conn.Load())
 			close(ch.free)
 			close(cl.ended)
 		})
