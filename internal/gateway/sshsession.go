@@ -74,6 +74,9 @@ func (h *sshHandler) serveSession(s ssh.Session) int {
 		say(openOut(r, s, err), openText(err, resource, r.Kind, h.p.ctl.Policy()))
 		return 1
 	}
+	if c, ok := sctx.(*channelContext); ok && c.wc != nil {
+		c.wc.slotted.Store(true) // the session holds a slot now: no base cost (bounded by MaxSessions)
+	}
 	h.withKeepalive(sctx, sess)
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed

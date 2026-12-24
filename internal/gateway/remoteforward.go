@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gliderlabs/ssh"
+	"github.com/google/uuid"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -247,7 +248,9 @@ func (fs *forwards) run(ctx ssh.Context, p *Pipeline, sess *Session, c Connector
 	ready := make(chan struct{})
 	var once sync.Once
 	sess.RemoteForward = &RemoteForward{BindHost: b.Host, BindPort: b.Port, Ready: func() { once.Do(func() { close(ready) }) },
-		Open: func(addr string, port uint32) (io.ReadWriteCloser, error) { return openForwarded(conn, b, addr, port) }}
+		Open: func(addr string, port uint32) (io.ReadWriteCloser, error) {
+			return openForwarded(conn, b, addr, port, connWindowOf(ctx), personOf(ctx))
+		}}
 	sctx, cancel := context.WithCancelCause(ctx)
 	fw := &forward{cancel: cancel, ran: make(chan struct{})}
 	fs.mu.Lock()
@@ -275,13 +278,15 @@ func (fs *forwards) run(ctx ssh.Context, p *Pipeline, sess *Session, c Connector
 }
 
 // openForwarded opens a forwarded-tcpip channel for b on conn, from origin addr:port.
-func openForwarded(conn gossh.Conn, b bindAddr, addr string, port uint32) (io.ReadWriteCloser, error) {
+func openForwarded(conn gossh.Conn, b bindAddr, addr string, port uint32, cw *connWindow, person uuid.UUID) (io.ReadWriteCloser, error) {
 	ch, reqs, err := conn.OpenChannel("forwarded-tcpip", gossh.Marshal(forwardedTCPIP{b.Host, b.Port, addr, port}))
 	if err != nil {
 		return nil, err
 	}
 	go gossh.DiscardRequests(reqs)
-	return ch, nil
+	wc := newWindowChannel(ch, cw, sshWindow, person)
+	wc.slotted.Store(true) // a forwarded-tcpip channel runs under a reserved remote-forward session
+	return wc, nil
 }
 
 // closed reports whether c is closed.

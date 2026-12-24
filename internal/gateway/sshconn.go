@@ -145,6 +145,8 @@ type channelContext struct {
 
 	ptyTaken     chan struct{} // closed once the handler has read the session's PTY
 	ptyTakenOnce sync.Once
+
+	wc *windowChannel // the session's window channel, flagged slotted once a session opens
 }
 
 func newChannelContext(ctx ssh.Context) *channelContext {
@@ -206,12 +208,39 @@ func (f earlyWindowFilter) Accept() (gossh.Channel, <-chan *gossh.Request, error
 		f.ctx.cancel()
 		return ch, in, err
 	}
+	if ch != nil {
+		wc := newWindowChannel(ch, connWindowOf(f.ctx), sshWindow, personOf(f.ctx))
+		f.ctx.wc = wc // serveSession flags it slotted once a session opens (base cost drops to 0)
+		ch = wc
+	}
 	out := make(chan *gossh.Request)
 	go func() {
 		defer close(out)
 		defer f.ctx.cancel() // x/crypto closes in on channel close and connection end
 		started, sawPty := false, false
+		var envBytes, envVars int
 		for req := range in {
+			// Cap every channel request at 4 KiB, except exec (its command is bounded by the
+			// x/crypto 256 KiB packet and charged to the session slot) and env (its own
+			// 64 KiB/128-var cap below). pty-req, signal, subsystem, x11-req and the rest need
+			// far less than 4 KiB; more is abuse dropped before gliderlabs buffers it (a signal
+			// before the command starts sits in gliderlabs' 128-deep sigBuf).
+			if req.Type != "exec" && req.Type != "env" && len(req.Payload) > windowMaxOpenData {
+				if req.WantReply {
+					_ = req.Reply(false, nil)
+				}
+				continue
+			}
+			if req.Type == "env" { // cap the environment: a client cannot flood giant/endless env
+				envVars++
+				envBytes += len(req.Payload)
+				if envVars > windowMaxEnvVars || envBytes > windowMaxEnvBytes {
+					if req.WantReply {
+						_ = req.Reply(false, nil)
+					}
+					continue // drop the excess variable
+				}
+			}
 			switch {
 			case started:
 				if req.Type == "window-change" {

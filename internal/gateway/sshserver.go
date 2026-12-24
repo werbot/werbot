@@ -81,18 +81,22 @@ func (f *sshFront) server(p *Pipeline) *ssh.Server {
 }
 
 func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
+	sshWindow.attachMetrics(f.cfg.Metrics, f.log)
 	h := &sshHandler{p: p, log: f.log, keepalive: f.keepalive}
 	srv := &ssh.Server{
 		Version:          "Werbot_" + strings.ReplaceAll(version.Version, "-", "_"),
 		PublicKeyHandler: h.auth,
 		Handler:          h.session,
 		ChannelHandlers: map[string]ssh.ChannelHandler{
-			"session": sessionChannel, "direct-tcpip": h.forward, sshdgram.ChannelType: h.forward,
+			"session": h.guardChannel(sessionChannel), "direct-tcpip": h.guardChannel(h.forward), sshdgram.ChannelType: h.guardChannel(h.forward),
 		},
-		RequestHandlers:   map[string]ssh.RequestHandler{sshdgram.ResourceRequest: h.resourceInfo, tcpipForward: h.remoteForward, cancelTCPIPForward: h.cancelRemoteForward},
+		RequestHandlers:   map[string]ssh.RequestHandler{sshdgram.ResourceRequest: h.guardRequest(h.resourceInfo), tcpipForward: h.guardRequest(h.remoteForward), cancelTCPIPForward: h.guardRequest(h.cancelRemoteForward)},
 		SubsystemHandlers: map[string]ssh.SubsystemHandler{"sftp": h.sftp}, // any other name is refused at request level
 		ConnCallback: func(ctx ssh.Context, conn net.Conn) net.Conn {
-			ctx.SetValue(transportKey{}, transportOf(conn))
+			ctx.SetValue(transportKey{}, transportOf(conn)) // on the raw conn: transportOf inspects its type
+			cw := &connWindow{conn: conn, budget: sshWindow}
+			ctx.SetValue(connWindowKey{}, cw)
+			conn = windowConn{Conn: conn, cw: cw}
 			idle := newConnIdle(conn, f.cfg.IdleTimeout)
 			ctx.SetValue(connIdleKey{}, idle)
 			return newHandshakeConn(ctx, conn, f.handshakeTimeout, func() { idle.stop(); h.authFailed(ctx) })
@@ -101,6 +105,58 @@ func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 	}
 	srv.AddHostKey(f.hostKey)
 	return srv
+}
+
+// Protocol guards: hard limits on the non-channel work a connection can ask for before any
+// session exists, so an unauthenticated or idle connection cannot pin memory with giant
+// open data, a flood of channel opens, or oversized global requests. See scaling.md.
+const (
+	// windowMaxOpenData caps a channel-open ExtraData (direct-tcpip host:port, datagram
+	// OpenData); and a tcpip-forward / cancel-tcpip-forward payload. 4 KiB covers every real
+	// request; more is abuse rejected before any work.
+	windowMaxOpenData = 4 << 10
+	// windowMaxHostname caps a forwarded host name (DNS maximum).
+	windowMaxHostname = 253
+	// windowMaxEnvBytes and windowMaxEnvVars cap the environment a session may set before
+	// shell/exec, so a client cannot pin memory with giant or endless env requests. The one
+	// var the gateway reads (sshca.EnvToolCall, a UUID) fits many times over.
+	windowMaxEnvBytes = 64 << 10
+	windowMaxEnvVars  = 128
+)
+
+// guardChannel wraps a channel handler with the per-connection open limits: it rejects an
+// oversized open BEFORE any work, and counts the open against the per-connection cap from
+// the moment it ARRIVES (including opens still pending Accept), releasing the count when the
+// handler returns (the handler runs for the channel's whole life). So a flood of opens — or
+// of slow opens — cannot pass the cap, and a reject frees the slot at once.
+func (h *sshHandler) guardChannel(next ssh.ChannelHandler) ssh.ChannelHandler {
+	return func(srv *ssh.Server, conn *gossh.ServerConn, nc gossh.NewChannel, ctx ssh.Context) {
+		if len(nc.ExtraData()) > windowMaxOpenData {
+			_ = nc.Reject(gossh.Prohibited, "channel open data too large")
+			return
+		}
+		if cw := connWindowOf(ctx); cw != nil {
+			if cw.chans.Add(1) > windowMaxChannelsPerConn {
+				cw.chans.Add(-1)
+				_ = nc.Reject(gossh.ResourceShortage, "too many channels on this connection")
+				return
+			}
+			defer cw.chans.Add(-1)
+		}
+		next(srv, conn, nc, ctx)
+	}
+}
+
+// guardRequest rejects a global request whose payload is oversized (a tcpip-forward,
+// cancel-tcpip-forward or resource query) before any work; the accumulated payload of
+// requests a connection sends while no session exists is bounded by this cap.
+func (h *sshHandler) guardRequest(next ssh.RequestHandler) ssh.RequestHandler {
+	return func(ctx ssh.Context, srv *ssh.Server, req *gossh.Request) (bool, []byte) {
+		if len(req.Payload) > windowMaxOpenData {
+			return false, nil
+		}
+		return next(ctx, srv, req)
+	}
 }
 
 // wrapListener makes ln require a PROXY protocol header on every connection when proxyProtocol is set.
@@ -175,6 +231,7 @@ func (h *sshHandler) auth(ctx ssh.Context, key ssh.PublicKey) bool {
 	}
 	switch {
 	case unreachable(err), errors.Is(err, ErrNotReady):
+		registerConnWindow(ctx, uuid.Nil) // authenticated but the owner is unknown
 		return true
 	case err != nil:
 		lvl := slog.LevelWarn
@@ -190,7 +247,17 @@ func (h *sshHandler) auth(ctx ssh.Context, key ssh.PublicKey) bool {
 		return false
 	}
 	ctx.SetValue(userKey{}, &authed{u: u, id: id, at: start})
+	registerConnWindow(ctx, u.ID)
 	return true
+}
+
+// registerConnWindow tracks the authenticated connection with the window budget so a
+// sessionless connection is charged its base cost and can be evicted when the budget is
+// full. Idempotent: x/crypto may call auth more than once per connection.
+func registerConnWindow(ctx ssh.Context, person uuid.UUID) {
+	if cw := connWindowOf(ctx); cw != nil && cw.budget != nil {
+		cw.budget.registerConn(cw, person)
+	}
 }
 
 // handshakeUser is the user accepted at the handshake; nil means not ready.
@@ -216,6 +283,10 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.ConnectionFailed, "invalid "+nc.ChannelType()+" request")
 		return
 	}
+	if len(d.Host) > windowMaxHostname {
+		_ = nc.Reject(gossh.Prohibited, "host name too long")
+		return
+	}
 	_, resource, _ := ParseLogin(conn.User()) // checked at the handshake
 	switch {
 	case handshakeUser(ctx) == nil:
@@ -225,7 +296,7 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.Prohibited, usageText)
 		return
 	}
-	ec := &earlyChannel{nc: nc}
+	ec := &earlyChannel{nc: nc, cw: connWindowOf(ctx), person: personOf(ctx)}
 	r := h.request(ctx, resource, kind, Window{}, net.JoinHostPort(d.Host, strconv.FormatUint(uint64(d.Port), 10)))
 	r.Accept = ec.accept
 	sess, err := h.p.Open(ctx, r)
