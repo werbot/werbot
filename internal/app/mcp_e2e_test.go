@@ -58,7 +58,7 @@ func TestMCPProxyHumanViaConnect(t *testing.T) {
 	require.NotEmpty(t, hits)
 	for _, h := range hits {
 		// the gateway's health probe (server/discover) is uncredentialed by design
-		// (mcpconnector.Probe); the client never sends it
+		// (mcpconnector.Probe). The client sends one too, so this check skips it as well
 		probe := h.Header.Get("Mcp-Method") == "server/discover"
 		if !probe && h.Header.Get("X-Api-Key") != apiKey {
 			t.Fatal("a request reached the upstream without the resource's headers credential")

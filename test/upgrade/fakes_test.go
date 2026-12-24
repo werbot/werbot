@@ -80,7 +80,15 @@ func startFakes(t *testing.T) *fakes {
 	var upstream http.Handler
 	f.upstream, upstream = mcptest.NewHandler(mcptest.Options{})
 	mcp := http.NewServeMux()
-	mcp.Handle("/mcp", upstream)
+	mcp.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		// the gateway's health probe comes at any moment, without a credential
+		// (mcpconnector.Probe): it is not in the journal and takes no Fail401
+		if r.Header.Get("Mcp-Method") == "server/discover" && r.Header.Get("Authorization") == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		upstream.ServeHTTP(w, r)
+	})
 	mcp.Handle("/", f.auth.Config.Handler)
 	byHost := map[string]http.Handler{mcpHost: mcp, idpHost: f.idp.Config.Handler, hookHost: f.hook, hook2Host: f.hook2, llmHost: http.HandlerFunc(f.complete)}
 
