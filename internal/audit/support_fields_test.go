@@ -30,6 +30,7 @@ var filterFields = map[string]string{
 	"MCPToolService/ListPins":               "resource_id",
 	"ResourceService/ListResources":         "label_filter",
 	"SessionService/ListSessions":           "from page page_size resource_id status to user_id",
+	"SupportAccessService/ListRequests":     "mine status",
 }
 
 const (

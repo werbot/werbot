@@ -56,6 +56,10 @@ type OrgSettings struct {
 	LlmApiKey string `protobuf:"bytes,14,opt,name=llm_api_key,json=llmApiKey,proto3" json:"llm_api_key,omitempty"`
 	// Read-only: llm_base_url, llm_model and a key are set.
 	LlmConfigured bool `protobuf:"varint,15,opt,name=llm_configured,json=llmConfigured,proto3" json:"llm_configured,omitempty"`
+	// Whether support can start an emergency access without the approval of an
+	// owner (SupportAccessService): "allowed" (default) or "disabled". Only an
+	// owner may change it.
+	SupportEmergencyAccess string `protobuf:"bytes,16,opt,name=support_emergency_access,json=supportEmergencyAccess,proto3" json:"support_emergency_access,omitempty"`
 	// Members other than owners sign in only through the organization's identity provider; turning it on needs an enabled one
 	// and ends the other cookie sessions of those members in the organization.
 	SsoEnforced   bool `protobuf:"varint,18,opt,name=sso_enforced,json=ssoEnforced,proto3" json:"sso_enforced,omitempty"`
@@ -196,6 +200,13 @@ func (x *OrgSettings) GetLlmConfigured() bool {
 		return x.LlmConfigured
 	}
 	return false
+}
+
+func (x *OrgSettings) GetSupportEmergencyAccess() string {
+	if x != nil {
+		return x.SupportEmergencyAccess
+	}
+	return ""
 }
 
 func (x *OrgSettings) GetSsoEnforced() bool {
@@ -386,7 +397,7 @@ var File_werbot_v1_settings_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	"\x18werbot/v1/settings.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\"\xdd\b\n" +
+	"\x18werbot/v1/settings.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\"\xb4\t\n" +
 	"\vOrgSettings\x12U\n" +
 	"\x0fcli_session_ttl\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x12\xbaH\x0f\xaa\x01\f\"\x05\b\x80\x9a\x9e\x012\x03\b\x90\x1cR\rcliSessionTtl\x12V\n" +
 	"\x0fcli_session_max\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\x13\xbaH\x10\xaa\x01\r\"\x05\b\x80\xce\xda\x032\x04\b\x80\xa3\x05R\rcliSessionMax\x12U\n" +
@@ -408,7 +419,8 @@ const file_werbot_v1_settings_proto_rawDesc = "" +
 	"llmBaseUrl\x12A\n" +
 	"\tllm_model\x18\r \x01(\tB$\xbaH!\xd8\x01\x01r\x1c2\x1a^[A-Za-z0-9._:/@-]{1,128}$R\bllmModel\x12(\n" +
 	"\vllm_api_key\x18\x0e \x01(\tB\b\xbaH\x05r\x03(\x80 R\tllmApiKey\x12%\n" +
-	"\x0ellm_configured\x18\x0f \x01(\bR\rllmConfigured\x12!\n" +
+	"\x0ellm_configured\x18\x0f \x01(\bR\rllmConfigured\x12U\n" +
+	"\x18support_emergency_access\x18\x10 \x01(\tB\x1b\xbaH\x18\xd8\x01\x01r\x13R\aallowedR\bdisabledR\x16supportEmergencyAccess\x12!\n" +
 	"\fsso_enforced\x18\x12 \x01(\bR\vssoEnforced\"\x14\n" +
 	"\x12GetSettingsRequest\"I\n" +
 	"\x13GetSettingsResponse\x122\n" +

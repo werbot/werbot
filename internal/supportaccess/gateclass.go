@@ -113,6 +113,11 @@ var procedures = map[string]decision{
 	werbotv1connect.SessionServiceVerifyRecordingProcedure:  opened,
 	werbotv1connect.SessionServiceTerminateSessionProcedure: own,
 
+	// Whoever asks or decides about support does it in the own organization.
+	werbotv1connect.SupportAccessServiceListRequestsProcedure: opened,
+	werbotv1connect.SupportAccessServiceGetRequestProcedure:   opened,
+	werbotv1connect.SupportAccessServiceEndAccessProcedure:    own,
+
 	werbotv1connect.SystemServiceGetVersionProcedure:    opened,
 	werbotv1connect.SystemServiceListCountriesProcedure: opened,
 	werbotv1connect.SystemServiceGetClientIPProcedure:   opened,

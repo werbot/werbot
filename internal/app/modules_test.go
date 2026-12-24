@@ -52,8 +52,15 @@ func newChannelRig(t *testing.T, mods ...sdk.Module) channelRig {
 	r := channelRig{s: &services{}, pool: pool, sys: dbtest.SystemPool(t, pool), f: dbtest.Seed(t, pool), mails: &dbtest.Mails{}}
 	r.s.Access = access.New(pool, r.mails, fixedSettings{}, access.Config{WebURL: "https://werbot.test", Channels: accessChannels{r.s}})
 	r.f.ApprovalPolicy(t, pool, "prod", access.ModeManual, `{"resource_ids": ["`+r.f.ResourceID.String()+`"]}`, `{"all_users": true}`, `{}`)
+	r.s.modules = channelHost(t, pool, r.s.Access, mods...)
+	return r
+}
+
+// channelHost is the module host of mods, every feature granted, started on River.
+func channelHost(t *testing.T, pool *pgxpool.Pool, acc *access.Service, mods ...sdk.Module) *hostmodules.Host {
+	t.Helper()
 	logger := slog.New(slog.DiscardHandler)
-	host := hostmodules.New(hostmodules.Config{Pool: pool, Logger: logger, Mutating: map[string]bool{}, Access: r.s.Access,
+	host := hostmodules.New(hostmodules.Config{Pool: pool, Logger: logger, Mutating: map[string]bool{}, Access: acc,
 		Metrics: metrics.NewRegistry(), Grant: func(string) (bool, bool) { return true, true },
 		Subscribe: func(string, string, func(context.Context, string)) {}}, mods)
 	workers := river.NewWorkers()
@@ -66,8 +73,7 @@ func newChannelRig(t *testing.T, mods ...sdk.Module) channelRig {
 		t.Cleanup(func() { cancel(); _ = client.Stop(context.Background()) })
 	}
 	require.NoError(t, host.Start(t.Context(), client))
-	r.s.modules = host
-	return r
+	return host
 }
 
 // request creates a pending access request of the member with reason.

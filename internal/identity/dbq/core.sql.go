@@ -426,7 +426,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access
 FROM org_setting WHERE org_id = $1
 `
 
@@ -446,6 +446,7 @@ type GetOrgSettingsRow struct {
 	LlmModel                string
 	LlmKeySet               bool
 	SsoEnforced             bool
+	SupportEmergencyAccess  string
 }
 
 func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSettingsRow, error) {
@@ -467,6 +468,7 @@ func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSe
 		&i.LlmModel,
 		&i.LlmKeySet,
 		&i.SsoEnforced,
+		&i.SupportEmergencyAccess,
 	)
 	return i, err
 }
@@ -829,7 +831,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access
 FROM org_setting WHERE org_id = $1 FOR UPDATE
 `
 
@@ -849,6 +851,7 @@ type LockOrgSettingsRow struct {
 	LlmModel                string
 	LlmKeySet               bool
 	SsoEnforced             bool
+	SupportEmergencyAccess  string
 }
 
 func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrgSettingsRow, error) {
@@ -870,6 +873,7 @@ func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrg
 		&i.LlmModel,
 		&i.LlmKeySet,
 		&i.SsoEnforced,
+		&i.SupportEmergencyAccess,
 	)
 	return i, err
 }
@@ -1086,8 +1090,9 @@ UPDATE org_setting SET
     recording_retention = make_interval(secs => nullif($11::float8, 0)),
     llm_base_url = $12,
     llm_model = $13,
+    support_emergency_access = $14,
     updated_at = now()
-WHERE org_id = $14
+WHERE org_id = $15
 `
 
 type UpdateOrgSettingsParams struct {
@@ -1104,6 +1109,7 @@ type UpdateOrgSettingsParams struct {
 	RecordingRetentionSecs  float64
 	LlmBaseUrl              string
 	LlmModel                string
+	SupportEmergencyAccess  string
 	OrgID                   uuid.UUID
 }
 
@@ -1122,6 +1128,7 @@ func (q *Queries) UpdateOrgSettings(ctx context.Context, arg UpdateOrgSettingsPa
 		arg.RecordingRetentionSecs,
 		arg.LlmBaseUrl,
 		arg.LlmModel,
+		arg.SupportEmergencyAccess,
 		arg.OrgID,
 	)
 	return err

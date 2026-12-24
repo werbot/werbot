@@ -146,7 +146,7 @@ ORDER BY r.created_at DESC, r.id DESC LIMIT 200;
 -- name: ActiveAccesses :many
 -- status and granted_to are for the indexes: the banner asks at every page of every
 -- member. An access has both.
-SELECT r.id, m.expires_at::timestamptz AS expires_at, r.requester_name
+SELECT r.id, m.expires_at::timestamptz AS expires_at, r.requester_name, r.emergency
 FROM support_access_request r JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.granted_to AND m.support_request_id = r.id
 WHERE r.org_id = @org_id AND r.status = 'active' AND m.support_request_id IS NOT NULL AND m.disabled_at IS NULL AND m.expires_at > now()
 ORDER BY m.expires_at, r.id;

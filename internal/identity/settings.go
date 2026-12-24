@@ -50,6 +50,9 @@ type OrgSettings struct {
 	// SSOEnforced lets members other than owners sign in to the organization
 	// only through its identity provider.
 	SSOEnforced bool
+	// SupportEmergencyAccess says whether support can start an emergency access
+	// without an owner: "allowed" | "disabled". Only an owner may change it.
+	SupportEmergencyAccess string
 }
 
 // LLMConfigured reports whether base URL, model and key are all set.
@@ -67,7 +70,8 @@ func settingsFromRow(r dbq.GetOrgSettingsRow) OrgSettings {
 		GrantDefaultTTL: sec(r.GrantDefaultTtlSecs), GrantMaxTTL: sec(r.GrantMaxTtlSecs),
 		RequestPendingTTL: sec(r.RequestPendingTtlSecs), CommandApprovalTTL: sec(r.CommandApprovalTtlSecs), LockMode: r.LockMode, MaskOutput: r.MaskOutput,
 		RequireMFA: r.RequireMfa, MCPAllowedClientDomains: r.McpAllowedClientDomains, RecordingRetention: sec(r.RecordingRetentionSecs),
-		LLMBaseURL: r.LlmBaseUrl, LLMModel: r.LlmModel, LLMKeySet: r.LlmKeySet, SSOEnforced: r.SsoEnforced}
+		LLMBaseURL: r.LlmBaseUrl, LLMModel: r.LlmModel, LLMKeySet: r.LlmKeySet, SSOEnforced: r.SsoEnforced,
+		SupportEmergencyAccess: r.SupportEmergencyAccess}
 }
 
 // Settings returns the settings of orgID without a subject, for adapters in
@@ -85,11 +89,23 @@ func (s *Service) Settings(ctx context.Context, orgID uuid.UUID) (OrgSettings, e
 	return out, nil
 }
 
+// mayUpdate refuses who may not change the settings named by paths.
+func mayUpdate(p principal.Principal, paths []string) error {
+	switch {
+	case !isManager(p):
+		return apperr.ErrPermissionDenied
+	case p.Role != principal.RoleOwner && slices.Contains(paths, "support_emergency_access"):
+		return fmt.Errorf("owner role required: %w", apperr.ErrPermissionDenied)
+	}
+	return nil
+}
+
 // UpdateSettings writes the fields of in named by paths (proto field names)
-// and returns the stored settings. Only owner and admin may call it.
+// and returns the stored settings. Only owner and admin may call it, and only an
+// owner with support_emergency_access.
 func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in OrgSettings, paths []string) (OrgSettings, error) {
-	if !isManager(p) {
-		return OrgSettings{}, apperr.ErrPermissionDenied
+	if err := mayUpdate(p, paths); err != nil {
+		return OrgSettings{}, err
 	}
 	if err := s.checkSSOUpdate(ctx, p.OrgID, in, paths); err != nil {
 		return OrgSettings{}, err
@@ -116,6 +132,7 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 			McpAllowedClientDomains: out.MCPAllowedClientDomains,
 			RecordingRetentionSecs:  out.RecordingRetention.Seconds(),
 			LlmBaseUrl:              out.LLMBaseURL, LlmModel: out.LLMModel,
+			SupportEmergencyAccess: out.SupportEmergencyAccess,
 		})
 		if err != nil {
 			return err
@@ -123,7 +140,7 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 		if err := writeSSOEnforced(ctx, st, p, cur.SSOEnforced, out.SSOEnforced); err != nil {
 			return err
 		}
-		data := map[string]any{"fields": paths}
+		data := changeData(out, paths)
 		if slices.Contains(paths, "llm_api_key") {
 			if data["llm_api_key"], err = s.writeLLMKey(ctx, st, p.OrgID, out.LLMAPIKey); err != nil {
 				return err
@@ -136,6 +153,16 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 	})
 	out.LLMAPIKey = ""
 	return out, err
+}
+
+// changeData is what the event about a change of paths to out says: the fields, and
+// whether emergency access is allowed now when it is one of them.
+func changeData(out OrgSettings, paths []string) map[string]any {
+	data := map[string]any{"fields": paths}
+	if slices.Contains(paths, "support_emergency_access") {
+		data["support_emergency_access"] = out.SupportEmergencyAccess
+	}
+	return data
 }
 
 // writeLLMKey seals key with the key of orgID into org_setting, or removes the
@@ -218,6 +245,8 @@ func applyMode(cur *OrgSettings, in OrgSettings, path string) bool {
 		cur.RecordingRetention = in.RecordingRetention
 	case "sso_enforced":
 		cur.SSOEnforced = in.SSOEnforced
+	case "support_emergency_access":
+		cur.SupportEmergencyAccess = in.SupportEmergencyAccess
 	case "llm_base_url":
 		cur.LLMBaseURL = in.LLMBaseURL
 	case "llm_model":

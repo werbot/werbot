@@ -96,7 +96,8 @@ func (s *Service) authenticate(ctx context.Context, rawToken string) (p principa
 	return p, mfa, extended, nil
 }
 
-// CurrentSession returns the caller's user, organization and role.
+// CurrentSession returns the caller's user, organization and role, and the support
+// accesses to the organization, which every member may know.
 func (s *Service) CurrentSession(ctx context.Context) (SessionInfo, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -115,7 +116,10 @@ func (s *Service) CurrentSession(ctx context.Context) (SessionInfo, error) {
 			User:  User{ID: r.ID, Email: r.Email, Login: r.Login, Name: r.Name, CreatedAt: r.CreatedAt},
 			OrgID: p.OrgID, OrgName: r.OrgName, Role: r.Role, OrgState: r.OrgState, PurgeAfter: r.PurgeAfter,
 		}
-		return nil
+		if s.supportAccess != nil {
+			info.Support, err = s.supportAccess(ctx, tx, p.OrgID)
+		}
+		return err
 	})
 	return info, err
 }

@@ -34,6 +34,8 @@ type Service struct {
 	certsIssued *metrics.Counter
 	wa          *webauthn.WebAuthn // nil: passkeys are off (no domain name in WebURL)
 	deprov      DeprovisionDeps    // set by internal/app after the services it calls exist
+	// supportAccess reads what SetSupportAccess says; nil (unit tests): none.
+	supportAccess func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) ([]SupportBanner, error)
 }
 
 // New returns a Service; emails receives invite and reset emails.
@@ -46,6 +48,12 @@ func New(pool *pgxpool.Pool, emails EmailQueue, cfg Config) *Service {
 	}
 	return &Service{pool: pool, emails: emails, cfg: cfg, wa: newWebAuthn(cfg),
 		certsIssued: cfg.Metrics.Counter("werbot_user_certs_issued_total", "SSH user certificates issued to the CLI.")}
+}
+
+// SetSupportAccess sets what reads the support accesses to an organization that go
+// on, in a transaction of one of its members (CurrentSession).
+func (s *Service) SetSupportAccess(fn func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) ([]SupportBanner, error)) {
+	s.supportAccess = fn
 }
 
 // SetupState reports whether the installation was never set up. noAccounts: it was,

@@ -80,8 +80,8 @@ func (h *Handler) Logout(ctx context.Context, _ *connect.Request[werbotv1.Logout
 	return res, nil
 }
 
-// GetSession returns the caller's user, organization with its state, role and
-// instance admin flag.
+// GetSession returns the caller's user, organization with its state and the support
+// accesses to it, role and instance admin flag.
 func (h *Handler) GetSession(ctx context.Context, _ *connect.Request[werbotv1.GetSessionRequest]) (*connect.Response[werbotv1.GetSessionResponse], error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -101,6 +101,10 @@ func (h *Handler) GetSession(ctx context.Context, _ *connect.Request[werbotv1.Ge
 	}
 	if info.PurgeAfter != nil {
 		res.OrganizationPurgeAfter = timestamppb.New(*info.PurgeAfter)
+	}
+	for _, a := range info.Support {
+		res.SupportAccess = append(res.SupportAccess, &werbotv1.SupportAccessInfo{RequestId: a.RequestID.String(),
+			ExpiresAt: timestamppb.New(a.ExpiresAt), User: a.User, Emergency: a.Emergency})
 	}
 	return connect.NewResponse(res), nil
 }

@@ -96,6 +96,10 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.InstanceServiceDeleteOrganizationProcedure,
 		werbotv1connect.InstanceServiceUpdateInstanceSettingsProcedure,
 		werbotv1connect.InstanceServiceDeleteUserProcedure,
+		werbotv1connect.SupportAccessServiceRequestAccessProcedure,
+		werbotv1connect.SupportAccessServiceApproveRequestProcedure,
+		werbotv1connect.SupportAccessServiceDenyRequestProcedure,
+		werbotv1connect.SupportAccessServiceRevokeAccessProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))

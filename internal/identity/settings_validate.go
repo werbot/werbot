@@ -13,6 +13,7 @@ import (
 var (
 	maskOutputModes = []string{"agents", "all", "none"}
 	requireMFAModes = []string{"off", "admins", "all"}
+	emergencyModes  = []string{"allowed", "disabled"}
 	llmModelRE      = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{0,128}$`)
 )
 
@@ -58,6 +59,8 @@ func validateModes(o OrgSettings) error {
 		return fmt.Errorf("mask_output must be agents, all or none: %w", apperr.ErrInvalidArgument)
 	case !slices.Contains(requireMFAModes, o.RequireMFA):
 		return fmt.Errorf("require_mfa must be off, admins or all: %w", apperr.ErrInvalidArgument)
+	case !slices.Contains(emergencyModes, o.SupportEmergencyAccess):
+		return fmt.Errorf("support_emergency_access must be allowed or disabled: %w", apperr.ErrInvalidArgument)
 	case o.RecordingRetention != 0 && o.RecordingRetention < 24*time.Hour:
 		return fmt.Errorf("recording_retention must be empty or at least 24h: %w", apperr.ErrInvalidArgument)
 	}

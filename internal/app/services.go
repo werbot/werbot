@@ -131,7 +131,7 @@ type services struct {
 	periodic   []*river.PeriodicJob // every periodic job of Jobs
 	MCP        mcpCreds             // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
 	pool       *pgxpool.Pool        // the login rate limits of /api/sso/
-	modules    *hostmodules.Host    // the approval channels of accessChannels and agenticChannels; initModules sets it
+	modules    *hostmodules.Host    // the approval channels of accessChannels, agenticChannels and supportChannels; initModules sets it
 	registries moduleRegistries     // the key stores the modules add in Init
 }
 
@@ -207,7 +207,8 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		PlanLimits: s.Limits,
 	})
 	s.Support = supportaccess.New(supportaccess.Config{Pool: pool, Identity: s.Identity, Sessions: s.Sessions, Emails: emailQueue{s, box},
-		WebURL: cfg.WebURL, MailDelivery: cfg.SMTP.Host != ""})
+		Channels: supportChannels{s}, WebURL: cfg.WebURL, MailDelivery: cfg.SMTP.Host != ""})
+	s.Identity.SetSupportAccess(s.supportBanner)
 	mails.Failed = s.Support.MailFailed
 	periodic = append(periodic, supportaccess.RegisterJobs(workers, s.Support)...)
 	s.Identity.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: s.Access.RevokeMemberAccess,
@@ -238,6 +239,16 @@ func (s *services) orgGrant(ctx context.Context, orgID uuid.UUID, f sdk.Feature)
 		return sdk.Grant{}
 	}
 	return s.modules.Grant(ctx, orgID, f)
+}
+
+// supportBanner is the banner of Support for GetSession.
+func (s *services) supportBanner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) ([]identity.SupportBanner, error) {
+	active, err := s.Support.Active(ctx, tx, orgID)
+	out := make([]identity.SupportBanner, len(active))
+	for i, a := range active {
+		out[i] = identity.SupportBanner(a)
+	}
+	return out, err
 }
 
 // purgeHooks are the purge hooks of the modules, read when asked, as orgGrant.

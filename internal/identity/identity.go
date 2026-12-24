@@ -56,6 +56,16 @@ type SessionInfo struct {
 	// with the last one only.
 	OrgState   string
 	PurgeAfter *time.Time
+	Support    []SupportBanner
+}
+
+// SupportBanner is a support access to the organization that goes on: User is the
+// name of the person with the login, never the address.
+type SupportBanner struct {
+	RequestID uuid.UUID
+	ExpiresAt time.Time
+	User      string
+	Emergency bool
 }
 
 // SetupInput is the first owner and organization created by Setup.

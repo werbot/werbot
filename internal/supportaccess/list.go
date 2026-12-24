@@ -84,6 +84,7 @@ type Active struct {
 	RequestID uuid.UUID
 	ExpiresAt time.Time
 	User      string // the name of the person
+	Emergency bool
 }
 
 // Active returns the accesses to orgID that go on, the next one to end first, in the
@@ -92,7 +93,7 @@ func (s *Service) Active(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) ([]Act
 	rows, err := dbq.New(tx).ActiveAccesses(ctx, orgID)
 	out := make([]Active, len(rows))
 	for i, r := range rows {
-		out[i] = Active{RequestID: r.ID, ExpiresAt: r.ExpiresAt, User: r.RequesterName}
+		out[i] = Active{RequestID: r.ID, ExpiresAt: r.ExpiresAt, User: r.RequesterName, Emergency: r.Emergency}
 	}
 	return out, err
 }

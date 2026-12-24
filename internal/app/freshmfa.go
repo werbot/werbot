@@ -9,8 +9,9 @@ import "github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 // providers, CA rotations, host revocations, host join tokens, audit sink
 // changes, secret store changes, license changes, moderating a session,
 // organization domain changes, changes of the own recording bucket, the start
-// of an export of the organization, its deletion and restore and the changes of
-// an instance admin. A break-glass access request and the factor changes of
+// of an export of the organization, its deletion and restore, the changes of
+// an instance admin, and the request for support access and an owner's decision
+// about it (SupportAccessService/EndAccess only takes access away). A break-glass access request and the factor changes of
 // MFAService are gated by the interceptor itself.
 func freshMFAProcedures() map[string]bool {
 	return map[string]bool{
@@ -89,5 +90,9 @@ func freshMFAProcedures() map[string]bool {
 		werbotv1connect.InstanceServiceDeleteOrganizationProcedure:             true,
 		werbotv1connect.InstanceServiceUpdateInstanceSettingsProcedure:         true,
 		werbotv1connect.InstanceServiceDeleteUserProcedure:                     true,
+		werbotv1connect.SupportAccessServiceRequestAccessProcedure:             true,
+		werbotv1connect.SupportAccessServiceApproveRequestProcedure:            true,
+		werbotv1connect.SupportAccessServiceDenyRequestProcedure:               true,
+		werbotv1connect.SupportAccessServiceRevokeAccessProcedure:              true,
 	}
 }

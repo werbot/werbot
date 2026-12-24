@@ -7,6 +7,7 @@ import (
 
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/agentic"
+	"github.com/werbot/werbot/internal/supportaccess"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -34,5 +35,17 @@ func (a agenticChannels) EnqueueTx(ctx context.Context, tx pgx.Tx, ev agentic.Ch
 		return nil
 	}
 	return a.s.modules.EnqueueChannels(ctx, tx, sdk.Notification{OrgID: ev.OrgID, Kind: ev.Kind, Recipients: ev.Recipients,
+		Title: ev.Title, Text: ev.Text, URL: ev.URL})
+}
+
+// supportChannels is the channel queue of supportaccess. Its events carry their texts,
+// as those of agenticChannels. Like accessChannels it reads s.modules at call time.
+type supportChannels struct{ s *services }
+
+func (c supportChannels) EnqueueTx(ctx context.Context, tx pgx.Tx, ev supportaccess.ChannelEvent) error {
+	if c.s.modules == nil {
+		return nil
+	}
+	return c.s.modules.EnqueueChannels(ctx, tx, sdk.Notification{OrgID: ev.OrgID, Kind: ev.Kind, Recipients: ev.Recipients,
 		Title: ev.Title, Text: ev.Text, URL: ev.URL})
 }

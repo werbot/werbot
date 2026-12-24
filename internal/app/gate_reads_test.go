@@ -70,6 +70,7 @@ func TestReadingMakesNoRows(t *testing.T) {
 		exec(`UPDATE organization SET state = $2::text, purge_after = CASE $2::text WHEN 'pending_deletion' THEN now() + interval '30 days' END
 			WHERE id = $1`, tn.ID, state)
 		owner := s.freshClientIn(t, tn.ID, tn.Owner)
+		_, support := dbtest.NewSupport(t, s.pool, tn)
 		before := s.rowsOf(t, tn.ID)
 		require.Greater(t, len(before), 60, "control: the tables")
 		require.Zero(t, before["org_ca"], "control: no certificate authority yet")
@@ -84,6 +85,7 @@ func TestReadingMakesNoRows(t *testing.T) {
 		require.NoError(t, s.sys.QueryRow(t.Context(), `INSERT INTO oauth_auth_request (client_id, redirect_uri, code_challenge, scopes, expires_at)
 			VALUES ('werbot-cli', 'http://127.0.0.1/cb', 'x', '{}', now() + interval '10 minutes') RETURNING id`).Scan(&login))
 		bodies["OAuthConsentService/GetAuthRequest"] = `{"id": "` + login.String() + `"}`
+		bodies["SupportAccessService/GetRequest"] = byID(support)
 		for _, procedure := range readingProcedures() {
 			method := strings.TrimPrefix(procedure, "werbot.v1.")
 			if code, _ := s.ask(t, owner, "/"+procedure, cmp.Or(bodies[method], "{}")); code != http.StatusOK {

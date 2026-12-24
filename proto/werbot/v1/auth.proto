@@ -128,11 +128,23 @@ message GetSessionResponse {
   bool mfa_enrollment_required = 4;
   // The user manages the installation: its license and the OAuth signing key.
   bool instance_admin = 5;
+  // Support accesses to the organization that go on now, the next one to end
+  // first. Every member sees them.
+  repeated SupportAccessInfo support_access = 6;
   // "active", "suspended" or "pending_deletion".
   string organization_state = 7;
   // When the data of an organization that is pending deletion goes at the
   // earliest; else unset.
   google.protobuf.Timestamp organization_purge_after = 8;
+}
+message SupportAccessInfo {
+  // SupportAccessRequest.id.
+  string request_id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  // Name and login of the person, as SupportAccessRequest.requester_name.
+  string user = 3;
+  // Started without an owner's approval.
+  bool emergency = 4;
 }
 
 message RequestPasswordResetRequest {

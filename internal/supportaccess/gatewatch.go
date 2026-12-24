@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -39,6 +40,7 @@ type exchange struct {
 	left    func() (time.Duration, error)
 	before  http.Header // the headers from before the handler
 	started bool        // the header of the answer has been sent
+	ends    bool        // EndAccess: its answer leaves although the access has ended (mayAnswer)
 
 	mu   sync.Mutex // the body may be read while the answer is written
 	last time.Time
@@ -48,6 +50,7 @@ type exchange struct {
 // serve serves r by next while the access of p lasts.
 func (g *gate) serve(w http.ResponseWriter, r *http.Request, p principal.Principal) {
 	e := &exchange{ResponseWriter: w, before: w.Header().Clone(), last: time.Now(),
+		ends: r.URL.Path == werbotv1connect.SupportAccessServiceEndAccessProcedure,
 		left: func() (time.Duration, error) { return g.left(r.Context(), p) }}
 	body := r.WithContext(r.Context())
 	body.Body = watchedBody{r.Body, e}
@@ -84,10 +87,22 @@ func (e *exchange) check() error {
 	return err
 }
 
+// mayAnswer is check before a part of the answer leaves. The person who has ended the
+// own access hears that it worked: the answer of EndAccess has the own request and
+// nothing else. Its body is looked at as every other one.
+func (e *exchange) mayAnswer() error {
+	if !e.ends {
+		return e.check()
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.over
+}
+
 func (e *exchange) WriteHeader(status int) {
 	// An upgrade has just been let through by Unwrap. Refused here, the connection
 	// would be taken all the same.
-	if status == http.StatusSwitchingProtocols || e.check() == nil {
+	if status == http.StatusSwitchingProtocols || e.mayAnswer() == nil {
 		e.started = true
 		e.ResponseWriter.WriteHeader(status)
 	}
@@ -98,7 +113,7 @@ func (e *exchange) Write(b []byte) (n int, err error) {
 		e.WriteHeader(http.StatusOK)
 	}
 	for part := range slices.Chunk(b, writeSize) {
-		if err := e.check(); err != nil {
+		if err := e.mayAnswer(); err != nil {
 			return n, err
 		}
 		m, err := e.ResponseWriter.Write(part)

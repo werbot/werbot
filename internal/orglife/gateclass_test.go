@@ -16,6 +16,7 @@ import (
 //	reads    suspended, pending deletion (owner), frozen plan
 //	export   the same, although it changes something
 //	restore  pending deletion (owner)
+//	support  suspended, frozen plan: an owner decides about support access
 //	frozen   frozen plan: access, what only takes it away, and what the comments in
 //	         procedures say
 //	always   outside the gate, also during the purge
@@ -51,11 +52,13 @@ reads SSHKeyService ListSSHKeys
 reads SecretStoreService ListSecretStores ListSecretStoreKinds
 reads SessionService ListSessions GetSession VerifyRecording
 reads SettingsService GetSettings
+reads SupportAccessService ListRequests GetRequest
 reads TeamService ListTeams
 reads UsageService GetUsage
 
 export OrgExportService StartExport
 restore OrganizationService RestoreOrganization
+support SupportAccessService ApproveRequest DenyRequest RevokeAccess
 
 frozen OrgStorageService DeleteStorage
 frozen SecretStoreService GetWorkloadIdentity
@@ -86,6 +89,7 @@ always MFAService ListFactors EnrollTOTP ConfirmTOTP GenerateRecoveryCodes Delet
 always MemberService AcceptInvite
 always OrganizationService CreateOrganization
 always ProfileService GetProfile UpdateProfile ChangePassword RequestAccountDeletion ConfirmAccountDeletion
+always SupportAccessService RequestAccess EndAccess
 always SystemService GetVersion ListCountries GetClientIP GetFeatures
 
 closed AccessService CreateBinding
@@ -115,7 +119,7 @@ closed TeamService CreateTeam RenameTeam DeleteTeam AddTeamMember RemoveTeamMemb
 // decided is gateDecisions by procedure.
 func decided(t *testing.T) map[string]served {
 	t.Helper()
-	classes := map[string]served{"reads": reading, "export": inSuspended | inPending | inFrozen, "restore": inPending, "frozen": inFrozen, "always": always, "closed": 0}
+	classes := map[string]served{"reads": reading, "export": inSuspended | inPending | inFrozen, "restore": inPending, "support": inSuspended | inFrozen, "frozen": inFrozen, "always": always, "closed": 0}
 	out := map[string]served{}
 	for line := range strings.Lines(gateDecisions) {
 		words := strings.Fields(line)

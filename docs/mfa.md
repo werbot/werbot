@@ -41,7 +41,7 @@ The organization setting `require_mfa` (**Settings**, owners and admins) takes:
 | `admins` | Owners and admins. |
 | `all` | Every member. |
 
-A user who must have a factor and has none can reach only the sign-in, MFA, system and profile calls until they enroll one: other API calls answer `mfa enrollment required` (403), and the web UI leads to `/profile/mfa`. The enrollment itself counts as a fresh factor, so admin actions in the next 5 minutes ask no step-up.
+A user who must have a factor and has none can reach only the sign-in, MFA, system and profile calls until they enroll one, and can end their own support access: other API calls answer `mfa enrollment required` (403), and the web UI leads to `/profile/mfa`. The enrollment itself counts as a fresh factor, so admin actions in the next 5 minutes ask no step-up.
 
 ## MFA rules
 
@@ -127,6 +127,7 @@ The guarded actions:
 - identity providers: create, update, delete ([sso.md](sso.md));
 - verified domains: add, verify, delete ([sso.md](sso.md#verified-domains));
 - the own organization: delete, restore;
+- support access: ask for it, approve, deny, revoke; ending your own access needs no factor;
 - the installation: create, suspend, resume and delete an organization, change the installation settings, delete an account ([organizations.md](organizations.md)); the Enterprise license: upload, delete.
 
 Changing your own factors also needs a fresh factor once you have one.

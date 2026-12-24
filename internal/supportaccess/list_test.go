@@ -113,6 +113,6 @@ func TestActive(t *testing.T) {
 	s.timeUp(t, over)
 	_, err := s.svc.Revoke(t.Context(), owner(s.a.ID, s.a.Owner), ended.ID)
 	require.NoError(t, err)
-	assert.Equal(t, []Active{{short.ID, short.ExpiresAt, "Olaf (" + s.loginOf(t, *short.RequestedBy) + ")"}, {long.ID, long.ExpiresAt, s.name}}, banner(s.a))
+	assert.Equal(t, []Active{{short.ID, short.ExpiresAt, "Olaf (" + s.loginOf(t, *short.RequestedBy) + ")", false}, {long.ID, long.ExpiresAt, s.name, false}}, banner(s.a))
 	assert.Empty(t, banner(s.b), "of another organization")
 }

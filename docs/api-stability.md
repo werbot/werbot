@@ -45,6 +45,7 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `SessionService` | `session.proto` |
 | `SettingsService` | `settings.proto` |
 | `SSHKeyService` | `ssh_key.proto` |
+| `SupportAccessService` | `support_access.proto` |
 | `SystemService` | `system.proto` |
 | `TeamService` | `team.proto` |
 | `UsageService` | `usage.proto` |

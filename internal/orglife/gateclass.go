@@ -28,9 +28,14 @@ var procedures = map[string]served{
 	werbotv1connect.SessionServiceVerifyRecordingProcedure: reading,
 
 	// The owner takes the data along until the purge begins. In a suspended
-	// organization this is the only change.
+	// organization this and the decisions about support are the only changes.
 	werbotv1connect.OrgExportServiceStartExportProcedure:            inSuspended | inPending | inFrozen,
 	werbotv1connect.OrganizationServiceRestoreOrganizationProcedure: inPending,
+	// An owner lets support help, or not, whatever is wrong with the plan. The
+	// deletion of the organization ends the access itself.
+	werbotv1connect.SupportAccessServiceApproveRequestProcedure: inSuspended | inFrozen,
+	werbotv1connect.SupportAccessServiceDenyRequestProcedure:    inSuspended | inFrozen,
+	werbotv1connect.SupportAccessServiceRevokeAccessProcedure:   inSuspended | inFrozen,
 	// Removes the settings of the own bucket and no object.
 	werbotv1connect.OrgStorageServiceDeleteStorageProcedure: inFrozen,
 
@@ -138,6 +143,10 @@ var procedures = map[string]served{
 	werbotv1connect.LicenseServiceGetLicenseProcedure:              always,
 	werbotv1connect.LicenseServiceSetLicenseProcedure:              always,
 	werbotv1connect.LicenseServiceDeleteLicenseProcedure:           always,
+
+	// The state is that of the own organization, not of the one that gets help.
+	werbotv1connect.SupportAccessServiceRequestAccessProcedure: always,
+	werbotv1connect.SupportAccessServiceEndAccessProcedure:     always,
 }
 
 // readsByName reports whether the procedure "/<service>/<method>", of the core or

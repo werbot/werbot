@@ -55,6 +55,7 @@ open ResourceService ListResourceTypes ListAccessibleResources ListResources Get
 open SecretStoreService ListSecretStores ListSecretStoreKinds
 open SessionService ListSessions GetSession VerifyRecording
 open SettingsService GetSettings
+open SupportAccessService ListRequests GetRequest
 open SystemService GetVersion ListCountries GetClientIP GetFeatures
 open TeamService ListTeams
 open UsageService GetUsage
@@ -69,6 +70,7 @@ own MFAService ListFactors
 own ProfileService GetProfile
 own SSHKeyService ListSSHKeys
 own SessionService TerminateSession
+own SupportAccessService EndAccess
 
 field AccessRequestService CreateRequest
 
@@ -108,6 +110,7 @@ closed SSHKeyService AddSSHKey UpdateSSHKey DeleteSSHKey
 closed SecretStoreService CreateSecretStore UpdateSecretStore DeleteSecretStore GetWorkloadIdentity
 closed SessionService ModerateSession
 closed SettingsService UpdateSettings
+closed SupportAccessService RequestAccess ApproveRequest DenyRequest RevokeAccess
 closed TeamService CreateTeam RenameTeam DeleteTeam AddTeamMember RemoveTeamMember
 `
 
@@ -139,7 +142,7 @@ func post(path string) *http.Request { return httptest.NewRequest(http.MethodPos
 // gate follows it. A method that nobody decided about fails here, and the gate refuses it.
 func TestSupportDecidesEveryProcedure(t *testing.T) {
 	want, lines := decided(t)
-	assert.Equal(t, map[string]int{"open": 65, "test": 1, "own": 15, "field": 1, "closed": 131}, lines,
+	assert.Equal(t, map[string]int{"open": 67, "test": 1, "own": 16, "field": 1, "closed": 135}, lines,
 		"a changed count changes what docs/support-access.md promises")
 	seen := map[string]bool{}
 	protoregistry.GlobalFiles.RangeFilesByPackage("werbot.v1", func(fd protoreflect.FileDescriptor) bool {
