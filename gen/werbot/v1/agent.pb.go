@@ -1313,12 +1313,15 @@ func (x *GetRunRequest) GetId() string {
 
 // Each list holds at most 1000 entries, oldest first.
 type GetRunResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Run           *AgentRun              `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
-	ToolCalls     []*ToolCall            `protobuf:"bytes,2,rep,name=tool_calls,json=toolCalls,proto3" json:"tool_calls,omitempty"`
-	Sessions      []*RunSession          `protobuf:"bytes,3,rep,name=sessions,proto3" json:"sessions,omitempty"`
-	Approvals     []*RunApproval         `protobuf:"bytes,4,rep,name=approvals,proto3" json:"approvals,omitempty"`
-	Denials       []*RunDenial           `protobuf:"bytes,5,rep,name=denials,proto3" json:"denials,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Run       *AgentRun              `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
+	ToolCalls []*ToolCall            `protobuf:"bytes,2,rep,name=tool_calls,json=toolCalls,proto3" json:"tool_calls,omitempty"`
+	Sessions  []*RunSession          `protobuf:"bytes,3,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	Approvals []*RunApproval         `protobuf:"bytes,4,rep,name=approvals,proto3" json:"approvals,omitempty"`
+	Denials   []*RunDenial           `protobuf:"bytes,5,rep,name=denials,proto3" json:"denials,omitempty"`
+	// The arguments of the tool calls and every command are empty because
+	// support access does not show the commands of others.
+	TextHidden    bool `protobuf:"varint,6,opt,name=text_hidden,json=textHidden,proto3" json:"text_hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1386,6 +1389,13 @@ func (x *GetRunResponse) GetDenials() []*RunDenial {
 		return x.Denials
 	}
 	return nil
+}
+
+func (x *GetRunResponse) GetTextHidden() bool {
+	if x != nil {
+		return x.TextHidden
+	}
+	return false
 }
 
 type EndRunRequest struct {
@@ -2227,14 +2237,16 @@ const file_werbot_v1_agent_proto_rawDesc = "" +
 	"\x04runs\x18\x01 \x03(\v2\x13.werbot.v1.AgentRunR\x04runs\x12\x1b\n" +
 	"\tnext_page\x18\x02 \x01(\x05R\bnextPage\")\n" +
 	"\rGetRunRequest\x12\x18\n" +
-	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x84\x02\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\xa5\x02\n" +
 	"\x0eGetRunResponse\x12%\n" +
 	"\x03run\x18\x01 \x01(\v2\x13.werbot.v1.AgentRunR\x03run\x122\n" +
 	"\n" +
 	"tool_calls\x18\x02 \x03(\v2\x13.werbot.v1.ToolCallR\ttoolCalls\x121\n" +
 	"\bsessions\x18\x03 \x03(\v2\x15.werbot.v1.RunSessionR\bsessions\x124\n" +
 	"\tapprovals\x18\x04 \x03(\v2\x16.werbot.v1.RunApprovalR\tapprovals\x12.\n" +
-	"\adenials\x18\x05 \x03(\v2\x14.werbot.v1.RunDenialR\adenials\")\n" +
+	"\adenials\x18\x05 \x03(\v2\x14.werbot.v1.RunDenialR\adenials\x12\x1f\n" +
+	"\vtext_hidden\x18\x06 \x01(\bR\n" +
+	"textHidden\")\n" +
 	"\rEndRunRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x10\n" +
 	"\x0eEndRunResponse\",\n" +

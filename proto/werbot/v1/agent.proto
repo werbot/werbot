@@ -192,6 +192,9 @@ message GetRunResponse {
   repeated RunSession sessions = 3;
   repeated RunApproval approvals = 4;
   repeated RunDenial denials = 5;
+  // The arguments of the tool calls and every command are empty because
+  // support access does not show the commands of others.
+  bool text_hidden = 6;
 }
 
 message EndRunRequest {

@@ -85,13 +85,14 @@ func caAdmin(ctx context.Context, p principal.Principal, purpose string) error {
 
 // ListCAs returns the caller's organization's user, target and host CAs, in
 // that order, then the AS key for instance admins; owners and admins only. It
-// creates them on first use, but only in an active organization: nothing is made
-// in one that can only be read, whose CAs may then be missing.
+// creates them on first use, but only in an active organization and not for support:
+// nothing is made in one that can only be read, nor by somebody who only reads. The
+// CAs may then be missing.
 func (s *Service) ListCAs(ctx context.Context, p principal.Principal) ([]CA, error) {
 	if !p.Manager() {
 		return nil, apperr.ErrPermissionDenied
 	}
-	if p.OrgState == orgstate.Active {
+	if p.OrgState == orgstate.Active && p.SupportRequestID == nil {
 		if err := s.ensureCAs(ctx, p.OrgID); err != nil {
 			return nil, err
 		}

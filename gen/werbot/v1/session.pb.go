@@ -134,33 +134,35 @@ func (x *Recording) GetFinished() bool {
 
 // Session ids of a deleted user, resource or gateway are empty.
 type Session struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	UserLogin     string                 `protobuf:"bytes,3,opt,name=user_login,json=userLogin,proto3" json:"user_login,omitempty"`
-	ResourceId    string                 `protobuf:"bytes,4,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	ResourceName  string                 `protobuf:"bytes,5,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
-	GatewayId     string                 `protobuf:"bytes,6,opt,name=gateway_id,json=gatewayId,proto3" json:"gateway_id,omitempty"`
-	ClientIp      string                 `protobuf:"bytes,7,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
-	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
-	EndedAt       *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
-	EndReason     string                 `protobuf:"bytes,10,opt,name=end_reason,json=endReason,proto3" json:"end_reason,omitempty"`
-	Recording     *Recording             `protobuf:"bytes,11,opt,name=recording,proto3" json:"recording,omitempty"`
-	Kind          string                 `protobuf:"bytes,12,opt,name=kind,proto3" json:"kind,omitempty"` // terminal | exec | stream | datagram
-	Target        string                 `protobuf:"bytes,13,opt,name=target,proto3" json:"target,omitempty"`
-	BytesUp       int64                  `protobuf:"varint,14,opt,name=bytes_up,json=bytesUp,proto3" json:"bytes_up,omitempty"`
-	BytesDown     int64                  `protobuf:"varint,15,opt,name=bytes_down,json=bytesDown,proto3" json:"bytes_down,omitempty"`
-	DatagramsUp   int64                  `protobuf:"varint,16,opt,name=datagrams_up,json=datagramsUp,proto3" json:"datagrams_up,omitempty"`
-	DatagramsDown int64                  `protobuf:"varint,17,opt,name=datagrams_down,json=datagramsDown,proto3" json:"datagrams_down,omitempty"`
-	Command       string                 `protobuf:"bytes,18,opt,name=command,proto3" json:"command,omitempty"`                               // exec only; cut at 64 KiB
-	Classes       []string               `protobuf:"bytes,19,rep,name=classes,proto3" json:"classes,omitempty"`                               // exec only: read | write | destructive | privilege | secrets | egress | opaque
-	Front         string                 `protobuf:"bytes,20,opt,name=front,proto3" json:"front,omitempty"`                                   // ssh | web
-	Live          bool                   `protobuf:"varint,21,opt,name=live,proto3" json:"live,omitempty"`                                    // an open terminal session that can be watched or terminated
-	Queries       int64                  `protobuf:"varint,22,opt,name=queries,proto3" json:"queries,omitempty"`                              // querylog lines of the session; output only
-	RecordFormat  string                 `protobuf:"bytes,23,opt,name=record_format,json=recordFormat,proto3" json:"record_format,omitempty"` // asciicast | querylog; empty without a recording; output only
-	Paths         []string               `protobuf:"bytes,25,rep,name=paths,proto3" json:"paths,omitempty"`                                   // paths the command touched; output only
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	UserId           string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserLogin        string                 `protobuf:"bytes,3,opt,name=user_login,json=userLogin,proto3" json:"user_login,omitempty"`
+	ResourceId       string                 `protobuf:"bytes,4,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ResourceName     string                 `protobuf:"bytes,5,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
+	GatewayId        string                 `protobuf:"bytes,6,opt,name=gateway_id,json=gatewayId,proto3" json:"gateway_id,omitempty"`
+	ClientIp         string                 `protobuf:"bytes,7,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
+	StartedAt        *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	EndedAt          *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	EndReason        string                 `protobuf:"bytes,10,opt,name=end_reason,json=endReason,proto3" json:"end_reason,omitempty"`
+	Recording        *Recording             `protobuf:"bytes,11,opt,name=recording,proto3" json:"recording,omitempty"`
+	Kind             string                 `protobuf:"bytes,12,opt,name=kind,proto3" json:"kind,omitempty"` // terminal | exec | stream | datagram
+	Target           string                 `protobuf:"bytes,13,opt,name=target,proto3" json:"target,omitempty"`
+	BytesUp          int64                  `protobuf:"varint,14,opt,name=bytes_up,json=bytesUp,proto3" json:"bytes_up,omitempty"`
+	BytesDown        int64                  `protobuf:"varint,15,opt,name=bytes_down,json=bytesDown,proto3" json:"bytes_down,omitempty"`
+	DatagramsUp      int64                  `protobuf:"varint,16,opt,name=datagrams_up,json=datagramsUp,proto3" json:"datagrams_up,omitempty"`
+	DatagramsDown    int64                  `protobuf:"varint,17,opt,name=datagrams_down,json=datagramsDown,proto3" json:"datagrams_down,omitempty"`
+	Command          string                 `protobuf:"bytes,18,opt,name=command,proto3" json:"command,omitempty"`                                             // exec only; cut at 64 KiB
+	Classes          []string               `protobuf:"bytes,19,rep,name=classes,proto3" json:"classes,omitempty"`                                             // exec only: read | write | destructive | privilege | secrets | egress | opaque
+	Front            string                 `protobuf:"bytes,20,opt,name=front,proto3" json:"front,omitempty"`                                                 // ssh | web
+	Live             bool                   `protobuf:"varint,21,opt,name=live,proto3" json:"live,omitempty"`                                                  // an open terminal session that can be watched or terminated
+	Queries          int64                  `protobuf:"varint,22,opt,name=queries,proto3" json:"queries,omitempty"`                                            // querylog lines of the session; output only
+	RecordFormat     string                 `protobuf:"bytes,23,opt,name=record_format,json=recordFormat,proto3" json:"record_format,omitempty"`               // asciicast | querylog; empty without a recording; output only
+	Paths            []string               `protobuf:"bytes,25,rep,name=paths,proto3" json:"paths,omitempty"`                                                 // paths the command touched; output only
+	TextHidden       bool                   `protobuf:"varint,26,opt,name=text_hidden,json=textHidden,proto3" json:"text_hidden,omitempty"`                    // command is empty because support access does not show the commands of others; output only
+	SupportRequestId string                 `protobuf:"bytes,27,opt,name=support_request_id,json=supportRequestId,proto3" json:"support_request_id,omitempty"` // the support access request of a session of support; empty for a member; output only
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -359,6 +361,20 @@ func (x *Session) GetPaths() []string {
 		return x.Paths
 	}
 	return nil
+}
+
+func (x *Session) GetTextHidden() bool {
+	if x != nil {
+		return x.TextHidden
+	}
+	return false
+}
+
+func (x *Session) GetSupportRequestId() string {
+	if x != nil {
+		return x.SupportRequestId
+	}
+	return ""
 }
 
 type ListSessionsRequest struct {
@@ -883,7 +899,7 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\tRecording\x12\x16\n" +
 	"\x06chunks\x18\x01 \x01(\x05R\x06chunks\x12\x14\n" +
 	"\x05bytes\x18\x02 \x01(\x03R\x05bytes\x12\x1a\n" +
-	"\bfinished\x18\x03 \x01(\bR\bfinished\"\xfb\x05\n" +
+	"\bfinished\x18\x03 \x01(\bR\bfinished\"\xca\x06\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1d\n" +
@@ -915,7 +931,10 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\x04live\x18\x15 \x01(\bR\x04live\x12\x18\n" +
 	"\aqueries\x18\x16 \x01(\x03R\aqueries\x12#\n" +
 	"\rrecord_format\x18\x17 \x01(\tR\frecordFormat\x12\x14\n" +
-	"\x05paths\x18\x19 \x03(\tR\x05paths\"\xc9\x02\n" +
+	"\x05paths\x18\x19 \x03(\tR\x05paths\x12\x1f\n" +
+	"\vtext_hidden\x18\x1a \x01(\bR\n" +
+	"textHidden\x12,\n" +
+	"\x12support_request_id\x18\x1b \x01(\tR\x10supportRequestId\"\xc9\x02\n" +
 	"\x13ListSessionsRequest\x12$\n" +
 	"\auser_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\x12,\n" +
 	"\vresource_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +

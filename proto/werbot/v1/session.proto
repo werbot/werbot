@@ -54,6 +54,8 @@ message Session {
   int64 queries = 22; // querylog lines of the session; output only
   string record_format = 23; // asciicast | querylog; empty without a recording; output only
   repeated string paths = 25; // paths the command touched; output only
+  bool text_hidden = 26; // command is empty because support access does not show the commands of others; output only
+  string support_request_id = 27; // the support access request of a session of support; empty for a member; output only
 }
 
 message ListSessionsRequest {

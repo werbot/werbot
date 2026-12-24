@@ -48,6 +48,15 @@ func bindingToProto(b Binding) *werbotv1.Binding {
 	return out
 }
 
+// hideText empties the texts of the command or plan of r, and says so when there were any.
+func hideText(r *werbotv1.AccessRequest) {
+	r.TextHidden = r.Command != "" || r.Explanation != "" || len(r.Steps) > 0 // a step has a text
+	r.Command, r.Explanation = "", ""
+	for _, st := range r.Steps {
+		st.Text = ""
+	}
+}
+
 func votesToProto(vs []Vote) []*werbotv1.ApprovalVote {
 	out := make([]*werbotv1.ApprovalVote, 0, len(vs))
 	for _, v := range vs {

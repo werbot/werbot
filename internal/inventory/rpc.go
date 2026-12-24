@@ -58,8 +58,10 @@ func (h *Handler) resources(ctx context.Context, org uuid.UUID, rs ...Resource) 
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
+	p, _ := principal.From(ctx)
 	out := make([]*werbotv1.Resource, len(rs))
 	for i, r := range rs {
+		r.Config = configFor(p, r.Config)
 		c := credentialView{kinds[r.ID], agentKinds[r.ID], adminKinds[r.ID], usernames[r.ID], refs[r.ID]}
 		if out[i], err = resourceToProto(r, c); err != nil {
 			return nil, apperr.ToConnect(err)

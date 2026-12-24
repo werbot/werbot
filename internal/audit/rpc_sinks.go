@@ -43,7 +43,7 @@ func (h *SinkHandler) List(ctx context.Context, _ *connect.Request[werbotv1.Audi
 	}
 	res := &werbotv1.AuditSinkServiceListResponse{}
 	for _, s := range ss {
-		res.Sinks = append(res.Sinks, sinkToProto(s))
+		res.Sinks = append(res.Sinks, sinkToProto(sinkFor(p, s)))
 	}
 	return connect.NewResponse(res), nil
 }

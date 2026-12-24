@@ -13,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rpcid"
+	"github.com/werbot/werbot/internal/platform/supportview"
 )
 
 // SessionHandler serves SessionService.
@@ -73,7 +74,7 @@ func (h *SessionHandler) ListSessions(ctx context.Context, req *connect.Request[
 	}
 	res := &werbotv1.ListSessionsResponse{NextPage: int32(next), Total: int32(total)} //nolint:gosec // a page number and a row count
 	for _, s := range items {
-		res.Sessions = append(res.Sessions, toProto(s))
+		res.Sessions = append(res.Sessions, protoFor(p, s))
 	}
 	return connect.NewResponse(res), nil
 }
@@ -88,7 +89,7 @@ func (h *SessionHandler) GetSession(ctx context.Context, req *connect.Request[we
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.SessionServiceGetSessionResponse{Session: toProto(s)}), nil
+	return connect.NewResponse(&werbotv1.SessionServiceGetSessionResponse{Session: protoFor(p, s)}), nil
 }
 
 // VerifyRecording re-checks the recording of a session the caller may see.
@@ -190,6 +191,16 @@ func idString(id *uuid.UUID) string {
 	return id.String()
 }
 
+// protoFor is s as p reads it: support gets the command only of a session of its
+// present access.
+func protoFor(p principal.Principal, s Summary) *werbotv1.Session {
+	out := toProto(s)
+	if out.Command != "" && supportview.Hides(p, s.UserID, s.SupportRequestID) {
+		out.Command, out.TextHidden = "", true
+	}
+	return out
+}
+
 func toProto(s Summary) *werbotv1.Session {
 	out := &werbotv1.Session{
 		Id: s.ID.String(), UserId: idString(s.UserID), UserLogin: s.UserLogin,
@@ -197,7 +208,8 @@ func toProto(s Summary) *werbotv1.Session {
 		ClientIp: s.ClientIP.String(), StartedAt: timestamppb.New(s.StartedAt), EndReason: s.EndReason,
 		Kind: s.Kind, Target: s.Target, Command: s.Command, Front: s.Front, Live: s.Live, Classes: s.Classes, Paths: s.Paths, BytesUp: s.BytesUp, BytesDown: s.BytesDown,
 		DatagramsUp: s.DatagramsUp, DatagramsDown: s.DatagramsDown, Queries: s.Queries, RecordFormat: s.RecordFormat,
-		Recording: &werbotv1.Recording{Chunks: int32(s.Chunks), Bytes: s.Bytes, Finished: s.Finished}, //nolint:gosec // chunk count is small
+		Recording:        &werbotv1.Recording{Chunks: int32(s.Chunks), Bytes: s.Bytes, Finished: s.Finished}, //nolint:gosec // chunk count is small
+		SupportRequestId: idString(s.SupportRequestID),
 	}
 	if s.EndedAt != nil {
 		out.EndedAt = timestamppb.New(*s.EndedAt)

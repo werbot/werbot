@@ -12,6 +12,7 @@ import (
 	"github.com/werbot/werbot/internal/agentic/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/supportview"
 )
 
 // ListRuns paging.
@@ -43,6 +44,29 @@ type Timeline struct {
 	Sessions  []dbq.RunSessionsRow
 	Approvals []dbq.RunApprovalsRow
 	Denials   []RunDenial
+}
+
+// hideText empties the arguments and commands of tl and reports whether there were any.
+// Of an address that somebody typed as the name of a resource it leaves the place.
+func (tl *Timeline) hideText() (hidden bool) {
+	empty := func(s *string) { *s, hidden = "", hidden || *s != "" }
+	for i := range tl.ToolCalls {
+		if c := &tl.ToolCalls[i]; string(c.Arguments) != "{}" {
+			c.Arguments, hidden = []byte("{}"), true
+		}
+	}
+	for i := range tl.Sessions {
+		empty(&tl.Sessions[i].Command)
+	}
+	for i := range tl.Approvals {
+		empty(&tl.Approvals[i].Command)
+	}
+	for i := range tl.Denials {
+		d := &tl.Denials[i]
+		empty(&d.Command)
+		d.Resource = supportview.CutURL(d.Resource) // the name that somebody typed
+	}
+	return hidden
 }
 
 // RunDenial is a policy denial of a run (audit session.deny).

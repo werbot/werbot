@@ -21,9 +21,10 @@ func toOAuthCA(k oauth.KeyState) CA {
 		RotationState: k.RotationState, RotationStartedAt: k.RotationStartedAt, KeyStore: k.KeyStore, NextKeyStore: k.NextKeyStore}
 }
 
-// withOAuthCA appends the AS key to cas when p may manage it.
+// withOAuthCA appends the AS key to cas when p may manage it. Support works in the
+// organization of a customer and not on the installation.
 func (s *Service) withOAuthCA(ctx context.Context, p principal.Principal, cas []CA) ([]CA, error) {
-	if caAdmin(ctx, p, CAPurposeOAuth) != nil {
+	if p.SupportRequestID != nil || caAdmin(ctx, p, CAPurposeOAuth) != nil {
 		return cas, nil
 	}
 	k, err := oauth.ReadState(ctx, s.pool)

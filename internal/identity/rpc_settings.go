@@ -9,6 +9,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/supportview"
 )
 
 func settingsToProto(o OrgSettings) *werbotv1.OrgSettings {
@@ -32,6 +33,9 @@ func (h *Handler) GetSettings(ctx context.Context, _ *connect.Request[werbotv1.G
 	o, err := h.svc.Settings(ctx, p.OrgID)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
+	}
+	if p.SupportRequestID != nil { // the path of the url may hold a key
+		o.LLMBaseURL = supportview.Address(o.LLMBaseURL)
 	}
 	return connect.NewResponse(&werbotv1.GetSettingsResponse{Settings: settingsToProto(o)}), nil
 }

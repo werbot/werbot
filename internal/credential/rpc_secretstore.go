@@ -11,6 +11,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/supportview"
 )
 
 // SecretStoreHandler serves SecretStoreService; owner and admin only.
@@ -41,6 +42,12 @@ func (h *SecretStoreHandler) ListSecretStores(ctx context.Context, _ *connect.Re
 	}
 	res := &werbotv1.ListSecretStoresResponse{}
 	for _, s := range ss {
+		if p.SupportRequestID != nil { // the path of the address may hold a key, and the PEM text too
+			s.Address, s.CAPEM = supportview.Address(s.Address), supportview.Certificates(s.CAPEM)
+			for k, v := range s.AuthConfig {
+				s.AuthConfig[k] = supportview.CutURL(v)
+			}
+		}
 		res.Stores = append(res.Stores, storeToProto(s))
 	}
 	return connect.NewResponse(res), nil
