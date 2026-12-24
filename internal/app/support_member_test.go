@@ -60,20 +60,29 @@ func (s supportServices) expire(t *testing.T) {
 	s.exec(t, "UPDATE membership SET expires_at = now() - interval '1 second' WHERE user_id = $1", s.staff)
 }
 
-// TestExpiredSupportMCPAndTickets: once the access has expired the remote MCP
-// endpoint runs nothing more, neither in the live run nor in a new one, and the
-// ticket of a web terminal lets nobody in.
+// TestExpiredSupportMCPAndTickets: the remote MCP endpoint runs nothing for support,
+// during the access and after it, neither in the live run nor in a new one, and once the
+// access has expired the ticket of a web terminal lets nobody in.
 func TestExpiredSupportMCPAndTickets(t *testing.T) {
 	s := newSupportServices(t)
 	ctx := t.Context()
-	mcpSession := func(name string) uuid.UUID {
-		return s.f.MCPSession(t, s.pool, s.staff, dbtest.Agent(t, s.pool, s.f.OrgID, s.staff, name))
+	mcpSession := func(user uuid.UUID, name string) uuid.UUID {
+		return s.f.MCPSession(t, s.pool, user, dbtest.Agent(t, s.pool, s.f.OrgID, user, name))
 	}
-	live, fresh := mcpSession("live"), mcpSession("fresh")
+	live, fresh := mcpSession(s.staff, "live"), mcpSession(s.staff, "fresh")
+	s.exec(t, `INSERT INTO agent_run (org_id, agent_id, sponsor_user_id, client, status, max_actions, max_concurrent, expires_at, cli_session_id)
+		SELECT org_id, agent_id, user_id, 'claude-code', 'running', 10, 1, now() + interval '1 hour', id FROM cli_session WHERE id = $1`, live)
 	runs := mcpRuns{s.d.Agents, s.d.Identity}
-	info, err := runs.RunForSession(ctx, s.f.OrgID, live, "claude-code")
+	info, err := runs.RunForSession(ctx, s.f.OrgID, mcpSession(s.f.AdminID, "admin"), "claude-code")
 	require.NoError(t, err)
 	require.Equal(t, "admin", info.Role)
+	refused := func(name string, id uuid.UUID, want error) {
+		t.Helper()
+		_, err := runs.RunForSession(ctx, s.f.OrgID, id, "claude-code")
+		assert.ErrorIs(t, err, want, name)
+	}
+	refused("live run", live, apperr.ErrPermissionDenied)
+	refused("new run", fresh, apperr.ErrPermissionDenied)
 	users := tunnelUsers{ids: s.d.Identity, agents: s.d.Agents, sessions: s.d.Sessions}
 	ticket, err := s.d.Sessions.CreateTerminalTicket(ctx, s.f.Principal(s.staff), "web", 80, 24, uuid.New())
 	require.NoError(t, err)
@@ -82,10 +91,8 @@ func TestExpiredSupportMCPAndTickets(t *testing.T) {
 	require.Equal(t, s.staff, u.ID)
 
 	s.expire(t)
-	for name, id := range map[string]uuid.UUID{"live run": live, "new run": fresh} {
-		_, err := runs.RunForSession(ctx, s.f.OrgID, id, "claude-code")
-		assert.ErrorIs(t, err, apperr.ErrNotFound, name)
-	}
+	refused("live run, expired", live, apperr.ErrNotFound)
+	refused("new run, expired", fresh, apperr.ErrPermissionDenied)
 	_, _, err = users.ByWebTicket(ctx, s.f.OrgID, ticket.InstanceID, ticket.ID)
 	require.ErrorIs(t, err, apperr.ErrNotFound)
 }

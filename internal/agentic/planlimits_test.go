@@ -189,23 +189,29 @@ func TestAgentLimitConcurrent(t *testing.T) {
 		}
 	}
 	for desc, tc := range map[string]struct {
-		second func(svc *agentic.Service, f dbtest.Fixture, frozen uuid.UUID) (uuid.UUID, error)
-		same   bool
+		second        func(svc *agentic.Service, f dbtest.Fixture, frozen uuid.UUID) (uuid.UUID, error)
+		same, support bool // support: all agents are those of a person of support
 	}{
-		"ensure the same name": {ensure("claude"), true},
-		"ensure another name":  {ensure("codex"), false},
+		"ensure the same name":          {ensure("claude"), true, false},
+		"ensure the same name, support": {ensure("claude"), false, true},
+		"ensure another name":           {ensure("codex"), false, false},
 		"create the same name": {func(svc *agentic.Service, f dbtest.Fixture, _ uuid.UUID) (uuid.UUID, error) {
 			v, err := svc.CreateAgent(bg, f.Principal(f.MemberID), agentic.CreateAgentInput{Name: "claude"})
 			return v.ID, err
-		}, false},
+		}, false, false},
 		"unfreeze": {func(svc *agentic.Service, f dbtest.Fixture, frozen uuid.UUID) (uuid.UUID, error) {
 			v, err := svc.UpdateAgent(bg, f.Principal(f.MemberID), agentic.UpdateAgentInput{ID: frozen, Status: "active"})
 			return v.ID, err
-		}, false},
+		}, false, false},
 	} {
 		t.Run(desc, func(t *testing.T) {
 			pool, sys, a, _ := twoOrgs(t)
 			svc, lim, _ := limitedService(t, pool, map[uuid.UUID]int64{a.OrgID: 1})
+			if tc.support {
+				var request uuid.UUID
+				a.MemberID, request = dbtest.NewSupport(t, pool, dbtest.Tenant{ID: a.OrgID, Name: "a"})
+				dbtest.GrantSupport(t, pool, request)
+			}
 			frozen := dbtest.Agent(t, pool, a.OrgID, a.MemberID, "frozen")
 			exec(t, sys, "UPDATE agent SET status = 'frozen' WHERE id = $1", frozen)
 
@@ -237,10 +243,13 @@ func TestAgentLimitConcurrent(t *testing.T) {
 			require.NoError(t, first.Commit(bg))
 
 			got := <-second
-			if tc.same {
+			switch {
+			case tc.support:
+				require.ErrorIs(t, got.err, apperr.ErrPermissionDenied)
+			case tc.same:
 				require.NoError(t, got.err, "the agent exists by now")
 				assert.Equal(t, id, got.id)
-			} else {
+			default:
 				assertAgentLimit(t, got.err)
 			}
 			assert.Equal(t, []string{"claude", "frozen"}, agentNames(t, sys, a.OrgID))

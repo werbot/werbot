@@ -1,21 +1,30 @@
 -- name: InsertAgent :one
 -- Inserts nothing (no row) when the sponsor already has an agent of that name.
+-- support: the sponsor is a temporary member, also an expired one, and the caller
+-- rolls back.
 INSERT INTO agent (org_id, sponsor_user_id, name, limits, created_by)
 VALUES (@org_id, @sponsor_user_id, @name, @limits, @created_by)
 ON CONFLICT (org_id, sponsor_user_id, name) DO NOTHING
-RETURNING *;
+RETURNING sqlc.embed(agent), EXISTS (SELECT 1 FROM membership m
+    WHERE m.org_id = agent.org_id AND m.user_id = agent.sponsor_user_id AND m.support_request_id IS NOT NULL) AS support;
 
 -- name: GetAgentByName :one
-SELECT * FROM agent
-WHERE org_id = @org_id AND sponsor_user_id = @sponsor_user_id AND name = @name;
+-- support: the sponsor is a temporary member, also an expired one.
+SELECT sqlc.embed(a), EXISTS (SELECT 1 FROM membership m
+    WHERE m.org_id = a.org_id AND m.user_id = a.sponsor_user_id AND m.support_request_id IS NOT NULL) AS support
+FROM agent a
+WHERE a.org_id = @org_id AND a.sponsor_user_id = @sponsor_user_id AND a.name = @name;
 
 -- name: AgentGate :one
 -- The agent's state for a new run. locked: an active lock of the agent, its
 -- sponsor (agents_of_user or user) or all agents (agent_locked, no run).
+-- support: the sponsor is a temporary member, also an expired one.
 -- KEY SHARE is the lock the run's foreign key takes, taken before
 -- LockRunSession: agent before cli_session, as a freeze locks them.
 SELECT a.sponsor_user_id, a.status, a.limits,
-    agent_locked(a.org_id, a.id, a.sponsor_user_id, NULL)::bool AS locked
+    agent_locked(a.org_id, a.id, a.sponsor_user_id, NULL)::bool AS locked,
+    EXISTS (SELECT 1 FROM membership m
+        WHERE m.org_id = a.org_id AND m.user_id = a.sponsor_user_id AND m.support_request_id IS NOT NULL) AS support
 FROM agent a
 WHERE a.org_id = @org_id AND a.id = @agent_id
 FOR KEY SHARE OF a;
@@ -226,12 +235,13 @@ LIMIT 1000;
 -- The latest run of a live MCP client session of an agent (not revoked, not
 -- expired) with its agent's state as RunGate gives it; live: running and not
 -- expired, paused: paused and not expired; sponsor_role: the run sponsor's
--- role, '' when no longer an enabled member or expired. No row: no usable session or no run.
+-- role, '' when no longer an enabled member or expired; support: the sponsor is a
+-- temporary member. No row: no usable session or no run.
 SELECT sqlc.embed(r), a.status AS agent_status, a.limits AS agent_limits,
     (r.status = 'running' AND r.expires_at > now())::bool AS live,
     (r.status = 'paused' AND r.expires_at > now())::bool AS paused,
     agent_locked(r.org_id, a.id, a.sponsor_user_id, r.id)::bool AS locked,
-    coalesce(m.role, '')::text AS sponsor_role
+    coalesce(m.role, '')::text AS sponsor_role, (m.support_request_id IS NOT NULL)::bool AS support
 FROM cli_session c
 JOIN agent_run r ON r.org_id = c.org_id AND r.agent_id = c.agent_id AND r.id = (
     SELECT id FROM agent_run WHERE org_id = c.org_id AND cli_session_id = c.id

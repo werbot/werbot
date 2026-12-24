@@ -29,6 +29,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/version"
+	"github.com/werbot/werbot/internal/supportaccess"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/usage"
 	"github.com/werbot/werbot/sdk"
@@ -78,8 +79,8 @@ func (s *services) planFrozen(ctx context.Context, orgID uuid.UUID) bool {
 }
 
 // buildRoutes mounts every route of the main server on a new mux, behind the
-// gate for inactive and frozen organizations. On an error after the remote MCP
-// endpoint exists it closes the endpoint.
+// gates for inactive and frozen organizations and for support access. On an error
+// after the remote MCP endpoint exists it closes the endpoint.
 func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, o serveOpts,
 	s *services, turl string, reg *metrics.Registry, logger *slog.Logger) (routes, error) {
 	opts := handlerOptions(s, logger)
@@ -94,7 +95,9 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	if err != nil {
 		return routes{}, err
 	}
-	gated := orglife.Gate(mux, hostmodules.MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes), s.planFrozen, logger)
+	support := supportaccess.Gate(mux, hostmodules.SupportProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes),
+		s.Sessions.RecordedSession, s.Sessions.SupportLeft, pool, logger)
+	gated := orglife.Gate(support, hostmodules.MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes), s.planFrozen, logger)
 	api, err := crossOrigin(cfg, identity.Middleware(s.Identity, bearer)(agentRoutes(gated)))
 	if err != nil {
 		return routes{}, err

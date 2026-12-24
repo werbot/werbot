@@ -69,12 +69,8 @@ func NewReplayHandler(svc *Service, rec *Recordings, logger *slog.Logger) http.H
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
-		id, format, ok := replayFile(r.PathValue("file"))
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		if err := recordedAs(ctx, svc, p, id, format); err != nil {
+		id, err := svc.RecordedSession(ctx, p, r.PathValue("file"))
+		if err != nil {
 			replayError(w, r, logger, err)
 			return
 		}
@@ -105,7 +101,7 @@ func NewReplayHandler(svc *Service, rec *Recordings, logger *slog.Logger) http.H
 		}
 
 		h := w.Header()
-		h.Set("Content-Type", replayType[format])
+		h.Set("Content-Type", replayType[replayExt[path.Ext(r.PathValue("file"))]])
 		h.Set("Content-Disposition", `attachment; filename="`+id.String()+path.Ext(r.PathValue("file"))+`"`)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
@@ -132,17 +128,22 @@ func replayTemp() (*os.File, error) {
 	return f, nil
 }
 
-// recordedAs is nil when the principal may see the session and its recording
-// has format; otherwise it is apperr.ErrNotFound or the lookup error.
-func recordedAs(ctx context.Context, svc *Service, p principal.Principal, id uuid.UUID, format string) error {
-	s, err := svc.GetSession(ctx, p, id)
+// RecordedSession returns the session whose recording has the name file, when the
+// principal may see it and file has the format of its recording; otherwise
+// apperr.ErrNotFound or the lookup error.
+func (s *Service) RecordedSession(ctx context.Context, p principal.Principal, file string) (uuid.UUID, error) {
+	id, format, ok := replayFile(file)
+	if !ok {
+		return uuid.Nil, fmt.Errorf("no recording has this name: %w", apperr.ErrNotFound)
+	}
+	v, err := s.GetSession(ctx, p, id)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
-	if s.RecordFormat != format {
-		return fmt.Errorf("session has no %s recording: %w", format, apperr.ErrNotFound)
+	if v.RecordFormat != format {
+		return uuid.Nil, fmt.Errorf("session has no %s recording: %w", format, apperr.ErrNotFound)
 	}
-	return nil
+	return id, nil
 }
 
 // gunzipChunks writes the decompressed gzip members of src to w, at most

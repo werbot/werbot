@@ -18,6 +18,8 @@ const (
 	// organization whose plan lacks the feature: its handler only reads or
 	// removes then.
 	WithoutFeatureOption = "werbot.ee.v1.without_feature"
+	// SupportOption marks a method that support access may call.
+	SupportOption = "werbot.ee.v1.support"
 )
 
 // MutatingProcedures returns the procedures whose MutatingOption is true.
@@ -31,6 +33,12 @@ func MutatingProcedures(files *protoregistry.Files, types *protoregistry.Types) 
 // is true. Options that cannot be read open nothing.
 func WithoutFeatureProcedures(files *protoregistry.Files, types *protoregistry.Types) map[string]bool {
 	return optionProcedures(files, types, WithoutFeatureOption, false)
+}
+
+// SupportProcedures returns the procedures whose SupportOption is true. Options that
+// cannot be read open nothing.
+func SupportProcedures(files *protoregistry.Files, types *protoregistry.Types) map[string]bool {
+	return optionProcedures(files, types, SupportOption, false)
 }
 
 // optionProcedures returns the procedures "/<service>/<method>" of the

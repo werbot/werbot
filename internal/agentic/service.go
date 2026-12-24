@@ -38,6 +38,9 @@ var (
 	errAgentNotFound   = fmt.Errorf("agent not found: %w", apperr.ErrNotFound)
 	errRunNotFound     = fmt.Errorf("agent run not found: %w", apperr.ErrNotFound)
 	errSponsorNotFound = fmt.Errorf("sponsor not found: %w", apperr.ErrNotFound)
+	// errSupportSponsor refuses an agent, a run and a client session (/mcp) of a
+	// temporary member: support works in person.
+	errSupportSponsor = fmt.Errorf("agents are not allowed for support access: %w", apperr.ErrPermissionDenied)
 )
 
 // EnsureAgent returns the sponsor's agent of that name, creating it on first
@@ -76,11 +79,12 @@ func (s *Service) EnsureAgent(ctx context.Context, orgID, sponsorID uuid.UUID, n
 	return out, err
 }
 
-// agentByName reads the sponsor's agent of that name; none is pgx.ErrNoRows.
+// agentByName reads the sponsor's agent of that name; none is pgx.ErrNoRows, one of
+// support is errSupportSponsor.
 func (s *Service) agentByName(ctx context.Context, orgID, sponsorID uuid.UUID, name string) (Agent, error) {
 	var row dbq.Agent
 	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) (err error) {
-		row, err = newStore(rd).GetAgentByName(ctx, dbq.GetAgentByNameParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name})
+		row, err = getAgent(ctx, newStore(rd), dbq.GetAgentByNameParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name})
 		return err
 	})
 	if err != nil {

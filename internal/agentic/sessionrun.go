@@ -24,7 +24,8 @@ var (
 // the live run of the session, else a new one for the session's agent (audit
 // agent.run.start). A paused run is never replaced (ErrRunNotActive, "agent
 // run is paused"); an ended or expired one is. A revoked, expired or foreign
-// session is ErrUnauthenticated; a frozen or locked agent ErrPermissionDenied.
+// session is ErrUnauthenticated; a frozen or locked agent, and support as its
+// sponsor, ErrPermissionDenied.
 // client names the MCP client (1–128 printable characters).
 func (s *Service) RunForSession(ctx context.Context, orgID, cliSessionID uuid.UUID, client string) (Run, error) {
 	if err := validateRunInput(client, ""); err != nil {
@@ -59,6 +60,8 @@ func (s *Service) latestSessionRun(ctx context.Context, orgID, cliSessionID uuid
 		return Run{}, false, nil
 	case err != nil:
 		return Run{}, false, err
+	case row.Support:
+		return Run{}, false, errSupportSponsor
 	case row.Paused:
 		return Run{}, false, errRunPaused
 	case !row.Live:

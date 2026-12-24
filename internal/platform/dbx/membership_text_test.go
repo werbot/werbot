@@ -67,6 +67,8 @@ func aliasRead(sql, alias string, mentions int) string {
 		return unexpired
 	case [3]int{0, mentions, mentions}:
 		return marked
+	case [3]int{0, mentions, 0}:
+		return told
 	}
 	return fmt.Sprintf("%d permanent, %d marked, %d not expired", perm, mark, end)
 }

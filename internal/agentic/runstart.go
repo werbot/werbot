@@ -54,7 +54,7 @@ func startRun(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, agentID uu
 }
 
 // openGate reads the state of agent agentID for a new run and refuses a
-// frozen or locked one.
+// frozen or locked one and the agent of support.
 func openGate(ctx context.Context, st *dbq.Queries, orgID, agentID uuid.UUID) (dbq.AgentGateRow, error) {
 	g, err := st.AgentGate(ctx, dbq.AgentGateParams{OrgID: orgID, AgentID: agentID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -62,6 +62,9 @@ func openGate(ctx context.Context, st *dbq.Queries, orgID, agentID uuid.UUID) (d
 	}
 	if err != nil {
 		return g, err
+	}
+	if g.Support {
+		return g, errSupportSponsor
 	}
 	return g, gate(g.Status, g.Locked)
 }

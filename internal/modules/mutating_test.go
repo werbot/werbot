@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"slices"
 	"sync"
 	"testing"
 
@@ -81,6 +82,31 @@ func TestWithoutFeatureProcedures(t *testing.T) {
 	assert.Equal(t, map[string]bool{setProc: true, bothProc: true, badProc: true}, MutatingProcedures(files, types),
 		"unreadable options freeze")
 	assert.Empty(t, WithoutFeatureProcedures(files, new(protoregistry.Types)), "no extension: empty map")
+}
+
+// TestSupportProcedures: only a method with the option support is open to support: not
+// one without it, one whose option is false, nor one whose options cannot be read.
+func TestSupportProcedures(t *testing.T) {
+	const support = 51003
+	method := func(name string, raw []byte) *descriptorpb.MethodDescriptorProto {
+		opts := &descriptorpb.MethodOptions{}
+		opts.ProtoReflect().SetUnknown(raw)
+		return modulestest.Method(name, opts)
+	}
+	tag := slices.Clip(protowire.AppendTag(nil, support, protowire.VarintType))
+	fdp := modulestest.File("test", "TestService", method("List", protowire.AppendVarint(tag, 1)), method("Off", protowire.AppendVarint(tag, 0)), method("Bad", tag))
+	ext := proto.CloneOf(fdp.GetExtension()[0])
+	ext.Name, ext.JsonName, ext.Number = new("support"), new("support"), new(int32(support))
+	fdp.Extension = append(fdp.Extension, ext)
+	files, types := new(protoregistry.Files), new(protoregistry.Types)
+	require.NoError(t, modulestest.Register(files, types, fdp))
+	assert.Empty(t, SupportProcedures(files, types), "no extension: nothing is open")
+	fd, err := files.FindFileByPath("werbot/ee/v1/test.proto")
+	require.NoError(t, err)
+	require.NoError(t, types.RegisterExtension(dynamicpb.NewExtensionType(fd.Extensions().Get(1))))
+
+	assert.Equal(t, map[string]bool{"/werbot.ee.v1.TestService/List": true}, SupportProcedures(files, types))
+	assert.Empty(t, SupportProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes), "Community: nothing is open")
 }
 
 // registerLinked adds the LinkedService of withoutFeatureFile to the global

@@ -105,21 +105,36 @@ func TestSupportNotARecipient(t *testing.T) {
 	}
 }
 
-// TestExpiredSponsorHasNoRole: the live run of a sponsor whose access has expired
-// carries no role, although the membership is still there.
-func TestExpiredSponsorHasNoRole(t *testing.T) {
+// TestSupportSponsorHasNoRun: the client session of a person of support gets no run, not
+// a new one nor a live one. After the end of the access there is still no new one, and
+// the live one carries no role. A member has both.
+func TestSupportSponsorHasNoRun(t *testing.T) {
 	svc, pool, f := newTestService(t)
 	support, request := dbtest.NewSupport(t, pool, dbtest.Tenant{ID: f.OrgID, Name: "a"})
 	dbtest.GrantSupport(t, pool, request)
-	session := f.MCPSession(t, pool, support, dbtest.Agent(t, pool, f.OrgID, support, "claude"))
-	role := func() string {
-		t.Helper()
-		run, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
-		require.NoError(t, err)
-		return run.SponsorRole
+	sys := dbtest.SystemPool(t, pool)
+	sessions := func(user uuid.UUID) (idle, live uuid.UUID) {
+		agent := dbtest.Agent(t, pool, f.OrgID, user, "claude")
+		idle, live = f.MCPSession(t, pool, user, agent), f.MCPSession(t, pool, user, agent)
+		exec(t, sys, "UPDATE agent_run SET cli_session_id = $1 WHERE id = $2", live, dbtest.AgentRun(t, pool, f.OrgID, agent, 100, 4))
+		return idle, live
 	}
-	role() // starts the run
-	assert.Equal(t, "admin", role())
-	exec(t, dbtest.SystemPool(t, pool), "UPDATE membership SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 second' WHERE user_id = $1", support)
-	assert.Empty(t, role())
+	idle, live := sessions(f.AdminID)
+	for _, session := range []uuid.UUID{idle, live} {
+		_, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
+		require.NoError(t, err)
+	}
+	idle, live = sessions(support)
+	refused := func(session uuid.UUID) {
+		t.Helper()
+		_, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
+		require.ErrorContains(t, err, "agents are not allowed for support access")
+	}
+	refused(idle)
+	refused(live)
+	exec(t, sys, "UPDATE membership SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 second' WHERE user_id = $1", support)
+	refused(idle)
+	run, err := svc.RunForSession(bg, f.OrgID, live, "claude-code")
+	require.NoError(t, err)
+	assert.Empty(t, run.SponsorRole)
 }

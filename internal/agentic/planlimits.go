@@ -14,12 +14,17 @@ import (
 
 // insertAgent inserts an agent when org has room for one more. The limit is
 // checked before the insert in every creation, so two creations of one name
-// never wait for each other. A taken name is pgx.ErrNoRows.
+// never wait for each other. A taken name is pgx.ErrNoRows. Support sponsors no
+// agent, whoever asks for one: it would take a place of the plan.
 func insertAgent(ctx context.Context, st *dbq.Queries, tx pgx.Tx, org limits.Org, arg dbq.InsertAgentParams) (dbq.Agent, error) {
 	if err := org.Check(ctx, tx, sdk.LimitActiveAgents); err != nil {
 		return dbq.Agent{}, err
 	}
-	return st.InsertAgent(ctx, arg)
+	row, err := st.InsertAgent(ctx, arg)
+	if err == nil && row.Support {
+		err = errSupportSponsor
+	}
+	return row.Agent, err
 }
 
 // insertOrGetAgent is insertAgent that returns the agent of a taken name.
@@ -29,11 +34,20 @@ func insertOrGetAgent(ctx context.Context, st *dbq.Queries, tx pgx.Tx, org limit
 	if !errors.Is(err, pgx.ErrNoRows) && !errors.Is(err, sdk.ErrLimitReached) {
 		return row, err == nil, err
 	}
-	found, getErr := st.GetAgentByName(ctx, dbq.GetAgentByNameParams{OrgID: arg.OrgID, SponsorUserID: arg.SponsorUserID, Name: arg.Name})
+	found, getErr := getAgent(ctx, st, dbq.GetAgentByNameParams{OrgID: arg.OrgID, SponsorUserID: arg.SponsorUserID, Name: arg.Name})
 	if errors.Is(getErr, pgx.ErrNoRows) {
 		return row, false, err
 	}
 	return found, false, getErr
+}
+
+// getAgent returns the agent of a name. One of support, from before, is refused.
+func getAgent(ctx context.Context, st *dbq.Queries, arg dbq.GetAgentByNameParams) (dbq.Agent, error) {
+	row, err := st.GetAgentByName(ctx, arg)
+	if err == nil && row.Support {
+		err = errSupportSponsor
+	}
+	return row.Agent, err
 }
 
 // statusLimits are the limits for checkUnfreeze of a change to status. Only

@@ -57,7 +57,9 @@ func (q *Queries) ActionGate(ctx context.Context, arg ActionGateParams) (ActionG
 
 const agentGate = `-- name: AgentGate :one
 SELECT a.sponsor_user_id, a.status, a.limits,
-    agent_locked(a.org_id, a.id, a.sponsor_user_id, NULL)::bool AS locked
+    agent_locked(a.org_id, a.id, a.sponsor_user_id, NULL)::bool AS locked,
+    EXISTS (SELECT 1 FROM membership m
+        WHERE m.org_id = a.org_id AND m.user_id = a.sponsor_user_id AND m.support_request_id IS NOT NULL) AS support
 FROM agent a
 WHERE a.org_id = $1 AND a.id = $2
 FOR KEY SHARE OF a
@@ -73,10 +75,12 @@ type AgentGateRow struct {
 	Status        string
 	Limits        []byte
 	Locked        bool
+	Support       bool
 }
 
 // The agent's state for a new run. locked: an active lock of the agent, its
 // sponsor (agents_of_user or user) or all agents (agent_locked, no run).
+// support: the sponsor is a temporary member, also an expired one.
 // KEY SHARE is the lock the run's foreign key takes, taken before
 // LockRunSession: agent before cli_session, as a freeze locks them.
 func (q *Queries) AgentGate(ctx context.Context, arg AgentGateParams) (AgentGateRow, error) {
@@ -87,6 +91,7 @@ func (q *Queries) AgentGate(ctx context.Context, arg AgentGateParams) (AgentGate
 		&i.Status,
 		&i.Limits,
 		&i.Locked,
+		&i.Support,
 	)
 	return i, err
 }
@@ -359,8 +364,10 @@ func (q *Queries) FinishToolCall(ctx context.Context, arg FinishToolCallParams) 
 }
 
 const getAgentByName = `-- name: GetAgentByName :one
-SELECT id, org_id, sponsor_user_id, name, kind, status, limits, created_by, created_at FROM agent
-WHERE org_id = $1 AND sponsor_user_id = $2 AND name = $3
+SELECT a.id, a.org_id, a.sponsor_user_id, a.name, a.kind, a.status, a.limits, a.created_by, a.created_at, EXISTS (SELECT 1 FROM membership m
+    WHERE m.org_id = a.org_id AND m.user_id = a.sponsor_user_id AND m.support_request_id IS NOT NULL) AS support
+FROM agent a
+WHERE a.org_id = $1 AND a.sponsor_user_id = $2 AND a.name = $3
 `
 
 type GetAgentByNameParams struct {
@@ -369,19 +376,26 @@ type GetAgentByNameParams struct {
 	Name          string
 }
 
-func (q *Queries) GetAgentByName(ctx context.Context, arg GetAgentByNameParams) (Agent, error) {
+type GetAgentByNameRow struct {
+	Agent   Agent
+	Support bool
+}
+
+// support: the sponsor is a temporary member, also an expired one.
+func (q *Queries) GetAgentByName(ctx context.Context, arg GetAgentByNameParams) (GetAgentByNameRow, error) {
 	row := q.db.QueryRow(ctx, getAgentByName, arg.OrgID, arg.SponsorUserID, arg.Name)
-	var i Agent
+	var i GetAgentByNameRow
 	err := row.Scan(
-		&i.ID,
-		&i.OrgID,
-		&i.SponsorUserID,
-		&i.Name,
-		&i.Kind,
-		&i.Status,
-		&i.Limits,
-		&i.CreatedBy,
-		&i.CreatedAt,
+		&i.Agent.ID,
+		&i.Agent.OrgID,
+		&i.Agent.SponsorUserID,
+		&i.Agent.Name,
+		&i.Agent.Kind,
+		&i.Agent.Status,
+		&i.Agent.Limits,
+		&i.Agent.CreatedBy,
+		&i.Agent.CreatedAt,
+		&i.Support,
 	)
 	return i, err
 }
@@ -390,7 +404,8 @@ const insertAgent = `-- name: InsertAgent :one
 INSERT INTO agent (org_id, sponsor_user_id, name, limits, created_by)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (org_id, sponsor_user_id, name) DO NOTHING
-RETURNING id, org_id, sponsor_user_id, name, kind, status, limits, created_by, created_at
+RETURNING agent.id, agent.org_id, agent.sponsor_user_id, agent.name, agent.kind, agent.status, agent.limits, agent.created_by, agent.created_at, EXISTS (SELECT 1 FROM membership m
+    WHERE m.org_id = agent.org_id AND m.user_id = agent.sponsor_user_id AND m.support_request_id IS NOT NULL) AS support
 `
 
 type InsertAgentParams struct {
@@ -401,8 +416,15 @@ type InsertAgentParams struct {
 	CreatedBy     *uuid.UUID
 }
 
+type InsertAgentRow struct {
+	Agent   Agent
+	Support bool
+}
+
 // Inserts nothing (no row) when the sponsor already has an agent of that name.
-func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) (Agent, error) {
+// support: the sponsor is a temporary member, also an expired one, and the caller
+// rolls back.
+func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) (InsertAgentRow, error) {
 	row := q.db.QueryRow(ctx, insertAgent,
 		arg.OrgID,
 		arg.SponsorUserID,
@@ -410,17 +432,18 @@ func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) (Agent
 		arg.Limits,
 		arg.CreatedBy,
 	)
-	var i Agent
+	var i InsertAgentRow
 	err := row.Scan(
-		&i.ID,
-		&i.OrgID,
-		&i.SponsorUserID,
-		&i.Name,
-		&i.Kind,
-		&i.Status,
-		&i.Limits,
-		&i.CreatedBy,
-		&i.CreatedAt,
+		&i.Agent.ID,
+		&i.Agent.OrgID,
+		&i.Agent.SponsorUserID,
+		&i.Agent.Name,
+		&i.Agent.Kind,
+		&i.Agent.Status,
+		&i.Agent.Limits,
+		&i.Agent.CreatedBy,
+		&i.Agent.CreatedAt,
+		&i.Support,
 	)
 	return i, err
 }
@@ -1090,7 +1113,7 @@ SELECT r.id, r.org_id, r.agent_id, r.sponsor_user_id, r.client, r.reason, r.stat
     (r.status = 'running' AND r.expires_at > now())::bool AS live,
     (r.status = 'paused' AND r.expires_at > now())::bool AS paused,
     agent_locked(r.org_id, a.id, a.sponsor_user_id, r.id)::bool AS locked,
-    coalesce(m.role, '')::text AS sponsor_role
+    coalesce(m.role, '')::text AS sponsor_role, (m.support_request_id IS NOT NULL)::bool AS support
 FROM cli_session c
 JOIN agent_run r ON r.org_id = c.org_id AND r.agent_id = c.agent_id AND r.id = (
     SELECT id FROM agent_run WHERE org_id = c.org_id AND cli_session_id = c.id
@@ -1115,12 +1138,14 @@ type SessionRunRow struct {
 	Paused      bool
 	Locked      bool
 	SponsorRole string
+	Support     bool
 }
 
 // The latest run of a live MCP client session of an agent (not revoked, not
 // expired) with its agent's state as RunGate gives it; live: running and not
 // expired, paused: paused and not expired; sponsor_role: the run sponsor's
-// role, ” when no longer an enabled member or expired. No row: no usable session or no run.
+// role, ” when no longer an enabled member or expired; support: the sponsor is a
+// temporary member. No row: no usable session or no run.
 func (q *Queries) SessionRun(ctx context.Context, arg SessionRunParams) (SessionRunRow, error) {
 	row := q.db.QueryRow(ctx, sessionRun, arg.OrgID, arg.ID)
 	var i SessionRunRow
@@ -1147,6 +1172,7 @@ func (q *Queries) SessionRun(ctx context.Context, arg SessionRunParams) (Session
 		&i.Paused,
 		&i.Locked,
 		&i.SponsorRole,
+		&i.Support,
 	)
 	return i, err
 }

@@ -21,6 +21,7 @@ const (
 	permanent = "permanent only"         // support does not count, expired or not
 	unexpired = "not expired"            // support counts until expires_at
 	marked    = "not expired, marked"    // support counts until expires_at and the reader is told
+	told      = "every row, marked"      // the reader decides, an expired row included
 	anyMember = "every row"              // no condition: the reason says why
 	owners    = "owners only"            // support never has the role (membership_support_role)
 	noQuery   = "text without condition" // the word stands in a message, not in a query
@@ -45,8 +46,11 @@ var membershipReads = map[string]membershipRead{
 	"internal/access/queries/votes.sql ListApproversOf":    {permanent, "support does not approve"},
 	"internal/access/queries/votes.sql ResolveSubjects":    {anyMember, "modules mask and moderate the sessions of these people, support included"},
 
+	"internal/agentic/queries.sql AgentGate":       {told, "no run of an agent of support"},
 	"internal/agentic/queries.sql AlertRecipients": {permanent, "agent_alert has the text of a command"},
-	"internal/agentic/queries.sql SessionRun":      {unexpired, "an expired sponsor has no role"},
+	"internal/agentic/queries.sql GetAgentByName":  {told, "support sponsors no agent"},
+	"internal/agentic/queries.sql InsertAgent":     {told, "support sponsors no agent"},
+	"internal/agentic/queries.sql SessionRun":      {marked, "an expired sponsor has no role, and support has no agent"},
 
 	"internal/audit/queries.sql ListAuditEvents":   {anyMember, "the customer finds the events of support by login"},
 	"internal/audit/queries.sql SinkManagerEmails": {permanent, "mail to owners and admins"},
