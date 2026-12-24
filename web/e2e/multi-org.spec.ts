@@ -10,6 +10,8 @@ const SECOND = `Second ${Date.now()}`;
 const HOST = 'pw-org-host';
 
 const orgName = async (page: Page) => (await rpc(page, 'werbot.v1.AuthService/GetSession', {})).organization.name as string;
+// resolves once the browser has the cookie of the new session: a request of orgName with the old one gets 401
+const switched = (page: Page) => page.waitForResponse('**/werbot.v1.AuthService/SwitchOrganization');
 const openMenu = (page: Page) => page.getByRole('button', { name: en.nav_profile, exact: true }).click();
 
 function authorizeURL(redirectURI: string, org: string): string {
@@ -43,7 +45,9 @@ test('a second organization: create, switch there and back, CLI consent switches
 		await page.getByRole('menuitem', { name: en.org_create, exact: true }).click();
 		const dialog = page.getByRole('dialog', { name: en.org_create });
 		await dialog.getByLabel(en.org_create_name).fill(SECOND);
+		const done = switched(page);
 		await dialog.getByRole('button', { name: en.org_create, exact: true }).click();
+		await done;
 		await expect.poll(() => orgName(page)).toBe(SECOND);
 		await expect(page).toHaveURL('/');
 	});
@@ -55,7 +59,9 @@ test('a second organization: create, switch there and back, CLI consent switches
 		await expect(other.getByRole('button', { name: en.nav_profile, exact: true })).toBeVisible();
 		const reloaded = other.waitForEvent('load');
 		await openMenu(page);
+		const done = switched(page);
 		await page.getByRole('menuitem', { name: OWNER.org, exact: true }).click();
+		await done;
 		await expect.poll(() => orgName(page)).toBe(OWNER.org);
 		await reloaded;
 		await other.close();
@@ -71,6 +77,8 @@ test('a second organization: create, switch there and back, CLI consent switches
 			const q = await cli.query;
 			expect(q.get('code')).toBeTruthy();
 			expect(q.get('state')).toBe('pw-state');
+			// the callback has the request before the browser has the page: the next goto would fail on that navigation
+			await page.waitForURL((u) => u.href.startsWith(cli.uri));
 		} finally {
 			cli.close();
 		}
