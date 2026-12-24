@@ -116,8 +116,8 @@ func TestCreateRequestValidates(t *testing.T) {
 		"member":             {set(by(s.a.Admin)), ErrAlreadyMember, "already a member of the organization: failed precondition"},
 		"disabled member":    {set(by(s.a.Member)), ErrAlreadyMember, "already a member"},
 		"no factor":          {set(by(noFactor)), ErrNoMFAFactor, "mfa factor required for support access: failed precondition"},
-		"disabled at home":   {set(by(away)), ErrNoOwnOrg, "requester belongs to no organization of their own: failed precondition"},
-		"emergency, at home": {s.ask(by(away), emergency), ErrNoOwnOrg, "requester belongs to no organization"},
+		"disabled at home":   {set(by(away)), ErrNoOwnOrg, "requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any: failed precondition"},
+		"emergency, at home": {s.ask(by(away), emergency), ErrNoOwnOrg, "requester needs an enabled membership"},
 		"unconfirmed factor": {set(by(unconfirmed)), ErrNoMFAFactor, "mfa factor required"},
 	} {
 		before := s.all(t)

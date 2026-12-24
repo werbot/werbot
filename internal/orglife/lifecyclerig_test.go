@@ -30,11 +30,35 @@ type lifeRig struct {
 	looks int
 	// signOutErr is the answer of the sign-out, after its work.
 	signOutErr error
+	support    *supportCalls
+}
+
+// supportCalls is a Support that records its calls. internal/supportaccess tests the
+// real one.
+type supportCalls struct {
+	calls []string
+	on    func(tx pgx.Tx, call string) error // nil: nothing
+}
+
+func (s *supportCalls) called(tx pgx.Tx, call string, org uuid.UUID) error {
+	s.calls = append(s.calls, call+" "+org.String())
+	if s.on == nil {
+		return nil
+	}
+	return s.on(tx, call)
+}
+
+func (s *supportCalls) LockRequesters(_ context.Context, tx pgx.Tx, org uuid.UUID) error {
+	return s.called(tx, "lock", org)
+}
+
+func (s *supportCalls) OrgDeleted(_ context.Context, tx pgx.Tx, org uuid.UUID) error {
+	return s.called(tx, "end", org)
 }
 
 func newLifeRig(t *testing.T) *lifeRig {
 	t.Helper()
-	r := &lifeRig{storesRig: newStoresRig(t), log: &syncLog{}}
+	r := &lifeRig{storesRig: newStoresRig(t), log: &syncLog{}, support: &supportCalls{}}
 	r.life = r.lifecycle(r.stores)
 	r.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", r.b.Owner)
 	r.admin = principal.Principal{OrgID: r.b.ID, UserID: r.b.Owner, Role: principal.RoleOwner, InstanceAdmin: true}
@@ -63,7 +87,7 @@ func (r *lifeRig) lifecycle(stores *Stores) *Lifecycle {
 			err = r.signOutErr
 		}
 		return err
-	}, slog.New(slog.NewTextHandler(r.log, nil)))
+	}, r.support, slog.New(slog.NewTextHandler(r.log, nil)))
 }
 
 func ownerOf(tn dbtest.Tenant) principal.Principal {

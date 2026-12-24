@@ -100,6 +100,10 @@ func (l *Lifecycle) delete(ctx context.Context, orgID, askedBy uuid.UUID, byOwne
 		if purgeAfter, err = markDeleted(ctx, tx, orgID, askedBy, byOwner, byDefault); err != nil {
 			return err
 		}
+		// Before the sign-out: a temporary membership is locked before its sign-ins.
+		if err := l.support.OrgDeleted(ctx, tx, orgID); err != nil {
+			return err // as it is: a client reads the refusal
+		}
 		if err := l.signOut(ctx, tx, orgID); err != nil {
 			return fmt.Errorf("orglife: sign out: %w", err)
 		}
@@ -111,11 +115,15 @@ func (l *Lifecycle) delete(ctx context.Context, orgID, askedBy uuid.UUID, byOwne
 	return purgeAfter, nil
 }
 
-// lockDeletable locks the installation and orgID, which may be deleted. The legal
-// holds are asked once more, last: one that was set since the first look counts.
+// lockDeletable locks the installation, the accounts of Support and orgID, which may be
+// deleted. The legal holds are asked once more, last: one that was set since the first
+// look counts.
 func (l *Lifecycle) lockDeletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lock func(pgx.Tx) (lockedOrg, error)) (lockedOrg, error) {
 	if err := orgstate.LockInstallation(ctx, tx); err != nil {
 		return lockedOrg{}, err
+	}
+	if err := l.support.LockRequesters(ctx, tx, orgID); err != nil {
+		return lockedOrg{}, fmt.Errorf("orglife: lock the support requesters: %w", err)
 	}
 	o, err := lock(tx)
 	if err != nil {

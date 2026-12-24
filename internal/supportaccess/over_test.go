@@ -3,8 +3,6 @@ package supportaccess
 import (
 	"cmp"
 	"context"
-	"log/slog"
-	"net/http"
 	"testing"
 	"time"
 
@@ -14,9 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity"
-	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/platform/principal"
-	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // atHome lets the rest of tx run as the modules do: as werbot_app in the organization of
@@ -142,20 +138,12 @@ func TestMeetsLostRight(t *testing.T) {
 }
 
 // TestLostRightMeetsOrgDeletion: staff loses the right at the same moment as the
-// customer's organization is marked for deletion, which signs everybody out there. They
-// need no lock of each other, in either order.
+// customer's organization is deleted, which ends the access. Whichever comes second waits
+// for the first, and both succeed.
 func TestLostRightMeetsOrgDeletion(t *testing.T) {
-	remove := func(s *stand, signOut func(context.Context, pgx.Tx, uuid.UUID) error) error {
-		admin := one[uuid.UUID](t, s, "SELECT id FROM users WHERE name = 'Olaf'")
-		life := orglife.NewLifecycle(s.pool, orglife.NewStores(nil, nil, "disk", http.DefaultClient, nil),
-			func(context.Context) ([]recordings.Window, error) { return nil, nil }, signOut, slog.New(slog.DiscardHandler))
-		_, err := life.DeleteByAdmin(context.Background(), principal.Principal{UserID: admin, OrgID: s.home, InstanceAdmin: true}, s.a.ID)
-		return err
-	}
 	for way, lose := range losses {
 		check := func(t *testing.T, s *stand, r Request) {
 			t.Helper()
-			require.NoError(t, s.svc.Expire(t.Context()))
 			assert.Zero(t, s.members(t, r))
 			assert.Equal(t, "ended", s.now(t, r.ID).Status)
 			assert.Equal(t, "pending_deletion", one[string](t, s, "SELECT state FROM organization WHERE id = $1", s.a.ID))
@@ -171,22 +159,25 @@ func TestLostRightMeetsOrgDeletion(t *testing.T) {
 		}
 		t.Run("deletion before "+way, func(t *testing.T) {
 			s, r := ready(t)
-			require.NoError(t, remove(s, func(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
-				if err := s.ids.RevokeOrgSessions(ctx, tx, org); err != nil {
-					return err
-				}
-				return <-s.started(t, func() error { return s.system(func(tx pgx.Tx) error { return lose(s, tx) }) })
+			var done <-chan error
+			require.NoError(t, s.deleteOrg(t, func(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
+				done = s.started(t, func() error { return s.system(func(tx pgx.Tx) error { return lose(s, tx) }) })
+				assert.Empty(t, done, "it waits")
+				return s.ids.RevokeOrgSessions(ctx, tx, org)
 			}))
+			require.NoError(t, <-done)
 			check(t, s, r)
 		})
 		t.Run(way+" before deletion", func(t *testing.T) {
 			s, r := ready(t)
+			var done <-chan error
 			require.NoError(t, s.system(func(tx pgx.Tx) error {
-				if err := lose(s, tx); err != nil {
-					return err
-				}
-				return <-s.started(t, func() error { return remove(s, s.ids.RevokeOrgSessions) })
+				err := lose(s, tx)
+				done = s.started(t, func() error { return s.deleteOrg(t, s.ids.RevokeOrgSessions) })
+				assert.Empty(t, done, "it waits")
+				return err
 			}))
+			require.NoError(t, <-done)
 			check(t, s, r)
 		})
 	}

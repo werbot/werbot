@@ -112,7 +112,7 @@ func TestApproveRechecksRequester(t *testing.T) {
 	refuse(ErrNoMFAFactor, "mfa factor required for support access")
 	s.exec(t, "UPDATE totp_secret SET confirmed_at = now() WHERE user_id = $1", s.staff)
 	s.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE org_id = $1 AND user_id = $2", s.home, s.staff)
-	refuse(ErrNoOwnOrg, "requester belongs to no organization of their own")
+	refuse(ErrNoOwnOrg, "requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any")
 	s.exec(t, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE org_id = $1 AND user_id = $2", s.home, s.staff)
 	s.exec(t, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", s.a.ID, s.staff)
 	refuse(apperr.ErrFailedPrecondition, "already a member of the organization")

@@ -16,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/supportaccess"
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
@@ -31,14 +32,15 @@ const (
 // server on it, and what the operations did.
 type orgRaces struct {
 	stage4
-	t      *testing.T
-	seed   uint64
-	life   *orglife.Lifecycle
-	purger *orglife.Purger
-	admins bool        // the installation has instance admins
-	most   int         // organizations; a new one takes the place of a purged one
-	first  []uuid.UUID // the organizations of the start: each has a team, which no operation touches
-	stop   context.CancelFunc
+	t       *testing.T
+	seed    uint64
+	life    *orglife.Lifecycle
+	purger  *orglife.Purger
+	support *supportaccess.Service
+	admins  bool        // the installation has instance admins
+	most    int         // organizations; a new one takes the place of a purged one
+	first   []uuid.UUID // the organizations of the start: each has a team, which no operation touches
+	stop    context.CancelFunc
 	// The processes of PostgreSQL that work for life and for purger.
 	lifePIDs, purgePIDs func() []uint32
 
@@ -62,7 +64,8 @@ func newOrgRaces(t *testing.T, seed uint64, admins bool) *orgRaces {
 		x.most = 5
 	}
 	log := slog.New(slog.NewTextHandler(purgeLog{x}, nil))
-	x.life = orglife.NewLifecycle(states, x.d.Stores, x.holds, x.d.Identity.RevokeOrgSessions, log)
+	x.support = raceSupport(x.d)
+	x.life = orglife.NewLifecycle(states, x.d.Stores, x.holds, x.d.Identity.RevokeOrgSessions, x.support, log)
 	x.purger = orglife.NewPurger(purges, x.d.Stores, orglife.PurgeDeps{Holds: x.holds, Hooks: x.d.purgeHooks, DeleteAccounts: x.d.Identity.DeleteOrphanedAccounts}, log)
 
 	var orgs, owners, users []uuid.UUID
@@ -88,6 +91,7 @@ func newOrgRaces(t *testing.T, seed uint64, admins bool) *orgRaces {
 		exec("INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", orgs[i%len(orgs)], user, orgRaceRoles[i%2])
 	}
 	exec("UPDATE users SET password_hash = 'x', instance_admin = $1 AND id = ANY($2)", admins, owners[:2])
+	exec("INSERT INTO totp_secret (user_id, ciphertext, key_id, confirmed_at) SELECT id, 'x', 'x', now() FROM users WHERE instance_admin")
 	return x
 }
 

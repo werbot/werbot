@@ -27,7 +27,7 @@ type organizationService struct {
 
 // mountOrganizations registers OrganizationService and InstanceService on mux.
 func (s *services) mountOrganizations(mux *http.ServeMux, opts ...connect.HandlerOption) {
-	life := orglife.NewLifecycle(s.pool, s.Stores, s.registries.Locks.HoldWindows, s.Identity.RevokeOrgSessions, s.Logger)
+	life := orglife.NewLifecycle(s.pool, s.Stores, s.registries.Locks.HoldWindows, s.Identity.RevokeOrgSessions, s.Support, s.Logger)
 	inst := instance.New(s.pool, s.Identity, life, instanceAudit{s.Audit})
 	mux.Handle(werbotv1connect.NewOrganizationServiceHandler(
 		organizationService{orgdomain.NewHandler(s.Domains), instance.NewOrgHandler(inst), orglife.NewLifecycleHandler(life)}, opts...))

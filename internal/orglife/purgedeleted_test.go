@@ -30,7 +30,7 @@ func TestPurgedNamesWhoAsked(t *testing.T) {
 			r := newPurgerRig(t)
 			r.exec(t, "UPDATE organization SET state = 'active', purge_after = NULL WHERE id = $1", r.a.ID)
 			life := NewLifecycle(r.pool, r.stores, func(context.Context) ([]recordings.Window, error) { return nil, nil },
-				func(context.Context, pgx.Tx, uuid.UUID) error { return nil }, slog.New(slog.DiscardHandler))
+				func(context.Context, pgx.Tx, uuid.UUID) error { return nil }, &supportCalls{}, slog.New(slog.DiscardHandler))
 			asked := r.a.Owner
 			admin := ownerOf(r.b)
 			admin.InstanceAdmin = true

@@ -234,14 +234,19 @@ func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, u
 
 // enableMember enables userID's disabled membership in orgID, which lock
 // locks, and then runs audit; an enabled member is left as is and not audited.
-// The place in the plan is checked first because of the lock order, but a
-// refusal counts only once lock let the caller in and the member is disabled.
-// So does that of an organization that is not active.
+// The place in the plan and the state of the organization are checked first
+// because of the lock order (limit, organization, owners, member), but a refusal
+// counts only once lock let the caller in and the member is disabled, that of the
+// state before that of the plan. A savepoint undoes a refused look at the state:
+// the organization is not locked while lock waits, and tx stays usable.
 func enableMember(ctx context.Context, tx pgx.Tx, org limits.Org, orgID, userID uuid.UUID, lock func(*dbq.Queries) error, audit func() error) error {
 	full := org.CheckSubject(ctx, tx, sdk.LimitActiveHumans, userID)
 	if full != nil && !errors.Is(full, sdk.ErrLimitReached) {
 		return full
 	}
+	inactive := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { //nolint:forbidigo // savepoint on the caller's tx, not a pool
+		return orgstate.RequireActive(ctx, sp, orgID)
+	})
 	st := newStore(tx)
 	if err := lock(st); err != nil {
 		return err
@@ -250,8 +255,8 @@ func enableMember(ctx context.Context, tx pgx.Tx, org limits.Org, orgID, userID 
 	if err != nil || !m.Disabled {
 		return err
 	}
-	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
-		return err
+	if inactive != nil {
+		return inactive
 	}
 	if full != nil {
 		return full

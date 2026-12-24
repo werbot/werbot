@@ -440,31 +440,40 @@ func (q *Queries) LockInstanceAdmin(ctx context.Context, id uuid.UUID) (uuid.UUI
 }
 
 const lockMemberships = `-- name: LockMemberships :many
-SELECT org_id, user_id, role FROM membership
-WHERE support_request_id IS NULL AND disabled_at IS NULL
-  AND (user_id = $1::uuid OR (org_id = $2 AND user_id = $3))
-ORDER BY org_id, user_id FOR SHARE
+SELECT (m.org_id = $1 AND m.user_id = $2 AND m.role = 'owner')::bool AS decides,
+       (m.user_id IS NOT DISTINCT FROM $3::uuid AND m.disabled_at IS NULL
+           AND EXISTS (SELECT 1 FROM organization o WHERE o.id = m.org_id AND o.state <> 'pending_deletion'))::bool AS opens,
+       (m.user_id IS NOT DISTINCT FROM $3::uuid AND m.disabled_at IS NOT NULL)::bool AS blocks
+FROM membership m
+WHERE m.support_request_id IS NULL AND (m.disabled_at IS NULL OR m.org_id <> $1)
+  AND (m.user_id = $3::uuid OR (m.org_id = $1 AND m.user_id = $2))
+ORDER BY m.org_id, m.user_id FOR SHARE OF m
 `
 
 type LockMembershipsParams struct {
-	Requester *uuid.UUID
 	OrgID     uuid.UUID
 	Owner     uuid.UUID
+	Requester *uuid.UUID
 }
 
 type LockMembershipsRow struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-	Role   string
+	Decides bool
+	Opens   bool
+	Blocks  bool
 }
 
-// The enabled memberships that let owner decide about the organization, and those that
-// let requester support others (NULL: not asked). Whoever takes one away has done it
-// before this statement ends, or waits for the transaction and then ends an access
-// that it has started (support_access_over). The order is that of
-// identity.ensureDeletable.
+// The membership that lets owner decide about the organization, and the own ones of
+// requester (NULL: not asked), which decide whether they may support others: opens, an
+// enabled one in an organization that is not being deleted, and blocks, a disabled one,
+// wherever else it is. A disabled one in the organization itself is not locked: it does
+// not decide, nor block the requester, who is a member then, and whoever changes a member
+// there locks the owners first. Whoever disables or removes a membership has done it
+// before this statement ends, or waits for the transaction and then ends an access that
+// it has started (support_access_over). The order is that of identity.ensureDeletable.
+// The organizations are not locked: a deletion that comes after this look ends no access
+// of its members, so it is as one that comes after the start.
 func (q *Queries) LockMemberships(ctx context.Context, arg LockMembershipsParams) ([]LockMembershipsRow, error) {
-	rows, err := q.db.Query(ctx, lockMemberships, arg.Requester, arg.OrgID, arg.Owner)
+	rows, err := q.db.Query(ctx, lockMemberships, arg.OrgID, arg.Owner, arg.Requester)
 	if err != nil {
 		return nil, err
 	}
@@ -472,7 +481,7 @@ func (q *Queries) LockMemberships(ctx context.Context, arg LockMembershipsParams
 	var items []LockMembershipsRow
 	for rows.Next() {
 		var i LockMembershipsRow
-		if err := rows.Scan(&i.OrgID, &i.UserID, &i.Role); err != nil {
+		if err := rows.Scan(&i.Decides, &i.Opens, &i.Blocks); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -514,6 +523,34 @@ func (q *Queries) LockRequesterOf(ctx context.Context, id uuid.UUID) (uuid.UUID,
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockRequestersNow = `-- name: LockRequestersNow :many
+SELECT id FROM users WHERE id IN (SELECT requested_by FROM support_access_request
+    WHERE org_id = $1 AND status IN ('pending', 'active'))
+ORDER BY id FOR NO KEY UPDATE SKIP LOCKED
+`
+
+// LockRequester of everybody with an open request to the organization, without waiting:
+// an account that somebody else has is no row.
+func (q *Queries) LockRequestersNow(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockRequestersNow, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockTemporaryMember = `-- name: LockTemporaryMember :one
@@ -575,11 +612,19 @@ func (q *Queries) MarkMailFailed(ctx context.Context, id uuid.UUID) (SupportAcce
 }
 
 const openRequests = `-- name: OpenRequests :many
-SELECT id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to FROM support_access_request WHERE requested_by = $1 AND status IN ('pending', 'active') ORDER BY org_id
+SELECT id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to FROM support_access_request
+WHERE (org_id = $1::uuid OR requested_by = $2::uuid) AND status IN ('pending', 'active')
+ORDER BY org_id, id
 `
 
-func (q *Queries) OpenRequests(ctx context.Context, requestedBy *uuid.UUID) ([]SupportAccessRequest, error) {
-	rows, err := q.db.Query(ctx, openRequests, requestedBy)
+type OpenRequestsParams struct {
+	OrgID       *uuid.UUID
+	RequestedBy *uuid.UUID
+}
+
+// Of an organization, or of a person: without both there is no row.
+func (q *Queries) OpenRequests(ctx context.Context, arg OpenRequestsParams) ([]SupportAccessRequest, error) {
+	rows, err := q.db.Query(ctx, openRequests, arg.OrgID, arg.RequestedBy)
 	if err != nil {
 		return nil, err
 	}

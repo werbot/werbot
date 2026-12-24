@@ -46,7 +46,7 @@ func TestSuspendEndsLiveSessions(t *testing.T) {
 	}
 	svc := s.services(t)
 	life := orglife.NewLifecycle(s.pool, svc.Stores, func(context.Context) ([]recordings.Window, error) { return nil, nil },
-		svc.Identity.RevokeOrgSessions, slog.New(slog.DiscardHandler))
+		svc.Identity.RevokeOrgSessions, svc.Support, slog.New(slog.DiscardHandler))
 	admin := principal.Principal{UserID: uuid.MustParse(s.alice)}
 
 	for _, gw := range []string{gwA, gwB} {

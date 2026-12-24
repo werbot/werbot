@@ -97,6 +97,7 @@ var membershipReads = map[string]membershipRead{
 	"internal/supportaccess/queries.sql LockTemporaryMember": {told, "when and why the access that is closed was over"},
 	"internal/supportaccess/queries.sql EnabledOwners":       {owners, "mail to owners"},
 	"internal/supportaccess/queries.sql RequestFacts":        {permanent, "a member needs no support access; one who has it is told by the open request"},
+	"internal/supportaccess/supportaccess.go ErrNoOwnOrg":    {noQuery + twice, "a refusal"},
 
 	"internal/system/queries.sql LicenseMailEmails": {permanent + twice, "an instance admin gets the mail as a member of an own organization"},
 

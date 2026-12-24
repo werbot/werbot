@@ -35,13 +35,15 @@ var (
 // other methods. A method looks once more when it holds the organization.
 //
 // Each change is one transaction of werbot_system: a deletion looks at other
-// organizations too. It locks the row of installation, when it needs it, then
-// that of organization, then anything else.
+// organizations too. It locks the row of installation, when it needs it, then the
+// accounts that it needs (Support, the owner who deletes), then that of organization,
+// then anything else.
 type Lifecycle struct {
 	pool    *pgxpool.Pool
 	stores  *Stores
 	holds   func(context.Context) ([]recordings.Window, error)
 	signOut func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error
+	support Support
 	logger  *slog.Logger
 
 	holdsWait time.Duration
@@ -51,16 +53,28 @@ type Lifecycle struct {
 	deleting chan struct{}
 }
 
+// Support is the support access to an organization that is being deleted, which ends
+// with the deletion and does not come back with a restore (*supportaccess.Service). Both
+// work in the transaction of the deletion.
+type Support interface {
+	// LockRequesters locks the accounts that OrgDeleted needs, before the organization.
+	LockRequesters(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error
+	// OrgDeleted ends the accesses and closes the requests that wait.
+	OrgDeleted(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error
+}
+
 // NewLifecycle returns a Lifecycle. holds are the legal holds of all
 // organizations (session.Locks.HoldWindows); signOut ends every sign-in to an
 // organization in tx (identity.Service.RevokeOrgSessions).
 func NewLifecycle(pool *pgxpool.Pool, stores *Stores, holds func(context.Context) ([]recordings.Window, error),
-	signOut func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error, logger *slog.Logger) *Lifecycle {
-	return &Lifecycle{pool: pool, stores: stores, holds: holds, signOut: signOut, logger: logger, holdsWait: holdsWait,
+	signOut func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error, support Support, logger *slog.Logger) *Lifecycle {
+	return &Lifecycle{pool: pool, stores: stores, holds: holds, signOut: signOut, support: support, logger: logger, holdsWait: holdsWait,
 		deleting: make(chan struct{}, 1)}
 }
 
-// Suspend suspends the active organization orgID and signs everybody out of it.
+// Suspend suspends the active organization orgID and signs everybody out of it. A
+// support access stays: its time goes on, and support signs in again to read, as a
+// member does.
 func (l *Lifecycle) Suspend(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error {
 	return l.system(ctx, func(tx pgx.Tx) error {
 		o, err := lockAsAdmin(ctx, tx, orgID, admin)

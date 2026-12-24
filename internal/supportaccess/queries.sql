@@ -20,7 +20,17 @@ WHERE org_id = @org_id AND requested_by = @requested_by AND status IN ('pending'
 SELECT * FROM support_access_request WHERE id = @id;
 
 -- name: OpenRequests :many
-SELECT * FROM support_access_request WHERE requested_by = @requested_by AND status IN ('pending', 'active') ORDER BY org_id;
+-- Of an organization, or of a person: without both there is no row.
+SELECT * FROM support_access_request
+WHERE (org_id = sqlc.narg(org_id)::uuid OR requested_by = sqlc.narg(requested_by)::uuid) AND status IN ('pending', 'active')
+ORDER BY org_id, id;
+
+-- name: LockRequestersNow :many
+-- LockRequester of everybody with an open request to the organization, without waiting:
+-- an account that somebody else has is no row.
+SELECT id FROM users WHERE id IN (SELECT requested_by FROM support_access_request
+    WHERE org_id = @org_id AND status IN ('pending', 'active'))
+ORDER BY id FOR NO KEY UPDATE SKIP LOCKED;
 
 -- name: LockAccounts :exec
 -- LockRequester of several people, in the order of their ids, as a purge locks them.
@@ -46,15 +56,24 @@ WHERE id = @id AND status = @was
 RETURNING *;
 
 -- name: LockMemberships :many
--- The enabled memberships that let owner decide about the organization, and those that
--- let requester support others (NULL: not asked). Whoever takes one away has done it
--- before this statement ends, or waits for the transaction and then ends an access
--- that it has started (support_access_over). The order is that of
--- identity.ensureDeletable.
-SELECT org_id, user_id, role FROM membership
-WHERE support_request_id IS NULL AND disabled_at IS NULL
-  AND (user_id = sqlc.narg(requester)::uuid OR (org_id = @org_id AND user_id = @owner))
-ORDER BY org_id, user_id FOR SHARE;
+-- The membership that lets owner decide about the organization, and the own ones of
+-- requester (NULL: not asked), which decide whether they may support others: opens, an
+-- enabled one in an organization that is not being deleted, and blocks, a disabled one,
+-- wherever else it is. A disabled one in the organization itself is not locked: it does
+-- not decide, nor block the requester, who is a member then, and whoever changes a member
+-- there locks the owners first. Whoever disables or removes a membership has done it
+-- before this statement ends, or waits for the transaction and then ends an access that
+-- it has started (support_access_over). The order is that of identity.ensureDeletable.
+-- The organizations are not locked: a deletion that comes after this look ends no access
+-- of its members, so it is as one that comes after the start.
+SELECT (m.org_id = @org_id AND m.user_id = @owner AND m.role = 'owner')::bool AS decides,
+       (m.user_id IS NOT DISTINCT FROM sqlc.narg(requester)::uuid AND m.disabled_at IS NULL
+           AND EXISTS (SELECT 1 FROM organization o WHERE o.id = m.org_id AND o.state <> 'pending_deletion'))::bool AS opens,
+       (m.user_id IS NOT DISTINCT FROM sqlc.narg(requester)::uuid AND m.disabled_at IS NOT NULL)::bool AS blocks
+FROM membership m
+WHERE m.support_request_id IS NULL AND (m.disabled_at IS NULL OR m.org_id <> @org_id)
+  AND (m.user_id = sqlc.narg(requester)::uuid OR (m.org_id = @org_id AND m.user_id = @owner))
+ORDER BY m.org_id, m.user_id FOR SHARE OF m;
 
 -- name: RecordApproval :one
 -- After the start: the membership comes before the request.

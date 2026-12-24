@@ -3,8 +3,6 @@ package supportaccess
 import (
 	"context"
 	"errors"
-	"log/slog"
-	"net/http"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,11 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/orgstate"
-	"github.com/werbot/werbot/internal/platform/principal"
-	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // meeting is an operation of the service on a stand that is ready for it, as a
@@ -95,17 +90,10 @@ func TestMeetsAccountDeletion(t *testing.T) {
 }
 
 // TestMeetsOrgDeletion is TestMeetsAccountDeletion for the deletion of the
-// organization by the real orglife.Lifecycle: after it nothing starts.
+// organization by the real orglife.Lifecycle: after it nothing starts, and what came
+// first ends with it, also what began while the deletion waited for the organization.
 func TestMeetsOrgDeletion(t *testing.T) {
 	for name, prepare := range meetings(t) {
-		remove := func(s *stand, signOut func(context.Context, pgx.Tx, uuid.UUID) error) error {
-			stores := orglife.NewStores(nil, nil, "disk", http.DefaultClient, nil)
-			life := orglife.NewLifecycle(s.pool, stores, func(context.Context) ([]recordings.Window, error) { return nil, nil },
-				signOut, slog.New(slog.DiscardHandler))
-			admin := one[uuid.UUID](t, s, "SELECT id FROM users WHERE name = 'Olaf'")
-			_, err := life.DeleteByAdmin(context.Background(), principal.Principal{UserID: admin, OrgID: s.home, InstanceAdmin: true}, s.a.ID)
-			return err
-		}
 		t.Run(name+" first", func(t *testing.T) {
 			s := newStand(t)
 			s.newStaff(t, "Olaf")
@@ -113,12 +101,13 @@ func TestMeetsOrgDeletion(t *testing.T) {
 			var done <-chan error
 			require.NoError(t, s.system(func(tx pgx.Tx) error {
 				err := op(s, tx)
-				done = s.started(t, func() error { return remove(s, s.ids.RevokeOrgSessions) })
+				done = s.started(t, func() error { return s.deleteOrg(t, s.ids.RevokeOrgSessions) })
 				assert.Empty(t, done, "the deletion waits")
 				return err
 			}))
 			require.NoError(t, <-done)
 			assert.Equal(t, 1, one[int](t, s, "SELECT count(*) FROM support_access_request WHERE org_id = $1", s.a.ID))
+			s.nothingOpen(t)
 		})
 		t.Run("deletion before "+name, func(t *testing.T) {
 			s := newStand(t)
@@ -126,14 +115,14 @@ func TestMeetsOrgDeletion(t *testing.T) {
 			op := prepare(s)
 			before := s.all(t).rows["support_access_request"]
 			var done <-chan error
-			require.NoError(t, remove(s, func(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
+			require.NoError(t, s.deleteOrg(t, func(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
 				done = s.started(t, func() error { return s.system(func(tx pgx.Tx) error { return op(s, tx) }) })
 				assert.Empty(t, done, name+" waits")
 				return s.ids.RevokeOrgSessions(ctx, tx, org)
 			}))
 			require.ErrorIs(t, <-done, orgstate.ErrPendingDeletion)
 			assert.Equal(t, before, s.all(t).rows["support_access_request"])
-			assert.Zero(t, one[int](t, s, "SELECT count(*) FROM membership WHERE support_request_id IS NOT NULL"))
+			s.nothingOpen(t)
 		})
 	}
 }

@@ -48,7 +48,7 @@ func (x *orgRaces) operations() []orgOperation {
 	if !x.admins {
 		return ops
 	}
-	return append(ops,
+	return append(append(ops, x.supportOperations()...),
 		orgOperation{"suspend", x.by(raceAdmins+" AND o.state = 'active'", func(ctx context.Context, _ *rand.Rand, p principal.Principal) error {
 			return x.life.Suspend(ctx, p, p.OrgID)
 		})},

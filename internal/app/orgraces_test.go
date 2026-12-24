@@ -34,6 +34,7 @@ import (
 //   - every organization has an enabled owner, also while it is being deleted;
 //   - an account exists;
 //   - an organization keeps its data until its own purge begins;
+//   - nobody has support access to an organization that is being deleted, nor waits for it;
 //   - somebody can manage the installation, when it has instance admins. An owner or a
 //     provider may take the membership of the last one away (docs/organizations.md), so
 //     the operations leave their memberships enabled;
@@ -101,8 +102,8 @@ func (x *orgRaces) refusedByDatabase(err error) bool {
 // they lock the owners and then the member, and somebody became an owner between the two.
 // PostgreSQL ends one of them and nothing of it is stored, so it counts as refused until
 // these locks have one order. The purge locks the members too, so it can wait among them,
-// but never for the organization. A change of the state locks no member: it has no part in
-// it. The detail of pgErr names every process.
+// but never for the organization. A change of the state locks no member but support, after
+// the account of that person: it has no part in it. The detail of pgErr names every process.
 func (x *orgRaces) memberDeadlock(pgErr *pgconn.PgError) bool {
 	return !strings.Contains(pgErr.Where, `relation "organization"`) && !slices.ContainsFunc(x.lifePIDs(), func(pid uint32) bool {
 		return strings.Contains(pgErr.Detail, fmt.Sprintf("rocess %d waits", pid))
@@ -147,13 +148,17 @@ func (x *orgRaces) fail(op, rule string) {
 // broken returns the rule that the database breaks, "" for none.
 func (x *orgRaces) broken(ctx context.Context) (rule string, err error) {
 	err = pgx.BeginTxFunc(ctx, x.sys, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
-		var ownerless, robbed string
+		var ownerless, robbed, supported string
 		var owner, account bool
 		if err := tx.QueryRow(ctx, `WITH org AS (SELECT o.id, o.state, EXISTS (SELECT 1 FROM membership m
 				WHERE m.org_id = o.id AND m.role = 'owner' AND m.disabled_at IS NULL) AS owned,
 				o.id = ANY($1) AND o.purge_started_at IS NULL AND NOT EXISTS (SELECT 1 FROM team t WHERE t.org_id = o.id) AS robbed FROM organization o)
 			SELECT coalesce(string_agg(id || ' ' || state, ', ') FILTER (WHERE NOT owned), ''), coalesce(string_agg(id::text, ', ') FILTER (WHERE robbed), ''),
-				coalesce(bool_or(owned AND state <> 'pending_deletion'), false), EXISTS (SELECT 1 FROM users) FROM org`, x.first).Scan(&ownerless, &robbed, &owner, &account); err != nil {
+				coalesce(bool_or(owned AND state <> 'pending_deletion'), false), EXISTS (SELECT 1 FROM users),
+				coalesce(string_agg(id::text, ', ') FILTER (WHERE state = 'pending_deletion' AND (
+					EXISTS (SELECT 1 FROM support_access_request r WHERE r.org_id = org.id AND r.status IN ('pending', 'active'))
+					OR EXISTS (SELECT 1 FROM membership m WHERE m.org_id = org.id AND m.support_request_id IS NOT NULL))), '')
+			FROM org`, x.first).Scan(&ownerless, &robbed, &owner, &account, &supported); err != nil {
 			return err
 		}
 		admin, err := orgstate.AdminRemains(ctx, tx, uuid.Nil, uuid.Nil)
@@ -162,6 +167,8 @@ func (x *orgRaces) broken(ctx context.Context) (rule string, err error) {
 			rule = "no enabled owner in " + ownerless
 		case robbed != "":
 			rule = "data is gone, but no purge has begun, in " + robbed
+		case supported != "":
+			rule = "support access is left in " + supported
 		case !account:
 			rule = "no account is left"
 		case !owner:

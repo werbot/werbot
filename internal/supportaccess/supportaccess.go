@@ -47,7 +47,7 @@ var (
 	ErrNotPending        = fmt.Errorf("request is not pending: %w", apperr.ErrFailedPrecondition)
 	ErrNotActive         = fmt.Errorf("access is not active: %w", apperr.ErrFailedPrecondition)
 	ErrNotAdmin          = fmt.Errorf("requester is no longer an instance admin: %w", apperr.ErrFailedPrecondition)
-	ErrNoOwnOrg          = fmt.Errorf("requester belongs to no organization of their own: %w", apperr.ErrFailedPrecondition)
+	ErrNoOwnOrg          = fmt.Errorf("requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any: %w", apperr.ErrFailedPrecondition)
 	ErrAlreadyMember     = fmt.Errorf("already a member of the organization: %w", apperr.ErrFailedPrecondition)
 	ErrOpenRequest       = fmt.Errorf("support request already open: %w", apperr.ErrAlreadyExists)
 	ErrEmergencyDisabled = fmt.Errorf("emergency support access is disabled: %w", apperr.ErrFailedPrecondition)

@@ -96,7 +96,7 @@ func (s *Service) decide(ctx context.Context, p principal.Principal, id uuid.UUI
 // lockDecision locks what the decision of p about r needs after the accounts, in the
 // order of lock: the organization, but for revoke, then the membership of p and, for
 // approve, the requester's own ones. It refuses when p is no owner any more or the
-// requester has none.
+// requester may support nobody.
 func lockDecision(ctx context.Context, tx pgx.Tx, p principal.Principal, r Request, decision string) error {
 	if decision != revoke {
 		if err := orgstate.LockNotDeleted(ctx, tx, r.OrgID); err != nil {

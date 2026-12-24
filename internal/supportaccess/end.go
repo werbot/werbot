@@ -108,20 +108,24 @@ func (s *Service) End(ctx context.Context, p principal.Principal, id uuid.UUID) 
 // (identity.DeprovisionDeps.EndSupportAccess), which has the locks of the account and
 // of the owners of its organizations.
 func (s *Service) AccountDeleted(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
-	rows, err := dbq.New(tx).OpenRequests(ctx, &userID)
+	rows, err := dbq.New(tx).OpenRequests(ctx, dbq.OpenRequestsParams{RequestedBy: &userID})
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
-		c := closing{status: "expired", verb: "expire", reason: "account_deleted"}
-		if row.Status == statusActive {
-			c.status, c.verb = "ended", "end"
-		}
-		if _, err := s.close(ctx, tx, fromRow(row), c); err != nil {
+		if _, err := s.close(ctx, tx, fromRow(row), deleted(row.Status, "account_deleted")); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// deleted is the end of an open request with status whose account or organization is
+// being deleted. No owner has denied a pending one, so it expires.
+func deleted(status, reason string) closing {
+	c := byTheSystem(status, reason)
+	c.reason = reason
+	return c
 }
 
 // closeExpired closes the request of userID in orgID whose time is over, when nobody

@@ -11,7 +11,6 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/orgstate"
-	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
 
@@ -61,9 +60,9 @@ func notPending(err error) error {
 }
 
 // lock locks the account of userID, orgID and the own memberships of userID until tx
-// ends, and refuses an organization that is being deleted and a person without such a
-// membership. Two transactions of one organization pass one after the other, so the
-// second one sees the emergency access of the first.
+// ends, and refuses an organization that is being deleted and a person who may support
+// nobody (lockMemberships). Two transactions of one organization pass one after the
+// other, so the second one sees the emergency access of the first.
 func lock(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) (dbq.LockRequesterRow, error) {
 	who, err := dbq.New(tx).LockRequester(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -82,14 +81,17 @@ func lock(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) (dbq.LockRequ
 	return who, err
 }
 
-// lockMemberships reports whether userID is an enabled owner of orgID and requester
-// (nil: not asked) an enabled member of an organization of their own, and keeps it so
-// until tx ends.
+// lockMemberships reports whether userID is an enabled owner of orgID, and own, whether
+// requester (nil: not asked) may support others: an enabled member of an organization of
+// their own that is not being deleted, and disabled in none. The memberships stay so until
+// tx ends.
 func lockMemberships(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, requester *uuid.UUID) (owner, own bool, err error) {
 	rows, err := dbq.New(tx).LockMemberships(ctx, dbq.LockMembershipsParams{OrgID: orgID, Owner: userID, Requester: requester})
+	blocked := false
 	for _, m := range rows {
-		owner = owner || m.OrgID == orgID && m.UserID == userID && m.Role == principal.RoleOwner
-		own = own || requester != nil && m.UserID == *requester
+		owner = owner || m.Decides
+		own = own || m.Opens
+		blocked = blocked || m.Blocks
 	}
-	return owner, own, err
+	return owner, own && !blocked, err
 }
