@@ -45,7 +45,7 @@ import (
 // deadlock with them, and PostgreSQL rolls one of the two back. Among them:
 //   - a factor, ceremony or challenge before membership: the confirmation of a TOTP
 //     enrollment, a step-up, an MFA challenge;
-//   - the approval before user and membership: a decision;
+//   - the approval before the user who decides: a decision;
 //   - the SCIM user before membership: a SCIM update or delete (Enterprise).
 func ensureDeletable(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
 	st := newStore(tx)

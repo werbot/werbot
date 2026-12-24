@@ -85,6 +85,22 @@ func TestPurgeSupportRequests(t *testing.T) {
 	assert.Equal(t, 1, one[int](t, r, "SELECT count(*) FROM users WHERE id = $1", active[0]))
 }
 
+// TestPurgeEndsAccessElsewhere: a member of A who has access to B loses it with the
+// purge of A. The account belongs to an instance admin and stays.
+func TestPurgeEndsAccessElsewhere(t *testing.T) {
+	t.Parallel()
+	r := newPurgerRig(t)
+	requester, request := dbtest.NewSupport(t, r.pool, r.b)
+	r.exec(t, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", r.a.ID, requester)
+	dbtest.GrantSupport(t, r.pool, request)
+	const reason = "SELECT CASE WHEN expires_at <= now() THEN disabled_reason ELSE 'open' END FROM membership WHERE support_request_id = $1"
+	require.Equal(t, "open", one[string](t, r.rig, reason, request), "control")
+
+	require.False(t, r.run(t))
+	require.True(t, r.gone(t))
+	assert.Equal(t, "requester_removed", one[string](t, r.rig, reason, request))
+}
+
 // TestPurgeAccountOfSupport: the purge of A deletes the account of a member of A who
 // had access to B before. The request stays in B with the name, and B loses no row.
 func TestPurgeAccountOfSupport(t *testing.T) {

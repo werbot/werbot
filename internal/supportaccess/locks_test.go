@@ -46,24 +46,6 @@ func meetings(t *testing.T) map[string]func(*stand) meeting {
 	}
 }
 
-// closeAll closes the requests of user as the end of the access has to do it before
-// the account goes.
-func (s *stand) closeAll(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
-	rows, _ := tx.Query(ctx, "SELECT id FROM support_access_request WHERE requested_by = $1 AND status = 'active'", user)
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if err := s.ids.RemoveSupportMember(ctx, tx, s.a.ID, user, id); err != nil {
-			return err
-		}
-	}
-	_, err = tx.Exec(ctx, `UPDATE support_access_request SET status = CASE status WHEN 'active' THEN 'ended' ELSE 'denied' END
-		WHERE requested_by = $1 AND status IN ('pending', 'active')`, user)
-	return err
-}
-
 // TestMeetsAccountDeletion: a request, an emergency access and a start meet the
 // deletion of the account of the requester. Whichever comes second waits; there is no
 // deadlock, and no access is left.
@@ -84,7 +66,6 @@ func TestMeetsAccountDeletion(t *testing.T) {
 		t.Run(name+" first", func(t *testing.T) {
 			s := newStand(t)
 			s.newStaff(t, "Olaf") // another instance admin remains
-			s.endAccounts(s.closeAll)
 			op := prepare(s)
 			var done <-chan error
 			require.NoError(t, s.system(func(tx pgx.Tx) error {
@@ -104,7 +85,7 @@ func TestMeetsAccountDeletion(t *testing.T) {
 			s.endAccounts(func(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 				done = s.started(t, func() error { return s.system(func(tx pgx.Tx) error { return op(s, tx) }) })
 				assert.Empty(t, done, name+" waits")
-				return s.closeAll(ctx, tx, user)
+				return s.svc.AccountDeleted(ctx, tx, user)
 			})
 			require.NoError(t, remove(s))
 			require.ErrorIs(t, <-done, apperr.ErrNotFound)
@@ -194,4 +175,48 @@ func TestLockOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestDecisionLockOrder: while a decision waits for the account, the organization or
+// a membership, the rows that come later in the order are free.
+func TestDecisionLockOrder(t *testing.T) {
+	const (
+		account      = "SELECT FROM users WHERE id = $2 AND $1::uuid IS NOT NULL FOR NO KEY UPDATE"
+		organization = "SELECT FROM organization WHERE id = $1 AND $2::uuid IS NOT NULL FOR NO KEY UPDATE"
+		owners       = "SELECT FROM membership WHERE org_id = $1 AND role = 'owner' AND $2::uuid IS NOT NULL FOR NO KEY UPDATE"
+		own          = "SELECT FROM membership WHERE user_id = $2 AND org_id <> $1 FOR NO KEY UPDATE"
+		request      = "SELECT FROM support_access_request WHERE org_id = $1 AND $2::uuid IS NOT NULL FOR UPDATE"
+	)
+	s := newStand(t)
+	waits := func(name string, d verdict, id uuid.UUID, first string, later ...string) {
+		t.Helper()
+		tx, err := s.sys.Begin(t.Context())
+		require.NoError(t, err)
+		defer tx.Rollback(context.Background()) //nolint:errcheck // lets the service go on after a failure
+		_, err = tx.Exec(t.Context(), first, s.a.ID, s.staff)
+		require.NoError(t, err)
+		done := s.started(t, func() error { _, err := d(context.Background(), owner(s.a.ID, s.a.Owner), id); return err })
+		require.Empty(t, done, "%s waits for %s", name, first)
+		for _, then := range later {
+			_, err = tx.Exec(t.Context(), then+" NOWAIT", s.a.ID, s.staff)
+			require.NoError(t, err, "%s: %s, then %s", name, first, then)
+		}
+		require.NoError(t, tx.Rollback(t.Context()))
+		require.NoError(t, <-done, name)
+	}
+	for name, d := range s.decisions() {
+		order := map[string][]string{"approve": {account, organization, own, request}, "deny": {account, organization, owners, request},
+			"revoke": {account, owners, request}}[name]
+		for i, first := range order[:len(order)-1] {
+			r := d.ready(t)
+			waits(name, d.do, r.ID, first, order[i+1:]...)
+			if s.now(t, r.ID).Status == statusActive {
+				_, err := s.svc.Revoke(t.Context(), owner(s.a.ID, s.a.Owner), r.ID)
+				require.NoError(t, err)
+			}
+		}
+	}
+	waits("approve", s.svc.Approve, s.waiting(t).ID, owners, request)
+	const decider = "SELECT FROM users WHERE id IN (SELECT user_id FROM membership WHERE org_id = $1 AND role = 'owner') AND $2::uuid IS NOT NULL FOR NO KEY UPDATE"
+	waits("revoke", s.svc.Revoke, one[uuid.UUID](t, s, "SELECT id FROM support_access_request WHERE status = 'active'"), decider, owners, request)
 }

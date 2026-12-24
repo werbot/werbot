@@ -38,14 +38,70 @@ func (q *Queries) AccessEnd(ctx context.Context, arg AccessEndParams) (time.Time
 	return expires_at, err
 }
 
-const closeExpiredRequest = `-- name: CloseExpiredRequest :one
-UPDATE support_access_request SET status = CASE status WHEN 'active' THEN 'ended' ELSE 'expired' END
-WHERE id = $1 AND status IN ('pending', 'active') AND expires_at <= now()
+const activeAccesses = `-- name: ActiveAccesses :many
+SELECT r.id, m.expires_at::timestamptz AS expires_at, r.requester_name
+FROM support_access_request r JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.granted_to AND m.support_request_id = r.id
+WHERE r.org_id = $1 AND r.status = 'active' AND m.support_request_id IS NOT NULL AND m.disabled_at IS NULL AND m.expires_at > now()
+ORDER BY m.expires_at, r.id
+`
+
+type ActiveAccessesRow struct {
+	ID            uuid.UUID
+	ExpiresAt     time.Time
+	RequesterName string
+}
+
+// status and granted_to are for the indexes: the banner asks at every page of every
+// member. An access has both.
+func (q *Queries) ActiveAccesses(ctx context.Context, orgID uuid.UUID) ([]ActiveAccessesRow, error) {
+	rows, err := q.db.Query(ctx, activeAccesses, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ActiveAccessesRow
+	for rows.Next() {
+		var i ActiveAccessesRow
+		if err := rows.Scan(&i.ID, &i.ExpiresAt, &i.RequesterName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const closeRequest = `-- name: CloseRequest :one
+UPDATE support_access_request SET status = $1,
+    expires_at = greatest(started_at, least(expires_at, now(), $2::timestamptz)),
+    decided_by = CASE WHEN $1 = 'denied' THEN $3::uuid ELSE decided_by END,
+    decided_at = CASE WHEN $1 = 'denied' THEN now() ELSE decided_at END
+WHERE id = $4 AND status = $5
 RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to
 `
 
-func (q *Queries) CloseExpiredRequest(ctx context.Context, id uuid.UUID) (SupportAccessRequest, error) {
-	row := q.db.QueryRow(ctx, closeExpiredRequest, id)
+type CloseRequestParams struct {
+	Status   string
+	Over     *time.Time
+	ClosedBy *uuid.UUID
+	ID       uuid.UUID
+	Was      string
+}
+
+// No row: it does not have the status was any more. over: when the access is over by its
+// membership (NULL: it had none). It is not before the start, as it is when the
+// transaction that took the right away began before the approval. Only an owner denies:
+// the request keeps who did it and when, and no emergency access starts for a day.
+func (q *Queries) CloseRequest(ctx context.Context, arg CloseRequestParams) (SupportAccessRequest, error) {
+	row := q.db.QueryRow(ctx, closeRequest,
+		arg.Status,
+		arg.Over,
+		arg.ClosedBy,
+		arg.ID,
+		arg.Was,
+	)
 	var i SupportAccessRequest
 	err := row.Scan(
 		&i.ID,
@@ -68,6 +124,44 @@ func (q *Queries) CloseExpiredRequest(ctx context.Context, id uuid.UUID) (Suppor
 		&i.GrantedTo,
 	)
 	return i, err
+}
+
+const dueRequests = `-- name: DueRequests :many
+SELECT r.id, (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
+FROM support_access_request r LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id
+WHERE r.status IN ('pending', 'active') AND ($1::uuid IS NULL OR r.id = $1)
+  AND (r.expires_at <= now() OR m.disabled_at IS NOT NULL)
+ORDER BY random()
+`
+
+type DueRequestsRow struct {
+	ID     uuid.UUID
+	Reason string
+}
+
+// The open requests whose time is over, and the accesses whose membership is disabled:
+// the person has lost the right to support others (support_access_over), or the
+// organization has done it itself (SCIM). reason: expired, or why it is disabled. With
+// id only that one. The order is another one each time: requests that cannot be closed
+// and take the time of a run do not keep it from the same others for good.
+func (q *Queries) DueRequests(ctx context.Context, id *uuid.UUID) ([]DueRequestsRow, error) {
+	rows, err := q.db.Query(ctx, dueRequests, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DueRequestsRow
+	for rows.Next() {
+		var i DueRequestsRow
+		if err := rows.Scan(&i.ID, &i.Reason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const emergencyBlock = `-- name: EmergencyBlock :one
@@ -128,7 +222,7 @@ func (q *Queries) EnabledOwners(ctx context.Context, orgID uuid.UUID) ([]Enabled
 }
 
 const expiredRequest = `-- name: ExpiredRequest :one
-SELECT id FROM support_access_request
+SELECT id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to FROM support_access_request
 WHERE org_id = $1 AND requested_by = $2 AND status IN ('pending', 'active') AND expires_at <= now()
 `
 
@@ -139,11 +233,60 @@ type ExpiredRequestParams struct {
 
 // The open request of the person whose time is over and which nobody has closed
 // yet; there is at most one (support_access_open).
-func (q *Queries) ExpiredRequest(ctx context.Context, arg ExpiredRequestParams) (uuid.UUID, error) {
+func (q *Queries) ExpiredRequest(ctx context.Context, arg ExpiredRequestParams) (SupportAccessRequest, error) {
 	row := q.db.QueryRow(ctx, expiredRequest, arg.OrgID, arg.RequestedBy)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i SupportAccessRequest
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RequestedBy,
+		&i.RequesterName,
+		&i.RequesterEmail,
+		&i.Reason,
+		&i.Ticket,
+		&i.Role,
+		&i.Duration,
+		&i.Emergency,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.StartedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.MailFailedAt,
+		&i.GrantedTo,
+	)
+	return i, err
+}
+
+const getRequest = `-- name: GetRequest :one
+SELECT id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to FROM support_access_request WHERE id = $1
+`
+
+func (q *Queries) GetRequest(ctx context.Context, id uuid.UUID) (SupportAccessRequest, error) {
+	row := q.db.QueryRow(ctx, getRequest, id)
+	var i SupportAccessRequest
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RequestedBy,
+		&i.RequesterName,
+		&i.RequesterEmail,
+		&i.Reason,
+		&i.Ticket,
+		&i.Role,
+		&i.Duration,
+		&i.Emergency,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.StartedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.MailFailedAt,
+		&i.GrantedTo,
+	)
+	return i, err
 }
 
 const insertRequest = `-- name: InsertRequest :one
@@ -206,6 +349,81 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (S
 	return i, err
 }
 
+const listRequests = `-- name: ListRequests :many
+SELECT r.id, r.org_id, r.requested_by, r.requester_name, r.requester_email, r.reason, r.ticket, r.role, r.duration, r.emergency, r.status, r.decided_by, r.decided_at, r.started_at, r.expires_at, r.created_at, r.mail_failed_at, r.granted_to, o.name AS org_name FROM support_access_request r JOIN organization o ON o.id = r.org_id
+WHERE (r.org_id = $1::uuid OR r.requested_by = $2::uuid)
+  AND ($3::uuid IS NULL OR r.id = $3) AND ($4::text = '' OR r.status = $4)
+ORDER BY r.created_at DESC, r.id DESC LIMIT 200
+`
+
+type ListRequestsParams struct {
+	OrgID       *uuid.UUID
+	RequestedBy *uuid.UUID
+	ID          *uuid.UUID
+	Status      string
+}
+
+type ListRequestsRow struct {
+	SupportAccessRequest SupportAccessRequest
+	OrgName              string
+}
+
+// Of an organization, or of a person: without both there is no row.
+func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]ListRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listRequests,
+		arg.OrgID,
+		arg.RequestedBy,
+		arg.ID,
+		arg.Status,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRequestsRow
+	for rows.Next() {
+		var i ListRequestsRow
+		if err := rows.Scan(
+			&i.SupportAccessRequest.ID,
+			&i.SupportAccessRequest.OrgID,
+			&i.SupportAccessRequest.RequestedBy,
+			&i.SupportAccessRequest.RequesterName,
+			&i.SupportAccessRequest.RequesterEmail,
+			&i.SupportAccessRequest.Reason,
+			&i.SupportAccessRequest.Ticket,
+			&i.SupportAccessRequest.Role,
+			&i.SupportAccessRequest.Duration,
+			&i.SupportAccessRequest.Emergency,
+			&i.SupportAccessRequest.Status,
+			&i.SupportAccessRequest.DecidedBy,
+			&i.SupportAccessRequest.DecidedAt,
+			&i.SupportAccessRequest.StartedAt,
+			&i.SupportAccessRequest.ExpiresAt,
+			&i.SupportAccessRequest.CreatedAt,
+			&i.SupportAccessRequest.MailFailedAt,
+			&i.SupportAccessRequest.GrantedTo,
+			&i.OrgName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockAccounts = `-- name: LockAccounts :exec
+SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE
+`
+
+// LockRequester of several people, in the order of their ids, as a purge locks them.
+func (q *Queries) LockAccounts(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockAccounts, ids)
+	return err
+}
+
 const lockInstanceAdmin = `-- name: LockInstanceAdmin :one
 
 SELECT id FROM users WHERE id = $1 AND instance_admin FOR NO KEY UPDATE
@@ -219,6 +437,50 @@ func (q *Queries) LockInstanceAdmin(ctx context.Context, id uuid.UUID) (uuid.UUI
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockMemberships = `-- name: LockMemberships :many
+SELECT org_id, user_id, role FROM membership
+WHERE support_request_id IS NULL AND disabled_at IS NULL
+  AND (user_id = $1::uuid OR (org_id = $2 AND user_id = $3))
+ORDER BY org_id, user_id FOR SHARE
+`
+
+type LockMembershipsParams struct {
+	Requester *uuid.UUID
+	OrgID     uuid.UUID
+	Owner     uuid.UUID
+}
+
+type LockMembershipsRow struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+	Role   string
+}
+
+// The enabled memberships that let owner decide about the organization, and those that
+// let requester support others (NULL: not asked). Whoever takes one away has done it
+// before this statement ends, or waits for the transaction and then ends an access
+// that it has started (support_access_over). The order is that of
+// identity.ensureDeletable.
+func (q *Queries) LockMemberships(ctx context.Context, arg LockMembershipsParams) ([]LockMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, lockMemberships, arg.Requester, arg.OrgID, arg.Owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockMembershipsRow
+	for rows.Next() {
+		var i LockMembershipsRow
+		if err := rows.Scan(&i.OrgID, &i.UserID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockRequester = `-- name: LockRequester :one
@@ -240,6 +502,46 @@ func (q *Queries) LockRequester(ctx context.Context, id uuid.UUID) (LockRequeste
 	return i, err
 }
 
+const lockRequesterOf = `-- name: LockRequesterOf :one
+SELECT id FROM users WHERE id = (SELECT requested_by FROM support_access_request r WHERE r.id = $1)
+FOR NO KEY UPDATE SKIP LOCKED
+`
+
+// LockRequester of a request, but without waiting. No row: somebody has the account,
+// as another server that closes the request, or it is gone.
+func (q *Queries) LockRequesterOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockRequesterOf, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const lockTemporaryMember = `-- name: LockTemporaryMember :one
+SELECT least(expires_at, disabled_at)::timestamptz AS over, coalesce(disabled_reason, '')::text AS lost
+FROM membership WHERE org_id = $1 AND user_id = $2 AND support_request_id IS NOT NULL AND support_request_id = $3 FOR UPDATE
+`
+
+type LockTemporaryMemberParams struct {
+	OrgID     uuid.UUID
+	UserID    uuid.UUID
+	RequestID *uuid.UUID
+}
+
+type LockTemporaryMemberRow struct {
+	Over time.Time
+	Lost string
+}
+
+// When the access of a request is over, and why before its time: the person lost the
+// right to support others (support_access_over), or the organization disabled the
+// temporary membership itself (”: neither). No row: the membership is gone.
+func (q *Queries) LockTemporaryMember(ctx context.Context, arg LockTemporaryMemberParams) (LockTemporaryMemberRow, error) {
+	row := q.db.QueryRow(ctx, lockTemporaryMember, arg.OrgID, arg.UserID, arg.RequestID)
+	var i LockTemporaryMemberRow
+	err := row.Scan(&i.Over, &i.Lost)
+	return i, err
+}
+
 const markMailFailed = `-- name: MarkMailFailed :one
 UPDATE support_access_request SET mail_failed_at = now() WHERE id = $1 AND mail_failed_at IS NULL
 RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to
@@ -248,6 +550,85 @@ RETURNING id, org_id, requested_by, requester_name, requester_email, reason, tic
 // No row: marked already, or the organization is gone.
 func (q *Queries) MarkMailFailed(ctx context.Context, id uuid.UUID) (SupportAccessRequest, error) {
 	row := q.db.QueryRow(ctx, markMailFailed, id)
+	var i SupportAccessRequest
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RequestedBy,
+		&i.RequesterName,
+		&i.RequesterEmail,
+		&i.Reason,
+		&i.Ticket,
+		&i.Role,
+		&i.Duration,
+		&i.Emergency,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.StartedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.MailFailedAt,
+		&i.GrantedTo,
+	)
+	return i, err
+}
+
+const openRequests = `-- name: OpenRequests :many
+SELECT id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to FROM support_access_request WHERE requested_by = $1 AND status IN ('pending', 'active') ORDER BY org_id
+`
+
+func (q *Queries) OpenRequests(ctx context.Context, requestedBy *uuid.UUID) ([]SupportAccessRequest, error) {
+	rows, err := q.db.Query(ctx, openRequests, requestedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SupportAccessRequest
+	for rows.Next() {
+		var i SupportAccessRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.RequestedBy,
+			&i.RequesterName,
+			&i.RequesterEmail,
+			&i.Reason,
+			&i.Ticket,
+			&i.Role,
+			&i.Duration,
+			&i.Emergency,
+			&i.Status,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.StartedAt,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+			&i.MailFailedAt,
+			&i.GrantedTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recordApproval = `-- name: RecordApproval :one
+UPDATE support_access_request SET decided_by = $1 WHERE id = $2 RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to
+`
+
+type RecordApprovalParams struct {
+	DecidedBy *uuid.UUID
+	ID        uuid.UUID
+}
+
+// After the start: the membership comes before the request.
+func (q *Queries) RecordApproval(ctx context.Context, arg RecordApprovalParams) (SupportAccessRequest, error) {
+	row := q.db.QueryRow(ctx, recordApproval, arg.DecidedBy, arg.ID)
 	var i SupportAccessRequest
 	err := row.Scan(
 		&i.ID,
@@ -308,6 +689,39 @@ func (q *Queries) RequestFacts(ctx context.Context, arg RequestFactsParams) (Req
 		&i.EmergencyAllowed,
 	)
 	return i, err
+}
+
+const sessionsLeft = `-- name: SessionsLeft :many
+SELECT r.id, r.org_id FROM session s JOIN support_access_request r ON r.id = s.support_request_id AND r.org_id = s.org_id
+WHERE s.ended_at IS NULL AND s.terminate_requested_at IS NULL AND r.status <> 'active'
+GROUP BY r.id ORDER BY random()
+`
+
+type SessionsLeftRow struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+// The requests that give no access any more and have a live session that nobody has
+// asked to end: its start crossed the end of the access.
+func (q *Queries) SessionsLeft(ctx context.Context) ([]SessionsLeftRow, error) {
+	rows, err := q.db.Query(ctx, sessionsLeft)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SessionsLeftRow
+	for rows.Next() {
+		var i SessionsLeftRow
+		if err := rows.Scan(&i.ID, &i.OrgID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const startRequest = `-- name: StartRequest :one

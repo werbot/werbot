@@ -120,7 +120,6 @@ func (s *stand) nextEmergency(t *testing.T, column string, request uuid.UUID) st
 func TestEmergencyOfDeletedAccount(t *testing.T) {
 	s := newStand(t)
 	other := s.newStaff(t, "Olaf")
-	s.endAccounts(s.closeAll)
 	_, err := s.create(s.ask(emergency))
 	require.NoError(t, err)
 	address := s.emailOf(t, s.staff)

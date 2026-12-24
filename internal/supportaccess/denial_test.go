@@ -10,30 +10,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
-	"github.com/werbot/werbot/internal/platform/orgstate"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
-
-// deny denies r for the owner of a under the locks that every decision takes.
-func (s *stand) deny(tx pgx.Tx, r Request) error {
-	ctx := context.Background()
-	if _, err := dbq.New(tx).LockRequester(ctx, *r.RequestedBy); err != nil {
-		return err
-	}
-	if err := orgstate.LockNotDeleted(ctx, tx, r.OrgID); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, `UPDATE support_access_request SET status = 'denied', expires_at = least(expires_at, now()), decided_by = $2, decided_at = now()
-		WHERE id = $1 AND status = 'pending'`, r.ID, s.a.Owner)
-	return err
-}
 
 // denied is a new request of user that the owner denies.
 func (s *stand) denied(t *testing.T, user uuid.UUID) Request {
 	t.Helper()
 	r, err := s.create(s.ask(by(user)))
 	require.NoError(t, err)
-	require.NoError(t, s.system(func(tx pgx.Tx) error { return s.deny(tx, r) }))
+	_, err = s.svc.Deny(t.Context(), owner(s.a.ID, s.a.Owner), r.ID)
+	require.NoError(t, err)
 	return r
 }
 
@@ -81,6 +68,31 @@ func TestEmergencyAfterDenial(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// TestDenialOutlivesPeople: a denial counts whatever becomes of the person who asked
+// and of the owner who gave it.
+func TestDenialOutlivesPeople(t *testing.T) {
+	remove := func(s *stand, user uuid.UUID) error {
+		address := s.emailOf(t, user)
+		return s.system(func(tx pgx.Tx) error { _, err := s.ids.DeleteUser(t.Context(), tx, address); return err })
+	}
+	for name, change := range map[string]func(*stand) error{
+		"requester deleted": func(s *stand) error { return remove(s, s.staff) },
+		"owner deleted":     func(s *stand) error { return remove(s, s.a.Owner) },
+		"owner demoted": func(s *stand) error {
+			return s.ids.UpdateMemberRole(principal.With(t.Context(), owner(s.a.ID, s.second)), s.a.Owner, principal.RoleMember)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStand(t)
+			other := s.newStaff(t, "Olaf")
+			s.denied(t, s.staff)
+			require.NoError(t, change(s))
+			_, err := s.create(s.ask(by(other), emergency))
+			require.ErrorIs(t, err, ErrEmergencyDenied)
+		})
+	}
+}
+
 // TestEmergencyAfterOtherEnds: only a denial by somebody of the organization closes
 // the emergency access.
 func TestEmergencyAfterOtherEnds(t *testing.T) {
@@ -124,33 +136,41 @@ func TestLongestBlockWins(t *testing.T) {
 func TestDenialMeetsEmergency(t *testing.T) {
 	for _, denialFirst := range []bool{true, false} {
 		s := newStand(t)
-		other := s.newStaff(t, "Olaf")
-		r, err := s.create(s.ask())
-		require.NoError(t, err)
-		deny := func(tx pgx.Tx) error { return s.deny(tx, r) }
+		other, r := s.newStaff(t, "Olaf"), s.waiting(t)
+		deny := func() error {
+			_, err := s.svc.Deny(context.Background(), owner(s.a.ID, s.a.Owner), r.ID)
+			return err
+		}
 		start := func(tx pgx.Tx) error {
 			_, err := s.svc.Create(context.Background(), tx, s.ask(by(other), emergency))
 			return err
 		}
-		first, second := deny, start
-		if !denialFirst {
-			first, second = start, deny
-		}
-		var done <-chan error
-		require.NoError(t, s.system(func(tx pgx.Tx) error {
-			err := first(tx)
-			done = s.started(t, func() error { return s.system(second) })
-			assert.Empty(t, done, "the second one waits")
-			return err
-		}))
-		err = <-done
 		if denialFirst {
-			require.ErrorIs(t, err, ErrEmergencyDenied)
-		} else {
+			gate, err := s.sys.Begin(t.Context())
 			require.NoError(t, err)
+			defer gate.Rollback(context.Background()) //nolint:errcheck // done on success
+			_, err = gate.Exec(t.Context(), "SELECT FROM support_access_request WHERE id = $1 FOR UPDATE", r.ID)
+			require.NoError(t, err)
+			denied := s.started(t, deny) // it has every lock but that of the request
+			require.Empty(t, denied)
+			started := make(chan error, 1)
+			go func() { started <- s.system(start) }()
+			s.waiters(t, 2)
+			require.NoError(t, gate.Rollback(t.Context()))
+			require.NoError(t, <-denied)
+			require.ErrorIs(t, <-started, ErrEmergencyDenied)
+		} else {
+			var denied <-chan error
+			require.NoError(t, s.system(func(tx pgx.Tx) error {
+				err := start(tx)
+				denied = s.started(t, deny)
+				assert.Empty(t, denied, "the denial waits")
+				return err
+			}))
+			require.NoError(t, <-denied)
 		}
 		assert.Equal(t, !denialFirst, one[bool](t, s, "SELECT EXISTS (SELECT FROM membership WHERE org_id = $1 AND user_id = $2)", s.a.ID, other))
-		assert.Equal(t, 1, one[int](t, s, "SELECT count(*) FROM support_access_request WHERE status = 'denied'"))
+		assert.Equal(t, "denied", s.now(t, r.ID).Status)
 	}
 }
 

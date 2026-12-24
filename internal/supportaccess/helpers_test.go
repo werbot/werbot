@@ -23,6 +23,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
 
 const reason = "A session does not start"
@@ -63,8 +64,8 @@ func newStand(t *testing.T) *stand {
 	s := &stand{pool: pool, sys: dbtest.SystemPool(t, pool), box: box, channels: &channels{},
 		ids: identity.New(pool, queue, identity.Config{WebURL: "https://w.example.test", Box: box}),
 		a:   dbtest.NewTenant(t, pool, "a"), b: dbtest.NewTenant(t, pool, "b"), home: dbtest.Org(t, pool)}
-	s.endAccounts(nil)
-	s.svc = New(Config{Pool: pool, Identity: s.ids, Emails: queue, Channels: s.channels, WebURL: "https://w.example.test", MailDelivery: true})
+	s.svc = New(Config{Pool: pool, Identity: s.ids, Sessions: session.New(pool), Emails: queue, Channels: s.channels, WebURL: "https://w.example.test", MailDelivery: true})
+	s.endAccounts(s.svc.AccountDeleted)
 	s.second = dbtest.User(t, pool, s.a.ID, principal.RoleOwner)
 	s.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", dbtest.User(t, pool, s.a.ID, principal.RoleOwner))
 	s.staff = s.newStaff(t, "Sam")
@@ -136,6 +137,48 @@ func (s *stand) grant(r Request) error {
 		_, err := s.svc.Grant(context.Background(), tx, r.OrgID, *r.RequestedBy, r.Role, r.Duration, r.Reason, r.ID)
 		return err
 	})
+}
+
+// waiting is a request of staff to a that waits for its decision.
+func (s *stand) waiting(t *testing.T, change ...func(*NewRequest)) Request {
+	t.Helper()
+	r, err := s.create(s.ask(change...))
+	require.NoError(t, err)
+	return s.now(t, r.ID)
+}
+
+// active is an access of staff to a for an hour.
+func (s *stand) active(t *testing.T, change ...func(*NewRequest)) Request {
+	t.Helper()
+	r := s.waiting(t, change...)
+	require.NoError(t, s.grant(r))
+	return s.now(t, r.ID)
+}
+
+// now is the request id as it is in the database.
+func (s *stand) now(t *testing.T, id uuid.UUID) Request {
+	t.Helper()
+	row, err := dbq.New(s.sys).GetRequest(t.Context(), id)
+	require.NoError(t, err)
+	return fromRow(row)
+}
+
+// timeUp moves the end of the open request r to a second ago, and the start of an access
+// an hour back, so that it stays before the end.
+func (s *stand) timeUp(t *testing.T, r Request) {
+	t.Helper()
+	s.exec(t, `WITH m AS (UPDATE membership SET expires_at = now() - interval '1 second' WHERE support_request_id = $1)
+		UPDATE support_access_request SET expires_at = now() - interval '1 second', started_at = started_at - interval '1 hour' WHERE id = $1`, r.ID)
+}
+
+// owner is the principal of user as an owner of org.
+func owner(org, user uuid.UUID) principal.Principal {
+	return principal.Principal{UserID: user, OrgID: org, Role: principal.RoleOwner}
+}
+
+func (s *stand) members(t *testing.T, r Request) int {
+	t.Helper()
+	return one[int](t, s, "SELECT count(*) FROM membership WHERE support_request_id = $1", r.ID)
 }
 
 // all is what a request adds: the rows of a, the emails and the events of the
@@ -227,10 +270,20 @@ func (s *stand) started(t *testing.T, op func() error) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- op() }()
 	login := dbtest.LoginPool(t, s.pool)
-	require.Eventually(t, func() bool {
-		var n int
-		err := login.QueryRow(context.Background(), "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&n)
-		return len(done) > 0 || err == nil && n > 0
-	}, 20*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(done) > 0 || waiting(login) > 0 }, 20*time.Second, 5*time.Millisecond)
 	return done
+}
+
+// waiters waits until n sessions wait for a lock.
+func (s *stand) waiters(t *testing.T, n int) {
+	t.Helper()
+	login := dbtest.LoginPool(t, s.pool)
+	require.Eventually(t, func() bool { return waiting(login) == n }, 20*time.Second, 5*time.Millisecond)
+}
+
+func waiting(login *pgxpool.Pool) (n int) {
+	if login.QueryRow(context.Background(), "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&n) != nil {
+		return -1
+	}
+	return n
 }

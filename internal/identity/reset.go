@@ -44,7 +44,8 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 }
 
 // ResetPassword sets a new password with a reset token and signs the user out
-// everywhere, CLI sessions included. A bad password leaves the token unspent.
+// everywhere, CLI sessions included, and ends their support access to other
+// organizations: somebody else may have known the old password. A bad password leaves the token unspent.
 // The reset verifies the email the link was sent to, while it is still the
 // user's.
 func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
@@ -68,6 +69,9 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 			return err
 		}
 		if err := markEmailVerified(ctx, tx, *c.UserID, c.Email); err != nil {
+			return err
+		}
+		if err := st.EndSupportAccess(ctx, *c.UserID); err != nil { // before the sign-ins, as a deprovisioning
 			return err
 		}
 		if err := st.DeleteUserSessions(ctx, *c.UserID); err != nil {

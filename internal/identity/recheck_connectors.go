@@ -21,9 +21,9 @@ const connectorRecheckTimeout = 10 * time.Second
 // for olderThan and asks the connector for each user's state (the connector
 // part of idp.recheck). An inactive user is deprovisioned (reason idp); the
 // last enabled owner only loses the sessions of the organization
-// (idp.recheck.revoke when any ended). An active one gets the
-// mapping of the link's IdP synced from its groups (idp.recheck.sync when
-// anything changed). A Recheck error or timeout keeps everything: the link
+// (idp.recheck.revoke when any ended) and the support access to others. An
+// active one gets the mapping of the link's IdP synced from its groups
+// (idp.recheck.sync when anything changed). A Recheck error or timeout keeps everything: the link
 // stays claimed until olderThan passes again. It returns StaleLinks and
 // store errors; one connector's error does not stop the others.
 func (s *Service) RecheckConnectors(ctx context.Context, olderThan time.Duration, limit int) error {
@@ -78,7 +78,7 @@ func (s *Service) applyRecheck(ctx context.Context, c sdk.AuthConnector, l sdk.E
 }
 
 // deprovisionLinkTx deprovisions the user of l, which its IdP reports
-// inactive. The last enabled owner stays enabled and loses the sessions only;
+// inactive. The last enabled owner stays enabled and is only signed out;
 // a membership that went meanwhile leaves nothing to do.
 func (s *Service) deprovisionLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink) error {
 	err := s.Deprovision(ctx, tx, l.Ref.OrgID, l.UserID, ReasonIdP, "recheck:"+l.Ref.Kind+":"+l.Ref.IdPID.String())
@@ -93,10 +93,10 @@ func (s *Service) deprovisionLinkTx(ctx context.Context, tx pgx.Tx, l sdk.Extern
 	return s.revokeLinkTx(ctx, tx, l)
 }
 
-// revokeLinkTx ends the sessions of the user of l, which its IdP reports
-// inactive, and audits idp.recheck.revoke when any ended.
+// revokeLinkTx signs out the user of l, which its IdP reports inactive
+// (signOutTx), and audits idp.recheck.revoke when any session ended.
 func (s *Service) revokeLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink) error {
-	n, err := s.revokeUserSessionsTx(ctx, tx, l.Ref.OrgID, l.UserID, "idp")
+	n, err := s.signOutTx(ctx, tx, l.Ref.OrgID, l.UserID, "idp")
 	if err != nil || n == 0 {
 		return err
 	}

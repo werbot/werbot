@@ -38,7 +38,7 @@ func (s supportStand) endAll(ended *int) func(context.Context, pgx.Tx, uuid.UUID
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `UPDATE support_access_request SET status = CASE status WHEN 'active' THEN 'ended' ELSE 'denied' END
+		_, err = tx.Exec(ctx, `UPDATE support_access_request SET status = CASE status WHEN 'active' THEN 'ended' ELSE 'expired' END
 			WHERE id = ANY($1)`, ids)
 		return err
 	}
@@ -134,7 +134,7 @@ func TestDeleteOrphanedAccountsWithRequest(t *testing.T) {
 			setInstanceAdmin(t, s.pool, s.staff, false)
 			switch status {
 			case "pending":
-				want = "denied"
+				want = "expired"
 			case "active":
 				s.grant(t, s.request)
 				want = "ended"

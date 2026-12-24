@@ -90,6 +90,51 @@ CREATE TRIGGER membership_support_fixed BEFORE UPDATE ON membership
         OR NEW.support_request_id IS NOT NULL AND (NEW.created_at > OLD.created_at OR NEW.expires_at > OLD.expires_at))
     EXECUTE FUNCTION membership_support_fixed();
 
+-- Whoever loses the right to support others is refused by every organization at once,
+-- as after the end of the time: the access ends now. That is with the first regular
+-- membership, in any organization, that is disabled or removed or whose sign-ins the
+-- organization ends (sessions_revoked_at), and with the right of an instance admin.
+-- By hand two ways end nothing: another user_id for a regular membership, and
+-- session_replication_role = replica; one statement over the regular and the temporary
+-- membership of a person can fail (SQLSTATE 27000) and then changes nothing.
+-- disabled_reason of the temporary membership says the first thing that happened, and
+-- nothing about the other organization. The rows of another
+-- organization are hidden from the one that does it, so the function runs as
+-- werbot_owner, which sees the temporary memberships only. On membership it
+-- runs BEFORE: the row of the temporary membership is locked before the sign-ins that
+-- the deletion takes away, as at a switch of the organization.
+CREATE POLICY support_end ON membership TO werbot_owner USING (support_request_id IS NOT NULL);
+-- +goose StatementBegin
+CREATE FUNCTION support_access_over() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+    person uuid;
+BEGIN
+    IF TG_TABLE_NAME = 'users' THEN
+        person := OLD.id;
+    ELSE
+        person := OLD.user_id;
+    END IF;
+    UPDATE membership SET expires_at = least(expires_at, now()), disabled_at = now(), disabled_reason = TG_ARGV[0]
+     WHERE user_id = person AND support_request_id IS NOT NULL AND disabled_at IS NULL;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END $$;
+-- +goose StatementEnd
+REVOKE EXECUTE ON FUNCTION support_access_over() FROM PUBLIC;
+CREATE TRIGGER membership_support_disabled BEFORE UPDATE ON membership
+    FOR EACH ROW WHEN (NEW.support_request_id IS NULL AND OLD.disabled_at IS NULL AND NEW.disabled_at IS NOT NULL)
+    EXECUTE FUNCTION support_access_over('requester_disabled');
+CREATE TRIGGER membership_support_removed BEFORE DELETE ON membership
+    FOR EACH ROW WHEN (OLD.support_request_id IS NULL) EXECUTE FUNCTION support_access_over('requester_removed');
+CREATE TRIGGER membership_support_signed_out BEFORE UPDATE ON membership
+    FOR EACH ROW WHEN (NEW.support_request_id IS NULL AND NEW.disabled_at IS NULL AND NEW.sessions_revoked_at IS DISTINCT FROM OLD.sessions_revoked_at)
+    EXECUTE FUNCTION support_access_over('requester_signed_out');
+CREATE TRIGGER users_support_admin AFTER UPDATE ON users
+    FOR EACH ROW WHEN (OLD.instance_admin AND NOT NEW.instance_admin) EXECUTE FUNCTION support_access_over('requester_not_admin');
+
 -- The request whose temporary member the session was started by. It is history, as
 -- decided_by, and has no foreign key: the membership it is copied from has one.
 ALTER TABLE session ADD COLUMN support_request_id uuid NULL;
@@ -103,6 +148,12 @@ LOCK TABLE membership, support_access_request IN ACCESS EXCLUSIVE MODE;
 SET LOCAL ROLE werbot_system;
 DELETE FROM membership WHERE support_request_id IS NOT NULL;
 SET LOCAL ROLE werbot_owner;
+DROP TRIGGER users_support_admin ON users;
+DROP TRIGGER membership_support_signed_out ON membership;
+DROP TRIGGER membership_support_removed ON membership;
+DROP TRIGGER membership_support_disabled ON membership;
+DROP FUNCTION support_access_over();
+DROP POLICY support_end ON membership;
 DROP TRIGGER membership_support_fixed ON membership;
 DROP FUNCTION membership_support_fixed();
 ALTER TABLE membership

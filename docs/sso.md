@@ -154,8 +154,8 @@ A user created by an IdP has no password. `Login` answers as for a wrong passwor
 Werbot keeps the IdP refresh token of each linked user (sealed with the [key of the organization](organization-data.md#keys)). The job `idp.recheck` runs every 10 minutes and takes up to 100 links with a refresh token that were not checked for 50 minutes. It marks each link as checked before it asks the IdP, so a link is asked by one caller at a time:
 
 - The IdP accepts the token: the check passes and a new refresh token, when issued, replaces the old one.
-- The IdP answers `invalid_grant` (user disabled or deleted, session ended, token revoked): Werbot ends the cookie sessions of the user in the IdP's organization, revokes the CLI sessions there with the reason `idp`, drops the token and writes the audit event `idp.recheck.revoke`.
-- The IdP is unreachable (network error, timeout, 5xx): nothing changes. Sessions stay, and the link is asked again 50 minutes later. An unreachable IdP does not hold back the links of other IdPs.
+- The IdP answers `invalid_grant` (user disabled or deleted, session ended, token revoked): Werbot ends the cookie sessions of the user in the IdP's organization, revokes the CLI sessions there with the reason `idp`, drops the token and writes the audit event `idp.recheck.revoke`. A connection to a gateway from before that opens no new session. The support access of the user to other organizations ends too.
+- The IdP is unreachable (network error, timeout, 5xx without the OAuth error `invalid_grant` in its body): nothing changes. Sessions stay, and the link is asked again 50 minutes later. An unreachable IdP does not hold back the links of other IdPs.
 - Werbot cannot open the stored token, because the data key of the organization is lost or cannot be read: the IdP is not asked and nothing changes. The log has `idp recheck: links` with the organization. [Restore the key](organization-data.md#restore-a-lost-key), or end the sessions yourself.
 
 The same check runs when a CLI session renews its token ([cli.md](cli.md)) and refreshes only links not checked for 50 minutes. If the IdP refuses, the renewal fails and the sessions of the user are revoked. If the IdP is unreachable, the renewal goes on.
@@ -219,7 +219,7 @@ The login page shows `/login?error=sso` as the toast `Sign-in with the identity 
 
 The `idp.recheck` job (every 10 minutes, links not checked for 50 minutes, up to 100) asks each connector about its stale links after the OIDC links (`internal/identity/oidclogin/recheck.go:191`, `internal/identity/recheck_connectors.go:29`):
 
-- The user is inactive (deleted or disabled in the directory): Werbot disables the membership with the source `recheck:<kind>:<idp_id>` ([Disabling a member](#disabling-a-member), `internal/identity/recheck_connectors.go:83`). The last enabled owner stays enabled and only loses the cookie and CLI sessions (`idp.recheck.revoke`). A user who is active again is not reactivated.
+- The user is inactive (deleted or disabled in the directory): Werbot disables the membership with the source `recheck:<kind>:<idp_id>` ([Disabling a member](#disabling-a-member), `internal/identity/recheck_connectors.go:83`). The last enabled owner stays enabled and only loses the cookie and CLI sessions (`idp.recheck.revoke`) and the support access to other organizations; a connection to a gateway from before that opens no new session. A user who is active again is not reactivated.
 - The user is active: the mapping is synced from the user's current groups (`idp.recheck.sync` when anything changed).
 - The IdP or directory is unreachable, or the check fails or times out (10 seconds per link): nothing changes, and the link is asked again 50 minutes later.
 

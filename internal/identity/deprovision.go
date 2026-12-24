@@ -58,7 +58,7 @@ type DeprovisionDeps struct {
 	// nil (unit tests) ends none.
 	EndSessionRuns func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
 	// EndSupportAccess ends the support access of userID in every organization
-	// before the account is deleted (deleteAccount), and refuses the requests
+	// before the account is deleted (deleteAccount), and closes the requests
 	// that wait. tx runs as werbot_system and holds the user and the
 	// memberships of the user. nil (unit tests) ends none: the database then
 	// refuses to delete the account of an open request.
@@ -174,7 +174,8 @@ func (s *Service) disable(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUI
 // RevokeSessions ends userID's sessions in orgID for reason in the caller's
 // tx, as Deprovision does, but keeps the membership, grants and agent runs
 // (but those of the revoked MCP client sessions, as every revoke ends);
-// it audits member.sessions.revoke by the system.
+// it audits member.sessions.revoke by the system. The support access of the
+// user to other organizations ends too (signOutTx).
 func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
 	if err := s.checkReason(reason); err != nil {
 		return err
@@ -182,7 +183,7 @@ func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID u
 	if _, err := lockMember(ctx, newStore(tx), orgID, userID); err != nil {
 		return err
 	}
-	if _, err := s.revokeUserSessionsTx(ctx, tx, orgID, userID, reason); err != nil {
+	if _, err := s.signOutTx(ctx, tx, orgID, userID, reason); err != nil {
 		return err
 	}
 	if err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, reason); err != nil {

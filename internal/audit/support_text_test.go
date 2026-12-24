@@ -61,7 +61,7 @@ var plainNames = map[string]string{
 	"internal/session": "agent_run_id at before break_glass bytes chunks classes code count db db_name decision duration_us error " +
 		"failed front gateway_instance_id held key_fingerprint kind left_out mount path paths reason reasons refetch rows " +
 		"session_id store t tables transport version version_id", // path: of a secret in a store
-	"internal/supportaccess": "duration expires_at method object org_id reason requester_name role session_id ticket user_id",
+	"internal/supportaccess": "access_lost duration expires_at method object org_id reason requester_name role session_id ticket user_id",
 	"internal/system":        "customer expires_at features from license_id to",
 }
 

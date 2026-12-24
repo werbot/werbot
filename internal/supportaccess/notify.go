@@ -54,20 +54,23 @@ func (s *Service) notify(ctx context.Context, tx pgx.Tx, r Request, owners []dbq
 // without the address and the cause. The access goes on. Only the first email of a
 // request that fails is recorded.
 func (s *Service) MailFailed(ctx context.Context, ref uuid.UUID) error {
-	return dbx.System(ctx, s.cfg.Pool, dbx.ReasonSupport, func(tx pgx.Tx) error {
-		row, err := dbq.New(tx).MarkMailFailed(ctx, ref)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		r := fromRow(row)
-		if err := audit(ctx, tx, r, nil, "notify_failed", nil); err != nil {
-			return err
-		}
-		return auditInstance(ctx, tx, r, nil, "notify_failed", nil)
-	})
+	return dbx.System(ctx, s.cfg.Pool, dbx.ReasonSupport, func(tx pgx.Tx) error { return mailFailed(ctx, tx, ref) })
+}
+
+// mailFailed is MailFailed in tx.
+func mailFailed(ctx context.Context, tx pgx.Tx, ref uuid.UUID) error {
+	row, err := dbq.New(tx).MarkMailFailed(ctx, ref)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	r := fromRow(row)
+	if err := audit(ctx, tx, r, nil, "notify_failed", nil); err != nil {
+		return err
+	}
+	return auditInstance(ctx, tx, r, nil, "notify_failed", nil)
 }
 
 // short writes whole minutes without zero parts: 4h, 1h30m, 15m.

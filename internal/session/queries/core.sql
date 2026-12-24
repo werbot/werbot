@@ -296,14 +296,6 @@ SELECT @org_id::uuid, @session_id::uuid, e.t, e.kind, e.text, e.db, e.classes, e
 FROM jsonb_to_recordset(@events::jsonb) AS e(t timestamptz, kind text, text text, db text, classes text[], tables text[],
     decision text, rows bigint, duration_us bigint, error text);
 
--- name: RecordSessionsRevoked :exec
--- Records when the member's sessions were revoked, by the database clock
--- (the clock of Service.Now, which stamps authentications); Start refuses a
--- session authenticated at or before it. A disabled membership has it from
--- DisableMembership in internal/identity.
-UPDATE membership SET sessions_revoked_at = clock_timestamp()
-WHERE org_id = @org_id AND user_id = @user_id AND disabled_at IS NULL;
-
 -- name: TerminateUserSessions :many
 -- Asks to end every open session of a user and of the agent runs the user
 -- sponsors that has no terminate request yet; the instance gets the NOTIFY.
@@ -312,3 +304,9 @@ WHERE s.org_id = @org_id AND s.ended_at IS NULL AND s.terminate_requested_at IS 
   AND (s.user_id = @user_id::uuid OR s.agent_run_id IN (
       SELECT r.id FROM agent_run r WHERE r.org_id = @org_id AND r.sponsor_user_id = @user_id::uuid))
 RETURNING s.id, s.gateway_instance_id;
+
+-- name: TerminateSupportSessions :many
+-- TerminateUserSessions of the sessions that a support access started.
+UPDATE session SET terminate_requested_at = now(), terminate_reason = @reason::text
+WHERE org_id = @org_id AND support_request_id = @support_request_id::uuid AND ended_at IS NULL AND terminate_requested_at IS NULL
+RETURNING id, gateway_instance_id;

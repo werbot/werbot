@@ -1043,25 +1043,6 @@ func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingPa
 	return i, err
 }
 
-const recordSessionsRevoked = `-- name: RecordSessionsRevoked :exec
-UPDATE membership SET sessions_revoked_at = clock_timestamp()
-WHERE org_id = $1 AND user_id = $2 AND disabled_at IS NULL
-`
-
-type RecordSessionsRevokedParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-}
-
-// Records when the member's sessions were revoked, by the database clock
-// (the clock of Service.Now, which stamps authentications); Start refuses a
-// session authenticated at or before it. A disabled membership has it from
-// DisableMembership in internal/identity.
-func (q *Queries) RecordSessionsRevoked(ctx context.Context, arg RecordSessionsRevokedParams) error {
-	_, err := q.db.Exec(ctx, recordSessionsRevoked, arg.OrgID, arg.UserID)
-	return err
-}
-
 const relayInstance = `-- name: RelayInstance :one
 SELECT gi.id
 FROM gateway g
@@ -1279,6 +1260,44 @@ func (q *Queries) TerminalTarget(ctx context.Context, arg TerminalTargetParams) 
 	var i TerminalTargetRow
 	err := row.Scan(&i.ResourceID, &i.InstanceID)
 	return i, err
+}
+
+const terminateSupportSessions = `-- name: TerminateSupportSessions :many
+UPDATE session SET terminate_requested_at = now(), terminate_reason = $1::text
+WHERE org_id = $2 AND support_request_id = $3::uuid AND ended_at IS NULL AND terminate_requested_at IS NULL
+RETURNING id, gateway_instance_id
+`
+
+type TerminateSupportSessionsParams struct {
+	Reason           string
+	OrgID            uuid.UUID
+	SupportRequestID uuid.UUID
+}
+
+type TerminateSupportSessionsRow struct {
+	ID                uuid.UUID
+	GatewayInstanceID *uuid.UUID
+}
+
+// TerminateUserSessions of the sessions that a support access started.
+func (q *Queries) TerminateSupportSessions(ctx context.Context, arg TerminateSupportSessionsParams) ([]TerminateSupportSessionsRow, error) {
+	rows, err := q.db.Query(ctx, terminateSupportSessions, arg.Reason, arg.OrgID, arg.SupportRequestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TerminateSupportSessionsRow
+	for rows.Next() {
+		var i TerminateSupportSessionsRow
+		if err := rows.Scan(&i.ID, &i.GatewayInstanceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const terminateUserSessions = `-- name: TerminateUserSessions :many

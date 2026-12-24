@@ -28,7 +28,8 @@ var ErrIdPRejected = errors.New("identity provider rejected the user") //nolint:
 
 // Recheck claims up to RecheckBatch links not checked for RecheckAfter and
 // refreshes them at their IdPs (the idp.recheck job). A new refresh token is
-// stored sealed; an explicit invalid_grant revokes the user's sessions; an
+// stored sealed; an explicit invalid_grant revokes the user's sessions and ends
+// the support access to other organizations; an
 // unreachable IdP (network, timeout, 5xx, discovery) keeps the sessions and
 // its links wait for the next window. It returns store errors, also those of
 // single links, after the check of the others.

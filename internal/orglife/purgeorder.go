@@ -16,6 +16,7 @@ import (
 var clearTriggers = map[string]string{
 	"access_binding_drop_member": "access_binding",
 	"access_binding_drop_team":   "access_binding",
+	"support_access_over":        "",
 	"werbot_notify_org_changed":  "",
 }
 

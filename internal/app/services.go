@@ -40,6 +40,7 @@ import (
 	"github.com/werbot/werbot/internal/relay"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/session/recstore"
+	"github.com/werbot/werbot/internal/supportaccess"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/usage"
 	"github.com/werbot/werbot/sdk"
@@ -110,6 +111,7 @@ type services struct {
 	Gateways   *inventory.Gateways
 	Hosts      *inventory.Hosts
 	Domains    *orgdomain.Service
+	Support    *supportaccess.Service
 	Sessions   *session.Service
 	Recordings *session.Recordings
 	Stores     *orglife.Stores // the storage of each recording
@@ -182,7 +184,8 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s.Relay = newRelay(cfg, pool, ca, ticketsAdapter{s.Sessions}, s.Limits, reg, logger)
 
 	workers := river.NewWorkers()
-	river.AddWorker(workers, notify.NewWorker(mailer, box))
+	mails := notify.NewWorker(mailer, box)
+	river.AddWorker(workers, mails)
 	feeds := feedsConfig
 	if feeds.GeoIPURL == "" {
 		feeds.GeoIPURL = cfg.GeoIPURL
@@ -203,8 +206,13 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		WebURL: cfg.WebURL, MailDelivery: cfg.SMTP.Host != "", SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Keys: keys, Metrics: reg, Connectors: s.Connectors, KeyStores: s.registries.KeyStores,
 		PlanLimits: s.Limits,
 	})
+	s.Support = supportaccess.New(supportaccess.Config{Pool: pool, Identity: s.Identity, Sessions: s.Sessions, Emails: emailQueue{s, box},
+		WebURL: cfg.WebURL, MailDelivery: cfg.SMTP.Host != ""})
+	mails.Failed = s.Support.MailFailed
+	periodic = append(periodic, supportaccess.RegisterJobs(workers, s.Support)...)
 	s.Identity.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: s.Access.RevokeMemberAccess,
-		EndAgentRuns: s.Agents.EndSponsorRuns, TerminateSessions: s.Sessions.TerminateUserSessions, EndSessionRuns: s.Agents.EndSessionRuns})
+		EndAgentRuns: s.Agents.EndSponsorRuns, TerminateSessions: s.Sessions.TerminateUserSessions, EndSessionRuns: s.Agents.EndSessionRuns,
+		EndSupportAccess: s.Support.AccountDeleted})
 	s.Hosts = inventory.NewHosts(pool, s.Inventory, s.Identity, s.Credential, emailQueue{s, box}, cfg.WebURL)
 	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)
 	inventory.RegisterVersionNotice(workers, inventory.NewVersionNotices(pool, emailQueue{s, box}, cfg.WebURL))

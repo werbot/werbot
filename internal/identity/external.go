@@ -228,8 +228,8 @@ func (s *Service) SetSessionCookie(w http.ResponseWriter, token string) {
 	http.SetCookie(w, newSessionCookie(token, sessionMaxAge, s.cfg.SecureCookies))
 }
 
-// RevokeUserSessions ends the sessions of userID in orgID as revokeSessions
-// does. Without the membership nothing is left to end.
+// RevokeUserSessions signs userID, whom the identity provider of orgID refuses,
+// out of orgID (signOutTx). Without the membership nothing is left to end.
 func (s *Service) RevokeUserSessions(ctx context.Context, orgID, userID uuid.UUID, reason string) error {
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error {
 		_, err := lockMember(ctx, newStore(tx), orgID, userID)
@@ -237,10 +237,19 @@ func (s *Service) RevokeUserSessions(ctx context.Context, orgID, userID uuid.UUI
 			return nil
 		}
 		if err == nil {
-			_, err = s.revokeUserSessionsTx(ctx, tx, orgID, userID, reason)
+			_, err = s.signOutTx(ctx, tx, orgID, userID, reason)
 		}
 		return err
 	})
+}
+
+// signOutTx is revokeUserSessionsTx that also ends the support access of userID to
+// other organizations (RecordSignOut). The caller holds the membership (lockMember).
+func (s *Service) signOutTx(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) (int64, error) {
+	if err := newStore(tx).RecordSignOut(ctx, dbq.RecordSignOutParams{OrgID: orgID, UserID: userID}); err != nil {
+		return 0, err
+	}
+	return s.revokeUserSessionsTx(ctx, tx, orgID, userID, reason)
 }
 
 // revokeUserSessionsTx is revokeSessions that also ends the agent runs of the

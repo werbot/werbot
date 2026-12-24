@@ -1,6 +1,8 @@
 -- name: LockUser :exec
 -- The user's row before any row that refers to it (lock order: ensureDeletable).
 -- NO KEY: rows that refer to the user are still inserted meanwhile.
+-- As werbot_app it locks only the user of the scope (dbx.InOrg); anybody else is no row,
+-- and nothing says so.
 SELECT id FROM users WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: LockUserByEmail :one

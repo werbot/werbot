@@ -163,7 +163,7 @@ var membershipReads = map[string]string{
 	"GetEmailTrust":    "column support: a temporary member is never linked",
 	"LockMemberRole":   "column support: its callers refuse to change one",
 	"ListMembers":      "shows both columns",
-	"AddSupportMember": "writes it", "LockSupportMember": "by the request", "DeleteSupportMember": "by the request",
+	"AddSupportMember": "writes it", "LockSupportMember": "by the request", "DeleteSupportMember": "by the request", "EndSupportAccess": "ends every access of the person", "RecordSignOut": "after lockMember",
 
 	"CreateMembership": "a regular one", "JoinOrg": "after GetEmailTrust",
 	"LockOrgOwners": "never an owner", "LockUserOrgOwners": "never an owner", "DeleteNonOwnerSessions": "ends sessions",

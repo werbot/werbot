@@ -32,12 +32,22 @@ const (
 	RequestWindow = time.Hour
 )
 
-// The refusals of a request and of its start. An organization that is being deleted
+// The statuses of a request that this package tells apart. The others are its ends:
+// denied, expired, ended and revoked.
+const (
+	statusPending = "pending"
+	statusActive  = "active"
+)
+
+// The refusals of a request, of its start and of its end. An organization that is being deleted
 // is orgstate.ErrPendingDeletion or orgstate.ErrPurging; a suspended one is no refusal.
 // ErrEmergencyUsed and ErrEmergencyDenied come with the time from which an emergency
 // access is possible again.
 var (
 	ErrNotPending        = fmt.Errorf("request is not pending: %w", apperr.ErrFailedPrecondition)
+	ErrNotActive         = fmt.Errorf("access is not active: %w", apperr.ErrFailedPrecondition)
+	ErrNotAdmin          = fmt.Errorf("requester is no longer an instance admin: %w", apperr.ErrFailedPrecondition)
+	ErrNoOwnOrg          = fmt.Errorf("requester belongs to no organization of their own: %w", apperr.ErrFailedPrecondition)
 	ErrAlreadyMember     = fmt.Errorf("already a member of the organization: %w", apperr.ErrFailedPrecondition)
 	ErrOpenRequest       = fmt.Errorf("support request already open: %w", apperr.ErrAlreadyExists)
 	ErrEmergencyDisabled = fmt.Errorf("emergency support access is disabled: %w", apperr.ErrFailedPrecondition)
@@ -54,6 +64,12 @@ var (
 type Identity interface {
 	AddSupportMember(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, role string, expiresAt time.Time, requestID uuid.UUID) error
 	RemoveSupportMember(ctx context.Context, tx pgx.Tx, orgID, userID, requestID uuid.UUID) error
+}
+
+// Sessions are the live sessions of the gateways (*session.Service). It works in the
+// caller's tx, which runs as werbot_system.
+type Sessions interface {
+	TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID, requestID uuid.UUID, reason string) error
 }
 
 // EmailQueue queues an email in the caller's tx (*notify.Queue). ref is the request
@@ -79,6 +95,7 @@ type ChannelQueue interface {
 type Config struct {
 	Pool         *pgxpool.Pool
 	Identity     Identity
+	Sessions     Sessions
 	Emails       EmailQueue
 	Channels     ChannelQueue // nil: no channels
 	WebURL       string       // base of the links (config.WebURL)
@@ -94,7 +111,7 @@ func New(cfg Config) *Service { return &Service{cfg: cfg} }
 // Request is a support access request. ExpiresAt is until when an owner can decide,
 // once the access has started when it ends or has ended. RequestedBy is nil and
 // RequesterEmail "" when the account is deleted. The address is not for the events,
-// the emails or the channels. OrgName is set by Create only.
+// the emails or the channels. OrgName is set by Create, List and Get.
 type Request struct {
 	ID, OrgID            uuid.UUID
 	RequestedBy          *uuid.UUID

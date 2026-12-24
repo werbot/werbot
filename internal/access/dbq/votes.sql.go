@@ -328,10 +328,14 @@ func (q *Queries) ListVotes(ctx context.Context, arg ListVotesParams) ([]ListVot
 }
 
 const lockApproval = `-- name: LockApproval :one
+WITH requester AS MATERIALIZED (
+    SELECT m.user_id FROM membership m JOIN approval a ON a.org_id = m.org_id AND a.requester_user_id = m.user_id
+    WHERE a.id = $1 AND a.org_id = $2 FOR KEY SHARE OF m)
 SELECT approval.id, approval.org_id, approval.kind, approval.requester_user_id, approval.agent_run_id, approval.resource_id, approval.label_selector, approval.duration, approval.command, approval.command_sha256, approval.classes, approval.reason, approval.policy_id, approval.break_glass, approval.status, approval.decided_by, approval.decided_at, approval.comment, approval.expires_at, approval.gateway_instance_id, approval.created_at, approval.explanation, approval.step, approval.rule, approval.rule_snapshot, approval.step_deadline, approval.ticket, approval.risk, approval.expires_at <= now() AS overdue,
     coalesce(approval.step_deadline <= now(), false)::bool AS step_overdue, now()::timestamptz AS now
-FROM approval WHERE id = $1 AND org_id = $2
-FOR UPDATE
+FROM requester JOIN approval ON approval.requester_user_id = requester.user_id
+WHERE approval.id = $1 AND approval.org_id = $2
+FOR UPDATE OF approval
 `
 
 type LockApprovalParams struct {
@@ -347,7 +351,9 @@ type LockApprovalRow struct {
 }
 
 // The approval locked for a vote, whether it is past its deadline or the
-// deadline of its step, and the time, all in database time.
+// deadline of its step, and the time, all in database time. The membership of the
+// requester comes before the approval: the grant of the vote refers to it, and the end
+// of a membership takes the approvals along. Without it there is no row.
 func (q *Queries) LockApproval(ctx context.Context, arg LockApprovalParams) (LockApprovalRow, error) {
 	row := q.db.QueryRow(ctx, lockApproval, arg.ID, arg.OrgID)
 	var i LockApprovalRow
@@ -423,8 +429,13 @@ func (q *Queries) ResolveSubjects(ctx context.Context, arg ResolveSubjectsParams
 }
 
 const setApprovalDuration = `-- name: SetApprovalDuration :execrows
+WITH requester AS MATERIALIZED (
+    SELECT m.user_id FROM membership m JOIN approval a ON a.org_id = m.org_id AND a.requester_user_id = m.user_id
+    WHERE a.id = $2 AND a.org_id = $3 FOR KEY SHARE OF m)
 UPDATE approval SET duration = least(duration, $1::timestamptz - now())
-WHERE id = $2 AND org_id = $3 AND $1::timestamptz > now()
+FROM requester
+WHERE approval.id = $2 AND approval.org_id = $3 AND approval.requester_user_id = requester.user_id
+    AND $1::timestamptz > now()
 `
 
 type SetApprovalDurationParams struct {
@@ -434,7 +445,8 @@ type SetApprovalDurationParams struct {
 }
 
 // A module limits the grant of the approval to end at until, which must be
-// in the future; the vote that follows checks the status.
+// in the future; the vote that follows checks the status. The membership of the
+// requester comes first, as in LockApproval.
 func (q *Queries) SetApprovalDuration(ctx context.Context, arg SetApprovalDurationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setApprovalDuration, arg.Until, arg.ID, arg.OrgID)
 	if err != nil {

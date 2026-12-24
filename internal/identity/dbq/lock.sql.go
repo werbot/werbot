@@ -59,6 +59,8 @@ SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE
 
 // The user's row before any row that refers to it (lock order: ensureDeletable).
 // NO KEY: rows that refer to the user are still inserted meanwhile.
+// As werbot_app it locks only the user of the scope (dbx.InOrg); anybody else is no row,
+// and nothing says so.
 func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockUser, id)
 	return err

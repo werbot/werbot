@@ -56,6 +56,36 @@ func GrantSupport(t testing.TB, pool *pgxpool.Pool, request uuid.UUID) {
 	}
 }
 
+// SupportBy makes user an instance admin who has access to a new organization, for one
+// hour.
+func SupportBy(t testing.TB, pool *pgxpool.Pool, user uuid.UUID) (request uuid.UUID) {
+	t.Helper()
+	org := Org(t, pool)
+	if err := asSystem(pool, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), `WITH u AS (UPDATE users SET instance_admin = true WHERE id = $2 RETURNING id)
+			INSERT INTO support_access_request (org_id, requested_by, requester_name, requester_email, reason, role, duration, expires_at)
+			SELECT $1, id, 'Support', '', 'A session does not start', 'admin', '1 hour', now() + interval '12 hours' FROM u RETURNING id`, org, user).Scan(&request)
+	}); err != nil {
+		t.Fatalf("dbtest: support by %s: %v", user, err)
+	}
+	GrantSupport(t, pool, request)
+	return request
+}
+
+// SupportState is what the temporary membership of request says: "open", or why the
+// access is over.
+func SupportState(t testing.TB, pool *pgxpool.Pool, request uuid.UUID) (state string) {
+	t.Helper()
+	if err := asSystem(pool, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), `SELECT CASE WHEN disabled_at IS NULL AND expires_at > now() THEN 'open'
+			WHEN disabled_at IS NOT NULL AND expires_at <= now() THEN disabled_reason ELSE 'in between' END
+			FROM membership WHERE support_request_id = $1`, request).Scan(&state)
+	}); err != nil {
+		t.Fatalf("dbtest: state of support: %v", err)
+	}
+	return state
+}
+
 // EndSupport ends the access of request: the membership is gone, the request stays.
 func EndSupport(t testing.TB, pool *pgxpool.Pool, request uuid.UUID) {
 	t.Helper()

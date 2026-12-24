@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk"
 )
@@ -202,6 +203,8 @@ func TestRecheckConnectorsErrorKeeps(t *testing.T) {
 	for name, fail := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := newRecheckStand(t, nil)
+			s.soleOwner()
+			support := dbtest.SupportBy(t, s.pool, s.bob)
 			fail(s)
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
@@ -216,12 +219,14 @@ func TestRecheckConnectorsErrorKeeps(t *testing.T) {
 			assert.Empty(t, s.audits("idp.recheck.revoke", s.bob))
 			assert.Empty(t, s.audits("idp.recheck.sync", s.bob))
 			assert.Empty(t, s.disabledReason(), "membership enabled")
+			assert.Equal(t, "open", dbtest.SupportState(t, s.pool, support))
 
 			s.conn.recheck = answer(sdk.RecheckResult{Active: false}, nil)
 			s.stale()
 			require.NoError(t, s.run())
 			cookies, _ = s.sessions()
 			assert.Zero(t, cookies, "control: the same link is revoked once the connector says inactive")
+			assert.Equal(t, "requester_signed_out", dbtest.SupportState(t, s.pool, support), "control")
 		})
 	}
 }
@@ -235,7 +240,9 @@ func TestRecheckConnectorsSyncsGroups(t *testing.T) {
 		{Claim: "groups", Regex: "admins", Role: principal.RoleAdmin}}
 	s.conn.links = []sdk.ExternalLink{{Ref: s.ref, UserID: s.bob, Subject: "sub-bob"}, {Ref: s.ref, UserID: owner, Subject: "sub-olga"}}
 
+	support := dbtest.SupportBy(t, s.pool, s.bob)
 	require.NoError(t, s.run())
+	assert.Equal(t, "open", dbtest.SupportState(t, s.pool, support), "an active user keeps the access")
 	teams, err := s.svc.UserTeams(context.Background(), s.org, s.bob)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []uuid.UUID{dev, other}, teams, "ops left, dev joined, the unmapped team kept")

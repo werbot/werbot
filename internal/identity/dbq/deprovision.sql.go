@@ -22,8 +22,7 @@ type DisableMembershipParams struct {
 	UserID uuid.UUID
 }
 
-// Its sessions end with it: RecordSessionsRevoked in internal/session leaves a
-// disabled membership to this one update, because a second update of the row in one
+// Its sessions end with it, in this one update, because a second update of the row in one
 // transaction locks the user, who comes before the membership (ensureDeletable).
 func (q *Queries) DisableMembership(ctx context.Context, arg DisableMembershipParams) error {
 	_, err := q.db.Exec(ctx, disableMembership, arg.Reason, arg.OrgID, arg.UserID)
@@ -46,4 +45,27 @@ func (q *Queries) EnableMembership(ctx context.Context, arg EnableMembershipPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const recordSignOut = `-- name: RecordSignOut :exec
+UPDATE membership SET sessions_revoked_at = clock_timestamp()
+WHERE org_id = $1 AND user_id = $2 AND disabled_at IS NULL
+`
+
+type RecordSignOutParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// Records when the sessions of the member were revoked, by the database clock (the clock
+// of session.Service.Now, which stamps authentications), before the sign-ins end: a
+// session start refuses a user who was authenticated at or before it. Once in a
+// transaction, also with DisableMembership: see there. It ends the support access of the
+// member to other organizations (support_access_over), whose rows this organization does
+// not see. A switch to one of them locks that row before the sign-in that it replaces, so
+// this comes first, as DisableMembership does. The account is not locked: row-level
+// security hides it from a transaction that runs for nobody.
+func (q *Queries) RecordSignOut(ctx context.Context, arg RecordSignOutParams) error {
+	_, err := q.db.Exec(ctx, recordSignOut, arg.OrgID, arg.UserID)
+	return err
 }

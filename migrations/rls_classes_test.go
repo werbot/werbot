@@ -28,7 +28,7 @@ var (
 	// userRLS: the user tables and their user column.
 	userRLS = map[string]string{"users": "id", "user_ssh_key": "user_id", "webauthn_credential": "user_id",
 		"totp_secret": "user_id", "mfa_recovery_code": "user_id"}
-	secdefAllow = []string{"werbot_month_partitions", "werbot_drop_month_partition"}
+	secdefAllow = []string{"werbot_month_partitions", "werbot_drop_month_partition", "support_access_over"}
 )
 
 type policy struct {
@@ -69,6 +69,10 @@ func classPolicies(name string, hasOrg bool) map[string]policy {
 	case name == "one_time_token":
 		return map[string]policy{"system_all": systemAll,
 			"org_isolation": app("((org_id = " + org + ") OR ((org_id IS NULL) AND (user_id = " + user + ")))")}
+	case name == "membership":
+		return map[string]policy{"system_all": systemAll, "org_isolation": app("(org_id = " + org + ")"),
+			// what support_access_over sees
+			"support_end": {Roles: []string{"werbot_owner"}, Cmd: "*", Qual: "(support_request_id IS NOT NULL)"}}
 	case hasOrg:
 		return map[string]policy{"system_all": systemAll, "org_isolation": app("(org_id = " + org + ")")}
 	}

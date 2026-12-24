@@ -87,6 +87,9 @@ func TestCreateRequestValidates(t *testing.T) {
 	s.exec(t, "DELETE FROM totp_secret WHERE user_id = $1", noFactor)
 	s.exec(t, "UPDATE totp_secret SET confirmed_at = NULL WHERE user_id = $1", unconfirmed)
 	s.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", s.a.Member)
+	s.exec(t, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", s.home, s.a.Member)
+	away := s.newStaff(t, "Abe")
+	s.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", away)
 	set := func(f func(*NewRequest)) NewRequest { return s.ask(f) }
 	invalid := apperr.ErrInvalidArgument
 	for name, tc := range map[string]struct {
@@ -113,6 +116,8 @@ func TestCreateRequestValidates(t *testing.T) {
 		"member":             {set(by(s.a.Admin)), ErrAlreadyMember, "already a member of the organization: failed precondition"},
 		"disabled member":    {set(by(s.a.Member)), ErrAlreadyMember, "already a member"},
 		"no factor":          {set(by(noFactor)), ErrNoMFAFactor, "mfa factor required for support access: failed precondition"},
+		"disabled at home":   {set(by(away)), ErrNoOwnOrg, "requester belongs to no organization of their own: failed precondition"},
+		"emergency, at home": {s.ask(by(away), emergency), ErrNoOwnOrg, "requester belongs to no organization"},
 		"unconfirmed factor": {set(by(unconfirmed)), ErrNoMFAFactor, "mfa factor required"},
 	} {
 		before := s.all(t)

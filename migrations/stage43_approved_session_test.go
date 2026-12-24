@@ -70,7 +70,8 @@ func TestMigration00784(t *testing.T) {
 	for tbl := range tables {
 		assert.ElementsMatch(t, kept[tbl], ids(tbl), tbl)
 	}
-	assert.Empty(t, catalogProblems(t, sys))
+	assert.Equal(t, []string{"table membership: policies [org_isolation system_all], want [org_isolation support_end system_all]"},
+		catalogProblems(t, sys), "support_end comes with 00867")
 
 	_, err = pr.DownTo(t.Context(), 783)
 	require.NoError(t, err)

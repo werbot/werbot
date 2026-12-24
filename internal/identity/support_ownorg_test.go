@@ -100,9 +100,10 @@ func TestSupportLoginToken(t *testing.T) {
 	assert.Zero(t, count(t, s.pool, "SELECT count(*) FROM user_session WHERE org_id = $1", s.customer))
 }
 
-// TestSupportSessionAfterHomeCloses: the session of the customer that is open when the
-// own organization disables staff goes on until the access ends, but leads nowhere
-// else: neither home nor to another customer. A new password ends it and opens nothing.
+// TestSupportSessionAfterHomeCloses: when the own organization disables staff, the
+// session of the customer opens nothing from that moment, before anything has removed
+// the access, and a switch under way leads nowhere: neither home nor to another
+// customer. A new password removes the session and opens nothing.
 func TestSupportSessionAfterHomeCloses(t *testing.T) {
 	s := newSupportStand(t)
 	s.grant(t, s.request)
@@ -124,12 +125,17 @@ func TestSupportSessionAfterHomeCloses(t *testing.T) {
 
 	support, err := open(s.home, s.customer)
 	require.NoError(t, err)
+	caller := principal.With(t.Context(), sessionOf(t, s.svc, support))
+	require.True(t, liveSession(t, s.svc, support), "control")
+	const signIns = "SELECT count(*) FROM user_session WHERE org_id = $1"
+	before := count(t, s.pool, signIns, s.customer)
 	closeHome["SCIM of home disables"].do(t, s)
-	assert.True(t, liveSession(t, s.svc, support))
-	_, err = switchTo(t, s.svc, support, s.home)
+	assert.False(t, liveSession(t, s.svc, support))
+	assert.Equal(t, before, count(t, s.pool, signIns, s.customer), "nothing has removed it")
+	_, err = s.svc.SwitchOrganization(caller, s.home, "test")
 	require.ErrorIs(t, err, ErrMembershipDisabled)
-	_, err = switchTo(t, s.svc, support, other.customer)
-	require.ErrorIs(t, err, ErrSwitchRestricted)
+	_, err = s.svc.SwitchOrganization(caller, other.customer, "test")
+	require.ErrorIs(t, err, errOrgNotFound)
 
 	var reset string
 	require.NoError(t, dbx.System(t.Context(), s.svc.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {

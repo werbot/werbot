@@ -16,12 +16,21 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
-// revokeSessions runs TerminateUserSessions for the env's member in its own
-// transaction; inTx runs inside it, before the commit.
+// terminate is a revoke of the sessions of the env's member in tx: it records the
+// revoke, as internal/identity does (RecordSignOut), and runs TerminateUserSessions.
+func (e env) terminate(tx pgx.Tx) error {
+	if _, err := tx.Exec(bg, "UPDATE membership SET sessions_revoked_at = clock_timestamp() WHERE org_id = $1 AND user_id = $2", e.org, e.user); err != nil {
+		return err
+	}
+	return e.svc.TerminateUserSessions(bg, tx, e.org, e.user, "session_revoked")
+}
+
+// revokeSessions runs terminate in its own transaction; inTx runs inside it,
+// before the commit.
 func (e env) revokeSessions(t *testing.T, inTx func()) {
 	t.Helper()
 	require.NoError(t, dbx.InOrg(bg, e.pool, e.org, uuid.Nil, func(tx pgx.Tx) error {
-		if err := e.svc.TerminateUserSessions(bg, tx, e.org, e.user, "session_revoked"); err != nil {
+		if err := e.terminate(tx); err != nil {
 			return err
 		}
 		inTx()
@@ -157,7 +166,7 @@ func TestStartLockOrderMatchesRevoke(t *testing.T) {
 	go func() {
 		<-locked
 		revoked <- dbx.InOrg(bg, e.pool, e.org, uuid.Nil, func(tx pgx.Tx) error {
-			if err := e.svc.TerminateUserSessions(bg, tx, e.org, e.user, "session_revoked"); err != nil {
+			if err := e.terminate(tx); err != nil {
 				return err
 			}
 			_, err := tx.Exec(bg, "UPDATE agent_run SET expires_at = expires_at WHERE id = $1", run)

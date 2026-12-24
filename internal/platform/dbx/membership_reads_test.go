@@ -37,14 +37,16 @@ type membershipRead struct{ how, why string }
 // declaration or of the object that a migration creates. A new read needs a line: decide whether a temporary member of
 // support, and one whose access has expired but whose row is not removed yet, counts.
 var membershipReads = map[string]membershipRead{
-	"internal/access/queries/approvals.sql ListMembers":    {marked, "support asks for access, and never approves or gets mail"},
-	"internal/access/queries/bindings.sql CreateBinding":   {unexpired, "the customer may name a person of support"},
-	"internal/access/queries/grants.sql IsPermanentMember": {permanent, "support does not review break-glass"},
-	"internal/access/queries/locks.sql CreateLock":         {anyMember + thrice, "a lock only takes access away; a session may outlast the access by seconds"},
-	"internal/access/queries/policies.sql CountPolicyRefs": {unexpired, "a policy may name a person of support as requester; as approver it has no effect"},
-	"internal/access/queries/votes.sql InsertApprovers":    {permanent, "support does not approve"},
-	"internal/access/queries/votes.sql ListApproversOf":    {permanent, "support does not approve"},
-	"internal/access/queries/votes.sql ResolveSubjects":    {anyMember, "modules mask and moderate the sessions of these people, support included"},
+	"internal/access/queries/approvals.sql ListMembers":     {marked, "support asks for access, and never approves or gets mail"},
+	"internal/access/queries/bindings.sql CreateBinding":    {unexpired, "the customer may name a person of support"},
+	"internal/access/queries/grants.sql IsPermanentMember":  {permanent, "support does not review break-glass"},
+	"internal/access/queries/locks.sql CreateLock":          {anyMember + thrice, "a lock only takes access away; a session may outlast the access by seconds"},
+	"internal/access/queries/policies.sql CountPolicyRefs":  {unexpired, "a policy may name a person of support as requester; as approver it has no effect"},
+	"internal/access/queries/votes.sql InsertApprovers":     {permanent, "support does not approve"},
+	"internal/access/queries/votes.sql ListApproversOf":     {permanent, "support does not approve"},
+	"internal/access/queries/votes.sql LockApproval":        {anyMember, "locks the requester, whoever it is, before the approval"},
+	"internal/access/queries/votes.sql SetApprovalDuration": {anyMember, "locks the requester, whoever it is, before the approval"},
+	"internal/access/queries/votes.sql ResolveSubjects":     {anyMember, "modules mask and moderate the sessions of these people, support included"},
 
 	"internal/agentic/queries.sql AgentGate":       {told, "no run of an agent of support"},
 	"internal/agentic/queries.sql AlertRecipients": {permanent, "agent_alert has the text of a command"},
@@ -84,19 +86,24 @@ var membershipReads = map[string]membershipRead{
 	"internal/policy/queries.sql IsMember":      {unexpired, "a command is tried as this person"},
 	"internal/policy/queries.sql SupportUsers":  {told, "these people get nothing from a permit for others"},
 
-	"internal/session/queries/core.sql MembersAmong":          {anyMember, "a denial names its person"},
-	"internal/session/queries/core.sql RecordSessionsRevoked": {anyMember, "the end of an access revokes sessions too"},
-	"internal/session/queries/core.sql SupportAccessLeft":     {anyMember, "reads how long the access lasts"},
-	"internal/session/service.go startSession":                {unexpired, "no session starts after the end"},
-	"internal/session/start_revoked.go revokedSince":          {anyMember, "compares times only: startSession decides"},
+	"internal/session/queries/core.sql MembersAmong":      {anyMember, "a denial names its person"},
+	"internal/session/queries/core.sql SupportAccessLeft": {anyMember, "reads how long the access lasts"},
+	"internal/session/service.go startSession":            {unexpired, "no session starts after the end"},
+	"internal/session/start_revoked.go revokedSince":      {anyMember, "compares times only: startSession decides"},
 
-	"internal/supportaccess/queries.sql EnabledOwners": {owners, "mail to owners"},
-	"internal/supportaccess/queries.sql RequestFacts":  {permanent, "a member needs no support access; one who has it is told by the open request"},
+	"internal/supportaccess/queries.sql ActiveAccesses":      {told, "tells the members who has access and until when"},
+	"internal/supportaccess/queries.sql DueRequests":         {told, "looks for an access that has ended"},
+	"internal/supportaccess/queries.sql LockMemberships":     {permanent, "support does not decide, nor does it let a person support others"},
+	"internal/supportaccess/queries.sql LockTemporaryMember": {told, "when and why the access that is closed was over"},
+	"internal/supportaccess/queries.sql EnabledOwners":       {owners, "mail to owners"},
+	"internal/supportaccess/queries.sql RequestFacts":        {permanent, "a member needs no support access; one who has it is told by the open request"},
 
 	"internal/system/queries.sql LicenseMailEmails": {permanent + twice, "an instance admin gets the mail as a member of an own organization"},
 
 	"migrations/00760_rls_roles.sql werbot_user_rls":                       {anyMember, "the customer sees the account of support while the row is there"},
 	"migrations/00867_support_access_request.sql membership_support_fixed": {noQuery, "a refusal"},
+	"migrations/00867_support_access_request.sql support_end":              {noQuery, "the policy that shows support_access_over the temporary memberships and no others"},
+	"migrations/00867_support_access_request.sql support_access_over":      {told, "ends the access of a person who has lost the right to it"},
 
 	"internal/usage/queries.sql ListSubjects":  {anyMember, "names people who are counted already"},
 	"internal/usage/queries.sql RecordSubject": {anyMember, "the caller leaves support out"},

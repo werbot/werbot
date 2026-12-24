@@ -11,6 +11,7 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/orgstate"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
 
@@ -59,9 +60,10 @@ func notPending(err error) error {
 	return err
 }
 
-// lock locks the account of userID and then orgID until tx ends, and refuses an
-// organization that is being deleted. Two transactions of one organization pass one
-// after the other, so the second one sees the emergency access of the first.
+// lock locks the account of userID, orgID and the own memberships of userID until tx
+// ends, and refuses an organization that is being deleted and a person without such a
+// membership. Two transactions of one organization pass one after the other, so the
+// second one sees the emergency access of the first.
 func lock(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) (dbq.LockRequesterRow, error) {
 	who, err := dbq.New(tx).LockRequester(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -70,34 +72,24 @@ func lock(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) (dbq.LockRequ
 	if err != nil {
 		return who, err
 	}
-	return who, orgstate.LockNotDeleted(ctx, tx, orgID)
+	if err := orgstate.LockNotDeleted(ctx, tx, orgID); err != nil {
+		return who, err
+	}
+	_, own, err := lockMemberships(ctx, tx, orgID, userID, &userID)
+	if err == nil && !own {
+		err = ErrNoOwnOrg
+	}
+	return who, err
 }
 
-// closeExpired closes the request of userID in orgID whose time is over, when nobody
-// has done it yet: it would keep the person from asking again. An access ends with
-// it. tx has the locks of lock.
-func (s *Service) closeExpired(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error {
-	q := dbq.New(tx)
-	id, err := q.ExpiredRequest(ctx, dbq.ExpiredRequestParams{OrgID: orgID, RequestedBy: &userID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+// lockMemberships reports whether userID is an enabled owner of orgID and requester
+// (nil: not asked) an enabled member of an organization of their own, and keeps it so
+// until tx ends.
+func lockMemberships(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, requester *uuid.UUID) (owner, own bool, err error) {
+	rows, err := dbq.New(tx).LockMemberships(ctx, dbq.LockMembershipsParams{OrgID: orgID, Owner: userID, Requester: requester})
+	for _, m := range rows {
+		owner = owner || m.OrgID == orgID && m.UserID == userID && m.Role == principal.RoleOwner
+		own = own || requester != nil && m.UserID == *requester
 	}
-	if err != nil {
-		return err
-	}
-	if err := s.cfg.Identity.RemoveSupportMember(ctx, tx, orgID, userID, id); err != nil {
-		return err
-	}
-	row, err := q.CloseExpiredRequest(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) { // somebody else closed it meanwhile
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	r := fromRow(row)
-	if r.StartedAt == nil {
-		return audit(ctx, tx, r, nil, "expire", nil)
-	}
-	return audit(ctx, tx, r, nil, "end", map[string]any{"reason": "expired"})
+	return owner, own, err
 }

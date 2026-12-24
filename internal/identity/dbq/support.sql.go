@@ -28,7 +28,7 @@ type AddSupportMemberParams struct {
 
 // No row: the user is a member already, also a disabled or expired one.
 // sessions_revoked_at: a session starts only for who signed in after this
-// (RecordSessionsRevoked in internal/session), so a connection that is left from an
+// (RecordSignOut), so a connection that is left from an
 // earlier membership opens nothing.
 func (q *Queries) AddSupportMember(ctx context.Context, arg AddSupportMemberParams) (int64, error) {
 	result, err := q.db.Exec(ctx, addSupportMember,
@@ -56,6 +56,18 @@ type DeleteSupportMemberParams struct {
 
 func (q *Queries) DeleteSupportMember(ctx context.Context, arg DeleteSupportMemberParams) error {
 	_, err := q.db.Exec(ctx, deleteSupportMember, arg.OrgID, arg.UserID, arg.SupportRequestID)
+	return err
+}
+
+const endSupportAccess = `-- name: EndSupportAccess :exec
+UPDATE membership SET expires_at = least(expires_at, now()), disabled_at = now(), disabled_reason = 'requester_signed_out'
+WHERE user_id = $1 AND support_request_id IS NOT NULL AND disabled_at IS NULL
+`
+
+// What support_access_over does, for a person who is signed out of every organization
+// without a change of a regular membership.
+func (q *Queries) EndSupportAccess(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, endSupportAccess, userID)
 	return err
 }
 
