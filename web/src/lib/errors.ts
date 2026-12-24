@@ -35,12 +35,16 @@ const orgStates: Partial<Record<string, () => string>> = {
 	'only an instance admin can restore this organization': m.error_org_restore_admin_only
 };
 
-// Unavailable answers that another try may not cure: the general text would be untrue of them. A network error is
-// Unavailable too, so they are known by their text
+// Unavailable answers that the general text would be untrue of: another try may not cure them, or the page must say what has
+// not happened. A network error is Unavailable too, so they are known by their text
 const unavailable: Partial<Record<string, () => string>> = {
 	'the legal holds cannot be read, try again later': m.error_holds_unread,
 	'the retention of the recordings cannot be read, try again later': m.error_retention_unread,
-	'organization is being changed, try again later': m.error_org_busy
+	'organization is being changed, try again later': m.error_org_busy,
+	'the organization has not been changed, try again later': m.error_org_not_changed,
+	'the organization has not been deleted, try again later': m.error_org_not_deleted,
+	'the member has not been removed, try again later': m.error_member_not_removed,
+	'the account has not been deleted, try again later': m.error_account_not_deleted
 };
 
 const precondition = /: failed precondition$/;

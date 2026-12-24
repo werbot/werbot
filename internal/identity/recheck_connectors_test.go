@@ -26,6 +26,7 @@ type fakeConnector struct {
 	staleErr          error
 	recheck           func(ctx context.Context) (sdk.RecheckResult, error)
 	asked             []string
+	link              sdk.ExternalLink // what releasingConnector gives back
 }
 
 func (c *fakeConnector) Kind() string { return c.kind }

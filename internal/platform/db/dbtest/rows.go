@@ -16,7 +16,7 @@ const orgTables = `SELECT c.relname::text FROM pg_class c JOIN pg_attribute a ON
 		AND a.attname = 'org_id' AND NOT a.attisdropped`
 
 // Rows counts the rows of organization org by table, the events among them, and its
-// River jobs; a table without any is left out.
+// River jobs by kind ("river_job audit.export"); what has none is left out.
 func Rows(t testing.TB, pool *pgxpool.Pool, org uuid.UUID) map[string]int {
 	t.Helper()
 	out := map[string]int{}
@@ -39,7 +39,13 @@ func Rows(t testing.TB, pool *pgxpool.Pool, org uuid.UUID) map[string]int {
 		for _, table := range tables {
 			count(table, "org_id = $1")
 		}
-		count("river_job", "args->>'org_id' = $1::uuid::text")
+		b.Queue("SELECT 'river_job ' || kind, count(*) FROM river_job WHERE args->>'org_id' = $1::uuid::text GROUP BY kind", org).
+			Query(func(rows pgx.Rows) error {
+				var kind string
+				var n int
+				_, err := pgx.ForEachRow(rows, []any{&kind, &n}, func() error { out[kind] = n; return nil })
+				return err
+			})
 		return tx.SendBatch(context.Background(), b).Close()
 	}); err != nil {
 		t.Fatalf("dbtest: rows of %s: %v", org, err)

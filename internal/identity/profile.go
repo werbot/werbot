@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -210,6 +211,9 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	})
 }
 
+// errNotDeleted: others hold the locks of the account.
+var errNotDeleted = fmt.Errorf("the account has not been deleted, try again later: %w", apperr.ErrUnavailable)
+
 // ConfirmAccountDeletion deletes the caller's account with a token from
 // RequestAccountDeletion. It checks and locks the user's rows in every
 // organization, so the transaction runs as werbot_system and every statement
@@ -217,13 +221,14 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 // up by the presented value. Another user's token gets the same answer as an
 // unknown one, before anything is locked or spent. The account is locked
 // before the token is spent (lock order: ensureDeletable); a second call with
-// the token waits there and then finds no account.
+// the token waits there and then finds no account. When the database gave up a
+// wait, the account is still there (errNotDeleted).
 func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) error {
 	p, err := principal.Require(ctx)
 	if err != nil {
 		return err
 	}
-	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
+	err = dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		owner, err := tokenUser(ctx, st, tokenAccountDeletion, token)
 		if err != nil {
@@ -243,4 +248,9 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 		}
 		return writeAudit(ctx, tx, "profile.delete", p.OrgID, p.UserID)
 	})
+	if ctx.Err() == nil && apperr.IsBusy(err) {
+		s.logger().WarnContext(ctx, "database busy: the deletion of an account is given up", "user_id", p.UserID, "err", err)
+		return errNotDeleted
+	}
+	return err
 }

@@ -116,6 +116,15 @@ func (c licensedConnector) Recheck(ctx context.Context, idpID uuid.UUID, subject
 	return c.AuthConnector.Recheck(ctx, idpID, subject)
 }
 
+// ReleaseLink implements sdk.LinkReleaser: embedding sdk.AuthConnector hides an optional
+// part of the connector. One without it checks the link again when it is stale.
+func (c licensedConnector) ReleaseLink(ctx context.Context, idpID uuid.UUID, subject string) error {
+	if r, ok := c.AuthConnector.(sdk.LinkReleaser); ok {
+		return r.ReleaseLink(ctx, idpID, subject)
+	}
+	return nil
+}
+
 func (c licensedConnector) StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]sdk.ExternalLink, error) {
 	if !c.licensed() {
 		return nil, nil

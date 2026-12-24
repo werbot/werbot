@@ -123,10 +123,15 @@ func unreachable(l Link, err error) {
 }
 
 // revoke ends the sessions of l's user, then drops the refused token with
-// the audit; a failure after the first step is retried by the next run,
-// which still finds the token.
+// the audit; a failure after the first step is retried once l is stale again,
+// with the token that is still there. When the database is too busy for the
+// first step, l is stale at once, so the next run retries it.
 func (c *checker) revoke(ctx context.Context, l Link) error {
-	if err := c.svc.RevokeUserSessions(ctx, l.OrgID, l.UserID, "idp"); err != nil {
+	err := c.svc.RevokeUserSessions(ctx, l.OrgID, l.UserID, "idp")
+	if errors.Is(err, identity.ErrNotSignedOut) {
+		err = errors.Join(err, c.store.UpdateLink(ctx, l, nil, time.Now().Add(-RecheckAfter)))
+	}
+	if err != nil {
 		return err
 	}
 	return c.store.RevokeLink(ctx, l)

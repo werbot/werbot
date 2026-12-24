@@ -155,11 +155,12 @@ Only the core implements these 23 interfaces. Each has an unexported method of i
 
 ## Implemented by modules
 
-Modules implement these 19 interfaces; their method sets are frozen in v1.
+Modules implement these 20 interfaces; their method sets are frozen in v1.
 
 | Interface | Methods |
 | --- | --- |
 | `AuthConnector` | `Kind`, `Feature`, `List`, `Begin`, `Finish`, `Password`, `Recheck`, `StaleLinks` |
+| `LinkReleaser` | `ReleaseLink` (optional part of an `AuthConnector`, type-asserted) |
 | `ApprovalRule` | `Name`, `Feature`, `Snapshot`, `Evaluate`, `Eligible` |
 | `ApprovalHook` | `OnCreate` |
 | `ApprovalChannel` | `Kind`, `Feature`, `Notify` |

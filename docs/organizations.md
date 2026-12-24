@@ -148,6 +148,7 @@ A deletion, by an owner or by an instance admin, is refused with:
 | `the last organization of an instance admin cannot be deleted: …` | An instance admin must be able to manage the installation from another organization. Verify the domain of the admin's email there, or make a member there an instance admin who signs in with a password. |
 | `the legal holds cannot be read, try again later` | The server log names the cause. |
 | `the retention of the recordings cannot be read, try again later` | Check that the access key of the recording storage has `s3:GetBucketObjectLockConfiguration`. The server log names the cause. |
+| `the organization has not been deleted, try again later` | The server was busy and nothing has changed. End an open support access first, then repeat the deletion. |
 
 ### Legal holds after a move back to Community
 

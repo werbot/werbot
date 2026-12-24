@@ -1413,6 +1413,10 @@
 	"error_holds_unread": "The legal holds cannot be read, try again later. The operator of this installation finds the reason in the server log.",
 	"error_retention_unread": "The retention of the recordings cannot be read, try again later. The operator of this installation finds the reason in the server log.",
 	"error_org_busy": "The organization is being changed, try again later.",
+	"error_org_not_changed": "The organization has not been changed: the server is busy. Try again in a moment.",
+	"error_org_not_deleted": "The organization has not been deleted: the server is busy. Try again in a moment.",
+	"error_member_not_removed": "The member has not been removed and still has access: the server is busy. Try again in a moment.",
+	"error_account_not_deleted": "The account has not been deleted: the server is busy. Try again in a moment.",
 	"frozen_removal_note": "The plan of this organization is frozen: what you remove now cannot be added again before the plan is paid.",
 	"banner_org_suspended": "This organization is suspended. Its data can be read but not changed; an owner can still export it.",
 	"banner_org_deletion_in": [

@@ -80,7 +80,11 @@ test('an answer that a retry may not cure says what is wrong, a network error st
 	const texts: [string, string][] = [
 		['the legal holds cannot be read, try again later', m.error_holds_unread()],
 		['the retention of the recordings cannot be read, try again later', m.error_retention_unread()],
-		['organization is being changed, try again later', m.error_org_busy()]
+		['organization is being changed, try again later', m.error_org_busy()],
+		['the organization has not been changed, try again later', m.error_org_not_changed()],
+		['the organization has not been deleted, try again later', m.error_org_not_deleted()],
+		['the member has not been removed, try again later', m.error_member_not_removed()],
+		['the account has not been deleted, try again later', m.error_account_not_deleted()]
 	];
 	for (const [text] of texts) failToast(refusal(new ConnectError(`${text}: unavailable`, Code.Unavailable)));
 	failToast(new ConnectError('fetch failed', Code.Unavailable));

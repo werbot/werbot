@@ -102,6 +102,8 @@ func TestRequireActiveBusy(t *testing.T) {
 		err := dbx.InOrg(ctx, pool, a, uuid.Nil, func(tx pgx.Tx) error { return orgstate.RequireActive(ctx, tx, a) })
 		assert.EqualError(t, err, "organization is being changed, try again later: unavailable")
 		assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(apperr.ToConnect(err)))
+		assert.True(t, apperr.IsBusy(err), "who tries again sees that a wait was given up")
+		assert.EqualError(t, apperr.Busy(err), "unavailable: organization is being changed, try again later: unavailable")
 		return dbx.InOrg(ctx, pool, b, uuid.Nil, func(tx pgx.Tx) error { return orgstate.RequireActive(ctx, tx, b) })
 	}))
 }

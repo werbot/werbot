@@ -264,3 +264,12 @@ type AuthConnector interface {
 	// so a failing Recheck does not hand them out again before olderThan.
 	StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]ExternalLink, error)
 }
+
+// LinkReleaser is an optional part of an AuthConnector with StaleLinks: the
+// core type-asserts it. ReleaseLink makes the claimed link of subject at idpID
+// due again, so the next StaleLinks returns it. The core calls it when the
+// database was too busy to apply the answer of Recheck; without it a user whom
+// the identity provider reports inactive stays enabled for olderThan longer.
+type LinkReleaser interface {
+	ReleaseLink(ctx context.Context, idpID uuid.UUID, subject string) error
+}

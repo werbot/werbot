@@ -61,13 +61,20 @@ func ToConnect(err error) error {
 // Busy is ToConnect for a call that waits for locks of others: when the database gave
 // up the wait (statement_timeout, lock_timeout), nothing has changed and another try may
 // get through. ToConnect itself keeps such an error internal, as a gateway takes
-// Unavailable for an outage of the server.
+// Unavailable for an outage of the server. An error that has its own words for it
+// (ErrUnavailable) keeps them.
 func Busy(err error) error {
-	var db interface{ SQLState() string } // *pgconn.PgError
-	if errors.As(err, &db) && slices.Contains([]string{"57014", "55P03"}, db.SQLState()) {
+	if IsBusy(err) && !errors.Is(err, ErrUnavailable) {
 		return connect.NewError(connect.CodeUnavailable, &maskedError{"busy, try again later", err})
 	}
 	return ToConnect(err)
+}
+
+// IsBusy reports whether err says that the database gave up a wait. A canceled call may
+// look the same: ask its context first.
+func IsBusy(err error) bool {
+	var db interface{ SQLState() string } // *pgconn.PgError
+	return errors.As(err, &db) && slices.Contains([]string{"57014", "55P03"}, db.SQLState())
 }
 
 type maskedError struct {

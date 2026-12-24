@@ -31,7 +31,14 @@ var (
 )
 
 // errBusy: a change of the organization holds its row longer than lockWait.
-var errBusy = fmt.Errorf("organization is being changed, try again later: %w", apperr.ErrUnavailable)
+var errBusy error = busyError{fmt.Errorf("organization is being changed, try again later: %w", apperr.ErrUnavailable)}
+
+// busyError keeps the SQLSTATE of the wait that was given up, for whoever tries again
+// (apperr.IsBusy).
+type busyError struct{ error }
+
+func (e busyError) Unwrap() error  { return e.error }
+func (busyError) SQLState() string { return lockNotAvailable }
 
 const (
 	// lockWait bounds the wait of requireActive, which keeps a connection of the

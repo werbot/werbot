@@ -149,15 +149,20 @@ func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role s
 	})
 }
 
+// errNotRemoved: others hold the locks of the member (dbx.Again).
+var errNotRemoved = fmt.Errorf("the member has not been removed, try again later: %w", apperr.ErrUnavailable)
+
 // RemoveMember removes userID from the caller's organization; the user's
 // sessions and team memberships there go with it, and the email change link
-// asked for there is void.
+// asked for there is void. It tries again when the database is busy (dbx.Again).
 func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
 	if err != nil {
 		return err
 	}
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	return dbx.Again(ctx, errNotRemoved, func(ctx context.Context, fn func(pgx.Tx) error) error {
+		return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, fn)
+	}, func(ctx context.Context, tx pgx.Tx) error {
 		st := newStore(tx)
 		if _, err := lockTarget(ctx, st, p, userID); err != nil {
 			return err

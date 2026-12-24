@@ -90,6 +90,7 @@ Limits: 600 requests a minute per organization (`429` with `Retry-After` above i
 | `403` `plan limit reached: active_humans` | The plan of the organization has no room to add or enable a member ([limits](/usage/#limits)). |
 | `409` `uniqueness` | The `userName`, the group name or the `externalId` is taken. |
 | `429` `too many requests` | Over the rate limit; retry after `Retry-After` seconds. |
+| `503` `busy` | Other work held the locks of the user for up to 10 seconds, during three tries of Werbot. Nothing has changed: a user to disable is still active. Send the request again after `Retry-After` seconds. |
 
 Werbot logs a failed request with its method, route, status and error: never the token or the body.
 

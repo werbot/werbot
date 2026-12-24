@@ -26,6 +26,8 @@ var (
 	errAlreadyActive = fmt.Errorf("organization is active: %w", apperr.ErrFailedPrecondition)
 	errNotPending    = fmt.Errorf("organization is not pending deletion: %w", apperr.ErrFailedPrecondition)
 	errAdminRestores = fmt.Errorf("only an instance admin can restore this organization: %w", apperr.ErrFailedPrecondition)
+	errNotChanged    = fmt.Errorf("the organization has not been changed, try again later: %w", apperr.ErrUnavailable)
+	errNotDeleted    = fmt.Errorf("the organization has not been deleted, try again later: %w", apperr.ErrUnavailable)
 	errAdminRequired = fmt.Errorf("instance admin required: %w", apperr.ErrPermissionDenied) // as principal.RequireInstanceAdmin
 )
 
@@ -136,8 +138,14 @@ func (l *Lifecycle) Restore(ctx context.Context, p principal.Principal) error {
 	})
 }
 
+// system is one try: errNotChanged says that the database gave up a wait for locks.
 func (l *Lifecycle) system(ctx context.Context, fn func(tx pgx.Tx) error) error {
-	return dbx.System(ctx, l.pool, dbx.ReasonInstance, fn)
+	err := dbx.System(ctx, l.pool, dbx.ReasonInstance, fn)
+	if ctx.Err() == nil && apperr.IsBusy(err) {
+		l.logger.WarnContext(ctx, "database busy: a change of an organization is given up", "err", err)
+		return errNotChanged
+	}
+	return err
 }
 
 // lockedOrg is a row of organization that the transaction holds.

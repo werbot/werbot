@@ -85,6 +85,8 @@ Nothing is revoked while no event arrives. A poll stream turns **Failing** and W
 
 When the transmitter's JWKS cannot be fetched, Werbot keeps trusting the last good keys for at most 24 hours after the last successful fetch. After that the stream refuses SETs: a push gets `500`, so the transmitter retries, and polls fail, until a fetch succeeds again.
 
+When other work holds the locks of the member for too long, a push gets `503` with `Retry-After`. The event is not accepted and nothing has changed: the transmitter sends it again.
+
 SCIM and the hourly check keep disabling members meanwhile ([failure modes](/failure-modes/)).
 
 ## License

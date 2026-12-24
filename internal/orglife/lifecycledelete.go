@@ -114,6 +114,9 @@ func (l *Lifecycle) delete(ctx context.Context, orgID, askedBy uuid.UUID, byOwne
 		}
 		return changed(tx, o, &purgeAfter)
 	})
+	if errors.Is(err, errNotChanged) {
+		err = errNotDeleted
+	}
 	if err != nil {
 		return time.Time{}, err
 	}

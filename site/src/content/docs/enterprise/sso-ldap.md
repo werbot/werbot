@@ -76,6 +76,7 @@ The job `idp.recheck` looks up every linked directory user about once an hour (e
 | The entry is gone from the user base DN | Ends the user's web sessions, revokes the CLI sessions with the reason `idp` (audit `idp.recheck.revoke`). |
 | Active Directory: the account is disabled (`ACCOUNTDISABLE` in `userAccountControl`) | The same: sessions end. A disabled account also cannot sign in. |
 | The directory is unreachable, refuses the service bind or TLS, or the user base DN is missing | Nothing changes; the user is checked again 50 minutes later. |
+| The answer cannot be applied because other work holds the locks of the member | Werbot tries up to 3 times. After that nothing has changed, and the next run checks the user again. |
 
 A disabled user can therefore keep access for up to about an hour. To end it at once, lock the user ([locks](/jit/#locks)) or remove the member.
 

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/sdk"
@@ -17,6 +18,10 @@ import (
 // connectorRecheckTimeout bounds the Recheck of one link.
 const connectorRecheckTimeout = 10 * time.Second
 
+// ErrNotSignedOut says that others held the locks of a user during all tries of a recheck
+// (dbx.Again). Nothing has changed, so the link must not count as checked.
+var ErrNotSignedOut = fmt.Errorf("the database is busy, the answer of the identity provider is not applied: %w", apperr.ErrUnavailable)
+
 // RecheckConnectors claims, per auth connector, up to limit links not checked
 // for olderThan and asks the connector for each user's state (the connector
 // part of idp.recheck). An inactive user is deprovisioned (reason idp); the
@@ -24,8 +29,9 @@ const connectorRecheckTimeout = 10 * time.Second
 // (idp.recheck.revoke when any ended) and the support access to others. An
 // active one gets the mapping of the link's IdP synced from its groups
 // (idp.recheck.sync when anything changed). A Recheck error or timeout keeps everything: the link
-// stays claimed until olderThan passes again. It returns StaleLinks and
-// store errors; one connector's error does not stop the others.
+// stays claimed until olderThan passes again. An answer that a busy database did
+// not take (ErrNotSignedOut) makes the link due in the next run (sdk.LinkReleaser).
+// It returns StaleLinks and store errors; one connector's error does not stop the others.
 func (s *Service) RecheckConnectors(ctx context.Context, olderThan time.Duration, limit int) error {
 	var errs []error
 	for _, c := range s.cfg.Connectors.All() {
@@ -66,15 +72,29 @@ func (s *Service) recheckConnector(ctx context.Context, c sdk.AuthConnector, old
 	return errors.Join(errs...)
 }
 
-// applyRecheck applies the answer r of c about l in one transaction.
+// applyRecheck applies the answer r of c about l in one transaction, which is tried
+// again when the database is busy; c is not asked again.
+// ponytail: one link at a time, up to 10 s for a busy one, so about 35 of them use up the
+// job; do them side by side when that happens.
 func (s *Service) applyRecheck(ctx context.Context, c sdk.AuthConnector, l sdk.ExternalLink, r sdk.RecheckResult) error {
 	l.Ref.Kind = c.Kind()
-	return dbx.InOrg(ctx, s.pool, l.Ref.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+	err := dbx.Again(ctx, ErrNotSignedOut, func(ctx context.Context, fn func(pgx.Tx) error) error {
+		return dbx.InOrg(ctx, s.pool, l.Ref.OrgID, uuid.Nil, fn)
+	}, func(ctx context.Context, tx pgx.Tx) error {
 		if !r.Active {
 			return s.deprovisionLinkTx(ctx, tx, l)
 		}
 		return s.syncLinkTx(ctx, tx, l, r.Groups)
 	})
+	if !errors.Is(err, ErrNotSignedOut) {
+		return err
+	}
+	s.logger().Warn("idp recheck: answer not applied, the database is busy",
+		"kind", l.Ref.Kind, "org_id", l.Ref.OrgID, "idp_id", l.Ref.IdPID, "user_id", l.UserID)
+	if releaser, ok := c.(sdk.LinkReleaser); ok {
+		err = errors.Join(err, releaser.ReleaseLink(ctx, l.Ref.IdPID, l.Subject))
+	}
+	return err
 }
 
 // deprovisionLinkTx deprovisions the user of l, which its IdP reports

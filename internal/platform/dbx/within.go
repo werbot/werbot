@@ -35,7 +35,8 @@ func EndingSupport(ctx context.Context, tx pgx.Tx, org, user uuid.UUID) (pgx.Tx,
 }
 
 // overLimit fails as a statement does that statement_timeout ends: the transaction is
-// aborted, so nobody commits a part of it who passes over the error.
+// aborted, so nobody commits a part of it who passes over the error. That is so outside a
+// savepoint only: whoever rolls one back and passes over the error commits the rest.
 const overLimit = "DO $$ BEGIN RAISE EXCEPTION 'no time is left after the end of a support access' USING ERRCODE = 'query_canceled'; END $$"
 
 // within gives each statement what is left until end, by the last limit that it has set.

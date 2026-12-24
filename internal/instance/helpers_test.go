@@ -16,6 +16,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/pkg/werbot/werbottest"
 )
 
@@ -74,6 +75,14 @@ func (s stand) emailOf(t *testing.T, user uuid.UUID) (email string) {
 	t.Helper()
 	require.NoError(t, s.Pool.QueryRow(t.Context(), "SELECT email FROM users WHERE id = $1", user).Scan(&email))
 	return email
+}
+
+// rows is dbtest.Rows of org without what the running server adds by itself.
+func (s stand) rows(t *testing.T, org uuid.UUID) map[string]int {
+	t.Helper()
+	out := dbtest.Rows(t, s.Pool, org)
+	delete(out, "river_job audit.export") // audit.export.schedule queues it every 5 s for every enabled sink, without any call
+	return out
 }
 
 // event is an audit event of the organization it was read for.

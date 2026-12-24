@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -225,4 +226,43 @@ func TestInstanceDeleteUser(t *testing.T) {
 	assertCode(t, connect.CodeFailedPrecondition, "last instance admin", del(s.emailOf(t, s.OwnerID)), "the caller")
 	assert.Equal(t, 2, s.count(t, "users WHERE id = ANY($1)", []uuid.UUID{a.Owner, s.OwnerID}))
 	assert.Equal(t, want, s.events(t, nil), "a refused deletion is no event")
+}
+
+// TestInstanceDeleteUserBusy: others hold the account until the database gives up the
+// wait. The answer says that it is still there, nothing has changed, and the same call
+// gets through later.
+func TestInstanceDeleteUserBusy(t *testing.T) {
+	s := newStand(t)
+	a := s.NewOrg(t, "a")
+	del := func() error {
+		_, err := s.api.DeleteUser(t.Context(), connect.NewRequest(&werbotv1.DeleteUserRequest{Email: s.emailOf(t, a.Member)}))
+		return err
+	}
+	held, err := s.Pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer held.Rollback(t.Context()) //nolint:errcheck // a no-op after the first one
+	_, err = held.Exec(t.Context(), "SELECT FROM users WHERE id = $1 FOR UPDATE", a.Member)
+	require.NoError(t, err)
+	before := s.rows(t, a.ID)
+
+	done := make(chan error, 1)
+	go func() { done <- del() }()
+	login := dbtest.LoginPool(t, s.Pool)
+	tries := map[string]int{} // the transactions whose wait ends as statement_timeout ends it (57014), and how often it was seen
+	require.Eventually(t, func() bool {
+		rows, _ := login.Query(t.Context(), `SELECT pid || ' ' || xact_start || ' ' || query, pg_cancel_backend(pid) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`)
+		var try string
+		_, err := pgx.ForEachRow(rows, []any{&try, nil}, func() error { tries[try]++; return nil })
+		require.NoError(t, err)
+		return len(done) > 0
+	}, 20*time.Second, 100*time.Millisecond)
+	assertCode(t, connect.CodeUnavailable, "the account has not been deleted, try again later: unavailable", <-done, "busy")
+	assert.Len(t, tries, 1, "a deletion is not tried again")
+	assert.Equal(t, before, s.rows(t, a.ID))
+	assert.Empty(t, s.events(t, nil))
+
+	require.NoError(t, held.Rollback(t.Context()))
+	require.NoError(t, del(), "control: the same call later")
+	assert.Zero(t, s.count(t, "users WHERE id = $1", a.Member))
 }

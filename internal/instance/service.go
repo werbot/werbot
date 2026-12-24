@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -209,16 +210,20 @@ func checkUpdate(in Settings, paths []string) error {
 	return nil
 }
 
+// errNotDeleted: others hold the locks of the account.
+var errNotDeleted = fmt.Errorf("the account has not been deleted, try again later: %w", apperr.ErrUnavailable)
+
 // DeleteUser deletes the account with email in every organization
 // (instance.user.delete). An unknown email is apperr.ErrNotFound; the sole
 // owner of an organization and the last instance admin are
-// apperr.ErrFailedPrecondition.
+// apperr.ErrFailedPrecondition. When the database gave up a wait, the account
+// is still there (errNotDeleted).
 func (s *Service) DeleteUser(ctx context.Context, email string) error {
 	p, err := admin(ctx)
 	if err != nil {
 		return err
 	}
-	return s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) error {
+	err = s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) error {
 		id, err := s.orgs.DeleteUser(ctx, tx, email)
 		if err != nil {
 			return err
@@ -226,6 +231,11 @@ func (s *Service) DeleteUser(ctx context.Context, email string) error {
 		return audit(ctx, tx, p, auditlog.Event{Action: "instance.user.delete", TargetType: "user", TargetID: id.String(),
 			Data: map[string]any{"email": strings.ToLower(email)}})
 	})
+	if ctx.Err() == nil && apperr.IsBusy(err) {
+		slog.WarnContext(ctx, "database busy: the deletion of an account by an instance admin is given up", "err", err)
+		return errNotDeleted
+	}
+	return err
 }
 
 // auditOrgCreate records instance.org.create for the organization id.
