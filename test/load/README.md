@@ -239,6 +239,32 @@ Trial run on the owner's Linux host (owner decision O2) with a reduced profile, 
 
 The two prod-redis misses of this trial were closed by the release-gate run above (the stream row now held to a tcp resource; the repeated row passed), thresholds unchanged. A profile of gw1 (stage 26) puts them on the SSH entry, not the redis connector: one SSH session moves about 650 MB/s (write syscalls and AES-GCM per packet of at most 32 KiB), and a plain `tcp` resource through the same entry reaches the same share. The mysql stream row sits at the edge of run-to-run noise (87–101 % across runs).
 
+### L6 on an Intel host
+
+`TestL6/DatabaseOverhead` on 2026-12-24, one run after the other with nothing else running. The thresholds are for the release-gate host; on this one the same rows miss them on v1.2.0 and on later commits, so compare a commit with v1.2.0 on the same host and not with the threshold.
+
+| Field | Value |
+|---|---|
+| Werbot commits | v1.2.0 (two runs), dbc40901 (three), 69271b56 (two, and one of the whole L6) |
+| Host | 8 vCPU Intel Xeon Platinum 8358 (KVM), 31 GiB RAM |
+| OS, kernel | Ubuntu 24.04.5 LTS, 6.8.0-155-generic |
+| Docker, Compose, Go | 29.1.3, 5.5.0, 1.27.5 |
+| Command | `make load LOAD_TESTS=L6/DatabaseOverhead`, default profile |
+
+| Metric | Criterion | v1.2.0 | dbc40901 | 69271b56 |
+|---|---|---|---|---|
+| prod-db stream (Werbot / direct) | ≥ 90 % | 64.4–67.5 % | 63.1–67.0 % | 63.6–67.8 % |
+| prod-db repeated added p50 | ≤ 0.100 ms | 0.118–0.120 ms | 0.122–0.136 ms | 0.120–0.129 ms |
+| prod-db prepared added p50 | ≤ 0.100 ms | 0.122–0.128 ms | 0.125–0.128 ms | 0.126–0.129 ms |
+| prod-mysql repeated added p50 | ≤ 0.100 ms | 0.112–0.119 ms | 0.116–0.118 ms | 0.111–0.122 ms |
+| prod-mysql prepared added p50 | ≤ 0.100 ms | 0.106–0.107 ms | 0.110–0.114 ms | 0.111–0.119 ms |
+| prod-mysql stream (Werbot / tcp) | ≥ 90 % | 100.8–103.0 % | 99.9–105.6 % | 101.3–105.2 % |
+| prod-redis repeated added p50 | ≤ 0.100 ms | 0.121–0.155 ms | 0.120–0.163 ms | 0.126–0.159 ms |
+| prod-redis repeated added p99 | ≤ 0.500 ms | 0.490–0.551 ms | 0.354–0.461 ms | 0.405–0.540 ms |
+| prod-redis stream (Werbot / tcp) | ≥ 90 % | 105.2–110.5 % | 97.7–107.7 % | 104.1–108.5 % |
+
+The direct prod-db stream is no slower here (481–512 MB/s) than on the release-gate host, Werbot's is (314–334 against 488 MB/s). The cause was not profiled.
+
 ## Stand
 
 | Field | Value |
