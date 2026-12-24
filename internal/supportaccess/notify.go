@@ -15,7 +15,7 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// channelTextMax caps, in characters, the text of a channel.
+// channelTextMax caps, in characters, the text of a channel. A cut text ends with …
 const channelTextMax = 500
 
 // notify queues the email to every one of owners and the event of the channels about
@@ -24,14 +24,15 @@ func (s *Service) notify(ctx context.Context, tx pgx.Tx, r Request, owners []dbq
 	url := s.cfg.WebURL + "/settings/support-access?id=" + r.ID.String()
 	expires := r.ExpiresAt.UTC().Format(time.RFC3339)
 	template, title := "support_access_requested", "Support access requested"
-	text := fmt.Sprintf("%s requests %s access for %s. Reason: %s", r.RequesterName, r.Role, short(r.Duration), r.Reason)
+	text := fmt.Sprintf("%s requests %s access to %s for %s.", r.RequesterName, r.Role, r.OrgName, short(r.Duration))
 	if r.Emergency {
 		template, title = "support_access_emergency", "Emergency support access"
-		text = fmt.Sprintf("%s started emergency %s access until %s. Reason: %s", r.RequesterName, r.Role, expires, r.Reason)
+		text = fmt.Sprintf("%s started emergency %s access to %s until %s.", r.RequesterName, r.Role, r.OrgName, expires)
 	}
 	if r.Ticket != "" {
-		text += " Ticket: " + r.Ticket
+		text += " Ticket: " + r.Ticket + "."
 	}
+	text += " Reason: " + r.Reason // the longest part goes last: the cut takes its end
 	ids := make([]uuid.UUID, len(owners))
 	for i, o := range owners {
 		ids[i] = o.ID
@@ -44,7 +45,7 @@ func (s *Service) notify(ctx context.Context, tx pgx.Tx, r Request, owners []dbq
 		return nil
 	}
 	if runes := []rune(text); len(runes) > channelTextMax {
-		text = string(runes[:channelTextMax])
+		text = string(runes[:channelTextMax-1]) + "…"
 	}
 	return s.cfg.Channels.EnqueueTx(ctx, tx, ChannelEvent{Kind: sdk.NotifySupportAccess, OrgID: r.OrgID, Recipients: ids, Title: title, Text: text, URL: url})
 }

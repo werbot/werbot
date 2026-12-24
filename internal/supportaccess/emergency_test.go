@@ -67,7 +67,7 @@ func TestCreateEmergency(t *testing.T) {
 		assert.Equal(t, r.ExpiresAt.UTC().Format(time.RFC3339), m.Data["expires_at"])
 	}
 	assert.Equal(t, "Emergency support access", s.channels.events[0].Title)
-	assert.Equal(t, s.name+" started emergency admin access until "+mails[0].Data["expires_at"]+". Reason: "+reason+" Ticket: SUP-42", s.channels.events[0].Text)
+	assert.Equal(t, s.name+" started emergency admin access to "+s.a.Name+" until "+mails[0].Data["expires_at"]+". Ticket: SUP-42. Reason: "+reason, s.channels.events[0].Text)
 	s.noAddress(t)
 }
 

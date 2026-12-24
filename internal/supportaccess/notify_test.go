@@ -59,14 +59,18 @@ func TestQueuedMailRenders(t *testing.T) {
 	}
 }
 
-// TestChannelText: the text is cut to 500 characters, and without channels nothing is
-// queued there.
+// TestChannelText: a longer text is cut to 500 characters, the last of them … to show
+// it. The reason goes last: who asks, for which organization and a ticket of usual
+// length stay. Without channels nothing is queued there.
 func TestChannelText(t *testing.T) {
 	s := newStand(t)
 	_, err := s.create(s.ask(func(in *NewRequest) { in.Reason = strings.Repeat("ж", 1000) }))
 	require.NoError(t, err)
 	require.Len(t, s.channels.events, 1)
-	assert.Len(t, []rune(s.channels.events[0].Text), 500)
+	text := s.channels.events[0].Text
+	assert.Len(t, []rune(text), 500)
+	assert.True(t, strings.HasPrefix(text, s.name+" requests admin access to "+s.a.Name+" for 1h. Ticket: SUP-42. Reason: ж"), text)
+	assert.True(t, strings.HasSuffix(text, "ж…"), text)
 	s.svc.cfg.Channels = nil
 	_, err = s.create(s.ask(by(s.newStaff(t, "Olaf"))))
 	assert.NoError(t, err)
