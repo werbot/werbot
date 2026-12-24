@@ -51,7 +51,15 @@ func startOAuthRig(t *testing.T) *oauthRig {
 	var h http.Handler
 	r.up, h = mcptest.NewHandler(mcptest.Options{})
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", h)
+	mux.HandleFunc("/mcp", func(w http.ResponseWriter, q *http.Request) {
+		// the gateway's health probe comes at any moment, without a credential
+		// (mcpconnector.Probe): it is not in the journal and takes no Fail401
+		if q.Header.Get("Mcp-Method") == "server/discover" && q.Header.Get("Authorization") == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		h.ServeHTTP(w, q)
+	})
 	mux.Handle("/", r.as.Config.Handler)
 	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
