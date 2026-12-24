@@ -133,13 +133,19 @@ func (s *stack) gatewayBehind(t *testing.T) (addr string, link *cutProxy) {
 	u, err := url.Parse(tunnelURL)
 	require.NoError(t, err)
 	link = startCutProxy(t, u.Host)
+	return s.gatewayVia(t, link.addr), link
+}
+
+// gatewayVia runs one more gateway instance, whose tunnel goes to tunnelAddr.
+func (s *stack) gatewayVia(t *testing.T, tunnelAddr string) (addr string) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	require.NoError(t, runUntilUp(t, func(ctx context.Context, reg *metrics.Registry) error {
-		return gateway.Serve(ctx, gateway.Config{ServerURL: s.url, JoinToken: s.token, DataDir: t.TempDir(), Name: "gw-behind", TunnelURL: "https://" + link.addr,
+		return gateway.Serve(ctx, gateway.Config{ServerURL: s.url, JoinToken: s.token, DataDir: t.TempDir(), Name: "gw-behind", TunnelURL: "https://" + tunnelAddr,
 			IdleTimeout: time.Minute, DrainTimeout: time.Second, MaxSessions: 100, Metrics: reg}, ln, slog.New(slog.DiscardHandler))
 	}))
-	return ln.Addr().String(), link
+	return ln.Addr().String()
 }
 
 // TestSupportNeedsServer: the snapshot of the gateway names support in a binding and lets it

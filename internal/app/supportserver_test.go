@@ -34,11 +34,16 @@ func startSupportServer(t *testing.T) *supportServer {
 	dbtest.GrantSupport(t, s.pool, s.request)
 	s.owner, s.support = clientIn(t, s.sys, s.customer.ID, s.customer.Owner), clientIn(t, s.sys, s.customer.ID, s.staff)
 	s.exec(t, "UPDATE user_session SET mfa_at = now() WHERE user_id = ANY($1)", []uuid.UUID{s.customer.Owner, s.staff})
-	// So that jobs of the server leave the rows of the organizations alone.
-	s.exec(t, "UPDATE ssh_host SET expiry_notice_for = cert_expires_at")
-	s.exec(t, "UPDATE gateway_instance SET last_seen_at = now() + interval '1 day'")
-	s.exec(t, "UPDATE audit_sink SET enabled = false")
+	s.quiet(t, s.customer.ID, s.other.ID)
 	return s
+}
+
+// quiet keeps the jobs of the server from the rows of orgs.
+func (s *supportServer) quiet(t *testing.T, orgs ...uuid.UUID) {
+	t.Helper()
+	s.exec(t, "UPDATE ssh_host SET expiry_notice_for = cert_expires_at WHERE org_id = ANY($1)", orgs)
+	s.exec(t, "UPDATE gateway_instance SET last_seen_at = now() + interval '1 day' WHERE org_id = ANY($1)", orgs)
+	s.exec(t, "UPDATE audit_sink SET enabled = false WHERE org_id = ANY($1)", orgs)
 }
 
 func (s *supportServer) exec(t *testing.T, sql string, args ...any) {

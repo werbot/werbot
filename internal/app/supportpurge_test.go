@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -75,7 +76,8 @@ func TestSupportOwnOrgDeleted(t *testing.T) {
 	assert.Equal(t, 1, r.count(t, "SELECT count(*) FROM users WHERE id = $1", staff))
 
 	require.NoError(t, r.d.Support.Expire(t.Context()))
-	assert.Equal(t, "ended", status())
+	require.Eventually(t, func() bool { return status() == "ended" }, 10*time.Second, 10*time.Millisecond,
+		"by this call, or by the job of the server when that has the account just now")
 	assert.Equal(t, 1, r.count(t, `SELECT count(*) FROM audit_event WHERE org_id = $1 AND action = 'support_access.end' AND target_id = $2
 		AND data->>'reason' = 'requester_removed'`, r.b.ID, request.String()))
 	for _, row := range r.rows(t)["audit_event"] {

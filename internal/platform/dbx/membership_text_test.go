@@ -16,10 +16,13 @@ var (
 	// mention is the table and the word after it, its alias unless a keyword.
 	mention  = regexp.MustCompile(`(?i)\bmembership\b(?:\s+(?:AS\s+)?(\w+))?`)
 	keywords = []string{"where", "on", "set", "using", "order", "group", "join", "left", "inner", "cross", "for", "limit", "union", "values"}
-	// madeObject is what a migration creates that can read the table later, and its name.
-	madeObject = regexp.MustCompile(`(?i)\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:TEMP\w*\s+|RECURSIVE\s+|MATERIALIZED\s+)*` +
-		`(?:VIEW|FUNCTION|PROCEDURE|POLICY|RULE)\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)`)
-	statementBlock = regexp.MustCompile(`(?s)-- \+goose StatementBegin\n(.*?)-- \+goose StatementEnd`)
+	comment  = regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/`)
+	// madeObject is what a migration creates or alters that can read the table later, and
+	// its name.
+	madeObject = regexp.MustCompile(`(?i)\b(?:CREATE\s+(?:OR\s+REPLACE\s+)?(?:TEMP\w*\s+|RECURSIVE\s+|MATERIALIZED\s+)*|ALTER\s+)` +
+		`(?:VIEW|FUNCTION|PROCEDURE|POLICY|RULE)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?"?(\w+)`)
+	// statementBlock has the markers as goose reads them.
+	statementBlock = regexp.MustCompile(`(?is)--\s*\+goose\s+StatementBegin\s*?\n(.*?)--\s*\+goose\s+StatementEnd`)
 )
 
 // howRead tells the condition of the mentions of the table in sql, at least one: that of
@@ -87,6 +90,7 @@ func fileReads(rel, src string) (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for name, sql := range texts {
+		sql = comment.ReplaceAllString(sql, " ") // a condition in a comment is none
 		if mention.MatchString(sql) {
 			out[rel+" "+name] = howRead(sql)
 		}
@@ -94,7 +98,7 @@ func fileReads(rel, src string) (map[string]string, error) {
 	return out, err
 }
 
-// queryReads are the queries of an sqlc file by name, without their comments.
+// queryReads are the queries of an sqlc file by name.
 func queryReads(src string) map[string]string {
 	out := map[string]string{}
 	name := "(no name)"
@@ -102,35 +106,23 @@ func queryReads(src string) map[string]string {
 		if rest, ok := strings.CutPrefix(line, "-- name: "); ok {
 			name, _, _ = strings.Cut(rest, " ")
 		}
-		out[name] += withoutComment(line)
+		out[name] += line
 	}
 	return out
-}
-
-func withoutComment(line string) string {
-	code, _, found := strings.Cut(line, "--")
-	if found {
-		code += "\n"
-	}
-	return code
 }
 
 // madeReads are the views, functions, policies and rules that a migration creates, by
 // name. Its other statements run once, or name the table for a key or a trigger.
 func madeReads(src string) map[string]string {
-	var statements []string
+	uncommented := func(sql string) string { return comment.ReplaceAllString(sql, " ") } // a comment may have a ;
+	statements := strings.Split(uncommented(statementBlock.ReplaceAllString(src, ";")), ";")
 	for _, block := range statementBlock.FindAllStringSubmatch(src, -1) {
-		statements = append(statements, block[1])
+		statements = append(statements, uncommented(block[1]))
 	}
-	statements = append(statements, strings.Split(statementBlock.ReplaceAllString(src, ";"), ";")...)
 	out := map[string]string{}
 	for _, s := range statements {
-		var code strings.Builder
-		for line := range strings.Lines(s) {
-			code.WriteString(withoutComment(line))
-		}
-		if m := madeObject.FindStringSubmatch(code.String()); m != nil {
-			out[m[1]] += code.String()
+		if m := madeObject.FindStringSubmatch(s); m != nil {
+			out[m[1]] += s
 		}
 	}
 	return out

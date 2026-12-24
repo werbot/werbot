@@ -202,6 +202,14 @@ func TestMembershipReadsCatch(t *testing.T) {
 		"a materialized view":            {created, "", "create materialized view if not exists people as select user_id from MEMBERSHIP;\n"},
 		"a function": {created, "", "-- +goose StatementBegin\nCREATE OR REPLACE FUNCTION people() RETURNS bigint LANGUAGE sql AS $$\n" +
 			"SELECT 1;\nSELECT count(*) FROM membership;\n$$;\n-- +goose StatementEnd\n"},
+		"the condition in a comment":         {alerts, "AND m.support_request_id IS NULL", "-- AND m.support_request_id IS NULL"},
+		"the condition in a block comment":   {alerts, "AND m.support_request_id IS NULL", "/* AND m.support_request_id\nIS NULL AND m.support_request_id IS NULL */"},
+		"the condition in a comment, for Go": {"internal/platform/orgstate/admins.go", "AND m.support_request_id IS NULL", "-- AND m.support_request_id IS NULL"},
+		"a view with a quoted name":          {created, "", "CREATE VIEW \"people\" AS SELECT user_id FROM membership;\n"},
+		"a view with a ; in a comment":       {created, "", "CREATE VIEW people AS -- who; all\nSELECT user_id FROM membership;\n"},
+		"a policy that changes":              {created, "", "ALTER POLICY people ON users USING (EXISTS (SELECT 1 FROM membership m WHERE m.user_id = id));\n"},
+		"a function between odd markers": {created, "", "--+goose statementbegin \nCREATE FUNCTION people() RETURNS bigint LANGUAGE sql AS $$\n" +
+			"SELECT 1;\nSELECT count(*) FROM membership;\n$$;\n--  +goose StatementEnd\n"},
 		"a policy": {created, "", "CREATE POLICY people ON users USING (EXISTS (SELECT 1 FROM membership m WHERE m.user_id = id));\n"},
 	} {
 		t.Run(name, func(t *testing.T) {

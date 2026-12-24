@@ -36,9 +36,9 @@ type supportRPC struct {
 	samHome   *http.Client
 }
 
-func startSupportRPC(t *testing.T) *supportRPC {
+func newSupportRPC(t *testing.T, srv *supportServer) *supportRPC {
 	t.Helper()
-	s := &supportRPC{supportServer: startSupportServer(t)}
+	s := &supportRPC{supportServer: srv}
 	s.home = dbtest.Org(t, s.pool)
 	s.sam = dbtest.User(t, s.pool, s.home, principal.RoleOwner)
 	s.exec(t, "UPDATE users SET instance_admin = true, name = 'Sam', email = login || '@staff.example.test' WHERE id = $1", s.sam)

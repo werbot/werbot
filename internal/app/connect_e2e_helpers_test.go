@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -56,12 +57,27 @@ func startUDPEcho(t *testing.T) string {
 }
 
 // cutProxy relays TCP to a gateway; cut closes every relayed connection, as a
-// killed instance behind a load balancer does; down also stops the listener.
+// killed instance behind a load balancer does; down also stops the listener. While
+// silent is set the connections stay open and nothing arrives, as on a dead line.
 type cutProxy struct {
-	addr  string
-	ln    net.Listener
-	mu    sync.Mutex
-	conns []net.Conn
+	addr   string
+	ln     net.Listener
+	mu     sync.Mutex
+	conns  []net.Conn
+	silent atomic.Bool
+}
+
+// lossy writes to Conn unless the line is silent.
+type lossy struct {
+	net.Conn
+	silent *atomic.Bool
+}
+
+func (l lossy) Write(p []byte) (int, error) {
+	if l.silent.Load() {
+		return len(p), nil
+	}
+	return l.Conn.Write(p)
 }
 
 func startCutProxy(t *testing.T, to string) *cutProxy {
@@ -84,8 +100,8 @@ func startCutProxy(t *testing.T, to string) *cutProxy {
 			p.mu.Lock()
 			p.conns = append(p.conns, c, up)
 			p.mu.Unlock()
-			go func() { _, _ = io.Copy(up, c); _ = up.Close() }()
-			go func() { _, _ = io.Copy(c, up); _ = c.Close() }()
+			go func() { _, _ = io.Copy(lossy{up, &p.silent}, c); _ = up.Close() }()
+			go func() { _, _ = io.Copy(lossy{c, &p.silent}, up); _ = c.Close() }()
 		}
 	}()
 	return p

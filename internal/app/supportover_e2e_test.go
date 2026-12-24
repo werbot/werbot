@@ -156,8 +156,8 @@ func TestSupportOverAtOnce(t *testing.T) {
 		web.expect("echo hi")
 		live := map[string]uuid.UUID{"ssh": s.liveSession(t, "ssh", box), "web": s.liveSession(t, "web", box)}
 
-		lost := time.Now()
 		require.NoError(t, lose(p))
+		lost := time.Now() // lose is more than the loss: a password reset also makes a hash
 		assert.Equal(t, noWay, p.enters(t, s))
 		closedWithin(t, shell, terminateWithin)
 		web.closeStatus()
@@ -183,7 +183,7 @@ func TestSupportOverAtOnce(t *testing.T) {
 	require.NoError(t, svc.Jobs.QueueResume(t.Context(), jobs.QueueDefault, nil))
 	t.Run("only the maintenance is late", func(t *testing.T) {
 		p := run(t, ways["disabled at home"])
-		expire()
+		expireNow(t, svc)
 		require.Eventually(t, func() bool { return s.requestStatus(t, p) == "ended" }, 10*time.Second, 50*time.Millisecond)
 	})
 }
