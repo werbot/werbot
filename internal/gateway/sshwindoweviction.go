@@ -1,0 +1,374 @@
+package gateway
+
+import (
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// windowHolder is one person's charged memory, for the eviction log's top-holders summary.
+type windowHolder struct {
+	id    uuid.UUID
+	bytes int64
+}
+
+// Budget eviction, sweeper and metrics (accounting is in
+// sshwindowbudget.go). Eviction is what holds the HARD memory bound: the read-path throttle
+// (sshwindowthrottle.go) only slows over-limit connections to buy this pass time, so the ceiling
+// rests here, not on the throttle. Eviction fires immediately when the whole budget is over its
+// limit — there is no below-limit patience and no multi-tick hysteresis — and drops the
+// budget to the low-water mark in one pass of two phases. Phase 1 sheds the biggest
+// channel windows (the window flood), so a session-bearing connection loses only its
+// flooding channel; the channel is closed AND drained so the x/crypto buffer is reclaimed
+// even when the client never cooperates. Phase 2 runs only when the budget is still over
+// because of per-connection base cost (many sessionless logins) and closes whole
+// SESSIONLESS connections. Both phases take, among the people over a quarter of the budget
+// (the throttle-order THRESHOLD), the biggest holder; the global biggest when no person is
+// over it, with a deterministic tie-break — never Go's map order.
+
+// sweep is one period of the background sweeper: reset blocked-empty channels, then
+// recompute, evict and drain. It runs on its own goroutine, off every transport read loop.
+func (b *windowBudget) sweep(now time.Time) {
+	b.mu.Lock()
+	for _, t := range b.conns {
+		for ch := range t.channels {
+			ch.maybeResetBlocked()
+		}
+	}
+	b.mu.Unlock()
+	chV, connV := b.recomputeAndEvict(now)
+	b.drainVictims(chV, connV)
+}
+
+// recomputeAndEvict MEASURES the memory held, records it as the throttle basis (pinned,
+// including bytes still draining), and — only when it is over the limit — evicts the
+// biggest holders to the low-water mark. The common case (a drained flood, total ~0) does
+// one O(channels) scan with no allocation and no eviction. It keeps input that arrived
+// DURING the pass (subtracts the start value, never Store(0)), wakes waiters BEFORE the
+// slow close+drain, and RETURNS the victims for the caller to drain outside the single
+// flight — a stuck Close never blocks the next recompute. Caller must drainVictims.
+func (b *windowBudget) recomputeAndEvict(now time.Time) ([]*windowChannel, []*connWindow) {
+	start := b.wireSince.Load() // SNAPSHOT INPUT BEFORE the channel walk: input during the pass is kept
+	var chVictims []*windowChannel
+	var connVictims []*connWindow
+	var pinned int64
+	var logNow bool
+	var topHolders []windowHolder
+	var preHolders map[uuid.UUID]int64 // per-person memory BEFORE eviction: who the eviction hit, for the log
+	func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.basisLocked() > b.limit {
+			preHolders = map[uuid.UUID]int64{}
+			for _, t := range b.conns {
+				preHolders[t.person] += b.estimate(t)
+			}
+			for p, d := range b.drainingBy {
+				preHolders[p] += d
+			}
+			chVictims, connVictims = b.evictToLowWaterLocked(now)
+		}
+		for _, v := range chVictims { // evicted window memory is still held until its drain frees it
+			v.drainBytes = v.occupancy()
+			b.draining.Add(v.drainBytes)
+			if b.drainingBy != nil {
+				b.drainingBy[v.cw.lastPerson] += v.drainBytes // keep the owner's draining in the hot aggregation
+			}
+			if b.evicted != nil {
+				b.evicted[v.cw.lastPerson]++ // per-person eviction tally (Bob-break diagnosis)
+			}
+		}
+		for _, cw := range connVictims {
+			if b.evicted != nil {
+				b.evicted[cw.lastPerson]++
+			}
+		}
+		// One post-eviction pass: sum the survivors (T), aggregate per person INCLUDING the
+		// person's still-draining evicted memory, and flag each connection whose owner is hot
+		// (holds more than a quarter of the budget). Draining is part of the owner's charge, so a
+		// person whose channels were just evicted stays hot while that memory drains.
+		perPerson := map[uuid.UUID]int64{}
+		var total int64
+		for _, t := range b.conns {
+			e := b.estimate(t)
+			perPerson[t.person] += e
+			total += e
+		}
+		for p, d := range b.drainingBy {
+			perPerson[p] += d
+		}
+		threshold := b.limit / 4
+		for _, t := range b.conns {
+			t.cw.lastPerson = t.person
+			t.cw.personHot.Store(perPerson[t.person] > threshold)
+		}
+		readStart := b.payloadReadSince.Load() // SNAPSHOT READ AFTER the walk: reads during the pass are kept
+		pinned = total + b.draining.Load()
+		b.pinned.Store(pinned)
+		b.wireSince.Add(-start)            // subtract, never zero: keeps input that arrived during the pass
+		b.payloadReadSince.Add(-readStart) // subtract, never zero: keeps reads during the pass
+		if m := b.live() - pinned; m < b.invMargin.Load() {
+			b.invMargin.Store(m) // right after the reset, with no new reads, Λ must be ≥ T: margin ≥ 0
+		}
+		b.lastReco.Store(now.UnixNano())
+		logNow = len(chVictims)+len(connVictims) > 0 && now.Sub(b.lastLog) >= windowLogEvery
+		if logNow {
+			b.lastLog = now
+			// Top holders by charged memory BEFORE this eviction: who the eviction hit and their
+			// share of the budget. user_id only (the identifier the session journal already
+			// carries); no login or other private field. Rate-limited to once per windowLogEvery.
+			for id, used := range preHolders {
+				topHolders = append(topHolders, windowHolder{id, used})
+			}
+			sort.Slice(topHolders, func(i, j int) bool { return topHolders[i].bytes > topHolders[j].bytes })
+			if len(topHolders) > 3 {
+				topHolders = topHolders[:3]
+			}
+		}
+		if g := b.gauge.Load(); g != nil {
+			g.Set(pinned)
+		}
+	}()
+	evicted := len(chVictims) + len(connVictims)
+	b.broadcastRelief() // every recompute wakes waiters so they re-check admit
+	if evicted > 0 {
+		if c := b.refusedC.Load(); c != nil {
+			c.Add(uint64(evicted))
+		}
+		if logNow {
+			if lg := b.logger.Load(); lg != nil {
+				parts := make([]string, 0, len(topHolders))
+				for _, h := range topHolders {
+					parts = append(parts, fmt.Sprintf("%s=%d%%", h.id, h.bytes*100/b.limit)) // share of the budget limit
+				}
+				lg.Warn("ssh: window budget full, evicting the busiest holders",
+					"evicted", evicted, "connections_closed", len(connVictims), "pinned_bytes", pinned, "limit_bytes", b.limit,
+					"top_holders", strings.Join(parts, " "))
+			}
+		}
+	}
+	return chVictims, connVictims
+}
+
+// drainVictims closes and drains the evicted holders OUTSIDE the single flight: a shed
+// channel is closed and drained so its x/crypto buffer is freed (and b.draining is
+// decremented when done); a sessionless connection is closed whole.
+func (b *windowBudget) drainVictims(chVictims []*windowChannel, connVictims []*connWindow) {
+	for _, v := range chVictims {
+		v.evictDrain(windowDrainGrace)
+	}
+	for _, cw := range connVictims {
+		if cw != nil && cw.conn != nil {
+			_ = cw.conn.Close()
+		}
+	}
+}
+
+// evictToLowWaterLocked drops the budget back under the low-water mark in one bounded
+// pass of two phases (see the file header). Each loop is bounded by a count so it always
+// terminates, and each stop condition reads the same occupancy basis the chooser ranks
+// by, so neither loop can churn. Returns the shed channels and the closed connections for
+// the caller to reclaim outside b.mu. Holds b.mu.
+func (b *windowBudget) evictToLowWaterLocked(now time.Time) ([]*windowChannel, []*connWindow) {
+	low := b.limit * windowLowNum / windowLowDen
+	running := b.basisLocked() // live estimate PLUS still-draining memory; each shed subtracts its exact contribution
+
+	// Phase 1: rank every channel ONCE and take from the top. No per-victim re-scan — running
+	// is adjusted by the channel's own score, plus the per-connection base that reappears when
+	// a connection loses its last slotted channel (sessionless flip). The order is: the hot
+	// person's holders first (the pre-filter below), then STUCK channels before LIVE ones, then
+	// by shed score. A LIVE channel (buffer emptied within windowTick: an honest transfer the
+	// client is still draining) is shed LAST, only when the stuck channels do not free enough —
+	// so a transient honest burst is not evicted ahead of a genuinely jammed channel.
+	perPerson, threshold, anyHot := b.hotLocked()
+	type chCand struct {
+		ch    *windowChannel
+		t     *connTrack
+		score int64
+		stuck bool
+	}
+	var cands []chCand
+	slottedLeft := map[*connTrack]int{}
+	for _, t := range b.conns {
+		for ch := range t.channels {
+			if ch.slotted.Load() {
+				slottedLeft[t]++
+			}
+		}
+		if anyHot && perPerson[t.person] <= threshold {
+			continue // a person is over the threshold: shed only from those people's channels
+		}
+		for ch := range t.channels {
+			cands = append(cands, chCand{ch, t, chScore(ch), ch.isStuck(now)})
+		}
+	}
+	sort.Slice(cands, func(i, j int) bool {
+		a, c := cands[i], cands[j]
+		switch {
+		case a.stuck != c.stuck:
+			return a.stuck // stuck channels evicted before live ones
+		case a.score != c.score:
+			return a.score > c.score
+		case !a.t.start.Equal(c.t.start):
+			return a.t.start.Before(c.t.start)
+		default:
+			return a.ch.seq < c.ch.seq
+		}
+	})
+	var chOut []*windowChannel
+	for _, cd := range cands {
+		if running <= low || cd.score == 0 {
+			break // under the mark, or only idle slotted session channels (score 0) remain
+		}
+		b.removeLocked(cd.ch)
+		running -= cd.score
+		if cd.ch.slotted.Load() {
+			slottedLeft[cd.t]--
+			if slottedLeft[cd.t] == 0 {
+				running += windowConnBase + connWire(cd.t.cw) // the connection just became sessionless
+			}
+		}
+		chOut = append(chOut, cd.ch)
+	}
+
+	// Phase 2: still over because of per-connection base (many sessionless logins). Rank the
+	// SESSIONLESS connections ONCE and close whole connections from the top.
+	var connOut []*connWindow
+	if running > low {
+		perPerson, threshold, anyHot = b.hotLocked()
+		type connCand struct {
+			cw  *connWindow
+			t   *connTrack
+			est int64
+		}
+		var ccands []connCand
+		for cw, t := range b.conns {
+			if hasSession(t) || (anyHot && perPerson[t.person] <= threshold) {
+				continue // never close a session-bearing connection; respect the hot filter
+			}
+			ccands = append(ccands, connCand{cw, t, b.estimate(t)})
+		}
+		sort.Slice(ccands, func(i, j int) bool {
+			a, c := ccands[i], ccands[j]
+			switch {
+			case a.est != c.est:
+				return a.est > c.est
+			case !a.t.start.Equal(c.t.start):
+				return a.t.start.Before(c.t.start)
+			default:
+				return a.t.seq < c.t.seq
+			}
+		})
+		for _, cd := range ccands {
+			if running <= low {
+				break
+			}
+			b.removeConnLocked(cd.cw)
+			running -= cd.est
+			connOut = append(connOut, cd.cw)
+		}
+	}
+	return chOut, connOut
+}
+
+// hotLocked aggregates the charged memory per person — the live estimate of their connections
+// PLUS their still-draining evicted memory — and reports the throttle THRESHOLD (a quarter of
+// the budget) and whether any identified person is over it. Including draining is what keeps
+// the sum equal to basisLocked: a person whose channels were just mass-evicted stays hot while
+// that memory drains, so the hot filter still targets them and the honest holder is not swept
+// up by the global fallback. When someone is hot, eviction targets only that person's holders;
+// otherwise the global biggest. Caller holds b.mu.
+func (b *windowBudget) hotLocked() (perPerson map[uuid.UUID]int64, threshold int64, anyHot bool) {
+	perPerson = map[uuid.UUID]int64{}
+	for _, t := range b.conns {
+		perPerson[t.person] += b.estimate(t)
+	}
+	for p, d := range b.drainingBy {
+		perPerson[p] += d
+	}
+	threshold = b.limit / 4
+	for _, used := range perPerson {
+		if used > threshold {
+			anyHot = true
+			break
+		}
+	}
+	return perPerson, threshold, anyHot
+}
+
+// chScore is a channel's phase-1 shed value: its unread window plus, for a slotless
+// channel, its per-channel base. A slotless channel with no window still scores its base,
+// so a connection that pins memory by opening many empty slotless channels is
+// sheddable; an idle slotted session channel scores 0 and is kept.
+func chScore(ch *windowChannel) int64 {
+	s := ch.occupancy()
+	if !ch.slotted.Load() {
+		s += windowChannelBase
+	}
+	return s
+}
+
+// removeConnLocked forgets a whole connection (and all its channels) from the budget. The
+// connection is closed by drain outside b.mu. Caller holds b.mu.
+func (b *windowBudget) removeConnLocked(cw *connWindow) {
+	delete(b.conns, cw)
+}
+
+// run is the sweeper: one goroutine per budget, off the hot path. It stays a process
+// singleton (not tied to a front): the budget is a process memory limit, and
+// attachMetrics is idempotent by metric name.
+func (b *windowBudget) run(stop <-chan struct{}) {
+	t := time.NewTicker(windowTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case now := <-t.C:
+			b.sweep(now)
+		}
+	}
+}
+
+// sshWindow is the process-wide SSH-window budget the accept sites register with.
+var sshWindow = newWindowBudget()
+
+func init() { go sshWindow.run(make(chan struct{})) }
+
+// evictDrain closes ch and drains its Read into io.Discard so the x/crypto buffer is
+// reclaimed even when the client never replies to the close (Close() alone does not free
+// it), then decrements the budget's draining counter. Close runs on its own
+// goroutine so it never stalls the caller. The whole connection is
+// force-closed ONLY when Close itself WEDGES — the client stopped reading its TCP socket, so
+// the close packet cannot be written within grace. A Close that returned is honoured: the
+// drain that follows may be slow but it makes progress, so an honest sibling session on the
+// same connection is NOT collaterally killed just because the drain is large.
+//
+// Known limit: if a client wedges a channel's Close (never reads its socket), the whole
+// connection — including an honest sibling session — is force-closed after windowDrainGrace.
+// A session sharing one connection with a deliberately wedged evicted channel can still be
+// collateral; a well-behaved client that reads its socket never is.
+func (c *windowChannel) evictDrain(grace time.Duration) {
+	release := func() {
+		if c.budget != nil {
+			var person uuid.UUID
+			if c.cw != nil {
+				person = c.cw.lastPerson
+			}
+			c.budget.releaseDrain(person, c.drainBytes) // free both the total and the owner's per-person draining
+		}
+	}
+	if c.Channel == nil {
+		release()
+		return
+	}
+	var conn io.Closer
+	if c.cw != nil {
+		conn = c.cw.conn
+	}
+	gracefulChannelClose(c.Channel, conn, grace, release)
+}
