@@ -31,6 +31,15 @@ func NewSupport(t testing.TB, pool *pgxpool.Pool, tn Tenant) (requester, request
 	return requester, request
 }
 
+// AskSupport inserts a new pending request like request, whose access has ended, by the
+// same person.
+func AskSupport(t testing.TB, pool *pgxpool.Pool, request uuid.UUID) uuid.UUID {
+	t.Helper()
+	return insertID(t, pool, `INSERT INTO support_access_request (org_id, requested_by, requester_name, requester_email, reason, role, duration, expires_at)
+		SELECT org_id, requested_by, requester_name, requester_email, reason, role, duration, now() + interval '12 hours'
+		FROM support_access_request WHERE id = $1 RETURNING id`, request)
+}
+
 // GrantSupport starts the access that request asks for: the request is active and
 // its requester a temporary member until it expires.
 func GrantSupport(t testing.TB, pool *pgxpool.Pool, request uuid.UUID) {

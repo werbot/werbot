@@ -137,7 +137,8 @@ type Approvals interface {
 	// core holds its tx; use AddVote there.
 	Decide(ctx context.Context, approvalID, actorUserID uuid.UUID, decision, comment, via string) error
 	// AddVote votes v as the system in tx, on an approval of tx's
-	// organization; it uses no other connection.
+	// organization; it uses no other connection. It refuses with
+	// ErrNotEligible when the requester is no permanent member there.
 	AddVote(ctx context.Context, tx pgx.Tx, approvalID uuid.UUID, v Vote) error
 	// Get returns an approval of the caller's organization: the principal's
 	// of ctx, else the one of Host.WithOrg or of the job; without one it

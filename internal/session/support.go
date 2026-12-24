@@ -15,6 +15,20 @@ import (
 	"github.com/werbot/werbot/internal/session/dbq"
 )
 
+// errAskSupport ends a try of Start before it commits: p.Support decides first.
+var errAskSupport = errors.New("session of support is not decided")
+
+// startSupport asks p.Support and then starts the session p of support. Only the insert of
+// the first try tells that it is one: the start of a regular member has no query for it.
+// p.Support reads much, so it runs while no connection is held.
+func (s *Service) startSupport(ctx context.Context, p Start) (uuid.UUID, error) {
+	if err := p.Support(ctx); err != nil {
+		return uuid.Nil, err
+	}
+	p.Support = nil
+	return s.record(ctx, p)
+}
+
 // SessionSupport returns the support access request that session id of instanceID on
 // resourceID was started by, nil for one of a regular member. Any other session,
 // also one of another instance or organization, is ErrNotFound.

@@ -170,7 +170,7 @@ func (s *stack) supportEdge(t *testing.T) supportEdge {
 func (g enrolled) started(t *testing.T, user string, resource uuid.UUID, kind string) string {
 	t.Helper()
 	res, err := g.client.StartSession(t.Context(), connect.NewRequest(&gatewayv1.StartSessionRequest{
-		UserId: user, ResourceId: resource.String(), ClientIp: "203.0.113.7", Kind: kind}))
+		UserId: user, ResourceId: resource.String(), ClientIp: "203.0.113.7", Kind: kind, Target: "jira:443"}))
 	require.NoError(t, err)
 	return res.Msg.GetSessionId()
 }
@@ -182,6 +182,8 @@ func (g enrolled) started(t *testing.T, user string, resource uuid.UUID, kind st
 func TestSupportPinAndToolEventsMarked(t *testing.T) {
 	s := startStack(t)
 	e, p := s.supportEdge(t), s.support(t)
+	s.bindSupport(t, p, e.far)
+	s.bindSupport(t, p, e.jira)
 	b := dbtest.Seed(t, s.pool)
 	eventsOfB := func() int { return s.count(t, "SELECT count(*) FROM audit_event WHERE org_id = $1", b.OrgID) }
 	ofB, beforeB := b.StartSession(t, s.pool, b.OwnerID).String(), eventsOfB()

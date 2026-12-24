@@ -31,8 +31,9 @@ forbid (principal, action, resource) when { context.ip_blocked };
 // Agent entities join the resource entities.
 func Compile(s Snapshot) (*PolicySet, string, error) {
 	var b strings.Builder
+	except := exceptSupport(s.SupportUsers)
 	for _, bd := range slices.SortedFunc(slices.Values(s.Bindings), func(x, y SnapshotBinding) int { return compareIDs(x.ID, y.ID) }) {
-		if err := writeBinding(&b, bd); err != nil {
+		if err := writeBinding(&b, bd, except); err != nil {
 			return nil, "", err
 		}
 	}
@@ -49,7 +50,7 @@ func Compile(s Snapshot) (*PolicySet, string, error) {
 		writeMFARules(&b, s.MFARules, s.Resources)); err != nil {
 		return nil, "", err
 	}
-	if err := writeCustomPolicies(&b, s.CustomPolicies); err != nil {
+	if err := writeCustomPolicies(&b, s.CustomPolicies, except); err != nil {
 		return nil, "", err
 	}
 	b.WriteString(blocklistPolicy + "\n")
@@ -114,11 +115,12 @@ func parse(text string) (*cedar.PolicySet, error) {
 	return ps, nil
 }
 
-func writeBinding(b *strings.Builder, bd SnapshotBinding) error {
+// writeBinding emits the permit of bd, that of a team with the clause except.
+func writeBinding(b *strings.Builder, bd SnapshotBinding, except string) error {
 	var principal string
 	switch bd.SubjectType {
 	case "user":
-		principal = fmt.Sprintf("principal == Werbot::User::%q", bd.SubjectID)
+		principal, except = fmt.Sprintf("principal == Werbot::User::%q", bd.SubjectID), ""
 	case "team":
 		principal = fmt.Sprintf("principal in Werbot::Team::%q", bd.SubjectID)
 	default:
@@ -133,7 +135,7 @@ func writeBinding(b *strings.Builder, bd SnapshotBinding) error {
 		}
 		b.WriteString("\nwhen { " + cond + " }")
 	}
-	b.WriteString(";\n\n")
+	b.WriteString(except + ";\n\n")
 	return nil
 }
 

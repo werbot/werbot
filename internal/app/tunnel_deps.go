@@ -34,7 +34,7 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		Resources:    tunnelResources{s.Inventory},
 		Credentials:  creds,
 		Snapshots:    activeSnapshots{tunnelSnapshots{s: s, logger: logger}},
-		Sessions:     tunnelSessions{s.Sessions, s.Agents, openWait, make(chan struct{}, maxWaiting)},
+		Sessions:     tunnelSessions{s.Sessions, s.Agents, s.Policy, openWait, make(chan struct{}, maxWaiting), make(chan struct{}, maxDeciding)},
 		Recordings:   s.Recordings,
 		Health:       tunnelResources{s.Inventory},
 		Pools:        tunnelGateways{s.Gateways},
@@ -118,19 +118,22 @@ func (r tunnelResources) ReportHealth(ctx context.Context, orgID, instanceID uui
 
 // tunnelSessions adapts session.Service to the tunnel types; Start records
 // sessions only for members of the organization, an agent's only when its run
-// counts the action (startAgent).
+// counts the action (startAgent), one of support only when the policy allows it now
+// (decideSupport).
 type tunnelSessions struct {
 	*session.Service
 	agents   *agentic.Service
+	policy   *policy.Service
 	openWait time.Duration
 	waiting  chan struct{} // the starts that wait
+	deciding chan struct{} // the starts of support that are decided now
 }
 
 func (s tunnelSessions) Start(ctx context.Context, st tunnel.SessionStart) (uuid.UUID, error) {
 	start := session.Start{OrgID: st.OrgID, UserID: st.UserID, ResourceID: st.ResourceID,
 		GatewayID: st.GatewayID, InstanceID: st.InstanceID, ClientIP: st.ClientIP, Kind: st.Kind, Front: st.Front, Transport: st.Transport, Target: st.Target,
 		Command: st.Command, Classes: st.Classes, Paths: st.Paths, AgentRunID: st.AgentRunID, ToolCallID: st.ToolCallID,
-		DBName: st.DBName, AuthAt: st.AuthAt, AccessLeft: st.AccessLeft, Guard: actionGuard(s.agents, st)}
+		DBName: st.DBName, AuthAt: st.AuthAt, AccessLeft: st.AccessLeft, Guard: actionGuard(s.agents, st), Support: s.decideSupport(st)}
 	if st.AgentRunID == nil {
 		return s.Service.Start(ctx, start)
 	}
@@ -167,11 +170,16 @@ type tunnelSnapshots struct {
 }
 
 func (t tunnelSnapshots) Org(ctx context.Context, orgID uuid.UUID) (*gatewayv1.Snapshot, error) {
+	members, err := t.s.Identity.OrgMembers(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
 	snap, err := t.s.Policy.Snapshot(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
-	out := &gatewayv1.Snapshot{}
+	snap.SupportUsers = supportUsers(members, snap.SupportUsers)
+	out := &gatewayv1.Snapshot{Members: snapshotMembers(members)}
 	// A policy that does not compile denies everything (empty cedar_policies),
 	// as CheckAccess does; a stale snapshot could keep revoked access.
 	if ps, text, err := policy.Compile(snap); err != nil {
@@ -192,11 +200,6 @@ func (t tunnelSnapshots) Org(ctx context.Context, orgID uuid.UUID) (*gatewayv1.S
 		return nil, err
 	}
 	out.LockMode, out.MaskOutput = set.LockMode, set.MaskOutput
-	members, err := t.s.Identity.OrgMembers(ctx, orgID)
-	if err != nil {
-		return nil, err
-	}
-	out.Members = snapshotMembers(members)
 	bl, err := t.s.Policy.Blocklist(ctx)
 	if err != nil {
 		return nil, err
@@ -210,20 +213,6 @@ func (t tunnelSnapshots) Org(ctx context.Context, orgID uuid.UUID) (*gatewayv1.S
 	}
 	out.License = t.s.snapshotLicense(ctx, orgID)
 	return out, nil
-}
-
-// snapshotMembers are ms for the snapshot, in their order: by user id, with
-// sorted teams.
-func snapshotMembers(ms []identity.OrgMember) []*gatewayv1.Member {
-	var out []*gatewayv1.Member
-	for _, m := range ms {
-		pm := &gatewayv1.Member{UserId: m.UserID.String(), TeamIds: make([]string, len(m.TeamIDs))}
-		for i, id := range m.TeamIDs {
-			pm.TeamIds[i] = id.String()
-		}
-		out = append(out, pm)
-	}
-	return out
 }
 
 // classRules are rs by pattern in byte order, not the database collation, so

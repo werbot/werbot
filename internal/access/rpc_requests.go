@@ -42,6 +42,9 @@ func (h *RequestHandler) CreateRequest(ctx context.Context, req *connect.Request
 		return nil, err
 	}
 	m := req.Msg
+	if m.GetBreakGlass() && p.SupportRequestID != nil {
+		return nil, apperr.ToConnect(errSupportBreakGlass)
+	}
 	in := CreateRequestInput{Selector: m.GetLabelSelector(), Duration: m.GetDuration().AsDuration(), Reason: m.GetReason(), BreakGlass: m.GetBreakGlass(),
 		Ticket: m.GetTicket()}
 	if in.ResourceID, err = optionalID(m.GetResourceId()); err != nil {

@@ -175,9 +175,9 @@ func trialError(p *cedar.Policy) string {
 }
 
 // writeCustomPolicies emits the custom policies by ID, the policies of each
-// text in order, each with @id("custom:<policy_id>:<n>"). A text that does
-// not parse or carries @id fails the whole compile (fail-closed).
-func writeCustomPolicies(b *strings.Builder, custom []SnapshotCustomPolicy) error {
+// text in order, each with @id("custom:<policy_id>:<n>") and a permit with the clause
+// except. A text that does not parse or carries @id fails the whole compile (fail-closed).
+func writeCustomPolicies(b *strings.Builder, custom []SnapshotCustomPolicy, except string) error {
 	for _, c := range slices.SortedFunc(slices.Values(custom), func(x, y SnapshotCustomPolicy) int { return compareIDs(x.ID, y.ID) }) {
 		list, err := cedar.NewPolicyListFromBytes("custom", []byte(c.Cedar))
 		if err != nil {
@@ -187,7 +187,11 @@ func writeCustomPolicies(b *strings.Builder, custom []SnapshotCustomPolicy) erro
 			if _, ok := p.Annotations()["id"]; ok {
 				return fmt.Errorf("policy: custom policy %s: @id is reserved", c.ID)
 			}
-			fmt.Fprintf(b, "@id(\"custom:%s:%d\")\n%s\n\n", c.ID, n, p.MarshalCedar())
+			text := string(p.MarshalCedar())
+			if p.Effect() == cedar.Permit {
+				text = strings.TrimSuffix(text, ";") + except + ";"
+			}
+			fmt.Fprintf(b, "@id(\"custom:%s:%d\")\n%s\n\n", c.ID, n, text)
 		}
 	}
 	return nil

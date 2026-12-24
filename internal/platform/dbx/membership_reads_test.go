@@ -82,6 +82,7 @@ var membershipReads = map[string]membershipRead{
 
 	"internal/policy/queries.sql CountRuleRefs": {unexpired, "a rule may name a person of support"},
 	"internal/policy/queries.sql IsMember":      {unexpired, "a command is tried as this person"},
+	"internal/policy/queries.sql SupportUsers":  {told, "these people get nothing from a permit for others"},
 
 	"internal/session/queries/core.sql MembersAmong":          {anyMember, "a denial names its person"},
 	"internal/session/queries/core.sql RecordSessionsRevoked": {anyMember, "the end of an access revokes sessions too"},

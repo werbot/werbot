@@ -165,6 +165,7 @@ func (s *Service) UserTeams(ctx context.Context, orgID, userID uuid.UUID) ([]uui
 type OrgMember struct {
 	UserID  uuid.UUID
 	TeamIDs []uuid.UUID
+	Support bool // a temporary member of support
 }
 
 // OrgMembers returns every member of orgID by user id, each with its sorted team ids.
@@ -176,7 +177,7 @@ func (s *Service) OrgMembers(ctx context.Context, orgID uuid.UUID) ([]OrgMember,
 			return err
 		}
 		for _, r := range rows {
-			out = append(out, OrgMember{UserID: r.UserID, TeamIDs: r.TeamIds})
+			out = append(out, OrgMember{UserID: r.UserID, TeamIDs: r.TeamIds, Support: r.Support})
 		}
 		return nil
 	})

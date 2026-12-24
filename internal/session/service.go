@@ -43,6 +43,16 @@ func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 	if err := p.defaults(); err != nil {
 		return uuid.Nil, err
 	}
+	id, err := s.record(ctx, p)
+	if errors.Is(err, errAskSupport) {
+		return s.startSupport(ctx, p)
+	}
+	return id, err
+}
+
+// record is one try of Start: a transaction that leaves everything or nothing. A session
+// of support is errAskSupport while p.Support is set.
+func (s *Service) record(ctx context.Context, p Start) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) (err error) {
 		if err := checkRevoked(ctx, tx, p); err != nil {
@@ -56,7 +66,7 @@ func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 		id, err = insertSession(ctx, tx, p)
 		return err
 	})
-	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrSessionsRevoked) {
+	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrSessionsRevoked) || errors.Is(err, errAskSupport) {
 		return uuid.Nil, err
 	}
 	if err != nil {
@@ -106,6 +116,9 @@ func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 	err = tx.QueryRow(ctx, startSession+audit+") SELECT s.id, audit.support, "+accessLeft+" FROM m, s, audit", append(args, auditArgs...)...).Scan(&id, &support, &left)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, errNotMember
+	}
+	if err == nil && support && p.Support != nil {
+		return uuid.Nil, errAskSupport
 	}
 	if left != nil && p.AccessLeft != nil {
 		*p.AccessLeft = *left

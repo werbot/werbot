@@ -113,8 +113,17 @@ func (e evaluator) terms(a Approval) (terms, bool) {
 	if len(ms) == 0 {
 		return terms{}, false
 	}
-	return combine(ms), true
+	t := combine(ms)
+	if e.bySupport(a) {
+		t = t.byPerson()
+	}
+	return t, true
 }
+
+// bySupport reports whether support, or an agent of it, asks for a. Such a request is
+// decided by the vote of a person of the organization and by nothing else: no policy, no
+// system vote, no break-glass.
+func (e evaluator) bySupport(a Approval) bool { return e.members[a.RequesterID].Support }
 
 // hasVote reports whether user is a permanent member: support has no vote, nor has
 // who is no longer a member.
@@ -126,9 +135,10 @@ func (e evaluator) hasVote(user uuid.UUID) bool {
 // canDecide reports whether user may decide a under the current policies; a
 // plan only who may decide a command on the resource of every step. An
 // approver a module added to the current step may too, unless the requester.
-// Under a module rule, ruleEligible decides. Who has no vote (hasVote) never may.
+// Under a module rule, ruleEligible decides. Who has no vote (hasVote) never may, and
+// nobody may when the requester is no longer a member.
 func (e evaluator) canDecide(a Approval, user uuid.UUID) bool {
-	if !e.hasVote(user) {
+	if _, asks := e.members[a.RequesterID]; !asks || !e.hasVote(user) {
 		return false
 	}
 	if a.Rule != "" {

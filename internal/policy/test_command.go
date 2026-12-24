@@ -76,10 +76,15 @@ func (s *Service) testCommand(ctx context.Context, orgID uuid.UUID, sub subject,
 	if !out.Allow {
 		return out, nil
 	}
-	c.req.Action, c.req.Command, c.req.Classes = exec, command, out.Classes
-	c.req.Paths, c.req.PathHits, c.req.PathOutside = out.Paths, out.PathHits, out.PathOutside
-	out.Decision = c.ps.Authorize(c.req)
+	out.Decision = c.ps.Authorize(c.req.withCommand(exec, command, out))
 	return out, nil
+}
+
+// withCommand is r for command on action, with the classes and paths of a.
+func (r Request) withCommand(action, command string, a CommandResult) Request {
+	r.Action, r.Command, r.Classes = action, command, a.Classes
+	r.Paths, r.PathHits, r.PathOutside = a.Paths, a.PathHits, a.PathOutside
+	return r
 }
 
 // requireMember returns ErrNotFound unless userID is a member of orgID.

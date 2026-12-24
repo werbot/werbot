@@ -151,3 +151,17 @@ func TestCommandApprovalInactiveOrg(t *testing.T) {
 		})
 	}
 }
+
+// TestBindInactiveOrg: an organization that is not active gets no binding.
+func TestBindInactiveOrg(t *testing.T) {
+	svc, pool, f, _, _ := newTestService(t)
+	bind := func() error {
+		_, err := svc.Create(as(f, f.OwnerID), f.OrgID, access.CreateInput{SubjectType: "user", SubjectID: f.MemberID, ResourceID: &f.ResourceID})
+		return err
+	}
+	require.NoError(t, bind(), "active")
+	for state, want := range inactive {
+		setState(t, pool, f.OrgID, state)
+		require.ErrorIs(t, bind(), want, state)
+	}
+}

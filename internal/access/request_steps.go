@@ -10,9 +10,12 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
+// errSupportBreakGlass refuses a break-glass request of support (bySupport).
+var errSupportBreakGlass = denied("support access cannot use break-glass")
+
 // createTx runs a new access request inside the transaction: policy lookup, then an
-// instant approval (auto, break-glass, auto conditions holding on attrs) or
-// a pending request with mail to approvers.
+// instant approval (auto, break-glass, auto conditions holding on attrs; never for
+// support) or a pending request with mail to approvers.
 func (s *Service) createTx(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a *Approval, in CreateRequestInput, set Settings, attrs map[string]any) error {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
@@ -30,6 +33,9 @@ func (s *Service) createTx(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a *A
 		return err
 	}
 	a.PolicyID = &t.PolicyID
+	if e.bySupport(*a) {
+		return s.createPending(ctx, st, tx, e, a, t, set)
+	}
 	if a.BreakGlass || t.Auto {
 		return s.createApproved(ctx, st, tx, e, a, ts, nil)
 	}
@@ -55,6 +61,8 @@ func checkRequestTargets(a Approval, ts []target) error {
 func requestTerms(e evaluator, a Approval) (terms, error) {
 	t, ok := e.terms(a)
 	switch {
+	case a.BreakGlass && e.bySupport(a):
+		return terms{}, errSupportBreakGlass
 	case !ok && a.BreakGlass:
 		return terms{}, denied("break-glass is not allowed for this resource")
 	case !ok:

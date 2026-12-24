@@ -30,7 +30,7 @@ func newSupportEnv(t *testing.T) supportEnv {
 	t.Helper()
 	app, pool, f, q, set := newTestBase(t)
 	ch := &fakeChannels{}
-	svc := access.New(app, q, set, access.Config{WebURL: "https://werbot.test", Channels: ch,
+	svc := access.New(app, q, set, access.Config{WebURL: "https://werbot.test", Channels: ch, EvalCondition: fakeEval,
 		Plans: &fakePlans{query: map[uuid.UUID]bool{}, hidden: map[uuid.UUID]bool{}}})
 	svc.AddChannelKind("slack")
 	pol := f.ApprovalPolicy(t, pool, "prod", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)
@@ -68,13 +68,26 @@ func (e supportEnv) expire(t *testing.T) {
 // end closes the access of support, as its job and a revocation do.
 func (e supportEnv) end(t *testing.T) {
 	t.Helper()
-	require.NoError(t, dbx.System(bg, e.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
+	require.NoError(t, e.endNow())
+}
+
+// endNow is end with its error, for a goroutine.
+func (e supportEnv) endNow() error {
+	return dbx.System(bg, e.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(bg, "DELETE FROM membership WHERE user_id = $1", e.support); err != nil {
 			return err
 		}
 		_, err := tx.Exec(bg, "UPDATE support_access_request SET status = 'ended' WHERE requested_by = $1", e.support)
 		return err
-	}))
+	})
+}
+
+// again starts a new access of support, whose earlier one has ended.
+func (e supportEnv) again(t *testing.T) {
+	t.Helper()
+	var ended uuid.UUID
+	require.NoError(t, e.pool.QueryRow(bg, "SELECT id FROM support_access_request WHERE requested_by = $1", e.support).Scan(&ended))
+	dbtest.GrantSupport(t, e.pool, dbtest.AskSupport(t, e.pool, ended))
 }
 
 // ruled puts the policy under the rule open.

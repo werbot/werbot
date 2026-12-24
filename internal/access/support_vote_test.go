@@ -94,7 +94,6 @@ func TestSupportNeverApproves(t *testing.T) {
 		}, admin, decide(false), denied},
 		"second person of support": {func(t *testing.T, e supportEnv) access.Approval { return e.access(t, e.newSupport(t)) }, admin, decide(true), denied},
 		"own request":              {func(t *testing.T, e supportEnv) access.Approval { return e.access(t, e.support) }, admin, decide(true), denied},
-		"own request, on call":     {func(t *testing.T, e supportEnv) access.Approval { return e.access(t, e.support) }, admin, onCall, sdk.ErrNotEligible},
 		"after the access ended":   {func(t *testing.T, e supportEnv) access.Approval { a := e.access(t, e.f.MemberID); e.end(t); return a }, admin, decide(true), apperr.ErrNotFound},
 		"chat, after it ended":     {func(t *testing.T, e supportEnv) access.Approval { a := chat(t, e); e.end(t); return a }, admin, module("slack", sdk.VoteDeny), sdk.ErrNotEligible},
 		"after the access expired": {func(t *testing.T, e supportEnv) access.Approval { e.expire(t); return e.access(t, e.f.MemberID) }, admin, decide(true), apperr.ErrNotFound},

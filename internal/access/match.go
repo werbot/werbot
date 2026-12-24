@@ -132,9 +132,13 @@ func commandTerms(ms []ApprovalPolicy) terms {
 	if len(ms) == 0 {
 		return terms{Admins: true}
 	}
-	t := combine(ms)
+	return combine(ms).byPerson() // a command is never auto-approved
+}
+
+// byPerson is t for a request that no policy approves by itself: with no approver
+// named, owners and admins decide.
+func (t terms) byPerson() terms {
 	t.Auto = false
-	// a command is never auto-approved: with no approver named, owners and admins decide
 	if len(t.Approvers.Users) == 0 && len(t.Approvers.Teams) == 0 {
 		t.Admins = true
 	}

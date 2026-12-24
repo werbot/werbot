@@ -205,13 +205,14 @@ WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_i
 ORDER BY m.org_id, m.user_id FOR NO KEY UPDATE OF m;
 
 -- name: ListOrgMembers :many
--- uuid order equals the order of the lowercase text form.
-SELECT m.user_id,
+-- uuid order equals the order of the lowercase text form. support marks a temporary
+-- member of support, also one whose access has expired.
+SELECT m.user_id, (m.support_request_id IS NOT NULL)::bool AS support,
        coalesce(array_agg(tm.team_id ORDER BY tm.team_id) FILTER (WHERE tm.team_id IS NOT NULL), '{}')::uuid[] AS team_ids
 FROM membership m
 LEFT JOIN team_member tm ON tm.org_id = m.org_id AND tm.user_id = m.user_id
 WHERE m.org_id = @org_id
-GROUP BY m.user_id
+GROUP BY m.org_id, m.user_id
 ORDER BY m.user_id;
 
 -- name: CreateOrgSetting :exec

@@ -110,6 +110,12 @@ DELETE FROM custom_policy WHERE org_id = @org_id AND id = @id RETURNING *;
 SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = @org_id AND user_id = @user_id
     AND (expires_at IS NULL OR expires_at > now()));
 
+-- name: SupportUsers :one
+-- The temporary members of support in ascending id order, also those whose access has
+-- expired.
+SELECT coalesce(array_agg(user_id ORDER BY user_id), '{}')::uuid[] FROM membership
+WHERE org_id = @org_id AND support_request_id IS NOT NULL;
+
 -- name: ListPathRules :many
 SELECT * FROM path_rule WHERE org_id = @org_id ORDER BY name;
 

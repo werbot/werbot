@@ -41,6 +41,9 @@ type Start struct {
 	// AccessLeft, when set, receives what is left of the support access of the user
 	// by the database clock, more than zero; it is not touched for a regular member.
 	AccessLeft *time.Duration
+	// Support decides a session of support access before it is recorded; its error
+	// refuses the start. It is not called for a regular member. nil allows.
+	Support func(ctx context.Context) error
 }
 
 // Result is what a session ran: for a console, the last checked command, its

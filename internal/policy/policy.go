@@ -108,6 +108,7 @@ type Snapshot struct {
 	Agents         []SnapshotAgent        `json:"agents"`
 	BlockedRuns    []uuid.UUID            `json:"blocked_runs"`   // paused or recently ended runs
 	DisabledUsers  []uuid.UUID            `json:"disabled_users"` // members with membership.disabled_at
+	SupportUsers   []uuid.UUID            `json:"support_users"`  // temporary members of support (exceptSupport)
 }
 
 // Request asks whether a user or an agent of the user may perform Action.

@@ -16,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -111,6 +112,9 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 	}
 	var out Binding
 	err = s.tx(ctx, orgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
+		if err := orgstate.RequireActive(ctx, tx, orgID); err != nil { // CreateBinding locks the membership, the organization goes first
+			return err
+		}
 		row, err := st.CreateBinding(ctx, arg)
 		if err != nil {
 			return err

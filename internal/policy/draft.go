@@ -247,7 +247,7 @@ func applyBinding(s *Snapshot, d Draft) (err error) {
 			return err
 		}
 		sb = ExpandBindings(s.Resources, []Binding{b})[0]
-		if err := writeBinding(&strings.Builder{}, sb); err != nil {
+		if err := writeBinding(&strings.Builder{}, sb, ""); err != nil {
 			return fmt.Errorf("%w: %w", apperr.ErrInvalidArgument, err)
 		}
 	}

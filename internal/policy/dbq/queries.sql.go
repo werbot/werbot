@@ -949,6 +949,20 @@ type ReplaceBlocklistParams struct {
 	Source string
 }
 
+const supportUsers = `-- name: SupportUsers :one
+SELECT coalesce(array_agg(user_id ORDER BY user_id), '{}')::uuid[] FROM membership
+WHERE org_id = $1 AND support_request_id IS NOT NULL
+`
+
+// The temporary members of support in ascending id order, also those whose access has
+// expired.
+func (q *Queries) SupportUsers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, supportUsers, orgID)
+	var column_1 []uuid.UUID
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const updateCommandRule = `-- name: UpdateCommandRule :one
 UPDATE command_rule SET name = $1, subjects = $2, resource_selector = $3, classes = $4,
     effect = $5, message = $6
