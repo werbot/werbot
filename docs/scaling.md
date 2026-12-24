@@ -126,6 +126,19 @@ A pool is a name in the UI and the `gateway_id` of a resource; its processes are
 - `GOMEMLIMIT` = 90% of the container memory limit (a 1 GiB limit gives `GOMEMLIMIT=920MiB`).
 - Open files: `ulimit -n` at least 4 × `WERBOT_GATEWAY_MAX_SESSIONS` (default 10000, so 40000) plus 32 × the expected UDP sessions (up to 32 sockets per UDP session). Go raises the soft limit to the hard limit, so the hard limit matters: compose `ulimits: { nofile: 65536 }`, systemd `LimitNOFILE=65536`.
 - Budgets checked by the load test: gateway instance RSS ≤ 200 MB + 256 KB × active sessions; server replica RSS ≤ 300 MB + 64 KB × tunnel streams; PostgreSQL connections per replica ≤ `pool_max_conns` + 2.
+- The two RSS terms above are not independent: a connection that runs a session is already counted in `256 KB × active sessions` (the session owns its connection), so do not add it again. A connection WITHOUT a session holds a small fixed amount of memory plus a wire term that grows with the bytes it has sent, up to a 256 KiB cap. These do not add an unbounded term: the gateway caps the unread SSH channel-window memory of all connections together at a quarter of `GOMEMLIMIT` (192 MiB when none is set) and, when that cap is reached, sheds the busiest holders — a session's heaviest channel first, then whole sessionless connections. So the budget is bounded by the active-session count plus that one window cap, never by a free-growing connection count. The cap bounds the LIVE (reachable) window memory; the process RSS can sit above it by the garbage the Go runtime keeps under `GOMEMLIMIT` until the next GC, so size `GOMEMLIMIT` to the container, not to the cap. The gauge is `werbot_gateway_ssh_window_bytes`; `werbot_gateway_ssh_window_refused_total` counts the evictions.
+- Per-connection limits refuse abuse before a session exists: channel-open or global-request data over 4 KiB, a forwarded host name over 253 bytes, more than 512 concurrent channel opens, and a session environment over 64 KiB or 128 variables; other channel requests are capped at 4 KiB each.
+- Without `GOMEMLIMIT` set, the Go runtime targets roughly twice the live heap, so RSS can sit well above the window limit; set `GOMEMLIMIT` to 90% of the container limit to bound it. The window limit (a quarter of `GOMEMLIMIT`) then scales with the container.
+- Size the container memory and `WERBOT_GATEWAY_MAX_SESSIONS` by memory, two regimes:
+
+  | Sessions | Normal operation | Overload headroom |
+  | --- | --- | --- |
+  | 200 | ~250 MB | 310 MiB |
+  | 600 | ~350 MB | 630 MiB |
+  | 1 000 | ~460 MB | 950 MiB |
+  | 10 000 | ~2.7 GB | ~8 GiB |
+
+  Normal operation is `RSS ≈ 200 MB + 256 KB × sessions`. Under memory pressure size the container against the overload column, about `150 MiB + 0.8 MiB × sessions` (an upper bound with headroom; the 10 000 figure is extrapolated). Set `WERBOT_GATEWAY_MAX_SESSIONS` to about `(container_MiB − 150) / 0.8`: a 1 GiB container holds about 1 100 sessions, a 4 GiB container about 5 000. The window cap bounds the per-session window memory, but the per-session connection and kernel cost is bounded only by `WERBOT_GATEWAY_MAX_SESSIONS`, so size that to the container, not just `GOMEMLIMIT`.
 - Known limit: the exec decision of a command (classifier, path rules, policy) costs time in proportion to the bindings. The p99 stays under 5 ms at 1 000 bindings (tested on every run of the gateway tests). At 10 000 bindings and 200 command rules it measures 8–11 ms p99 and 3–4 ms p50 (person and agent, development machine). Splitting the policies per resource is planned for phase 3; until then keep an organization under about 1 000 bindings if every command must decide in 5 ms.
 - The stand, method and results are in [test/load/README.md](../test/load/README.md) (Linux only, manual).
 
@@ -155,6 +168,8 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_gateway_query_overhead_seconds{type}` | gateway | Time the gateway adds to one checked operation: a database query, an `mcp` tool call, an SFTP operation (histogram; `type` is the resource type). |
 | `werbot_gateway_sessions_active` | gateway | Sessions holding a `WERBOT_GATEWAY_MAX_SESSIONS` slot (gauge). |
 | `werbot_gateway_sessions_rejected_total{reason}` | gateway | Refused new sessions; `reason` is `busy`, `spool_full` or `not_ready`. |
+| `werbot_gateway_ssh_window_bytes` | gateway | Estimated unread SSH channel-window memory charged across all connections (gauge). |
+| `werbot_gateway_ssh_window_refused_total` | gateway | SSH holders evicted because the window budget was full. |
 | `werbot_gateway_observer_drops_total` | gateway | Live view events an observer lost because it fell behind. |
 | `werbot_gateway_panics_total` | gateway | Connector panics recovered by the pipeline. |
 | `werbot_gateway_spool_bytes` | gateway | Unsent recording bytes in the spool (gauge). |
