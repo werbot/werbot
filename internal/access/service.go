@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -62,6 +63,7 @@ type Service struct {
 	settings SettingsSource
 	cfg      Config
 	reg      registry // approval rules and hooks of the modules
+	asking   sync.Map // user ids of support whose access request is being created (supportPlace)
 }
 
 // conditionHolds evaluates the auto condition cond on attrs; without

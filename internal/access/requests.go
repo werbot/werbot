@@ -156,6 +156,11 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	if err != nil {
 		return Approval{}, err
 	}
+	done, err := s.supportPlace(ctx, p)
+	if err != nil {
+		return Approval{}, err
+	}
+	defer done()
 	if err := s.limitSupport(ctx, p); err != nil {
 		return Approval{}, err
 	}

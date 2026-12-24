@@ -35,6 +35,23 @@ func (s *Service) limitSupport(ctx context.Context, p principal.Principal) error
 	return err
 }
 
+// errSupportAsking refuses an access request of support beside another one (supportPlace).
+var errSupportAsking = fmt.Errorf("another request of yours is still being created, try again: %w", apperr.ErrResourceExhausted)
+
+// supportPlace lets a person of support create one access request at a time where hooks run,
+// by hand or by an agent and in all organizations together: a hook may wait for a vendor in
+// the transaction of the request, whose connection of the pool the end of the support access
+// needs too. done gives the place back. Each replica counts for itself.
+func (s *Service) supportPlace(ctx context.Context, p principal.Principal) (done func(), err error) {
+	if p.SupportRequestID == nil || len(s.ActiveHooks(ctx, p.OrgID)) == 0 {
+		return func() {}, nil
+	}
+	if _, taken := s.asking.LoadOrStore(p.UserID, true); taken {
+		return nil, errSupportAsking
+	}
+	return func() { s.asking.Delete(p.UserID) }, nil
+}
+
 // createTx runs a new access request inside the transaction: policy lookup, then an
 // instant approval (auto, break-glass, auto conditions holding on attrs; never for
 // support) or a pending request with mail to approvers.
