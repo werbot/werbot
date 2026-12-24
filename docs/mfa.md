@@ -160,6 +160,9 @@ Counters live in PostgreSQL, so every replica shares them. A refused call answer
 | Login: 10 attempts | client IP and email | 1 minute |
 | Password reset: 3 requests | email | 1 hour |
 | TOTP and recovery code: 5 attempts, **successful ones too** | user | 5 minutes |
+| Switch to another organization: 30 | user | 1 minute |
+| Approved CLI, device and MCP sign-ins and new agent profiles: 300 together | user | 1 minute |
+| Access requests during a support access: 30 | user | 1 minute |
 | `POST /oauth/token`: 60 requests | client IP | 1 minute; answers 429 with `Retry-After: 60` |
 | Device flow poll faster than 5 seconds | device code | the token endpoint answers `slow_down` |
 

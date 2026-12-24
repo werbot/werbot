@@ -7,8 +7,11 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -90,6 +93,60 @@ func TestResetRateLimit(t *testing.T) {
 	}
 	assert.Len(t, q.Of("password_reset"), ResetPerEmail, "only alice's first requests send email")
 	require.ErrorIs(t, svc.RequestPasswordReset(ctx, " ALICE@example.com "), apperr.ErrResourceExhausted, "normalized email")
+}
+
+// TestSwitchRateLimit: past SwitchPerUser switches of a user in a minute the next one,
+// from whichever session, is refused and changes nothing. What is refused before and the
+// organization of the session cost nothing, and another user has a count of their own.
+func TestSwitchRateLimit(t *testing.T) {
+	s := newOrgStand(t, principal.RoleOwner)
+	dbtest.OneRateWindow(t, s.pool)
+	carol := seedUser(t, s.pool, s.acme, "carol", principal.RoleMember)
+	join(t, s.pool, s.other, carol, principal.RoleMember)
+	bound := sessionOf(t, s.svc, s.token)
+	bound.IdPBound = true
+	for range SwitchPerUser {
+		token, err := switchTo(t, s.svc, s.token, s.acme)
+		require.NoError(t, err)
+		require.Empty(t, token, "the organization of the session")
+		_, err = s.svc.SwitchOrganization(principal.With(t.Context(), bound), s.other, "test")
+		require.ErrorIs(t, err, ErrSwitchRestricted)
+	}
+
+	token, orgs := s.token, []uuid.UUID{s.other, s.acme}
+	for i := range SwitchPerUser {
+		var err error
+		token, err = switchTo(t, s.svc, token, orgs[i%2])
+		require.NoError(t, err, "switch %d", i+1)
+	}
+	for _, from := range []string{token, sessionIn(t, s.svc, s.pool, s.alice, s.acme)} {
+		_, err := switchTo(t, s.svc, from, s.other)
+		require.ErrorIs(t, err, apperr.ErrResourceExhausted)
+		assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(apperr.ToConnect(err)))
+		assert.True(t, liveSession(t, s.svc, from), "the session goes on")
+	}
+	same, err := switchTo(t, s.svc, token, s.acme)
+	require.NoError(t, err)
+	assert.Empty(t, same, "the organization of the session is still no switch")
+	assert.Equal(t, SwitchPerUser, count(t, s.pool, "SELECT count(*) FROM audit_event WHERE data->>'method' = 'switch'"))
+
+	_, err = switchTo(t, s.svc, sessionIn(t, s.svc, s.pool, carol, s.acme), s.other)
+	require.NoError(t, err, "another user")
+}
+
+// TestSwitchLimitComesFirst: the count is over before the transaction of the switch
+// begins, so that a refused one locks nothing: both get by with one connection.
+func TestSwitchLimitComesFirst(t *testing.T) {
+	s := newSwitchStand(t, principal.RoleMember, false)
+	cfg := s.svc.pool.Config()
+	cfg.MaxConns = 1
+	one, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(one.Close)
+	ctx, cancel := context.WithTimeout(principal.With(t.Context(), s.p), 10*time.Second)
+	defer cancel()
+	_, err = New(one, &dbtest.Mails{}, s.svc.cfg).SwitchOrganization(ctx, s.org, "test")
+	require.NoError(t, err)
 }
 
 // TestRateAllowStoreErrorDenies: when the rate store fails, Login with the

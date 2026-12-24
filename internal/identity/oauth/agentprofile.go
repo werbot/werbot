@@ -64,6 +64,9 @@ func (p *Provider) CreateAgentProfile(ctx context.Context, pr principal.Principa
 	if err := person(pr); err != nil {
 		return AgentProfile{}, "", err
 	}
+	if err := p.limitApproval(ctx, pr.UserID); err != nil {
+		return AgentProfile{}, "", err
+	}
 	raw, hash := newRefreshToken()
 	out := AgentProfile{AgentID: agentID, SponsorID: pr.UserID, Label: cleanText(label, maxHostname)}
 	err := dbx.InOrg(ctx, p.pool, pr.OrgID, pr.UserID, func(tx pgx.Tx) error {

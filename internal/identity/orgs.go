@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -101,7 +102,9 @@ func mayCreateOrganization(ctx context.Context, st *dbq.Queries, p principal.Pri
 // (ErrSwitchMFARequired). A temporary member of orgID has no account at its
 // identity provider: they need none, but always a fresh second factor and a session
 // in an organization of their own, else ErrSwitchRestricted. No sign-in opens a
-// temporary membership, only this. Open sessions through a gateway go on.
+// temporary membership, only this. Open sessions through a gateway go on. A user
+// makes SwitchPerUser switches a minute; the refusals above that need no
+// organization do not count.
 func (s *Service) SwitchOrganization(ctx context.Context, orgID uuid.UUID, userAgent string) (string, error) {
 	p, err := principal.Require(ctx)
 	switch {
@@ -113,6 +116,9 @@ func (s *Service) SwitchOrganization(ctx context.Context, orgID uuid.UUID, userA
 		return "", nil
 	case p.IdPBound:
 		return "", ErrSwitchRestricted
+	}
+	if err := s.limit(ctx, "switch:"+p.UserID.String(), SwitchPerUser, time.Minute); err != nil {
+		return "", err
 	}
 	var token string
 	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {

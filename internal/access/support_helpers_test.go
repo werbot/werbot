@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/access"
@@ -21,7 +22,9 @@ import (
 // decide, and a second organization, which stays as it is.
 type supportEnv struct {
 	channelEnv
+	app     *pgxpool.Pool
 	q       *dbtest.Mails
+	set     *fakeSettings
 	rule    *testRule
 	support uuid.UUID
 }
@@ -29,16 +32,21 @@ type supportEnv struct {
 func newSupportEnv(t *testing.T) supportEnv {
 	t.Helper()
 	app, pool, f, q, set := newTestBase(t)
-	ch := &fakeChannels{}
-	svc := access.New(app, q, set, access.Config{WebURL: "https://werbot.test", Channels: ch, EvalCondition: fakeEval,
-		Plans: &fakePlans{query: map[uuid.UUID]bool{}, hidden: map[uuid.UUID]bool{}}})
-	svc.AddChannelKind("slack")
 	pol := f.ApprovalPolicy(t, pool, "prod", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)
-	e := supportEnv{channelEnv: channelEnv{svc, pool, f, ch, pol}, q: q, rule: &testRule{name: "open"}}
-	svc.AddRule(e.rule, always)
+	e := supportEnv{channelEnv: channelEnv{nil, pool, f, &fakeChannels{}, pol}, app: app, q: q, set: set, rule: &testRule{name: "open"}}
+	e.svc = e.newService(app)
 	e.support = e.newSupport(t)
 	dbtest.Unchanged(t, pool, dbtest.NewFullTenant(t, pool, "b").ID)
 	return e
+}
+
+// newService is the service of the environment on app.
+func (e supportEnv) newService(app *pgxpool.Pool) *access.Service {
+	svc := access.New(app, e.q, e.set, access.Config{WebURL: "https://werbot.test", Channels: e.ch, EvalCondition: fakeEval,
+		Plans: &fakePlans{query: map[uuid.UUID]bool{}, hidden: map[uuid.UUID]bool{}}})
+	svc.AddChannelKind("slack")
+	svc.AddRule(e.rule, always)
+	return svc
 }
 
 // newSupport is a new person of support with an access that has started.

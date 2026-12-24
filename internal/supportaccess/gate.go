@@ -1,5 +1,3 @@
-// Package supportaccess decides what a person of support may do in an organization
-// whose owner let them in for a short time.
 package supportaccess
 
 import (
@@ -39,9 +37,10 @@ type gate struct {
 	errw   *connect.ErrorWriter
 }
 
-// Gate stands in front of mux, behind orglife.Gate, and serves a temporary member
-// of support only what somebody decided about (procedures, paths, open). Everybody
-// else passes without a query.
+// Gate decides what a person of support may do in an organization whose owner let them
+// in for a short time. It stands in front of mux, behind orglife.Gate, and serves a
+// temporary member only what somebody decided about (procedures, paths, open).
+// Everybody else passes without a query.
 //
 // The order is: who asks (identity.Middleware), the state of the organization
 // (orglife.Gate), this gate, then the second factor, the role and the request, which

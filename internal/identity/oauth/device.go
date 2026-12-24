@@ -146,6 +146,9 @@ func (p *Provider) ApproveDeviceCode(ctx context.Context, pr principal.Principal
 	if err := matchOrgHint(r.OrgHint, pr.OrgID, r.OrgName); err != nil {
 		return err
 	}
+	if err := p.limitApproval(ctx, pr.UserID); err != nil {
+		return err
+	}
 	return p.update(ctx, errNoDevice, func(tx pgx.Tx) (int64, error) {
 		if err := lockCaller(ctx, tx, pr); err != nil {
 			return 0, err

@@ -110,6 +110,9 @@ func (p *Provider) ApproveAuthRequest(ctx context.Context, pr principal.Principa
 	if err := matchOrgHint(r.OrgHint, pr.OrgID, r.OrgName); err != nil {
 		return "", err
 	}
+	if err := p.limitApproval(ctx, pr.UserID); err != nil {
+		return "", err
+	}
 	if r.ClientKind == ClientKindCIMD {
 		return p.approveCIMD(ctx, pr, id, r)
 	}

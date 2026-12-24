@@ -8,11 +8,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity/oauth"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // polled reports whether a poll of userCode reached the storage.
@@ -59,7 +63,7 @@ func TestTokenGuard(t *testing.T) {
 }
 
 // TestTokenLimitStoreErrorDenies: when the rate store fails, the token
-// endpoint refuses (fail-closed) before the storage.
+// endpoint refuses (fail-closed) before the storage, and so does an approval.
 func TestTokenLimitStoreErrorDenies(t *testing.T) {
 	s := newStand(t)
 	dr := startDevice(t, s.srv)
@@ -69,6 +73,74 @@ func TestTokenLimitStoreErrorDenies(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, tr.Status)
 	assert.Equal(t, "server_error", tr.Error)
 	assert.False(t, polled(t, s, dr.UserCode))
+	require.Error(t, s.p.ApproveDeviceCode(context.Background(), cookieAs(s.fx, s.fx.MemberID), dr.UserCode))
+	assert.Equal(t, "pending", deviceStatus(t, s, dr.UserCode), "nor is one approved")
+}
+
+// TestApprovalLimit: the sign-ins and the agent profiles that a user approves share one
+// count; past ApprovalsPerUser in a minute each of them is refused and stays pending,
+// while another user approves it. What is refused before costs nothing. The count is
+// over before the transaction of an approval begins, so that a refused one locks
+// nothing: both get by with one connection.
+func TestApprovalLimit(t *testing.T) {
+	s := newCIMDStand(t)
+	dbtest.OneRateWindow(t, s.app)
+	cfg := s.app.Config()
+	cfg.MaxConns = 1
+	one, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(one.Close)
+	p, _ := serveWith(t, one, s.keys, s.agents, s.srv.URL, s.doc.resolver(s.app))
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	_, challenge := pkce()
+	agent := dbtest.Agent(t, s.pool, s.fx.OrgID, s.fx.MemberID, "ops")
+	foreign := dbtest.Agent(t, s.pool, s.fx.OrgID, s.fx.OtherMemberID, "ops")
+	approvals := func(agent uuid.UUID) map[string]func(principal.Principal) error {
+		code, cli, mcp := startDevice(t, s.srv).UserCode, authorize(t, s.srv, challenge, nil), s.authorize(t, challenge)
+		return map[string]func(principal.Principal) error{
+			"device code": func(pr principal.Principal) error { return p.ApproveDeviceCode(ctx, pr, code) },
+			"sign-in":     func(pr principal.Principal) error { _, err := p.ApproveAuthRequest(ctx, pr, cli); return err },
+			"MCP client":  func(pr principal.Principal) error { _, err := p.ApproveAuthRequest(ctx, pr, mcp); return err },
+			"profile": func(pr principal.Principal) error {
+				_, _, err := p.CreateAgentProfile(ctx, pr, agent, 0, "build-box")
+				return err
+			},
+		}
+	}
+	member, other := cookieAs(s.fx, s.fx.MemberID), cookieAs(s.fx, s.fx.OtherMemberID)
+	counted := func() (n int) {
+		require.NoError(t, s.pool.QueryRow(ctx, "SELECT coalesce(sum(count), 0) FROM rate_limit WHERE key NOT LIKE 'cimd:%'").Scan(&n))
+		return n
+	}
+
+	bearer := member
+	bearer.AuthMethod = principal.AuthMethodOAuth
+	require.ErrorIs(t, p.ApproveDeviceCode(ctx, member, "BCDF-GHJK"), apperr.ErrNotFound)
+	require.ErrorIs(t, p.ApproveDeviceCode(ctx, bearer, startDevice(t, s.srv).UserCode), apperr.ErrPermissionDenied)
+	_, err = p.ApproveAuthRequest(ctx, member, uuid.New())
+	require.ErrorIs(t, err, apperr.ErrNotFound)
+	assert.Zero(t, counted(), "no approval")
+
+	first := approvals(agent)
+	for name, approve := range first {
+		require.NoError(t, approve(member), name)
+	}
+	assert.Equal(t, len(first), counted(), "each one counts")
+	for range oauth.ApprovalsPerUser - len(first) {
+		_, _, err := p.CreateAgentProfile(ctx, member, uuid.New(), 0, "")
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+	}
+	ensured := len(s.agents.ensureCalls())
+	again := member
+	again.SessionID = uuid.New()
+	for name, approve := range approvals(foreign) {
+		require.ErrorIs(t, approve(member), apperr.ErrResourceExhausted, name)
+		require.ErrorIs(t, approve(again), apperr.ErrResourceExhausted, "%s: from another session", name)
+		assert.Len(t, s.agents.ensureCalls(), ensured, "%s: no agent is made", name)
+		require.NoError(t, approve(other), "%s: another user approves the same one", name)
+		ensured = len(s.agents.ensureCalls())
+	}
 }
 
 // TestDevicePollSlowDown: a pending code polled again within

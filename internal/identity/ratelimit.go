@@ -12,12 +12,14 @@ import (
 // Rate limits (contract §3.6): StartLogin and Login together per client IP and
 // Login per client IP and email each minute, password reset requests per email
 // each hour, TOTP and recovery code attempts (successful ones too) per user in
-// MFAWindow.
+// MFAWindow, switches to another organization per user each minute: a switch
+// holds the user's account, for which the end of a support access waits.
 const (
 	LoginPerIP      = 100
 	LoginPerIPEmail = 10
 	ResetPerEmail   = 3
 	MFAAttempts     = 5
+	SwitchPerUser   = 30
 	MFAWindow       = 5 * time.Minute
 )
 

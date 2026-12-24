@@ -3,15 +3,37 @@ package access
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rate"
 )
 
 // errSupportBreakGlass refuses a break-glass request of support (bySupport).
 var errSupportBreakGlass = denied("support access cannot use break-glass")
+
+// SupportAsksPerMinute is how many access requests one person of support makes per minute,
+// by hand or by an agent: each one writes to every approver, and the end of the support
+// access waits for the lock of the membership that each one takes until its commit.
+const SupportAsksPerMinute = 30
+
+// limitSupport counts a request of p when p is support, before the transaction that locks
+// the membership. Past SupportAsksPerMinute it is apperr.ErrResourceExhausted; a rate store
+// error refuses too (fail-closed).
+func (s *Service) limitSupport(ctx context.Context, p principal.Principal) error {
+	if p.SupportRequestID == nil {
+		return nil
+	}
+	ok, err := rate.Allow(ctx, s.pool, "access_request:"+p.UserID.String(), SupportAsksPerMinute, time.Minute)
+	if err == nil && !ok {
+		err = apperr.ErrResourceExhausted
+	}
+	return err
+}
 
 // createTx runs a new access request inside the transaction: policy lookup, then an
 // instant approval (auto, break-glass, auto conditions holding on attrs; never for

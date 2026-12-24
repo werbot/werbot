@@ -9,7 +9,8 @@ A session works in one organization. A password login opens the organization the
 - `organization requires sso`, if the organization lets the user's role sign in only through its identity provider: sign in with it;
 - `mfa required`, if the user has a second factor and the session has not passed one: confirm it, then switch;
 - `sign in again to open another organization`, if an identity provider opened the session and its organization has not verified the domain of the user's email: sign in another way, or have the domain verified and sign in again;
-- `membership disabled`, if the user's membership there is disabled: an owner or admin of that organization can reactivate it, an owner's only an owner.
+- `membership disabled`, if the user's membership there is disabled: an owner or admin of that organization can reactivate it, an owner's only an owner;
+- `too many requests`, after 30 switches of the user within a minute: wait a minute.
 
 A CLI token stays in the organization it was issued for; `werbot login --org` and `werbot org switch` open another one ([cli.md](cli.md#organizations)).
 

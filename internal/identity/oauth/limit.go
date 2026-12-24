@@ -1,12 +1,15 @@
 package oauth
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/rate"
 )
@@ -14,9 +17,14 @@ import (
 // TokenPerIP is how many POST /oauth/token one client IP makes per minute
 // (every grant, the agent token exchange included); DevicePollInterval is the
 // shortest gap between polls of one pending device code (else slow_down).
+// ApprovalsPerUser is how many sign-ins and new agent profiles one user approves
+// per minute, together: a script that makes the profiles of many agents stays
+// below it, and the end of a support access, which waits for the lock of each
+// (lockCaller), still comes at once.
 const (
 	TokenPerIP         = 60
 	DevicePollInterval = 5 * time.Second
+	ApprovalsPerUser   = 300
 )
 
 // limitToken counts POST /oauth/token per client IP before op: past
@@ -40,6 +48,17 @@ func limitToken(pool *pgxpool.Pool, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		}
 	})
+}
+
+// limitApproval counts an approval of userID, before the transaction that locks the
+// user (lockCaller). Past ApprovalsPerUser in a minute it is
+// apperr.ErrResourceExhausted; a rate store error refuses too (fail-closed).
+func (p *Provider) limitApproval(ctx context.Context, userID uuid.UUID) error {
+	ok, err := rate.Allow(ctx, p.pool, "approve:"+userID.String(), ApprovalsPerUser, time.Minute)
+	if err == nil && !ok {
+		err = apperr.ErrResourceExhausted
+	}
+	return err
 }
 
 // writeError writes an OAuth error body {"error": code} with status.
