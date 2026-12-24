@@ -132,3 +132,27 @@ test('a recording that does not load says why, where the server refused it to su
 		expect(await recordingError(other)).toBe(m.sessions_recording_load_error());
 	}
 });
+
+test('a refused emergency access says when the next one is possible, in the reader\'s own time', () => {
+	const at = '2026-12-25T10:00:01Z';
+	const time = new Date(at).toLocaleString();
+	const refused = (why: string) => errorMessage(new ConnectError(`possible again at ${at}: ${why} in the last 24 hours: failed precondition`, Code.FailedPrecondition));
+	expect(refused('emergency support access was already used')).toBe(m.error_support_emergency_used({ time }));
+	expect(refused('support access was denied')).toBe(m.error_support_emergency_denied({ time }));
+});
+
+test('every refusal of a support request has its own words', () => {
+	const cases: [Code, string, () => string][] = [
+		[Code.PermissionDenied, 'instance admin required: permission denied', m.error_instance_admin_required],
+		[Code.PermissionDenied, 'mfa required', m.error_mfa_required],
+		[Code.PermissionDenied, 'membership disabled: permission denied', m.error_member_disabled],
+		[Code.NotFound, 'organization not found: not found', m.error_org_gone],
+		[Code.AlreadyExists, 'support request already open: already exists', m.error_support_open_request],
+		[Code.ResourceExhausted, 'too many support requests: too many requests', m.error_support_too_many],
+		[Code.FailedPrecondition, 'mfa factor required for support access: failed precondition', m.error_support_requester_no_factor],
+		[Code.FailedPrecondition, 'emergency support access is disabled: failed precondition', m.error_support_emergency_disabled],
+		[Code.FailedPrecondition, 'email delivery is not configured: failed precondition', m.error_no_mail_delivery],
+		[Code.FailedPrecondition, 'no enabled owner to notify: failed precondition', m.error_support_no_owner]
+	];
+	expect(cases.map(([code, text]) => errorMessage(new ConnectError(text, code)))).toEqual(cases.map(([, , words]) => words()));
+});

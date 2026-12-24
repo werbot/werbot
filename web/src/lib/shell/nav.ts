@@ -113,6 +113,7 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 						{ href: '/instance/settings', label: m.instance_settings_title, icon: 'workspace_add' },
 						{ href: '/instance/audit', label: m.instance_audit_title, icon: 'notepad' },
 						{ href: '/instance/users', label: m.instance_users_title, icon: 'person_remove' },
+						{ href: '/instance/support-access', label: m.support_access_mine, icon: 'support_email' },
 						...extIn('instance')
 					])
 				]

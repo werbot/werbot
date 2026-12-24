@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import { fmt } from '#lib/format.js';
 import { GetSessionResponseSchema } from '#lib/gen/werbot/v1/auth_pb.js';
 import { m } from '#lib/paraglide/messages.js';
-import { canDecide, hiddenText, inSupport, requestTime, requester, statusName, statusTone, supportBanners, tabOf } from './support-access.js';
+import { canDecide, hiddenText, ownAccesses, requestTime, requester, statusName, statusTone, supportBanners, tabOf } from './support-access.js';
 import { load as instanceLayout } from '../routes/(app)/instance/+layout.js';
 
 const at = (t: string) => new Date(`2026-12-01T${t}:00Z`);
@@ -58,15 +58,17 @@ test('only an owner decides', () => {
 test('a session of support is one whose own request is among the accesses that go on', async () => {
 	const s = create(GetSessionResponseSchema, { instanceAdmin: true, supportAccess: [{ requestId: 'r1' }, { requestId: 'r2' }] });
 	const mine = (...ids: string[]) => vi.fn().mockResolvedValue({ requests: ids.map((id) => ({ id })) });
-	expect(await inSupport(s, mine('r2'))).toBe(true);
-	expect(await inSupport(s, mine('other'))).toBe(false);
-	expect(await inSupport(s, mine())).toBe(false);
-	// what cannot be read hides the console
-	expect(await inSupport(s, vi.fn().mockRejectedValue(new Error('down')))).toBe(true);
+	// only the caller's own ids: the button that ends an access stands in no other banner
+	expect(await ownAccesses(s, mine('r2'))).toEqual(['r2']);
+	expect(await ownAccesses(s, mine('r2', 'r1', 'elsewhere'))).toEqual(['r1', 'r2']);
+	expect(await ownAccesses(s, mine('other'))).toBeNull();
+	expect(await ownAccesses(s, mine())).toBeNull();
+	// what cannot be read hides the console, and ends nothing
+	expect(await ownAccesses(s, vi.fn().mockRejectedValue(new Error('down')))).toEqual([]);
 	// nobody else asks: without an access, or without the right of an instance admin
 	const list = mine('r1');
-	expect(await inSupport(create(GetSessionResponseSchema, { instanceAdmin: true }), list)).toBe(false);
-	expect(await inSupport(create(GetSessionResponseSchema, { supportAccess: [{ requestId: 'r1' }] }), list)).toBe(false);
+	expect(await ownAccesses(create(GetSessionResponseSchema, { instanceAdmin: true }), list)).toBeNull();
+	expect(await ownAccesses(create(GetSessionResponseSchema, { supportAccess: [{ requestId: 'r1' }] }), list)).toBeNull();
 	expect(list).not.toHaveBeenCalled();
 });
 

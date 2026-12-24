@@ -12,6 +12,7 @@
 	import { limitBanners } from '#lib/limits.js';
 	import OrgBanner from '#lib/orgdata/OrgBanner.svelte';
 	import { liveBanners } from '#lib/supportaccess/banners.svelte.js';
+	import SupportBanners from '#lib/supportaccess/SupportBanners.svelte';
 	import PrimaryMenu from '#lib/shell/PrimaryMenu.svelte';
 	import ContextColumn from '#lib/shell/ContextColumn.svelte';
 	import StepUpDialog from '#lib/StepUpDialog.svelte';
@@ -75,7 +76,7 @@
 		{#if notices.length > 0 || support.list.length > 0 || data.session.organizationState !== 'active'}
 			<div class="banners">
 				<OrgBanner session={data.session} />
-				{#each support.list as b (b.id)}<Banner tone="warning">{b.text}</Banner>{/each}
+				<SupportBanners list={support.list} own={data.ownAccesses} />
 				{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
 			</div>
 		{/if}

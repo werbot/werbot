@@ -26,19 +26,21 @@ export function supportBanners(s: Pick<GetSessionResponse, 'supportAccess'>): { 
 }
 
 /**
- * Whether the session is one of support: one of the accesses that go on is the caller's own request. Only an instance
- * admin has one. A list that cannot be read counts as yes: the pages hide more, the server decides anyway.
+ * Of a session of support, the ids of the caller's own requests among the accesses that go on; null in any other
+ * session. Only an instance admin has one. A list that cannot be read counts as support, with no id: the pages hide
+ * more, the server decides anyway.
  */
-export async function inSupport(
+export async function ownAccesses(
 	s: Pick<GetSessionResponse, 'instanceAdmin' | 'supportAccess'>,
 	list: (req: { mine: boolean; status: string }) => Promise<{ requests: { id: string }[] }>
-): Promise<boolean> {
-	if (!s.instanceAdmin || s.supportAccess.length === 0) return false;
+): Promise<string[] | null> {
+	if (!s.instanceAdmin || s.supportAccess.length === 0) return null;
 	try {
 		const { requests } = await list({ mine: true, status: 'active' });
-		return s.supportAccess.some((a) => requests.some((r) => r.id === a.requestId));
+		const own = s.supportAccess.map((a) => a.requestId).filter((id) => requests.some((r) => r.id === id));
+		return own.length > 0 ? own : null;
 	} catch {
-		return true;
+		return [];
 	}
 }
 

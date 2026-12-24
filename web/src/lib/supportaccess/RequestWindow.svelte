@@ -5,6 +5,7 @@
 	import type { SupportAccessRequest } from '#lib/gen/werbot/v1/support_access_pb.js';
 	import { keepLast } from '#lib/keepLast.svelte.js';
 	import RoleLabel from '#lib/members/RoleLabel.svelte';
+	import './tall-window.css';
 	import { m } from '#lib/paraglide/messages.js';
 	import { requester, requestTime, statusName, statusTone, tabOf, timeLabel } from '#lib/support-access.js';
 
@@ -42,7 +43,8 @@
 <!-- the only place that gives the access: it says all that the owner gives -->
 <Modal open={!!request} {onclose} title={m.support_access_window_title()} width={720} footer={decidable ? buttons : undefined}>
 	{#if view}
-		<div class="support-window">
+		<!-- the whole text must fit without scrolling -->
+		<div class="support-window tall-window">
 			<div class="facts">
 				{#if who.name}<PropertyRow label={m.requests_requester()}>{@render box(who.name)}</PropertyRow>{/if}
 				<!-- the login says who it is, the name is free text: the login stands by itself and is never cut -->
@@ -127,15 +129,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* the whole text must fit without scrolling: this window takes more of the height than others */
-	:global(.miso-modal-overlay:has(.support-window)) {
-		padding: 4vh 16px;
-	}
-
-	:global(.miso-modal:has(.support-window)) {
-		max-height: 92vh;
-	}
-
 	@media (max-width: 640px) {
 		/* no room to spare: with the longest name and ticket the last block ends just above the buttons */
 		.support-window {
@@ -144,14 +137,6 @@
 
 		.reason {
 			max-height: 44px;
-		}
-
-		:global(.miso-modal-overlay:has(.support-window)) {
-			padding: 8px;
-		}
-
-		:global(.miso-modal:has(.support-window)) {
-			max-height: 100%;
 		}
 
 		:global(.miso-modal:has(.support-window) .miso-modal__content) {

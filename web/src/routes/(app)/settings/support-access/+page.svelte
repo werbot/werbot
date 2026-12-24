@@ -1,16 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { Badge, Banner, Button, EmptyState, Modal, SettingsCard, Skeleton, Table, Tabs, type TabOption } from '#lib/ui/index.js';
+	import { Banner, Button, EmptyState, Modal, SettingsCard, Skeleton, Table, Tabs, type TabOption } from '#lib/ui/index.js';
 	import CellLead from '#lib/CellLead.svelte';
-	import { formatDuration } from '#lib/duration.js';
-	import { fmt } from '#lib/format.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
-	import RoleLabel from '#lib/members/RoleLabel.svelte';
 	import OptionCards from '#lib/OptionCards.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
-	import { requester, requestTime, statusName, statusTone, tabOf, timeLabel, type SupportTab } from '#lib/support-access.js';
+	import { requester, tabOf, timeLabel, type SupportTab } from '#lib/support-access.js';
+	import RequestCells from '#lib/supportaccess/RequestCells.svelte';
 	import RequestWindow from '#lib/supportaccess/RequestWindow.svelte';
 	import { SupportAccessPage } from '#lib/supportaccess/page.svelte.js';
 	import { activeTab, tabLinks } from '#lib/tabs.js';
@@ -94,18 +92,7 @@
 								</CellLead>
 							</div>
 						</td>
-						<td class="reason">
-							<span title={r.reason}>{r.reason}</span>
-							{#if r.ticket}<span class="muted">{r.ticket}</span>{/if}
-						</td>
-						<td><RoleLabel role={r.role} /></td>
-						<td class="muted">{formatDuration(r.duration)}</td>
-						<td>
-							<Badge tone={statusTone(r.status)}>{statusName(r.status)}</Badge>
-							{#if r.emergency}<Badge tone="alert">{m.support_access_emergency_mark()}</Badge>{/if}
-							{#if r.mailFailed}<span class="undelivered">{m.support_access_mail_failed()}</span>{/if}
-						</td>
-						<td class="muted">{fmt(requestTime(r))}</td>
+						<RequestCells {r} />
 						<td class="actions">
 							{#if model.owner && r.status === 'pending'}
 								<Button size={28} variant="solid" disabled={model.busy} onclick={() => model.open(r)}>{m.support_access_approve()}</Button>
@@ -164,28 +151,6 @@
 		white-space: normal;
 		overflow-wrap: anywhere;
 		text-align: left;
-	}
-
-	.reason {
-		max-width: 320px;
-	}
-
-	.reason span {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.muted {
-		color: var(--miso-txt-secondary);
-		white-space: nowrap;
-	}
-
-	.undelivered {
-		display: block;
-		font: var(--miso-font-ui-12-reg);
-		color: var(--miso-txt-alert-major);
 	}
 
 	.actions {

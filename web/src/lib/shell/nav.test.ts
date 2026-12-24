@@ -43,7 +43,7 @@ test('group headings', () => {
 });
 
 test('the instance section is shown to instance admins only, whatever the role', () => {
-	const instance = ['/instance/organizations', '/instance/settings', '/instance/audit', '/instance/users'];
+	const instance = ['/instance/organizations', '/instance/settings', '/instance/audit', '/instance/users', '/instance/support-access'];
 	expect(navSections(false, true).map((x) => x.id)).toEqual(['dashboard', 'access', 'instance', 'profile']);
 	expect(hrefs(navSections(false, true).find((s) => s.id === 'instance')!)).toEqual(instance);
 	expect(navSections(true, true).map((x) => x.id)).toEqual(['dashboard', 'access', 'organization', 'instance', 'profile']);
