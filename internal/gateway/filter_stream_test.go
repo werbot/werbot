@@ -163,15 +163,19 @@ func TestFilterRestoresAfterServe(t *testing.T) {
 		log := &eventLog{}
 		s := e.open(t, "fake", KindTerminal)
 		terminalOf(s, "", log)
-		rec := s.Recording
+		s.Recording = logSink{ended: func() bool { return false }, log: log}
 		idle := funcConn{typ: "fake", kinds: []Kind{KindTerminal}, serve: func(ctx context.Context, s *Session) error {
 			e.p.active.cancel(s.ID, causeIdle)
 			<-ctx.Done()
 			return nil
 		}}
 		require.NoError(t, e.p.Run(t.Context(), s, idle))
-		assert.Equal(t, []string{"client:X", "client:Session closed: idle timeout\r\n"}, log.all(), "the tail, then the close text unfiltered")
-		assert.Equal(t, rec, s.Recording)
+		got := log.all()
+		assert.Contains(t, got, "out:X", "the tail is recorded")
+		assert.NotContains(t, got, "client:X", "no output of the target after the end")
+		assert.Equal(t, "client:Session closed: idle timeout\r\n", got[len(got)-1], "the close text unfiltered")
+		_, own := s.Recording.(logSink)
+		assert.True(t, own)
 		_, wrapped := s.Terminal.ReadWriter.(readWriter)
 		assert.False(t, wrapped, "the client side is the front's again")
 	})

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -208,7 +209,12 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	sctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	meter{p.active.bind(s.ID, cancel), p.meters}.wrap(s)
+	var term io.Writer // for the close text: the output of the session itself ends with sctx
+	if s.Terminal != nil {
+		term = s.Terminal.ReadWriter
+	}
+	meter{sctx, p.active.bind(s.ID, cancel), p.meters}.wrap(s)
+	s.Dial = dialWithin(sctx, s.Dial)
 	p.bindFilter(s, cancel)
 	s.trackOutcome()
 	panicked, err := p.serve(sctx, s, c, cancel)
@@ -220,10 +226,9 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	if reason == "error" && err != nil && s.gate.closeText(reason) == "" { // a lost web stream is "error" without a connector error; a failed gate logs itself
 		p.log.Warn("session: connector failed", "session_id", s.ID, "type", c.Type(), "error", s.redact(err.Error()))
 	}
-	s.gate.stop() // a pause no longer holds the close text
 	p.finish(ctx, s, reason)
-	if text := cmp.Or(s.gate.closeText(reason), closeText[reason]); text != "" && s.Terminal != nil {
-		say(s.Terminal, text) // after Serve: never concurrent with the connector's writes
+	if text := cmp.Or(s.gate.closeText(reason), closeText[reason]); text != "" && term != nil {
+		say(term, text) // after Serve: never concurrent with the connector's writes
 	}
 	return err
 }

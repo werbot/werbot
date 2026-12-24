@@ -17,8 +17,9 @@ import (
 )
 
 // TestSupportCommandEndsWithoutReader: a command whose output nobody reads does not hold
-// the end of its session. Within terminateWithin of the end of the access the session has
-// ended with its event marked, and the slot of the gateway is free; its recording is closed.
+// the end of its session. Within terminateWithin of the end of the access, by its time or
+// by a revoke, the session has ended with its event marked, and the slot of the gateway is
+// free; its recording is closed.
 func TestSupportCommandEndsWithoutReader(t *testing.T) {
 	s := startStack(t, sshtest.Shell(t.TempDir()))
 	s.secondGateway(t, 1)
@@ -32,6 +33,16 @@ func TestSupportCommandEndsWithoutReader(t *testing.T) {
 		require.True(t, time.Now().Before(end), "the access ended before the test was ready")
 		time.Sleep(time.Until(end))
 		s.endedWithoutReader(t, p, box, end, "support_access")
+	})
+	t.Run("revoke", func(t *testing.T) {
+		p := s.support(t)
+		login, key := s.sshKeyOf(t, p)
+		box := s.unreadBox(t, p, login, key)
+		s.startUnread(t, box, login, key)
+		s.revoke(t, p)
+		var end time.Time
+		require.NoError(t, s.sys.QueryRow(t.Context(), "SELECT clock_timestamp()").Scan(&end))
+		s.endedWithoutReader(t, p, box, end, "terminated", "access_revoked")
 	})
 }
 

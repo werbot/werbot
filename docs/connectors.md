@@ -59,6 +59,7 @@ Besides `primary` and `agent_readonly`, a resource has a third credential slot, 
 - Not log: return the error.
 - Start nothing before the first `Serve` (0 goroutines, 0 listeners).
 - Return from `Serve` when `ctx` is canceled.
+- Reach the target only through `Session.Dial`, with the context of the session: the gateway closes these connections with the session. A connector that dials by itself (`ssh`) closes its connection when `ctx` ends.
 - Write output and input to `Recording.Output` and `Recording.Input`.
 - Verify the target host key through `PinKey` (TOFU through the server), or through `CheckHostCert` where the resource requires a host certificate.
 - Take copy buffers from the shared `sync.Pool`.
@@ -70,7 +71,7 @@ Besides `primary` and `agent_readonly`, a resource has a third credential slot, 
 2. Add the gateway package `internal/gateway/<type>connector` with the `Connector` and `gateway.RegisterConnector(c)` (a duplicate type or empty `Kinds` panics).
    Blank-import both packages in `internal/app/connectors.go`: without the import the server does not know the type and the gateway does not serve it.
 3. Add the Cedar action `<type>.connect`.
-4. Add a `_test.go` with `connectortest.Run(t, c, target)`.
+4. Add a `_test.go` with `connectortest.Run(t, c, target)`, and a case for each kind in `endCases` (`internal/gateway/targetend_cases_test.go`): its connection to the target closes with the session. Without the case `TestEveryConnectorHasAnEndCase` fails.
 5. Instances announce their connectors at enrollment and in every heartbeat: a resource of the new type is served only by a pool where every online instance has the connector.
 
 ## Contract test

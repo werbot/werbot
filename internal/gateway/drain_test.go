@@ -2,6 +2,10 @@ package gateway
 
 import (
 	"context"
+	"io"
+	"net"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -117,6 +121,58 @@ func TestDrainWaitsForExitStatus(t *testing.T) {
 		assert.Equal(t, execOut{codes: []int32{0}}, readExecFrames(t, []byte(st.output())))
 	}))
 	t.Run("web terminal", web(WebTicket{Mode: "web", Kind: KindTerminal, Window: Window{120, 40}}, nil))
+}
+
+// slowListener delays every write of its connections by delay.
+type slowListener struct {
+	net.Listener
+	delay atomic.Int64 // a time.Duration
+}
+
+type slowConn struct {
+	net.Conn
+	l *slowListener
+}
+
+func (l *slowListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return slowConn{c, l}, nil
+}
+
+func (c slowConn) Write(p []byte) (int, error) {
+	time.Sleep(time.Duration(c.l.delay.Load()))
+	return c.Conn.Write(p)
+}
+
+// The last terminal of a drain reads why it was closed before its connection closes,
+// here over TCP to a client that gets every write late.
+func TestDrainWaitsForCloseText(t *testing.T) {
+	e := newSSHEnv(t, Config{})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	slow := &slowListener{Listener: ln}
+	e.addr = e.serve(t, e.front(Config{}, e.host), slow)
+	s, err := e.client(t, "alice+blocker").NewSession()
+	require.NoError(t, err)
+	require.NoError(t, s.RequestPty("xterm", 40, 120, gossh.TerminalModes{}))
+	out, err := s.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, s.Shell())
+	require.Eventually(t, func() bool { return len(e.p.active.ids()) == 1 }, 5*time.Second, time.Millisecond)
+	id := e.p.active.ids()[0]
+
+	slow.delay.Store(int64(20 * time.Millisecond))
+	drained := make(chan struct{})
+	go func() { defer close(drained); e.p.drain(time.Minute) }()
+	require.Eventually(t, func() bool { _, reason := e.p.ready(); return reason == "draining" }, 5*time.Second, time.Millisecond)
+	e.p.active.Terminate(id, "terminated")
+	text, err := io.ReadAll(out)
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(string(text), "Session closed: terminated\r\n"), "the client reads %q", text)
+	<-drained
 }
 
 // A client that takes no more data holds a drain for flushTimeout at most, and

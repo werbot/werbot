@@ -76,6 +76,9 @@ func (c *session) loop(ctx context.Context) error {
 			_ = c.db.send(p) // the database ends its side
 			return nil
 		}
+		if ctx.Err() != nil { // the database side is closed: no line in the query log
+			return ctx.Err()
+		}
 		err = c.command(ctx, p)
 		c.joinKill()
 		if err != nil {

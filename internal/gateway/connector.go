@@ -171,7 +171,7 @@ type Session struct {
 	// from tcpip-forward; Stream is nil.
 	RemoteForward *RemoteForward
 	// Dial connects to the target; on the embedded gateway it refuses local
-	// addresses with ErrTargetNotAllowed.
+	// addresses with ErrTargetNotAllowed. Its connections close when the session ends.
 	Dial      func(ctx context.Context, network, address string) (net.Conn, error)
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry

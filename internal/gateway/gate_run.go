@@ -211,7 +211,7 @@ func (g *gateRun) stop() {
 		g.unhold()
 		g.unhold = nil
 	}
-	if ch := g.pz.ch.Swap(nil); ch != nil { // the close text passes
+	if ch := g.pz.ch.Swap(nil); ch != nil { // what the pause holds goes on
 		close(*ch)
 	}
 }

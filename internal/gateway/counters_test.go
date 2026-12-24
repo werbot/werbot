@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net"
 	"strings"
@@ -123,7 +124,8 @@ func (fakeDatagrams) Close() error                         { return nil }
 func TestCountersWrap(t *testing.T) {
 	start := time.Now().Add(-time.Hour)
 	c := newCounters(start)
-	m := meter{c, newMeters(metrics.NewRegistry())}
+	ctx, end := context.WithCancel(t.Context())
+	m := meter{ctx, c, newMeters(metrics.NewRegistry())}
 
 	s := &Session{Stream: plainRWC{}}
 	m.wrap(s)
@@ -146,6 +148,19 @@ func TestCountersWrap(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, uint32(7), flow)
 	require.NoError(t, s.Datagram.Send(flow, buf[:n+2]))
+	require.Equal(t, [4]int64{6, 8, 1, 1}, c.load())
+
+	s.Terminal, s.Stream = &Terminal{ReadWriter: &out}, halfCloser{}
+	m.wrap(s)
+	end()
+	for name, write := range map[string]func([]byte) (int, error){"terminal": s.Terminal.Write, "stdout": s.Exec.Stdout.Write,
+		"stderr": s.Exec.Stderr.Write, "stream": s.Stream.Write} {
+		n, err := write([]byte("late"))
+		require.ErrorIs(t, err, net.ErrClosed, name)
+		require.Zero(t, n, name)
+	}
+	require.ErrorIs(t, s.Datagram.Send(flow, []byte("late")), net.ErrClosed)
+	require.Equal(t, "def", out.String(), "no output after the end of the session")
 	require.Equal(t, [4]int64{6, 8, 1, 1}, c.load())
 	require.Less(t, c.idleFor(time.Now()), time.Minute, "traffic restarts the idle clock")
 	require.Equal(t, time.Hour, c.idleFor(start.Add(time.Hour+time.Duration(c.last.Load()))), "monotonic offsets from the start")
