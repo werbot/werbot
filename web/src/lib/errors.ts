@@ -44,8 +44,24 @@ const unavailable: Partial<Record<string, () => string>> = {
 	'the organization has not been changed, try again later': m.error_org_not_changed,
 	'the organization has not been deleted, try again later': m.error_org_not_deleted,
 	'the member has not been removed, try again later': m.error_member_not_removed,
-	'the account has not been deleted, try again later': m.error_account_not_deleted
+	'the account has not been deleted, try again later': m.error_account_not_deleted,
+	'the account of a support requester is in use, try again later': m.error_support_requester_busy,
+	'busy, try again later': m.error_busy
 };
+
+// refusals of support access and of what a person of support does: the general text of their code says too little
+const refusedState: Partial<Record<string, () => string>> = {
+	'request is not pending': m.error_request_not_pending,
+	'access is not active': m.error_support_not_active,
+	'requester is no longer an instance admin': m.error_support_requester_not_admin,
+	'requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any':
+		m.error_support_requester_no_org,
+	'already a member of the organization': m.error_support_requester_member,
+	'support access is ended with revoke, not here': m.error_support_use_revoke,
+	'connection test failed': m.error_support_test_failed,
+	'mfa factor required for support access': m.error_support_requester_no_factor
+};
+const denied: Partial<Record<string, () => string>> = { 'not allowed for support access': m.error_support_not_allowed };
 
 const precondition = /: failed precondition$/;
 
@@ -53,12 +69,22 @@ export function errorMessage(e: unknown): string {
 	const c = ConnectError.from(e);
 	const limit = c.code === Code.FailedPrecondition ? planLimitName(c.rawMessage) : null;
 	if (limit) return m.error_plan_limit_reached({ limit: limitLabel(limit) });
-	return orgStateText(e) || unavailable[reason(e, Code.Unavailable, /: unavailable$/)]?.() || (messages[c.code] ?? m.error_unknown)();
+	const own =
+		unavailable[reason(e, Code.Unavailable, /: unavailable$/)] ??
+		refusedState[reason(e, Code.FailedPrecondition, precondition)] ??
+		denied[reason(e, Code.PermissionDenied, /: permission denied$/)];
+	return orgStateText(e) || (own ?? messages[c.code] ?? m.error_unknown)();
 }
 
 /** What the server says when the organization is not active or its plan is frozen; '' for any other error. A page that has its own text for a FailedPrecondition asks here first. */
 export function orgStateText(e: unknown): string {
 	return orgStates[reason(e, Code.FailedPrecondition, precondition)]?.() ?? '';
+}
+
+/** What to say about a recording that did not load: the server's words where it refused support, else that it cannot be loaded. */
+export async function recordingError(r?: Response): Promise<string> {
+	const refused = r?.status === 403 ? denied[(await r.text()).trim()] : undefined;
+	return (refused ?? m.sessions_recording_load_error)();
 }
 
 /** Toasts a server error: an error object goes through errorMessage, a string shows as is. */

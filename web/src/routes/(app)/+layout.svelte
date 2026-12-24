@@ -11,6 +11,7 @@
 	import { banners } from '#lib/ext/banners.js';
 	import { limitBanners } from '#lib/limits.js';
 	import OrgBanner from '#lib/orgdata/OrgBanner.svelte';
+	import { liveBanners } from '#lib/supportaccess/banners.svelte.js';
 	import PrimaryMenu from '#lib/shell/PrimaryMenu.svelte';
 	import ContextColumn from '#lib/shell/ContextColumn.svelte';
 	import StepUpDialog from '#lib/StepUpDialog.svelte';
@@ -31,7 +32,12 @@
 	});
 	// leaving the app, by signing out for one
 	onDestroy(forgetLeftovers);
-	const menu = (left: string[]) => navSections(manager, { features: data.features.features, left }, role, data.session.instanceAdmin);
+	// a session of support has no console of the installation
+	const menu = (left: string[]) => navSections(manager, { features: data.features.features, left }, role, data.session.instanceAdmin && !data.support);
+	const support = liveBanners(
+		() => data.session,
+		() => auth.getSession({})
+	);
 	let sections = $derived(menu(leftHrefs(viewer, data.features)));
 	let notices = $derived([
 		...limitBanners(data.features, role),
@@ -66,9 +72,10 @@
 		/>
 	{/if}
 	<main class="miso-scroll">
-		{#if notices.length > 0 || data.session.organizationState !== 'active'}
+		{#if notices.length > 0 || support.list.length > 0 || data.session.organizationState !== 'active'}
 			<div class="banners">
 				<OrgBanner session={data.session} />
+				{#each support.list as b (b.id)}<Banner tone="warning">{b.text}</Banner>{/each}
 				{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
 			</div>
 		{/if}

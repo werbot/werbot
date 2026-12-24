@@ -30,6 +30,21 @@ describe('timeline', () => {
 		expect(buildTimeline(r)[0].title).toBe(m.requests_kind_plan());
 	});
 
+	it('says that a command is hidden from support, and keeps the resource of a session', () => {
+		const r = create(GetRunResponseSchema, {
+			textHidden: true,
+			sessions: [{ id: 's', resourceName: 'db', startedAt: at(1) }],
+			denials: [{ at: at(2) }],
+			approvals: [
+				{ id: 'a', status: 'pending', createdAt: at(3) },
+				{ id: 'p', kind: 'plan', status: 'pending', createdAt: at(4) }
+			]
+		});
+		expect(buildTimeline(r).map((i) => i.title)).toEqual(['db · Hidden from support', 'Hidden from support', 'Hidden from support', m.requests_kind_plan()]);
+		r.textHidden = false;
+		expect(buildTimeline(r).map((i) => i.title)).toEqual(['db', '', '', m.requests_kind_plan()]);
+	});
+
 	it('orders equal times by kind', () => {
 		const r = create(GetRunResponseSchema, {
 			denials: [{ command: 'x', at: at(5) }],

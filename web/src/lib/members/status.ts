@@ -1,3 +1,4 @@
+import { fmt } from '#lib/format.js';
 import type { Member } from '#lib/gen/werbot/v1/member_pb.js';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -11,3 +12,7 @@ export const memberStatus = (member: Member): { disabled: boolean; reason: strin
 	member.disabledAt
 		? { disabled: true, reason: sources[member.disabledReason]?.() ?? member.disabledReason }
 		: { disabled: false, reason: '' };
+
+/** "Support until …" of the temporary membership that a support access gives; '' for a regular member. */
+export const supportUntil = (member: Member): string =>
+	member.supportRequestId && member.expiresAt ? m.members_support_until({ time: fmt(member.expiresAt) }) : '';

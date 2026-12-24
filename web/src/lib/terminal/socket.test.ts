@@ -58,6 +58,10 @@ describe('closeMessage', () => {
 		expect(closeMessage(1011, 'boom')).toBe(m.terminal_error());
 		expect(closeMessage(1011)).toBe(m.terminal_error());
 	});
+	it('says why a stream of support access closed', () => {
+		expect(closeMessage(4003, 'support_access')).toBe(m.terminal_support_ended());
+		expect(closeMessage(4003, 'denied')).toBe(m.terminal_denied());
+	});
 	it('falls back to a generic error', () => {
 		expect(closeMessage(1006)).toBe(m.terminal_error());
 	});

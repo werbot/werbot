@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Badge, Banner, Button, FilledField, Skeleton, Table, Toggle, toast } from '#lib/ui/index.js';
-	import { failToast } from '#lib/errors.js';
+	import { failToast, recordingError } from '#lib/errors.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FieldRow from '#lib/FieldRow.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
@@ -43,15 +43,16 @@
 	async function load() {
 		failed = false;
 		loading = true;
+		let r: Response | undefined;
 		try {
-			const r = await fetch(src, { credentials: 'same-origin' });
+			r = await fetch(src, { credentials: 'same-origin' });
 			if (!r.ok) throw new Error(String(r.status));
 			const body = await r.text(); // a broken body must not show "verified"
 			({ entries, invalid } = parseQueryLog(body));
 			tone = verifiedBanner(r.headers.get('X-Werbot-Recording-Verified'));
 		} catch {
 			failed = true;
-			failToast(m.sessions_recording_load_error());
+			failToast(await recordingError(r));
 		} finally {
 			loading = false;
 		}

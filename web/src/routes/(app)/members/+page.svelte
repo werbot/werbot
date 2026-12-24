@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { activeTab, tabLinks } from '#lib/tabs.js';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { Button, Chip, EmptyState, Modal, Skeleton, Table, Tabs, FilledField, Tooltip, toast, type SelectOption } from '#lib/ui/index.js';
+	import { Badge, Button, Chip, EmptyState, Modal, Skeleton, Table, Tabs, FilledField, Tooltip, toast, type SelectOption } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { members, teams as teamsApi } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
@@ -12,7 +12,7 @@
 	import type { Team } from '#lib/gen/werbot/v1/team_pb.js';
 	import MemberDrawer from '#lib/members/MemberDrawer.svelte';
 	import RoleLabel from '#lib/members/RoleLabel.svelte';
-	import { memberStatus } from '#lib/members/status.js';
+	import { memberStatus, supportUntil } from '#lib/members/status.js';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
@@ -134,6 +134,7 @@
 			{/snippet}
 			{#each list as member (member.user?.id)}
 				{@const status = memberStatus(member)}
+				{@const until = supportUntil(member)}
 				<tr>
 					<td>
 						<CellLead icon="person" avatar={member.user?.login}>
@@ -145,6 +146,7 @@
 					<td>
 						<span class="role">
 							<RoleLabel role={member.role} />
+							{#if until}<Badge tone="upcoming">{until}</Badge>{/if}
 							{#if status.disabled}
 								<Tooltip text={m.members_disabled_reason({ reason: status.reason })}><Chip size={20}>{m.members_status_disabled()}</Chip></Tooltip>
 							{/if}

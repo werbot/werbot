@@ -37,7 +37,7 @@ export function closeMessage(code: number, reason = ''): string {
 		case 4001:
 			return m.terminal_mfa_required();
 		case 4003:
-			return m.terminal_denied();
+			return reason === 'support_access' ? m.terminal_support_ended() : m.terminal_denied();
 		case 4004:
 			return m.terminal_not_found();
 		case 4008:

@@ -31,6 +31,7 @@ import { LicenseService } from '#lib/gen/werbot/v1/license_pb.js';
 import { OrganizationService, OrgExportService, OrgStorageService } from '#lib/gen/werbot/v1/organization_pb.js';
 import { InstanceService } from '#lib/gen/werbot/v1/instance_pb.js';
 import { UsageService } from '#lib/gen/werbot/v1/usage_pb.js';
+import { SupportAccessService } from '#lib/gen/werbot/v1/support_access_pb.js';
 import { stepUpInterceptor } from '#lib/stepup.svelte.js';
 
 // Same origin in all-in-one mode and behind `werbot web`.
@@ -75,3 +76,4 @@ export const orgStorage: Client<typeof OrgStorageService> = createClient(OrgStor
 export const orgExports: Client<typeof OrgExportService> = createClient(OrgExportService, transport);
 export const instance: Client<typeof InstanceService> = createClient(InstanceService, transport);
 export const usage: Client<typeof UsageService> = createClient(UsageService, transport);
+export const supportAccess: Client<typeof SupportAccessService> = createClient(SupportAccessService, transport);

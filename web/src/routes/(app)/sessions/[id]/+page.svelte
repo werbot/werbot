@@ -19,6 +19,7 @@
 	import { roleName, visiblePanels } from '#lib/features.js';
 	import { sessionPanels } from '#lib/ext/panels.js';
 	import TerminateDrawer from '#lib/sessions/TerminateDrawer.svelte';
+	import { hiddenText } from '#lib/support-access.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let session = $state<Session>();
@@ -94,7 +95,7 @@
 				<PropertyRow label={m.sessions_col_resource()}>{session.resourceName || '—'}</PropertyRow>
 				{#if session.kind}<PropertyRow label={m.sessions_kind()}>{session.kind}</PropertyRow>{/if}
 				{#if session.target}<PropertyRow label={m.sessions_target()}>{session.target}</PropertyRow>{/if}
-				{#if session.command}<PropertyRow label={m.sessions_col_command()}><code>{session.command}</code></PropertyRow>{/if}
+				{#if session.command || session.textHidden}<PropertyRow label={m.sessions_col_command()}><code>{hiddenText(session.command, session.textHidden)}</code></PropertyRow>{/if}
 				{#if session.classes.length > 0}<PropertyRow label={m.sessions_classes()}><ClassChips classes={session.classes} /></PropertyRow>{/if}
 				{#if session.paths.length > 0}<PropertyRow label={m.sessions_paths()}><PathChips paths={session.paths} /></PropertyRow>{/if}
 				<PropertyRow label={m.sessions_client_ip()}>{session.clientIp || '—'}</PropertyRow>

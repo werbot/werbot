@@ -20,6 +20,7 @@
 	import SessionMenu from '#lib/sessions/SessionMenu.svelte';
 	import TerminateDrawer from '#lib/sessions/TerminateDrawer.svelte';
 	import { dayStart, dayString } from '#lib/period.js';
+	import { hiddenText } from '#lib/support-access.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// members see only their own sessions and cannot list users or resources
@@ -152,6 +153,8 @@
 								<code title={s.command}>{s.command.length > 80 ? s.command.slice(0, 80) + '…' : s.command}</code>
 								<ClassChips classes={s.classes} />
 							</div>
+						{:else if s.textHidden}
+							<span class="muted">{hiddenText(s.command, s.textHidden)}</span>
 						{/if}
 					</td>
 					<td class="muted"><Ago ts={s.startedAt} /></td>
