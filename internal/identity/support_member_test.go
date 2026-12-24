@@ -158,19 +158,19 @@ var membershipReads = map[string]string{
 	"GetMemberRole": "expiry", "ListUserOrganizations": "expiry", "UserByVerifiedEmail": "expiry", "DisabledMembers": "expiry",
 
 	"GetLoginUser": "regular", "GetResetUser": "regular", "GetUserOrg": "regular", "GetMemberByEmail": "regular", "SetExternalRole": "regular", "UpdateMemberRole": "regular",
-	"IsOrphaned": "regular",
+	"IsOrphaned": "regular", "LockUserMemberships": "regular", "LockUserOrgOwners": "regular", "ShareOwnMemberships": "regular",
 
 	"GetEmailTrust":    "column support: a temporary member is never linked",
 	"LockMemberRole":   "column support: its callers refuse to change one",
 	"ListMembers":      "shows both columns",
-	"AddSupportMember": "writes it", "LockSupportMember": "by the request", "DeleteSupportMember": "by the request", "EndSupportAccess": "ends every access of the person", "RecordSignOut": "after lockMember",
+	"AddSupportMember": "writes it", "LockSupportMember": "by the request", "DeleteSupportMember": "by the request", "QueueForSupportEnd": "looks for one", "LockTemporaryRole": "a temporary one only", "RecordSignOut": "after lockMember",
 
 	"CreateMembership": "a regular one", "JoinOrg": "after GetEmailTrust",
-	"LockOrgOwners": "never an owner", "LockUserOrgOwners": "never an owner", "DeleteNonOwnerSessions": "ends sessions",
+	"LockOrgOwners": "never an owner", "DeleteNonOwnerSessions": "ends sessions",
 	"DisableMembership": "allowed", "EnableMembership": "after LockMemberRole",
-	"DeleteMembership":    "after LockMemberRole",
-	"LockUserMemberships": "locks for the deletion of the account", "IsSharedAccount": "an account of others stays theirs",
-	"GetSessionInfo": "after the sign-in", "ListOrgMembers": "the snapshot: masks need the teams until the sessions have ended",
+	"DeleteMembership": "after LockMemberRole",
+	"IsSharedAccount":  "an account of others stays theirs",
+	"GetSessionInfo":   "after the sign-in", "ListOrgMembers": "the snapshot: masks need the teams until the sessions have ended",
 	"IsMemberEmail": "no invitation meanwhile", "TeamAndMemberExist": "after the sign-in of a manager",
 	"CreateMFAChallenge": "gives nothing: the start of the session asks",
 }

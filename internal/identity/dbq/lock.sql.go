@@ -23,15 +23,16 @@ func (q *Queries) IsInstanceAdmin(ctx context.Context, id uuid.UUID) (bool, erro
 }
 
 const lockLoginMember = `-- name: LockLoginMember :one
-WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = $2 FOR SHARE)
+WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = $3 FOR SHARE)
 SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled, (m.support_request_id IS NOT NULL)::bool AS support
 FROM u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = $1 AND (m.expires_at IS NULL OR m.expires_at > now()) FOR SHARE OF m
+WHERE m.org_id = $1 AND (m.support_request_id IS NOT NULL) = $2::bool AND (m.expires_at IS NULL OR m.expires_at > now()) FOR SHARE OF m
 `
 
 type LockLoginMemberParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+	OrgID   uuid.UUID
+	Support bool
+	UserID  uuid.UUID
 }
 
 type LockLoginMemberRow struct {
@@ -44,13 +45,24 @@ type LockLoginMemberRow struct {
 // a change of the account (a new password) or of the role, the removal and the
 // deletion of the account wait for the session, parallel logins of the user do
 // not. A transaction that changes the user later takes LockUser first: of two
-// that upgrade this lock one deadlocks. An expired membership is no row; support:
-// a temporary one.
+// that upgrade this lock one deadlocks. An expired membership is no row. A temporary one
+// (support) is a row only with support, after QueueForSwitch, and then no other is.
 func (q *Queries) LockLoginMember(ctx context.Context, arg LockLoginMemberParams) (LockLoginMemberRow, error) {
-	row := q.db.QueryRow(ctx, lockLoginMember, arg.OrgID, arg.UserID)
+	row := q.db.QueryRow(ctx, lockLoginMember, arg.OrgID, arg.Support, arg.UserID)
 	var i LockLoginMemberRow
 	err := row.Scan(&i.Role, &i.Disabled, &i.Support)
 	return i, err
+}
+
+const lockReplacedSession = `-- name: LockReplacedSession :exec
+SELECT id FROM user_session WHERE id = $1 FOR UPDATE
+`
+
+// After ShareUser and before QueueForSwitch, whose lock must not wait for whoever ends or
+// shares the sign-in that ReplaceSession deletes.
+func (q *Queries) LockReplacedSession(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockReplacedSession, id)
+	return err
 }
 
 const lockUser = `-- name: LockUser :exec
@@ -90,4 +102,30 @@ func (q *Queries) LockUserForDeletion(ctx context.Context, id uuid.UUID) (uuid.U
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const queueForSwitch = `-- name: QueueForSwitch :exec
+SELECT pg_advisory_xact_lock_shared(support_end_queue($1::uuid, $2::uuid))
+`
+
+type QueueForSwitchParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// The queue before the temporary membership of the user, in a statement of its own: who
+// waits there to end the access goes first (support_end_queue).
+func (q *Queries) QueueForSwitch(ctx context.Context, arg QueueForSwitchParams) error {
+	_, err := q.db.Exec(ctx, queueForSwitch, arg.OrgID, arg.UserID)
+	return err
+}
+
+const shareUser = `-- name: ShareUser :exec
+SELECT id FROM users WHERE id = $1 FOR SHARE
+`
+
+// The user as in LockLoginMember.
+func (q *Queries) ShareUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, shareUser, id)
+	return err
 }

@@ -11,10 +11,13 @@ SELECT id FROM users WHERE id = @id AND instance_admin FOR NO KEY UPDATE;
 SELECT login, name, email FROM users WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ExpiredRequest :one
--- The open request of the person whose time is over and which nobody has closed
--- yet; there is at most one (support_access_open).
-SELECT * FROM support_access_request
-WHERE org_id = @org_id AND requested_by = @requested_by AND status IN ('pending', 'active') AND expires_at <= now();
+-- The open request of the person that is over by its time or its membership (reason, as
+-- in DueRequests) and which nobody has closed yet; there is at most one
+-- (support_access_open).
+SELECT sqlc.embed(r), (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
+FROM support_access_request r LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id
+WHERE r.org_id = @org_id AND r.requested_by = @requested_by AND r.status IN ('pending', 'active')
+  AND (r.expires_at <= now() OR m.disabled_at IS NOT NULL);
 
 -- name: GetRequest :one
 SELECT * FROM support_access_request WHERE id = @id;
@@ -36,12 +39,40 @@ ORDER BY id FOR NO KEY UPDATE SKIP LOCKED;
 -- LockRequester of several people, in the order of their ids, as a purge locks them.
 SELECT id FROM users WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR NO KEY UPDATE;
 
+-- name: QueueForEnd :exec
+-- Before LockTemporaryMember and EndMember, and a statement of its own: no session
+-- start of the person passes it (support_end_queue).
+SELECT pg_advisory_xact_lock(support_end_queue(@org_id::uuid, @user_id::uuid));
+
+-- name: EndEverywhere :exec
+-- Before the requests of the person are closed one after the other.
+SELECT support_end_all(@user_id, @reason);
+
 -- name: LockTemporaryMember :one
 -- When the access of a request is over, and why before its time: the person lost the
 -- right to support others (support_access_over), or the organization disabled the
 -- temporary membership itself ('': neither). No row: the membership is gone.
 SELECT least(expires_at, disabled_at)::timestamptz AS over, coalesce(disabled_reason, '')::text AS lost
 FROM membership WHERE org_id = @org_id AND user_id = @user_id AND support_request_id IS NOT NULL AND support_request_id = @request_id FOR UPDATE;
+
+-- name: EndMember :one
+-- The access of a request is over now, by an owner or the person (reason). No row: it is
+-- over already, and keeps its end and why. The time is that of the end, not that of the
+-- call, which can have waited. The statement leaves the key alone, so what refers to the
+-- membership does not hold it up.
+UPDATE membership SET expires_at = least(expires_at, clock_timestamp()), disabled_at = clock_timestamp(), disabled_reason = @reason::text
+WHERE org_id = @org_id AND user_id = @user_id AND support_request_id = @request_id AND support_request_id IS NOT NULL AND disabled_at IS NULL
+RETURNING least(expires_at, disabled_at)::timestamptz AS over;
+
+-- name: AccessNow :one
+-- Whether the access of a request goes on, and lost as in LockTemporaryMember. No row: the
+-- membership is gone.
+SELECT (disabled_at IS NULL AND expires_at > now())::bool AS lasts, coalesce(disabled_reason, '')::text AS lost
+FROM membership WHERE support_request_id IS NOT NULL AND support_request_id = @request_id;
+
+-- name: IsOwner :one
+-- Without a lock: one who loses the role at the same time counts as an owner still.
+SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = @org_id AND user_id = @user_id AND role = 'owner' AND disabled_at IS NULL);
 
 -- name: CloseRequest :one
 -- No row: it does not have the status was any more. over: when the access is over by its
@@ -137,10 +168,15 @@ UPDATE support_access_request SET mail_failed_at = now() WHERE id = @id AND mail
 RETURNING *;
 
 -- name: ListRequests :many
--- Of an organization, or of a person: without both there is no row.
-SELECT sqlc.embed(r), o.name AS org_name FROM support_access_request r JOIN organization o ON o.id = r.org_id
+-- Of an organization, or of a person: without both there is no row. ended_as, ended_at: an
+-- owner or the person has ended the active access and nobody has closed it yet
+-- (endAccess): it counts as closed.
+SELECT sqlc.embed(r), o.name AS org_name, m.disabled_reason AS ended_as, m.disabled_at AS ended_at
+FROM support_access_request r JOIN organization o ON o.id = r.org_id
+    LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_reason IN ('revoked', 'ended')
 WHERE (r.org_id = sqlc.narg(org_id)::uuid OR r.requested_by = sqlc.narg(requested_by)::uuid)
-  AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id)) AND (@status::text = '' OR r.status = @status)
+  AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id))
+  AND (@status::text = '' OR coalesce(m.disabled_reason, r.status) = @status)
 ORDER BY r.created_at DESC, r.id DESC LIMIT 200;
 
 -- name: ActiveAccesses :many
@@ -171,7 +207,9 @@ FOR NO KEY UPDATE SKIP LOCKED;
 
 -- name: SessionsLeft :many
 -- The requests that give no access any more and have a live session that nobody has
--- asked to end: its start crossed the end of the access.
+-- asked to end: its start crossed the end of the access, or nobody has closed the request
+-- yet whose membership is disabled.
 SELECT r.id, r.org_id FROM session s JOIN support_access_request r ON r.id = s.support_request_id AND r.org_id = s.org_id
-WHERE s.ended_at IS NULL AND s.terminate_requested_at IS NULL AND r.status <> 'active'
+WHERE s.ended_at IS NULL AND s.terminate_requested_at IS NULL AND (r.status <> 'active'
+    OR EXISTS (SELECT 1 FROM membership m WHERE m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_at IS NOT NULL))
 GROUP BY r.id ORDER BY random();

@@ -104,7 +104,7 @@ func (h *Handler) ListInstanceAudit(ctx context.Context, req *connect.Request[we
 // DeleteUser deletes a user account.
 func (h *Handler) DeleteUser(ctx context.Context, req *connect.Request[werbotv1.DeleteUserRequest]) (*connect.Response[werbotv1.DeleteUserResponse], error) {
 	if err := h.svc.DeleteUser(ctx, req.Msg.GetEmail()); err != nil {
-		return nil, apperr.ToConnect(err)
+		return nil, apperr.Busy(err)
 	}
 	return connect.NewResponse(&werbotv1.DeleteUserResponse{}), nil
 }

@@ -135,7 +135,7 @@ func (s *Service) SwitchOrganization(ctx context.Context, orgID uuid.UUID, userA
 // deleted last: whatever ended it meanwhile is waited for and refuses the switch.
 func (s *Service) switchSession(ctx context.Context, tx pgx.Tx, p principal.Principal, orgID uuid.UUID, userAgent string) (string, error) {
 	st := newStore(tx)
-	support, err := lockSwitchTarget(ctx, st, orgID, p.UserID)
+	support, err := lockSwitchTarget(ctx, st, orgID, p)
 	if err != nil {
 		return "", err
 	}
@@ -178,10 +178,10 @@ func checkSwitchMFA(ctx context.Context, st *dbq.Queries, p principal.Principal,
 // lockSwitchTarget is lockLoginMember that tells a missing or expired membership
 // from a disabled one and, but for a temporary member (support), asks for the
 // identity provider as at a password login.
-func lockSwitchTarget(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (support bool, err error) {
-	m, err := lockLoginMember(ctx, st, orgID, userID)
+func lockSwitchTarget(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, p principal.Principal) (support bool, err error) {
+	m, err := lockLoginMember(ctx, st, orgID, p.UserID, p.SessionID)
 	if errors.Is(err, ErrMembershipDisabled) {
-		if _, merr := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID}); errors.Is(merr, pgx.ErrNoRows) {
+		if _, merr := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: p.UserID}); errors.Is(merr, pgx.ErrNoRows) {
 			return false, errOrgNotFound
 		} else if merr != nil {
 			return false, merr

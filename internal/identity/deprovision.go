@@ -86,13 +86,25 @@ func (s *Service) endSessionRuns(ctx context.Context, tx pgx.Tx, ids []uuid.UUID
 type lockedMember struct{ disabled, support, lastOwner bool }
 
 // lockMember locks the enabled owners of orgID, then userID's membership:
-// the order of lockTarget, so concurrent owner changes cannot deadlock.
+// the order of lockTarget, so concurrent owner changes cannot deadlock. Whoever writes
+// after it goes on with dbx.EndingSupport.
 func lockMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (lockedMember, error) {
 	owners, err := st.LockOrgOwners(ctx, orgID)
 	if err != nil {
 		return lockedMember{}, err
 	}
-	r, err := st.LockMemberRole(ctx, dbq.LockMemberRoleParams{OrgID: orgID, UserID: userID})
+	temporary, err := st.QueueForSupportEnd(ctx, dbq.QueueForSupportEndParams{OrgID: orgID, UserID: userID})
+	if err != nil {
+		return lockedMember{}, err
+	}
+	var r dbq.LockMemberRoleRow
+	if temporary > 0 {
+		var t dbq.LockTemporaryRoleRow
+		t, err = st.LockTemporaryRole(ctx, dbq.LockTemporaryRoleParams{OrgID: orgID, UserID: userID})
+		r = dbq.LockMemberRoleRow(t)
+	} else {
+		r, err = st.LockMemberRole(ctx, dbq.LockMemberRoleParams{OrgID: orgID, UserID: userID})
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return lockedMember{}, errNoMember
 	}
@@ -132,6 +144,10 @@ func (s *Service) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid
 	if err := s.checkReason(reason); err != nil {
 		return err
 	}
+	tx, err := dbx.EndingSupport(ctx, tx, orgID, userID)
+	if err != nil {
+		return err
+	}
 	m, err := lockMember(ctx, newStore(tx), orgID, userID)
 	if err != nil || m.disabled {
 		return err
@@ -139,7 +155,12 @@ func (s *Service) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid
 	if m.lastOwner {
 		return ErrLastOwner
 	}
-	if err := s.disable(ctx, tx, orgID, userID, reason); err != nil {
+	if m.support {
+		err = s.disableSupport(ctx, tx, orgID, userID, reason)
+	} else {
+		err = s.disable(ctx, tx, orgID, userID, reason)
+	}
+	if err != nil {
 		return err
 	}
 	return systemMemberAudit(ctx, tx, "member.deprovision", orgID, userID, map[string]any{"reason": reason, "source": source})
@@ -178,6 +199,10 @@ func (s *Service) disable(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUI
 // user to other organizations ends too (signOutTx).
 func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
 	if err := s.checkReason(reason); err != nil {
+		return err
+	}
+	tx, err := dbx.EndingSupport(ctx, tx, orgID, userID)
+	if err != nil {
 		return err
 	}
 	if _, err := lockMember(ctx, newStore(tx), orgID, userID); err != nil {

@@ -58,7 +58,10 @@ func (s supportStand) entries(t *testing.T) map[string]entry {
 			})
 		}, ErrMembershipDisabled},
 		"lock of a sign-in": {func() error {
-			return inTx(func(tx pgx.Tx) error { _, err := lockLoginMember(ctx, newStore(tx), s.customer, s.staff); return err })
+			return inTx(func(tx pgx.Tx) error {
+				_, err := lockLoginMember(ctx, newStore(tx), s.customer, s.staff, uuid.Nil)
+				return err
+			})
 		}, ErrMembershipDisabled},
 		"switch": {func() error {
 			s.exec(t, "UPDATE user_session SET mfa_at = now() WHERE org_id = $1", s.home)

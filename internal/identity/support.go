@@ -81,3 +81,13 @@ func (s *Service) RemoveSupportMember(ctx context.Context, tx pgx.Tx, orgID, use
 	}
 	return st.DeleteSupportMember(ctx, dbq.DeleteSupportMemberParams{OrgID: orgID, UserID: userID, SupportRequestID: &requestID})
 }
+
+// disableSupport is disable for a temporary member. The rest, sign-ins that open nothing
+// any more, grants and approvals, goes with the membership (supportaccess.Expire): there
+// can be many of them, and an owner who ends the access waits for this transaction.
+func (s *Service) disableSupport(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
+	if err := newStore(tx).DisableMembership(ctx, dbq.DisableMembershipParams{Reason: reason, OrgID: orgID, UserID: userID}); err != nil {
+		return err
+	}
+	return s.deprov.TerminateSessions(ctx, tx, orgID, userID, "deprovision")
+}

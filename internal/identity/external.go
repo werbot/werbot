@@ -121,7 +121,7 @@ func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userI
 // lockProviderLogin is lockLoginMember for a session the identity provider of orgID
 // opens. It does not speak for the account of a temporary member: ErrNoAccount.
 func lockProviderLogin(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
-	m, err := lockLoginMember(ctx, st, orgID, userID)
+	m, err := lockLoginMember(ctx, st, orgID, userID, uuid.Nil)
 	if err == nil && m.Support {
 		err = ErrNoAccount
 	}
@@ -232,7 +232,11 @@ func (s *Service) SetSessionCookie(w http.ResponseWriter, token string) {
 // out of orgID (signOutTx). Without the membership nothing is left to end.
 func (s *Service) RevokeUserSessions(ctx context.Context, orgID, userID uuid.UUID, reason string) error {
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error {
-		_, err := lockMember(ctx, newStore(tx), orgID, userID)
+		tx, err := dbx.EndingSupport(ctx, tx, orgID, userID)
+		if err != nil {
+			return err
+		}
+		_, err = lockMember(ctx, newStore(tx), orgID, userID)
 		if errors.Is(err, errNoMember) {
 			return nil
 		}

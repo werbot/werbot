@@ -60,7 +60,7 @@ func (s *Service) RequestAccess(ctx context.Context, in NewRequest) (Request, er
 		if out, err = s.Create(ctx, tx, in); err != nil {
 			return err
 		}
-		return auditInstance(ctx, tx, out, out.RequestedBy, requestVerb(out), terms(out))
+		return auditInstance(ctx, tx, out, out.RequestedBy, requestVerb(out), txStart, terms(out))
 	})
 	if err != nil {
 		return Request{}, err
@@ -94,7 +94,7 @@ func (s *Service) Create(ctx context.Context, tx pgx.Tx, in NewRequest) (Request
 	}
 	data := terms(r)
 	data["reason"] = r.Reason
-	if err := audit(ctx, tx, r, r.RequestedBy, requestVerb(r), data); err != nil {
+	if err := audit(ctx, tx, r, r.RequestedBy, requestVerb(r), txStart, data); err != nil {
 		return Request{}, err
 	}
 	if r.Emergency {

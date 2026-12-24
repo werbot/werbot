@@ -10,6 +10,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -66,14 +67,10 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 // deleteAccount deletes userID, whom ensureDeletable let go in the same
 // transaction, and returns the organizations that lost the member. It locks
 // the memberships, then the agents, of every organization before the cascade
-// reaches them. The support access of the account ends first
-// (DeprovisionDeps.EndSupportAccess), so its organization is not one of them.
+// reaches them. The support access of the account ends after that and before the
+// account (DeprovisionDeps.EndSupportAccess), so its organization is not one of them;
+// what is left to do then has a limit (dbx.EndingSupport).
 func (s *Service) deleteAccount(ctx context.Context, tx pgx.Tx, userID uuid.UUID) ([]dbq.LockUserMembershipsRow, error) {
-	if s.deprov.EndSupportAccess != nil {
-		if err := s.deprov.EndSupportAccess(ctx, tx, userID); err != nil {
-			return nil, err
-		}
-	}
 	st := newStore(tx)
 	orgs, err := st.LockUserMemberships(ctx, userID)
 	if err != nil {
@@ -82,7 +79,15 @@ func (s *Service) deleteAccount(ctx context.Context, tx pgx.Tx, userID uuid.UUID
 	if err := st.LockUserAgents(ctx, userID); err != nil {
 		return nil, err
 	}
-	return orgs, st.DeleteUser(ctx, userID)
+	if tx, err = dbx.EndingSupport(ctx, tx, uuid.Nil, userID); err != nil {
+		return nil, err
+	}
+	if s.deprov.EndSupportAccess != nil {
+		if err := s.deprov.EndSupportAccess(ctx, tx, userID); err != nil {
+			return nil, err
+		}
+	}
+	return orgs, newStore(tx).DeleteUser(ctx, userID)
 }
 
 // DeleteOrphanedAccounts deletes the accounts of userIDs, the members of an

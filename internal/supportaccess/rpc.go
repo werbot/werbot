@@ -100,7 +100,7 @@ func (h *Handler) one(ctx context.Context, id string, fn func(principal.Principa
 
 func respond[T any](res *T, err error) (*connect.Response[T], error) {
 	if err != nil {
-		return nil, apperr.ToConnect(err)
+		return nil, apperr.Busy(err)
 	}
 	return connect.NewResponse(res), nil
 }

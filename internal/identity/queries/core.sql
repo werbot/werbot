@@ -188,9 +188,11 @@ SELECT id FROM agent WHERE org_id = @org_id AND sponsor_user_id = @user_id ORDER
 
 -- name: LockUserMemberships :many
 -- The user's memberships in every organization, FOR UPDATE after
--- LockUserOrgOwners and before LockUserAgents, as RemoveMember locks them.
+-- LockUserOrgOwners and before LockUserAgents, as RemoveMember locks them. Not the
+-- temporary ones: whoever ends the access locks them later, after the regular ones and
+-- support_end_queue, as support_access_over does.
 SELECT org_id, (role = 'owner' AND disabled_at IS NULL)::bool AS owner FROM membership
-WHERE user_id = @user_id ORDER BY org_id FOR UPDATE;
+WHERE user_id = @user_id AND support_request_id IS NULL ORDER BY org_id FOR UPDATE;
 
 -- name: LockUserAgents :exec
 -- LockMemberAgents for every organization, before DeleteUser.
@@ -199,9 +201,10 @@ SELECT id FROM agent WHERE sponsor_user_id = @user_id ORDER BY org_id, id FOR UP
 -- name: LockUserOrgOwners :many
 -- Enabled owners of every organization the user belongs to, locked in (org_id,
 -- user_id) order: a change of any role there locks them first (LockOrgOwners). NO
--- KEY: rows that refer to the membership of an owner are still inserted meanwhile.
+-- KEY: rows that refer to the membership of an owner are still inserted meanwhile. Not
+-- where the user is temporary: support is never an owner, and the owners there go on.
 SELECT m.org_id, m.user_id FROM membership m
-WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = @user_id)
+WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = @user_id AND o.support_request_id IS NULL)
 ORDER BY m.org_id, m.user_id FOR NO KEY UPDATE OF m;
 
 -- name: ListOrgMembers :many

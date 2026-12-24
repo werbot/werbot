@@ -65,8 +65,9 @@ CREATE TRIGGER support_request_forget_email BEFORE INSERT OR UPDATE ON support_a
 -- request without an end. The foreign key lets nobody be a member by the request of
 -- somebody else, with another role, or by one that is not active. It is checked at the
 -- commit: a transaction that ends an access closes the request and deletes the
--- membership in any order. A migration that inserts members and then alters the table
--- needs SET CONSTRAINTS ALL IMMEDIATE between the two (SQLSTATE 55006).
+-- membership in any order. A migration that inserts members, disables or removes them
+-- (support_access_over) and then alters the table needs SET CONSTRAINTS ALL IMMEDIATE
+-- between the two (SQLSTATE 55006).
 ALTER TABLE membership
     ADD COLUMN expires_at timestamptz NULL,
     ADD COLUMN support_request_id uuid NULL,
@@ -90,19 +91,60 @@ CREATE TRIGGER membership_support_fixed BEFORE UPDATE ON membership
         OR NEW.support_request_id IS NOT NULL AND (NEW.created_at > OLD.created_at OR NEW.expires_at > OLD.expires_at))
     EXECUTE FUNCTION membership_support_fixed();
 
+-- support_end_queue: the key of the advisory lock before the temporary membership of a
+-- person in an organization. A session start and a switch of the organization take it
+-- shared, whoever ends the access takes it alone, all directly before they lock the
+-- membership. Share locks of a row pass whoever waits for the row, so without it calls
+-- that overlap would keep an access from ending; nobody passes a waiter of an advisory
+-- lock. Whoever has it waits for nobody outside the organization, or not for long
+-- (support_end_all, dbx.EndingSupport): an owner who ends the access waits behind.
+-- What only refers to the membership (KEY SHARE) needs no turn: the end of an access does
+-- not change the key. The prefix keeps the key apart from the other advisory locks.
+CREATE FUNCTION support_end_queue(org uuid, person uuid) RETURNS bigint
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+RETURN hashtextextended('werbot_support_end:' || org::text || ':' || person::text, 0);
+
+-- support_end_all ends every access of a person that still goes on, for reason, in the
+-- order of org_id. Whoever has ended one and waits for the next would keep the first
+-- organization from ending its access, so the waits take 2 seconds together and then the
+-- transaction fails (SQLSTATE 55P03). lock_timeout alone counts each wait anew, and
+-- statement_timeout does not run in a COMMIT.
+-- +goose StatementBegin
+CREATE FUNCTION support_end_all(person uuid, reason text) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+    was text := current_setting('lock_timeout');
+    give_up timestamptz := clock_timestamp() + interval '2 seconds';
+    org uuid;
+BEGIN
+    FOR org IN SELECT org_id FROM membership
+      WHERE user_id = person AND support_request_id IS NOT NULL AND disabled_at IS NULL AND expires_at > now() ORDER BY org_id
+    LOOP
+        PERFORM set_config('lock_timeout', greatest(1, 1000 * extract(epoch FROM give_up - clock_timestamp()))::int::text, true);
+        PERFORM pg_advisory_xact_lock(support_end_queue(org, person));
+        PERFORM set_config('lock_timeout', greatest(1, 1000 * extract(epoch FROM give_up - clock_timestamp()))::int::text, true);
+        UPDATE membership SET expires_at = least(expires_at, now()), disabled_at = now(), disabled_reason = reason
+          WHERE org_id = org AND user_id = person AND support_request_id IS NOT NULL AND disabled_at IS NULL;
+    END LOOP;
+    PERFORM set_config('lock_timeout', was, true);
+END $$;
+-- +goose StatementEnd
+
 -- Whoever loses the right to support others is refused by every organization at once,
 -- as after the end of the time: the access ends now. That is with the first regular
 -- membership, in any organization, that is disabled or removed or whose sign-ins the
 -- organization ends (sessions_revoked_at), and with the right of an instance admin.
 -- By hand two ways end nothing: another user_id for a regular membership, and
--- session_replication_role = replica; one statement over the regular and the temporary
--- membership of a person can fail (SQLSTATE 27000) and then changes nothing.
+-- session_replication_role = replica.
 -- disabled_reason of the temporary membership says the first thing that happened, and
 -- nothing about the other organization. The rows of another
 -- organization are hidden from the one that does it, so the function runs as
--- werbot_owner, which sees the temporary memberships only. On membership it
--- runs BEFORE: the row of the temporary membership is locked before the sign-ins that
--- the deletion takes away, as at a switch of the organization.
+-- werbot_owner, which sees the temporary memberships only. It runs at the COMMIT, which
+-- can fail then: the accesses are the last locks of the transaction, so nothing that it
+-- does at home keeps another organization waiting. No statement of the transaction sees
+-- them ended. The sign-ins that it ended come before the accesses in this order, so a
+-- switch to such an organization locks the sign-in that it replaces before the access
+-- (lockLoginMember).
 CREATE POLICY support_end ON membership TO werbot_owner USING (support_request_id IS NOT NULL);
 -- +goose StatementBegin
 CREATE FUNCTION support_access_over() RETURNS trigger
@@ -115,24 +157,20 @@ BEGIN
     ELSE
         person := OLD.user_id;
     END IF;
-    UPDATE membership SET expires_at = least(expires_at, now()), disabled_at = now(), disabled_reason = TG_ARGV[0]
-     WHERE user_id = person AND support_request_id IS NOT NULL AND disabled_at IS NULL;
-    IF TG_OP = 'DELETE' THEN
-        RETURN OLD;
-    END IF;
-    RETURN NEW;
+    PERFORM support_end_all(person, TG_ARGV[0]);
+    RETURN NULL;
 END $$;
 -- +goose StatementEnd
 REVOKE EXECUTE ON FUNCTION support_access_over() FROM PUBLIC;
-CREATE TRIGGER membership_support_disabled BEFORE UPDATE ON membership
+CREATE CONSTRAINT TRIGGER membership_support_disabled AFTER UPDATE ON membership DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW WHEN (NEW.support_request_id IS NULL AND OLD.disabled_at IS NULL AND NEW.disabled_at IS NOT NULL)
     EXECUTE FUNCTION support_access_over('requester_disabled');
-CREATE TRIGGER membership_support_removed BEFORE DELETE ON membership
+CREATE CONSTRAINT TRIGGER membership_support_removed AFTER DELETE ON membership DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW WHEN (OLD.support_request_id IS NULL) EXECUTE FUNCTION support_access_over('requester_removed');
-CREATE TRIGGER membership_support_signed_out BEFORE UPDATE ON membership
+CREATE CONSTRAINT TRIGGER membership_support_signed_out AFTER UPDATE ON membership DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW WHEN (NEW.support_request_id IS NULL AND NEW.disabled_at IS NULL AND NEW.sessions_revoked_at IS DISTINCT FROM OLD.sessions_revoked_at)
     EXECUTE FUNCTION support_access_over('requester_signed_out');
-CREATE TRIGGER users_support_admin AFTER UPDATE ON users
+CREATE CONSTRAINT TRIGGER users_support_admin AFTER UPDATE ON users DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW WHEN (OLD.instance_admin AND NOT NEW.instance_admin) EXECUTE FUNCTION support_access_over('requester_not_admin');
 
 -- The request whose temporary member the session was started by. It is history, as
@@ -153,6 +191,8 @@ DROP TRIGGER membership_support_signed_out ON membership;
 DROP TRIGGER membership_support_removed ON membership;
 DROP TRIGGER membership_support_disabled ON membership;
 DROP FUNCTION support_access_over();
+DROP FUNCTION support_end_all(uuid, text);
+DROP FUNCTION support_end_queue(uuid, uuid);
 DROP POLICY support_end ON membership;
 DROP TRIGGER membership_support_fixed ON membership;
 DROP FUNCTION membership_support_fixed();

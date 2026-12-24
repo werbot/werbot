@@ -173,3 +173,52 @@ func TestSupportForeignKeyIndexes(t *testing.T) {
 		assert.Contains(t, plan, `"Index Cond"`)
 	}
 }
+
+// TestSupportAccessOverAndReference: the end at the commit and the check of
+// membership_support_request_fk, which is deferred too, meet in one commit, in either
+// order: an account or an organization goes with an access that goes on, or an access
+// begins in the transaction that takes the right to it.
+func TestSupportAccessOverAndReference(t *testing.T) {
+	const (
+		end   = `WITH m AS (DELETE FROM membership WHERE support_request_id = @request) UPDATE support_access_request SET status = 'ended' WHERE id = @request`
+		grant = `WITH r AS (UPDATE support_access_request SET status = 'active', started_at = now(), expires_at = now() + duration WHERE id = @request RETURNING *)
+			INSERT INTO membership (org_id, user_id, role, expires_at, support_request_id) SELECT org_id, requested_by, role, expires_at, id FROM r`
+		disable = "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE org_id = @home AND user_id = @person"
+		remove  = "DELETE FROM membership WHERE org_id = @home AND user_id = @person"
+		noUser  = "DELETE FROM users WHERE id = @person"
+		noOrg   = "DELETE FROM organization WHERE id = @org"
+	)
+	s := newOverStand(t)
+	for name, c := range map[string]struct {
+		statements []string
+		want       string
+	}{
+		"account, home first":        {[]string{remove, end, noUser}, "gone"},
+		"account, access first":      {[]string{end, remove, noUser}, "gone"},
+		"organization, home first":   {[]string{disable, noOrg}, "gone"},
+		"organization, access first": {[]string{noOrg, disable}, "gone"},
+		"grant, home first":          {[]string{disable, grant}, "requester_disabled"},
+		"grant, access first":        {[]string{grant, disable}, "requester_disabled"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			org := dbtest.NewTenant(t, s.login, "c")
+			user, request := dbtest.NewSupport(t, s.login, org)
+			s.member(t, s.home, user)
+			if c.want == "gone" {
+				dbtest.GrantSupport(t, s.login, request)
+			}
+			require.NoError(t, pgx.BeginFunc(t.Context(), s.sys, func(tx pgx.Tx) error {
+				for _, sql := range c.statements {
+					tag, err := tx.Exec(t.Context(), sql, pgx.NamedArgs{"request": request, "home": s.home, "person": user, "org": org.ID})
+					if err != nil {
+						return err
+					}
+					assert.EqualValues(t, 1, tag.RowsAffected(), "control: %s", sql)
+				}
+				return nil
+			}))
+			assert.Equal(t, c.want, one[string](t, s.sys, `SELECT coalesce((SELECT disabled_reason FROM membership WHERE support_request_id = $1 AND expires_at <= now()),
+				CASE WHEN EXISTS (SELECT 1 FROM membership WHERE support_request_id = $1) THEN 'open' ELSE 'gone' END)`, request))
+		})
+	}
+}

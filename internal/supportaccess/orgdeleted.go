@@ -55,11 +55,8 @@ func (s *Service) OrgDeleted(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) er
 			return errRequesterBusy
 		}
 		c := deleted(row.Status, "organization_deleted")
-		r, err := s.close(ctx, tx, fromRow(row), c)
-		if err == nil {
-			err = auditInstance(ctx, tx, r, c.by, c.verb, c.data())
-		}
-		if err != nil {
+		c.both = true
+		if _, err := s.close(ctx, tx, fromRow(row), c); err != nil {
 			return fmt.Errorf("supportaccess: end %s: %w", row.ID, err)
 		}
 	}

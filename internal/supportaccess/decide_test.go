@@ -183,7 +183,9 @@ func TestDecisionNeedsOwner(t *testing.T) {
 func TestDecisionRereadsOwner(t *testing.T) {
 	for _, change := range []string{"role = 'admin'", "disabled_at = now(), disabled_reason = 'scim'"} {
 		s := newStand(t)
-		for name, d := range s.decisions() {
+		decisions := s.decisions()
+		delete(decisions, "revoke") // TestRevokeRereadsOwner
+		for name, d := range decisions {
 			t.Run(name+" "+change, func(t *testing.T) {
 				r := d.ready(t)
 				before := s.all(t)

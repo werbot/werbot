@@ -90,17 +90,17 @@ func (f *flood) insert(ctx context.Context, out any, sql string, args ...any) er
 	return f.sys.QueryRow(ctx, sql, args...).Scan(out)
 }
 
-// signedIn is a new browser session of staff at home with a fresh second factor.
-func (f *flood) signedIn(ctx context.Context) (principal.Principal, error) {
+// signedIn is a new browser session of staff in org with a fresh second factor.
+func (s *stand) signedIn(ctx context.Context, org uuid.UUID) (principal.Principal, error) {
 	now := time.Now()
-	p := principal.Principal{UserID: f.staff, OrgID: f.home, Role: principal.RoleOwner, AuthMethod: principal.AuthMethodCookie, MFAAt: &now}
-	err := f.insert(ctx, &p.SessionID, `INSERT INTO user_session (token_hash, user_id, org_id, expires_at, mfa_at)
-		VALUES (uuid_send(gen_random_uuid()), $1, $2, now() + interval '1 hour', now()) RETURNING id`, f.staff, f.home)
+	p := principal.Principal{UserID: s.staff, OrgID: org, Role: principal.RoleOwner, AuthMethod: principal.AuthMethodCookie, MFAAt: &now}
+	err := s.sys.QueryRow(ctx, `INSERT INTO user_session (token_hash, user_id, org_id, expires_at, mfa_at)
+		VALUES (uuid_send(gen_random_uuid()), $1, $2, now() + interval '1 hour', now()) RETURNING id`, s.staff, org).Scan(&p.SessionID)
 	return p, err
 }
 
 func (f *flood) switches(ctx context.Context) error {
-	p, err := f.signedIn(ctx)
+	p, err := f.signedIn(ctx, f.home)
 	if err == nil {
 		_, err = f.ids.SwitchOrganization(principal.With(ctx, p), f.second, "test")
 	}
@@ -108,7 +108,7 @@ func (f *flood) switches(ctx context.Context) error {
 }
 
 func (f *flood) approvesDevice(ctx context.Context) error {
-	p, err := f.signedIn(ctx)
+	p, err := f.signedIn(ctx, f.home)
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func (f *flood) approvesDevice(ctx context.Context) error {
 }
 
 func (f *flood) approvesSignIn(ctx context.Context) error {
-	p, err := f.signedIn(ctx)
+	p, err := f.signedIn(ctx, f.home)
 	if err != nil {
 		return err
 	}
@@ -141,7 +141,7 @@ func (f *flood) approvesSignIn(ctx context.Context) error {
 }
 
 func (f *flood) createsProfile(ctx context.Context) error {
-	p, err := f.signedIn(ctx)
+	p, err := f.signedIn(ctx, f.home)
 	if err != nil {
 		return err
 	}
@@ -162,7 +162,7 @@ func (f *flood) asksAccess(ctx context.Context) error {
 		return err
 	}
 	var left int
-	if e := f.insert(ctx, &left, "SELECT count(*) FROM membership WHERE support_request_id = $1", f.request); e == nil && left == 0 {
+	if e := f.insert(ctx, &left, "SELECT count(*) FROM membership WHERE support_request_id = $1 AND disabled_at IS NULL", f.request); e == nil && left == 0 {
 		return nil
 	}
 	return err

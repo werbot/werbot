@@ -15,16 +15,15 @@ import (
 	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
 
-// The decisions of an owner. Each one checks itself that p is a person, no support
-// and an enabled owner of p.OrgID, once more under the lock of that membership; a
-// request of another organization is apperr.ErrNotFound. That the second factor of p
-// is fresh is for the caller to check.
+// The decisions of an owner. Each one checks itself that p is a person, no support and
+// an enabled owner of p.OrgID, once more under the lock of that membership (Revoke after
+// its wait, without the lock); a request of another organization is apperr.ErrNotFound.
+// That the second factor of p is fresh is for the caller to check.
 
 // The decisions, by the verb of their event.
 const (
 	approve = "approve"
 	deny    = "deny"
-	revoke  = "revoke"
 )
 
 // errNotOwner refuses a decision of anybody but an owner.
@@ -42,7 +41,7 @@ func (s *Service) Approve(ctx context.Context, p principal.Principal, id uuid.UU
 		if err := stillAllowed(ctx, tx, r.OrgID, requester); err != nil {
 			return Request{}, err
 		}
-		if err := audit(ctx, tx, r, &p.UserID, approve, nil); err != nil {
+		if err := audit(ctx, tx, r, &p.UserID, approve, txStart, nil); err != nil {
 			return Request{}, err
 		}
 		if _, err := s.start(ctx, tx, r.OrgID, requester, r.Role, r.Duration, r.Reason, r.ID); err != nil {
@@ -65,20 +64,10 @@ func (s *Service) Deny(ctx context.Context, p principal.Principal, id uuid.UUID)
 	})
 }
 
-// Revoke ends the active access id at once, in every state of the organization.
-func (s *Service) Revoke(ctx context.Context, p principal.Principal, id uuid.UUID) (Request, error) {
-	return s.decide(ctx, p, id, revoke, func(tx pgx.Tx, r Request) (Request, error) {
-		if r.Status != statusActive {
-			return Request{}, ErrNotActive
-		}
-		return s.close(ctx, tx, r, closing{status: "revoked", verb: revoke, by: &p.UserID})
-	})
-}
-
 // decide runs fn with the request id of p's organization for p, an owner of it, under
 // the locks of both accounts and those of lockDecision.
 func (s *Service) decide(ctx context.Context, p principal.Principal, id uuid.UUID, decision string, fn func(tx pgx.Tx, r Request) (Request, error)) (Request, error) {
-	if p.Role != principal.RoleOwner || p.IsAgent() || p.SupportRequestID != nil {
+	if !decides(p) {
 		return Request{}, errNotOwner
 	}
 	return s.inTx(ctx, func(tx pgx.Tx) (Request, error) {
@@ -93,15 +82,18 @@ func (s *Service) decide(ctx context.Context, p principal.Principal, id uuid.UUI
 	})
 }
 
+// decides reports whether p may decide, as far as p tells.
+func decides(p principal.Principal) bool {
+	return p.Role == principal.RoleOwner && !p.IsAgent() && p.SupportRequestID == nil
+}
+
 // lockDecision locks what the decision of p about r needs after the accounts, in the
-// order of lock: the organization, but for revoke, then the membership of p and, for
-// approve, the requester's own ones. It refuses when p is no owner any more or the
-// requester may support nobody.
+// order of lock: the organization, then the membership of p and, for approve, the
+// requester's own ones. It refuses when p is no owner any more or the requester may
+// support nobody.
 func lockDecision(ctx context.Context, tx pgx.Tx, p principal.Principal, r Request, decision string) error {
-	if decision != revoke {
-		if err := orgstate.LockNotDeleted(ctx, tx, r.OrgID); err != nil {
-			return err
-		}
+	if err := orgstate.LockNotDeleted(ctx, tx, r.OrgID); err != nil {
+		return err
 	}
 	var requester *uuid.UUID
 	if decision == approve {

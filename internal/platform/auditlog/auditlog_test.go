@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -92,4 +93,20 @@ func TestWriteRejectsInvalid(t *testing.T) {
 	var n int
 	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM audit_event").Scan(&n))
 	assert.Zero(t, n)
+}
+
+// TestWriteAt: an event has the start of its transaction as its time, or the one it names.
+func TestWriteAt(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	at := time.Now().Add(-time.Minute).Truncate(time.Microsecond)
+	require.NoError(t, dbx.System(t.Context(), pool, "test", func(tx pgx.Tx) error {
+		require.NoError(t, auditlog.Write(t.Context(), tx, auditlog.Event{ActorKind: "system", Action: "x.now"}))
+		require.NoError(t, auditlog.Write(t.Context(), tx, auditlog.Event{ActorKind: "system", Action: "x.at", At: at}))
+		var start, now, named time.Time
+		require.NoError(t, tx.QueryRow(t.Context(), `SELECT now(), (SELECT created_at FROM audit_event WHERE action = 'x.now'),
+			(SELECT created_at FROM audit_event WHERE action = 'x.at')`).Scan(&start, &now, &named))
+		assert.True(t, start.Equal(now))
+		assert.True(t, at.Equal(named))
+		return nil
+	}))
 }

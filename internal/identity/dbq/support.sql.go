@@ -60,8 +60,7 @@ func (q *Queries) DeleteSupportMember(ctx context.Context, arg DeleteSupportMemb
 }
 
 const endSupportAccess = `-- name: EndSupportAccess :exec
-UPDATE membership SET expires_at = least(expires_at, now()), disabled_at = now(), disabled_reason = 'requester_signed_out'
-WHERE user_id = $1 AND support_request_id IS NOT NULL AND disabled_at IS NULL
+SELECT support_end_all($1, 'requester_signed_out')
 `
 
 // What support_access_over does, for a person who is signed out of every organization
@@ -89,4 +88,62 @@ func (q *Queries) LockSupportMember(ctx context.Context, arg LockSupportMemberPa
 	var user_id uuid.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const lockTemporaryRole = `-- name: LockTemporaryRole :one
+SELECT role, (disabled_at IS NOT NULL)::bool AS disabled, true AS support FROM membership
+WHERE org_id = $1 AND user_id = $2 AND support_request_id IS NOT NULL FOR NO KEY UPDATE
+`
+
+type LockTemporaryRoleParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+type LockTemporaryRoleRow struct {
+	Role     string
+	Disabled bool
+	Support  bool
+}
+
+// LockMemberRole of a temporary member, after QueueForSupportEnd. It can be disabled and
+// signed out, not removed or changed: NO KEY, so what refers to the membership goes on
+// and does not hold it up.
+func (q *Queries) LockTemporaryRole(ctx context.Context, arg LockTemporaryRoleParams) (LockTemporaryRoleRow, error) {
+	row := q.db.QueryRow(ctx, lockTemporaryRole, arg.OrgID, arg.UserID)
+	var i LockTemporaryRoleRow
+	err := row.Scan(&i.Role, &i.Disabled, &i.Support)
+	return i, err
+}
+
+const queueForSupportEnd = `-- name: QueueForSupportEnd :execrows
+SELECT pg_advisory_xact_lock(support_end_queue(org_id, user_id)) FROM membership
+WHERE org_id = $1 AND user_id = $2 AND support_request_id IS NOT NULL
+`
+
+type QueueForSupportEndParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// Directly before a lock of the temporary membership of the person in the organization,
+// and a statement of its own: no session start of the person passes it
+// (support_end_queue). For anybody else it locks nothing.
+func (q *Queries) QueueForSupportEnd(ctx context.Context, arg QueueForSupportEndParams) (int64, error) {
+	result, err := q.db.Exec(ctx, queueForSupportEnd, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const shareOwnMemberships = `-- name: ShareOwnMemberships :exec
+SELECT org_id FROM membership WHERE user_id = $1 AND support_request_id IS NULL ORDER BY org_id FOR SHARE
+`
+
+// The regular memberships of the user, before EndSupportAccess: whoever disables or signs
+// out the user there has the sign-ins and then waits for the accesses at the commit.
+func (q *Queries) ShareOwnMemberships(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, shareOwnMemberships, userID)
+	return err
 }

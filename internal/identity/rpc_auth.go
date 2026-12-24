@@ -120,7 +120,7 @@ func (h *Handler) RequestPasswordReset(ctx context.Context, req *connect.Request
 // ResetPassword is public: the one-time token is the credential.
 func (h *Handler) ResetPassword(ctx context.Context, req *connect.Request[werbotv1.ResetPasswordRequest]) (*connect.Response[werbotv1.ResetPasswordResponse], error) {
 	if err := h.svc.ResetPassword(ctx, req.Msg.GetToken(), req.Msg.GetNewPassword()); err != nil {
-		return nil, apperr.ToConnect(err)
+		return nil, apperr.Busy(err)
 	}
 	return connect.NewResponse(&werbotv1.ResetPasswordResponse{}), nil
 }

@@ -35,8 +35,26 @@ func (s *Service) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.
 // locks in this order: lockLoginMember, ssoRequired, the second factor,
 // createSession. One that a password opens calls recheckPassword too. The lock
 // is shared: to change the user later in the transaction, take LockUser first.
-func lockLoginMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (dbq.LockLoginMemberRow, error) {
+//
+// replaced is the session that the new one takes the place of (uuid.Nil: none). It is
+// locked here only before a temporary membership: whoever disables the person at home has
+// ended it and then waits for the access (support_access_over), and who waits for it
+// must not keep others from ending the access. For a regular membership it stays the
+// last lock (switchSession).
+func lockLoginMember(ctx context.Context, st *dbq.Queries, orgID, userID, replaced uuid.UUID) (dbq.LockLoginMemberRow, error) {
 	r, err := st.LockLoginMember(ctx, dbq.LockLoginMemberParams{OrgID: orgID, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) { // support, or no member
+		if err := st.ShareUser(ctx, userID); err != nil {
+			return dbq.LockLoginMemberRow{}, err
+		}
+		if err := st.LockReplacedSession(ctx, replaced); err != nil {
+			return dbq.LockLoginMemberRow{}, err
+		}
+		if err := st.QueueForSwitch(ctx, dbq.QueueForSwitchParams{OrgID: orgID, UserID: userID}); err != nil {
+			return dbq.LockLoginMemberRow{}, err
+		}
+		r, err = st.LockLoginMember(ctx, dbq.LockLoginMemberParams{OrgID: orgID, UserID: userID, Support: true})
+	}
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || err == nil && r.Disabled:
 		return dbq.LockLoginMemberRow{}, ErrMembershipDisabled

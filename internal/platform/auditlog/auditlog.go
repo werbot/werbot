@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -37,6 +38,9 @@ type Event struct {
 	// is no member yet or decides about it (support_access.*). Every other event
 	// of support gets its mark from Write.
 	SupportRequestID *uuid.UUID
+	// At is when it happened, for Write: the zero value is the start of the transaction,
+	// which is too early for something that has waited in it.
+	At time.Time
 }
 
 // SupportKey is the mark of an event that support access causes, in its data.
@@ -54,13 +58,15 @@ func ActorKind(actor *uuid.UUID) string {
 	return "user"
 }
 
+const into = "INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id, ip, data"
+
 // columns is the audit_event insert of Write and InsertFrom.
-const columns = "INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id, ip, data)"
+const columns = into + ")"
 
 // returning tells whether the event got the mark of support access.
 const returning = " RETURNING data ? '" + SupportKey + "' AS support"
 
-const insert = columns + " VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb"
+const insert = " VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb"
 
 // Write inserts e into audit_event inside tx and marks its actor active in
 // the organization (usage.Record), unless support access caused the event.
@@ -79,7 +85,12 @@ func Write(ctx context.Context, tx pgx.Tx, e Event) error {
 	if actor {
 		byActor = "$2"
 	}
-	sql := insert + markSQL("$1", bySession, byActor) + ")"
+	column, at := "", ""
+	if !e.At.IsZero() {
+		args = append(args, e.At)
+		column, at = ", created_at", ", $"+strconv.Itoa(len(args))
+	}
+	sql := into + column + ")" + insert + markSQL("$1", bySession, byActor) + at + ")"
 	kind, id, active := activeSubject(ctx, e)
 	support := e.SupportRequestID != nil
 	if active && actor {

@@ -195,7 +195,7 @@ func TestDecisionLockOrder(t *testing.T) {
 	}
 	for name, d := range s.decisions() {
 		order := map[string][]string{"approve": {account, organization, own, request}, "deny": {account, organization, owners, request},
-			"revoke": {account, owners, request}}[name]
+			"revoke": {account, request}}[name]
 		for i, first := range order[:len(order)-1] {
 			r := d.ready(t)
 			waits(name, d.do, r.ID, first, order[i+1:]...)

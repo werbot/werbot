@@ -75,6 +75,9 @@ func list(ctx context.Context, tx pgx.Tx, arg dbq.ListRequestsParams) ([]Request
 	for i, row := range rows {
 		out[i] = fromRow(row.SupportAccessRequest)
 		out[i].OrgName = row.OrgName
+		if row.EndedAs != nil {
+			out[i].Status, out[i].ExpiresAt = *row.EndedAs, *row.EndedAt
+		}
 	}
 	return out, err
 }

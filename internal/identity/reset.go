@@ -71,7 +71,19 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if err := markEmailVerified(ctx, tx, *c.UserID, c.Email); err != nil {
 			return err
 		}
-		if err := st.EndSupportAccess(ctx, *c.UserID); err != nil { // before the sign-ins, as a deprovisioning
+		// The support accesses do not come last here, as they do when the person is disabled
+		// (support_access_over): SCIM of the organization that gets support has the access and then waits
+		// for the sign-ins there, which this would have ended. So they come before the
+		// sign-ins, and the rest has a limit. The own memberships come first: whoever
+		// disables the person there has the sign-ins and then waits for the accesses.
+		if err := st.ShareOwnMemberships(ctx, *c.UserID); err != nil {
+			return err
+		}
+		if tx, err = dbx.EndingSupport(ctx, tx, uuid.Nil, *c.UserID); err != nil {
+			return err
+		}
+		st = newStore(tx)
+		if err := st.EndSupportAccess(ctx, *c.UserID); err != nil {
 			return err
 		}
 		if err := st.DeleteUserSessions(ctx, *c.UserID); err != nil {

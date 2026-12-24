@@ -228,16 +228,16 @@ func TestSupportAccessOverOnDelete(t *testing.T) {
 	assert.Zero(t, one[int](t, s.sys, "SELECT count(*) FROM membership WHERE user_id = $1", user))
 }
 
-// TestSupportAccessOverLocksFirst: the temporary membership is locked before the
-// sign-ins that the removal takes away: a switch has it while it wants the sign-in.
-func TestSupportAccessOverLocksFirst(t *testing.T) {
+// TestSupportAccessOverLocksLast: the access is locked after the sign-ins that the
+// removal takes away: a switch has the sign-in while it wants the access.
+func TestSupportAccessOverLocksLast(t *testing.T) {
 	s := newOverStand(t)
 	user, inA := s.supporter(t, s.a)
 	s.exec(t, "INSERT INTO user_session (token_hash, user_id, org_id, expires_at) VALUES ('x', $1, $2, now() + interval '1 day')", user, s.home)
 	tx, err := s.sys.Begin(t.Context())
 	require.NoError(t, err)
 	defer tx.Rollback(context.Background()) //nolint:errcheck // done on success
-	_, err = tx.Exec(t.Context(), "SELECT FROM membership WHERE support_request_id = $1 FOR SHARE", inA)
+	_, err = tx.Exec(t.Context(), "SELECT FROM user_session WHERE user_id = $1 FOR UPDATE", user)
 	require.NoError(t, err)
 	login, done := dbtest.LoginPool(t, s.login), make(chan error, 1)
 	go func() {
@@ -247,7 +247,8 @@ func TestSupportAccessOverLocksFirst(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return one[int](t, login, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 1
 	}, 20*time.Second, 5*time.Millisecond, "it waits")
-	_, err = tx.Exec(t.Context(), "SELECT FROM user_session WHERE user_id = $1 FOR UPDATE NOWAIT", user)
+	assert.True(t, one[bool](t, login, "SELECT pg_try_advisory_xact_lock_shared(support_end_queue($1, $2))", s.a.ID, user))
+	_, err = tx.Exec(t.Context(), "SELECT FROM membership WHERE support_request_id = $1 FOR SHARE NOWAIT", inA)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit(t.Context()))
 	require.NoError(t, <-done)

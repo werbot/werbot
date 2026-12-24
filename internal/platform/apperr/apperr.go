@@ -4,6 +4,7 @@ package apperr
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"connectrpc.com/connect"
 )
@@ -55,6 +56,18 @@ func ToConnect(err error) error {
 		return connect.NewError(connect.CodeUnavailable, &maskedError{"unavailable", err})
 	}
 	return connect.NewError(connect.CodeInternal, &maskedError{"internal error", err})
+}
+
+// Busy is ToConnect for a call that waits for locks of others: when the database gave
+// up the wait (statement_timeout, lock_timeout), nothing has changed and another try may
+// get through. ToConnect itself keeps such an error internal, as a gateway takes
+// Unavailable for an outage of the server.
+func Busy(err error) error {
+	var db interface{ SQLState() string } // *pgconn.PgError
+	if errors.As(err, &db) && slices.Contains([]string{"57014", "55P03"}, db.SQLState()) {
+		return connect.NewError(connect.CodeUnavailable, &maskedError{"busy, try again later", err})
+	}
+	return ToConnect(err)
 }
 
 type maskedError struct {

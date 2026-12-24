@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk/recordings"
@@ -100,7 +101,11 @@ func (l *Lifecycle) delete(ctx context.Context, orgID, askedBy uuid.UUID, byOwne
 		if purgeAfter, err = markDeleted(ctx, tx, orgID, askedBy, byOwner, byDefault); err != nil {
 			return err
 		}
-		// Before the sign-out: a temporary membership is locked before its sign-ins.
+		// Before the sign-out: a temporary membership is locked before its sign-ins. All that
+		// comes after it has a limit.
+		if tx, err = dbx.EndingSupport(ctx, tx, orgID, uuid.Nil); err != nil {
+			return err
+		}
 		if err := l.support.OrgDeleted(ctx, tx, orgID); err != nil {
 			return err // as it is: a client reads the refusal
 		}

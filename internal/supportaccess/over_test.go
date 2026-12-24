@@ -70,10 +70,10 @@ func newLossStand(t *testing.T) *stand {
 }
 
 // TestMeetsLostRight: staff loses the right at the same moment as the access ends by
-// their own hand, ends by the job, or begins. Whichever comes second waits for the
-// first; there is no deadlock, both succeed or the approval is refused, and in either
-// order no access is left. Only an approval after a forced sign-out starts one: nothing
-// has been taken away for good, and the person has to sign in again.
+// their own hand, ends by an owner, or begins. There is no deadlock, both succeed or the
+// approval is refused, and in either order no access is left. Only an approval after a
+// forced sign-out starts one: nothing has been taken away for good, and the person has to
+// sign in again.
 func TestMeetsLostRight(t *testing.T) {
 	ctx := context.Background()
 	for name, op := range map[string]struct {
@@ -103,13 +103,17 @@ func TestMeetsLostRight(t *testing.T) {
 				assert.Zero(t, s.members(t, r))
 				assert.NotEqual(t, statusActive, s.now(t, r.ID).Status)
 			}
+			// An approval needs the own membership of staff, a loss of the admin right the
+			// account. Else nobody waits: the loss takes the access at the commit only, and
+			// the first step of an end is over by then.
+			waits := name == "approve" || way == "no admin"
 			t.Run(name+" before "+way, func(t *testing.T) {
 				s := newLossStand(t)
 				r := op.ready(s, t)
 				var done <-chan error
 				s.svc.cfg.Identity = between{s.ids, func() {
 					done = s.started(t, func() error { return s.system(func(tx pgx.Tx) error { return lose(s, tx) }) })
-					assert.Empty(t, done, "it waits")
+					assert.Equal(t, waits, len(done) == 0, "it waits")
 				}}
 				require.NoError(t, op.do(s, r))
 				require.NoError(t, <-done)
@@ -123,7 +127,7 @@ func TestMeetsLostRight(t *testing.T) {
 				require.NoError(t, s.system(func(tx pgx.Tx) error {
 					err := lose(s, tx)
 					done = s.started(t, func() error { return op.do(s, r) })
-					assert.Empty(t, done, "it waits")
+					assert.Equal(t, waits, len(done) == 0, "it waits")
 					return err
 				}))
 				require.ErrorIs(t, <-done, op.late[way])
@@ -138,8 +142,9 @@ func TestMeetsLostRight(t *testing.T) {
 }
 
 // TestLostRightMeetsOrgDeletion: staff loses the right at the same moment as the
-// customer's organization is deleted, which ends the access. Whichever comes second waits
-// for the first, and both succeed.
+// customer's organization is deleted, which ends the access. Both succeed. A loss waits for
+// the deletion. The deletion waits only for whoever holds the account: a loss at home takes
+// the access at the commit.
 func TestLostRightMeetsOrgDeletion(t *testing.T) {
 	for way, lose := range losses {
 		check := func(t *testing.T, s *stand, r Request) {
@@ -174,7 +179,7 @@ func TestLostRightMeetsOrgDeletion(t *testing.T) {
 			require.NoError(t, s.system(func(tx pgx.Tx) error {
 				err := lose(s, tx)
 				done = s.started(t, func() error { return s.deleteOrg(t, s.ids.RevokeOrgSessions) })
-				assert.Empty(t, done, "it waits")
+				assert.Equal(t, way == "no admin", len(done) == 0, "it waits")
 				return err
 			}))
 			require.NoError(t, <-done)

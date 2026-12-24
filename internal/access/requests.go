@@ -23,6 +23,9 @@ const maxReason = 1024
 func denied(msg string) error { return fmt.Errorf("%s: %w", msg, apperr.ErrPermissionDenied) }
 func failed(msg string) error { return fmt.Errorf("%s: %w", msg, apperr.ErrFailedPrecondition) }
 
+// errRequesterGone refuses a request of somebody who is no member any more.
+var errRequesterGone = denied("requester is no longer a member of the organization")
+
 // text trims s and refuses more than maxReason characters.
 func text(name, s string) (string, error) {
 	s = strings.TrimSpace(s)
@@ -96,6 +99,9 @@ func insert(ctx context.Context, st *dbq.Queries, a Approval, status string, ttl
 		}
 	}
 	row, err := st.CreateApproval(ctx, arg)
+	if pgConstraint(err) == "approval_org_id_requester_user_id_fkey" { // a support access that ended while the call waited
+		return Approval{}, errRequesterGone
+	}
 	if err != nil {
 		return Approval{}, err
 	}

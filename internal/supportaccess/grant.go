@@ -49,7 +49,7 @@ func (s *Service) start(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID,
 		return Request{}, notPending(err)
 	}
 	r := fromRow(row)
-	return r, audit(ctx, tx, r, nil, "start", map[string]any{"user_id": userID, "role": r.Role, "expires_at": r.ExpiresAt.UTC(), "reason": reason})
+	return r, audit(ctx, tx, r, nil, "start", txStart, map[string]any{"user_id": userID, "role": r.Role, "expires_at": r.ExpiresAt.UTC(), "reason": reason})
 }
 
 func notPending(err error) error {

@@ -5,11 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -55,7 +57,7 @@ func TestSupportSignOuts(t *testing.T) {
 }
 
 // TestResetEndsAccessFirst: a password reset locks the temporary membership before the
-// sign-ins, as the end of a membership at home does.
+// sign-ins, unlike the end of a membership at home (support_access_over).
 func TestResetEndsAccessFirst(t *testing.T) {
 	s := newSupportStand(t)
 	s.grant(t, s.request)
@@ -69,6 +71,27 @@ func TestResetEndsAccessFirst(t *testing.T) {
 			return nil
 		}))
 	assert.Zero(t, sessionsOf(t, s.pool, s.staff))
+}
+
+// TestResetWhileBusy: a reset that cannot end the access in time says so and changes
+// nothing, and the link still works.
+func TestResetWhileBusy(t *testing.T) {
+	s := newSupportStand(t)
+	s.grant(t, s.request)
+	raw := s.resetToken(t)
+	reset := func() error {
+		_, err := newAuthClient(t, s.svc).ResetPassword(context.Background(), connect.NewRequest(&werbotv1.ResetPasswordRequest{Token: raw, NewPassword: "new correct horse"}))
+		return err
+	}
+	tx, err := s.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer tx.Rollback(context.Background()) //nolint:errcheck // a no-op after the first one
+	require.NoError(t, lock("SELECT FROM membership WHERE support_request_id = $1 FOR UPDATE", s.request)(tx))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(reset()))
+	require.NoError(t, tx.Rollback(t.Context()))
+	assert.Equal(t, "open", dbtest.SupportState(t, s.pool, s.request))
+	require.NoError(t, reset(), "the same link")
+	assert.Equal(t, "requester_signed_out", dbtest.SupportState(t, s.pool, s.request))
 }
 
 // refusals are the answers of the identity provider of home about staff after which home
@@ -114,7 +137,7 @@ func TestRefusedByProvider(t *testing.T) {
 
 // TestRefusedByProviderMeetsSwitch: the sign-out and a switch of staff to the customer
 // at the same time: whichever comes second waits for the first, there is no deadlock,
-// and no access is left. The temporary membership is locked before the sign-ins.
+// and no access is left. The sign-ins are locked before the temporary membership.
 func TestRefusedByProviderMeetsSwitch(t *testing.T) {
 	for name, refuse := range refusals {
 		t.Run(name+" first", func(t *testing.T) {
@@ -122,7 +145,7 @@ func TestRefusedByProviderMeetsSwitch(t *testing.T) {
 			deps, done := s.deps.deps(), make(chan error, 1)
 			deps.EndSessionRuns = func(ctx context.Context, _ pgx.Tx, _ []uuid.UUID, _ string) error {
 				_, err := s.pool.Exec(ctx, "SELECT FROM membership WHERE support_request_id = $1 FOR SHARE NOWAIT", s.request)
-				assert.ErrorContains(t, err, "55P03", "the sign-out has it")
+				assert.NoError(t, err, "the sign-out takes it at the commit")
 				go func() { done <- toCustomer() }()
 				endsOrWaits(t, s.pool, done)
 				assert.Empty(t, done, "it waits")

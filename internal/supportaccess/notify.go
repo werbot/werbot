@@ -67,10 +67,10 @@ func mailFailed(ctx context.Context, tx pgx.Tx, ref uuid.UUID) error {
 		return err
 	}
 	r := fromRow(row)
-	if err := audit(ctx, tx, r, nil, "notify_failed", nil); err != nil {
+	if err := audit(ctx, tx, r, nil, "notify_failed", txStart, nil); err != nil {
 		return err
 	}
-	return auditInstance(ctx, tx, r, nil, "notify_failed", nil)
+	return auditInstance(ctx, tx, r, nil, "notify_failed", txStart, nil)
 }
 
 // short writes whole minutes without zero parts: 4h, 1h30m, 15m.

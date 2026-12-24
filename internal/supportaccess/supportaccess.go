@@ -33,10 +33,13 @@ const (
 )
 
 // The statuses of a request that this package tells apart. The others are its ends:
-// denied, expired, ended and revoked.
+// denied and expired. statusRevoked and statusEnded are also why the membership of an access
+// is disabled that an owner or the person has ended (EndMember).
 const (
 	statusPending = "pending"
 	statusActive  = "active"
+	statusRevoked = "revoked"
+	statusEnded   = "ended"
 )
 
 // The refusals of a request, of its start and of its end. An organization that is being deleted

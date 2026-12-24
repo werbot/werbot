@@ -93,7 +93,7 @@ var ErrSSORequired = fmt.Errorf("organization requires sso: %w", apperr.ErrFaile
 // who must use the identity provider of orgID is ErrSSORequired. A password opens no
 // temporary membership (SwitchOrganization does): ErrMembershipDisabled.
 func lockPasswordLogin(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
-	m, err := lockLoginMember(ctx, st, orgID, userID)
+	m, err := lockLoginMember(ctx, st, orgID, userID, uuid.Nil)
 	if err == nil && m.Support {
 		err = ErrMembershipDisabled
 	}

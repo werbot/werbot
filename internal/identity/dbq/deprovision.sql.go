@@ -62,9 +62,8 @@ type RecordSignOutParams struct {
 // session start refuses a user who was authenticated at or before it. Once in a
 // transaction, also with DisableMembership: see there. It ends the support access of the
 // member to other organizations (support_access_over), whose rows this organization does
-// not see. A switch to one of them locks that row before the sign-in that it replaces, so
-// this comes first, as DisableMembership does. The account is not locked: row-level
-// security hides it from a transaction that runs for nobody.
+// not see, at the commit: after the sign-ins that end here. The account is not locked:
+// row-level security hides it from a transaction that runs for nobody.
 func (q *Queries) RecordSignOut(ctx context.Context, arg RecordSignOutParams) error {
 	_, err := q.db.Exec(ctx, recordSignOut, arg.OrgID, arg.UserID)
 	return err

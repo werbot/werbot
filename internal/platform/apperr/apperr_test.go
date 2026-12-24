@@ -58,3 +58,24 @@ func TestToConnectResourceExhausted(t *testing.T) {
 	assert.Equal(t, connect.CodeResourceExhausted, ce.Code())
 	assert.Equal(t, "too many requests", ce.Message())
 }
+
+type stateError string
+
+func (e stateError) Error() string    { return "ERROR: secret detail (SQLSTATE " + string(e) + ")" }
+func (e stateError) SQLState() string { return string(e) }
+
+// TestBusy: only a wait that the database gave up is busy, and the text tells nothing of
+// the statement; ToConnect keeps it internal.
+func TestBusy(t *testing.T) {
+	assert.NoError(t, apperr.Busy(nil))
+	for err, code := range map[error]connect.Code{
+		stateError("57014"): connect.CodeUnavailable, stateError("55P03"): connect.CodeUnavailable,
+		stateError("40P01"): connect.CodeInternal, apperr.ErrNotFound: connect.CodeNotFound,
+	} {
+		assert.Equal(t, code, connect.CodeOf(apperr.Busy(fmt.Errorf("x: %w", err))), err.Error())
+	}
+	err := apperr.Busy(stateError("57014"))
+	assert.Equal(t, "unavailable: busy, try again later", err.Error())
+	assert.ErrorIs(t, err, stateError("57014"))
+	assert.Equal(t, connect.CodeInternal, connect.CodeOf(apperr.ToConnect(stateError("57014"))))
+}
