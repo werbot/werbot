@@ -53,7 +53,11 @@ type pausedConn struct {
 	net.Conn
 	mu   sync.RWMutex
 	slow atomic.Bool
+	data atomic.Int64 // when it read data of a target last, in Unix ns
 }
+
+// dataSize is less than a read of data of a target, and more than one of an answer.
+const dataSize = 4 << 10
 
 func (c *pausedConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
@@ -61,6 +65,9 @@ func (c *pausedConn) Read(p []byte) (int, error) {
 	defer c.mu.RUnlock()
 	if c.slow.Load() {
 		time.Sleep(time.Duration(n) * time.Second / slowRate)
+	}
+	if n >= dataSize {
+		c.data.Store(time.Now().UnixNano())
 	}
 	return n, err
 }

@@ -178,6 +178,8 @@ func TestStartsDoNotHoldUpTheEnd(t *testing.T) {
 			r := s.active(t)
 			w := s.newStarter(t, s.a.ID, s.server(t, floodWorkers/2), s.server(t, floodWorkers/2))
 			defer w.flood(t)()
+			const sessions = "SELECT count(*) FROM session WHERE support_request_id = $1"
+			require.Eventually(t, func() bool { return one[int](t, s, sessions, r.ID) > 0 }, 20*time.Second, time.Millisecond, "control: sessions have started")
 
 			ended := make(chan error, 1)
 			ctx, cancel := context.WithTimeout(t.Context(), revokeWithin)
@@ -190,18 +192,18 @@ func TestStartsDoNotHoldUpTheEnd(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatalf("no end within %v, the access is %s", revokeWithin, s.now(t, r.ID).Status)
 			}
-			t.Logf("the end took %v beside %d starts", time.Since(begin), w.done.Load())
+			took := time.Since(begin)
+			t.Logf("the end took %v beside %d starts", took, w.done.Load())
 
-			const sessions = "SELECT count(*) FROM session WHERE support_request_id = $1"
 			open := one[int](t, s, sessions, r.ID)
-			require.Positive(t, open, "control: sessions have started")
 			after := w.done.Load()
 			require.Eventually(t, func() bool { return w.done.Load() > after+3*floodWorkers }, 20*time.Second, time.Millisecond, "the starts went on")
 			assert.Equal(t, open, one[int](t, s, sessions, r.ID), "no session starts after the end")
-			if !c.asks {
-				require.NoError(t, s.svc.Expire(t.Context()))
+			left := func() int { return one[int](t, s, sessions+" AND terminate_requested_at IS NULL", r.ID) }
+			if !c.asks || name == "revoke" && took >= cleanUpWait { // Revoke leaves to the job what it did not do in time
+				require.Eventually(t, func() bool { return s.svc.Expire(t.Context()) == nil && left() == 0 }, 20*time.Second, 10*time.Millisecond)
 			}
-			assert.Zero(t, one[int](t, s, sessions+" AND terminate_requested_at IS NULL", r.ID), "the open ones are asked to end")
+			assert.Zero(t, left(), "the open ones are asked to end")
 		})
 	}
 }
@@ -216,7 +218,8 @@ func TestEndGetsAConnection(t *testing.T) {
 	cfg := s.svc.cfg
 	cfg.Pool = small
 	w := s.newStarter(t, s.a.ID, small)
-	defer w.flood(t)()
+	stop := w.flood(t)
+	defer stop()
 
 	ctx, cancel := context.WithTimeout(t.Context(), revokeWithin)
 	defer cancel()
@@ -225,7 +228,9 @@ func TestEndGetsAConnection(t *testing.T) {
 	require.NoError(t, err)
 	t.Logf("Revoke took %v beside %d starts", time.Since(begin), w.done.Load())
 	assert.Equal(t, "revoked", got.Status)
-	assert.Zero(t, s.members(t, r))
+	assert.Zero(t, s.letIn(t, r))
+	stop()
+	s.cleaned(t, r)
 }
 
 // TestAsksDoNotHoldUpTheEnd: nor by commands that need an approval, each another one,
@@ -251,7 +256,7 @@ func TestAsksDoNotHoldUpTheEnd(t *testing.T) {
 	end := <-ended
 	require.True(t, err == nil || end == nil && errors.Is(err, ErrNotActive), "the access is %s: %v", s.now(t, r.ID).Status, err)
 	require.True(t, end == nil || err == nil && errors.Is(end, ErrNotActive), "%v", end)
-	require.Eventually(t, func() bool { return s.svc.Expire(t.Context()) == nil && s.members(t, r) == 0 }, 20*time.Second, 10*time.Millisecond)
+	s.cleaned(t, r)
 }
 
 // TestFailedDeletionChangesNothing: a deletion of the account that gives up the wait for

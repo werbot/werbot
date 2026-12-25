@@ -181,6 +181,13 @@ func (s *stand) members(t *testing.T, r Request) int {
 	return one[int](t, s, "SELECT count(*) FROM membership WHERE support_request_id = $1", r.ID)
 }
 
+// letIn is how many memberships of r let somebody in. The row of a disabled one stays for
+// the job when the clean-up is not done in time (endAccess).
+func (s *stand) letIn(t *testing.T, r Request) int {
+	t.Helper()
+	return one[int](t, s, "SELECT count(*) FROM membership WHERE support_request_id = $1 AND disabled_at IS NULL", r.ID)
+}
+
 // all is what a request adds: the rows of a, the emails and the events of the
 // installation and of the channels.
 type all struct {

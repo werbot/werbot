@@ -53,6 +53,8 @@ func TestRemoveInstanceAdminRaces(t *testing.T) {
 	const rounds = 40
 	s := newStand(t)
 	untouched := s.NewOrg(t, "b")
+	// or session.end_lost ends its session after two minutes
+	s.exec(t, "UPDATE gateway_instance SET last_seen_at = now() + interval '1 day' WHERE org_id = $1", untouched.ID)
 	before := s.rows(t, untouched.ID)
 	remove := func(by, of racer) func() error {
 		return func() error { return s.remove(t, by.hc, of.Owner.String()) }

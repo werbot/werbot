@@ -3,6 +3,7 @@
 package app
 
 import (
+	"errors"
 	"io"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/gateway/sshtest"
 )
@@ -83,9 +85,7 @@ func targetConnectionEnds(t *testing.T, revoke bool, r reader) {
 			assert.Less(t, after, terminateWithin, k.name)
 		}
 	}
-	for _, k := range kinds {
-		k.nothingAfter(t, r)
-	}
+	nothingAfter(t, kinds, r)
 }
 
 // start opens the channels of k and proves that their input arrives.
@@ -120,45 +120,92 @@ func (k *kindOfAccess) transfer(t *testing.T, r reader) {
 	}
 }
 
-// nothingAfter proves that the target gets no more input after the end, also once the
-// client reads again, and no new connection.
-func (k *kindOfAccess) nothingAfter(t *testing.T, r reader) {
+// resent is how long the clients that read again wait for their answers, all together. The
+// answer can be behind a segment that the kernel of the client had no memory for: it comes
+// again by a timer of the kernel that doubles while nobody reads, so at the latest after
+// about as long as the client did not read, here the 35 s of an access and some more.
+const resent = 50 * time.Second
+
+// nothingAfter proves that the targets get no more input after the end, also once the
+// clients read again, all at the same moment, and no new connection.
+func nothingAfter(t *testing.T, kinds []*kindOfAccess, r reader) {
 	t.Helper()
-	received := k.got()
-	late := func() {
-		for _, ch := range k.chans {
-			go func() { _, _ = ch.in.Write([]byte("after\n")) }() // fails, or waits for the client to read
-		}
+	for _, k := range kinds {
+		k.received = k.got()
+		k.late()
 	}
-	late()
 	time.Sleep(time.Second)
-	assert.Equal(t, received, k.got(), k.name)
+	for _, k := range kinds {
+		assert.Equal(t, k.received, k.got(), k.name)
+	}
+	for _, k := range kinds {
+		k.readAgain(r)
+	}
+	limit := time.Now().Add(resent)
+	for _, k := range kinds {
+		k.isRefused(t, limit)
+	}
+	time.Sleep(200 * time.Millisecond)
+	for _, k := range kinds {
+		state := k.tap.State()
+		t.Logf("%s: %+v", k.name, state)
+		assert.Equal(t, k.before, state.Used(), "%s: a new connection to the target", k.name)
+		assert.Zero(t, state.Open, k.name)
+		assert.Equal(t, k.received, k.got(), k.name)
+		assert.NotContains(t, k.got(), "after", k.name)
+	}
+}
+
+// late sends input after the end.
+func (k *kindOfAccess) late() {
+	for _, ch := range k.chans {
+		go func() { _, _ = ch.in.Write([]byte("after\n")) }() // fails, or waits for the client to read
+	}
+}
+
+// answer is what a client got when it asked for one more.
+type answer struct {
+	err      error
+	at, data time.Time // of the answer, and of the last data before it
+}
+
+// readAgain lets the client read all that waits, sends more input and asks for one more.
+func (k *kindOfAccess) readAgain(r reader) {
+	k.asked, k.answers = time.Now(), make(chan answer, 1)
 	switch r {
 	case connectionUnread:
 		k.conn.mu.Unlock()
 	case connectionSlow:
-		k.conn.slow.Store(false) // or the answer below waits for all that is on its way
+		k.conn.slow.Store(false) // or the answer waits for all that is on its way
 	}
 	if r != connectionSlow {
 		for _, ch := range k.chans {
 			go func() { _, _ = io.Copy(io.Discard, ch.out) }()
 		}
 	}
-	late()
-	refused := make(chan error, 1)
-	go func() { refused <- k.again(k.client) }()
+	k.late()
+	go func() {
+		err := k.again(k.client)
+		k.answers <- answer{err, time.Now(), time.Unix(0, k.conn.data.Load())}
+	}()
+}
+
+// isRefused proves that the gateway refuses one more, and soon: only what the connection
+// had to deliver before the answer may take until limit.
+func (k *kindOfAccess) isRefused(t *testing.T, limit time.Time) {
+	t.Helper()
 	select {
-	case err := <-refused:
-		t.Logf("%s: one more: %v", k.name, err)
-		assert.Error(t, err, "%s: one more opened after the end", k.name)
-	case <-time.After(wsWait):
+	case a := <-k.answers:
+		from := k.asked
+		if a.data.After(from) {
+			from = a.data
+		}
+		t.Logf("%s: one more after %v, %v behind the data: %v", k.name, a.at.Sub(k.asked).Round(time.Millisecond), a.at.Sub(from).Round(time.Millisecond), a.err)
+		exit, ran := errors.AsType[*gossh.ExitError](a.err)
+		open, opened := errors.AsType[*gossh.OpenChannelError](a.err)
+		assert.True(t, ran && exit.ExitStatus() == 1 || opened && open.Reason == gossh.Prohibited, "%s: one more is not refused after the end: %v", k.name, a.err)
+		assert.Less(t, a.at.Sub(from), wsWait, "%s: the gateway is late", k.name)
+	case <-time.After(max(time.Until(limit), 100*time.Millisecond)): // an answer that is there counts
 		t.Errorf("%s: no answer to one more", k.name)
 	}
-	time.Sleep(200 * time.Millisecond)
-	state := k.tap.State()
-	t.Logf("%s: %+v", k.name, state)
-	assert.Equal(t, k.before, state.Used(), "%s: a new connection to the target", k.name)
-	assert.Zero(t, state.Open, k.name)
-	assert.Equal(t, received, k.got(), k.name)
-	assert.NotContains(t, k.got(), "after", k.name)
 }
