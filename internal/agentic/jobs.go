@@ -40,9 +40,10 @@ type ExpireArgs struct{}
 // Kind implements river.JobArgs.
 func (ExpireArgs) Kind() string { return "agent_run.expire" }
 
-// InsertOpts runs the job in the maintenance queue.
+// InsertOpts runs the job in the maintenance queue, once: the job of the next
+// minute is its retry, so what stays blocked leaves no retries behind.
 func (ExpireArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueMaintenance}
+	return river.InsertOpts{Queue: jobs.QueueMaintenance, MaxAttempts: 1}
 }
 
 type expireWorker struct {

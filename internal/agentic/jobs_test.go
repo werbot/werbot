@@ -57,4 +57,5 @@ func TestRegisterJobs(t *testing.T) {
 	assert.Len(t, periodic, 1)
 	assert.Equal(t, "agent_run.expire", agentic.ExpireArgs{}.Kind())
 	assert.Equal(t, jobs.QueueMaintenance, agentic.ExpireArgs{}.InsertOpts().Queue)
+	assert.Equal(t, 1, agentic.ExpireArgs{}.InsertOpts().MaxAttempts, "the next period is the retry")
 }

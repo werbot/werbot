@@ -225,6 +225,9 @@ func TestEndLostJobStartupGrace(t *testing.T) {
 
 	assert.Equal(t, "session.end_lost", EndLostArgs{}.Kind())
 	assert.Equal(t, jobs.QueueMaintenance, EndLostArgs{}.InsertOpts().Queue)
+	assert.Equal(t, 1, EndLostArgs{}.InsertOpts().MaxAttempts, "the next period is the retry")
+	assert.Zero(t, EndLostArgs{}.InsertOpts().UniqueOpts, "no job waits for one of a crashed server")
+	assert.Equal(t, 25*time.Second, w.Timeout(nil), "a run ends before the next is due")
 }
 
 func TestEndLostPeriodicJob(t *testing.T) {

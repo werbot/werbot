@@ -810,10 +810,10 @@ WHERE s.ended_at IS NULL
         WHERE i.id = s.gateway_instance_id
           AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => $1::float8)))
 GROUP BY s.org_id
-ORDER BY min(s.started_at)
+ORDER BY random()
 `
 
-// The organizations with sessions EndLostSessions would end, the one with the oldest first.
+// The organizations with sessions EndLostSessions would end, in random order.
 func (q *Queries) LostSessionOrgs(ctx context.Context, lostAfterSecs float64) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lostSessionOrgs, lostAfterSecs)
 	if err != nil {
