@@ -14,7 +14,7 @@ A request names:
 - a duration of 15 minutes to 4 hours;
 - a ticket of up to 256 characters, if there is one.
 
-A request waits 12 hours for a decision. After that it shows as **Expired**, as does a request that support takes back or whose person may not support any more.
+A request waits 12 hours for a decision. After that it shows as **Expired**, as does a request that support takes back or whose person loses the right of an instance admin [in the web UI or over the API](organizations.md#take-the-right-away) or has the account deleted.
 
 An instance admin can ask if they:
 
