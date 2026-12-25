@@ -1,6 +1,9 @@
 package gateway
 
 import (
+	"encoding/binary"
+	"io"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -123,6 +126,66 @@ func TestGuardCapsChannelRequest(t *testing.T) {
 	ok, err = ch.SendRequest("pty-req", true, pty("xterm"))
 	require.NoError(t, err)
 	require.True(t, ok, "a pty-req within the cap is handled")
+}
+
+// ptyRequest is a pty-req that says its terminal name "xterm" has n bytes; rest follows the name.
+func ptyRequest(n uint32, rest string) *gossh.Request {
+	return &gossh.Request{Type: "pty-req", Payload: append(binary.BigEndian.AppendUint32(nil, n), "xterm"+rest...)}
+}
+
+// the length of the terminal name is checked before the library reads it: a name longer than
+// the rest of the request is refused, every other request goes on as it came.
+func TestGuardChecksPtyNameLength(t *testing.T) {
+	const size = "\x00\x00\x00\x78\x00\x00\x00\x28" // 120x40
+	for _, n := range []uint32{6, 9, 1 << 16, math.MaxInt32, math.MaxInt32 + 1, math.MaxUint32} {
+		req := ptyRequest(n, "")
+		require.True(t, new(requestGuard).refuses(req), "%d", n)
+		for _, req.Type = range []string{"exec", "env", "signal", "window-change", "subsystem"} {
+			require.False(t, new(requestGuard).refuses(req), "%s %d: only a pty-req", req.Type, n)
+		}
+		req = &gossh.Request{Type: "pty-req", Payload: binary.BigEndian.AppendUint32(nil, n)}
+		require.True(t, new(requestGuard).refuses(req), "%d and nothing behind it", n)
+	}
+	require.True(t, new(requestGuard).refuses(ptyRequest(14, size)), "one more than the rest")
+	require.False(t, new(requestGuard).refuses(ptyRequest(13, size)), "exactly the rest")
+	for _, req := range []*gossh.Request{ptyRequest(0, ""), ptyRequest(5, ""), ptyRequest(5, size)} {
+		require.False(t, new(requestGuard).refuses(req), "%q", req.Payload)
+	}
+	for n := range 5 { // no length, or an empty name: the library answers it
+		require.False(t, new(requestGuard).refuses(&gossh.Request{Type: "pty-req", Payload: make([]byte, n)}), "%d bytes", n)
+	}
+}
+
+// a client that sends no pixel sizes or no modes gets its PTY; one whose terminal name is
+// longer than the request is refused, and its connection goes on.
+func TestGuardPtyRequestForms(t *testing.T) {
+	c := newSSHEnv(t, Config{}).client(t, "alice+spy")
+	const size, pixels, modes = "\x00\x00\x00\x78\x00\x00\x00\x28", "\x00\x00\x00\x00\x00\x00\x00\x00", "\x00\x00\x00\x01\x00"
+	for _, tc := range []struct {
+		name string
+		req  *gossh.Request
+		want string // of the session
+	}{
+		{"whole", ptyRequest(5, size+pixels+modes), `term="xterm" cmd="" win=120x40`},
+		{"no modes", ptyRequest(5, size+pixels), `term="xterm" cmd="" win=120x40`},
+		{"no pixel sizes", ptyRequest(5, size), `term="xterm" cmd="" win=120x40`},
+		{"empty name", &gossh.Request{Type: "pty-req", Payload: []byte("\x00\x00\x00\x00" + size)}, `term="" cmd="" win=120x40`},
+		{"name longer than the request", ptyRequest(14, size), `term="" cmd="" win=0x0`},
+		{"whole after a refusal", ptyRequest(5, size+pixels+modes), `term="xterm" cmd="" win=120x40`},
+	} {
+		ch, reqs, err := c.OpenChannel("session", nil)
+		require.NoError(t, err, tc.name)
+		go gossh.DiscardRequests(reqs)
+		ok, err := ch.SendRequest(tc.req.Type, true, tc.req.Payload)
+		require.NoError(t, err, tc.name)
+		require.Equal(t, !strings.HasSuffix(tc.want, "win=0x0"), ok, tc.name)
+		ok, err = ch.SendRequest("shell", true, nil)
+		require.NoError(t, err, tc.name)
+		require.True(t, ok, tc.name)
+		out, err := io.ReadAll(ch)
+		require.NoError(t, err, tc.name)
+		require.Contains(t, string(out), tc.want, tc.name)
+	}
 }
 
 // the environment a session may set is capped by variable count. The variables

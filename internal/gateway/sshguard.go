@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"encoding/binary"
+
 	"github.com/gliderlabs/ssh"
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -73,7 +75,8 @@ type countedChannel struct {
 // requestGuard caps the requests of one session channel.
 type requestGuard struct{ envBytes, envVars int }
 
-// refuses reports whether req is over a cap. Every channel request is capped at 4 KiB,
+// refuses reports whether req is over a cap, or is a pty-req whose terminal name is longer
+// than the rest of it (checked before the library). Every channel request is capped at 4 KiB,
 // except exec (its command is bounded by the x/crypto 256 KiB packet and charged to the
 // session slot) and env (its own 64 KiB/128-var cap). pty-req, signal, subsystem, x11-req
 // and the rest need far less than 4 KiB; more is abuse dropped before gliderlabs buffers it
@@ -86,6 +89,10 @@ func (g *requestGuard) refuses(req *gossh.Request) bool {
 		g.envVars++
 		g.envBytes += len(req.Payload)
 		return g.envVars > windowMaxEnvVars || g.envBytes > windowMaxEnvBytes
+	case "pty-req":
+		if p := req.Payload; len(p) >= 4 && int64(binary.BigEndian.Uint32(p)) > int64(len(p)-4) {
+			return true
+		}
 	}
 	return len(req.Payload) > windowMaxOpenData
 }
