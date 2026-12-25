@@ -127,14 +127,39 @@ func TestVerifiedConnectionChannels(t *testing.T) {
 func TestMenuMFAPrompt(t *testing.T) {
 	e, fm := mfaSSH(t)
 	fm.status = confirmedFrom(1)
-	c := e.client(t, "alice")
-	s, err := c.NewSession()
+	in, out := menuMFA(t, e)
+	_, err := io.WriteString(in, "\r")
 	require.NoError(t, err)
-	defer s.Close() //nolint:errcheck // test session
+	waitOut(t, out, "fake:db user=alice")
+}
+
+// The limit is for one line: many malformed codes ask again each time. A line past it is no answer.
+func TestMFAPromptLineLimit(t *testing.T) {
+	e, fm := mfaSSH(t)
+	fm.verify = func(code string) (bool, error) { return code == "123456", nil }
+	in, out := menuMFA(t, e)
+	_, err := io.WriteString(in, strings.Repeat("12345\r", maxLineInput/5)+"123456\r")
+	require.NoError(t, err)
+	waitOut(t, out, "fake:db user=alice")
+
+	in, out = menuMFA(t, e)
+	_, err = io.WriteString(in, strings.Repeat("1", 2*maxLineInput))
+	require.NoError(t, err)
+	waitOut(t, out, "MFA required")
+	assert.Equal(t, 1, e.startCalls())
+}
+
+// menuMFA picks db in the menu and returns the terminal at the prompt for the factor.
+func menuMFA(t *testing.T, e *sshEnv) (in io.Writer, out *syncBuffer) {
+	t.Helper()
+	started := e.startCalls()
+	s, err := e.client(t, "alice").NewSession()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
 	require.NoError(t, s.RequestPty("xterm", 40, 120, gossh.TerminalModes{}))
-	in, err := s.StdinPipe()
+	in, err = s.StdinPipe()
 	require.NoError(t, err)
-	out := &syncBuffer{}
+	out = &syncBuffer{}
 	s.Stdout = out
 	require.NoError(t, s.Shell())
 	waitOut(t, out, menuPrompt)
@@ -143,10 +168,8 @@ func TestMenuMFAPrompt(t *testing.T) {
 	_, err = io.WriteString(in, n[1]+"\r")
 	require.NoError(t, err)
 	waitOut(t, out, testPromptAny)
-	requireNoStart(t, e)
-	_, err = io.WriteString(in, "\r")
-	require.NoError(t, err)
-	waitOut(t, out, "fake:db user=alice")
+	require.Equal(t, started, e.startCalls(), "nothing starts before the factor")
+	return in, out
 }
 
 func TestUnverifiedConnectionChannels(t *testing.T) {
@@ -204,9 +227,4 @@ func TestMFADeniedAndUnknownLookSame(t *testing.T) {
 func waitOut(t *testing.T, out *syncBuffer, want string) {
 	t.Helper()
 	require.Eventually(t, func() bool { return strings.Contains(out.String(), want) }, 5*time.Second, 5*time.Millisecond, out.String())
-}
-
-func requireNoStart(t *testing.T, e *sshEnv) {
-	t.Helper()
-	assert.Zero(t, e.startCalls(), "nothing starts before the factor")
 }

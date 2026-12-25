@@ -33,7 +33,7 @@ func (h *sshHandler) menu(s ssh.Session, u User) (string, int) {
 		fmt.Fprintf(&b, "\n  %d  %s", i+1, r.Name)
 	}
 	say(s, b.String())
-	line, err := term.NewTerminal(byteReader{s, func() { touch(s.Context()) }}, menuPromptText).ReadLine()
+	line, err := term.NewTerminal(&byteReader{ReadWriter: s, touch: func() { touch(s.Context()) }}, menuPromptText).ReadLine()
 	line = strings.TrimSpace(line)
 	if err != nil || line == "" { // Enter, or Ctrl-D
 		say(s, "Bye")
@@ -47,7 +47,10 @@ func (h *sshHandler) menu(s ssh.Session, u User) (string, int) {
 	return rs[n-1].Name, 0
 }
 
-// errMenuInputTooLong ends a menu whose input filled term.Terminal's buffer.
+// maxLineInput is how many bytes a client may send for one line of the menu or of a prompt.
+const maxLineInput = 4 << 10
+
+// errMenuInputTooLong ends a line whose input passed maxLineInput or filled term.Terminal's buffer.
 var errMenuInputTooLong = errors.New("menu input too long")
 
 // byteReader reads one byte at a time, so term.Terminal never buffers bytes
@@ -55,16 +58,19 @@ var errMenuInputTooLong = errors.New("menu input too long")
 // client that ends the line with CRLF passes the LF to the target. An escape
 // sequence that never completes fills the buffer, and term then reads into an
 // empty slice; an SSH channel returns 0, nil for it, so ReadLine would spin.
+// It serves one line, of at most maxLineInput bytes.
 type byteReader struct {
 	io.ReadWriter
 	touch func() // each byte read is activity on the connection
+	n     int    // bytes read
 }
 
-func (r byteReader) Read(p []byte) (int, error) {
-	if len(p) == 0 {
+func (r *byteReader) Read(p []byte) (int, error) {
+	if len(p) == 0 || r.n == maxLineInput {
 		return 0, errMenuInputTooLong
 	}
 	n, err := r.ReadWriter.Read(p[:1])
+	r.n += n
 	if n > 0 {
 		r.touch()
 	}

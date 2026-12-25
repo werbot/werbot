@@ -114,7 +114,7 @@ func terminalPrompt(s ssh.Session) MFAPrompt {
 		}
 		got := make(chan line, 1)
 		go func() {
-			l, err := term.NewTerminal(byteReader{s, func() {}}, "").ReadPassword(text)
+			l, err := term.NewTerminal(&byteReader{ReadWriter: s, touch: func() {}}, "").ReadPassword(text)
 			got <- line{l, err}
 		}()
 		select {
