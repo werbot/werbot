@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
+import { loginAsOwner } from './support/auth';
 import { rpc } from './support/rpc';
 import { choose } from './support/select';
-import { approvalWindow, approve, banner, customer, fitsWidth, myRequests, newOrg, openCustomer, supportPerson } from './support/support-access';
+import { approvalWindow, approve, banner, customer, fitsWidth, grantAdmin, myRequests, newOrg, openCustomer, supportPerson } from './support/support-access';
 
 test.afterEach(async ({ browser }) => {
 	for (const context of browser.contexts()) await context.close();
@@ -102,5 +103,35 @@ test('a long name without spaces does not widen the pages of the banner', async 
 			const [has, needs] = await page.locator('main').evaluate((el) => [el.clientWidth, el.scrollWidth]);
 			expect.soft(needs, `main at ${size.width}`).toBe(has);
 		}
+	}
+
+	// the instance admins: two people of one name without a space, told apart by their logins, each with its button in view
+	const twin = await newOrg(browser, 'Support', { name: solid.name });
+	grantAdmin(twin.owner.email);
+	const admin = await (await browser.newContext()).newPage();
+	await loginAsOwner(admin);
+	const rows = admin.getByRole('listitem').filter({ hasText: solid.name });
+	for (const size of [
+		{ width: 1440, height: 900 },
+		{ width: 390, height: 844 }
+	]) {
+		await admin.setViewportSize(size);
+		await admin.goto('/instance/users');
+		await expect(rows).toHaveCount(2);
+		for (const login of [solid.login, twin.owner.login]) {
+			const row = rows.filter({ hasText: login });
+			await row.getByRole('button', { name: en.instance_admins_remove }).scrollIntoViewIfNeeded();
+			await expect(row.getByRole('button', { name: en.instance_admins_remove })).toBeInViewport({ ratio: 1 });
+			await expect(row.getByText(login)).toBeInViewport({ ratio: 1 });
+		}
+		const [has, needs] = await admin.locator('main').evaluate((el) => [el.clientWidth, el.scrollWidth]);
+		expect.soft(needs, `admins at ${size.width}`).toBe(has);
+		await rows.first().getByRole('button', { name: en.instance_admins_remove }).click();
+		const w = admin.getByRole('dialog', { name: en.instance_admins_remove });
+		// which of the two it is about
+		await expect(w.getByText(solid.login, { exact: true }).or(w.getByText(twin.owner.login, { exact: true }))).toBeInViewport({ ratio: 1 });
+		await expect(w.getByRole('button', { name: en.instance_admins_remove })).toBeInViewport({ ratio: 1 });
+		await expect(w.getByText(en.instance_admins_confirm)).toBeInViewport({ ratio: 1 });
+		await w.getByRole('button', { name: en.common_cancel }).click();
 	}
 });

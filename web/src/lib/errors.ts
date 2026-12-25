@@ -46,7 +46,8 @@ const unavailable: Partial<Record<string, () => string>> = {
 	'the member has not been removed, try again later': m.error_member_not_removed,
 	'the account has not been deleted, try again later': m.error_account_not_deleted,
 	'the account of a support requester is in use, try again later': m.error_support_requester_busy,
-	'busy, try again later': m.error_busy
+	'busy, try again later': m.error_busy,
+	'the right has not been taken away, try again later': m.error_admin_not_removed
 };
 
 // refusals of support access and of what a person of support does: the general text of their code says too little
@@ -62,11 +63,14 @@ const refusedState: Partial<Record<string, () => string>> = {
 	'mfa factor required for support access': m.error_support_requester_no_factor,
 	'emergency support access is disabled': m.error_support_emergency_disabled,
 	'email delivery is not configured': m.error_no_mail_delivery,
-	'no enabled owner to notify': m.error_support_no_owner
+	'no enabled owner to notify': m.error_support_no_owner,
+	'last instance admin: another one must be able to manage the installation; that takes an enabled membership in an organization that is not being deleted, and there a sign-in with a password or a verified email domain':
+		m.error_last_admin
 };
 const denied: Partial<Record<string, () => string>> = {
 	'not allowed for support access': m.error_support_not_allowed,
 	'instance admin required': m.error_instance_admin_required,
+	'you are no longer an instance admin': m.instance_admins_removed_self,
 	// the step-up dialog was closed
 	'mfa required': m.error_mfa_required,
 	'membership disabled': m.error_member_disabled

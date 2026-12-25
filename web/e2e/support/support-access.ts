@@ -60,17 +60,19 @@ export async function invite(browser: Browser, org: Org, role: 'ROLE_ADMIN' | 'R
 	return accept(browser, email, `Member ${tag}`, `m-${tag}`);
 }
 
-/**
- * An instance admin of an organization of their own with a confirmed authenticator. The right is given by the SQL of
- * docs/organizations.md: the product has no way to give it.
- */
-export async function supportPerson(browser: Browser, who: { name?: string; login?: string } = {}): Promise<SupportPerson> {
-	const { owner } = await newOrg(browser, 'Support', who);
-	execFileSync('go', ['run', './internal/e2e/instanceadmin', '-email', owner.email], {
+/** The right of an instance admin, by the SQL of docs/organizations.md: the product has no way to give it. */
+export function grantAdmin(email: string): void {
+	execFileSync('go', ['run', './internal/e2e/instanceadmin', '-email', email], {
 		cwd: fileURLToPath(new URL('../../..', import.meta.url)),
 		env: { ...process.env, WERBOT_E2E_DATABASE_URL: dbURL },
 		stdio: 'inherit'
 	});
+}
+
+/** An instance admin of an organization of their own with a confirmed authenticator. */
+export async function supportPerson(browser: Browser, who: { name?: string; login?: string } = {}): Promise<SupportPerson> {
+	const { owner } = await newOrg(browser, 'Support', who);
+	grantAdmin(owner.email);
 	const { secret } = await rpc(owner.page, 'werbot.v1.MFAService/EnrollTOTP', {});
 	await rpc(owner.page, 'werbot.v1.MFAService/ConfirmTOTP', { code: totp(secret) });
 	return { ...owner, secret };
