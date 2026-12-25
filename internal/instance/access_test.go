@@ -20,17 +20,18 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// targets are what the calls change: the account that DeleteUser deletes and an
-// organization for each change of a state.
+// targets are what the calls change: the account that DeleteUser deletes, an
+// organization for each change of a state and an instance admin.
 type targets struct {
-	email                         string
-	toSuspend, toResume, toDelete uuid.UUID
+	email                                string
+	toSuspend, toResume, toDelete, admin uuid.UUID
 }
 
-// targets adds the organizations, of which one is suspended, for calls about user.
+// targets adds the organizations, of which one is suspended, and the instance admin, for
+// calls about user.
 func (s stand) targets(t *testing.T, user uuid.UUID) targets {
 	t.Helper()
-	on := targets{s.emailOf(t, user), s.NewOrg(t, "s").ID, s.NewOrg(t, "r").ID, s.NewOrg(t, "d").ID}
+	on := targets{s.emailOf(t, user), s.NewOrg(t, "s").ID, s.NewOrg(t, "r").ID, s.NewOrg(t, "d").ID, s.newAdmin(t)}
 	s.exec(t, "UPDATE organization SET state = 'suspended' WHERE id = $1", on.toResume)
 	return on
 }
@@ -64,6 +65,14 @@ func calls(api werbotv1connect.InstanceServiceHandler, on targets) map[string]fu
 			_, err := api.DeleteUser(ctx, connect.NewRequest(&werbotv1.DeleteUserRequest{Email: on.email}))
 			return err
 		},
+		"ListInstanceAdmins": func(ctx context.Context) error {
+			_, err := api.ListInstanceAdmins(ctx, connect.NewRequest(&werbotv1.ListInstanceAdminsRequest{}))
+			return err
+		},
+		"RemoveInstanceAdmin": func(ctx context.Context) error {
+			_, err := api.RemoveInstanceAdmin(ctx, connect.NewRequest(&werbotv1.RemoveInstanceAdminRequest{UserId: on.admin.String()}))
+			return err
+		},
 		"SuspendOrganization": func(ctx context.Context) error {
 			_, err := api.SuspendOrganization(ctx, connect.NewRequest(&werbotv1.SuspendOrganizationRequest{OrgId: on.toSuspend.String()}))
 			return err
@@ -91,7 +100,7 @@ func TestInstanceServiceRequiresInstanceAdmin(t *testing.T) {
 	require.Len(t, calls(s.api, targets{}), werbotv1.File_werbot_v1_instance_proto.Services().ByName("InstanceService").Methods().Len())
 	s.exec(t, "UPDATE installation SET org_creation = 'admins'")
 	state := func() []any {
-		return []any{s.count(t, "organization"), s.count(t, "users"), s.count(t, "one_time_token"),
+		return []any{s.count(t, "organization"), s.count(t, "users"), s.count(t, "users WHERE instance_admin"), s.count(t, "one_time_token"),
 			s.count(t, "installation WHERE org_creation = 'admins'"), s.count(t, "organization WHERE state = 'active'"), s.events(t, nil)}
 	}
 	onB := s.targets(t, b.Member)
@@ -122,11 +131,11 @@ func TestInstanceServiceChecksFirst(t *testing.T) {
 		"an owner without the flag": {UserID: uuid.New(), OrgID: uuid.New(), Role: principal.RoleOwner},
 		"an agent run token":        {UserID: uuid.New(), OrgID: uuid.New(), Role: principal.RoleOwner, InstanceAdmin: true, AgentID: &agent},
 	} {
-		for name, call := range calls(instance.NewHandler(instance.New(nil, nil, nil, nil)), targets{email: "x@example.test"}) {
+		for name, call := range calls(instance.NewHandler(instance.New(nil, nil, nil, nil, nil)), targets{email: "x@example.test"}) {
 			assertCode(t, connect.CodePermissionDenied, "instance admin required", call(principal.With(t.Context(), p)), who+": "+name)
 		}
 	}
-	for name, call := range calls(instance.NewHandler(instance.New(nil, nil, nil, nil)), targets{email: "x@example.test"}) {
+	for name, call := range calls(instance.NewHandler(instance.New(nil, nil, nil, nil, nil)), targets{email: "x@example.test"}) {
 		assertCode(t, connect.CodeUnauthenticated, "unauthenticated", call(t.Context()), name)
 	}
 }
@@ -158,6 +167,11 @@ func TestInstanceRequestRules(t *testing.T) {
 	refused(&werbotv1.UpdateInstanceSettingsRequest{Settings: &werbotv1.InstanceSettings{OrgCreation: "users"}})
 	refused(&werbotv1.ListOrganizationsRequest{Page: -1})
 	refused(&werbotv1.ListOrganizationsRequest{PageSize: -1})
+	refused(&werbotv1.ListInstanceAdminsRequest{Page: -1})
+	refused(&werbotv1.ListInstanceAdminsRequest{PageSize: -1})
+	valid(&werbotv1.RemoveInstanceAdminRequest{UserId: uuid.NewString()})
+	refused(&werbotv1.RemoveInstanceAdminRequest{UserId: "x"})
+	refused(&werbotv1.RemoveInstanceAdminRequest{})
 	refused(&werbotv1.ListInstanceAuditRequest{Page: 10_000_001})
 	refused(&werbotv1.ListInstanceAuditRequest{Action: strings.Repeat("a", 65)})
 }

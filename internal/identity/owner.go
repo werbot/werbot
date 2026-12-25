@@ -75,6 +75,12 @@ func ensureNotLastInstanceAdmin(ctx context.Context, tx pgx.Tx, userID uuid.UUID
 	if err := orgstate.LockInstallation(ctx, tx); err != nil {
 		return err
 	}
+	return ensureAdminRemains(ctx, tx, userID)
+}
+
+// ensureAdminRemains fails with ErrFailedPrecondition when nobody but userID can manage
+// the installation. tx has orgstate.LockInstallation.
+func ensureAdminRemains(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
 	remains, err := orgstate.AdminRemains(ctx, tx, userID, uuid.Nil)
 	if err == nil && !remains {
 		err = fmt.Errorf("last instance admin: another one must be able to manage the installation; that takes an enabled membership in an organization "+

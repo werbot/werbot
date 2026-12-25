@@ -24,6 +24,49 @@ func (q *Queries) GetOrgCreation(ctx context.Context) (string, error) {
 	return org_creation, err
 }
 
+const listInstanceAdmins = `-- name: ListInstanceAdmins :many
+SELECT id, name, login, email FROM users WHERE instance_admin
+ORDER BY created_at, id LIMIT $2 OFFSET $1
+`
+
+type ListInstanceAdminsParams struct {
+	RowOffset int32
+	RowLimit  int32
+}
+
+type ListInstanceAdminsRow struct {
+	ID    uuid.UUID
+	Name  string
+	Login string
+	Email string
+}
+
+// A page of the instance admins, the oldest account first.
+func (q *Queries) ListInstanceAdmins(ctx context.Context, arg ListInstanceAdminsParams) ([]ListInstanceAdminsRow, error) {
+	rows, err := q.db.Query(ctx, listInstanceAdmins, arg.RowOffset, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInstanceAdminsRow
+	for rows.Next() {
+		var i ListInstanceAdminsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Login,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrganizations = `-- name: ListOrganizations :many
 SELECT o.id, o.name, o.state, o.created_at,
     (SELECT count(*) FROM membership m WHERE m.org_id = o.id AND m.support_request_id IS NULL) AS members,

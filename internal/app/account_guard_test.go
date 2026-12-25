@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -32,6 +33,8 @@ func TestBoundSessionRefusals(t *testing.T) {
 	require.NoError(t, enroll(), "control: the first factor")
 	_, err = inst.ListOrganizations(ctx, connect.NewRequest(&werbotv1.ListOrganizationsRequest{}))
 	require.NoError(t, err, "control: the instance admin")
+	_, err = inst.ListInstanceAdmins(ctx, connect.NewRequest(&werbotv1.ListInstanceAdminsRequest{}))
+	require.NoError(t, err, "control: the instance admin")
 	_, err = sys.Exec(ctx, "UPDATE totp_secret SET confirmed_at = now()")
 	require.NoError(t, err)
 	err = enroll()
@@ -46,4 +49,14 @@ func TestBoundSessionRefusals(t *testing.T) {
 	_, err = inst.ListOrganizations(ctx, connect.NewRequest(&werbotv1.ListOrganizationsRequest{}))
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	assert.ErrorContains(t, err, "instance admin required")
+	_, err = inst.ListInstanceAdmins(ctx, connect.NewRequest(&werbotv1.ListInstanceAdminsRequest{}))
+	assert.ErrorContains(t, err, "instance admin required")
+	_, err = sys.Exec(ctx, "UPDATE user_session SET mfa_at = now()")
+	require.NoError(t, err)
+	_, err = inst.RemoveInstanceAdmin(ctx, connect.NewRequest(&werbotv1.RemoveInstanceAdminRequest{UserId: uuid.NewString()}))
+	assert.ErrorContains(t, err, "instance admin required", "with a fresh second factor too")
+	_, err = sys.Exec(ctx, "UPDATE user_session SET idp_bound = false")
+	require.NoError(t, err)
+	_, err = inst.RemoveInstanceAdmin(ctx, connect.NewRequest(&werbotv1.RemoveInstanceAdminRequest{UserId: uuid.NewString()}))
+	assert.ErrorContains(t, err, "instance admin not found", "control: the same call in a session that is not bound")
 }

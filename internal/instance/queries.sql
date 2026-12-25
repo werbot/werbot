@@ -17,3 +17,8 @@ SELECT org_creation FROM installation;
 
 -- name: SetOrgCreation :one
 UPDATE installation SET org_creation = @org_creation RETURNING org_creation;
+
+-- name: ListInstanceAdmins :many
+-- A page of the instance admins, the oldest account first.
+SELECT id, name, login, email FROM users WHERE instance_admin
+ORDER BY created_at, id LIMIT @row_limit OFFSET @row_offset;

@@ -1,7 +1,7 @@
 // Package instance is the installation above its organizations: instance
 // admins list, create, suspend and delete organizations, change its settings,
-// read its audit events and delete accounts (InstanceService), and users
-// create organizations of their own when the settings let them.
+// read its audit events, delete accounts and take the right of an instance admin
+// away (InstanceService), and users create organizations of their own when the settings let them.
 package instance
 
 import (
@@ -28,7 +28,7 @@ const (
 	OrgCreateWindow = time.Hour
 )
 
-// Pages of ListOrganizations.
+// Pages of ListOrganizations and ListAdmins.
 const (
 	defaultPageSize = 50
 	maxPageSize     = 200
@@ -42,6 +42,14 @@ type Orgs interface {
 	CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error)
 	InviteOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) error
 	DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid.UUID, error)
+	// RemoveInstanceAdmin reads the right of by again, under its locks.
+	RemoveInstanceAdmin(ctx context.Context, tx pgx.Tx, by, userID uuid.UUID) (email string, err error)
+}
+
+// Support is what waits for support access: AdminRemoved ends the requests of userID, who
+// is no instance admin any more, in the caller's werbot_system transaction.
+type Support interface {
+	AdminRemoved(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error
 }
 
 // Lifecycle changes the state of an organization for the instance admin admin.
@@ -66,6 +74,14 @@ type Organization struct {
 	Name, State        string
 	CreatedAt          time.Time
 	Members, Active30d int64
+}
+
+// Admin is an instance admin. CanManage: this person could manage the installation
+// alone (orgstate.Managers).
+type Admin struct {
+	ID                 uuid.UUID
+	Name, Login, Email string
+	CanManage          bool
 }
 
 // Settings are the settings of the installation.

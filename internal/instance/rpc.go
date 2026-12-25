@@ -109,6 +109,27 @@ func (h *Handler) DeleteUser(ctx context.Context, req *connect.Request[werbotv1.
 	return connect.NewResponse(&werbotv1.DeleteUserResponse{}), nil
 }
 
+// ListInstanceAdmins lists the instance admins, the oldest account first.
+func (h *Handler) ListInstanceAdmins(ctx context.Context, req *connect.Request[werbotv1.ListInstanceAdminsRequest]) (*connect.Response[werbotv1.ListInstanceAdminsResponse], error) {
+	admins, next, err := h.svc.ListAdmins(ctx, int(req.Msg.GetPage()), int(req.Msg.GetPageSize()))
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	res := &werbotv1.ListInstanceAdminsResponse{NextPage: int32(next)} //nolint:gosec // a page number
+	for _, a := range admins {
+		res.Admins = append(res.Admins, &werbotv1.InstanceAdmin{Id: a.ID.String(), Name: a.Name, Login: a.Login, Email: a.Email, CanManage: a.CanManage})
+	}
+	return connect.NewResponse(res), nil
+}
+
+// RemoveInstanceAdmin takes the right of an instance admin away.
+func (h *Handler) RemoveInstanceAdmin(ctx context.Context, req *connect.Request[werbotv1.RemoveInstanceAdminRequest]) (*connect.Response[werbotv1.RemoveInstanceAdminResponse], error) {
+	if err := h.svc.RemoveAdmin(ctx, req.Msg.GetUserId()); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.RemoveInstanceAdminResponse{}), nil
+}
+
 // OrgHandler serves OrganizationService.CreateOrganization.
 type OrgHandler struct{ svc *Service }
 

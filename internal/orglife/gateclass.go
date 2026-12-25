@@ -140,6 +140,8 @@ var procedures = map[string]served{
 	werbotv1connect.InstanceServiceUpdateInstanceSettingsProcedure: always,
 	werbotv1connect.InstanceServiceListInstanceAuditProcedure:      always,
 	werbotv1connect.InstanceServiceDeleteUserProcedure:             always,
+	werbotv1connect.InstanceServiceListInstanceAdminsProcedure:     always,
+	werbotv1connect.InstanceServiceRemoveInstanceAdminProcedure:    always,
 	werbotv1connect.LicenseServiceGetLicenseProcedure:              always,
 	werbotv1connect.LicenseServiceSetLicenseProcedure:              always,
 	werbotv1connect.LicenseServiceDeleteLicenseProcedure:           always,

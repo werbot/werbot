@@ -24,15 +24,16 @@ import (
 // Service manages the installation. Every method but CreateOwnOrganization is
 // for instance admins; their role in an organization does not matter.
 type Service struct {
-	pool  *pgxpool.Pool
-	orgs  Orgs
-	life  Lifecycle
-	audit Audit
+	pool    *pgxpool.Pool
+	orgs    Orgs
+	life    Lifecycle
+	support Support
+	audit   Audit
 }
 
 // New returns a Service over pool.
-func New(pool *pgxpool.Pool, orgs Orgs, life Lifecycle, audit Audit) *Service {
-	return &Service{pool: pool, orgs: orgs, life: life, audit: audit}
+func New(pool *pgxpool.Pool, orgs Orgs, life Lifecycle, support Support, audit Audit) *Service {
+	return &Service{pool: pool, orgs: orgs, life: life, support: support, audit: audit}
 }
 
 // admin returns the caller, an instance admin.
@@ -55,6 +56,18 @@ func (s *Service) ListOrganizations(ctx context.Context, page, pageSize int) ([]
 	if _, err := admin(ctx); err != nil {
 		return nil, 0, err
 	}
+	return paged(page, pageSize, func(limit, offset int32) (out []Organization, err error) {
+		err = s.system(ctx, func(_ pgx.Tx, q *dbq.Queries) (err error) {
+			out, err = organizations(ctx, q, dbq.ListOrganizationsParams{RowOffset: offset, RowLimit: limit})
+			return err
+		})
+		return out, err
+	})
+}
+
+// paged returns a page of the rows that read gets and the next page number, as
+// ListOrganizations says.
+func paged[T any](page, pageSize int, read func(limit, offset int32) ([]T, error)) ([]T, int, error) {
 	if page < 0 || page > maxPage || pageSize < 0 {
 		return nil, 0, fmt.Errorf("invalid page: %w", apperr.ErrInvalidArgument)
 	}
@@ -62,20 +75,14 @@ func (s *Service) ListOrganizations(ctx context.Context, page, pageSize int) ([]
 	if pageSize == 0 {
 		pageSize = defaultPageSize
 	}
-	var out []Organization
-	err := s.system(ctx, func(_ pgx.Tx, q *dbq.Queries) (err error) {
-		out, err = organizations(ctx, q, dbq.ListOrganizationsParams{
-			RowOffset: int32((page - 1) * pageSize), RowLimit: int32(pageSize + 1)}) //nolint:gosec // bounded above
-		return err
-	})
+	out, err := read(int32(pageSize+1), int32((page-1)*pageSize)) //nolint:gosec // bounded above
 	if err != nil {
 		return nil, 0, err
 	}
-	next := 0
 	if len(out) > pageSize { // the extra row proves a next page
-		out, next = out[:pageSize], page+1
+		return out[:pageSize], page + 1, nil
 	}
-	return out, next, nil
+	return out, 0, nil
 }
 
 func organizations(ctx context.Context, q *dbq.Queries, arg dbq.ListOrganizationsParams) ([]Organization, error) {
@@ -231,9 +238,15 @@ func (s *Service) DeleteUser(ctx context.Context, email string) error {
 		return audit(ctx, tx, p, auditlog.Event{Action: "instance.user.delete", TargetType: "user", TargetID: id.String(),
 			Data: map[string]any{"email": strings.ToLower(email)}})
 	})
+	return orBusy(ctx, err, "the deletion of an account by an instance admin", errNotDeleted)
+}
+
+// orBusy is err, the end of the transaction of what, or busy when the database gave up a
+// wait: then nothing has changed.
+func orBusy(ctx context.Context, err error, what string, busy error) error {
 	if ctx.Err() == nil && apperr.IsBusy(err) {
-		slog.WarnContext(ctx, "database busy: the deletion of an account by an instance admin is given up", "err", err)
-		return errNotDeleted
+		slog.WarnContext(ctx, "database busy: "+what+" is given up", "err", err)
+		return busy
 	}
 	return err
 }

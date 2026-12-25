@@ -90,6 +90,7 @@ func freshMFAProcedures() map[string]bool {
 		werbotv1connect.InstanceServiceDeleteOrganizationProcedure:             true,
 		werbotv1connect.InstanceServiceUpdateInstanceSettingsProcedure:         true,
 		werbotv1connect.InstanceServiceDeleteUserProcedure:                     true,
+		werbotv1connect.InstanceServiceRemoveInstanceAdminProcedure:            true,
 		werbotv1connect.SupportAccessServiceRequestAccessProcedure:             true,
 		werbotv1connect.SupportAccessServiceApproveRequestProcedure:            true,
 		werbotv1connect.SupportAccessServiceDenyRequestProcedure:               true,

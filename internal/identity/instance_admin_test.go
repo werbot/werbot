@@ -116,8 +116,9 @@ func instanceAdminWriters(src string) []string {
 	return out
 }
 
-// TestInstanceAdminWriters: among the sqlc queries of the server only the
-// insert of Setup writes users.instance_admin, and only Setup runs it.
+// TestInstanceAdminWriters: among the sqlc queries of the server only the insert of
+// Setup gives users.instance_admin, and only Setup runs it. One more query writes the
+// column, to take the right away.
 func TestInstanceAdminWriters(t *testing.T) {
 	assert.Equal(t, []string{"A", "B", "As", "Only", "Upsert"}, instanceAdminWriters(`
 -- name: A :exec
@@ -139,7 +140,7 @@ SET instance_admin = @on WHERE u.id = @id;
 -- name: Upsert :exec
 MERGE INTO users u USING x ON u.id = x.id WHEN MATCHED THEN UPDATE SET instance_admin = true;`), "control: the scan finds every form of a write")
 
-	var writers, callers []string
+	var writers, callers, bodies []string
 	files := 0
 	internal := os.DirFS("..")
 	require.NoError(t, fs.WalkDir(internal, ".", func(path string, d fs.DirEntry, err error) error {
@@ -154,12 +155,17 @@ MERGE INTO users u USING x ON u.id = x.id WHEN MATCHED THEN UPDATE SET instance_
 		case strings.HasSuffix(path, ".sql"):
 			files++
 			writers = append(writers, instanceAdminWriters(string(src))...)
+			if _, body, ok := strings.Cut(string(src), "-- name: RemoveInstanceAdmin :one"); ok {
+				body, _, _ = strings.Cut(body, "-- name: ")
+				bodies = append(bodies, strings.TrimSpace(sqlComment.ReplaceAllString(body, "")))
+			}
 		case strings.HasSuffix(path, ".go") && strings.Contains(string(src), ".CreateInstanceAdmin("):
 			callers = append(callers, path)
 		}
 		return nil
 	}))
 	assert.Greater(t, files, 10, "control: the query files of the domains")
-	assert.Equal(t, []string{"CreateInstanceAdmin"}, writers)
+	assert.Equal(t, []string{"CreateInstanceAdmin", "RemoveInstanceAdmin"}, writers)
+	assert.Equal(t, []string{"UPDATE users SET instance_admin = false WHERE id = @id AND instance_admin RETURNING email;"}, bodies)
 	assert.Equal(t, []string{"identity/service.go"}, callers)
 }

@@ -7,7 +7,8 @@ VALUES (@email, @login, @name, @password_hash)
 RETURNING id;
 
 -- name: CreateInstanceAdmin :one
--- The first user, made by Setup: the only query that writes instance_admin.
+-- The first user, made by Setup: the only query that gives the right of an
+-- instance admin.
 INSERT INTO users (email, login, name, password_hash, instance_admin)
 VALUES (@email, @login, @name, @password_hash, true)
 RETURNING id;
