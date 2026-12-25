@@ -44,6 +44,20 @@ func checkRole(p principal.Principal, role string) error {
 	return nil
 }
 
+// ChangingMembers runs fn, whose transaction changes a member or an account of who, an
+// organization or a person. Such a change waits for the locks of others with a connection
+// of the pool, so only a few run at once and the next ones wait here, before fn takes a
+// connection: whoever ends an access finds one. Never call it in a transaction. What ends
+// a support access does not need it.
+func (s *Service) ChangingMembers(ctx context.Context, who uuid.UUID, fn func() error) error {
+	return s.changes.Do(ctx, []uuid.UUID{who}, fn)
+}
+
+// changeMembers is dbx.InOrg for a transaction that changes a member (ChangingMembers).
+func (s *Service) changeMembers(ctx context.Context, orgID, userID uuid.UUID, fn func(pgx.Tx) error) error {
+	return s.ChangingMembers(ctx, orgID, func() error { return dbx.InOrg(ctx, s.pool, orgID, userID, fn) })
+}
+
 // lockTarget returns userID's role in p's organization; only an owner may
 // change an owner. Owner rows are locked first, as ensureNotLastOwner does,
 // so concurrent role changes take their locks in one order. Under that lock
@@ -128,7 +142,7 @@ func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role s
 	if err := checkRole(p, role); err != nil {
 		return err
 	}
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	return s.changeMembers(ctx, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		from, err := lockTarget(ctx, st, p, userID)
 		if err != nil {
@@ -161,7 +175,7 @@ func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
 		return err
 	}
 	return dbx.Again(ctx, errNotRemoved, func(ctx context.Context, fn func(pgx.Tx) error) error {
-		return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, fn)
+		return s.changeMembers(ctx, p.OrgID, p.UserID, fn)
 	}, func(ctx context.Context, tx pgx.Tx) error {
 		st := newStore(tx)
 		if _, err := lockTarget(ctx, st, p, userID); err != nil {

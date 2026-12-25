@@ -13,7 +13,7 @@ A member asks for access in the web UI (**Requests**, **New request**) or with [
 
 A request is possible only when an approval policy matches it. `werbot ls` and the API (`ListAccessibleResources`) mark such resources: `ACCESS` is `yes` for resources you can open now and `request` for resources you can ask for. `werbot ssh`, `ssh-config` and `connect` use only the resources you can open.
 
-Where a module of an Enterprise build takes part in new requests (ITSM, on-call), a person of support and their agents create one request at a time; another one meanwhile is refused with `another request of yours is still being created, try again`.
+Where a module of an Enterprise build takes part in new requests (ITSM, on-call), only some requests are created at the same time ([scaling.md](scaling.md#postgresql)). The next ones wait up to 5 seconds and are then refused with `too many calls of this kind at the moment, nothing has changed, try again later`. Break-glass requests do not wait for the others; a person creates one of them at a time.
 
 A request of a person with [support access](support-access.md) always waits for a person of the organization, also where the policy would approve it by itself. Break-glass is refused to them.
 

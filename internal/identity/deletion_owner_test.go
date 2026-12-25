@@ -31,8 +31,9 @@ func TestMemberDeletionHoldsOwners(t *testing.T) {
 	first, second := dbtest.InOrder(t, s.pool,
 		func() error { return s.svc.ConfirmAccountDeletion(s.ctx, s.confirm) },
 		func() error {
-			promoted = s.svc.UpdateMemberRole(olga, s.alice, principal.RoleOwner)
-			return s.svc.ConfirmAccountDeletion(olga, leave)
+			svc := s.otherServer()
+			promoted = svc.UpdateMemberRole(olga, s.alice, principal.RoleOwner)
+			return svc.ConfirmAccountDeletion(olga, leave)
 		},
 		"SELECT 1 FROM one_time_token WHERE user_id = $1 AND kind = 'account_deletion' FOR UPDATE", s.alice)
 	require.NoError(t, first)
@@ -169,7 +170,7 @@ func TestOwnersDeletedTogether(t *testing.T) {
 	leave := deletionToken(olga, t, s.svc, s.mails)
 	first, second := dbtest.InOrder(t, s.pool,
 		func() error { return s.svc.ConfirmAccountDeletion(s.ctx, s.confirm) },
-		func() error { return s.svc.ConfirmAccountDeletion(olga, leave) },
+		func() error { return s.otherServer().ConfirmAccountDeletion(olga, leave) },
 		"SELECT 1 FROM membership WHERE org_id = $1 FOR UPDATE", other)
 	require.NoError(t, first)
 	assert.ErrorIs(t, second, apperr.ErrFailedPrecondition)

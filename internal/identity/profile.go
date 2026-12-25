@@ -190,7 +190,7 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
+	return s.accountTx(ctx, p, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		if err := ensureDeletable(ctx, tx, p.UserID); err != nil {
 			return err
@@ -211,6 +211,12 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	})
 }
 
+// accountTx runs fn, which deletes the account of p or asks whether it may go, as
+// werbot_system in a place of p (ChangingMembers).
+func (s *Service) accountTx(ctx context.Context, p principal.Principal, fn func(pgx.Tx) error) error {
+	return s.ChangingMembers(ctx, p.UserID, func() error { return dbx.System(ctx, s.pool, dbx.ReasonSession, fn) })
+}
+
 // errNotDeleted: others hold the locks of the account.
 var errNotDeleted = fmt.Errorf("the account has not been deleted, try again later: %w", apperr.ErrUnavailable)
 
@@ -228,7 +234,7 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 	if err != nil {
 		return err
 	}
-	err = dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
+	err = s.accountTx(ctx, p, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		owner, err := tokenUser(ctx, st, tokenAccountDeletion, token)
 		if err != nil {

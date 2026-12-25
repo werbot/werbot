@@ -233,7 +233,7 @@ func (s *Service) SetSessionCookie(w http.ResponseWriter, token string) {
 // database is busy it tries again (dbx.Again) and then returns ErrNotSignedOut.
 func (s *Service) RevokeUserSessions(ctx context.Context, orgID, userID uuid.UUID, reason string) error {
 	return dbx.Again(ctx, ErrNotSignedOut, func(ctx context.Context, fn func(pgx.Tx) error) error {
-		return dbx.InOrg(ctx, s.pool, orgID, userID, fn)
+		return s.changeMembers(ctx, orgID, userID, fn)
 	}, func(ctx context.Context, tx pgx.Tx) error {
 		tx, err := dbx.EndingSupport(ctx, tx, orgID, userID)
 		if err != nil {

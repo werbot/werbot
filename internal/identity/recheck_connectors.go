@@ -79,7 +79,7 @@ func (s *Service) recheckConnector(ctx context.Context, c sdk.AuthConnector, old
 func (s *Service) applyRecheck(ctx context.Context, c sdk.AuthConnector, l sdk.ExternalLink, r sdk.RecheckResult) error {
 	l.Ref.Kind = c.Kind()
 	err := dbx.Again(ctx, ErrNotSignedOut, func(ctx context.Context, fn func(pgx.Tx) error) error {
-		return dbx.InOrg(ctx, s.pool, l.Ref.OrgID, uuid.Nil, fn)
+		return s.changeMembers(ctx, l.Ref.OrgID, uuid.Nil, fn)
 	}, func(ctx context.Context, tx pgx.Tx) error {
 		if !r.Active {
 			return s.deprovisionLinkTx(ctx, tx, l)

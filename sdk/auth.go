@@ -133,6 +133,14 @@ type Identity interface {
 	// (ref.Password) of a user with a second factor answers MFAToken instead
 	// of Token.
 	ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error)
+	// ChangingMembers runs fn, which opens a transaction of orgID that calls Deprovision,
+	// Reactivate, RevokeSessions or Provision. These wait for the locks of others with a
+	// connection of the pool, so only a few such transactions run at once, one for each
+	// organization, and the next ones wait before they take a connection. After 5 s fn does
+	// not run, and the error has the SQLSTATE 55P03 (method SQLState), as a wait for a lock
+	// that the database gave up: nothing has changed, try again later. Never call it in a
+	// transaction or in another ChangingMembers.
+	ChangingMembers(ctx context.Context, orgID uuid.UUID, fn func() error) error
 	// Deprovision disables the membership of userID in orgID for reason
 	// (ReasonSCIM, ReasonSSF, ReasonIdP or ReasonInactive; source, 1-128 bytes, names the
 	// caller): it ends the user's sessions there, revokes grants and

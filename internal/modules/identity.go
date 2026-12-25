@@ -52,6 +52,10 @@ func (h hostIdentity) ExternalLogin(ctx context.Context, ref sdk.IdPRef, id sdk.
 	return res, sdkErr(err)
 }
 
+func (h hostIdentity) ChangingMembers(ctx context.Context, orgID uuid.UUID, fn func() error) error {
+	return h.svc.ChangingMembers(ctx, orgID, fn)
+}
+
 func (h hostIdentity) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {
 	return sdkErr(h.svc.Deprovision(ctx, tx, orgID, userID, reason, source))
 }

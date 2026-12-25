@@ -42,6 +42,9 @@ type Orgs interface {
 	CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error)
 	InviteOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) error
 	DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid.UUID, error)
+	// ChangingMembers runs fn, the transaction of DeleteUser, in one of the few places for
+	// such changes; who is the caller.
+	ChangingMembers(ctx context.Context, who uuid.UUID, fn func() error) error
 	// RemoveInstanceAdmin reads the right of by again, under its locks.
 	RemoveInstanceAdmin(ctx context.Context, tx pgx.Tx, by, userID uuid.UUID) (email string, err error)
 }

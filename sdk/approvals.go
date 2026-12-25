@@ -122,6 +122,11 @@ type ApprovalRule interface {
 // creation back. A *connect.Error with code InvalidArgument,
 // FailedPrecondition or Unavailable reaches the client as it is; any other
 // error or a panic is logged and the client gets "approval hook failed".
+// A transaction that OnCreate opens with ctx (Host.InOrg, InOrgReadOnly or System)
+// commits on its own and does not wait for a connection of the server's pool: an
+// organization has one at a time, those of System are one at a time for all
+// organizations together, and after 5 s the error of Host reaches the client. Never
+// open a second one of the same kind inside the first: it waits for the first.
 // Title, URL and PolicyIDs are set for access requests only. Modules
 // implement it: its method set is frozen in v1.
 type ApprovalHook interface {

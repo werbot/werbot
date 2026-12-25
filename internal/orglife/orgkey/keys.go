@@ -32,6 +32,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
@@ -103,11 +104,8 @@ func newOrgKey(secret []byte) (*orgKey, error) {
 // New returns Keys with a pool of its own, made like pool with at most two
 // connections. box holds the installation keys. Close ends the pool.
 func New(ctx context.Context, pool *pgxpool.Pool, box *secretbox.Box) (*Keys, error) {
-	cfg := pool.Config()
-	cfg.MaxConns, cfg.MinConns, cfg.MinIdleConns = maxConns, 0, 0
-	cfg.ConnConfig.RuntimeParams["statement_timeout"] = statementTimeout
-	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = idleTimeout
-	own, err := pgxpool.NewWithConfig(ctx, cfg)
+	own, err := dbx.SmallPool(ctx, pool, maxConns, map[string]string{
+		"statement_timeout": statementTimeout, "idle_in_transaction_session_timeout": idleTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("orgkey: create pool: %w", err)
 	}

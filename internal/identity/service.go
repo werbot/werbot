@@ -34,6 +34,7 @@ type Service struct {
 	certsIssued *metrics.Counter
 	wa          *webauthn.WebAuthn // nil: passkeys are off (no domain name in WebURL)
 	deprov      DeprovisionDeps    // set by internal/app after the services it calls exist
+	changes     *dbx.Places        // of members and accounts (ChangingMembers)
 	// supportAccess reads what SetSupportAccess says; nil (unit tests): none.
 	supportAccess func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) ([]SupportBanner, error)
 }
@@ -46,7 +47,7 @@ func New(pool *pgxpool.Pool, emails EmailQueue, cfg Config) *Service {
 	if cfg.Connectors == nil {
 		cfg.Connectors = NewConnectors()
 	}
-	return &Service{pool: pool, emails: emails, cfg: cfg, wa: newWebAuthn(cfg),
+	return &Service{pool: pool, emails: emails, cfg: cfg, wa: newWebAuthn(cfg), changes: dbx.MemberPlaces(pool),
 		certsIssued: cfg.Metrics.Counter("werbot_user_certs_issued_total", "SSH user certificates issued to the CLI.")}
 }
 

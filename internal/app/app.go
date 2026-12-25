@@ -68,6 +68,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	if err != nil {
 		return err
 	}
+	defer r.host.Close() // after everything below stopped
 	defer func() { _ = r.mcp.Close() }()
 	servers := newServers(cfg, r.handler, reg)
 	l, err := listen(servers, cfg, s, o)

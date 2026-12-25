@@ -246,7 +246,7 @@ func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, u
 		return fmt.Errorf("owner or admin only: %w", apperr.ErrPermissionDenied)
 	}
 	org := s.cfg.PlanLimits.For(ctx, p.OrgID)
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	return s.changeMembers(ctx, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		lock := func(st *dbq.Queries) error {
 			_, err := lockTarget(ctx, st, p, userID)
 			return err

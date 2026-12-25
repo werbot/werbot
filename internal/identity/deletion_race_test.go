@@ -40,6 +40,14 @@ func newDeletionStand(t *testing.T) deletionStand {
 	return s
 }
 
+// otherServer is the service of another server on the same database: only the locks there
+// keep it from the changes that s.svc makes, not the places of s.svc.
+func (s deletionStand) otherServer() *Service {
+	svc := New(s.pool, s.mails, s.svc.cfg)
+	svc.deprov = s.svc.deprov
+	return svc
+}
+
 // deletions are the two ways to delete the account of alice.
 var deletions = map[string]func(deletionStand) error{
 	"delete": func(s deletionStand) error { return s.deleteAlice() },
@@ -210,7 +218,7 @@ func TestDeletionTokenOnce(t *testing.T) {
 	first := lockedDuring(t, s.pool, func() error { return s.svc.ConfirmAccountDeletion(s.ctx, s.confirm) }, "",
 		func(tx pgx.Tx) error { return newStore(tx).LockUser(s.ctx, s.alice) },
 		func(pgx.Tx) error {
-			go func() { second <- s.svc.ConfirmAccountDeletion(s.ctx, s.confirm) }()
+			go func() { second <- s.otherServer().ConfirmAccountDeletion(s.ctx, s.confirm) }()
 			login := dbtest.LoginPool(t, s.pool)
 			require.Eventually(t, func() bool {
 				return count(t, login, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 2

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -63,7 +62,8 @@ type Service struct {
 	settings SettingsSource
 	cfg      Config
 	reg      registry // approval rules and hooks of the modules
-	asking   sync.Map // user ids of support whose access request is being created (supportPlace)
+	// the access requests at once that may ask a vendor (placed)
+	asking, emergencies *dbx.Places
 }
 
 // conditionHolds evaluates the auto condition cond on attrs; without
@@ -74,7 +74,8 @@ func (s *Service) conditionHolds(cond string, attrs map[string]any) bool {
 
 // New creates a Service. Bindings need neither emails nor settings (nil is fine there).
 func New(pool *pgxpool.Pool, emails EmailQueue, settings SettingsSource, cfg Config) *Service {
-	return &Service{pool: pool, emails: emails, settings: settings, cfg: cfg}
+	return &Service{pool: pool, emails: emails, settings: settings, cfg: cfg,
+		asking: dbx.RequestPlaces(pool), emergencies: dbx.EmergencyPlaces(pool)}
 }
 
 // tx runs fn in a transaction of orgID. The gates of the modules' rules and

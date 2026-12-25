@@ -230,13 +230,15 @@ func (s *Service) DeleteUser(ctx context.Context, email string) error {
 	if err != nil {
 		return err
 	}
-	err = s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) error {
-		id, err := s.orgs.DeleteUser(ctx, tx, email)
-		if err != nil {
-			return err
-		}
-		return audit(ctx, tx, p, auditlog.Event{Action: "instance.user.delete", TargetType: "user", TargetID: id.String(),
-			Data: map[string]any{"email": strings.ToLower(email)}})
+	err = s.orgs.ChangingMembers(ctx, p.UserID, func() error {
+		return s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) error {
+			id, err := s.orgs.DeleteUser(ctx, tx, email)
+			if err != nil {
+				return err
+			}
+			return audit(ctx, tx, p, auditlog.Event{Action: "instance.user.delete", TargetType: "user", TargetID: id.String(),
+				Data: map[string]any{"email": strings.ToLower(email)}})
+		})
 	})
 	return orBusy(ctx, err, "the deletion of an account by an instance admin", errNotDeleted)
 }

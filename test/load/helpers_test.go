@@ -139,11 +139,11 @@ func TestSessionAgainstShell(t *testing.T) {
 
 func TestPGRow(t *testing.T) {
 	both := func(a, b int64) sample { return sample{PGConns: map[string]int64{"server1": a, "server2": b}} }
-	got, pass := pgRow([]sample{both(5, 7), both(24, 3)})
+	got, pass := pgRow([]sample{both(5, 7), both(26, 3)})
 	assert.True(t, pass)
-	assert.Equal(t, "max 24 / 7", got)
-	_, pass = pgRow([]sample{both(25, 3)})
-	assert.False(t, pass, "over pool_max_conns + 4")
+	assert.Equal(t, "max 26 / 7", got)
+	_, pass = pgRow([]sample{both(27, 3)})
+	assert.False(t, pass, "over pool_max_conns + 6")
 	got, pass = pgRow([]sample{{PGConns: map[string]int64{"server2": 4}}, {PGConns: map[string]int64{}}})
 	assert.False(t, pass, "server1 never measured")
 	assert.Equal(t, "no samples (server1 0, server2 1)", got)

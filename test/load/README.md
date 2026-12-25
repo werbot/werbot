@@ -20,7 +20,7 @@ Every criterion prints a `RESULT | <load> | <metric> | <criterion> | <result> | 
   The result row shows the sample with the highest RSS and its budget; PASS needs no sample over its own budget.
 - Connect latency: from the start of the TCP dial to the `ready` line printed by the target shell. SSH sessions only (the L1 mix is not counted). p99 is nearest-rank.
 - L2 latency: from just before the binding change request to the first snapshot with a version other than the previous one on each instance. Every instance must receive it within 30 s.
-- Postgres connections: `pg_stat_activity` grouped by replica address, ≤ `pool_max_conns` (20) + 4 = 24. Postgres runs with `log_min_duration_statement=250`; the "slow statements" rows are references.
+- Postgres connections: `pg_stat_activity` grouped by replica address, ≤ `pool_max_conns` (20) + 6 = 26. Postgres runs with `log_min_duration_statement=250`; the "slow statements" rows are references.
 
 ## L5: agents and relays
 
