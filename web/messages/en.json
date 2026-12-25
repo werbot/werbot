@@ -1625,7 +1625,7 @@
 	"support_access_request_title": "Request support access",
 	"support_access_request_submit": "Send request",
 	"support_access_organization": "Organization",
-	"support_access_reason_hint": "The owners read it. At least 10 characters.",
+	"support_access_reason_hint": "The owners and admins read it. At least 10 characters.",
 	"support_access_ticket": "Ticket (optional)",
 	"support_access_emergency": "Emergency access",
 	"support_access_emergency_hint": "Emergency access starts immediately for up to 1 hour. All owners of the organization are emailed. It is available once in 24 hours and does not open session recordings or live sessions.",

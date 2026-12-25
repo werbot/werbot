@@ -14,7 +14,7 @@ A request names:
 - a duration of 15 minutes to 4 hours;
 - a ticket of up to 256 characters, if there is one.
 
-A request waits 12 hours for a decision. After that it shows as **Expired**.
+A request waits 12 hours for a decision. After that it shows as **Expired**, as does a request that support takes back or whose person may not support any more.
 
 An instance admin can ask if they:
 
@@ -117,7 +117,7 @@ An emergency access starts at once, without an owner, for at most 1 hour. Every 
 - After an owner denies a request, no emergency access is possible for 24 hours from the last denial, for all staff. A normal request can still be approved.
 - It needs mail delivery (`WERBOT_SMTP_HOST`) and an enabled owner to write to.
 - Emergency access does not open session recordings or live sessions.
-- An owner turns it off: **Organization, Security, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then.
+- An owner turns it off: **Organization, Security, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then. While the organization is suspended or its plan is frozen, the setting cannot be changed; an owner can still revoke the access.
 
 When the email to an owner cannot be delivered, the access goes on, the request shows `Email to owners was not delivered` and the audit log has `support_access.notify_failed`.
 

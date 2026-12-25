@@ -178,7 +178,7 @@ Requests, approvals, break-glass and locks: [jit.md](jit.md).
 
 Staff of the installation get into an organization through [support access](support-access.md), for at most 4 hours.
 
-- **Who decides.** An owner approves each request, with a fresh second factor if the owner has one or the organization requires it. Give every owner a second factor before you let support in. An [emergency access](support-access.md#emergency-access) starts without an owner, for at most 1 hour, emails every owner, and an owner can turn it off.
+- **Who decides.** An owner approves each request, with a fresh second factor if the owner has one or the organization requires it. Give every owner a second factor before you let support in. An [emergency access](support-access.md#emergency-access) starts without an owner, for at most 1 hour, emails every owner, and an owner can [turn it off](support-access.md#emergency-access).
 - **Closed by default.** Support calls only the methods and paths of the [table](support-access.md#methods-and-paths). It changes no settings and reads no stored secret.
 - **Visible.** The audit log marks what support causes, and writes a view of a recording or a live session before it shows anything.
 - **Gateways.** A gateway that has lost its link does not learn of a revoke. Use the [lock mode](jit.md#lock-mode) `strict` where you let support in ([limits](support-access.md#limits)).
