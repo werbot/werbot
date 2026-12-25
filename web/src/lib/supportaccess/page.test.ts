@@ -10,7 +10,7 @@ import Page from '../../routes/(app)/settings/support-access/+page.svelte';
 import RequestWindow from './RequestWindow.svelte';
 import { SupportAccessPage } from './page.svelte.js';
 
-const data = vi.hoisted(() => ({ session: { role: 0 } }));
+const data = vi.hoisted(() => ({ session: { role: 0, organizationState: 'active' }, features: { planState: 'active' } }));
 const url = vi.hoisted(() => ({ search: '' }));
 const client = vi.hoisted(() => ({ listRequests: vi.fn(), approveRequest: vi.fn(), denyRequest: vi.fn(), revokeAccess: vi.fn(), getSettings: vi.fn(), updateSettings: vi.fn() }));
 const nav = vi.hoisted(() => ({ invalidateAll: vi.fn(), goto: vi.fn() }));
@@ -57,7 +57,8 @@ beforeEach(() => {
 	toasts.length = 0;
 	url.search = '';
 	preset.state = {};
-	data.session.role = Role.OWNER;
+	data.session = { role: Role.OWNER, organizationState: 'active' };
+	data.features.planState = 'active';
 	client.getSettings.mockResolvedValue({ settings: { supportEmergencyAccess: 'allowed' } });
 });
 
@@ -150,6 +151,28 @@ test('an owner gets the buttons, an admin only reads, a member gets a note', () 
 	const member = html({ requests: [pending] });
 	expect(member).toContain(m.support_access_admins_only());
 	expect(member).not.toContain('Sam Smith');
+});
+
+test('an owner sets the emergency access also while the organization is suspended or the plan is frozen', () => {
+	const switches = (body: string) => /<fieldset[^>]*>/.exec(body)![0];
+	for (const [organizationState, planState] of [['suspended', 'active'], ['active', 'frozen']]) {
+		data.session = { role: Role.OWNER, organizationState };
+		data.features.planState = planState;
+		const owner = html({ saved: 'allowed', emergency: 'disabled' });
+		expect(switches(owner)).not.toContain('disabled');
+		expect(owner).toMatch(new RegExp(`<button(?![^>]*\\bdisabled\\b)[^>]*>(?:(?!</button>).)*>${m.settings_save()}<`));
+		data.session.role = Role.ADMIN;
+		expect(switches(html({}))).toContain('disabled');
+	}
+});
+
+test('a request that is over has no button', () => {
+	for (const status of ['ended', 'expired', 'revoked', 'denied']) {
+		url.search = '?tab=history';
+		const body = html({ requests: [request(status)] });
+		expect(body).toContain('Sam Smith (sam)');
+		expect([m.support_access_approve(), m.support_access_deny(), m.support_access_revoke()].map((label) => button(body, label))).toEqual([false, false, false]);
+	}
 });
 
 test('the tabs of the lists, and the one the email link points into', () => {

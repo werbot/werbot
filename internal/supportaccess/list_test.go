@@ -1,6 +1,7 @@
 package supportaccess
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -90,6 +91,97 @@ func TestListLimit(t *testing.T) {
 		require.Len(t, got, 200)
 		assert.Equal(t, one[time.Time](t, s, "SELECT min(created_at) FROM (SELECT created_at FROM support_access_request ORDER BY created_at DESC LIMIT 200) x").UTC(),
 			got[199].CreatedAt.UTC())
+	}
+}
+
+// TestListKeepsOpenRequests: requests that are over, however many and however new, push
+// none that is open out of a list, neither of the organization nor of the person.
+func TestListKeepsOpenRequests(t *testing.T) {
+	s := newStand(t)
+	c := dbtest.NewTenant(t, s.pool, "c")
+	running, inC, waits := s.active(t), s.waiting(t, func(in *NewRequest) { in.OrgID = c.ID }), s.waiting(t, by(s.newStaff(t, "Olaf")))
+	s.exec(t, `INSERT INTO support_access_request (org_id, requested_by, requester_name, requester_email, reason, role, duration, status, expires_at, created_at)
+		SELECT $1, $2, 'Sam', '', 'A session does not start', 'admin', '1 hour', 'expired', now(), now() + n * interval '1 minute' FROM generate_series(1, 201) n`, s.a.ID, s.staff)
+	for name, list := range map[string]struct {
+		p    principal.Principal
+		mine bool
+		open []uuid.UUID
+	}{
+		"organization": {owner(s.a.ID, s.a.Owner), false, []uuid.UUID{waits.ID, running.ID}},
+		"person":       {principal.Principal{UserID: s.staff}, true, []uuid.UUID{inC.ID, running.ID}},
+	} {
+		got, err := s.svc.List(t.Context(), list.p, list.mine, "")
+		require.NoError(t, err)
+		require.Len(t, got, 200, name)
+		assert.Equal(t, list.open, []uuid.UUID{got[0].ID, got[1].ID}, name)
+		assert.True(t, slices.IsSortedFunc(got[2:], func(a, b Request) int { return b.CreatedAt.Compare(a.CreatedAt) }), "%s: then the newest", name)
+		assert.Equal(t, one[time.Time](t, s, "SELECT max(created_at) FROM support_access_request").UTC(), got[2].CreatedAt.UTC(), name)
+	}
+	got, err := s.svc.List(t.Context(), owner(s.b.ID, s.b.Owner), false, "")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+// TestListShowsWhatIsOver: a request that is over by its time or because the person lost
+// the right shows at once as support.expire leaves it, with the same end, also under the
+// filters. It comes after the open ones, although it is newer.
+func TestListShowsWhatIsOver(t *testing.T) {
+	timeUp := func(t *testing.T, s *stand, r Request) { s.timeUp(t, r) }
+	sql := func(sql string) func(*testing.T, *stand, Request) {
+		return func(t *testing.T, s *stand, r Request) { s.exec(t, sql, r.ID) }
+	}
+	for name, c := range map[string]struct {
+		begin func(*stand, *testing.T, ...func(*NewRequest)) Request
+		over  func(*testing.T, *stand, Request)
+		want  string
+	}{
+		"time of an access":         {(*stand).active, timeUp, statusEnded},
+		"time of a request":         {(*stand).waiting, timeUp, "expired"},
+		"no instance admin":         {(*stand).active, sql("UPDATE users SET instance_admin = false WHERE id = (SELECT requested_by FROM support_access_request WHERE id = $1)"), statusEnded},
+		"disabled by SCIM":          {(*stand).active, sql("UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE support_request_id = $1"), statusEnded},
+		"disabled before the start": {(*stand).active, sql("UPDATE membership SET disabled_at = now() - interval '1 hour', disabled_reason = 'scim' WHERE support_request_id = $1"), statusEnded},
+		"SCIM, then the time": {(*stand).active, func(t *testing.T, s *stand, r Request) {
+			sql("UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE support_request_id = $1")(t, s, r)
+			s.timeUp(t, r)
+		}, statusEnded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStand(t)
+			open := s.active(t, by(s.newStaff(t, "Olaf")))
+			r := c.begin(s, t)
+			managers, person := owner(s.a.ID, s.a.Owner), principal.Principal{UserID: s.staff}
+			shown := func(p principal.Principal, status string) (found []Request) {
+				t.Helper()
+				list, err := s.svc.List(t.Context(), p, p.OrgID != s.a.ID, status)
+				require.NoError(t, err)
+				for i, got := range list {
+					if got.ID == r.ID {
+						assert.Equal(t, len(list)-1, i, "after the open ones")
+						found = append(found, got)
+					}
+				}
+				return found
+			}
+			require.Len(t, shown(person, r.Status), 1, "control")
+			c.over(t, s, r)
+			require.Equal(t, r.Status, s.now(t, r.ID).Status, "control: nobody has closed it")
+
+			var before []Request
+			for _, p := range []principal.Principal{managers, person} {
+				for _, status := range []string{statusPending, statusActive, "denied", "expired", statusRevoked, statusEnded} {
+					assert.Equal(t, status == c.want, len(shown(p, status)) == 1, status)
+				}
+				got, err := s.svc.Get(t.Context(), p, r.ID)
+				require.NoError(t, err)
+				before = append(append(before, got), shown(p, "")...)
+			}
+			require.NoError(t, s.svc.Expire(t.Context()))
+			require.Equal(t, c.want, s.now(t, r.ID).Status, "control: closed")
+			after := s.now(t, r.ID)
+			after.OrgName = s.a.Name
+			assert.Equal(t, []Request{after, after, after, after}, before)
+			assert.Equal(t, open, s.now(t, open.ID))
+		})
 	}
 }
 

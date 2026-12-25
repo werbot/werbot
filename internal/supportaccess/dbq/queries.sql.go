@@ -445,13 +445,19 @@ func (q *Queries) IsOwner(ctx context.Context, arg IsOwnerParams) (bool, error) 
 }
 
 const listRequests = `-- name: ListRequests :many
-SELECT r.id, r.org_id, r.requested_by, r.requester_name, r.requester_email, r.reason, r.ticket, r.role, r.duration, r.emergency, r.status, r.decided_by, r.decided_at, r.started_at, r.expires_at, r.created_at, r.mail_failed_at, r.granted_to, o.name AS org_name, m.disabled_reason AS ended_as, m.disabled_at AS ended_at
+SELECT r.id, r.org_id, r.requested_by, r.requester_name, r.requester_email, r.reason, r.ticket, r.role, r.duration, r.emergency, r.status, r.decided_by, r.decided_at, r.started_at, r.expires_at, r.created_at, r.mail_failed_at, r.granted_to, o.name AS org_name, effective.status::text AS shown,
+    greatest(r.started_at, least(r.expires_at, m.expires_at, m.disabled_at))::timestamptz AS ends
 FROM support_access_request r JOIN organization o ON o.id = r.org_id
-    LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_reason IN ('revoked', 'ended')
+    LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.granted_to AND m.support_request_id = r.id AND m.support_request_id IS NOT NULL
+    CROSS JOIN LATERAL (SELECT CASE
+        WHEN m.disabled_reason IN ('revoked', 'ended') THEN m.disabled_reason
+        WHEN m.disabled_at IS NOT NULL OR r.status = 'active' AND r.expires_at <= now() THEN 'ended'
+        WHEN r.status = 'pending' AND r.expires_at <= now() THEN 'expired'
+        ELSE r.status END AS status) effective
 WHERE (r.org_id = $1::uuid OR r.requested_by = $2::uuid)
   AND ($3::uuid IS NULL OR r.id = $3)
-  AND ($4::text = '' OR coalesce(m.disabled_reason, r.status) = $4)
-ORDER BY r.created_at DESC, r.id DESC LIMIT 200
+  AND ($4::text = '' OR effective.status = $4)
+ORDER BY effective.status IN ('pending', 'active') DESC, r.created_at DESC, r.id DESC LIMIT 200
 `
 
 type ListRequestsParams struct {
@@ -464,13 +470,14 @@ type ListRequestsParams struct {
 type ListRequestsRow struct {
 	SupportAccessRequest SupportAccessRequest
 	OrgName              string
-	EndedAs              *string
-	EndedAt              *time.Time
+	Shown                string
+	Ends                 time.Time
 }
 
-// Of an organization, or of a person: without both there is no row. ended_as, ended_at: an
-// owner or the person has ended the active access and nobody has closed it yet
-// (endAccess): it counts as closed.
+// Of an organization, or of a person: without both there is no row. The open ones come
+// first. shown, ends: the status and the end as CloseRequest leaves them, although nobody
+// may have closed the request yet that is over (DueRequests): an owner or the person has
+// ended the access (endAccess), it is disabled for another reason, or the time is over.
 func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]ListRequestsRow, error) {
 	rows, err := q.db.Query(ctx, listRequests,
 		arg.OrgID,
@@ -505,8 +512,8 @@ func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]L
 			&i.SupportAccessRequest.MailFailedAt,
 			&i.SupportAccessRequest.GrantedTo,
 			&i.OrgName,
-			&i.EndedAs,
-			&i.EndedAt,
+			&i.Shown,
+			&i.Ends,
 		); err != nil {
 			return nil, err
 		}

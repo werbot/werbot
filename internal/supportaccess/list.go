@@ -13,9 +13,10 @@ import (
 	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
 
-// List returns the newest 200 requests with status ("": any): those that p made in
-// every organization when mine, else those of p's organization, for an owner or admin
-// of it.
+// List returns 200 requests with status ("": any), the open ones first and then the
+// newest: those that p made in every organization when mine, else those of p's
+// organization, for an owner or admin of it. A request that is over has its last status
+// and end also before somebody closes it.
 func (s *Service) List(ctx context.Context, p principal.Principal, mine bool, status string) ([]Request, error) {
 	if mine {
 		return s.ofPerson(ctx, p, dbq.ListRequestsParams{Status: status})
@@ -74,10 +75,7 @@ func list(ctx context.Context, tx pgx.Tx, arg dbq.ListRequestsParams) ([]Request
 	out := make([]Request, len(rows))
 	for i, row := range rows {
 		out[i] = fromRow(row.SupportAccessRequest)
-		out[i].OrgName = row.OrgName
-		if row.EndedAs != nil {
-			out[i].Status, out[i].ExpiresAt = *row.EndedAs, *row.EndedAt
-		}
+		out[i].OrgName, out[i].Status, out[i].ExpiresAt = row.OrgName, row.Shown, row.Ends
 	}
 	return out, err
 }

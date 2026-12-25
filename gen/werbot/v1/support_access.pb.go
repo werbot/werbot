@@ -43,7 +43,8 @@ type SupportAccessRequest struct {
 	// Started without an owner's approval.
 	Emergency bool `protobuf:"varint,11,opt,name=emergency,proto3" json:"emergency,omitempty"`
 	// "pending", "active", "denied", "expired" (nobody decided in time, or taken
-	// back), "revoked" (by an owner) or "ended" (by the person or its time).
+	// back), "revoked" (by an owner) or "ended" (by the person, by its time, or
+	// because the person may not support any more).
 	Status string `protobuf:"bytes,12,opt,name=status,proto3" json:"status,omitempty"`
 	// The owner who approved or denied; only in the organization itself, else empty.
 	DecidedBy string                 `protobuf:"bytes,13,opt,name=decided_by,json=decidedBy,proto3" json:"decided_by,omitempty"`
@@ -403,7 +404,7 @@ func (x *SupportAccessServiceListRequestsRequest) GetStatus() string {
 
 type SupportAccessServiceListRequestsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Newest first.
+	// The pending and active ones first, each part with the newest first.
 	Requests      []*SupportAccessRequest `protobuf:"bytes,1,rep,name=requests,proto3" json:"requests,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

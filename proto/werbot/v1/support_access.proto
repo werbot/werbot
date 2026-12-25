@@ -28,8 +28,9 @@ service SupportAccessService {
   // denial by an owner. In the last two cases the message starts with "possible
   // again at <time>: ", the time in the form 2026-01-02T15:04:05Z.
   rpc RequestAccess(RequestAccessRequest) returns (RequestAccessResponse);
-  // Lists the newest 200 requests: those to the caller's organization, for
-  // owners and admins, or with mine those of the caller to every organization.
+  // Lists 200 requests, the open ones first and then the newest: those to the
+  // caller's organization, for owners and admins, or with mine those of the
+  // caller to every organization.
   rpc ListRequests(SupportAccessServiceListRequestsRequest) returns (SupportAccessServiceListRequestsResponse);
   // Returns a request to the caller's organization, for owners and admins, or
   // one that the caller made.
@@ -69,7 +70,8 @@ message SupportAccessRequest {
   // Started without an owner's approval.
   bool emergency = 11;
   // "pending", "active", "denied", "expired" (nobody decided in time, or taken
-  // back), "revoked" (by an owner) or "ended" (by the person or its time).
+  // back), "revoked" (by an owner) or "ended" (by the person, by its time, or
+  // because the person may not support any more).
   string status = 12;
   // The owner who approved or denied; only in the organization itself, else empty.
   string decided_by = 13;
@@ -114,7 +116,7 @@ message SupportAccessServiceListRequestsRequest {
   }];
 }
 message SupportAccessServiceListRequestsResponse {
-  // Newest first.
+  // The pending and active ones first, each part with the newest first.
   repeated SupportAccessRequest requests = 1;
 }
 
