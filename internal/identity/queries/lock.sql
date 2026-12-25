@@ -43,3 +43,8 @@ SELECT pg_advisory_xact_lock_shared(support_end_queue(@org_id::uuid, @user_id::u
 
 -- name: IsInstanceAdmin :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = @id AND instance_admin);
+
+-- name: RemoveInstanceAdmin :one
+-- No row: the user is no instance admin. At the commit support_access_over ends the
+-- support access of the user.
+UPDATE users SET instance_admin = false WHERE id = @id AND instance_admin RETURNING email;

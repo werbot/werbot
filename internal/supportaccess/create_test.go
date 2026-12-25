@@ -54,7 +54,7 @@ func TestCreateRequest(t *testing.T) {
 	assert.ElementsMatch(t, []uuid.UUID{s.a.Owner, s.second}, ev.Recipients)
 	ev.Recipients = nil
 	assert.Equal(t, ChannelEvent{Kind: "support_access", OrgID: s.a.ID, Title: "Support access requested",
-		Text: s.name + " requests admin access for 1h. Reason: " + reason + " Ticket: SUP-42", URL: url}, ev)
+		Text: s.name + " requests admin access to " + s.a.Name + " for 1h. Ticket: SUP-42. Reason: " + reason, URL: url}, ev)
 	s.noAddress(t)
 
 	after := s.all(t)

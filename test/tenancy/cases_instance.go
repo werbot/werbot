@@ -16,13 +16,18 @@ import (
 // Instance: the installation belongs to instance admins.
 func init() {
 	for method, tmpl := range map[string]func(testing.TB, Env, werbottest.Tenant) string{
-		"ListOrganizations": nil, "GetInstanceSettings": nil, "ListInstanceAudit": nil,
+		"ListOrganizations": nil, "GetInstanceSettings": nil, "ListInstanceAudit": nil, "ListInstanceAdmins": nil,
 		"CreateOrganization": func(t testing.TB, e Env, tn werbottest.Tenant) string {
 			return `{"name": "` + uuid.NewString() + `", "ownerEmail": "` + emailOf(t, e, tn.Owner) + `"}`
 		},
 		"UpdateInstanceSettings": fixed(`{"settings": {"orgCreation": "admins"}, "updateMask": "orgCreation"}`),
 		"DeleteUser": func(t testing.TB, e Env, tn werbottest.Tenant) string {
 			return `{"email": "` + emailOf(t, e, tn.Member) + `"}`
+		},
+		"RemoveInstanceAdmin": func(t testing.TB, e Env, tn werbottest.Tenant) string {
+			_, err := e.Srv.Pool.Exec(t.Context(), "UPDATE users SET instance_admin = true WHERE id = $1", tn.Admin)
+			require.NoError(t, err)
+			return `{"userId": "` + tn.Admin.String() + `"}`
 		},
 	} {
 		Case("/werbot.v1.InstanceService/"+method, instanceOnly(spec{tmpl: tmpl}))
@@ -48,12 +53,13 @@ func instanceOnly(s spec) CaseFunc {
 	}
 }
 
-// installationRows are the organizations with their state, the settings and the
-// number of events of the installation.
+// installationRows are the organizations with their state, the instance admins, the
+// settings and the number of events of the installation.
 func installationRows(t testing.TB, e Env) (rows string) {
 	t.Helper()
 	require.NoError(t, e.Srv.Pool.QueryRow(t.Context(), `SELECT concat_ws(' ', (SELECT org_creation FROM installation),
-		(SELECT count(*) FROM audit_event WHERE org_id IS NULL), (SELECT string_agg(id::text || state, ',' ORDER BY id) FROM organization))`).Scan(&rows))
+		(SELECT count(*) FROM audit_event WHERE org_id IS NULL), (SELECT string_agg(id::text || state, ',' ORDER BY id) FROM organization),
+		(SELECT string_agg(id::text, ',' ORDER BY id) FROM users WHERE instance_admin))`).Scan(&rows))
 	return rows
 }
 

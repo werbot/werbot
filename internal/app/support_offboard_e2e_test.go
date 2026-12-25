@@ -101,6 +101,16 @@ func TestE2ESupportOffboarding(t *testing.T) {
 		s.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", s.sam)
 		s.asksAgain(t, "")
 	})
+	t.Run("no instance admin, by another one", func(t *testing.T) {
+		events := s.removals(t)
+		s.losing(t, svc, "requester_not_admin", func() { s.ok(t, s.owner, removeAdmin, `{"userId": "`+s.sam.String()+`"}`) })
+		assert.Equal(t, events+1, s.removals(t))
+		s.refused(t, s.samHome, listAdmins, "{}", "instance admin required")
+		s.ok(t, s.samHome, whoAmI, "{}") // the work at home goes on
+		s.asksAgain(t, "instance admin required")
+		s.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", s.sam)
+		s.asksAgain(t, "")
+	})
 	t.Run("signed out by the own organization", func(t *testing.T) {
 		s.losing(t, svc, "requester_signed_out", func() {
 			at(t, s.home, func(tx pgx.Tx) error {

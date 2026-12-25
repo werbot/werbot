@@ -44,8 +44,50 @@ const unavailable: Partial<Record<string, () => string>> = {
 	'the organization has not been changed, try again later': m.error_org_not_changed,
 	'the organization has not been deleted, try again later': m.error_org_not_deleted,
 	'the member has not been removed, try again later': m.error_member_not_removed,
-	'the account has not been deleted, try again later': m.error_account_not_deleted
+	'the account has not been deleted, try again later': m.error_account_not_deleted,
+	'the account of a support requester is in use, try again later': m.error_support_requester_busy,
+	'busy, try again later': m.error_busy,
+	'the right has not been taken away, try again later': m.error_admin_not_removed
 };
+
+// refusals of support access and of what a person of support does: the general text of their code says too little
+const refusedState: Partial<Record<string, () => string>> = {
+	'request is not pending': m.error_request_not_pending,
+	'access is not active': m.error_support_not_active,
+	'requester is no longer an instance admin': m.error_support_requester_not_admin,
+	'requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any':
+		m.error_support_requester_no_org,
+	'already a member of the organization': m.error_support_requester_member,
+	'support access is ended with revoke, not here': m.error_support_use_revoke,
+	'connection test failed': m.error_support_test_failed,
+	'mfa factor required for support access': m.error_support_requester_no_factor,
+	'emergency support access is disabled': m.error_support_emergency_disabled,
+	'email delivery is not configured': m.error_no_mail_delivery,
+	'no enabled owner to notify': m.error_support_no_owner,
+	'last instance admin: another one must be able to manage the installation; that takes an enabled membership in an organization that is not being deleted, and there a sign-in with a password or a verified email domain':
+		m.error_last_admin
+};
+const denied: Partial<Record<string, () => string>> = {
+	'not allowed for support access': m.error_support_not_allowed,
+	'instance admin required': m.error_instance_admin_required,
+	'you are no longer an instance admin': m.instance_admins_removed_self,
+	// the step-up dialog was closed
+	'mfa required': m.error_mfa_required,
+	'membership disabled': m.error_member_disabled
+};
+const exists: Partial<Record<string, () => string>> = { 'support request already open': m.error_support_open_request };
+const exhausted: Partial<Record<string, () => string>> = { 'too many support requests': m.error_support_too_many };
+const missing: Partial<Record<string, () => string>> = { 'organization not found': m.error_org_gone };
+
+// when an emergency access is possible again: the server names the time in UTC, the reader gets it in their own zone
+const again = /^possible again at (\S+): (support access was denied|emergency support access was already used) in the last 24 hours$/;
+
+function emergencyLater(text: string): string {
+	const [, at, why] = again.exec(text) ?? [];
+	if (!at) return '';
+	const params = { time: new Date(at).toLocaleString() };
+	return why === 'support access was denied' ? m.error_support_emergency_denied(params) : m.error_support_emergency_used(params);
+}
 
 const precondition = /: failed precondition$/;
 
@@ -53,12 +95,25 @@ export function errorMessage(e: unknown): string {
 	const c = ConnectError.from(e);
 	const limit = c.code === Code.FailedPrecondition ? planLimitName(c.rawMessage) : null;
 	if (limit) return m.error_plan_limit_reached({ limit: limitLabel(limit) });
-	return orgStateText(e) || unavailable[reason(e, Code.Unavailable, /: unavailable$/)]?.() || (messages[c.code] ?? m.error_unknown)();
+	const own =
+		unavailable[reason(e, Code.Unavailable, /: unavailable$/)] ??
+		refusedState[reason(e, Code.FailedPrecondition, precondition)] ??
+		denied[reason(e, Code.PermissionDenied, /: permission denied$/)] ??
+		exists[reason(e, Code.AlreadyExists, /: already exists$/)] ??
+		exhausted[reason(e, Code.ResourceExhausted, /: too many requests$/)] ??
+		missing[reason(e, Code.NotFound, /: not found$/)];
+	return orgStateText(e) || emergencyLater(reason(e, Code.FailedPrecondition, precondition)) || (own ?? messages[c.code] ?? m.error_unknown)();
 }
 
 /** What the server says when the organization is not active or its plan is frozen; '' for any other error. A page that has its own text for a FailedPrecondition asks here first. */
 export function orgStateText(e: unknown): string {
 	return orgStates[reason(e, Code.FailedPrecondition, precondition)]?.() ?? '';
+}
+
+/** What to say about a recording that did not load: the server's words where it refused support, else that it cannot be loaded. */
+export async function recordingError(r?: Response): Promise<string> {
+	const refused = r?.status === 403 ? denied[(await r.text()).trim()] : undefined;
+	return (refused ?? m.sessions_recording_load_error)();
 }
 
 /** Toasts a server error: an error object goes through errorMessage, a string shows as is. */

@@ -120,6 +120,19 @@ func (q *Queries) QueueForSwitch(ctx context.Context, arg QueueForSwitchParams) 
 	return err
 }
 
+const removeInstanceAdmin = `-- name: RemoveInstanceAdmin :one
+UPDATE users SET instance_admin = false WHERE id = $1 AND instance_admin RETURNING email
+`
+
+// No row: the user is no instance admin. At the commit support_access_over ends the
+// support access of the user.
+func (q *Queries) RemoveInstanceAdmin(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, removeInstanceAdmin, id)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
 const shareUser = `-- name: ShareUser :exec
 SELECT id FROM users WHERE id = $1 FOR SHARE
 `

@@ -3,8 +3,10 @@
 	import type { PlanStep } from '#lib/gen/werbot/v1/agent_pb.js';
 	import ClassChips from '#lib/policies/ClassChips.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { hiddenText } from '#lib/support-access.js';
 
-	let { steps }: { steps: PlanStep[] } = $props();
+	/** hidden: the server left the texts of the steps empty for support */
+	let { steps, hidden = false }: { steps: PlanStep[]; hidden?: boolean } = $props();
 
 	// the policy's decision on each step when the plan was proposed; approval covers only "approval" steps
 	const decisions: Record<string, [BadgeTone, () => string]> = {
@@ -26,7 +28,7 @@
 			{@const [tone, label] = decisions[s.decision] ?? ['ghost', () => s.decision]}
 			<tr>
 				<td>{s.resource}</td>
-				<td><code>{s.text}</code></td>
+				<td><code>{hiddenText(s.text, hidden)}</code></td>
 				<td><ClassChips classes={s.classes} /></td>
 				<td class="decision"><Badge {tone}>{label()}</Badge></td>
 			</tr>

@@ -122,6 +122,8 @@ func TestSupportClosedProcedures(t *testing.T) {
 		{"/werbot.v1.MemberService/UpdateMemberRole", `{"userId": "` + c.Member.String() + `", "role": "ROLE_ADMIN"}`},
 		{"/werbot.v1.ProfileService/ChangePassword", `{"currentPassword": "x", "newPassword": "a new long password"}`},
 		{"/werbot.v1.InstanceService/ListOrganizations", `{}`},
+		{"/werbot.v1.InstanceService/ListInstanceAdmins", `{}`},
+		{"/werbot.v1.InstanceService/RemoveInstanceAdmin", `{"userId": "` + s.staff.String() + `"}`},
 		{"/werbot.v1.LicenseService/GetLicense", `{}`},
 		{"/werbot.v1.ResourceService/DeleteResource", id(c.Resource)},
 		{"GET /api/exports/" + c.Export.String(), ""},
@@ -168,7 +170,7 @@ func TestSupportServerFollowsDecisions(t *testing.T) {
 		}
 		return true
 	})
-	assert.Len(t, refused, 146)
+	assert.Len(t, refused, 148)
 	_, body := s.ask(t, s.support, "/werbot.v1.ResourceService/NewMethod", "{}")
 	assert.Contains(t, body, supportRefused)
 }

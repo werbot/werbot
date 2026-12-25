@@ -167,7 +167,7 @@ func TestRPCRoles(t *testing.T) {
 	code, _ := s.ask(t, inside, listSupport, "{}")
 	assert.Equal(t, http.StatusUnauthorized, code, "the session has gone with the access")
 
-	// A pending request stays when the right goes: the person can take it back.
+	// A pending request stays when the right goes by SQL: the person can take it back.
 	id = s.waiting(t)
 	s.exec(t, "UPDATE users SET instance_admin = false WHERE id = $1", s.sam)
 	refused(requestAccess, askFor(c.ID), map[*http.Client]string{s.samHome: notInstance})

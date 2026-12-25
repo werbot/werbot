@@ -1,8 +1,13 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { Button, Modal, SettingsCard, toast } from '#lib/ui/index.js';
 	import { instance } from '#lib/api.js';
 	import { failToast, refusal, serverText } from '#lib/errors.js';
 	import FormField from '#lib/FormField.svelte';
+	import AdminsCard from '#lib/instance/AdminsCard.svelte';
+	import { InstanceAdmins } from '#lib/instance/admins.svelte.js';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -10,6 +15,9 @@
 	let email = $state('');
 	// the address the confirmation names; the form may change behind the dialog
 	let confirming = $state('');
+	const admins = new InstanceAdmins();
+
+	onMount(admins.load);
 
 	function ask(e: SubmitEvent) {
 		e.preventDefault();
@@ -24,6 +32,9 @@
 			await instance.deleteUser({ email: target });
 			toast({ tone: 'success', text: m.instance_users_deleted() });
 			email = '';
+			// the own account takes the session with it; any other may have been an admin's
+			if (target.toLowerCase() === page.data.session.user?.email.toLowerCase()) await goto('/login');
+			else await admins.load();
 		} catch (err) {
 			failToast(refusal(serverText(err)));
 		}
@@ -32,6 +43,7 @@
 
 <PageHeader title={m.instance_users_title()} />
 <PageBody width={720}>
+	<AdminsCard model={admins} me={page.data.session.user?.id ?? ''} />
 	<SettingsCard icon="person_remove" title={m.instance_users_delete()}>
 		<form onsubmit={ask}>
 			<p class="hint">{m.instance_users_hint()}</p>

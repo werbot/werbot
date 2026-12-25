@@ -120,7 +120,7 @@
 	{/if}
 </PageBody>
 
-<SessionDrawer session={detail?.sessions.find((s) => s.id === sessionId) ?? null} onclose={() => (sessionId = '')} />
+<SessionDrawer session={detail?.sessions.find((s) => s.id === sessionId) ?? null} onclose={() => (sessionId = '')} hidden={!!detail?.textHidden} />
 <KillSwitchDrawer target={kill} onclose={() => (kill = null)} />
 
 <style>

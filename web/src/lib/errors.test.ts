@@ -2,7 +2,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { afterEach, expect, test, vi } from 'vitest';
 import { dismissToast, toasts } from '#lib/ui/index.js';
 import { m } from '#lib/paraglide/messages.js';
-import { errorMessage, failToast, orgStateText, refusal, serverText } from './errors.js';
+import { errorMessage, failToast, orgStateText, recordingError, refusal, serverText } from './errors.js';
 
 const data = vi.hoisted(() => ({ features: { planState: '' } }));
 vi.mock('$app/state', () => ({ page: { data } }));
@@ -99,4 +99,60 @@ test('a frozen plan is never called an expired license', () => {
 	expect(errorMessage(refused)).toBe(m.error_org_frozen());
 	expect(refusal(refused)).toBe(refused);
 	data.features.planState = '';
+});
+
+test('the refusals of support access have their own words', () => {
+	const said: [string, Code, () => string][] = [
+		['not allowed for support access', Code.PermissionDenied, m.error_support_not_allowed],
+		['request is not pending: failed precondition', Code.FailedPrecondition, m.error_request_not_pending],
+		['access is not active: failed precondition', Code.FailedPrecondition, m.error_support_not_active],
+		['requester is no longer an instance admin: failed precondition', Code.FailedPrecondition, m.error_support_requester_not_admin],
+		[
+			'requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any: failed precondition',
+			Code.FailedPrecondition,
+			m.error_support_requester_no_org
+		],
+		['already a member of the organization: failed precondition', Code.FailedPrecondition, m.error_support_requester_member],
+		['support access is ended with revoke, not here: failed precondition', Code.FailedPrecondition, m.error_support_use_revoke],
+		['connection test failed', Code.FailedPrecondition, m.error_support_test_failed],
+		['mfa factor required for support access: failed precondition', Code.FailedPrecondition, m.error_support_requester_no_factor],
+		['busy, try again later', Code.Unavailable, m.error_busy],
+		['the account of a support requester is in use, try again later: unavailable', Code.Unavailable, m.error_support_requester_busy]
+	];
+	for (const [raw, code, text] of said) expect(errorMessage(new ConnectError(raw, code)), raw).toBe(text());
+	// the same words under another code are not these refusals
+	expect(errorMessage(new ConnectError('not allowed for support access', Code.FailedPrecondition))).toBe(m.error_failed_precondition());
+	expect(errorMessage(new ConnectError('owner role required: permission denied', Code.PermissionDenied))).toBe(m.error_permission_denied());
+});
+
+test('a recording that does not load says why, where the server refused it to support', async () => {
+	const answer = (body: string, status: number) => new Response(body, { status });
+	expect(await recordingError(answer('not allowed for support access\n', 403))).toBe(m.error_support_not_allowed());
+	for (const other of [answer('forbidden\n', 403), answer('not allowed for support access\n', 500), answer('', 404), undefined]) {
+		expect(await recordingError(other)).toBe(m.sessions_recording_load_error());
+	}
+});
+
+test('a refused emergency access says when the next one is possible, in the reader\'s own time', () => {
+	const at = '2026-12-25T10:00:01Z';
+	const time = new Date(at).toLocaleString();
+	const refused = (why: string) => errorMessage(new ConnectError(`possible again at ${at}: ${why} in the last 24 hours: failed precondition`, Code.FailedPrecondition));
+	expect(refused('emergency support access was already used')).toBe(m.error_support_emergency_used({ time }));
+	expect(refused('support access was denied')).toBe(m.error_support_emergency_denied({ time }));
+});
+
+test('every refusal of a support request has its own words', () => {
+	const cases: [Code, string, () => string][] = [
+		[Code.PermissionDenied, 'instance admin required: permission denied', m.error_instance_admin_required],
+		[Code.PermissionDenied, 'mfa required', m.error_mfa_required],
+		[Code.PermissionDenied, 'membership disabled: permission denied', m.error_member_disabled],
+		[Code.NotFound, 'organization not found: not found', m.error_org_gone],
+		[Code.AlreadyExists, 'support request already open: already exists', m.error_support_open_request],
+		[Code.ResourceExhausted, 'too many support requests: too many requests', m.error_support_too_many],
+		[Code.FailedPrecondition, 'mfa factor required for support access: failed precondition', m.error_support_requester_no_factor],
+		[Code.FailedPrecondition, 'emergency support access is disabled: failed precondition', m.error_support_emergency_disabled],
+		[Code.FailedPrecondition, 'email delivery is not configured: failed precondition', m.error_no_mail_delivery],
+		[Code.FailedPrecondition, 'no enabled owner to notify: failed precondition', m.error_support_no_owner]
+	];
+	expect(cases.map(([code, text]) => errorMessage(new ConnectError(text, code)))).toEqual(cases.map(([, , words]) => words()));
 });

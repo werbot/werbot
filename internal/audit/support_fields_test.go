@@ -25,6 +25,7 @@ var filterFields = map[string]string{
 	"AuditService/ListEvents":               "action actor_user_id from page page_size target_id target_type to", // target_id: an id or the name of a resource
 	"CLISessionService/ListCLISessions":     "user_id",
 	"GatewayService/ListJoinTokens":         "gateway_id",
+	"InstanceService/ListInstanceAdmins":    "page page_size",
 	"InstanceService/ListInstanceAudit":     "action from page page_size to",
 	"InstanceService/ListOrganizations":     "page page_size",
 	"MCPToolService/ListPins":               "resource_id",

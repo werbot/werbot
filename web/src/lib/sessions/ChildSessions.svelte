@@ -10,6 +10,7 @@
 	import Ago from '#lib/Ago.svelte';
 	import Pager from '#lib/Pager.svelte';
 	import { PAGE_SIZE, pageHref, pageParam } from '#lib/pager.js';
+	import { hiddenText } from '#lib/support-access.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** a new object, as after a terminate, loads the list again; the old rows stay until the answer */
@@ -72,7 +73,7 @@
 						{#if s.target}<div class="muted">{s.kind}</div>{/if}
 					</td>
 					<!-- a command may be 64 KiB: the whole one is on the page of the child -->
-					<td><code>{s.command.length > 80 ? s.command.slice(0, 80) + '…' : s.command}</code></td>
+					<td><code>{s.command.length > 80 ? s.command.slice(0, 80) + '…' : hiddenText(s.command, s.textHidden)}</code></td>
 					<td class="muted"><Ago ts={s.startedAt} /></td>
 					<td>
 						{#if s.endedAt}

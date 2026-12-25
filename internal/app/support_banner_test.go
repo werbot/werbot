@@ -95,7 +95,7 @@ func TestSupportChannelsAdapter(t *testing.T) {
 		Scan(&args, &org, &kind, &title, &text, &url, &approval, &recipients))
 	assert.Equal(t, []any{s.a.ID.String(), sdk.NotifySupportAccess, "Emergency support access", "https://w.example.test/settings/support-access?id=" + r.ID.String()},
 		[]any{org, kind, title, url})
-	assert.Contains(t, text, r.RequesterName+" started emergency member access until ")
+	assert.Contains(t, text, r.RequesterName+" started emergency member access to "+s.a.Name+" until ")
 	assert.Equal(t, []string{s.a.Owner.String()}, recipients)
 	assert.Nil(t, approval)
 	assert.NotContains(t, args, "@")

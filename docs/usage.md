@@ -14,7 +14,8 @@ These count nobody:
 
 - events that Werbot records for itself or for a gateway, such as the end of a session;
 - a failed second factor, a password reset request and the reset itself;
-- an action by somebody who is not a member, such as an instance admin inviting the first owner of another organization.
+- an action by somebody who is not a member, such as an instance admin inviting the first owner of another organization;
+- what a person with [support access](support-access.md) does; they take no place in the plan either.
 
 A session that stays open counts on the day it starts. It does not make later days active by itself.
 

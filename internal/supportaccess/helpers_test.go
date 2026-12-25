@@ -281,8 +281,12 @@ func (s *stand) waiters(t *testing.T, n int) {
 	require.Eventually(t, func() bool { return waiting(login) == n }, 20*time.Second, 5*time.Millisecond)
 }
 
+// waiting counts the sessions that wait for a lock. A COMMIT that notifies waits a moment
+// for the queue of the notifications (object), behind any other session of the cluster:
+// that is no wait for the locks of a transaction.
 func waiting(login *pgxpool.Pool) (n int) {
-	if login.QueryRow(context.Background(), "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&n) != nil {
+	if login.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+		AND wait_event_type = 'Lock' AND NOT (wait_event = 'object' AND lower(query) = 'commit')`).Scan(&n) != nil {
 		return -1
 	}
 	return n

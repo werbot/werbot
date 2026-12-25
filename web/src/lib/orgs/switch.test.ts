@@ -1,6 +1,10 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { expect, test, vi } from 'vitest';
 import { consentTarget, enterConsent, isolate, matchOrganization, openOrganization, switchOrganization, type Org, type SwitchDeps } from './switch.js';
+import { m } from '#lib/paraglide/messages.js';
+
+const data = vi.hoisted(() => ({ support: false }));
+vi.mock('$app/state', () => ({ page: { data } }));
 
 const ACME: Org = { id: '0b5c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3', name: 'Acme', ssoMethods: [] };
 const BETA: Org = { id: '1c6d2e3f-4051-4b6c-9d7e-8f90a1b2c3d4', name: 'Beta', ssoMethods: [] };
@@ -71,6 +75,19 @@ test('another refusal is a toast and no reload', async () => {
 	expect(d.fail).toHaveBeenCalledOnce();
 	expect(d.go).not.toHaveBeenCalled();
 	expect(d.announce).not.toHaveBeenCalled();
+});
+
+test('a restricted switch says why, also to a person of support', async () => {
+	const restricted = async () => Promise.reject(refused('sign in again to open another organization: failed precondition'));
+	const idp = deps(restricted);
+	await openOrganization(BETA, idp);
+	expect(idp.fail).toHaveBeenCalledWith(m.org_switch_restricted());
+
+	data.support = true;
+	const support = deps(restricted);
+	await openOrganization(BETA, support);
+	expect(support.fail).toHaveBeenCalledWith(m.org_switch_support());
+	data.support = false;
 });
 
 test('matches org_hint by id or name', () => {

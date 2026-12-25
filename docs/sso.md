@@ -78,7 +78,7 @@ An account belongs to the installation, and an IdP speaks for it only where its 
 
 ### Requiring SSO
 
-With the setting `sso_enforced` (`SettingsService/UpdateSettings`) the members of an organization sign in to it only through its IdPs. It can be turned on only while the organization has an enabled IdP.
+With the setting `sso_enforced` (`SettingsService/UpdateSettings`) the members of an organization sign in to it only through its IdPs; a [support access](support-access.md) is opened without one. It can be turned on only while the organization has an enabled IdP.
 
 - A password opens no session in the organization for an admin or a member: not on the login page, not with the second factor of a login that began before the change, and not by accepting an invitation. The login answers as for a wrong password, or opens another organization of the user that allows passwords.
 - Turning it on ends the browser sessions of admins and members in the organization, also those opened through an IdP, except the session that made the change. CLI sessions run until they expire.

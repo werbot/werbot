@@ -15,6 +15,8 @@ A request is possible only when an approval policy matches it. `werbot ls` and t
 
 Where a module of an Enterprise build takes part in new requests (ITSM, on-call), a person of support and their agents create one request at a time; another one meanwhile is refused with `another request of yours is still being created, try again`.
 
+A request of a person with [support access](support-access.md) always waits for a person of the organization, also where the policy would approve it by itself. Break-glass is refused to them.
+
 A request is `pending` until an approver decides or it expires. The requester can cancel it while it is pending. An approved request creates one grant per resource; a grant ends at its `expires_at`, on revoke or under a lock. Every step is audited: `access.request.create`, `access.request.approve`, `access.request.deny`, `access.request.cancel`, `approval.expire`, `access.grant.create` and `access.grant.revoke`.
 
 With a module of an Enterprise build that computes risk, a request carries `risk` (0–100): the module sets `approval.risk` when the request is created and it never changes afterwards. The API returns it as `AccessRequest.risk` (unset when no module computed it, `internal/access/rpc_requests.go:241`), and the request drawer shows it as a **Risk** badge, red from 70.
@@ -195,7 +197,9 @@ The gateway checks every open session again whenever its policy changes and when
 | A grant expires | 1 s after `expires_at` | `access_revoked` |
 | A grant is revoked | 2 s | `access_revoked` |
 | A lock is created | 2 s | `access_revoked` |
-| `strict` lock mode, tunnel down | 60 to 65 s after the tunnel loss (checked every 5 s) | `policy_stale` |
+| `strict` lock mode, tunnel down | 60 to 65 s after the gateway notices the tunnel loss (checked every 5 s) | `policy_stale` |
+| A [support access](support-access.md) ends at its time | At that time, also without the tunnel | `support_access` |
+| A support access is revoked | 2 s | `terminated` or `access_revoked` |
 
 - Expiry uses a timer on the gateway, set from the last snapshot. It fires even when the server is unreachable.
 - The gateway compares whole seconds: a grant ends at the second of its `expires_at`, never later.
@@ -206,7 +210,7 @@ The gateway checks every open session again whenever its policy changes and when
 Revokes and locks reach a gateway through its tunnel. While the tunnel is down, a gateway cannot learn about them:
 
 - `best_effort` (default): open sessions keep running on the last snapshot until the tunnel is back. Grant expiry still ends sessions on time.
-- `strict`: when the tunnel has been down for more than 60 seconds, the gateway ends every session with `policy_stale`. The gateway checks every 5 seconds, so sessions end 60 to 65 seconds after the loss. A reconnect resets the wait.
+- `strict`: when the tunnel has been down for more than 60 seconds, the gateway ends every session with `policy_stale`. The gateway checks every 5 seconds, so sessions end 60 to 65 seconds after it notices the loss: at once when the connection closes, within 25 seconds when the line goes silent. A reconnect resets the wait.
 
 New sessions are refused while the tunnel is down in both modes ([failure-modes.md](failure-modes.md)).
 

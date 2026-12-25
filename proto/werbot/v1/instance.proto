@@ -32,6 +32,15 @@ service InstanceService {
   // Deletes a user account in every organization. FailedPrecondition for the
   // sole owner of an organization and for the last instance admin.
   rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse);
+  // Lists the instance admins, the oldest account first. This method and the next
+  // one need a browser session.
+  rpc ListInstanceAdmins(ListInstanceAdminsRequest) returns (ListInstanceAdminsResponse);
+  // Takes the right of an instance admin away, also from the caller; no method gives
+  // it. It ends the support access of that person and the requests for one that wait.
+  // The memberships and sessions of that person stay. It needs a fresh second factor.
+  // NotFound: no instance admin has the id. FailedPrecondition: no other instance
+  // admin could manage the installation.
+  rpc RemoveInstanceAdmin(RemoveInstanceAdminRequest) returns (RemoveInstanceAdminResponse);
 }
 
 message InstanceOrganization {
@@ -114,3 +123,28 @@ message DeleteUserRequest {
   string email = 1 [(buf.validate.field).string = {email: true, max_len: 254}];
 }
 message DeleteUserResponse {}
+
+message InstanceAdmin {
+  string id = 1;
+  string name = 2;
+  string login = 3;
+  string email = 4;
+  // Whether this person could manage the installation alone. That takes an enabled
+  // membership in an organization that is not being deleted, and there a sign-in with a
+  // password or a verified email domain.
+  bool can_manage = 5;
+}
+
+message ListInstanceAdminsRequest {
+  int32 page = 1 [(buf.validate.field).int32 = {gte: 0, lte: 10000000}];
+  int32 page_size = 2 [(buf.validate.field).int32.gte = 0]; // 0: 50; above 200 is clamped to 200
+}
+message ListInstanceAdminsResponse {
+  repeated InstanceAdmin admins = 1;
+  int32 next_page = 2; // 0: no further pages
+}
+
+message RemoveInstanceAdminRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message RemoveInstanceAdminResponse {}

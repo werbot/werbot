@@ -26,7 +26,8 @@ type CreateInstanceAdminParams struct {
 	PasswordHash string
 }
 
-// The first user, made by Setup: the only query that writes instance_admin.
+// The first user, made by Setup: the only query that gives the right of an
+// instance admin.
 func (q *Queries) CreateInstanceAdmin(ctx context.Context, arg CreateInstanceAdminParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createInstanceAdmin,
 		arg.Email,

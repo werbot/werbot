@@ -1,4 +1,5 @@
 import { Code, ConnectError } from '@connectrpc/connect';
+import { page } from '$app/state';
 import { auth } from '#lib/api.js';
 import { failToast } from '#lib/errors.js';
 import type { LoginMethod, MyOrganization } from '#lib/gen/werbot/v1/auth_pb.js';
@@ -90,7 +91,7 @@ export async function switchOrganization(org: Org, next: string, deps: SwitchDep
 	const sso = org.ssoMethods[0];
 	if (refusal(err, 'organization requires sso') && sso) deps.go(ssoHref(sso, next));
 	else if (refusal(err, 'organization requires sso')) deps.fail(m.org_requires_sso());
-	else if (refusal(err, 'sign in again to open another organization')) deps.fail(m.org_switch_restricted());
+	else if (refusal(err, 'sign in again to open another organization')) deps.fail(page.data.support ? m.org_switch_support() : m.org_switch_restricted());
 	else deps.fail(err);
 	return false;
 }

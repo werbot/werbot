@@ -93,6 +93,7 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 						{ href: '/teams', label: m.nav_teams, icon: 'workspace', group: m.nav_group_people },
 						{ href: '/settings/sso', label: m.nav_sso, icon: 'enter', group: m.nav_group_security },
 						{ href: '/settings/domains', label: m.domains_title, icon: 'globe', group: m.nav_group_security },
+						{ href: '/settings/support-access', label: m.support_access_title, icon: 'support', group: m.nav_group_security },
 						{ href: '/settings/ca', label: m.ca_title, icon: 'locker', group: m.nav_group_security },
 						{ href: '/settings/audit-export', label: m.audit_export_title, icon: 'output', group: m.nav_group_security },
 						{ href: '/settings/secret-stores', label: m.secretstores_title, icon: 'lock-fill', group: m.nav_group_security },
@@ -112,6 +113,7 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 						{ href: '/instance/settings', label: m.instance_settings_title, icon: 'workspace_add' },
 						{ href: '/instance/audit', label: m.instance_audit_title, icon: 'notepad' },
 						{ href: '/instance/users', label: m.instance_users_title, icon: 'person_remove' },
+						{ href: '/instance/support-access', label: m.support_access_mine, icon: 'support_email' },
 						...extIn('instance')
 					])
 				]

@@ -20,6 +20,7 @@
 	import { sessionPanels } from '#lib/ext/panels.js';
 	import TerminateDrawer from '#lib/sessions/TerminateDrawer.svelte';
 	import ChildSessions from '#lib/sessions/ChildSessions.svelte';
+	import { hiddenText } from '#lib/support-access.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// one session for the life of the component: the route keys it by the id
@@ -108,7 +109,7 @@
 				{#if session.parentId}<PropertyRow label={m.sessions_parent()}><a class="parent" href={`/sessions/${session.parentId}`}>{m.sessions_parent_open()}</a></PropertyRow>{/if}
 				{#if session.kind}<PropertyRow label={m.sessions_kind()}>{session.kind}</PropertyRow>{/if}
 				{#if session.target}<PropertyRow label={m.sessions_target()}>{session.target}</PropertyRow>{/if}
-				{#if session.command}<PropertyRow label={m.sessions_col_command()}><code>{session.command}</code></PropertyRow>{/if}
+				{#if session.command || session.textHidden}<PropertyRow label={m.sessions_col_command()}><code>{hiddenText(session.command, session.textHidden)}</code></PropertyRow>{/if}
 				{#if session.classes.length > 0}<PropertyRow label={m.sessions_classes()}><ClassChips classes={session.classes} /></PropertyRow>{/if}
 				{#if session.paths.length > 0}<PropertyRow label={m.sessions_paths()}><PathChips paths={session.paths} /></PropertyRow>{/if}
 				<PropertyRow label={m.sessions_client_ip()}>{session.clientIp || '—'}</PropertyRow>

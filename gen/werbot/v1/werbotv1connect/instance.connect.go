@@ -60,6 +60,12 @@ const (
 	// InstanceServiceDeleteUserProcedure is the fully-qualified name of the InstanceService's
 	// DeleteUser RPC.
 	InstanceServiceDeleteUserProcedure = "/werbot.v1.InstanceService/DeleteUser"
+	// InstanceServiceListInstanceAdminsProcedure is the fully-qualified name of the InstanceService's
+	// ListInstanceAdmins RPC.
+	InstanceServiceListInstanceAdminsProcedure = "/werbot.v1.InstanceService/ListInstanceAdmins"
+	// InstanceServiceRemoveInstanceAdminProcedure is the fully-qualified name of the InstanceService's
+	// RemoveInstanceAdmin RPC.
+	InstanceServiceRemoveInstanceAdminProcedure = "/werbot.v1.InstanceService/RemoveInstanceAdmin"
 )
 
 // InstanceServiceClient is a client for the werbot.v1.InstanceService service.
@@ -85,6 +91,15 @@ type InstanceServiceClient interface {
 	// Deletes a user account in every organization. FailedPrecondition for the
 	// sole owner of an organization and for the last instance admin.
 	DeleteUser(context.Context, *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error)
+	// Lists the instance admins, the oldest account first. This method and the next
+	// one need a browser session.
+	ListInstanceAdmins(context.Context, *connect.Request[v1.ListInstanceAdminsRequest]) (*connect.Response[v1.ListInstanceAdminsResponse], error)
+	// Takes the right of an instance admin away, also from the caller; no method gives
+	// it. It ends the support access of that person and the requests for one that wait.
+	// The memberships and sessions of that person stay. It needs a fresh second factor.
+	// NotFound: no instance admin has the id. FailedPrecondition: no other instance
+	// admin could manage the installation.
+	RemoveInstanceAdmin(context.Context, *connect.Request[v1.RemoveInstanceAdminRequest]) (*connect.Response[v1.RemoveInstanceAdminResponse], error)
 }
 
 // NewInstanceServiceClient constructs a client for the werbot.v1.InstanceService service. By
@@ -152,6 +167,18 @@ func NewInstanceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(instanceServiceMethods.ByName("DeleteUser")),
 			connect.WithClientOptions(opts...),
 		),
+		listInstanceAdmins: connect.NewClient[v1.ListInstanceAdminsRequest, v1.ListInstanceAdminsResponse](
+			httpClient,
+			baseURL+InstanceServiceListInstanceAdminsProcedure,
+			connect.WithSchema(instanceServiceMethods.ByName("ListInstanceAdmins")),
+			connect.WithClientOptions(opts...),
+		),
+		removeInstanceAdmin: connect.NewClient[v1.RemoveInstanceAdminRequest, v1.RemoveInstanceAdminResponse](
+			httpClient,
+			baseURL+InstanceServiceRemoveInstanceAdminProcedure,
+			connect.WithSchema(instanceServiceMethods.ByName("RemoveInstanceAdmin")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -166,6 +193,8 @@ type instanceServiceClient struct {
 	updateInstanceSettings *connect.Client[v1.UpdateInstanceSettingsRequest, v1.UpdateInstanceSettingsResponse]
 	listInstanceAudit      *connect.Client[v1.ListInstanceAuditRequest, v1.ListInstanceAuditResponse]
 	deleteUser             *connect.Client[v1.DeleteUserRequest, v1.DeleteUserResponse]
+	listInstanceAdmins     *connect.Client[v1.ListInstanceAdminsRequest, v1.ListInstanceAdminsResponse]
+	removeInstanceAdmin    *connect.Client[v1.RemoveInstanceAdminRequest, v1.RemoveInstanceAdminResponse]
 }
 
 // ListOrganizations calls werbot.v1.InstanceService.ListOrganizations.
@@ -213,6 +242,16 @@ func (c *instanceServiceClient) DeleteUser(ctx context.Context, req *connect.Req
 	return c.deleteUser.CallUnary(ctx, req)
 }
 
+// ListInstanceAdmins calls werbot.v1.InstanceService.ListInstanceAdmins.
+func (c *instanceServiceClient) ListInstanceAdmins(ctx context.Context, req *connect.Request[v1.ListInstanceAdminsRequest]) (*connect.Response[v1.ListInstanceAdminsResponse], error) {
+	return c.listInstanceAdmins.CallUnary(ctx, req)
+}
+
+// RemoveInstanceAdmin calls werbot.v1.InstanceService.RemoveInstanceAdmin.
+func (c *instanceServiceClient) RemoveInstanceAdmin(ctx context.Context, req *connect.Request[v1.RemoveInstanceAdminRequest]) (*connect.Response[v1.RemoveInstanceAdminResponse], error) {
+	return c.removeInstanceAdmin.CallUnary(ctx, req)
+}
+
 // InstanceServiceHandler is an implementation of the werbot.v1.InstanceService service.
 type InstanceServiceHandler interface {
 	// Lists the organizations, oldest first.
@@ -236,6 +275,15 @@ type InstanceServiceHandler interface {
 	// Deletes a user account in every organization. FailedPrecondition for the
 	// sole owner of an organization and for the last instance admin.
 	DeleteUser(context.Context, *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error)
+	// Lists the instance admins, the oldest account first. This method and the next
+	// one need a browser session.
+	ListInstanceAdmins(context.Context, *connect.Request[v1.ListInstanceAdminsRequest]) (*connect.Response[v1.ListInstanceAdminsResponse], error)
+	// Takes the right of an instance admin away, also from the caller; no method gives
+	// it. It ends the support access of that person and the requests for one that wait.
+	// The memberships and sessions of that person stay. It needs a fresh second factor.
+	// NotFound: no instance admin has the id. FailedPrecondition: no other instance
+	// admin could manage the installation.
+	RemoveInstanceAdmin(context.Context, *connect.Request[v1.RemoveInstanceAdminRequest]) (*connect.Response[v1.RemoveInstanceAdminResponse], error)
 }
 
 // NewInstanceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -299,6 +347,18 @@ func NewInstanceServiceHandler(svc InstanceServiceHandler, opts ...connect.Handl
 		connect.WithSchema(instanceServiceMethods.ByName("DeleteUser")),
 		connect.WithHandlerOptions(opts...),
 	)
+	instanceServiceListInstanceAdminsHandler := connect.NewUnaryHandler(
+		InstanceServiceListInstanceAdminsProcedure,
+		svc.ListInstanceAdmins,
+		connect.WithSchema(instanceServiceMethods.ByName("ListInstanceAdmins")),
+		connect.WithHandlerOptions(opts...),
+	)
+	instanceServiceRemoveInstanceAdminHandler := connect.NewUnaryHandler(
+		InstanceServiceRemoveInstanceAdminProcedure,
+		svc.RemoveInstanceAdmin,
+		connect.WithSchema(instanceServiceMethods.ByName("RemoveInstanceAdmin")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.InstanceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case InstanceServiceListOrganizationsProcedure:
@@ -319,6 +379,10 @@ func NewInstanceServiceHandler(svc InstanceServiceHandler, opts ...connect.Handl
 			instanceServiceListInstanceAuditHandler.ServeHTTP(w, r)
 		case InstanceServiceDeleteUserProcedure:
 			instanceServiceDeleteUserHandler.ServeHTTP(w, r)
+		case InstanceServiceListInstanceAdminsProcedure:
+			instanceServiceListInstanceAdminsHandler.ServeHTTP(w, r)
+		case InstanceServiceRemoveInstanceAdminProcedure:
+			instanceServiceRemoveInstanceAdminHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -362,4 +426,12 @@ func (UnimplementedInstanceServiceHandler) ListInstanceAudit(context.Context, *c
 
 func (UnimplementedInstanceServiceHandler) DeleteUser(context.Context, *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.InstanceService.DeleteUser is not implemented"))
+}
+
+func (UnimplementedInstanceServiceHandler) ListInstanceAdmins(context.Context, *connect.Request[v1.ListInstanceAdminsRequest]) (*connect.Response[v1.ListInstanceAdminsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.InstanceService.ListInstanceAdmins is not implemented"))
+}
+
+func (UnimplementedInstanceServiceHandler) RemoveInstanceAdmin(context.Context, *connect.Request[v1.RemoveInstanceAdminRequest]) (*connect.Response[v1.RemoveInstanceAdminResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.InstanceService.RemoveInstanceAdmin is not implemented"))
 }

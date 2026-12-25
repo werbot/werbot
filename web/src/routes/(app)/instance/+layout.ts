@@ -1,7 +1,8 @@
 import { redirect } from '@sveltejs/kit';
 import type { LayoutLoad } from './$types';
 
-// the instance pages are an instance admin's; the server refuses everyone else anyway
+// the instance pages are an instance admin's, not of a session of support; the server refuses everyone else anyway
 export const load: LayoutLoad = async ({ parent }) => {
-	if (!(await parent()).session.instanceAdmin) redirect(307, '/');
+	const { session, support } = await parent();
+	if (!session.instanceAdmin || support) redirect(307, '/');
 };

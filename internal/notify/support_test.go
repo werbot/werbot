@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"errors"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -38,6 +39,8 @@ func supportData() map[string]string {
 
 var tag = regexp.MustCompile(`<[^>]*>`)
 
+const supportDenial = "If an owner denies the request, support cannot start an emergency access for 24 hours."
+
 // TestSupportMailSaysWhatIsAllowed: both emails say word for word what support can and
 // cannot do; that of an emergency access says that recordings stay closed.
 func TestSupportMailSaysWhatIsAllowed(t *testing.T) {
@@ -49,16 +52,29 @@ func TestSupportMailSaysWhatIsAllowed(t *testing.T) {
 			assert.Contains(t, "\n"+text, "\n"+p+"\n", "%s: a paragraph of its own", name)
 		}
 		assert.NotContains(t, text, "you can ignore it")
-		denial := "If an owner denies the request, support cannot start an emergency access for 24 hours."
 		if name == "support_access_requested" {
 			assert.Contains(t, text, "There is no access until an owner approves")
-			assert.Contains(t, text, denial)
+			assert.Contains(t, text, supportDenial)
 		} else {
 			assert.Contains(t, text, "No owner has approved it")
 			assert.Contains(t, text, "An owner can revoke it before")
-			assert.NotContains(t, text, denial)
+			assert.NotContains(t, text, supportDenial)
 		}
 	}
+}
+
+// TestSupportPageSaysWhatIsAllowed: docs/support-access.md has the same paragraphs as
+// a quote, and the sentences about emergency access.
+func TestSupportPageSaysWhatIsAllowed(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/support-access.md")
+	require.NoError(t, err)
+	page := strings.NewReplacer("> ", "", "**", "").Replace(string(raw))
+	for _, p := range []string{supportSettings, supportCan + supportViews, supportNotSee, supportCannot} {
+		assert.Contains(t, page, "\n"+p+"\n")
+	}
+	noViews, _, _ := strings.Cut(strings.TrimPrefix(supportNoViews, ". "), ". ")
+	assert.Contains(t, page, noViews)
+	assert.Contains(t, page, supportDenial)
 }
 
 // TestNotifySubjects: subjects, required fields and escaping of both emails.

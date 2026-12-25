@@ -29,7 +29,7 @@ test('member sections', () => {
 
 test('manager sections', () => {
 	expect(hrefs(byId(true, 'access'))).toEqual(['/resources', '/resources/presets', '/gateways', '/hosts', '/sessions', '/requests', '/agents', '/locks', '/policies/approvals', '/policies/commands', '/policies/paths', '/policies/terminal', '/policies/mfa', '/policies/custom']);
-	expect(hrefs(byId(true, 'organization'))).toEqual(['/members', '/teams', '/settings/sso', '/settings/domains', '/settings/ca', '/settings/audit-export', '/settings/secret-stores', '/audit', '/settings/organization', '/settings/usage', '/settings']);
+	expect(hrefs(byId(true, 'organization'))).toEqual(['/members', '/teams', '/settings/sso', '/settings/domains', '/settings/support-access', '/settings/ca', '/settings/audit-export', '/settings/secret-stores', '/audit', '/settings/organization', '/settings/usage', '/settings']);
 	expect(hrefs(byId(true, 'profile'))).toEqual(['/profile', '/profile/keys', '/profile/mfa', '/profile/cli-sessions']);
 });
 
@@ -43,7 +43,7 @@ test('group headings', () => {
 });
 
 test('the instance section is shown to instance admins only, whatever the role', () => {
-	const instance = ['/instance/organizations', '/instance/settings', '/instance/audit', '/instance/users'];
+	const instance = ['/instance/organizations', '/instance/settings', '/instance/audit', '/instance/users', '/instance/support-access'];
 	expect(navSections(false, true).map((x) => x.id)).toEqual(['dashboard', 'access', 'instance', 'profile']);
 	expect(hrefs(navSections(false, true).find((s) => s.id === 'instance')!)).toEqual(instance);
 	expect(navSections(true, true).map((x) => x.id)).toEqual(['dashboard', 'access', 'organization', 'instance', 'profile']);
@@ -96,7 +96,7 @@ test('extension items join their section when licensed', () => {
 	const f = { features: ['access_reviews', 'oncall', 'saml'] };
 	const ids = (role: string, manager = true) => sections(manager, f, role);
 	const org = ids('owner').find((s) => s.id === 'organization')!;
-	expect(hrefs(org)).toEqual(['/members', '/teams', '/settings/sso', '/settings/domains', '/settings/ca', '/settings/audit-export', '/settings/secret-stores', '/audit', '/settings/license', '/settings/organization', '/settings/usage', '/settings', '/ee/reviews']);
+	expect(hrefs(org)).toEqual(['/members', '/teams', '/settings/sso', '/settings/domains', '/settings/support-access', '/settings/ca', '/settings/audit-export', '/settings/secret-stores', '/audit', '/settings/license', '/settings/organization', '/settings/usage', '/settings', '/ee/reviews']);
 	// a settings section sits in the Security group; it adds no second heading
 	expect(org.items.find((i) => i.href === '/settings/license')?.group?.()).toBe('Security');
 	expect(org.items.map((_, i) => groupHeading(org.items, i)).filter(Boolean)).toEqual(['People', 'Security', 'General']);
