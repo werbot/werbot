@@ -231,7 +231,7 @@ when { context.command like "apt*" && (context.hour < 8 || context.hour >= 20) }
 
 The server checks a policy when it is saved: syntax, the schema (an unknown attribute, or a tag read without `hasTag`, is an error), the annotations, and a trial evaluation of each policy. The first error comes back with its line and column, and nothing is stored. An error at run time still denies.
 
-> **A custom `permit` widens access.** A `permit` policy allows what it matches even without a binding or a grant, on every resource it covers. Only owners and admins can save one and every change is audited, but review a `permit` as carefully as a new binding. Prefer `forbid` policies, which can only take access away.
+> **A custom `permit` widens access.** A `permit` policy allows what it matches even without a binding or a grant, on every resource it covers. Only owners and admins can save one and every change is audited, but review a `permit` as carefully as a new binding. Prefer `forbid` policies, which can only take access away. A custom `permit` gives [support](support-access.md) nothing.
 
 > **A `permit` without a principal type also applies to agents.** `permit (principal, …)` matches AI agents as well as people, so it can widen what an agent may do past its read-only baseline (it never lifts a baseline `forbid`). To keep a policy for people only, write `principal is Werbot::User`:
 >

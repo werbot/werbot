@@ -28,6 +28,7 @@ Press **Watch** on a running terminal session in the Sessions list. The page ope
 - **Who.** Owners and admins watch any terminal session of the organization. A member watches only their own.
 - **Read-only.** The observer sees the window size and the output. Everything the observer types is dropped: it never reaches the shell of the observed session.
 - **No history.** The view starts empty. A full-screen program (`vim`, `top`) looks broken until it redraws. Press `Ctrl+L` in the observed terminal, or open the [recording](scaling.md#session-recordings) replay for the past.
+- **Support.** A person with [support access](support-access.md) watches only after an owner's approval, not with an emergency access. The view closes when the access ends.
 - **Silent.** The observed user gets no notice that someone watches. Each watch is audited as `session.observe` with the id of the session and the observer.
 - **Limit.** Up to 16 observers per session; the 17th gets close code `4008`. A slow observer loses output; the session itself never waits for it.
 - **Not live.** A session that has ended, is not a terminal (`exec`, `stream`, `datagram`), or that you may not see gives `4004`.
@@ -67,6 +68,7 @@ The WebSocket closes with one of these codes and a short reason:
 | `1000` | `closed` | Normal end: the session ended or the browser left. |
 | `4001` | `mfa_required` | An [MFA rule](mfa.md#mfa-rules) covers the resource and the browser session has no fresh enough factor, or the terminal was opened with a Bearer token. The UI asks for a step-up and opens the terminal again. |
 | `4003` | `denied` | No access, or the resource is unknown. |
+| `4003` | `support_access` | Live view: your [support access](support-access.md) ended. A web terminal whose access ran out prints `Session closed: support access ended` and closes with `1000`. |
 | `4004` | `not_found` | Live view: the session is unknown, ended, not a terminal or not visible to you. Moderation: the ticket is unknown, spent, expired or not yours. |
 | `4008` | `limit` | A replica holds 1000 streams, or the session has 16 observers (16 moderators for moderation). |
 | `1011` | `error` | The stream failed: the gateway did not open it within 10 seconds, a replica died or is starting or stopping, or the connection was lost. |

@@ -71,7 +71,7 @@ Running `curl | sh` trusts two parties: your Werbot server, which serves the scr
 - Credentials are issued per session and only for resources of that instance's pool. A gateway does not cache them: without the server, new sessions are refused.
 - Recordings are protected by a hash chain and a manifest signed by the server.
 - Secrets of an organization are encrypted with a key of its own, which is stored encrypted with `WERBOT_SECRET_KEY` ([organization-data.md](organization-data.md#keys)); secrets of accounts and of the installation are encrypted with `WERBOT_SECRET_KEY` itself (AES-256-GCM). Only the server holds the keys.
-- A suspended organization, or one that waits for its deletion, can be read but not changed, and no session runs in it ([failure-modes.md](failure-modes.md#an-organization-that-is-not-active)). A suspension does not stop the owner from reading and exporting the data. The purge of a deleted organization destroys its data key, so sealed copies of its data cannot be read without a database backup from before ([organization-data.md](organization-data.md#delete-the-organization)).
+- A suspended organization, or one that waits for its deletion, can be read but not changed, and no session runs in it; the owners of a suspended one still decide about [support access](support-access.md) ([failure-modes.md](failure-modes.md#an-organization-that-is-not-active)). A suspension does not stop the owner from reading and exporting the data. The purge of a deleted organization destroys its data key, so sealed copies of its data cannot be read without a database backup from before ([organization-data.md](organization-data.md#delete-the-organization)).
 - Do not publish `/metrics` (`WERBOT_METRICS_ADDR`, `WERBOT_GATEWAY_HTTP_ADDR`) to the outside.
 - A compromised server is outside the threat model.
 - A compromised gateway can flood the audit log with denials. Each instance reports at most 100 denials per 15s heartbeat, so it adds at most 100 `session.deny` and `session.command_denied` rows per 15s; the rest only count in `werbot_gateway_denials_dropped_total`.
@@ -173,6 +173,16 @@ Requests, approvals, break-glass and locks: [jit.md](jit.md).
 
 - **User locks.** A `user` lock ends gateway sessions; it does not block the user's API calls. To stop those too, remove the member from the organization.
 - **Command text.** Audit data and logs of command approvals never carry the command, only its kind, classes and reasons; the approval stores the command's SHA-256. The approvers see the command in the email and on the Requests page.
+
+## Support access
+
+Staff of the installation get into an organization through [support access](support-access.md), for at most 4 hours.
+
+- **Who decides.** An owner approves each request, with a fresh second factor if the owner has one or the organization requires it. Give every owner a second factor before you let support in. An [emergency access](support-access.md#emergency-access) starts without an owner, for at most 1 hour, emails every owner, and an owner can turn it off.
+- **Closed by default.** Support calls only the methods and paths of the [table](support-access.md#methods-and-paths). It changes no settings and reads no stored secret.
+- **Visible.** The audit log marks what support causes, and writes a view of a recording or a live session before it shows anything.
+- **Gateways.** A gateway that has lost its link does not learn of a revoke. Use the [lock mode](jit.md#lock-mode) `strict` where you let support in ([limits](support-access.md#limits)).
+- **Outside its reach.** Whoever controls the server and the database of an installation does not need support access.
 
 ## Command policies
 

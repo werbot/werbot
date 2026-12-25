@@ -12,14 +12,17 @@ A session works in one organization. A password login opens the organization the
 - `membership disabled`, if the user's membership there is disabled: an owner or admin of that organization can reactivate it, an owner's only an owner;
 - `too many requests`, after 30 switches of the user within a minute: wait a minute.
 
+A switch into a [support access](support-access.md) always needs a second factor passed within the last 5 minutes, and starts only from an organization of one's own.
+
 A CLI token stays in the organization it was issued for; `werbot login --org` and `werbot org switch` open another one ([cli.md](cli.md#organizations)).
 
 ## Web UI
 
 - **Login page.** It asks for the email first and then offers what [`StartLogin`](sso.md#sign-in-by-email-address) answers for it: the password field, a button for each identity provider, or both. **Use another email** goes back to the first step. When the organization requires SSO, only the buttons show, with the link **Owner? Sign in with your password**. With one organization the buttons also appear after the email step, no longer on the first one.
 - **Organization switcher.** The profile menu lists the user's organizations and marks the current one; choosing another one switches to it. It is hidden for a user with one organization who may not create another. **Create organization** shows when `org_creation` allows it and opens the new organization. An organization that requires SSO sends the browser to its identity provider, and a missing fresh second factor opens the step-up dialog first. After a switch the other tabs of the browser reload.
-- **Instance.** Instance admins get the section **Instance**: **Organizations** (list, create, suspend, resume and delete), **Settings** (`org_creation`), **Audit log** (the events of the installation), **Users** (delete an account) and, in Enterprise, **License**. A user without the flag who opens these pages is sent to the start page.
+- **Instance.** Instance admins get the section **Instance**: **Organizations** (list, create, suspend, resume and delete), **Settings** (`org_creation`), **Audit log** (the events of the installation), **Users** (the instance admins, delete an account), **My support requests** ([support access](support-access.md#my-support-requests)) and, in Enterprise, **License**. A user without the flag who opens these pages is sent to the start page.
 - **Email domains.** **Organization, Security, Email domains** (`/settings/domains`) adds, verifies and deletes the organization's [verified domains](sso.md#verified-domains) and shows the TXT record of each.
+- **Support access.** **Organization, Security, Support access** (`/settings/support-access`) is where owners answer [support requests](support-access.md).
 
 Organization creation dates and the checked and missing-since days of domains are calendar days in the time zone of the browser, as is the date filter of the audit log. The audit log and the **Added** column of Email domains show how long ago. License dates are UTC days.
 
@@ -27,7 +30,7 @@ Organization creation dates and the checked and missing-since days of domains ar
 
 An instance admin runs the installation: its organizations and settings, user accounts and the license ([enterprise.md](enterprise.md)). This is a flag on the user account, separate from the roles owner, admin and member.
 
-Two more things come with the flag. An instance admin who is also an owner or admin of the current organization sees and rotates the OAuth signing key of the installation ([ssh-ca.md](ssh-ca.md#rotation)). And the mails about an expiring license or an exceeded limit go to the instance admins who can sign in; if there is none, to the owners of every organization.
+The flag also lets the person ask for [support access](support-access.md) to an organization. Two more things come with it. An instance admin who is also an owner or admin of the current organization sees and rotates the OAuth signing key of the installation ([ssh-ca.md](ssh-ca.md#rotation)). And the mails about an expiring license or an exceeded limit go to the instance admins who can sign in; if there is none, to the owners of every organization.
 
 Who is an instance admin:
 
@@ -41,11 +44,11 @@ An instance admin signs in like everybody else and needs a membership in some or
 
 For every organization: its id, name, state, creation date, the number of members (disabled ones included) and the number of people [active](usage.md#who-is-active) in it on the last 30 UTC days. Only people who were members when they acted count, so an instance admin who invites the owner of a new organization is not one of them.
 
-The flag opens nothing inside an organization: no members, resources, sessions, recordings, settings or audit log. To work there, the instance admin needs a membership like any other user. An agent run token never has the rights of an instance admin.
+The flag opens nothing inside an organization: no members, resources, sessions, recordings, settings or audit log. To work there, the instance admin needs a membership like any other user, or a [support access](support-access.md), which ends by itself. An agent run token never has the rights of an instance admin.
 
 ### Make a user an instance admin
 
-There is no API for this. Run it in the database as the user of `WERBOT_DATABASE_URL`. The second statement switches to `werbot_system`, the role that may change every account ([database-roles.md](database-roles.md#roles)).
+No method of the API gives the right. Run this in the database as the user of `WERBOT_DATABASE_URL`. The second statement switches to `werbot_system`, the role that may change every account ([database-roles.md](database-roles.md#roles)).
 
 ```sql
 BEGIN;
@@ -54,13 +57,31 @@ UPDATE users SET instance_admin = true WHERE lower(email) = 'alice@example.com';
 COMMIT;
 ```
 
-The answer must be `UPDATE 1`. The change applies from the user's next request. Set `false` to take the flag back.
+The answer must be `UPDATE 1`. The change applies from the user's next request. Set `false` to take the flag back. Take it away [in the web UI or over the API](#take-the-right-away) where you can: only these check for the last one and write an event.
 
 Keep two instance admins. The account of the last one cannot be deleted (`last instance admin`), but an owner or admin can still remove that person from the organization (only an owner removes an owner), and an identity provider can disable the membership. If no instance admin can sign in any more, run the same SQL for a user with an enabled membership.
 
 The flag has no effect in a [restricted session](#accounts-shared-by-several-organizations). If an instance admin gets only such sessions, an owner or admin of that organization verifies the domain of the person's email ([sso.md](sso.md#verified-domains)), or, when the person has a password, turns [`sso_enforced`](sso.md#requiring-sso) off. The person then signs in again.
 
-An organization can be deleted only while another one has an owner who is not disabled; otherwise the answer is `this organization cannot be deleted: no other organization that is not being deleted has an active owner`. A suspended organization counts as another one. One that is being deleted does not, nor does one whose owner has not accepted the invitation yet.
+### Take the right away
+
+In the web UI, open **Instance, Users**. The card **Instance admins** lists them, and **Take the right away** on a row does it after you confirm, also for yourself. Each row has a mark:
+
+- **Can manage**: the person could manage the installation without the other admins. That takes an enabled membership in an organization that is not being deleted, and there a sign-in with a password or through a provider. Where [single sign-on is required](sso.md#requiring-sso), only the password of an owner counts. A provider counts where the organization has [verified the domain](sso.md#verified-domains) of the person's email, or where it is the only organization of the installation. A [support access](support-access.md) does not count.
+- **Cannot manage**: the person has the right and lacks one of these.
+
+Over the API, `InstanceService/ListInstanceAdmins` lists the instance admins, the oldest account first. `canManage` is true for those who can sign in and use the right. `InstanceService/RemoveInstanceAdmin` (`{"userId": "…"}`) takes the right away, also from the caller. Both take a browser session, not a CLI token, and the second needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions).
+
+- The last instance admin who can manage the installation keeps the right.
+- What the right opened ends at once: the console at the next request, every [support access](support-access.md) of that person with its live sessions, and their support requests that wait.
+- Their memberships and sign-ins stay.
+
+### Offboard a person of support
+
+1. Take the right of an instance admin away.
+2. Then remove their memberships.
+
+Staff who support customers should not be regular members of customer organizations.
 
 ## Set up on the server
 
@@ -127,9 +148,13 @@ Sessions keep what they were opened with. A domain that loses its verification e
 | An owner | Delete the active organization; restore a deletion by an owner | **Organization, Organization data**; **Restore** in the banner at the top. `OrganizationService/DeleteOrganization` (`{"confirmName": "Acme"}`), `RestoreOrganization` |
 | An instance admin | Suspend, resume, delete | **Instance, Organizations**, the menu of a row. `InstanceService/SuspendOrganization`, `ResumeOrganization`, `DeleteOrganization` (`{"orgId": "…"}`) |
 
+An organization can be deleted only while another one has an owner who is not disabled; otherwise the answer is `this organization cannot be deleted: no other organization that is not being deleted has an active owner`. A suspended organization counts as another one. One that is being deleted does not, nor does one whose owner has not accepted the invitation yet.
+
+First end the [support access](support-access.md), then delete. The deletion ends every support access that is left and the requests that wait; a restore does not bring them back.
+
 All of these need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). A suspension and a deletion sign everybody out of the organization at once. CLI sessions, agent profiles and MCP clients of the organization end, with the agent runs they opened. What works afterwards is in [failure-modes.md](failure-modes.md#an-organization-that-is-not-active).
 
-**Suspend** takes an active organization. Members can sign in again and read what their role allows. Nobody can change anything, and no session runs. **Resume** makes it active again. A suspension does not stop the owner from reading and exporting the data of the organization.
+**Suspend** takes an active organization. Members can sign in again and read what their role allows. Nobody can change anything, except that the owners still decide about [support access](support-access.md), and no session runs. **Resume** makes it active again. A suspension does not stop the owner from reading and exporting the data of the organization.
 
 **Delete** by an owner takes an active organization, and the name typed exactly. Then only owners can open it, to read, export or restore it. **Delete** by an instance admin takes an active or suspended one. No owner can restore that deletion, also when the instance admin is an owner: an instance admin does, with **Resume**.
 
@@ -171,7 +196,11 @@ The script ends every active hold of that organization and changes nothing else.
 
 ## Delete a user account
 
-`InstanceService/DeleteUser` (`{"email": "bob@example.com"}`) deletes the account with its memberships in every organization, the AI agents the user sponsors and their runs, SSH keys, second factors, identity provider links, and browser and CLI sessions. The next API request with one of those sessions is refused. It cannot be undone. The call is refused with
+`InstanceService/DeleteUser` (`{"email": "bob@example.com"}`) deletes the account with its memberships in every organization, the AI agents the user sponsors and their runs, SSH keys, second factors, identity provider links, and browser and CLI sessions. The next API request with one of those sessions is refused. It cannot be undone.
+
+If the person is an instance admin, first take that right away: this ends the [support access](support-access.md). Then delete the account. An organization keeps the support request with the name, without the email address.
+
+The call is refused with
 
 - `sole owner of an organization`, if the user is the only enabled owner of one: make somebody else an owner first;
 - `last instance admin`, if no other instance admin can sign in with those rights: a restricted session has none.
@@ -183,7 +212,7 @@ Two things outlast the account:
 
 ## Second factor
 
-`InstanceService/CreateOrganization`, `UpdateInstanceSettings` and `DeleteUser` need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) when the instance admin has one or their organization requires it.
+`InstanceService/CreateOrganization`, `UpdateInstanceSettings`, `DeleteUser` and `RemoveInstanceAdmin` need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) when the instance admin has one or their organization requires it.
 
 ## Audit
 
@@ -200,6 +229,8 @@ Events of the installation belong to no organization. Only instance admins read 
 | `instance.setup` | An operator [set the installation up on the server](#set-up-on-the-server); the target is the account, data has `email`, and `org_id` and `name` of its organization. |
 | `instance.settings.update` | The installation settings changed; data has `org_creation`. |
 | `instance.user.delete` | An instance admin deleted an account; data has `email`. |
+| `instance.admin.remove` | An instance admin took the right of an instance admin away; data has `email`. |
+| `instance.support_access.*` | Support asked for access, took a request back or ended its access, an email to an owner was not delivered, or the organization was deleted. The [other events](support-access.md#the-audit-log) are in the organization only. |
 | `license.set`, `license.delete` | The license was uploaded or removed. |
 | `auth.password_reset_request`, `auth.password_reset` | A user without any membership reset the password. |
 

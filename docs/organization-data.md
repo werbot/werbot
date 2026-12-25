@@ -145,6 +145,8 @@ A session that is running during the change keeps its recording in the gateway u
 
 An owner deletes the organization on **Organization, Organization data**, an instance admin under **Instance, Organizations**. Who can do what, the refusals and how to restore are in [organizations.md](organizations.md#suspend-delete-and-restore-an-organization). The data stays for at least 30 days. Then an hourly job, the purge, removes it for good. An active legal hold refuses a deletion. A suspended organization cannot release a hold, so an instance admin resumes it first ([organizations.md](organizations.md#suspend-delete-and-restore-an-organization)). A Community build [counts the holds of Enterprise too](organizations.md#legal-holds-after-a-move-back-to-community).
 
+First end the [support access](support-access.md), then delete.
+
 Take what you need before the purge date:
 
 - Download an [export](#export). It has no stored secrets, and recordings can be missing from it. The purge deletes the exports that lie in the storage of the installation.
@@ -191,7 +193,7 @@ The archive does not have:
 
 - the secrets that Werbot stores: passwords, private keys, tokens, their hashes and the encryption keys. Some settings that can hide a secret are shortened or left out;
 - sign-in sessions, tickets, invitation links and one-time codes, and the error texts of audit sinks and of the health checks of resources;
-- the accounts of the members, except id, email, login, name and creation time. People who have left the organization are not in the list of members: the rows name them by their user id only, though the data of an audit event can have an address, such as that of an invitation, and with Werbot Enterprise a stored compliance report can have their names;
+- the accounts of the members, except id, email, login, name and creation time. People who have left the organization are not in the list of members: the rows name them by their user id only, though the data of an audit event can have an address, such as that of an invitation, and with Werbot Enterprise a stored compliance report can have their names. A person of [support](support-access.md) is not in the list of members either: `tables/support_access_request.ndjson` has their name, without the email address;
 - the recordings of sessions that were still running when the export listed the recordings. No list in the archive names them;
 - what retention has deleted, before the export or while it was made;
 - a recording that Werbot could not read. The next section is about these.

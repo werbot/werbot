@@ -127,8 +127,8 @@ The guarded actions:
 - identity providers: create, update, delete ([sso.md](sso.md));
 - verified domains: add, verify, delete ([sso.md](sso.md#verified-domains));
 - the own organization: delete, restore;
-- support access: ask for it, approve, deny, revoke; ending your own access needs no factor;
-- the installation: create, suspend, resume and delete an organization, change the installation settings, delete an account ([organizations.md](organizations.md)); the Enterprise license: upload, delete.
+- [support access](support-access.md): ask for it, approve, deny, revoke, and switch into the organization that gave it; ending your own access needs no factor;
+- the installation: create, suspend, resume and delete an organization, change the installation settings, delete an account, take the right of an instance admin away ([organizations.md](organizations.md)); the Enterprise license: upload, delete.
 
 Changing your own factors also needs a fresh factor once you have one.
 
