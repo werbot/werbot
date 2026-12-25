@@ -47,11 +47,10 @@ func (h *sshHandler) resourceOf(s ssh.Session, isPty bool) (string, int) {
 // after the handler sends nothing and the client never reads a command cut
 // short as a success.
 func exitWith(s ssh.Session, code int) {
-	if code >= 0 {
-		_ = s.Exit(code)
+	if code >= 0 && s.Exit(code) == nil {
 		return
 	}
-	_ = s.Close()
+	_ = s.Close() // also when the client closed first: Exit closes only after the status is sent
 }
 
 // ended is the end reason of s served under ctx; s is cut when the gateway
@@ -85,6 +84,7 @@ func (h *sshHandler) serveSession(s ssh.Session, resource string, pty ssh.Pty, i
 		return 1
 	}
 	defer done()
+	holdSlot(sctx)
 	h.withKeepalive(sctx, sess)
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed

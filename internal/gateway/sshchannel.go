@@ -1,15 +1,59 @@
 package gateway
 
 import (
+	"errors"
 	"io"
+	"sync"
+	"time"
 
+	"github.com/gliderlabs/ssh"
 	gossh "golang.org/x/crypto/ssh"
 )
+
+// gracefulChannelClose closes ch without stalling the caller, then drains it so x/crypto
+// reclaims the buffered packets, running done once the buffer is empty. Close
+// runs on its own goroutine; if it does not return within grace — the client stopped reading
+// its socket, so the close packet cannot be written — the whole connection (conn, may be
+// nil) is force-closed to unblock it.
+func gracefulChannelClose(ch io.ReadCloser, conn io.Closer, grace time.Duration, done func()) {
+	go func() {
+		closed := make(chan struct{})
+		go func() { _ = ch.Close(); close(closed) }() // may block if the client stopped reading its socket
+		select {
+		case <-closed: // Close written: let the drain finish in peace, do not kill the connection
+		case <-time.After(grace): // Close wedged: force-close the connection to unblock it
+			if conn != nil {
+				_ = conn.Close()
+			}
+		}
+		// reclaim the buffered packets and what the client still sends, until it answers the
+		// close. It may never do that: the buffer is empty after a short read, at once, and when a
+		// read waits. After grace only what arrived since is in it. The size is one that no window
+		// is a multiple of; it stays as long as the client does not answer.
+		empty := sync.OnceFunc(done)
+		defer empty()
+		waits := time.AfterFunc(windowDrainIdle, empty)
+		defer waits.Stop()
+		defer time.AfterFunc(grace, empty).Stop()
+		buf := make([]byte, 1000)
+		for {
+			n, err := ch.Read(buf)
+			if err != nil {
+				return
+			}
+			if n < len(buf) {
+				empty()
+			}
+			waits.Reset(windowDrainIdle)
+		}
+	}()
+}
 
 // earlyChannel accepts a new SSH channel at most once: in Open, for a
 // connector with PreSession, or after it.
 type earlyChannel struct {
 	nc     gossh.NewChannel
+	ctx    ssh.Context
 	client *sshClient
 	ch     gossh.Channel // nil until accepted
 	err    error
@@ -20,9 +64,10 @@ type earlyChannel struct {
 func (e *earlyChannel) open() (gossh.Channel, error) {
 	if !e.done {
 		e.done = true
-		ch, reqs, err := e.nc.Accept()
+		ch, reqs, err := acceptWindow(e.ctx, e.nc, e.client)
 		if e.err = err; err == nil {
-			go gossh.DiscardRequests(reqs)
+			ch.slotted.Store(true) // stream/datagram channels are accepted only after Open reserved a slot
+			go ch.discard(reqs)
 			e.client.ch = e.client.channel(ch)
 			e.ch = e.client.ch
 		}
@@ -61,17 +106,32 @@ func attach(s *Session, kind Kind, ch gossh.Channel) {
 	}
 }
 
-// openForwarded opens a forwarded-tcpip channel for b on conn to client, from origin addr:port.
-func openForwarded(conn gossh.Conn, client *sshClient, b bindAddr, addr string, port uint32) (io.ReadWriteCloser, error) {
+// errForwardsFull refuses a connection to a remote forward: too many are open on the SSH
+// connection.
+var errForwardsFull = errors.New("ssh: too many connections to the remote forwards")
+
+// openForwarded opens a forwarded-tcpip channel for b on conn, the connection of ctx, to client, from origin addr:port.
+func openForwarded(ctx ssh.Context, conn gossh.Conn, client *sshClient, b bindAddr, addr string, port uint32) (io.ReadWriteCloser, error) {
 	client.calls.Add(1) // the client confirms the channel
 	defer client.calls.Add(-1)
-	var ch gossh.Channel
+	cw := connWindowOf(ctx)
+	var ch *windowChannel
 	var err error
 	open := func() {
-		var reqs <-chan *gossh.Request
-		if ch, reqs, err = conn.OpenChannel("forwarded-tcpip", gossh.Marshal(forwardedTCPIP{b.Host, b.Port, addr, port})); err == nil {
-			go gossh.DiscardRequests(reqs)
+		if !cw.takeForwarded() {
+			err = errForwardsFull
+			return
 		}
+		var raw gossh.Channel
+		var reqs <-chan *gossh.Request
+		if raw, reqs, err = conn.OpenChannel("forwarded-tcpip", gossh.Marshal(forwardedTCPIP{b.Host, b.Port, addr, port})); err != nil {
+			cw.leaveForwarded()
+			return
+		}
+		ch = holdWindow(ctx, raw, client)
+		ch.uncount = cw.leaveForwarded
+		ch.slotted.Store(true) // it runs under the slot of the remote forward
+		go ch.discard(reqs)
 	}
 	tooLate := func() {
 		if err == nil {

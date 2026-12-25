@@ -145,6 +145,7 @@ func newRelayEnv(t *testing.T, e *pipeEnv) *relayEnv {
 	ctl := relayControl{&fakeWebControl{user: e.f.user, tickets: map[uuid.UUID]WebTicket{}, opened: make(chan *fakeStream, 64)}, make(chan *sshStream, 64)}
 	r := &relayEnv{pipeEnv: e, ctl: ctl, key: newKey(t), host: newKey(t)}
 	r.front = newSSHFront(Config{}, r.host, e.p.log)
+	r.front.window = newTestBudget(sshWindow.limit) // the one of the process belongs to no synctest bubble
 	wf := newWebFront(ctl, e.p.log)
 	r.tc = &tunnelClient{log: e.p.log, onOpenStream: wf.enqueue}
 	go func() { _ = wf.Serve(e.p.stop, e.p) }()

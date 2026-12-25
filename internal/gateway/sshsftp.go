@@ -50,6 +50,7 @@ func (h *sshHandler) serveSFTP(s ssh.Session) int {
 		return 1
 	}
 	defer done()
+	holdSlot(sctx)
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
 		h.p.abort(sess)

@@ -3,6 +3,7 @@ package gateway
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"strconv"
@@ -250,7 +251,13 @@ func (fs *forwards) run(ctx ssh.Context, h *sshHandler, sess *Session, c Connect
 	var once sync.Once
 	sess.RemoteForward = &RemoteForward{BindHost: b.Host, BindPort: b.Port, Ready: func() { once.Do(func() { close(ready) }) },
 		Open: func(addr string, port uint32) (io.ReadWriteCloser, error) {
-			return openForwarded(conn, client, b, addr, port)
+			st, err := openForwarded(ctx, conn, client, b, addr, port)
+			if errors.Is(err, errForwardsFull) {
+				connWindowOf(ctx).refusals.Do(func() {
+					h.log.Warn("ssh: connection to a remote forward refused: too many are open", "session_id", sess.ID, "limit", windowMaxChannelsPerConn-windowOwnChannels)
+				})
+			}
+			return st, err
 		}}
 	sctx, cancel := context.WithCancelCause(ctx)
 	fw := &forward{cancel: cancel, ran: make(chan struct{})}

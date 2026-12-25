@@ -74,6 +74,8 @@ make site
 
 Check: both `go mod tidy -diff` and `sqlc diff` print nothing; `make deps` reports no vulnerability and no licence outside the allowed list; every other command exits 0. `go test ./test/parity/` proves the parity table and the failure matrix ([parity.md](parity.md)).
 
+When the SSH library (`golang.org/x/crypto`) was updated since the last release, also run the gateway window-heap measurement on a load host: `WINDOWHEAP=1 go test ./internal/gateway/ -run TestWindowCapHeapWithinKOfWire`. It is skipped in the normal pass because it allocates and measures heap. It confirms `windowCapPerChannel` still holds for the library version; if it fails, revisit that constant.
+
 ## 4. Manual checks
 
 ### 4.1 L5 and L6 on Linux

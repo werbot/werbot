@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/pires/go-proxyproto"
 	gossh "golang.org/x/crypto/ssh"
+	"golang.org/x/time/rate"
 
 	"github.com/werbot/werbot/internal/platform/sshdgram"
 	"github.com/werbot/werbot/internal/platform/version"
@@ -33,6 +34,7 @@ type sshFront struct {
 	handshakeTimeout time.Duration // closes a connection that has not authenticated by then
 	keepalive        time.Duration // keepalive@openssh.com period while a session waits to open
 	stuckGrace       time.Duration // how long a client holds a session after its end (sshClient.watch)
+	window           *windowBudget // of the unread input of its connections; tests have their own
 	leftWait         time.Duration // how long a connection without a session waits for a client that still reads (connIdle.waitLeft)
 
 	once   sync.Once
@@ -41,7 +43,7 @@ type sshFront struct {
 }
 
 func newSSHFront(cfg Config, hostKey gossh.Signer, logger *slog.Logger) *sshFront {
-	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: 5 * time.Minute}
+	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: 5 * time.Minute, window: sshWindow}
 }
 
 // Serve accepts SSH connections on ln until ctx ends, then closes ln. It may run
@@ -79,6 +81,7 @@ func (f *sshFront) server(p *Pipeline) *ssh.Server {
 }
 
 func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
+	f.window.attachMetrics(f.cfg.Metrics, f.log)
 	h := &sshHandler{p: p, log: f.log, keepalive: f.keepalive, stuckGrace: f.stuckGrace}
 	people := &leftByPerson{n: map[uuid.UUID]int{}}
 	srv := &ssh.Server{
@@ -86,9 +89,9 @@ func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 		PublicKeyHandler: h.auth,
 		Handler:          h.session,
 		ChannelHandlers: map[string]ssh.ChannelHandler{
-			"session": sessionChannel, "direct-tcpip": h.forward, sshdgram.ChannelType: h.forward,
+			"session": h.guardChannel(sessionChannel), "direct-tcpip": h.guardChannel(h.forward), sshdgram.ChannelType: h.guardChannel(h.forward),
 		},
-		RequestHandlers:   map[string]ssh.RequestHandler{sshdgram.ResourceRequest: h.resourceInfo, tcpipForward: h.remoteForward, cancelTCPIPForward: h.cancelRemoteForward},
+		RequestHandlers:   map[string]ssh.RequestHandler{sshdgram.ResourceRequest: h.guardRequest(h.resourceInfo), tcpipForward: h.guardRequest(h.remoteForward), cancelTCPIPForward: h.guardRequest(h.cancelRemoteForward)},
 		SubsystemHandlers: map[string]ssh.SubsystemHandler{"sftp": h.sftp}, // any other name is refused at request level
 		ConnCallback: func(ctx ssh.Context, conn net.Conn) net.Conn {
 			transport, timeout := transportOf(conn), f.handshakeTimeout
@@ -96,6 +99,9 @@ func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 				timeout = min(timeout, relayHandshakeTimeout)
 			}
 			ctx.SetValue(transportKey{}, transport)
+			cw := &connWindow{conn: conn, budget: f.window, refusals: rate.Sometimes{Interval: windowLogEvery}}
+			ctx.SetValue(connWindowKey{}, cw)
+			conn = windowConn{Conn: conn, cw: cw}
 			idle := newConnIdle(f.cfg.IdleTimeout, leftCalls{conn: conn, people: people, log: f.log, grace: f.stuckGrace, limit: f.leftWait, by: map[*sshClient]int{}})
 			ctx.SetValue(connIdleKey{}, idle)
 			return newHandshakeConn(ctx, conn, timeout, func() { idle.stop(); h.authFailed(ctx) })
@@ -179,6 +185,7 @@ func (h *sshHandler) auth(ctx ssh.Context, key ssh.PublicKey) bool {
 	}
 	switch {
 	case unreachable(err), errors.Is(err, ErrNotReady):
+		registerConnWindow(ctx, uuid.Nil) // authenticated but the owner is unknown
 		return true
 	case err != nil:
 		lvl := slog.LevelWarn
@@ -194,6 +201,7 @@ func (h *sshHandler) auth(ctx ssh.Context, key ssh.PublicKey) bool {
 		return false
 	}
 	ctx.SetValue(userKey{}, &authed{u: u, id: id, at: start})
+	registerConnWindow(ctx, u.ID)
 	return true
 }
 
@@ -220,6 +228,10 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.ConnectionFailed, "invalid "+nc.ChannelType()+" request")
 		return
 	}
+	if len(d.Host) > windowMaxHostname {
+		_ = nc.Reject(gossh.Prohibited, "host name too long")
+		return
+	}
 	_, resource, _ := ParseLogin(conn.User()) // checked at the handshake
 	switch {
 	case handshakeUser(ctx) == nil:
@@ -229,7 +241,7 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.Prohibited, usageText)
 		return
 	}
-	ec := &earlyChannel{nc: nc, client: newSSHClient()}
+	ec := &earlyChannel{nc: nc, ctx: ctx, client: newSSHClient()}
 	r := h.request(ctx, resource, kind, Window{}, net.JoinHostPort(d.Host, strconv.FormatUint(uint64(d.Port), 10)))
 	r.Accept = ec.accept
 	sess, done, err := h.open(ctx, ec.client, r)

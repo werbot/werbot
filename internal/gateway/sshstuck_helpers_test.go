@@ -67,10 +67,14 @@ func floodWrites(ctx context.Context, w io.Writer) {
 const longOutput = 5 << 20
 
 // floodExec floods the client; the command "wait" sends nothing until the
-// session ends, "done" ends at once.
+// session ends, "window" fills the window of the client exactly and then does the same,
+// "done" ends at once.
 func floodExec(ctx context.Context, e *Exec) {
 	switch e.Command {
 	case "wait":
+		<-ctx.Done()
+	case "window":
+		_, _ = e.Stdout.Write(make([]byte, windowChannelWindowSize))
 		<-ctx.Done()
 	case "done":
 	case "long": // ends by itself, with more output than a window holds
@@ -236,12 +240,7 @@ func serveFlood(t *testing.T, cfg Config, typ, policies string, grace time.Durat
 	e := newSSHEnv(t, cfg)
 	e.m["rflood"] = uuid.New()
 	e.f.setPolicy(compileTest(t, e.m, policies, nil, res{"rflood", "flood", typ}))
-	f := e.front(cfg, e.host)
-	f.stuckGrace, f.leftWait = grace, 6*grace
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	e.addr = e.serve(t, f, ln)
-	return e
+	return e.serveBudget(t, cfg, grace, sshWindow)
 }
 
 // deafClient is a client of "flood" that stops to read once deaf is set.

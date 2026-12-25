@@ -31,8 +31,12 @@ type sshClient struct {
 	ended  chan struct{} // closed once Run returned
 
 	// for the time after the session: set before left closes
-	taken   bool        // the end took the access away (accessTaken)
-	granted func() bool // whether the session would still be allowed
+	taken   bool         // the end took the access away (accessTaken)
+	granted func() bool  // whether the session would still be allowed
+	cause   func() error // why the session ended; nil: it was not watched
+
+	over bool // the session is over, set by connIdle.end under its mutex
+	lost bool // like taken, for a session whose calls all returned; set with over
 
 	parent *sshClient // of a child: whose calls wait for the client
 }
@@ -78,6 +82,7 @@ func (cl *sshClient) ofParent(ctx, pctx context.Context) context.Context {
 // of ctx on; a session of another front has none.
 func watchClient(ctx context.Context) {
 	if cl, _ := ctx.Value(sshClientKey{}).(*sshClient); cl != nil {
+		cl.cause = func() error { return context.Cause(ctx) }
 		context.AfterFunc(ctx, func() { cl.watch(context.Cause(ctx)) })
 	}
 }

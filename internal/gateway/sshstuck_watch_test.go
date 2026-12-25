@@ -223,7 +223,7 @@ func (c confirmConn) OpenChannel(string, []byte) (gossh.Channel, <-chan *gossh.R
 	reqs := make(chan *gossh.Request)
 	close(reqs)
 	c.cl.giveUp(false)
-	return c.ch, reqs, nil
+	return quietChannel{c.ch}, reqs, nil
 }
 
 // A connection of a forward confirmed at the moment its client is given up closes,
@@ -232,7 +232,8 @@ func TestForwardConfirmedAtGivingUp(t *testing.T) {
 	for range 200 { // the order is by chance
 		synctest.Test(t, func(t *testing.T) {
 			w := newWatched(t, true)
-			st, err := openForwarded(confirmConn{cl: w.cl, ch: w.ch}, w.cl, bindAddr{"localhost", 9000}, "127.0.0.1", 40000)
+			ctx := connContext{cw: &connWindow{}, idle: w.cl.conn}
+			st, err := openForwarded(ctx, confirmConn{cl: w.cl, ch: w.ch}, w.cl, bindAddr{"localhost", 9000}, "127.0.0.1", 40000)
 			require.ErrorIs(t, err, io.ErrClosedPipe)
 			require.Nil(t, st)
 			synctest.Wait()
@@ -241,6 +242,7 @@ func TestForwardConfirmedAtGivingUp(t *testing.T) {
 			close(w.ch.free)
 			synctest.Wait()
 			assert.Zero(t, w.cl.conn.left)
+			assert.Empty(t, w.cl.conn.held)
 			close(w.cl.ended)
 		})
 	}

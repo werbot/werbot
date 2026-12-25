@@ -59,6 +59,7 @@ type connIdle struct {
 }
 
 func newConnIdle(d time.Duration, left leftCalls) *connIdle {
+	left.held = map[*sshClient]int{}
 	c := &connIdle{d: d, leftCalls: left}
 	if d > 0 {
 		c.timer = time.AfterFunc(d, func() { _ = left.conn.Close() })
@@ -67,11 +68,12 @@ func newConnIdle(d time.Duration, left leftCalls) *connIdle {
 }
 
 // rest starts the idle limit anew when nothing keeps the connection: no session,
-// also none that Open decides about, and no wait for calls left behind. c.mu is held.
+// also none that Open decides about, and no wait for calls left behind. A channel left
+// behind without a call does not keep it. c.mu is held.
 func (c *connIdle) rest() {
 	switch {
 	case c.timer == nil:
-	case c.running+c.opening > 0 || c.closed || c.wait != nil:
+	case c.running+c.opening > 0 || c.closed || c.wait != nil && c.left > 0:
 		c.timer.Stop()
 	default:
 		c.timer.Reset(c.d)
@@ -116,36 +118,9 @@ func (c *connIdle) end(cl *sshClient) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.running--
+	c.endHeld(cl)
 	c.waitLeft(cl)
 	c.rest()
-}
-
-// keepalive sends keepalive@openssh.com on the connection of ctx every d until
-// stop is called or the channel ends: a connection that waits for an approval
-// carries no data, and NATs or load balancers may drop it.
-func keepalive(ctx ssh.Context, d time.Duration) (stop func()) {
-	conn, _ := ctx.Value(ssh.ContextKeyConn).(gossh.Conn)
-	if conn == nil {
-		return func() {}
-	}
-	done := make(chan struct{})
-	go func() {
-		t := time.NewTicker(d)
-		defer t.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if _, _, err := conn.SendRequest("keepalive@openssh.com", true, nil); err != nil {
-					return
-				}
-			}
-		}
-	}()
-	return func() { close(done) }
 }
 
 // touch restarts the idle limit of the connection of ctx while it runs no
@@ -180,6 +155,8 @@ type channelContext struct {
 
 	ptyTaken     chan struct{} // closed once the handler has read the session's PTY
 	ptyTakenOnce sync.Once
+
+	wc *windowChannel // the session's window channel, flagged slotted once a session opens (holdSlot)
 }
 
 func newChannelContext(ctx ssh.Context) *channelContext {
@@ -244,18 +221,28 @@ type earlyWindowFilter struct {
 // writes the window into the PTY the handler copies. The relay ends, and cancels the
 // channel context, when the channel closes.
 func (f earlyWindowFilter) Accept() (gossh.Channel, <-chan *gossh.Request, error) {
-	ch, in, err := f.NewChannel.Accept()
+	wc, in, err := acceptWindow(f.ctx, f.NewChannel, f.ctx.client)
 	if err != nil {
 		f.ctx.cancel()
-		return ch, in, err
+		return nil, in, err
 	}
-	f.ctx.client.ch = f.ctx.client.channel(ch)
+	f.ctx.wc = wc
+	f.ctx.client.ch = f.ctx.client.channel(wc)
 	out := make(chan *gossh.Request)
 	go func() {
 		defer close(out)
 		defer f.ctx.cancel() // x/crypto closes in on channel close and connection end
-		started, sawPty := false, false
+		started, sawPty, handled := false, false, false
+		defer func() { wc.over(!handled) }()
+		var guard requestGuard
 		for req := range in {
+			if guard.refuses(req) {
+				if req.WantReply {
+					_ = req.Reply(false, nil)
+				}
+				continue
+			}
+			handled = handled || startsHandler(req)
 			switch {
 			case started:
 				if req.Type == "window-change" {

@@ -65,7 +65,8 @@ func targetConnectionEnds(t *testing.T, revoke bool, r reader) {
 	for _, k := range kinds {
 		stalled(t, k.tap, r == connectionSlow, k.name)
 		require.Positive(t, k.tap.State().Open, k.name)
-		k.before = k.tap.State().Used()
+		require.Eventually(t, func() bool { return k.tap.State().Used >= k.checked+len(k.chans) }, wsWait, 10*time.Millisecond, k.name)
+		k.before = k.tap.State().Used
 	}
 	if revoke {
 		s.revoke(t, p)
@@ -92,6 +93,7 @@ func targetConnectionEnds(t *testing.T, revoke bool, r reader) {
 func (k *kindOfAccess) start(t *testing.T, r reader) {
 	t.Helper()
 	require.NoError(t, k.again(k.client), k.name)
+	k.checked = k.tap.State().Used
 	// together more than the buffers of the connection take
 	for range map[reader]int{channelUnread: 1, connectionUnread: 4, connectionSlow: 6}[r] {
 		ch := k.open(t, k.client)
@@ -157,7 +159,7 @@ func (k *kindOfAccess) nothingAfter(t *testing.T, r reader) {
 	time.Sleep(200 * time.Millisecond)
 	state := k.tap.State()
 	t.Logf("%s: %+v", k.name, state)
-	assert.Equal(t, k.before, state.Used(), "%s: a new connection to the target", k.name)
+	assert.Equal(t, k.before, state.Used, "%s: a new connection to the target", k.name)
 	assert.Zero(t, state.Open, k.name)
 	assert.Equal(t, received, k.got(), k.name)
 	assert.NotContains(t, k.got(), "after", k.name)

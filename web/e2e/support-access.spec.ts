@@ -1,6 +1,8 @@
+import { fromBinary, toBinary } from '@bufbuild/protobuf';
 import { expect, test, type Page } from '@playwright/test';
 import { ListRequestsResponseSchema, GetRequestResponseSchema } from '../src/lib/gen/werbot/v1/access_request_pb';
 import { GetRunResponseSchema } from '../src/lib/gen/werbot/v1/agent_pb';
+import { ListSessionsRequestSchema, SessionServiceGetSessionResponseSchema } from '../src/lib/gen/werbot/v1/session_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { answer, rpc } from './support/rpc';
 import { choose } from './support/select';
@@ -283,6 +285,29 @@ test('support sees no command text, and an admin of the customer has no buttons'
 		await page.getByRole('link', { name: 'e2e-hidden' }).first().click();
 		await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
 		await expect(hidden).toBeVisible();
+
+		// a session with children needs a cluster: here it is this session as one of a web resource, and its children are
+		// the sessions of the organization, as the server empties them for support
+		await page.route('**/werbot.v1.SessionService/GetSession', async (route) => {
+			const response = await route.fetch();
+			const res = fromBinary(SessionServiceGetSessionResponseSchema, await response.body());
+			res.session!.kind = 'http';
+			await route.fulfill({ response, body: Buffer.from(toBinary(SessionServiceGetSessionResponseSchema, res)) });
+		});
+		await page.route('**/werbot.v1.SessionService/ListSessions', (route) => {
+			const req = fromBinary(ListSessionsRequestSchema, route.request().postDataBuffer()!);
+			if (!req.parentId) return route.continue();
+			req.parentId = '';
+			return route.continue({ postData: Buffer.from(toBinary(ListSessionsRequestSchema, req)) });
+		});
+		await page.reload();
+		const children = page.locator('section').filter({ has: page.getByRole('heading', { name: en.sessions_children }) });
+		await expect(children.getByRole('row').getByText(en.support_hidden_text).first()).toBeVisible();
+		await expect(page.getByText(en.sessions_col_command, { exact: true }).first()).toBeVisible();
+		expect(await hidden.count()).toBe(1 + (await children.getByText(en.support_hidden_text).count())); // the session itself says it too
+		await expect(page.getByText(marker)).toHaveCount(0);
+		await page.unrouteAll();
+
 		await page.goto('/audit?action=session');
 		await page.getByRole('button', { name: refusal, exact: true }).first().click();
 		const drawer = page.getByRole('dialog');

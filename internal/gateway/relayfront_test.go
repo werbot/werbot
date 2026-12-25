@@ -261,3 +261,29 @@ func TestConnectorsReportRelay(t *testing.T) {
 	assert.IsIncreasing(t, got)
 	assert.Contains(t, newPipeEnv(t, 1).p.heartbeat().GetConnectors(), RelayCapability)
 }
+
+// One tunnel carries the connections of many users. The limits of a connection are those of
+// one user's relayed stream: past its channels nobody else is refused, and its end takes no
+// other with it.
+func TestRelayChannelLimitPerUser(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRelayEnv(t, newPipeEnv(t, 10))
+		full, other := r.relay(t, relayIP), r.relay(t, "203.0.113.8")
+		c, o := r.login(t, full, "alice+fake"), r.login(t, other, "alice+fake")
+		for range windowMaxChannelsPerConn {
+			_, reqs, err := c.OpenChannel("session", nil)
+			require.NoError(t, err)
+			go gossh.DiscardRequests(reqs)
+		}
+		_, _, err := c.OpenChannel("session", nil)
+		require.ErrorContains(t, err, "too many channels")
+		_, code := run(t, o, false, "uptime")
+		assert.Zero(t, code)
+
+		require.NoError(t, c.Close())
+		assert.Equal(t, "closed", full.closedWith(t))
+		_, code = run(t, o, false, "uptime")
+		assert.Zero(t, code)
+		assert.False(t, other.isClosed())
+	})
+}

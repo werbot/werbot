@@ -179,3 +179,23 @@ func TestLateForwardAnswer(t *testing.T) {
 	}
 	requireAlive(t, c)
 }
+
+// A pager keeps its wait when an administrator terminates another session of its connection
+// and the client answers for that one.
+func TestPagerOutlivesTerminatedNeighbour(t *testing.T) {
+	e := leftSSH(t, Config{MaxSessions: 5})
+	c, _ := e.deafClient(t)
+	other := e.opened(t, func() { startCommand(t, c, false, "wait") })
+	unanswered(c)
+	e.leave(t, c, 1)
+	gone := make(chan struct{})
+	go func() { defer close(gone); _ = c.Wait() }()
+	start := time.Now()
+	e.p.active.Terminate(other, "terminated")
+	select {
+	case <-gone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the wait has no end")
+	}
+	assert.Greater(t, time.Since(start), 5*stuckGraceTest, "the wait for a pager is 6 graces")
+}

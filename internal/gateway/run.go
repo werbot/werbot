@@ -167,6 +167,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn, httpsLn net.Lis
 	}()
 	logger.Info("gateway: serving", "ssh_addr", sshLn.Addr().String(), "instance_id", st.InstanceID)
 	httpsDone := serveHTTPS(frontCtx, httpsLn, tc, p, logger)
+	sweepWindow()
 	err = serveFronts(frontCtx, newSSHFront(cfg, hostKey, logger), p, wrapListener(sshLn, cfg.ProxyProtocol), wsLn, relayLn)
 	<-drained
 	err = errors.Join(err, <-httpsDone) // its requests ended with their sessions

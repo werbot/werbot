@@ -120,6 +120,7 @@ A resource of type `ssh` with `remote_forwarding` on accepts remote forwards on 
 - Bind address: only `localhost`, `127.0.0.1`, `::1` or an empty host (the target's `localhost`). Any other host, `0.0.0.0` included, and port `0` are refused, as is a second forward of the same address on the connection. The client gets back the bind host it sent.
 - Session: one `stream` session per forward, target `<bind_host>:<bind_port>` (an empty host is `localhost`), not recorded; only bytes are counted. Port-bound bindings limit the bind port.
 - End: `cancel-tcpip-forward` or closing the connection ends the session as `closed`. When the gateway ends it (`access_revoked`, `terminated`, `idle_timeout`, `max_duration`, a target failure), it closes the whole SSH connection, its other channels included, so the client learns that the forward is gone.
+- Connections: at most 448 at a time for all remote forwards of an SSH connection together. The gateway closes the next one at the target and logs a line at `WARN` ([scaling.md](scaling.md#resources)).
 - Idle timeout: a forward without traffic idles out like any `stream`. Raise the resource `idle_timeout` (up to 24 h) for long-lived forwards.
 - Run `ssh -R` as a separate `ssh` with `-N -o ExitOnForwardFailure=yes`: a refused forward then fails the command, and a gateway-ended forward does not take other sessions with it.
 

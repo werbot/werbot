@@ -28,9 +28,10 @@ type kindOfAccess struct {
 	again func(c *gossh.Client) error
 	got   func() string
 
-	conn   *pausedConn
-	chans  []openChannel
-	before int // connections of the sessions before the end
+	conn    *pausedConn
+	chans   []openChannel
+	checked int // used connections before chans
+	before  int // connections of the sessions before the end
 }
 
 const targetScript = `read a; echo "$a" >> FILE; read b; cat /dev/zero & cat >> FILE`

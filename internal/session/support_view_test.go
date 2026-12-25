@@ -76,3 +76,37 @@ func TestSupportHidesCommandText(t *testing.T) {
 		assert.True(t, proto.Equal(want, got), "%s: only the command is gone\nwant %v\ngot  %v", name, want, got)
 	}
 }
+
+// TestSupportHidesCommandOfChild: a session inside another one, as a cluster command is,
+// has its command emptied for support in the list of its parent and on its own page.
+func TestSupportHidesCommandOfChild(t *testing.T) {
+	e := newRecEnv(t)
+	const text = "mysql -pSECRET"
+	child := e.f.StartSession(t, e.pool, e.f.MemberID)
+	_, err := e.sys.Exec(t.Context(), "UPDATE session SET kind = 'exec', command = $2, parent_id = $3 WHERE id = $1", child, text, e.sid)
+	require.NoError(t, err)
+	_, user, request, _ := supportSession(t, e)
+
+	h := session.NewSessionHandler(session.New(e.pool), nil)
+	for name, c := range map[string]struct {
+		p       principal.Principal
+		command string
+		hidden  bool
+	}{
+		"an admin of the customer": {e.f.Principal(e.f.AdminID), text, false},
+		"support":                  {principal.Principal{UserID: user, OrgID: e.f.OrgID, Role: principal.RoleAdmin, SupportRequestID: &request}, "", true},
+	} {
+		ctx := principal.With(t.Context(), c.p)
+		list, err := h.ListSessions(ctx, connect.NewRequest(&werbotv1.ListSessionsRequest{ParentId: e.sid.String()}))
+		require.NoError(t, err)
+		require.Len(t, list.Msg.GetSessions(), 1, name)
+		one, err := h.GetSession(ctx, connect.NewRequest(&werbotv1.SessionServiceGetSessionRequest{Id: child.String()}))
+		require.NoError(t, err)
+		for _, s := range []*werbotv1.Session{list.Msg.GetSessions()[0], one.Msg.GetSession()} {
+			assert.Equal(t, child.String(), s.GetId(), name)
+			assert.Equal(t, e.sid.String(), s.GetParentId(), name)
+			assert.Equal(t, c.command, s.GetCommand(), name)
+			assert.Equal(t, c.hidden, s.GetTextHidden(), name)
+		}
+	}
+}

@@ -3,8 +3,7 @@ package gateway
 import (
 	"io"
 	"log/slog"
-	"maps"
-	"slices"
+	"math"
 	"sync"
 	"time"
 
@@ -12,8 +11,11 @@ import (
 )
 
 // The bounds of the calls left behind (sshClient.do). A session leaves two or three.
-// They count calls that wait, not memory: a channel whose client took the output but
-// never answers the close is no longer counted and still holds up to 2.7 MiB.
+// They count calls that wait, 32 KiB and a stack each, so about 0.7 MiB for a connection
+// and 2.5 MiB for a person. A channel without a waiting call is not among them: it counts
+// in held, in the window budget and among the windowMaxChannelsPerConn channels of its
+// connection. Besides its input it holds up to 96 KiB (16 KiB of its own and two packet
+// buffers of x/crypto, for the output and for stderr), 48 MiB for the channels of a connection.
 const (
 	maxLeftConn   = 16
 	maxLeftPerson = 64
@@ -21,7 +23,7 @@ const (
 
 const (
 	limitReason = "no session is left and a call waits for the client"
-	lostReason  = "no session is left, the access is gone and a call waits for the client"
+	lostReason  = "no session is left, the access is gone and the client has not answered"
 )
 
 // leftCheck is how often a connection that waits for a client checks its access.
@@ -53,10 +55,11 @@ type leftCalls struct {
 	grace  time.Duration // the wait after an end that took the access away
 	limit  time.Duration // the wait after any other end
 
+	held  map[*sshClient]int // channels that count in the window budget, by session (windowChannel.leave)
 	left  int
 	by    map[*sshClient]int // left by session
-	last  *sshClient         // that left the last one
-	wait  *time.Timer        // nil: a session runs, or no call is left
+	last  *sshClient         // that left the last call or channel
+	wait  *time.Timer        // nil: a session runs, or nothing is left
 	until time.Time          // wait: when it is over
 	over  string             // why the wait is over, "": it is not
 	cut   bool               // closed for them
@@ -115,17 +118,71 @@ func (c *connIdle) returned(cl *sshClient) {
 	c.people.add(cl.person, -1)
 	if c.left == 0 {
 		c.stopWait()
+		c.waitLeft(cl) // for channels that are left
 		c.rest()
+		return
+	}
+	c.answered(cl)
+}
+
+// answered starts the wait anew once nothing is left of cl, when it was the last one without
+// access: the wait was short for it, not for those the client still holds. c.mu is held.
+func (c *connIdle) answered(cl *sshClient) {
+	if c.wait != nil && cl.noAccess() && c.leftBehind() && !c.anyLeft((*sshClient).noAccess) {
+		c.stopWait()
+		c.waitLeft(nil)
 	}
 }
+
+// hold counts a channel of cl.
+func (c *connIdle) hold(cl *sshClient) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.held[cl]++
+}
+
+// free counts a channel of cl out: nothing holds it any more.
+func (c *connIdle) free(cl *sshClient) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.held[cl]--; c.held[cl] == 0 {
+		delete(c.held, cl)
+	}
+	if !c.leftBehind() {
+		c.stopWait()
+	}
+	c.answered(cl)
+}
+
+// endHeld notes that the session of cl is over. A channel it still holds has no call that
+// waits: its output fit the window of the client, or it had none. Such a client is not
+// bound by the wait for calls, only by the access of the session. c.mu is held.
+func (c *connIdle) endHeld(cl *sshClient) {
+	cl.over = cl.granted != nil // it ran
+	cl.lost = cl.cause != nil && accessTaken(cl.cause())
+	if c.held[cl] > 0 {
+		c.last = cl
+	}
+}
+
+// leftBehind reports whether a session that is over left a call or a channel behind.
+func (c *leftCalls) leftBehind() bool { return c.anyLeft(func(*sshClient) bool { return true }) }
 
 // waitLeft limits how long a connection without a session waits for a client that
 // still holds calls; ended is the client of the session that was the last one. If
 // that session left calls and lost its access, the wait is over. If an older one did,
 // what the last one still has to say gets a grace. Otherwise the user may read on in
-// a pager. A session that opens and the client's answer end the wait. c.mu is held.
+// a pager. A session that opens and the client's answer end the wait. For a
+// channel left behind without a call the idle limit of the connection goes on, and its access
+// is checked. c.mu is held.
 func (c *connIdle) waitLeft(ended *sshClient) {
-	if c.running > 0 || c.left == 0 || c.closed || c.over != "" {
+	if c.running > 0 || c.closed || c.over != "" || !c.leftBehind() {
 		return
 	}
 	if c.wait == nil && c.by[ended] > 0 && ended.taken {
@@ -133,8 +190,11 @@ func (c *connIdle) waitLeft(ended *sshClient) {
 		return
 	}
 	d := c.limit
-	if c.anyLeft(func(cl *sshClient) bool { return cl.taken }) {
+	switch {
+	case c.anyLeft((*sshClient).noAccess):
 		d = c.grace
+	case c.left == 0: // channels only: the idle limit of the connection goes on
+		d = math.MaxInt64
 	}
 	if until := time.Now().Add(d); c.wait == nil || until.Before(c.until) {
 		c.stopWait()
@@ -143,10 +203,24 @@ func (c *connIdle) waitLeft(ended *sshClient) {
 	}
 }
 
-// anyLeft reports whether f holds for a session that left a call behind.
+// anyLeft reports whether f holds for a session that left a call or, over, a channel behind.
 func (c *leftCalls) anyLeft(f func(*sshClient) bool) bool {
-	return slices.ContainsFunc(slices.Collect(maps.Keys(c.by)), f)
+	for cl := range c.by {
+		if f(cl) {
+			return true
+		}
+	}
+	for cl := range c.held {
+		if cl.over && f(cl) {
+			return true
+		}
+	}
+	return false
 }
+
+// noAccess reports whether the end of the session took its access away. taken is read only
+// after left closed: until then the watch may write it.
+func (cl *sshClient) noAccess() bool { return cl.lost || closed(cl.left) && cl.taken }
 
 // armWait sets wait to the next check of the access, or to the end of the wait.
 func (c *connIdle) armWait() {
@@ -158,7 +232,7 @@ func (c *connIdle) armWait() {
 		case c.wait != t: // stopped meanwhile
 		case !time.Now().Before(c.until):
 			c.setOver(limitReason)
-		case c.anyLeft(func(cl *sshClient) bool { return !cl.taken && !cl.granted() }):
+		case c.anyLeft(func(cl *sshClient) bool { return !cl.noAccess() && !cl.granted() }):
 			c.setOver(lostReason)
 		default:
 			c.armWait()

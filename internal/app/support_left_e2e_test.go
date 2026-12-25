@@ -40,21 +40,24 @@ func TestSupportEndClosesLeftConnection(t *testing.T) {
 	s := startStack(t, sshtest.Shell(t.TempDir()))
 	logs := s.gatewayOf(t, gateway.Config{MaxSessions: 1, MaxDuration: 5 * time.Second})
 	s.sshReady(t, "srv")
-	for name, endOf := range map[string]func(p supportPerson, timed time.Time) time.Time{
-		"time":   func(_ supportPerson, timed time.Time) time.Time { return timed },
-		"revoke": func(p supportPerson, _ time.Time) time.Time { s.revoke(t, p); return time.Now() },
+	for name, tc := range map[string]struct {
+		timed bool
+		size  int // of the output; the window of the client is 2 MiB
+	}{
+		"time": {timed: true, size: 4 << 20}, "revoke": {size: 4 << 20}, // a write waits for the client
+		"time, all output sent": {timed: true, size: 2 << 20}, "revoke, all output sent": {size: 2 << 20}, // nothing waits
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := s.support(t)
 			login, key := s.sshKeyOf(t, p)
 			box := s.unreadBox(t, p, login, key)
 			var timed time.Time
-			if name == "time" {
+			if tc.timed {
 				timed = time.Now().Add(30 * time.Second)
 				s.endsIn(t, p, time.Until(timed))
 			}
 			nc := &mutedConn{Conn: s.dialGateway(t)}
-			s.startUnread(t, box, nc, 4<<20, login, key) // a write waits for the client
+			s.startUnread(t, box, nc, tc.size, login, key)
 			nc.muted.Store(true)
 			gone := make(chan struct{})
 			go func() { defer close(gone); _ = box.client.Wait() }()
@@ -62,7 +65,11 @@ func TestSupportEndClosesLeftConnection(t *testing.T) {
 			_, reason := sessionEnd(t, s.pool, p.user, box.id)
 			require.Equal(t, "max_duration", reason)
 
-			end := endOf(p, timed)
+			end := timed
+			if !tc.timed {
+				s.revoke(t, p)
+				end = time.Now()
+			}
 			select {
 			case <-gone:
 				t.Fatal("the connection closed before the access ended")
@@ -73,7 +80,7 @@ func TestSupportEndClosesLeftConnection(t *testing.T) {
 			case <-time.After(check + terminateWithin):
 				t.Fatal("the connection is open after the access")
 			}
-			assert.Contains(t, logs.String(), "the access is gone and a call waits for the client")
+			assert.Contains(t, logs.String(), "the access is gone and the client has not answered")
 		})
 	}
 }
