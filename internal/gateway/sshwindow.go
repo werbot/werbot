@@ -23,6 +23,7 @@ type connWindow struct {
 	refusals    rate.Sometimes // limits the log of refused connections to remote forwards
 	closed      atomic.Bool    // the socket closed (deregisterConn ran): no track resurrection
 	conn        io.Closer      // the socket, closed as the eviction fallback
+	h           *sshHandler    // of its front: the log and the counter of recoverConn; nil in tests
 	budget      *windowBudget  // the budget this connection reports to; nil in tests
 	personHot   atomic.Bool    // at the last recompute this connection's owner held > a quarter of the budget: its reads wait at the lower (1.25×) ceiling, others at 1.5×
 	lastPerson  uuid.UUID      // the owner recorded at the last recompute, under b.mu; used for the per-person eviction tally

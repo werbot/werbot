@@ -99,7 +99,7 @@ func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 				timeout = min(timeout, relayHandshakeTimeout)
 			}
 			ctx.SetValue(transportKey{}, transport)
-			cw := &connWindow{conn: conn, budget: f.window, refusals: rate.Sometimes{Interval: windowLogEvery}}
+			cw := &connWindow{conn: conn, h: h, budget: f.window, refusals: rate.Sometimes{Interval: windowLogEvery}}
 			ctx.SetValue(connWindowKey{}, cw)
 			conn = windowConn{Conn: conn, cw: cw}
 			idle := newConnIdle(f.cfg.IdleTimeout, leftCalls{conn: conn, people: people, log: f.log, grace: f.stuckGrace, limit: f.leftWait, by: map[*sshClient]int{}})
@@ -169,6 +169,7 @@ type sshHandler struct {
 // (CVE-2024-45337). An unreachable control plane accepts the key without a user;
 // the signature is still checked and every channel gets the not ready text.
 func (h *sshHandler) auth(ctx ssh.Context, key ssh.PublicKey) bool {
+	defer recoverConn(ctx, nil) // false
 	ctx.SetValue(userKey{}, (*authed)(nil))
 	login, _, err := ParseLogin(ctx.User())
 	if err != nil {
@@ -250,18 +251,18 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		return
 	}
 	defer done()
+	defer h.p.abort(sess) // nothing once Run ended it
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
-		h.p.abort(sess)
 		ec.reject(openText(ErrUnsupportedType, resource, kind, h.p.ctl.Policy()))
 		return
 	}
 	ch, err := ec.open()
 	if err != nil {
-		h.p.abort(sess)
 		return
 	}
-	defer ch.Close() //nolint:errcheck // the client may be gone
+	defer ch.Close()            //nolint:errcheck // the client may be gone
+	defer recoverConn(ctx, nil) // before the close, which may wait for the client
 	attach(sess, kind, ch)
 	_ = h.run(ctx, ec.client, sess, c) // the pipeline logs connector errors
 	done()                             // before the close, which may wait for the client

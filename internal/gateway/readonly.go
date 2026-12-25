@@ -86,6 +86,7 @@ type readonlyChecks struct {
 	resolve func(ctx context.Context, secs []Secret) ([]Secret, int, error)
 	dial    func(ctx context.Context, network, address string) (net.Conn, error)
 	counts  map[string]*metrics.Counter
+	panics  *metrics.Counter
 	sem     chan struct{}
 
 	mu      sync.Mutex
@@ -104,7 +105,7 @@ func newReadonlyChecks(cred func(context.Context, uuid.UUID, int64, string) (Sec
 	if resolve == nil {
 		resolve = func(_ context.Context, secs []Secret) ([]Secret, int, error) { return secs, -1, nil }
 	}
-	c := &readonlyChecks{cred: cred, resolve: resolve, dial: dial, counts: map[string]*metrics.Counter{}, sem: make(chan struct{}, readonlyParallel),
+	c := &readonlyChecks{cred: cred, resolve: resolve, dial: dial, counts: map[string]*metrics.Counter{}, panics: panicCounter(reg), sem: make(chan struct{}, readonlyParallel),
 		running: map[uuid.UUID]bool{}, last: map[uuid.UUID]readonlyCheck{}, results: map[uuid.UUID]readonlyCheck{}}
 	for _, s := range []string{ReadonlyOK, ReadonlyHasWrite, ReadonlyError} {
 		c.counts[s] = reg.Counter("werbot_gateway_agent_readonly_checks_total", help, "result", s)
@@ -182,8 +183,9 @@ func (c *readonlyChecks) run(ctx context.Context, r Resource, rc ReadonlyChecker
 // their references resolved in one ResolveAll; a primary the server does not
 // give or that does not resolve is error without a check, an agent
 // credential that does not resolve no check (ok false). detail holds neither
-// credential.
+// credential. A panic of rc is an error of this check only.
 func (c *readonlyChecks) check(ctx context.Context, r Resource, rc ReadonlyChecker, agent Secret) (status, detail string, ok bool) {
+	defer recoverCheck(c.panics, r.ID, func() { status, detail, ok = ReadonlyError, checkPanicked, true })
 	secs := []Secret{agent, {}}
 	if t, _ := connector.Lookup(r.Type); t.ReadonlyPrimary {
 		var err error

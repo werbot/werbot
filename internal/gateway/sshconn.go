@@ -156,11 +156,13 @@ type channelContext struct {
 	ptyTaken     chan struct{} // closed once the handler has read the session's PTY
 	ptyTakenOnce sync.Once
 
+	served chan struct{} // closed once gliderlabs reads no more requests of the channel
+
 	wc *windowChannel // the session's window channel, flagged slotted once a session opens (holdSlot)
 }
 
 func newChannelContext(ctx ssh.Context) *channelContext {
-	c := &channelContext{Context: ctx, ptyTaken: make(chan struct{}), client: newSSHClient()}
+	c := &channelContext{Context: ctx, ptyTaken: make(chan struct{}), served: make(chan struct{}), client: newSSHClient()}
 	c.done, c.cancel = context.WithCancel(ctx)
 	return c
 }
@@ -206,6 +208,7 @@ func clientOf(ctx ssh.Context) *sshClient {
 // when its channel closes, with or without a PTY.
 func sessionChannel(srv *ssh.Server, conn *gossh.ServerConn, nc gossh.NewChannel, ctx ssh.Context) {
 	cctx := newChannelContext(ctx)
+	defer close(cctx.served)
 	ssh.DefaultSessionHandler(srv, conn, earlyWindowFilter{nc, cctx}, cctx)
 }
 
@@ -230,10 +233,12 @@ func (f earlyWindowFilter) Accept() (gossh.Channel, <-chan *gossh.Request, error
 	f.ctx.client.ch = f.ctx.client.channel(wc)
 	out := make(chan *gossh.Request)
 	go func() {
+		defer gossh.DiscardRequests(in) // after a panic: x/crypto waits until they are taken
 		defer close(out)
 		defer f.ctx.cancel() // x/crypto closes in on channel close and connection end
 		started, sawPty, handled := false, false, false
 		defer func() { wc.over(!handled) }()
+		defer recoverConn(f.ctx.Context, nil)
 		var guard requestGuard
 		for req := range in {
 			if guard.refuses(req) {
@@ -259,10 +264,19 @@ func (f earlyWindowFilter) Accept() (gossh.Channel, <-chan *gossh.Request, error
 			case req.Type == "shell" || req.Type == "exec":
 				started = true
 			}
-			out <- req
+			f.pass(out, req)
 		}
 	}()
 	return f.ctx.client.ch, out, nil
+}
+
+// pass hands req to gliderlabs, or drops it when that reads no more: the relay goes on until
+// x/crypto, which waits for it, ends the channel.
+func (f earlyWindowFilter) pass(out chan<- *gossh.Request, req *gossh.Request) {
+	select {
+	case out <- req:
+	case <-f.ctx.served:
+	}
 }
 
 // earlyWindowChange keeps the size of a window change sent before shell or exec
@@ -280,7 +294,7 @@ func (f earlyWindowFilter) earlyWindowChange(req *gossh.Request, sawPty bool, ou
 		f.ctx.window.Store(&Window{Cols: int(cols), Rows: int(rows)})
 	}
 	if req.WantReply {
-		out <- &gossh.Request{Type: "werbot-sync"}
+		f.pass(out, &gossh.Request{Type: "werbot-sync"})
 		_ = req.Reply(ok, nil)
 	}
 }

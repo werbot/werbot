@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/platform/shellclass"
 )
@@ -114,9 +115,9 @@ func Proxy(ctx context.Context, client, target io.ReadWriteCloser, g Guard) erro
 	}
 	stop := context.AfterFunc(ctx, p.close)
 	defer stop()
+	defer p.logUnclosed() // also when a panic passes
+	defer p.close()
 	err := p.run(inner)
-	p.close()
-	p.logUnclosed()
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -128,13 +129,12 @@ func (p *proxy) run(ctx context.Context) error {
 	if err := p.handshake(); err != nil {
 		return err
 	}
-	errc := make(chan error, 2)
-	go func() { errc <- p.fromTarget() }()
-	go func() { errc <- p.fromClient(ctx) }()
-	err := <-errc
-	p.close()
-	<-errc
-	return err
+	ends := make(chan error, 2)
+	g := gateway.NewGuard(p.close, gateway.Secret{})
+	g.Go(func() error { defer p.close(); ends <- p.fromTarget(); return nil })
+	g.Go(func() error { defer p.close(); ends <- p.fromClient(ctx); return nil })
+	_ = g.Wait() // only a panic, for the pipeline
+	return <-ends
 }
 
 // close ends both streams and every wait; it is safe to repeat.

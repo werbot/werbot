@@ -41,6 +41,16 @@ func waitFor(ch <-chan struct{}, d time.Duration) bool {
 	}
 }
 
+// closed reports whether c is closed.
+func closed(c <-chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
+	}
+}
+
 // front marks a front busy until done is called: from before it opens a session
 // until it wrote the outcome (exit status, refusal, close reason) to the client.
 // The slot of the session is free before that; drain waits for both.

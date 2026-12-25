@@ -78,17 +78,23 @@ func (p *proxy) fromTarget() error {
 	}
 }
 
-// answer handles the reply pk (r parsed, frame its bytes): a reply to no
-// request in flight is ErrMalformed.
-func (p *proxy) answer(pk packet, frame []byte, r response) error {
+// take takes the request that pk (r parsed) answers out of those in flight; e is
+// its line when it has one.
+func (p *proxy) take(pk packet, r response) (c *call, ok bool, e *dbproxy.Entry) {
 	p.mu.Lock()
-	c, ok := p.pending[pk.id]
+	defer p.mu.Unlock()
+	c, ok = p.pending[pk.id]
 	delete(p.pending, pk.id)
-	var e *dbproxy.Entry
 	if ok && !c.own {
 		e = p.account(c, pk.typ, r)
 	}
-	p.mu.Unlock()
+	return c, ok, e
+}
+
+// answer handles the reply pk (r parsed, frame its bytes): a reply to no
+// request in flight is ErrMalformed.
+func (p *proxy) answer(pk packet, frame []byte, r response) error {
+	c, ok, e := p.take(pk, r)
 	switch {
 	case !ok:
 		return ErrMalformed

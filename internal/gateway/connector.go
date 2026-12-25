@@ -197,6 +197,7 @@ type Session struct {
 	GateHeld bool
 
 	start     startArgs      // what StartSession recorded of its sign-in, for its children
+	finished  atomic.Bool    // finish ran
 	outcome   *execOutcome   // an exec's exit status and output hash, kept by Run
 	fetches   sessionFetches // the credential references Open and the write credential resolved
 	cut       bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run

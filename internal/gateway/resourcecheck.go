@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
 const (
@@ -77,6 +78,7 @@ type resourceChecks struct {
 	resolve     func(ctx context.Context, secs []Secret) ([]Secret, int, error)
 	dial        func(ctx context.Context, network, address string) (net.Conn, error)
 	podIdentity bool
+	panics      *metrics.Counter // the pipeline sets it
 	sem         chan struct{}
 
 	mu      sync.Mutex
@@ -131,6 +133,7 @@ func (c *resourceChecks) release(id uuid.UUID) {
 // the value of a reference no session can start: that is a result.
 func (c *resourceChecks) run(ctx context.Context, r Resource, rc ResourceChecker) {
 	defer c.release(r.ID)
+	defer recoverCheck(c.panics, r.ID, func() { c.record(r.ID, doneCheck{ResourceCheck: ResourceCheck{Error: checkPanicked}, at: time.Now()}) })
 	select {
 	case c.sem <- struct{}{}:
 	case <-ctx.Done():

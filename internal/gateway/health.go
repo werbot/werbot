@@ -70,6 +70,7 @@ type prober struct {
 	stores      *secrets.Resolver // the secret stores the resources use; the pipeline sets it
 	ok          *metrics.Counter
 	fail        *metrics.Counter
+	panics      *metrics.Counter
 
 	mu      sync.Mutex
 	pending map[uuid.UUID]*gatewayv1.ResourceHealth
@@ -82,6 +83,7 @@ func newProber(policy func() *Policy, dial func(ctx context.Context, addr string
 		policy: policy, dial: dial,
 		ok:      reg.Counter("werbot_gateway_health_checks_total", help, "result", "ok"),
 		fail:    reg.Counter("werbot_gateway_health_checks_total", help, "result", "fail"),
+		panics:  panicCounter(reg),
 		pending: map[uuid.UUID]*gatewayv1.ResourceHealth{},
 	}
 }
@@ -191,8 +193,9 @@ func (h *prober) check(ctx context.Context, t probeTarget) healthResult {
 // probe runs the Prober of the type or else connects to the first port of
 // each range; the result is ok when all succeed, else the error of the first
 // that failed. The text is cut to the server's bound and holds only what the
-// probe reported: no credentials.
-func (h *prober) probe(ctx context.Context, t probeTarget) healthResult {
+// probe reported: no credentials. A panic of it fails this probe only.
+func (h *prober) probe(ctx context.Context, t probeTarget) (res healthResult) {
+	defer recoverCheck(h.panics, t.id, func() { res = healthResult{err: checkPanicked} })
 	if t.probe != nil {
 		cctx, cancel := context.WithTimeout(ctx, probeTimeout)
 		defer cancel()

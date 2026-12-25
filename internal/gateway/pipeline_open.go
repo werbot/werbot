@@ -34,34 +34,55 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 		p.deny(ctx, r, AccessRequest{}, err)
 		return nil, p.reject(err)
 	}
-	s, req, err := p.open(ctx, r)
+	s, panicked := &Session{}, true
+	defer func() {
+		switch {
+		case !panicked || s.finished.Load():
+		case s.ID == uuid.Nil:
+			p.active.release()
+		default:
+			p.abort(s)
+		}
+	}()
+	err := p.openSlot(ctx, r, s)
+	panicked = false
 	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// openSlot is Open into s once it has a slot, which an error frees.
+func (p *Pipeline) openSlot(ctx context.Context, r OpenRequest, s *Session) error {
+	req, err := p.open(ctx, r, s)
+	if err != nil {
+		s.finished.Store(true) // the slot is free from here on, whatever the report does
 		p.active.release()
 		p.deny(ctx, r, req, err)
-		return nil, p.reject(err)
+		return p.reject(err)
 	}
 	if !p.stillAllowed(s.ID) { // no denial: the end of the session tells it
 		p.finish(ctx, s, string(causeRevoked))
-		return nil, ErrDenied
+		return ErrDenied
 	}
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
 	s.PodIdentity = p.cfg.podIdentity()
 	s.start = startOf(s.User, r)
 	if err := p.resolveOpen(ctx, s); err != nil {
 		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
-		return nil, err
+		return err
 	}
 	if err := p.admitSession(ctx, s); err != nil { // ends gate_denied; no denial
-		return nil, err
+		return err
 	}
 	if r.parent != nil {
-		return s, nil
+		return nil
 	}
 	if err := p.issue(ctx, s); err != nil {
 		p.abort(s) // releases what was issued, ends "error"; no denial
-		return nil, err
+		return err
 	}
-	return s, nil
+	return nil
 }
 
 // start records the session of req on the server (startErr maps a

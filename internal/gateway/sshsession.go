@@ -13,6 +13,7 @@ import (
 // returning closes the channel, which also ends the connector's input relay.
 // A drain waits for the exit status, but not for a user in the menu.
 func (h *sshHandler) session(s ssh.Session) {
+	defer recoverConn(s.Context(), nil)
 	pty, winch, isPty := s.Pty()
 	ptyRead(s.Context())
 	resize := windowChanges(winch) // first: winch must drain on every path
@@ -84,11 +85,11 @@ func (h *sshHandler) serveSession(s ssh.Session, resource string, pty ssh.Pty, i
 		return 1
 	}
 	defer done()
+	defer h.p.abort(sess) // nothing once Run ended it
 	holdSlot(sctx)
 	h.withKeepalive(sctx, sess)
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
-		h.p.abort(sess)
 		say(s, openText(ErrUnsupportedType, resource, r.Kind, h.p.ctl.Policy()))
 		return 1
 	}

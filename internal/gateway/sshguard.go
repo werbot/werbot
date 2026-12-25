@@ -32,6 +32,7 @@ const (
 // and a reject frees the slot at once.
 func (h *sshHandler) guardChannel(next ssh.ChannelHandler) ssh.ChannelHandler {
 	return func(srv *ssh.Server, conn *gossh.ServerConn, nc gossh.NewChannel, ctx ssh.Context) {
+		defer recoverConn(ctx, nil)
 		if len(nc.ExtraData()) > windowMaxOpenData {
 			_ = nc.Reject(gossh.Prohibited, "channel open data too large")
 			return
@@ -58,6 +59,7 @@ func (h *sshHandler) guardChannel(next ssh.ChannelHandler) ssh.ChannelHandler {
 // requests a connection sends while no session exists is bounded by this cap.
 func (h *sshHandler) guardRequest(next ssh.RequestHandler) ssh.RequestHandler {
 	return func(ctx ssh.Context, srv *ssh.Server, req *gossh.Request) (bool, []byte) {
+		defer recoverConn(ctx, nil)
 		if len(req.Payload) > windowMaxOpenData {
 			return false, nil
 		}

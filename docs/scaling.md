@@ -215,7 +215,7 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_gateway_ssh_window_bytes` | gateway | Estimated unread SSH channel-window memory charged across all connections (gauge). |
 | `werbot_gateway_ssh_window_refused_total` | gateway | SSH holders evicted because the window budget was full. |
 | `werbot_gateway_observer_drops_total` | gateway | Live view events an observer lost because it fell behind. |
-| `werbot_gateway_panics_total` | gateway | Connector panics recovered by the pipeline. |
+| `werbot_gateway_panics_total` | gateway | Panics recovered by the gateway. |
 | `werbot_gateway_spool_bytes` | gateway | Unsent recording bytes in the spool (gauge). |
 | `werbot_gateway_tunnel_connected` | gateway | 1 while the tunnel stream is open and its latest snapshot compiled, else 0. |
 | `werbot_gateway_session_bytes_total{direction}` | gateway | Session payload bytes; `direction` is `up` (client to target) or `down`. |

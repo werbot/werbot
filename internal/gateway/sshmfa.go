@@ -24,7 +24,8 @@ type mfaMethodKey struct{}
 // plane could not check (no user) keeps the timer: every channel gets only
 // the not ready text, so the limit closes it.
 func (h *sshHandler) verified(ctx ssh.Context) *gossh.ServerConfig {
-	return &gossh.ServerConfig{VerifiedPublicKeyCallback: func(_ gossh.ConnMetadata, key gossh.PublicKey, perms *gossh.Permissions, _ string) (*gossh.Permissions, error) {
+	return &gossh.ServerConfig{VerifiedPublicKeyCallback: func(_ gossh.ConnMetadata, key gossh.PublicKey, perms *gossh.Permissions, _ string) (_ *gossh.Permissions, err error) {
+		defer recoverConn(ctx, &err)
 		ctx.SetValue(verifiedKey{}, true)
 		if !h.verifiedUser(ctx, key) {
 			return nil, errors.New("permission denied")
@@ -74,7 +75,8 @@ func (h *sshHandler) needsMFA(ctx ssh.Context) bool {
 // connection's channels. A failure is refused with its text as an auth
 // banner and leaves the timer running.
 func (h *sshHandler) mfaChallenge(ctx ssh.Context) func(gossh.ConnMetadata, gossh.KeyboardInteractiveChallenge) (*gossh.Permissions, error) {
-	return func(_ gossh.ConnMetadata, client gossh.KeyboardInteractiveChallenge) (*gossh.Permissions, error) {
+	return func(_ gossh.ConnMetadata, client gossh.KeyboardInteractiveChallenge) (_ *gossh.Permissions, err error) {
+		defer recoverConn(ctx, &err)
 		_, resource, _ := ParseLogin(ctx.User())
 		r := h.request(ctx, resource, "", Window{}, "")
 		r.MFA.Prompt = kiPrompt(client)

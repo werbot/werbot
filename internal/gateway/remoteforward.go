@@ -163,13 +163,20 @@ func (h *sshHandler) remoteForward(ctx ssh.Context, _ *ssh.Server, req *gossh.Re
 	if err != nil {
 		return false, nil
 	}
+	handed := false
+	defer func() {
+		if !handed { // the goroutine of the forward ends the session otherwise
+			done()
+			h.p.abort(sess)
+		}
+	}()
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
-		done()
-		h.p.abort(sess)
 		return false, nil
 	}
-	return fs.run(ctx, h, sess, c, b, client, done), nil
+	ok = fs.run(ctx, h, sess, c, b, client, done)
+	handed = true
+	return ok, nil
 }
 
 // cancelRemoteForward serves cancel-tcpip-forward: the forward ends
@@ -265,8 +272,10 @@ func (fs *forwards) run(ctx ssh.Context, h *sshHandler, sess *Session, c Connect
 	fs.m[b.String()] = fw
 	fs.mu.Unlock()
 	go func() {
+		defer recoverConn(ctx, nil)
 		defer close(fw.ran)
 		defer done()
+		defer h.p.abort(sess)            // nothing once Run ended it
 		_ = h.run(sctx, client, sess, c) // the pipeline logs connector errors
 		cancel(nil)
 		if fs.drop(b.String(), fw) && closed(ready) && ctx.Err() == nil {
@@ -282,14 +291,4 @@ func (fs *forwards) run(ctx ssh.Context, h *sshHandler, sess *Session, c Connect
 	fs.drop(b.String(), fw)
 	cancel(errForwardNotReady)
 	return false
-}
-
-// closed reports whether c is closed.
-func closed(c <-chan struct{}) bool {
-	select {
-	case <-c:
-		return true
-	default:
-		return false
-	}
 }

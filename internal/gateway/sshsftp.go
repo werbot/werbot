@@ -22,6 +22,7 @@ func sftpAction() string {
 // refusal is a text on stderr and exit status 1: stdout is the protocol.
 // A drain waits for the exit status.
 func (h *sshHandler) sftp(s ssh.Session) {
+	defer recoverConn(s.Context(), nil)
 	defer h.p.active.front()()
 	exitWith(s, h.serveSFTP(s))
 }
@@ -50,10 +51,10 @@ func (h *sshHandler) serveSFTP(s ssh.Session) int {
 		return 1
 	}
 	defer done()
+	defer h.p.abort(sess) // nothing once Run ended it
 	holdSlot(sctx)
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
-		h.p.abort(sess)
 		say(notice, openText(ErrUnsupportedType, resource, "sftp", h.p.ctl.Policy()))
 		return 1
 	}
