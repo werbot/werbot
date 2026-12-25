@@ -154,7 +154,7 @@ First end the [support access](support-access.md), then delete. The deletion end
 
 All of these need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). A suspension and a deletion sign everybody out of the organization at once. CLI sessions, agent profiles and MCP clients of the organization end, with the agent runs they opened. What works afterwards is in [failure-modes.md](failure-modes.md#an-organization-that-is-not-active).
 
-**Suspend** takes an active organization. Members can sign in again and read what their role allows. Nobody can change anything, except that the owners still decide about [support access](support-access.md), and no session runs. **Resume** makes it active again. A suspension does not stop the owner from reading and exporting the data of the organization.
+**Suspend** takes an active organization. Members can sign in again and read what their role allows. Nobody can change anything, except that the owners still decide about [support access](support-access.md) and can turn its [emergency access](support-access.md#emergency-access) off or on, and no session runs. **Resume** makes it active again. A suspension does not stop the owner from reading and exporting the data of the organization.
 
 **Delete** by an owner takes an active organization, and the name typed exactly. Then only owners can open it, to read, export or restore it. **Delete** by an instance admin takes an active or suspended one. No owner can restore that deletion, also when the instance admin is an owner: an instance admin does, with **Resume**.
 

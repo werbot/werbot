@@ -20,7 +20,8 @@ import (
 //	frozen   frozen plan: access, what only takes it away, and what the comments in
 //	         procedures say
 //	always   outside the gate, also during the purge
-//	closed   nowhere but in an active organization whose plan is not frozen
+//	closed   nowhere but in an active organization whose plan is not frozen;
+//	         UpdateSettings: but for one setting (leave)
 //
 // A new method needs a line here. A name that starts with Get or List
 // reads; one that starts so and changes something needs a decision in procedures.

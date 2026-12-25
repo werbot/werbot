@@ -28,7 +28,8 @@ var procedures = map[string]served{
 	werbotv1connect.SessionServiceVerifyRecordingProcedure: reading,
 
 	// The owner takes the data along until the purge begins. In a suspended
-	// organization this and the decisions about support are the only changes.
+	// organization this, the decisions about support and the setting of its emergency
+	// access (leave) are the only changes.
 	werbotv1connect.OrgExportServiceStartExportProcedure:            inSuspended | inPending | inFrozen,
 	werbotv1connect.OrganizationServiceRestoreOrganizationProcedure: inPending,
 	// An owner lets support help, or not, whatever is wrong with the plan. The

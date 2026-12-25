@@ -58,7 +58,9 @@ type OrgSettings struct {
 	LlmConfigured bool `protobuf:"varint,15,opt,name=llm_configured,json=llmConfigured,proto3" json:"llm_configured,omitempty"`
 	// Whether support can start an emergency access without the approval of an
 	// owner (SupportAccessService): "allowed" (default) or "disabled". Only an
-	// owner may change it.
+	// owner may change it. In a suspended organization and with a frozen plan it
+	// is the only setting that can be changed: in the web UI, and by a request
+	// that names no other one.
 	SupportEmergencyAccess string `protobuf:"bytes,16,opt,name=support_emergency_access,json=supportEmergencyAccess,proto3" json:"support_emergency_access,omitempty"`
 	// Members other than owners sign in only through the organization's identity provider; turning it on needs an enabled one
 	// and ends the other cookie sessions of those members in the organization.

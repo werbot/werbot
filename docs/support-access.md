@@ -117,7 +117,7 @@ An emergency access starts at once, without an owner, for at most 1 hour. Every 
 - After an owner denies a request, no emergency access is possible for 24 hours from the last denial, for all staff. A normal request can still be approved.
 - It needs mail delivery (`WERBOT_SMTP_HOST`) and an enabled owner to write to.
 - Emergency access does not open session recordings or live sessions.
-- An owner turns it off: **Organization, Security, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then. While the organization is suspended or its plan is frozen, the setting cannot be changed; an owner can still revoke the access.
+- An owner turns it off: **Organization, Security, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then. This also works while the organization is suspended or its plan is frozen, when no other setting can be changed; an owner needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) as for every setting. An access that runs goes on until it ends or an owner revokes it.
 
 When the email to an owner cannot be delivered, the access goes on, the request shows `Email to owners was not delivered` and the audit log has `support_access.notify_failed`.
 
@@ -174,7 +174,7 @@ In your organization the banner of their own access has **End access** too. How 
 - **The audit log** can be read page by page, although support cannot export it.
 - **Connection tests:** 10 per clock hour for an organization, all of support together. Your own tests do not count.
 - **`PolicySimulationService/WhoCanAccess`** (Enterprise) shares its limit of 20 calls an hour for an organization with your own policy simulations.
-- **A suspended organization** still takes requests, also for emergency access, and its owners still decide. A running access goes on until its end. Support can sign in again and read, but no session through a gateway runs.
+- **A suspended organization** still takes requests, also for emergency access, and its owners still decide and can turn emergency access off. A running access goes on until its end. Support can sign in again and read, but no session through a gateway runs.
 
 ## Self-hosted installations
 

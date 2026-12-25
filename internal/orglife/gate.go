@@ -41,6 +41,10 @@ type gate struct {
 //   - active with a frozen plan: reading, exports, access, what only takes access
 //     away and the deletion of the organization, no other settings.
 //
+// In a suspended organization and with a frozen plan an owner can still change one
+// setting (leave). GuardSettings among the interceptors of SettingsService lets it
+// through; without it nobody is signed in there.
+//
 // The state is the one that identity read with the session of this request. A
 // request without a principal passes: its handler finds the organization, if there
 // is one, and checks it. A principal without an organization or with a state that
@@ -55,8 +59,11 @@ func Gate(next http.Handler, mutating map[string]bool, frozen func(ctx context.C
 
 func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err := g.admit(r); err != nil {
-		g.refuse(w, r, err)
-		return
+		var left bool
+		if r, left = leave(r, err); !left {
+			g.refuse(w, r, err)
+			return
+		}
 	}
 	g.next.ServeHTTP(w, r)
 }
