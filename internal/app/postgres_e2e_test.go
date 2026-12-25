@@ -154,12 +154,18 @@ func (s *stack) loggedGateway(t *testing.T) *syncBuffer {
 // secondGateway is loggedGateway for up to maxSessions sessions at once.
 func (s *stack) secondGateway(t *testing.T, maxSessions int) *syncBuffer {
 	t.Helper()
+	return s.gatewayOf(t, gateway.Config{MaxSessions: maxSessions})
+}
+
+// gatewayOf is secondGateway with the limits of cfg.
+func (s *stack) gatewayOf(t *testing.T, cfg gateway.Config) *syncBuffer {
+	t.Helper()
 	logs := &syncBuffer{}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	require.NoError(t, runUntilUp(t, func(ctx context.Context, reg *metrics.Registry) error {
-		cfg := gateway.Config{ServerURL: s.url, JoinToken: s.token, DataDir: t.TempDir(), Name: "gw-logged",
-			IdleTimeout: time.Minute, DrainTimeout: time.Second, MaxSessions: maxSessions, Metrics: reg}
+		cfg.ServerURL, cfg.JoinToken, cfg.DataDir, cfg.Name = s.url, s.token, t.TempDir(), "gw-logged"
+		cfg.IdleTimeout, cfg.DrainTimeout, cfg.Metrics = time.Minute, time.Second, reg
 		return gateway.Serve(ctx, cfg, ln, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	}))
 	s.gwSSH = ln.Addr().String()

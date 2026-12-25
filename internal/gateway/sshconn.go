@@ -52,35 +52,72 @@ type connIdle struct {
 	d       time.Duration
 	timer   *time.Timer // nil: no limit
 	running int
+	opening int // sessions that Open decides about
 	closed  bool
+
+	leftCalls // what sessions that are over left behind (sshleft.go)
 }
 
-func newConnIdle(conn net.Conn, d time.Duration) *connIdle {
-	c := &connIdle{d: d}
+func newConnIdle(d time.Duration, left leftCalls) *connIdle {
+	c := &connIdle{d: d, leftCalls: left}
 	if d > 0 {
-		c.timer = time.AfterFunc(d, func() { _ = conn.Close() })
+		c.timer = time.AfterFunc(d, func() { _ = left.conn.Close() })
 	}
 	return c
 }
 
-// session marks a session running on the connection of ctx until the returned
-// func is called.
-func session(ctx ssh.Context) (done func()) {
-	c, _ := ctx.Value(connIdleKey{}).(*connIdle)
-	if c == nil || c.timer == nil {
-		return func() {}
+// rest starts the idle limit anew when nothing keeps the connection: no session,
+// also none that Open decides about, and no wait for calls left behind. c.mu is held.
+func (c *connIdle) rest() {
+	switch {
+	case c.timer == nil:
+	case c.running+c.opening > 0 || c.closed || c.wait != nil:
+		c.timer.Stop()
+	default:
+		c.timer.Reset(c.d)
+	}
+}
+
+// begin counts a session that Open decides about, until decided is called. One that
+// opened runs and ends the wait for calls left behind, a refused one changes nothing.
+func (c *connIdle) begin() (decided func(opened bool)) {
+	if c == nil {
+		return func(bool) {}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.running++
-	c.timer.Stop()
-	return func() {
+	holds := c.over == ""
+	c.opening++
+	if holds {
+		c.holding++
+	}
+	c.rest()
+	return func(opened bool) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		if c.running--; c.running == 0 && !c.closed {
-			c.timer.Reset(c.d)
+		c.opening--
+		if holds {
+			c.holding--
 		}
+		if opened {
+			c.running++
+			c.stopWait()
+		}
+		c.cutOver()
+		c.rest()
 	}
+}
+
+// end counts the session of cl out.
+func (c *connIdle) end(cl *sshClient) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.running--
+	c.waitLeft(cl)
+	c.rest()
 }
 
 // keepalive sends keepalive@openssh.com on the connection of ctx every d until
@@ -115,24 +152,21 @@ func keepalive(ctx ssh.Context, d time.Duration) (stop func()) {
 // session: input in the resource menu is activity.
 func touch(ctx ssh.Context) {
 	c, _ := ctx.Value(connIdleKey{}).(*connIdle)
-	if c == nil || c.timer == nil {
+	if c == nil {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running == 0 && !c.closed {
-		c.timer.Reset(c.d)
-	}
+	c.rest()
 }
 
-// stop releases the timer once the connection is closed.
+// stop releases the timers once the connection is closed.
 func (c *connIdle) stop() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.closed = true
-	if c.timer != nil {
-		c.timer.Stop()
-	}
+	c.stopWait()
+	c.rest()
 }
 
 // channelContext is the context of one session channel: the connection's values
@@ -142,14 +176,14 @@ type channelContext struct {
 	done   context.Context
 	cancel context.CancelFunc
 	window atomic.Pointer[Window] // the last window change before shell or exec
-	client sshClient
+	client *sshClient
 
 	ptyTaken     chan struct{} // closed once the handler has read the session's PTY
 	ptyTakenOnce sync.Once
 }
 
 func newChannelContext(ctx ssh.Context) *channelContext {
-	c := &channelContext{Context: ctx, ptyTaken: make(chan struct{})}
+	c := &channelContext{Context: ctx, ptyTaken: make(chan struct{}), client: newSSHClient()}
 	c.done, c.cancel = context.WithCancel(ctx)
 	return c
 }
@@ -182,9 +216,9 @@ func ptyRead(ctx ssh.Context) {
 // clientOf is the client of the session channel of ctx.
 func clientOf(ctx ssh.Context) *sshClient {
 	if c, ok := ctx.(*channelContext); ok {
-		return &c.client
+		return c.client
 	}
-	return &sshClient{}
+	return newSSHClient()
 }
 
 // sessionChannel serves a session channel with gliderlabs, minus window changes

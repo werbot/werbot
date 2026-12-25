@@ -4,6 +4,8 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"net"
 	"testing"
 	"time"
 
@@ -29,7 +31,7 @@ func TestSupportCommandEndsWithoutReader(t *testing.T) {
 		login, key := s.sshKeyOf(t, p)
 		box := s.unreadBox(t, p, login, key)
 		end := s.endsIn(t, p, 15*time.Second) // enough to pass on all output before
-		s.startUnread(t, box, login, key)
+		s.startUnread(t, box, s.dialGateway(t), 2<<20, login, key)
 		require.True(t, time.Now().Before(end), "the access ended before the test was ready")
 		time.Sleep(time.Until(end))
 		s.endedWithoutReader(t, p, box, end, "support_access")
@@ -38,7 +40,7 @@ func TestSupportCommandEndsWithoutReader(t *testing.T) {
 		p := s.support(t)
 		login, key := s.sshKeyOf(t, p)
 		box := s.unreadBox(t, p, login, key)
-		s.startUnread(t, box, login, key)
+		s.startUnread(t, box, s.dialGateway(t), 2<<20, login, key)
 		s.revoke(t, p)
 		var end time.Time
 		require.NoError(t, s.sys.QueryRow(t.Context(), "SELECT clock_timestamp()").Scan(&end))
@@ -60,17 +62,17 @@ func (s *stack) unreadBox(t *testing.T, p supportPerson, login string, key gossh
 	return b
 }
 
-// startUnread runs a command on b that fills the window of its channel, which nobody
-// reads, and then is quiet. It takes the only slot of the gateway.
-func (s *stack) startUnread(t *testing.T, b *unreadBox, login string, key gossh.Signer) {
+// startUnread runs a command on b over nc that writes size bytes, at least the window of
+// its channel, which nobody reads, and then is quiet. It takes the only slot of the gateway.
+func (s *stack) startUnread(t *testing.T, b *unreadBox, nc net.Conn, size int, login string, key gossh.Signer) {
 	t.Helper()
 	used := b.tap.State().Down
-	b.connect(t, s.dialGateway(t), login, key)
+	b.connect(t, nc, login, key)
 	sess, err := b.client.NewSession()
 	require.NoError(t, err)
 	_, err = sess.StdoutPipe()
 	require.NoError(t, err)
-	require.NoError(t, sess.Start("head -c 2097152 /dev/zero; exec sleep 600"))
+	require.NoError(t, sess.Start(fmt.Sprintf("head -c %d /dev/zero; exec sleep 600", size)))
 	require.Eventually(t, func() bool { return b.tap.State().Down-used >= 2<<20 }, wsWait, 10*time.Millisecond)
 	assert.False(t, s.allowed(t, s.key, "alice+srv"), "the only slot is taken")
 }

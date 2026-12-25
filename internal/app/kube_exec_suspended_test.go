@@ -13,7 +13,7 @@ import (
 
 // A command that an administrator terminates ends although its client is suspended.
 // On the https front the gateway closes the connection of the command and the session
-// goes on; behind werbot connect it closes the SSH connection after 30 s, which ends
+// goes on; behind werbot connect it stops waiting for the client after 10 s, which ends
 // that session too.
 func TestKubeExecTerminatedSuspended(t *testing.T) {
 	k := startKubeExec(t)
@@ -25,7 +25,7 @@ func TestKubeExecTerminatedSuspended(t *testing.T) {
 		parents int // open afterwards
 	}{
 		{"front", &k.fronts[0], k.front, 20 * time.Second, 1},
-		{"werbot connect", &k.gwSSH, k.connected, 50 * time.Second, 0},
+		{"werbot connect", &k.gwSSH, k.connected, 20 * time.Second, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			proxy, address := startCutProxy(t, *tc.address), *tc.address

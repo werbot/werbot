@@ -157,16 +157,18 @@ func (h *sshHandler) remoteForward(ctx ssh.Context, _ *ssh.Server, req *gossh.Re
 	}
 	r := h.request(ctx, resource, KindStream, Window{}, RemoteForward{BindHost: b.Host, BindPort: b.Port}.Addr())
 	r.RemoteForward = true
-	sess, err := h.p.Open(ctx, r)
+	client := newSSHClient()
+	sess, done, err := h.open(ctx, client, r)
 	if err != nil {
 		return false, nil
 	}
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
+		done()
 		h.p.abort(sess)
 		return false, nil
 	}
-	return fs.run(ctx, h, sess, c, b), nil
+	return fs.run(ctx, h, sess, c, b, client, done), nil
 }
 
 // cancelRemoteForward serves cancel-tcpip-forward: the forward ends
@@ -242,11 +244,10 @@ func (fs *forwards) drop(addr string, fw *forward) bool {
 // session ends with "error"). The forward holds the connection's idle limit.
 // A forward the client did not end (cancel-tcpip-forward, the connection
 // closed) closes the connection once it was ready, so the client learns it is gone.
-func (fs *forwards) run(ctx ssh.Context, h *sshHandler, sess *Session, c Connector, b bindAddr) bool {
+func (fs *forwards) run(ctx ssh.Context, h *sshHandler, sess *Session, c Connector, b bindAddr, client *sshClient, done func()) bool {
 	conn, _ := ctx.Value(ssh.ContextKeyConn).(gossh.Conn)
 	ready := make(chan struct{})
 	var once sync.Once
-	client := &sshClient{}
 	sess.RemoteForward = &RemoteForward{BindHost: b.Host, BindPort: b.Port, Ready: func() { once.Do(func() { close(ready) }) },
 		Open: func(addr string, port uint32) (io.ReadWriteCloser, error) {
 			return openForwarded(conn, client, b, addr, port)
@@ -256,7 +257,6 @@ func (fs *forwards) run(ctx ssh.Context, h *sshHandler, sess *Session, c Connect
 	fs.mu.Lock()
 	fs.m[b.String()] = fw
 	fs.mu.Unlock()
-	done := session(ctx)
 	go func() {
 		defer close(fw.ran)
 		defer done()
@@ -275,18 +275,6 @@ func (fs *forwards) run(ctx ssh.Context, h *sshHandler, sess *Session, c Connect
 	fs.drop(b.String(), fw)
 	cancel(errForwardNotReady)
 	return false
-}
-
-// openForwarded opens a forwarded-tcpip channel for b on conn to client, from origin addr:port.
-func openForwarded(conn gossh.Conn, client *sshClient, b bindAddr, addr string, port uint32) (io.ReadWriteCloser, error) {
-	client.calls.Add(1) // the client confirms the channel
-	defer client.calls.Add(-1)
-	ch, reqs, err := conn.OpenChannel("forwarded-tcpip", gossh.Marshal(forwardedTCPIP{b.Host, b.Port, addr, port}))
-	if err != nil {
-		return nil, err
-	}
-	go gossh.DiscardRequests(reqs)
-	return client.channel(ch), nil
 }
 
 // closed reports whether c is closed.

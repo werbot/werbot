@@ -94,6 +94,8 @@ type evaluation struct {
 	req  AccessRequest
 	kind Kind
 	host string
+
+	accessEnds time.Time // of the support access, as in tracked; read by granted
 }
 
 // reevaluate asks the current policy again for every session (all) or for those
@@ -123,8 +125,26 @@ func (p *Pipeline) stillAllowed(id uuid.UUID) bool {
 	return ok
 }
 
-// evaluationOf is the evaluation of session id and the policy version it was
-// last allowed on.
+// granted reports, also after session id is over, whether the current policy and the
+// time of a support access would still allow it.
+func (p *Pipeline) granted(id uuid.UUID) func() bool {
+	e, _ := p.active.evaluationOf(id)
+	return func() bool {
+		pol, now := p.ctl.Policy(), time.Now()
+		if !e.accessEnds.IsZero() && !now.Before(e.accessEnds) {
+			return false
+		}
+		if pol == nil {
+			return true
+		}
+		_, stale := p.stale(now)
+		_, ok := recheck(pol, e, now)
+		return ok && !stale
+	}
+}
+
+// evaluationOf is the evaluation of the opened session id and the policy version
+// it was last allowed on.
 func (a *activeSessions) evaluationOf(id uuid.UUID) (e evaluation, version string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -133,7 +153,7 @@ func (a *activeSessions) evaluationOf(id uuid.UUID) (e evaluation, version strin
 }
 
 func (t *tracked) evaluation(id uuid.UUID) evaluation {
-	return evaluation{id: id, req: t.req, kind: t.kind, host: t.host}
+	return evaluation{id: id, req: t.req, kind: t.kind, host: t.host, accessEnds: t.accessEnds}
 }
 
 func (a *activeSessions) toEvaluate(version string, all bool) []evaluation {

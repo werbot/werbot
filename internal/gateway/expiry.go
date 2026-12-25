@@ -51,13 +51,20 @@ func (p *Pipeline) armExpiry(t *time.Timer, now time.Time) {
 // checkStale ends every session with policy_stale when the organization is
 // strict and the tunnel has been down for more than StaleAfter.
 func (p *Pipeline) checkStale(now time.Time) {
-	since := p.ctl.DisconnectedSince()
-	if p.ctl.Policy().LockMode() != "strict" || since.IsZero() || now.Sub(since) <= StaleAfter {
+	since, stale := p.stale(now)
+	if !stale {
 		return
 	}
 	if n := p.active.TerminateAll(string(causeStale)); n > 0 {
 		p.log.Warn("policy is stale, sessions terminated", "disconnected_since", since, "sessions", n)
 	}
+}
+
+// stale reports whether the policy of a strict organization is too old at now, and
+// since when the tunnel is down.
+func (p *Pipeline) stale(now time.Time) (since time.Time, _ bool) {
+	since = p.ctl.DisconnectedSince()
+	return since, p.ctl.Policy().LockMode() == "strict" && !since.IsZero() && now.Sub(since) > StaleAfter
 }
 
 // TerminateAll ends every opened session with reason (before bind the reason

@@ -1,57 +1,76 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"io"
-	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/gliderlabs/ssh"
 	"github.com/google/uuid"
-	gossh "golang.org/x/crypto/ssh"
 )
 
 // sshClient is the client side of one session. Close of an SSH channel ends no
 // call that waits for the client: a Write waits for its window, a Read for its
-// answer to the close. A client that gives neither, a stopped process for one,
-// keeps the session and its slot past the end; watch frees them when that end
-// took the access away. A session that needs longer for itself (a recording, the
+// answer to the close. So every call runs on a goroutine of its own, with a buffer
+// of its own, and once the session is over for the grace (watch) it stops waiting:
+// the calls are left behind and end when the client answers or the connection
+// closes (sshleft.go). A session that needs longer for itself (a recording, the
 // release of a credential) waits in no such call and is left alone.
 type sshClient struct {
-	calls atomic.Int64 // calls that wait for the client and keep the session from ending
-	ch    *sshChannel  // the session's own channel; nil: a remote forward, which has one per connection, and a child
-	grace time.Duration
-	conn  io.Closer // the SSH connection
-	log   *slog.Logger
-	id    uuid.UUID
-	ended chan struct{} // closed once Run returned
+	calls  atomic.Int64  // calls that wait for the client and keep the session from ending
+	ch     *sshChannel   // the session's own channel; nil: a remote forward, which has one per connection
+	left   chan struct{} // closed by watch: no call waits for the client any more
+	once   sync.Once     // closes left: a session and its children share a client
+	grace  time.Duration
+	conn   *connIdle // the SSH connection
+	id     uuid.UUID
+	person uuid.UUID
+	ended  chan struct{} // closed once Run returned
+
+	// for the time after the session: set before left closes
+	taken   bool        // the end took the access away (accessTaken)
+	granted func() bool // whether the session would still be allowed
 
 	parent *sshClient // of a child: whose calls wait for the client
 }
 
+func newSSHClient() *sshClient { return &sshClient{left: make(chan struct{})} }
+
 // sshClientKey holds the *sshClient of a session on the context of its Run.
 type sshClientKey struct{}
 
+// open is Open of r on the connection of ctx for the client cl. The connection counts
+// the session from the start of Open, so its idle limit closes no wait for an
+// approval, until the returned func is called; a refused session needs no call.
+func (h *sshHandler) open(ctx ssh.Context, cl *sshClient, r OpenRequest) (*Session, func(), error) {
+	c, _ := ctx.Value(connIdleKey{}).(*connIdle)
+	decided := c.begin()
+	s, err := h.p.Open(ctx, r)
+	decided(err == nil)
+	return s, sync.OnceFunc(func() { c.end(cl) }), err
+}
+
 // run is Run of s on c for the client cl on the connection of ctx.
 func (h *sshHandler) run(ctx context.Context, cl *sshClient, s *Session, c Connector) error {
-	cl.conn, _ = ctx.Value(ssh.ContextKeyConn).(gossh.Conn)
-	cl.grace, cl.log, cl.id, cl.ended = h.stuckGrace, h.log, s.ID, make(chan struct{})
+	cl.conn, _ = ctx.Value(connIdleKey{}).(*connIdle)
+	cl.grace, cl.id, cl.person, cl.ended = h.stuckGrace, s.ID, s.User.ID, make(chan struct{})
+	cl.granted = h.p.granted(s.ID)
 	defer close(cl.ended)
 	return h.p.Run(context.WithValue(ctx, sshClientKey{}, cl), s, c)
 }
 
 // ofParent is ctx for the Run of a child with cl, a client that watches the one of
 // its parent, served under pctx. For what is no SSH connection it is ctx: a front of
-// its own ends the writes of a child itself. After an end that took no access away
-// nothing is closed, for the channel is the parent's.
+// its own ends the writes of a child itself.
 func (cl *sshClient) ofParent(ctx, pctx context.Context) context.Context {
 	cl.parent, _ = pctx.Value(sshClientKey{}).(*sshClient)
 	if cl.parent == nil {
 		return ctx
 	}
-	cl.grace, cl.conn, cl.log = cl.parent.grace, cl.parent.conn, cl.parent.log
+	cl.grace = cl.parent.grace
 	return context.WithValue(ctx, sshClientKey{}, cl)
 }
 
@@ -63,121 +82,84 @@ func watchClient(ctx context.Context) {
 	}
 }
 
-// accessTaken reports whether cause ended a session because its access is gone:
-// revoked, over with the support access, terminated (by an administrator, the server or a gate), or not to be
-// confirmed in a strict organization. Any other end is false, an unknown one too.
-func accessTaken(cause error) bool {
-	switch cause {
-	case causeRevoked, causeSupport, causeStale, endCause("terminated"):
-		return true
-	}
-	return false
-}
-
-// watch closes the session's channel when calls still wait for the client half
-// the grace after the session ended with cause. A client answers that once it
-// took what is on its way: x/crypto at once, OpenSSH only when its own output is
-// drained, so not behind a paused pager. One whose access was taken has until the
-// grace; then watch closes the connection, even if the client still reads, only
-// slowly. For any other end the connection and its other sessions stay, and a
-// client that never answers keeps the slot until its connection ends.
+// watch gives the client up when a call waits for it a grace after the session ended
+// with cause. A fifth of the grace before, it closes the channel: a client answers
+// that once it took what is on its way, x/crypto at once, OpenSSH only when its own
+// output is drained, so not behind a paused pager. A session that needed the grace for
+// itself makes its calls later: a client has a fifth of the grace for each of those
+// too. A child has no channel of its own, so its parent loses the one they share.
 func (cl *sshClient) watch(cause error) {
-	t := time.NewTicker(cl.grace / 2)
+	client := cmp.Or(cl.parent, cl)
+	answer := cl.grace / 5
+	t := time.NewTimer(cl.grace - answer)
 	defer t.Stop()
-	calls := &cl.calls
-	if cl.parent != nil {
-		calls = &cl.parent.calls
-	}
-	for waited := false; ; {
+	told := false // the look before found a call and closed the channel
+	for look := 1; ; look++ {
 		select {
 		case <-cl.ended:
 			return
 		case <-t.C:
 		}
-		switch {
-		case calls.Load() == 0:
-			waited = false
-		case !waited:
-			if cl.ch != nil {
-				go func() { _ = cl.ch.Close() }() // it may wait too
-			}
-			if !accessTaken(cause) {
-				return
-			}
-			waited = true
-		default:
-			cl.log.Warn("ssh: connection closed: the client holds a session that is over", "session_id", cl.id, "grace", cl.grace)
-			_ = cl.conn.Close()
+		waits := client.calls.Load() > 0
+		if waits && !told && client.ch != nil {
+			go func() { _ = client.ch.Close() }() // it may wait too
+		}
+		if waits && (told || look == 2) {
+			client.giveUp(accessTaken(cause))
 			return
 		}
+		told = waits
+		t.Reset(answer)
 	}
 }
 
-// channel is ch with its calls counted for cl.
-func (cl *sshClient) channel(ch gossh.Channel) *sshChannel {
-	return &sshChannel{Channel: ch, calls: &cl.calls}
+// giveUp ends the wait of every call for the client; taken: the access is gone.
+func (cl *sshClient) giveUp(taken bool) {
+	cl.once.Do(func() {
+		cl.taken = taken
+		close(cl.left)
+	})
 }
 
-// sshChannel counts the calls that keep a session from ending while the client
-// does nothing: every Write and Close, and a Read once the channel is closed.
-type sshChannel struct {
-	gossh.Channel
-	calls *atomic.Int64
-
-	mu     sync.Mutex
-	reads  int64
-	closed bool
-}
-
-func (c *sshChannel) Read(p []byte) (int, error) {
-	c.reading(1)
-	defer c.reading(-1)
-	return c.Channel.Read(p)
-}
-
-func (c *sshChannel) reading(n int64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.reads += n
-	if c.closed {
-		c.calls.Add(n)
+// do runs f, a call that may wait for the client, and reports whether it is over;
+// false: the client was given up. f goes on then, so it must use nothing that
+// belongs to the caller; tooLate, nil for nothing, runs after it.
+func (cl *sshClient) do(f, tooLate func()) bool {
+	if closed(cl.left) {
+		return false
 	}
-}
-
-func (c *sshChannel) Write(p []byte) (int, error) {
-	c.calls.Add(1)
-	defer c.calls.Add(-1)
-	return c.Channel.Write(p)
-}
-
-func (c *sshChannel) CloseWrite() error {
-	c.calls.Add(1)
-	defer c.calls.Add(-1)
-	return c.Channel.CloseWrite()
-}
-
-func (c *sshChannel) Close() error {
-	c.mu.Lock()
-	if !c.closed {
-		c.closed = true
-		c.calls.Add(c.reads)
+	done := make(chan struct{})
+	var over atomic.Bool // set by the first of the two: f returned, nobody waits for it
+	go func() {
+		f()
+		if over.Swap(true) {
+			if tooLate != nil {
+				tooLate()
+			}
+			cl.conn.returned(cl)
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-cl.left:
 	}
-	c.mu.Unlock()
-	c.calls.Add(1)
-	defer c.calls.Add(-1)
-	return c.Channel.Close()
+	if over.Swap(true) {
+		<-done
+		return true
+	}
+	cl.conn.leave(cl)
+	return false
 }
 
-// Stderr is the extended data of the channel, its writes counted too.
-func (c *sshChannel) Stderr() io.ReadWriter { return sshStderr{c.Channel.Stderr(), c.calls} }
-
-type sshStderr struct {
-	io.ReadWriter
-	calls *atomic.Int64
-}
-
-func (e sshStderr) Write(p []byte) (int, error) {
-	e.calls.Add(1)
-	defer e.calls.Add(-1)
-	return e.ReadWriter.Write(p)
+// wait is do of a call that keeps the session from ending.
+func (cl *sshClient) wait(f func() error) error {
+	cl.calls.Add(1)
+	defer cl.calls.Add(-1)
+	var err error
+	if !cl.do(func() { err = f() }, nil) {
+		return io.ErrClosedPipe
+	}
+	return err
 }
