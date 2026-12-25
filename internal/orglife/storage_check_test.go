@@ -87,7 +87,8 @@ func TestSetStorageChecksBucket(t *testing.T) {
 
 // TestSetStorageCheckFails: a bucket that refuses, answers with something else or
 // does not answer changes nothing; the answer has the request and the code. An
-// object that was written is deleted also when it could not be read.
+// object that was written is deleted also when it could not be read. A caller
+// that leaves: TestSetStorageCallerLeaves.
 func TestSetStorageCheckFails(t *testing.T) {
 	r := newStoresRig(t)
 	r.set(t, r.a, r.fake.settings())
@@ -133,6 +134,12 @@ func TestSetStorageCheckFails(t *testing.T) {
 			<-q.Context().Done()
 			return true
 		}, "put: timeout", []string{"PUT"}},
+		"silence after put": {func(_ http.ResponseWriter, q *http.Request) bool {
+			if q.Method != http.MethodPut {
+				<-q.Context().Done()
+			}
+			return q.Method != http.MethodPut
+		}, "get: timeout", all},
 	} {
 		next := newOwnFake(t)
 		next.Intercept = tt.intercept
@@ -142,19 +149,6 @@ func TestSetStorageCheckFails(t *testing.T) {
 		assert.Less(t, time.Since(started), 10*time.Second, name)
 		assert.EqualError(t, err, "storage check failed: "+tt.want, name)
 		assert.Equal(t, tt.requests, next.methods(), name)
-	}
-	for method, want := range map[string][]string{http.MethodPut: {"PUT"}, http.MethodGet: all} {
-		ctx, cancel := context.WithCancel(owner(t, r.a))
-		next := newOwnFake(t)
-		next.Intercept = func(_ http.ResponseWriter, q *http.Request) bool {
-			if q.Method == method {
-				cancel()
-			}
-			return false
-		}
-		_, err := r.storage.Set(ctx, next.settings(), testSecret)
-		require.ErrorIs(t, err, context.Canceled, "a caller that left learns nothing about the bucket")
-		assert.Equal(t, want, next.methods(), method)
 	}
 	assert.Equal(t, row, r.row(t, r.a.ID))
 	assert.Equal(t, events, r.events(t, r.a.ID))
