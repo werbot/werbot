@@ -46,22 +46,6 @@ type CertIssuer interface {
 	Fingerprint() string
 }
 
-// Gateway is a pool of gateway instances sharing one SSH host key.
-type Gateway struct {
-	ID, OrgID  uuid.UUID
-	Name       string
-	Online     bool     // at least one instance is online
-	Connectors []string // common to every online instance
-	CreatedAt  time.Time
-	Instances  []Instance // by created_at
-	SSHAddress string     // host:port clients dial; "" until set
-	HostKey    string     // authorized_keys line of the pool host key
-	WSURL      string     // ws:// or wss:// URL clients dial; "" until set
-	Relay      bool       // clients may reach the pool through the server
-	RelayURL   string     // WebSocket URL of the relay; "" while Relay is off
-	Degraded   bool       // online instances report different module sets
-}
-
 // Instance is one gateway process of a pool.
 type Instance struct {
 	ID, GatewayID, OrgID          uuid.UUID
@@ -168,13 +152,17 @@ func degraded(instances []Instance) bool {
 // pool whose host key cannot be opened has none (toGateway).
 func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 	var pools []dbq.ListGatewaysRow
+	var apps map[uuid.UUID]appsInfo
 	byPool := map[uuid.UUID][]Instance{}
-	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, _ pgx.Tx) (err error) {
+	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) (err error) {
 		if pools, err = st.ListGateways(ctx, p.OrgID); err != nil {
 			return err
 		}
 		rows, err := st.ListInstances(ctx, p.OrgID)
 		if err != nil {
+			return err
+		}
+		if apps, err = loadApps(ctx, tx, p.OrgID); err != nil {
 			return err
 		}
 		policy, err := versionPolicy(ctx, st)
@@ -193,7 +181,7 @@ func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 	}
 	var out []Gateway
 	for _, r := range pools {
-		gw, err := g.toGateway(ctx, r)
+		gw, err := g.gatewayView(ctx, poolRow{r, apps[r.ID]})
 		if err != nil {
 			return nil, err
 		}

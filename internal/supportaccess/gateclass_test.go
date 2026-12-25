@@ -33,6 +33,7 @@ open AccessRequestService ListRequests GetRequest ListGrants
 open AccessService ListBindings
 open AgentProfileService ListAgentProfiles
 open AgentService ListAgents ListRuns GetRun
+open AppService GetOIDCClient
 open ApprovalPolicyService ListApprovalPolicies
 open AuditService ListEvents GetEvent
 open AuditSinkService List ListSinkKinds
@@ -79,13 +80,14 @@ closed AccessService CreateBinding DeleteBinding
 closed AgentProfileService CreateAgentProfile RevokeAgentProfile
 closed AgentService CreateAgent UpdateAgent DeleteAgent EndRun ResumeRun RecordToolCall FinishToolCall
 closed AgentService ProposePlan ListProxyTools
+closed AppService OpenApp OpenAppToken OpenConsole SetOIDCClient RotateOIDCSecret DeleteOIDCClient GetSAMLIdP RotateSAMLKey
 closed ApprovalPolicyService CreateApprovalPolicy UpdateApprovalPolicy DeleteApprovalPolicy
 closed AuditSinkService Create Update Delete Reset
 closed CAService StartRotation FinishRotation
 closed CLISessionService RevokeCLISession
 closed CertService IssueUserCert
 closed GatewayEnrollService Enroll
-closed GatewayService CreateGateway DeleteGateway DeleteGatewayInstance UpdateGateway CreateJoinToken RevokeJoinToken
+closed GatewayService CreateGateway DeleteGateway DeleteGatewayInstance UpdateGateway CreateJoinToken RevokeJoinToken SetAppsDomain DeleteAppsCert
 closed HostService Enroll BeginRenew Renew RevokeHost CreateJoinToken RevokeJoinToken
 closed IdentityProviderService CreateIdentityProvider UpdateIdentityProvider DeleteIdentityProvider
 closed InstanceService ListOrganizations CreateOrganization SuspendOrganization ResumeOrganization DeleteOrganization GetInstanceSettings UpdateInstanceSettings
@@ -96,7 +98,7 @@ closed MCPToolService ApprovePin BlockPin
 closed MCPUpstreamService Connect Disconnect
 closed MFAService EnrollTOTP ConfirmTOTP GenerateRecoveryCodes DeleteFactor BeginWebAuthnRegistration FinishWebAuthnRegistration
 closed MemberService InviteMember AcceptInvite UpdateMemberRole RemoveMember ReactivateMember
-closed OAuthConsentService ApproveAuthRequest ApproveDeviceCode
+closed OAuthConsentService ApproveAuthRequest ApproveDeviceCode ApproveAppAuthRequest
 closed OrgExportService StartExport GetExport ListExports
 closed OrgStorageService GetStorage SetStorage DeleteStorage
 closed OrganizationService AddDomain VerifyDomain DeleteDomain DeleteOrganization RestoreOrganization CreateOrganization
@@ -142,7 +144,7 @@ func post(path string) *http.Request { return httptest.NewRequest(http.MethodPos
 // gate follows it. A method that nobody decided about fails here, and the gate refuses it.
 func TestSupportDecidesEveryProcedure(t *testing.T) {
 	want, lines := decided(t)
-	assert.Equal(t, map[string]int{"open": 67, "test": 1, "own": 16, "field": 1, "closed": 135}, lines,
+	assert.Equal(t, map[string]int{"open": 68, "test": 1, "own": 16, "field": 1, "closed": 146}, lines,
 		"a changed count changes what docs/support-access.md promises")
 	seen := map[string]bool{}
 	protoregistry.GlobalFiles.RangeFilesByPackage("werbot.v1", func(fd protoreflect.FileDescriptor) bool {
@@ -191,7 +193,7 @@ func TestSupportOpenPaths(t *testing.T) {
 	}
 	assert.Equal(t, map[decision][]string{
 		opened: {"/", "/.well-known/", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
-			"/api/ee/sso/saml/", "/api/oidc/", "/api/sso/", "/healthz", "/install.sh", "/oauth/", "/readyz", "GET /oauth/mcp-client"},
+			"/api/ee/sso/saml/", "/api/oidc/", "/api/sso/", "/healthz", "/install.sh", "/oauth/", "/readyz", "/saml/", "GET /oauth/mcp-client"},
 		own:      {"GET /api/terminal"},
 		recorded: {"GET /api/recordings/{file}"},
 		watched:  {"GET /api/sessions/{id}/live"},

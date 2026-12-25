@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 
+	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/connector/site"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/policy"
 )
@@ -27,6 +30,10 @@ func (p policyResources) PolicyResources(ctx context.Context, orgID uuid.UUID) (
 		}
 		if c, ok := r.Config.(secretTablesConfig); ok {
 			out[i].SecretTables = c.GetSecretTables()
+		}
+		if c, ok := r.Config.(*sitev1.Config); ok {
+			preset, _ := site.PresetOf(c)
+			out[i].Preset, out[i].ApprovalClasses = c.GetPreset(), slices.Clone(preset.Approval)
 		}
 	}
 	return out, nil

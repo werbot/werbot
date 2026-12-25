@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +40,20 @@ func (f *fakePlans) EvaluateStep(_ context.Context, _ principal.Principal, resou
 		return access.StepEval{Text: text, Classes: []string{"destructive"}, Decision: access.DecisionDeny}, nil
 	}
 	return access.StepEval{Text: text, Classes: []string{"write"}, Decision: access.DecisionApproval}, nil
+}
+
+// EvaluateRequest gives a request step the gateway's approval text of a site
+// request with a body, spaces escaped, and asks for an approval; the path
+// "/refused" is refused.
+func (f *fakePlans) EvaluateRequest(_ context.Context, _ principal.Principal, resourceID uuid.UUID, r access.PlanRequest) (access.StepEval, error) {
+	switch {
+	case f.hidden[resourceID]:
+		return access.StepEval{}, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
+	case r.Path == "/refused":
+		return access.StepEval{}, fmt.Errorf("request step: ambiguous path: %w", apperr.ErrInvalidArgument)
+	}
+	return access.StepEval{Text: r.Method + " " + strings.ReplaceAll(r.Path, " ", "%20") + "\nbody sha256: " + r.BodySHA256, Classes: []string{"write"},
+		Decision: access.DecisionApproval}, nil
 }
 
 // canonical is the approval text the fake gives a query step.

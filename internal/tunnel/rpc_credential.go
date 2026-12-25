@@ -32,7 +32,8 @@ func (h *Handler) GetWriteCredential(ctx context.Context, req *connect.Request[g
 
 // GetProbeCredential returns a slot credential of a resource of the caller's
 // pool with its version; no audit, as a heartbeat. The readonly check reads
-// agent_readonly (or primary of a type with connector.Type ReadonlyPrimary);
+// agent_readonly (or primary of a type with connector.Type ReadonlyPrimary),
+// the resource check primary of a type with connector.Type PrimaryCheck;
 // a module the instance runs reads admin, or another primary, when its
 // session requirement asked for the admin credential (the module route).
 func (h *Handler) GetProbeCredential(ctx context.Context, req *connect.Request[gatewayv1.GetProbeCredentialRequest]) (*connect.Response[gatewayv1.GetProbeCredentialResponse], error) {
@@ -45,8 +46,9 @@ func (h *Handler) GetProbeCredential(ctx context.Context, req *connect.Request[g
 		return nil, err
 	}
 	// the request validation allows primary, agent_readonly and admin;
-	// Credentials serves admin, or primary of a type without ReadonlyPrimary,
-	// only on the module route (else NotFound / InvalidArgument, Ruling G1)
+	// Credentials serves admin, or primary of a type with neither
+	// ReadonlyPrimary nor PrimaryCheck, only on the module route (else
+	// NotFound / InvalidArgument, Rulings G1 and C16)
 	sec, version, err := h.d.Credentials.ProbeCredential(ctx, g, resourceID, req.Msg.GetConfigVersion(), req.Msg.GetSlot())
 	if err != nil {
 		return nil, h.fail(ctx, "probe credential", err)

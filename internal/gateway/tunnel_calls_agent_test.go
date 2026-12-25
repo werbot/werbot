@@ -76,7 +76,7 @@ func (f *agentTunnel) RequestApproval(_ context.Context, r *connect.Request[gate
 }
 
 // newAgentTunnel serves f and returns a tunnel client of it.
-func newAgentTunnel(t *testing.T, f *agentTunnel) *tunnelClient {
+func newAgentTunnel(t *testing.T, f gatewayv1connect.TunnelServiceHandler) *tunnelClient {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.Handle(gatewayv1connect.NewTunnelServiceHandler(f))

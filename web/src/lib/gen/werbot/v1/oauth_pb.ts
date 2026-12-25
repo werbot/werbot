@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/oauth.proto.
  */
 export const file_werbot_v1_oauth: GenFile = /*@__PURE__*/
-  fileDesc("ChV3ZXJib3QvdjEvb2F1dGgucHJvdG8SCXdlcmJvdC52MSItChVHZXRBdXRoUmVxdWVzdFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIt4BChZHZXRBdXRoUmVxdWVzdFJlc3BvbnNlEhEKCWNsaWVudF9pZBgBIAEoCRIXCg9jbGllbnRfaG9zdG5hbWUYAiABKAkSEQoJY2xpZW50X2lwGAMgASgJEg4KBnNjb3BlcxgEIAMoCRITCgtjbGllbnRfbmFtZRgFIAEoCRISCgpjbGllbnRfdXJpGAYgASgJEhIKCmFnZW50X25hbWUYByABKAkSJgoGbGltaXRzGAggASgLMhYud2VyYm90LnYxLkFnZW50TGltaXRzEhAKCG9yZ19oaW50GAkgASgJIjEKGUFwcHJvdmVBdXRoUmVxdWVzdFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjIKGkFwcHJvdmVBdXRoUmVxdWVzdFJlc3BvbnNlEhQKDHJlZGlyZWN0X3VybBgBIAEoCSIuChZEZW55QXV0aFJlcXVlc3RSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIvChdEZW55QXV0aFJlcXVlc3RSZXNwb25zZRIUCgxyZWRpcmVjdF91cmwYASABKAkiNQoXTG9va3VwRGV2aWNlQ29kZVJlcXVlc3QSGgoJdXNlcl9jb2RlGAEgASgJQge6SARyAhgQInsKGExvb2t1cERldmljZUNvZGVSZXNwb25zZRIRCgljbGllbnRfaWQYASABKAkSFwoPY2xpZW50X2hvc3RuYW1lGAIgASgJEhEKCWNsaWVudF9pcBgDIAEoCRIOCgZzY29wZXMYBCADKAkSEAoIb3JnX2hpbnQYBSABKAkiNgoYQXBwcm92ZURldmljZUNvZGVSZXF1ZXN0EhoKCXVzZXJfY29kZRgBIAEoCUIHukgEcgIYECIbChlBcHByb3ZlRGV2aWNlQ29kZVJlc3BvbnNlIjMKFURlbnlEZXZpY2VDb2RlUmVxdWVzdBIaCgl1c2VyX2NvZGUYASABKAlCB7pIBHICGBAiGAoWRGVueURldmljZUNvZGVSZXNwb25zZTK9BAoTT0F1dGhDb25zZW50U2VydmljZRJVCg5HZXRBdXRoUmVxdWVzdBIgLndlcmJvdC52MS5HZXRBdXRoUmVxdWVzdFJlcXVlc3QaIS53ZXJib3QudjEuR2V0QXV0aFJlcXVlc3RSZXNwb25zZRJhChJBcHByb3ZlQXV0aFJlcXVlc3QSJC53ZXJib3QudjEuQXBwcm92ZUF1dGhSZXF1ZXN0UmVxdWVzdBolLndlcmJvdC52MS5BcHByb3ZlQXV0aFJlcXVlc3RSZXNwb25zZRJYCg9EZW55QXV0aFJlcXVlc3QSIS53ZXJib3QudjEuRGVueUF1dGhSZXF1ZXN0UmVxdWVzdBoiLndlcmJvdC52MS5EZW55QXV0aFJlcXVlc3RSZXNwb25zZRJbChBMb29rdXBEZXZpY2VDb2RlEiIud2VyYm90LnYxLkxvb2t1cERldmljZUNvZGVSZXF1ZXN0GiMud2VyYm90LnYxLkxvb2t1cERldmljZUNvZGVSZXNwb25zZRJeChFBcHByb3ZlRGV2aWNlQ29kZRIjLndlcmJvdC52MS5BcHByb3ZlRGV2aWNlQ29kZVJlcXVlc3QaJC53ZXJib3QudjEuQXBwcm92ZURldmljZUNvZGVSZXNwb25zZRJVCg5EZW55RGV2aWNlQ29kZRIgLndlcmJvdC52MS5EZW55RGV2aWNlQ29kZVJlcXVlc3QaIS53ZXJib3QudjEuRGVueURldmljZUNvZGVSZXNwb25zZUKRAQoNY29tLndlcmJvdC52MUIKT2F1dGhQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_werbot_v1_agent]);
+  fileDesc("ChV3ZXJib3QvdjEvb2F1dGgucHJvdG8SCXdlcmJvdC52MSItChVHZXRBdXRoUmVxdWVzdFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIt4BChZHZXRBdXRoUmVxdWVzdFJlc3BvbnNlEhEKCWNsaWVudF9pZBgBIAEoCRIXCg9jbGllbnRfaG9zdG5hbWUYAiABKAkSEQoJY2xpZW50X2lwGAMgASgJEg4KBnNjb3BlcxgEIAMoCRITCgtjbGllbnRfbmFtZRgFIAEoCRISCgpjbGllbnRfdXJpGAYgASgJEhIKCmFnZW50X25hbWUYByABKAkSJgoGbGltaXRzGAggASgLMhYud2VyYm90LnYxLkFnZW50TGltaXRzEhAKCG9yZ19oaW50GAkgASgJIjEKGUFwcHJvdmVBdXRoUmVxdWVzdFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjIKGkFwcHJvdmVBdXRoUmVxdWVzdFJlc3BvbnNlEhQKDHJlZGlyZWN0X3VybBgBIAEoCSIuChZEZW55QXV0aFJlcXVlc3RSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIvChdEZW55QXV0aFJlcXVlc3RSZXNwb25zZRIUCgxyZWRpcmVjdF91cmwYASABKAkiNAocQXBwcm92ZUFwcEF1dGhSZXF1ZXN0UmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiNQodQXBwcm92ZUFwcEF1dGhSZXF1ZXN0UmVzcG9uc2USFAoMcmVkaXJlY3RfdXJsGAEgASgJIjUKF0xvb2t1cERldmljZUNvZGVSZXF1ZXN0EhoKCXVzZXJfY29kZRgBIAEoCUIHukgEcgIYECJ7ChhMb29rdXBEZXZpY2VDb2RlUmVzcG9uc2USEQoJY2xpZW50X2lkGAEgASgJEhcKD2NsaWVudF9ob3N0bmFtZRgCIAEoCRIRCgljbGllbnRfaXAYAyABKAkSDgoGc2NvcGVzGAQgAygJEhAKCG9yZ19oaW50GAUgASgJIjYKGEFwcHJvdmVEZXZpY2VDb2RlUmVxdWVzdBIaCgl1c2VyX2NvZGUYASABKAlCB7pIBHICGBAiGwoZQXBwcm92ZURldmljZUNvZGVSZXNwb25zZSIzChVEZW55RGV2aWNlQ29kZVJlcXVlc3QSGgoJdXNlcl9jb2RlGAEgASgJQge6SARyAhgQIhgKFkRlbnlEZXZpY2VDb2RlUmVzcG9uc2UyqQUKE09BdXRoQ29uc2VudFNlcnZpY2USVQoOR2V0QXV0aFJlcXVlc3QSIC53ZXJib3QudjEuR2V0QXV0aFJlcXVlc3RSZXF1ZXN0GiEud2VyYm90LnYxLkdldEF1dGhSZXF1ZXN0UmVzcG9uc2USYQoSQXBwcm92ZUF1dGhSZXF1ZXN0EiQud2VyYm90LnYxLkFwcHJvdmVBdXRoUmVxdWVzdFJlcXVlc3QaJS53ZXJib3QudjEuQXBwcm92ZUF1dGhSZXF1ZXN0UmVzcG9uc2USWAoPRGVueUF1dGhSZXF1ZXN0EiEud2VyYm90LnYxLkRlbnlBdXRoUmVxdWVzdFJlcXVlc3QaIi53ZXJib3QudjEuRGVueUF1dGhSZXF1ZXN0UmVzcG9uc2USagoVQXBwcm92ZUFwcEF1dGhSZXF1ZXN0Eicud2VyYm90LnYxLkFwcHJvdmVBcHBBdXRoUmVxdWVzdFJlcXVlc3QaKC53ZXJib3QudjEuQXBwcm92ZUFwcEF1dGhSZXF1ZXN0UmVzcG9uc2USWwoQTG9va3VwRGV2aWNlQ29kZRIiLndlcmJvdC52MS5Mb29rdXBEZXZpY2VDb2RlUmVxdWVzdBojLndlcmJvdC52MS5Mb29rdXBEZXZpY2VDb2RlUmVzcG9uc2USXgoRQXBwcm92ZURldmljZUNvZGUSIy53ZXJib3QudjEuQXBwcm92ZURldmljZUNvZGVSZXF1ZXN0GiQud2VyYm90LnYxLkFwcHJvdmVEZXZpY2VDb2RlUmVzcG9uc2USVQoORGVueURldmljZUNvZGUSIC53ZXJib3QudjEuRGVueURldmljZUNvZGVSZXF1ZXN0GiEud2VyYm90LnYxLkRlbnlEZXZpY2VDb2RlUmVzcG9uc2VCkQEKDWNvbS53ZXJib3QudjFCCk9hdXRoUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_werbot_v1_agent]);
 
 /**
  * @generated from message werbot.v1.GetAuthRequestRequest
@@ -172,6 +172,40 @@ export const DenyAuthRequestResponseSchema: GenMessage<DenyAuthRequestResponse> 
   messageDesc(file_werbot_v1_oauth, 5);
 
 /**
+ * @generated from message werbot.v1.ApproveAppAuthRequestRequest
+ */
+export type ApproveAppAuthRequestRequest = Message<"werbot.v1.ApproveAppAuthRequestRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message werbot.v1.ApproveAppAuthRequestRequest.
+ * Use `create(ApproveAppAuthRequestRequestSchema)` to create a new message.
+ */
+export const ApproveAppAuthRequestRequestSchema: GenMessage<ApproveAppAuthRequestRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_oauth, 6);
+
+/**
+ * @generated from message werbot.v1.ApproveAppAuthRequestResponse
+ */
+export type ApproveAppAuthRequestResponse = Message<"werbot.v1.ApproveAppAuthRequestResponse"> & {
+  /**
+   * @generated from field: string redirect_url = 1;
+   */
+  redirectUrl: string;
+};
+
+/**
+ * Describes the message werbot.v1.ApproveAppAuthRequestResponse.
+ * Use `create(ApproveAppAuthRequestResponseSchema)` to create a new message.
+ */
+export const ApproveAppAuthRequestResponseSchema: GenMessage<ApproveAppAuthRequestResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_oauth, 7);
+
+/**
  * @generated from message werbot.v1.LookupDeviceCodeRequest
  */
 export type LookupDeviceCodeRequest = Message<"werbot.v1.LookupDeviceCodeRequest"> & {
@@ -186,7 +220,7 @@ export type LookupDeviceCodeRequest = Message<"werbot.v1.LookupDeviceCodeRequest
  * Use `create(LookupDeviceCodeRequestSchema)` to create a new message.
  */
 export const LookupDeviceCodeRequestSchema: GenMessage<LookupDeviceCodeRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_oauth, 6);
+  messageDesc(file_werbot_v1_oauth, 8);
 
 /**
  * @generated from message werbot.v1.LookupDeviceCodeResponse
@@ -225,7 +259,7 @@ export type LookupDeviceCodeResponse = Message<"werbot.v1.LookupDeviceCodeRespon
  * Use `create(LookupDeviceCodeResponseSchema)` to create a new message.
  */
 export const LookupDeviceCodeResponseSchema: GenMessage<LookupDeviceCodeResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_oauth, 7);
+  messageDesc(file_werbot_v1_oauth, 9);
 
 /**
  * @generated from message werbot.v1.ApproveDeviceCodeRequest
@@ -242,7 +276,7 @@ export type ApproveDeviceCodeRequest = Message<"werbot.v1.ApproveDeviceCodeReque
  * Use `create(ApproveDeviceCodeRequestSchema)` to create a new message.
  */
 export const ApproveDeviceCodeRequestSchema: GenMessage<ApproveDeviceCodeRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_oauth, 8);
+  messageDesc(file_werbot_v1_oauth, 10);
 
 /**
  * @generated from message werbot.v1.ApproveDeviceCodeResponse
@@ -255,7 +289,7 @@ export type ApproveDeviceCodeResponse = Message<"werbot.v1.ApproveDeviceCodeResp
  * Use `create(ApproveDeviceCodeResponseSchema)` to create a new message.
  */
 export const ApproveDeviceCodeResponseSchema: GenMessage<ApproveDeviceCodeResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_oauth, 9);
+  messageDesc(file_werbot_v1_oauth, 11);
 
 /**
  * @generated from message werbot.v1.DenyDeviceCodeRequest
@@ -272,7 +306,7 @@ export type DenyDeviceCodeRequest = Message<"werbot.v1.DenyDeviceCodeRequest"> &
  * Use `create(DenyDeviceCodeRequestSchema)` to create a new message.
  */
 export const DenyDeviceCodeRequestSchema: GenMessage<DenyDeviceCodeRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_oauth, 10);
+  messageDesc(file_werbot_v1_oauth, 12);
 
 /**
  * @generated from message werbot.v1.DenyDeviceCodeResponse
@@ -285,7 +319,7 @@ export type DenyDeviceCodeResponse = Message<"werbot.v1.DenyDeviceCodeResponse">
  * Use `create(DenyDeviceCodeResponseSchema)` to create a new message.
  */
 export const DenyDeviceCodeResponseSchema: GenMessage<DenyDeviceCodeResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_oauth, 11);
+  messageDesc(file_werbot_v1_oauth, 13);
 
 /**
  * Consent to a CLI sign-in: the loopback authorization request and the device
@@ -321,6 +355,19 @@ export const OAuthConsentService: GenService<{
     methodKind: "unary";
     input: typeof DenyAuthRequestRequestSchema;
     output: typeof DenyAuthRequestResponseSchema;
+  },
+  /**
+   * Approves the sign-in to an application as the caller, without a consent
+   * screen; the three methods above do not find such a request, and this one
+   * finds no other. redirect_url hands the application its code or, when the
+   * caller may not open it, access_denied.
+   *
+   * @generated from rpc werbot.v1.OAuthConsentService.ApproveAppAuthRequest
+   */
+  approveAppAuthRequest: {
+    methodKind: "unary";
+    input: typeof ApproveAppAuthRequestRequestSchema;
+    output: typeof ApproveAppAuthRequestResponseSchema;
   },
   /**
    * @generated from rpc werbot.v1.OAuthConsentService.LookupDeviceCode

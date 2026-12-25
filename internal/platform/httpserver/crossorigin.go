@@ -5,9 +5,11 @@ import "net/http"
 // CrossOriginBypass are the http.ServeMux patterns that take changing
 // requests from any origin. Each route authenticates the request itself and
 // none uses the session: the identity provider's page posts the SSO callback
-// from its own site, the others are called by servers.
+// from its own site, as the page of a service provider posts its SAML request, and
+// the others are called by servers.
 var CrossOriginBypass = []string{
 	"/api/sso/{kind}/callback",
+	"POST /saml/{org_id}/sso",
 	"/api/ee/scim/v2/",
 	"/api/ee/ssf/",
 	"/api/ee/teams/messages",

@@ -90,8 +90,8 @@ func greets(c *websocket.Conn) {
 	_, _, _ = c.Read(context.Background())
 }
 
-// toGateway bridges a WebSocket to the SSH server at addr.
-func toGateway(addr string) func(*websocket.Conn) {
+// toSSHServer bridges a WebSocket to the SSH server at addr.
+func toSSHServer(addr string) func(*websocket.Conn) {
 	return func(c *websocket.Conn) {
 		up, err := net.Dial("tcp", addr)
 		if err != nil {

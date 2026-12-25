@@ -12,6 +12,8 @@
 		entryText,
 		fileColumns,
 		filterQueryLog,
+		httpColumns,
+		httpDetails,
 		parseQueryLog,
 		queryLogPage,
 		verifiedBanner,
@@ -34,10 +36,19 @@
 	let shown = $state(QUERYLOG_PAGE);
 	let open = $state<number>();
 
-	// an SFTP session logs file operations: their own columns
+	// an SFTP session logs file operations, a site session http requests: their own columns
 	const files = $derived(entries.some((e) => e.kind === 'file'));
+	const http = $derived(!files && entries.some((e) => e.method !== undefined));
 	const filtered = $derived(filterQueryLog(entries, { kind, decision, text, errorsOnly }));
 	const page = $derived(queryLogPage(filtered, shown));
+	const detailLabels = {
+		query: m.querylog_col_query,
+		body: m.querylog_col_body,
+		user: m.querylog_impersonated_user,
+		uid: m.querylog_impersonated_uid,
+		groups: m.querylog_impersonated_groups,
+		approval: m.querylog_approval
+	};
 	const choices = (key: 'kind' | 'decision') => [{ value: '', label: m.querylog_filter_all() }, ...distinct(entries, key).map((v) => ({ value: v, label: v }))];
 
 	async function load() {
@@ -109,6 +120,11 @@
 						<th>{m.querylog_paths()}</th>
 						<th>{m.querylog_bytes()}</th>
 						<th>{m.querylog_sha256()}</th>
+					{:else if http}
+						<th>{m.querylog_col_method()}</th>
+						<th>{m.querylog_col_status()}</th>
+						<th>{m.querylog_col_path()}</th>
+						<th>{m.querylog_col_frames()}</th>
 					{:else}
 						<th>{m.querylog_col_kind()}</th>
 						<th>{m.querylog_col_text()}</th>
@@ -133,6 +149,21 @@
 									<Button scheme="g" variant="ghost" size={28} icon="content_copy" aria-label={m.ca_copy()} onclick={() => copy(e.sha256!)} />
 								{/if}
 							</td>
+						{:else if http}
+							{@const h = httpColumns(e)}
+							<td>{h.method}</td>
+							<td>{h.status}</td>
+							<td class="text">
+								<!-- the line of the start of an answer without an end: a watch, followed logs or a port forward -->
+								{#if e.kind === 'stream_start'}<Badge tone="ghost">{m.querylog_stream_start()}</Badge>{/if}
+								{@render clamp(i, h.path)}
+								{#if open === i}
+									{#each httpDetails(e) as d (d.key)}
+										<div class="more">{detailLabels[d.key]()}: <code>{d.text}</code></div>
+									{/each}
+								{/if}
+							</td>
+							<td>{h.frames}</td>
 						{:else}
 							<td>{e.kind}</td>
 							<td class="text">
@@ -148,7 +179,7 @@
 						{/if}
 						<td>{e.duration_us === undefined ? '' : (e.duration_us / 1000).toFixed(2)}</td>
 						<td>
-							{#if files && e.decision}<Badge tone={decisionTone(e.decision)}>{e.decision}</Badge>{:else}{e.decision ?? ''}{/if}
+							{#if (files || http) && e.decision}<Badge tone={decisionTone(e.decision)}>{e.decision}</Badge>{:else}{e.decision ?? ''}{/if}
 						</td>
 						<td class="err">{e.error ?? ''}</td>
 					</tr>

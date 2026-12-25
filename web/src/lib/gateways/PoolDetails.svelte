@@ -11,6 +11,8 @@
 	import InstancesTable from './InstancesTable.svelte';
 	import RelaySwitch from './RelaySwitch.svelte';
 	import { connectorTypes } from './connectors.js';
+	import { managesApps } from '#lib/apps/manage.js';
+	import AppsDomainCard from './AppsDomainCard.svelte';
 	import TokenDialog from './TokenDialog.svelte';
 	import TokensTable from './TokensTable.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
@@ -21,17 +23,22 @@
 		ondeleteInstance,
 		askRevoke,
 		reload,
+		ondeleteCert,
 		creating = $bindable(false),
 		instanceMenu = $bindable('')
 	}: {
 		pool: Gateway;
 		ondeleteInstance: (i: GatewayInstance) => void;
+		ondeleteCert: () => void;
 		/** asks before run, which revokes a token */
 		askRevoke: (run: () => Promise<void>) => void;
 		reload: () => Promise<void>;
 		creating?: boolean;
 		instanceMenu?: string;
 	} = $props();
+
+	// the apps domain and its certificate are set by owners and admins
+	const manager = $derived(managesApps(page.data.session?.role, page.data.support));
 
 	let tokens = $state<JoinToken[]>([]);
 	let failed = $state(false);
@@ -115,6 +122,8 @@
 		<FormField label={m.gateways_ws_url_label()} hint={m.gateways_ws_url_help()} placeholder="wss://gw.example.com/v1/ssh" bind:value={wsUrl} maxlength={2048} />
 		<div><Button size={40} type="submit" variant="solid">{m.gateways_ssh_address_save()}</Button></div>
 	</form>
+	<!-- remounted when the server's domain or expiry changes (a delete, a save from elsewhere), so the card shows what the server holds -->
+	{#if manager}{#key `${pool.appsDomain}|${pool.appsCertNotAfter?.seconds}`}<AppsDomainCard {pool} ondelete={ondeleteCert} />{/key}{/if}
 	<section><InstancesTable instances={pool.instances} ondelete={ondeleteInstance} bind:menu={instanceMenu} /></section>
 	<section>
 		{#if failed}<LoadFailed onretry={() => refresh(true)} />{:else}<TokensTable {tokens} onrevoke={revoke} bind:menu={instanceMenu} />{/if}

@@ -25,7 +25,7 @@ func (d sqlDialect) Classify(text string, opt sqlclass.Options) sqlclass.Result 
 // SQLDialect is the Dialect of d through sqlclass.Classify.
 func SQLDialect(d sqlclass.Dialect) Dialect { return sqlDialect(d) }
 
-// classCacheSize is the number of texts the class cache of one type keeps.
+// classCacheSize is the number of texts one class cache keeps.
 const classCacheSize = 4096
 
 // classified is a classification with its Verdict and AccessRequest forms,
@@ -59,7 +59,7 @@ func toolClassified(classes []string) *classified {
 }
 
 // classCache is an LRU of classifications by the SHA-256 of the text, shared
-// by the sessions of one type. Transient results never enter it.
+// by the sessions of one name (GuardConfig.Cache). Transient results never enter it.
 type classCache struct {
 	mu sync.Mutex
 	ll list.List // of *cacheEntry, most recent first
@@ -98,19 +98,19 @@ func (c *classCache) put(k [32]byte, v *classified) {
 	}
 }
 
-// classCaches holds the class cache of each type of this gateway.
+// classCaches holds the class caches of this gateway by name.
 var classCaches = struct {
 	sync.Mutex
 	m map[string]*classCache
 }{m: map[string]*classCache{}}
 
-func classCacheOf(typ string) *classCache {
+func classCacheOf(name string) *classCache {
 	classCaches.Lock()
 	defer classCaches.Unlock()
-	c := classCaches.m[typ]
+	c := classCaches.m[name]
 	if c == nil {
 		c = &classCache{m: map[[32]byte]*list.Element{}}
-		classCaches.m[typ] = c
+		classCaches.m[name] = c
 	}
 	return c
 }

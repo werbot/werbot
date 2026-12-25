@@ -1,0 +1,8 @@
+{
+  "name": "proxmox",
+  "display_name": "Proxmox VE",
+  "sso_mode": "token",
+  "inject": {"credential": "headers", "headers": ["Authorization"]},
+  "default_port": 8006,
+  "category": "applications"
+}

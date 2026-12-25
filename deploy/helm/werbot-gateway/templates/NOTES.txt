@@ -20,5 +20,27 @@ replicas is {{ .Values.replicas }}: every replica enrolls with the same token, s
 
 The token is stored in the release. Next time pass it as existingSecret to keep it out of the release.
 {{- end }}
+{{- if not (.Values.https).enabled }}
 
 The gateway needs no Service: clients reach it through the Werbot server relay.
+{{- end }}
+{{- if (.Values.kubernetes).inCluster }}
+
+This cluster: create a resource of type kubernetes with mode in_cluster in the pool of this gateway.
+The service account of the pod may impersonate users ({{ if include "werbot-gateway.constrainedRBAC" . }}constrained{{ else }}legacy{{ end }} RBAC). Every group a resource
+maps must be listed in kubernetes.groups. Whoever holds the token of the pod can act as any user.
+{{- if not (.Values.https).enabled }}
+
+People sign in with werbot kube login through the https front: set https.enabled for them.
+{{- end }}
+{{- end }}
+{{- if (.Values.service).enabled }}
+
+Point the DNS record *.<apps domain of the pool> at the address of the Service (port 443):
+
+  kubectl --namespace {{ .Release.Namespace }} get service {{ include "werbot-gateway.fullname" . }}
+{{- else if (.Values.https).enabled }}
+
+The https front listens on port {{ int .Values.https.port }} of the pod. Publish it on port 443 without TLS termination, and
+point the DNS record *.<apps domain of the pool> there.
+{{- end }}

@@ -14,12 +14,14 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/connectortest"
 	_ "github.com/werbot/werbot/internal/gateway/esconnector"
+	_ "github.com/werbot/werbot/internal/gateway/kubeproxy"
 	_ "github.com/werbot/werbot/internal/gateway/mcpconnector"
 	_ "github.com/werbot/werbot/internal/gateway/mongoconnector"
 	_ "github.com/werbot/werbot/internal/gateway/mysqlconnector"
 	_ "github.com/werbot/werbot/internal/gateway/pgconnector"
 	_ "github.com/werbot/werbot/internal/gateway/redisconnector"
 	"github.com/werbot/werbot/internal/gateway/sftpproxy/sftptest"
+	_ "github.com/werbot/werbot/internal/gateway/siteconnector"
 	_ "github.com/werbot/werbot/internal/gateway/sshconnector"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
 	_ "github.com/werbot/werbot/internal/gateway/tcpconnector"
@@ -40,6 +42,10 @@ func endCases() []endCase {
 		{typ: "redis", kind: gateway.KindStream, target: redisTarget},
 		{typ: "elasticsearch", kind: gateway.KindStream, target: elasticTarget},
 		{typ: "mcp", kind: gateway.KindStream, target: mcpTarget},
+		{typ: "site", kind: gateway.KindHTTP, target: siteTarget},
+		{typ: "site", kind: gateway.KindStream, target: siteTarget},
+		{typ: "kubernetes", kind: gateway.KindHTTP, target: kubeTarget},
+		{typ: "kubernetes", kind: gateway.KindStream, target: kubeTarget},
 		{typ: "telnet", kind: gateway.KindTerminal, target: telnetTarget("")},
 		{typ: "telnet", kind: gateway.KindStream, target: telnetTarget("port")},
 		{typ: "ssh", kind: gateway.KindTerminal, target: sshShell},

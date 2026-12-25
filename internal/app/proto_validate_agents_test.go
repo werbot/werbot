@@ -50,7 +50,7 @@ func TestRequestValidationTunnelAgents(t *testing.T) {
 	valid(&gatewayv1.Denial{Reason: "denied", AgentRunId: id}, "a heartbeat denial of a run")
 	invalid(&gatewayv1.Denial{Reason: "denied", AgentRunId: "x"}, "agent_run_id not a UUID")
 
-	classes := []string{"read", "write", "destructive", "privilege", "secrets", "egress", "opaque"}
+	classes := []string{"read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"}
 	deny := func(mut func(*gatewayv1.RecordDenialRequest)) *gatewayv1.RecordDenialRequest {
 		r := &gatewayv1.RecordDenialRequest{RunId: id, Resource: strings.Repeat("r", 63), Command: strings.Repeat("c", 1024),
 			Classes: classes, Reasons: make([]string, 16)}
@@ -66,7 +66,7 @@ func TestRequestValidationTunnelAgents(t *testing.T) {
 		"bad run_id":    func(r *gatewayv1.RecordDenialRequest) { r.RunId = "x" },
 		"long resource": func(r *gatewayv1.RecordDenialRequest) { r.Resource += "r" },
 		"long command":  func(r *gatewayv1.RecordDenialRequest) { r.Command += "c" },
-		"eight classes": func(r *gatewayv1.RecordDenialRequest) { r.Classes = append(r.Classes, "read") },
+		"nine classes":  func(r *gatewayv1.RecordDenialRequest) { r.Classes = append(r.Classes, "read") },
 		"unknown class": func(r *gatewayv1.RecordDenialRequest) { r.Classes = []string{"shell"} },
 		"17 reasons":    func(r *gatewayv1.RecordDenialRequest) { r.Reasons = append(r.Reasons, "x") },
 		"long reason":   func(r *gatewayv1.RecordDenialRequest) { r.Reasons[0] += "x" },

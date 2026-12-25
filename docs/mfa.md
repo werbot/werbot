@@ -109,6 +109,10 @@ The web terminal asks no prompt. When an MFA rule covers the resource and the se
 
 A web terminal opened with a Bearer token (not a browser cookie) has no browser session to bind a factor to: under an MFA rule it always gets `4001`.
 
+## Cloud consoles
+
+A `gcp_console` or `azure_portal` resource has no gateway that could ask later, so an MFA rule must hold when the person opens the console. Only a factor of the same browser session counts, as for the web terminal. Without one of the rule's age and strength the step-up dialog opens. A login with a recovery code does not meet the rule, and a TOTP step-up does not meet a rule of strength `webauthn` ([idp-consoles.md](idp-consoles.md#what-opening-a-console-checks)).
+
 ## Fresh MFA for admin actions
 
 Admin actions need a second factor passed within the last 5 minutes. Without it the call is refused with `mfa required` and the UI shows a step-up dialog (`StepUpDialog`) before it repeats the call. The check applies when the user has a factor, or when `require_mfa` asks one of the user's role.
@@ -118,7 +122,7 @@ The guarded actions:
 - access requests: approve, deny, revoke a grant, review a break-glass access; a break-glass request itself;
 - approval policies, locks, bindings: create, update, delete;
 - command, class, folder, terminal, custom Cedar and MFA rules, resource rules: create, update, delete;
-- gateways and join tokens: create, delete;
+- gateways and join tokens: create, delete; apps domain of a pool: set, delete;
 - members: invite, change role, remove; team members: add, remove;
 - resource credentials: set, clear, clear the host key;
 - organization settings;
@@ -128,7 +132,10 @@ The guarded actions:
 - verified domains: add, verify, delete ([sso.md](sso.md#verified-domains));
 - the own organization: delete, restore;
 - support access: ask for it, approve, deny, revoke; ending your own access needs no factor;
-- the installation: create, suspend, resume and delete an organization, change the installation settings, delete an account ([organizations.md](organizations.md)); the Enterprise license: upload, delete.
+- the installation: create, suspend, resume and delete an organization, change the installation settings, delete an account ([organizations.md](organizations.md)); the Enterprise license: upload, delete;
+- OIDC clients of applications: create, change, rotate the secret, delete ([idp.md](idp.md));
+- cloud consoles (`gcp_console`, `azure_portal`): create, change the settings; a new name or new labels ask for nothing ([idp-consoles.md](idp-consoles.md#before-you-start));
+- the signing key for cloud consoles: make the next key, put it to use ([idp-consoles.md](idp-consoles.md#change-the-signing-key)).
 
 Changing your own factors also needs a fresh factor once you have one.
 

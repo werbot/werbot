@@ -6,7 +6,8 @@
 
 	// total: rows matching the filter (the server's total); the page lives in ?page=.
 	// A list whose server counts no total passes next instead (the next page, 0 after the last): no range, only the pages
-	let { total, next, size = PAGE_SIZE }: { total?: number; next?: number; size?: number } = $props();
+	// keepScroll: the list scrolls by itself, or other content shares its page
+	let { total, next, size = PAGE_SIZE, keepScroll = false }: { total?: number; next?: number; size?: number; keepScroll?: boolean } = $props();
 
 	const current = $derived(pageParam(page.url));
 	const last = $derived(lastPage({ total, next, size }, current));
@@ -18,7 +19,7 @@
 	let nav = $state<HTMLElement>();
 	$effect(() => {
 		void current;
-		nav?.closest('.miso-scroll')?.scrollTo({ top: 0 });
+		if (!keepScroll) nav?.closest('.miso-scroll')?.scrollTo({ top: 0 });
 	});
 </script>
 

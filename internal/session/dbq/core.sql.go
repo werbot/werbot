@@ -527,7 +527,7 @@ func (q *Queries) InstanceReports(ctx context.Context, arg InstanceReportsParams
 
 const listSessions = `-- name: ListSessions :many
 SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
-       s.kind, s.target, s.front,
+       s.kind, s.target, s.front, s.parent_id,
        (s.ended_at IS NULL AND s.kind = 'terminal' AND s.gateway_instance_id IS NOT NULL)::bool AS live, coalesce(s.command, '')::text AS command, s.classes, s.paths, s.bytes_up, s.bytes_down, s.datagrams_up, s.datagrams_down,
        coalesce((
            SELECT sr.requester_name FROM support_access_request sr WHERE sr.id = s.support_request_id AND sr.org_id = s.org_id
@@ -551,8 +551,9 @@ WHERE s.org_id = $1
   AND ($5::timestamptz IS NULL OR s.started_at < $5)
   AND ($6::text = '' OR ($6::text = 'active') = (s.ended_at IS NULL))
   AND ($7::uuid IS NULL OR s.id = $7)
+  AND ($8::uuid IS NULL OR s.parent_id = $8)
 ORDER BY s.started_at DESC, s.id DESC
-LIMIT $9::int OFFSET $8::int
+LIMIT $10::int OFFSET $9::int
 `
 
 type ListSessionsParams struct {
@@ -563,6 +564,7 @@ type ListSessionsParams struct {
 	ToTs       *time.Time
 	Status     string
 	ID         *uuid.UUID
+	ParentID   *uuid.UUID
 	RowOffset  int32
 	RowLimit   int32
 }
@@ -579,6 +581,7 @@ type ListSessionsRow struct {
 	Kind             string
 	Target           string
 	Front            string
+	ParentID         *uuid.UUID
 	Live             bool
 	Command          string
 	Classes          []string
@@ -610,6 +613,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 		arg.ToTs,
 		arg.Status,
 		arg.ID,
+		arg.ParentID,
 		arg.RowOffset,
 		arg.RowLimit,
 	)
@@ -632,6 +636,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.Kind,
 			&i.Target,
 			&i.Front,
+			&i.ParentID,
 			&i.Live,
 			&i.Command,
 			&i.Classes,
@@ -923,7 +928,7 @@ func (q *Queries) ObservableSession(ctx context.Context, arg ObservableSessionPa
 const openAgentSession = `-- name: OpenAgentSession :one
 SELECT agent_run_id::uuid AS agent_run_id, resource_id::uuid AS resource_id FROM session
 WHERE id = $1 AND org_id = $2 AND gateway_instance_id = $3::uuid AND ended_at IS NULL
-  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL
+  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL
 `
 
 type OpenAgentSessionParams struct {
@@ -937,7 +942,8 @@ type OpenAgentSessionRow struct {
 	ResourceID uuid.UUID
 }
 
-// An open session of an agent run served by the instance.
+// An open session of an agent run served by the instance; a child has no
+// credential (its parent has it).
 func (q *Queries) OpenAgentSession(ctx context.Context, arg OpenAgentSessionParams) (OpenAgentSessionRow, error) {
 	row := q.db.QueryRow(ctx, openAgentSession, arg.ID, arg.OrgID, arg.InstanceID)
 	var i OpenAgentSessionRow
@@ -946,10 +952,10 @@ func (q *Queries) OpenAgentSession(ctx context.Context, arg OpenAgentSessionPara
 }
 
 const openSession = `-- name: OpenSession :one
-SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip,
+SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip, app_session_id,
        coalesce(gateway_instance_id = $1::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
 FROM session
-WHERE id = $2 AND org_id = $3 AND user_id IS NOT NULL AND resource_id IS NOT NULL
+WHERE id = $2 AND org_id = $3 AND user_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL
 `
 
 type OpenSessionParams struct {
@@ -959,15 +965,17 @@ type OpenSessionParams struct {
 }
 
 type OpenSessionRow struct {
-	UserID      uuid.UUID
-	ResourceID  uuid.UUID
-	AgentRunID  *uuid.UUID
-	ClientIp    netip.Addr
-	OwnInstance bool
-	Ended       bool
+	UserID       uuid.UUID
+	ResourceID   uuid.UUID
+	AgentRunID   *uuid.UUID
+	ClientIp     netip.Addr
+	AppSessionID *uuid.UUID
+	OwnInstance  bool
+	Ended        bool
 }
 
-// A session of the organization with whether instance_id serves it and has ended.
+// A session of the organization with whether instance_id serves it and has
+// ended; a child has no credential (its parent has it).
 func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenSessionRow, error) {
 	row := q.db.QueryRow(ctx, openSession, arg.InstanceID, arg.ID, arg.OrgID)
 	var i OpenSessionRow
@@ -976,6 +984,7 @@ func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenS
 		&i.ResourceID,
 		&i.AgentRunID,
 		&i.ClientIp,
+		&i.AppSessionID,
 		&i.OwnInstance,
 		&i.Ended,
 	)
@@ -1163,7 +1172,7 @@ func (q *Queries) SessionOfInstanceExists(ctx context.Context, arg SessionOfInst
 }
 
 const sessionResourceType = `-- name: SessionResourceType :one
-SELECT s.kind, s.command, r.type
+SELECT s.kind, s.command, s.parent_id, r.type
 FROM session s
 JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 WHERE s.id = $1 AND s.org_id = $2
@@ -1175,15 +1184,21 @@ type SessionResourceTypeParams struct {
 }
 
 type SessionResourceTypeRow struct {
-	Kind    string
-	Command *string
-	Type    string
+	Kind     string
+	Command  *string
+	ParentID *uuid.UUID
+	Type     string
 }
 
 func (q *Queries) SessionResourceType(ctx context.Context, arg SessionResourceTypeParams) (SessionResourceTypeRow, error) {
 	row := q.db.QueryRow(ctx, sessionResourceType, arg.ID, arg.OrgID)
 	var i SessionResourceTypeRow
-	err := row.Scan(&i.Kind, &i.Command, &i.Type)
+	err := row.Scan(
+		&i.Kind,
+		&i.Command,
+		&i.ParentID,
+		&i.Type,
+	)
 	return i, err
 }
 

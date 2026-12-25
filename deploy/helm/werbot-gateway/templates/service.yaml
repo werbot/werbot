@@ -1,0 +1,24 @@
+{{- if (.Values.service).enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "werbot-gateway.fullname" . }}
+  labels:
+    {{- include "werbot-gateway.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type | quote }}
+  {{- if ne .Values.service.type "ClusterIP" }}
+  # the front reads no PROXY protocol: the client address must reach the pod for network and country rules
+  externalTrafficPolicy: Local
+  {{- end }}
+  selector:
+    {{- include "werbot-gateway.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+{{- end }}

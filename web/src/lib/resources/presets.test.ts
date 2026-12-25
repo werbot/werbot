@@ -1,7 +1,23 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { resolveIcon } from '#lib/ui/icons.js';
+import { m } from '#lib/paraglide/messages.js';
 import type { ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 import { groupTypes, resourceTypeIcon, typeIcon } from './icons.js';
-import { firstPort, launchHint } from './presets.js';
+import {
+	anyRole,
+	approvalClasses,
+	firstPort,
+	headersPlaceholder,
+	isBuiltinPreset,
+	launchHint,
+	otherAddress,
+	preferredKind,
+	presetDefaults,
+	presetOf,
+	splitHint,
+	typeTiles
+} from './presets.js';
 
 test('launchHint fills {host} and {port}, every occurrence', () => {
 	expect(launchHint('psql -h {host} -p {port}', '127.0.0.1', 5432)).toBe('psql -h 127.0.0.1 -p 5432');
@@ -31,4 +47,91 @@ test('firstPort reads the first range of a config and tolerates bad JSON', () =>
 	expect(firstPort('{"host":"h","ports":[{"port":5432},{"port":8000,"endPort":8100}]}')).toBe(5432);
 	expect(firstPort('{"host":"h"}')).toBe(0);
 	expect(firstPort('nope')).toBe(0);
+});
+
+const builtin = (name: string, info: object = {}, v: object = {}) =>
+	({ name, presetId: `builtin:${name}`, baseType: 'site', category: 'applications', icon: '', defaultPorts: [{ port: 3000 }], sitePreset: { upstream: '', ...info }, ...v }) as unknown as ResourceType;
+const orgPreset = { name: 'grafana', displayName: '', presetId: '0192a0c4-0000-7000-8000-000000000001', baseType: 'tcp', icon: '' } as ResourceType;
+
+test('a built-in preset is told apart by its id, not its name', () => {
+	expect(isBuiltinPreset(builtin('grafana'))).toBe(true);
+	expect(isBuiltinPreset(orgPreset)).toBe(false);
+	expect(isBuiltinPreset({ presetId: '' })).toBe(false);
+});
+
+test('presetDefaults prefills a built-in preset and nothing for the plain site type', () => {
+	const cloud = builtin('digitalocean', { upstream: 'https://api.digitalocean.com' });
+	expect(presetDefaults(cloud)).toEqual({ preset: 'digitalocean', upstream: 'https://api.digitalocean.com' });
+	expect(presetDefaults(builtin('gitea')).upstream).toBe('https://:3000');
+	// https on port 80 never works
+	expect(presetDefaults(builtin('pgadmin', {}, { defaultPorts: [{ port: 80 }] })).upstream).toBe('http://:80');
+	expect(presetDefaults({ name: 'site', presetId: '' } as ResourceType)).toEqual({ preset: '', upstream: '' });
+});
+
+test('tiles are keyed by id and keep the order of the types, a name clash marks the built-in one', () => {
+	const tiles = typeTiles([
+		builtin('argocd', { ssoMode: 'oidc' }, { displayName: 'Argo CD' }),
+		builtin('grafana', {}, { displayName: 'Grafana' }),
+		builtin('gitea', {}, { displayName: 'Gitea' }),
+		orgPreset
+	]);
+	expect(tiles.map((t) => t.value)).toEqual(['builtin:argocd', 'builtin:grafana', 'builtin:gitea', orgPreset.presetId]);
+	expect(tiles.map((t) => t.hint)).toEqual([undefined, m.presets_builtin_badge(), undefined, undefined]);
+});
+
+test('presetOf finds the built-in preset of a site config, else the organization preset', () => {
+	const types = [builtin('grafana'), orgPreset];
+	expect(presetOf(types, { type: 'site', presetId: '', configJson: '{"preset":"grafana"}' })?.presetId).toBe('builtin:grafana');
+	expect(presetOf(types, { type: 'tcp', presetId: orgPreset.presetId, configJson: '{"preset":"grafana"}' })).toBe(orgPreset);
+	expect(presetOf(types, { type: 'site', presetId: '', configJson: 'nope' })).toBeUndefined();
+});
+
+test('a script hint splits into the command and the script; another hint stays whole', () => {
+	expect(splitHint('werbot connect --exec ./do.sh <resource>  # do.sh: doctl --api-url "$WERBOT_SITE_URL" list')).toEqual({
+		command: 'werbot connect --exec ./do.sh <resource>',
+		file: 'do.sh',
+		script: 'doctl --api-url "$WERBOT_SITE_URL" list'
+	});
+	expect(splitHint('psql -h {host}')).toEqual({ command: 'psql -h {host}', file: '', script: '' });
+});
+
+test('otherAddress names the preset address only when the upstream points elsewhere', () => {
+	const fixed = 'https://api.hetzner.cloud';
+	expect(otherAddress('https://api.hetzner.cloud/v1', fixed)).toBe('');
+	expect(otherAddress('https://api.hetzner.cloud:443', fixed)).toBe('');
+	expect(otherAddress('https://api.hetzner.com', fixed)).toBe(fixed);
+	expect(otherAddress('http://api.hetzner.cloud', fixed)).toBe(fixed);
+	expect(otherAddress('https://', fixed)).toBe('');
+	expect(otherAddress('https://api.hetzner.com', '')).toBe('');
+});
+
+test('the credential form starts with the kind of the preset when the type takes it', () => {
+	const kinds = ['api_key', 'basic', 'headers'];
+	expect(preferredKind(kinds, builtin('prometheus', { credentialKind: 'basic' }))).toBe('basic');
+	expect(preferredKind(kinds, builtin('grafana', { credentialKind: 'none' }))).toBe('api_key');
+	expect(preferredKind(kinds, undefined)).toBe('api_key');
+	expect(headersPlaceholder(['X-API-KEY'])).toBe('{"X-API-KEY":"…"}');
+	expect(headersPlaceholder([])).toBe('{"X-Api-Key": "…"}');
+});
+
+// PresetInfo carries neither the approval classes, nor whether any role is free text,
+// nor the default role: the web states them, the catalogue has the last word
+test('what the web states about presets matches the catalogue', () => {
+	const dir = new URL('../../../../internal/connector/site/presets/', import.meta.url);
+	const catalog = readdirSync(dir)
+		.filter((f) => f.endsWith('.json'))
+		.map((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')));
+	expect(catalog.length).toBe(21);
+	const byName = <T>(list: [string, T][]) => Object.fromEntries(list);
+	expect(approvalClasses).toEqual(byName(catalog.filter((p) => p.approval?.length).map((p) => [p.name, p.approval])));
+	expect([...anyRole].sort()).toEqual(catalog.filter((p) => p.role_map && !p.role_map.roles?.length).map((p) => p.name).sort());
+	for (const p of catalog) {
+		// the form shows the first role as the default one
+		if (p.role_map?.default) expect(p.role_map.roles[0]).toBe(p.role_map.default);
+		if (p.launch_hint?.includes('#')) expect(splitHint(p.launch_hint).script).not.toBe('');
+		const icon = resourceTypeIcon(builtin(p.name));
+		expect(resolveIcon(icon), p.name).toBeDefined();
+		expect(icon).not.toBe(typeIcon('site'));
+	}
+	expect(new Set(catalog.map((p) => resourceTypeIcon(builtin(p.name)))).size).toBe(21);
 });

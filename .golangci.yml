@@ -648,6 +648,28 @@ linters:
           files: ["**/*.go", "!**/internal/platform/sqlclass/mysql/**"]
           deny:
             - { pkg: github.com/pingcap/tidb/pkg/parser, desc: the MySQL parser lives only in internal/platform/sqlclass/mysql }
+        xmldsig-samlidp-only:
+          files: ["**/*.go", "!**/internal/samlidp/**"]
+          deny:
+            - { pkg: github.com/russellhaering/goxmldsig, desc: XML signatures live only in internal/samlidp }
+            - { pkg: github.com/beevik/etree, desc: XML documents of SAML live only in internal/samlidp }
+        kubeconfig-yaml-only:
+          files: ["**/*.go", "!**/internal/connector/kubernetes/**", "!**/internal/cli/**"]
+          deny:
+            - { pkg: go.yaml.in/yaml/v3, desc: kubeconfig files are read only in internal/connector/kubernetes and internal/cli }
+        no-alias-expanding-yaml:
+          deny:
+            - { pkg: sigs.k8s.io/yaml, desc: it expands aliases before a check can refuse them; use go.yaml.in/yaml/v3 }
+        k8s-streaming-only:
+          files: ["**/*.go", "!**/internal/gateway/kubeproxy/**"]
+          deny:
+            - { pkg: k8s.io/streaming, desc: the Kubernetes stream protocols live only in internal/gateway/kubeproxy }
+        k8s-test-clients-only:
+          files: ["**/*.go", "!**/internal/gateway/kubeproxy/*_test.go", "!**/internal/connectcli/*_test.go", "!**/internal/app/*_test.go", "!**/test/redteam/*_test.go"]
+          deny:
+            - { pkg: k8s.io/client-go, desc: the Kubernetes client is a test-only dependency }
+            - { pkg: k8s.io/apimachinery, desc: the Kubernetes client is a test-only dependency }
+            - { pkg: k8s.io/api, desc: the Kubernetes client is a test-only dependency }
         nosql-test-clients-only:
           files: ["**/*.go", "!**/*_test.go"]
           deny:
@@ -683,6 +705,10 @@ linters:
           files: ["**/*.go", "!**/*_test.go", "!**/internal/platform/keystore/keystoretest/**"]
           deny:
             - { pkg: github.com/werbot/werbot/internal/platform/keystore/keystoretest, desc: the in-memory key store is for tests only }
+        samltest-tests-only:
+          files: ["**/*.go", "!**/*_test.go", "!**/internal/samlidp/samltest/**"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/samlidp/samltest, desc: the SAML service provider fake is for tests only }
         cedar-exp-policy-only:
           files: ["**/*.go", "!**/internal/policy/custom.go", "!**/*_test.go"]
           deny:

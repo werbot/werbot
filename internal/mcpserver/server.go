@@ -107,12 +107,13 @@ type toolFunc[In, Out any] func(ctx context.Context, in In) (out Out, status str
 // addTool registers h as t: BeforeCall, then the call is recorded with its
 // masked arguments, h runs with WithToolCall and the call is finished with
 // h's status. A refused BeforeCall or RecordToolCall is a tool error and
-// runs nothing.
-func addTool[In, Out any](s *server, t *mcp.Tool, h toolFunc[In, Out]) {
+// runs nothing. Each of hide changes the decoded arguments of the record
+// before their secret-named keys are masked.
+func addTool[In, Out any](s *server, t *mcp.Tool, h toolFunc[In, Out], hide ...func(args map[string]any)) {
 	mcp.AddTool(s.mcp, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		start := time.Now()
 		var out Out
-		ctx, id, err := s.begin(ctx, req)
+		ctx, id, err := s.begin(ctx, req, hide...)
 		if err != nil {
 			return nil, out, err
 		}
@@ -131,12 +132,12 @@ func addTool[In, Out any](s *server, t *mcp.Tool, h toolFunc[In, Out]) {
 }
 
 // begin runs BeforeCall and records the call; ctx carries the call.
-func (s *server) begin(ctx context.Context, req *mcp.CallToolRequest) (context.Context, uuid.UUID, error) {
+func (s *server) begin(ctx context.Context, req *mcp.CallToolRequest, hide ...func(map[string]any)) (context.Context, uuid.UUID, error) {
 	ctx, err := s.beforeCall(ctx, req)
 	if err != nil {
 		return nil, uuid.Nil, err
 	}
-	id, err := s.record(ctx, req.Params)
+	id, err := s.record(ctx, req.Params, hide...)
 	if err != nil {
 		return nil, uuid.Nil, err
 	}
@@ -151,11 +152,14 @@ func (s *server) beforeCall(ctx context.Context, req RunRequest) (context.Contex
 	return s.opts.BeforeCall(ctx, req)
 }
 
-// record reports the call with its arguments masked by key and the
-// traceparent from _meta.
-func (s *server) record(ctx context.Context, p *mcp.CallToolParamsRaw) (uuid.UUID, error) {
+// record reports the call with its arguments changed by hide, then masked by
+// key, and the traceparent from _meta.
+func (s *server) record(ctx context.Context, p *mcp.CallToolParamsRaw, hide ...func(map[string]any)) (uuid.UUID, error) {
 	var args map[string]any
 	_ = json.Unmarshal(p.Arguments, &args) // the SDK checked them against the input schema; a proxy tool's upstream checks them
+	for _, f := range hide {
+		f(args)
+	}
 	argmask.Keys(args)
 	st, err := structpb.NewStruct(args)
 	if err != nil {

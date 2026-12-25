@@ -29,6 +29,7 @@ reads AccessRequestService ListRequests GetRequest ListGrants
 reads AccessService ListBindings
 reads AgentProfileService ListAgentProfiles
 reads AgentService ListAgents ListRuns GetRun ListProxyTools
+reads AppService GetOIDCClient
 reads ApprovalPolicyService ListApprovalPolicies
 reads AuditService ListEvents GetEvent
 reads AuditSinkService List ListSinkKinds
@@ -62,18 +63,19 @@ support SupportAccessService ApproveRequest DenyRequest RevokeAccess
 
 frozen OrgStorageService DeleteStorage
 frozen SecretStoreService GetWorkloadIdentity
+frozen AppService OpenApp OpenAppToken OpenConsole GetSAMLIdP DeleteOIDCClient
 frozen AccessRequestService CreateRequest Approve Deny Cancel RevokeGrant ReviewBreakGlass ExplainCommand
 frozen AgentService EndRun ResumeRun RecordToolCall FinishToolCall ProposePlan
 frozen CLISessionService RevokeCLISession
 frozen CertService IssueUserCert
 frozen LockService CreateLock DeleteLock
 frozen MCPUpstreamService Connect Disconnect
-frozen OAuthConsentService ApproveAuthRequest DenyAuthRequest LookupDeviceCode ApproveDeviceCode DenyDeviceCode
+frozen OAuthConsentService ApproveAppAuthRequest ApproveAuthRequest DenyAuthRequest LookupDeviceCode ApproveDeviceCode DenyDeviceCode
 frozen SessionService TerminateSession ModerateSession
 frozen MemberService RemoveMember
 frozen AccessService DeleteBinding
 frozen HostService RevokeHost RevokeJoinToken
-frozen GatewayService RevokeJoinToken DeleteGatewayInstance
+frozen GatewayService RevokeJoinToken DeleteGatewayInstance DeleteAppsCert
 frozen AgentProfileService RevokeAgentProfile
 frozen SSHKeyService DeleteSSHKey
 frozen MCPToolService ApprovePin BlockPin
@@ -95,11 +97,12 @@ always SystemService GetVersion ListCountries GetClientIP GetFeatures
 closed AccessService CreateBinding
 closed AgentProfileService CreateAgentProfile
 closed AgentService CreateAgent UpdateAgent DeleteAgent
+closed AppService SetOIDCClient RotateOIDCSecret RotateSAMLKey
 closed ApprovalPolicyService CreateApprovalPolicy UpdateApprovalPolicy DeleteApprovalPolicy
 closed AuditSinkService Create Update Delete Test Reset
 closed CAService StartRotation FinishRotation
 closed GatewayEnrollService Enroll
-closed GatewayService CreateGateway UpdateGateway DeleteGateway CreateJoinToken
+closed GatewayService CreateGateway UpdateGateway DeleteGateway CreateJoinToken SetAppsDomain
 closed HostService Enroll BeginRenew Renew CreateJoinToken
 closed IdentityProviderService CreateIdentityProvider UpdateIdentityProvider DeleteIdentityProvider
 closed MemberService InviteMember UpdateMemberRole ReactivateMember

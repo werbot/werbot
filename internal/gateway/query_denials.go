@@ -6,6 +6,8 @@ import (
 	"time"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/connector/site"
+	"github.com/werbot/werbot/internal/connector/site/sitequery"
 )
 
 // Agent operation denials wait in a queue of agentDenialQueue for one
@@ -76,9 +78,14 @@ func (p *Pipeline) sendQueryDenial(d queryDenial) {
 
 // queryDenialOf is the in-session denial of an operation of s: its text
 // without the session credential (redactSent, as its approval and querylog
-// line), cut to the wire bounds.
+// line) and, for a site, without the values of its query, cut to the wire
+// bounds.
 func queryDenialOf(s *Session, in ApprovalInput) *gatewayv1.Denial {
-	d := newDenial("denied", s.User.ID, "", s.Resource.Name, s.Kind, s.redactSent(in.Command), s.ClientIP)
+	text := in.Command
+	if s.Resource.Type == site.TypeName {
+		text = sitequery.HideValues(text)
+	}
+	d := newDenial("denied", s.User.ID, "", s.Resource.Name, s.Kind, s.redactSent(text), s.ClientIP)
 	d.SessionId, d.Classes = s.ID.String(), in.Classes
 	d.Reasons = denialReasons(in.Reasons)
 	if a := s.User.Agent; a != nil {

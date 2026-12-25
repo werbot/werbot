@@ -153,6 +153,15 @@ FROM users u
 JOIN membership m ON m.user_id = u.id AND m.org_id = @org_id
 WHERE u.login = @login AND (m.expires_at IS NULL OR m.expires_at > now());
 
+-- name: LookupUserByID :one
+-- ponytail: team sub-select as LookupSSHKeyUser (RLS note there); no expired member.
+SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
+       (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
+        WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
+FROM users u
+JOIN membership m ON m.user_id = u.id AND m.org_id = @org_id
+WHERE u.id = @user_id AND (m.expires_at IS NULL OR m.expires_at > now());
+
 -- name: ListMembers :many
 SELECT u.id, u.email, u.login, u.name, u.created_at, m.role, m.created_at AS joined_at,
        m.disabled_at, coalesce(m.disabled_reason, '')::text AS disabled_reason,

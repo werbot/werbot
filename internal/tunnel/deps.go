@@ -53,8 +53,9 @@ type Credentials interface {
 	// session of gw, approved for the statement whose SHA-256 is opSHA256.
 	WriteCredential(ctx context.Context, gw Gateway, sessionID, approvalID uuid.UUID, opSHA256 []byte) (Secret, error)
 	// ProbeCredential is the slot credential (agent_readonly, or primary for
-	// a type with connector.Type ReadonlyPrimary, else InvalidArgument) of a
-	// resource of gw's pool and its check version; configVersion is the
+	// a type with connector.Type ReadonlyPrimary or PrimaryCheck, else
+	// InvalidArgument) of a resource of gw's pool and its check version;
+	// configVersion is the
 	// resource's configuration in gw's snapshot, which must still be the
 	// current one.
 	ProbeCredential(ctx context.Context, gw Gateway, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
@@ -72,6 +73,10 @@ type Snapshots interface {
 // Sessions records sessions per instance and the attempts gateways refused.
 type Sessions interface {
 	Start(ctx context.Context, s SessionStart) (uuid.UUID, error)
+	// ParentRun is the agent run (nil: a person's) of the open session parentID
+	// a child may start under; one of another organization, instance, user or
+	// resource, a closed one, one asked to end and a child are NotFound.
+	ParentRun(ctx context.Context, orgID, instanceID, userID, resourceID, parentID uuid.UUID) (*uuid.UUID, error)
 	End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *Counters, r *SessionResult) error // nil c keeps the stored counters
 	EndMissing(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error)
 	UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUID, cs []Counters) error
@@ -129,6 +134,8 @@ type Deps struct {
 	SecretStores SecretStores        // nil: GetSecretStoreAuth and IssueWorkloadJWT are unimplemented
 	ModuleCalls  ModuleCalls         // nil: every ModuleCall is an unknown module call
 	Requirements Requirements        // nil: no module requirements
+	Apps         Apps                // nil: the app session and apps certificate RPCs are unimplemented
+	WebURL       string              // the web UI URL GetGatewayTLSCert sends
 	Country      func(netip.Addr) string
 	Metrics      *metrics.Registry // nil: a private registry
 	Logger       *slog.Logger      // nil: slog.Default()

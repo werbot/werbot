@@ -116,9 +116,9 @@ func TestSupportMarkForCustomer(t *testing.T) {
 // connector config. inventory.supportFields cuts partFields, which it finds only at the
 // top of a config.
 func TestSupportConfigFieldsAreDecided(t *testing.T) {
-	partFields := strings.Fields("assertion_audience ca_pem url")
-	wholeFields := strings.Fields("agent_login agent_username allowed_databases auth_db auth_mode classes database host login " +
-		"oauth_client_id oauth_scopes pattern replica_set secret_tables sslmode tls_mode username")
+	partFields := strings.Fields("assertion_audience ca_pem server upstream url")
+	wholeFields := strings.Fields("acs_url agent_login agent_username allowed_databases auth_db auth_mode classes database groups host " +
+		"jwt_claims key login mode name_id_format oauth_client_id oauth_scopes pattern preset replica_set role secret_tables slug sp_entity_id sslmode team_id tenant_id tls_mode username value")
 	found := map[string]bool{}
 	for _, typ := range connector.Types() {
 		if typ.Name == "echo" { // a fake of these tests

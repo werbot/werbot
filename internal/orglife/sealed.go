@@ -25,7 +25,10 @@ type SealedColumn struct {
 }
 
 // keyColumns are the key id columns that do not follow the rule of keyColumn.
-var keyColumns = map[string]string{"org_setting.llm_api_key_ciphertext": "llm_key_id"}
+var keyColumns = map[string]string{
+	"org_setting.llm_api_key_ciphertext": "llm_key_id",
+	"saml_idp_key.next_key_ciphertext":   "next_key_id",
+}
 
 // sealedTables reads, for every table of organizations that has a column
 // named like a sealed value, those columns and its text columns. Partitions

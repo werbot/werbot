@@ -42,6 +42,7 @@ var supportPaths = map[string]string{
 	"GET /oauth/mcp-client":           "open",
 	"/api/oidc/":                      "open",
 	"/api/sso/":                       "open",
+	"/saml/":                          "open",
 	"GET /api/terminal":               "own",
 	"GET /api/recordings/{file}":      "approved",
 	"GET /api/sessions/{id}/live":     "approved",
@@ -61,11 +62,13 @@ var otherMuxes = map[string]string{
 	"internal/webui/":                        "a proxy in front of the server",
 	"internal/modules/handle.go":             "modules: closed but for the option support and the public metadata of SAML",
 	"internal/connector/mcp/mcptest/":        "a test server",
+	"internal/e2e/cloudapi/":                 "a test server",
 	"internal/identity/oidclogin/oidctest/":  "a test server",
 	"internal/session/recstore/fakes3/":      "a test server",
 	"internal/identity/oauth/provider.go":    "under /oauth/ and /.well-known/",
 	"internal/identity/oidclogin/handler.go": "under /api/oidc/",
 	"internal/identity/sso/handler.go":       "under /api/sso/",
+	"internal/session/samlhttp.go":           "under /saml/",
 	"internal/relay/ws.go":                   "the same three patterns as in serve_routes.go",
 }
 

@@ -100,7 +100,7 @@ func (h *sshHandler) serveSession(s ssh.Session, resource string, pty ssh.Pty, i
 	} else {
 		sess.Exec = &Exec{Command: sess.Command, Stdin: s, Stdout: s, Stderr: s.Stderr(), SetExitStatus: setExit}
 	}
-	if err := h.p.Run(sctx, sess, c); err != nil {
+	if err := h.run(sctx, clientOf(sctx), sess, c); err != nil {
 		say(s, runText(err, resource))
 		return 1
 	}

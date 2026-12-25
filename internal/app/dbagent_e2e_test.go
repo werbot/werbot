@@ -52,7 +52,8 @@ func TestPhase3AgentSelect(t *testing.T) {
 }
 
 // TestPhase3AgentDropTableDenied: the agent baseline denies DROP TABLE; the
-// table stays, the denial is counted and audited with the run.
+// table stays, the denial is counted and audited with the run. An allowed
+// query over a new session of the run does not reset the count.
 func TestPhase3AgentDropTableDenied(t *testing.T) {
 	t.Parallel()
 	s, db, tg, p := dbAgentStack(t)
@@ -72,6 +73,17 @@ func TestPhase3AgentDropTableDenied(t *testing.T) {
 			AND data->>'agent_run_id' = $1`, run.String()).Scan(&audits))
 		assert.Equal(c, [2]int{1, 1}, [2]int{denials, audits})
 	}, 10*time.Second, 100*time.Millisecond)
+
+	var warm uuid.UUID
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id FROM session WHERE agent_run_id = $1", run).Scan(&warm))
+	require.NoError(t, s.terminate(t, warm, "e2e"))
+	sessions := func(ended bool) int {
+		return s.count(t, "SELECT count(*) FROM session WHERE agent_run_id = $1 AND (ended_at IS NOT NULL) = $2", run, ended)
+	}
+	require.Eventually(t, func() bool { return sessions(true) == 1 }, 10*time.Second, 100*time.Millisecond, "the warm session ends")
+	assert.Equal(t, dbquery.StatusOK, m.query(t, "SELECT count(*) FROM orders").Status)
+	assert.Equal(t, 1, sessions(false), "the query opened a new session")
+	assert.Equal(t, 1, s.count(t, "SELECT denials_in_row FROM agent_run WHERE id = $1", run))
 }
 
 // TestPhase3AgentUpdateWaitsForApproval: under an approval rule for agents

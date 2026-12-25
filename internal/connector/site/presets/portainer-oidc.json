@@ -1,0 +1,15 @@
+{
+  "name": "portainer-oidc",
+  "display_name": "Portainer (OIDC)",
+  "sso_mode": "oidc",
+  "inject": {"credential": "none"},
+  "oidc_redirect_path": "/",
+  "role_map": {"target": "claim:groups"},
+  "launch_hint": "Create the OIDC client on this page. In Portainer OAuth use the client ID shown on this page and URLs from the discovery document of the issuer shown on this page (Resource URL = userinfo). Redirect URL: exactly the redirect URI here, with its last /. Scopes openid email profile groups. If sign-in fails for want of PKCE, switch Require PKCE off here. The secret is shown once; Rotate secret makes a new one. More: docs/idp.md.",
+  "paid_edition": "Portainer Business",
+  "path_rules": [
+    {"glob": "/api/endpoints/*/kubernetes/**", "class": "admin"}
+  ],
+  "default_port": 9443,
+  "category": "applications"
+}

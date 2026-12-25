@@ -1,0 +1,8 @@
+{
+  "name": "prometheus",
+  "display_name": "Prometheus",
+  "sso_mode": "token",
+  "inject": {"credential": "basic"},
+  "default_port": 9090,
+  "category": "applications"
+}

@@ -22,21 +22,24 @@
 	import { Button, FilledField } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { gateways } from '#lib/api.js';
+	import { isConsole } from '#lib/apps/console.js';
 	import { failToast } from '#lib/errors.js';
 	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
 	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import FormField from '#lib/FormField.svelte';
 	import FieldRow from '#lib/FieldRow.svelte';
+	import { withoutGateway } from './forms/consoles.js';
 	import { configFormFor } from './forms/index.js';
 	import LabelsEditor from './LabelsEditor.svelte';
+	import { isBuiltinPreset, typeKey } from './presets.js';
 	import { labelsFromRows, rowsFromLabels } from './labels.js';
 
 	interface Props {
 		types: ResourceType[];
 		initial?: Resource;
-		/** chosen in the wizard when creating */
-		typeName?: string;
+		/** typeKey of the tile chosen in the wizard when creating */
+		picked?: string;
 		onsubmit: (v: ResourceValues) => void;
 		/** create wizard: shows Back in the sticky footer */
 		onback?: () => void;
@@ -44,7 +47,7 @@
 		onpoolerror?: (e: unknown) => void;
 	}
 
-	let { types, initial, typeName = initial?.type ?? '', onsubmit, onback, onpoolerror = failToast }: Props = $props();
+	let { types, initial, picked = initial?.type ?? '', onsubmit, onback, onpoolerror = failToast }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let name = $state(initial?.name ?? '');
@@ -61,10 +64,12 @@
 	// svelte-ignore state_referenced_locally
 	let maxMinutes = $state(minutes(initial?.maxDuration));
 
-	let type = $derived(types.find((t) => t.name === typeName));
+	let type = $derived(types.find((t) => typeKey(t) === picked));
 	let valid = $derived(!!value.config || value.configJson !== undefined);
-	let baseType = $derived(type?.baseType || typeName);
+	let baseType = $derived(type?.baseType || type?.name || picked);
 	let Form = $derived(configFormFor(baseType));
+	// a cloud console has no gateway: no pool and no session limits
+	let poolless = $derived(isConsole(baseType));
 
 	onMount(async () => {
 		try {
@@ -86,40 +91,42 @@
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		if (!valid) return;
-		onsubmit({
+		const values: ResourceValues = {
 			...value,
 			name,
 			type: baseType,
-			presetId: type?.presetId,
+			// a built-in preset is named by config.preset
+			presetId: type && !isBuiltinPreset(type) ? type.presetId : undefined,
 			gatewayId,
 			labels: labelsFromRows(rows),
 			idleTimeout: duration(idleMinutes),
 			maxDuration: duration(maxMinutes)
-		});
+		};
+		onsubmit(withoutGateway(baseType, values));
 	}
 </script>
 
 <form class:capped={!!initial} onsubmit={submit}>
-	{#snippet nameField()}<FilledField label={m.resources_name()} bind:value={name} required maxlength={63} />{/snippet}
-	{#if pools.length > 1}
-		<!-- one row for both: the wizard step fits without scrolling -->
-		<FieldRow even>
-			{@render nameField()}
+	<!-- one row for both: the wizard step fits without scrolling. The row stays the same element when the pools arrive,
+	     so the name being typed keeps its focus -->
+	<div class={['name-row', !poolless && pools.length > 1 && 'name-row--pool']}>
+		<FilledField label={m.resources_name()} bind:value={name} required maxlength={63} />
+		{#if !poolless && pools.length > 1}
 			<FilledSelect label={m.resources_gateway_label()} options={pools.map((p) => ({ value: p.id, label: p.name }))} bind:value={gatewayId} />
-		</FieldRow>
-	{:else}
-		{@render nameField()}
-	{/if}
+		{/if}
+	</div>
 	{#if initial}<FilledField label={m.resources_type()} value={initial.type} disabled />{/if}
 	{#if type}
-		{#key typeName}
-			<Form {type} {initial} onchange={(v) => (value = v)} />
+		{#key picked}
+			<Form {type} {types} {initial} {gatewayId} onchange={(v) => (value = v)} />
 		{/key}
 	{/if}
-	<FieldRow even>
-		<FormField label={m.resources_idle_timeout()} bind:value={idleMinutes} type="number" min={1} max={1440} hint={m.resources_timeout_hint()} />
-		<FormField label={m.resources_max_duration()} bind:value={maxMinutes} type="number" min={1} max={10080} hint={m.resources_timeout_hint()} />
-	</FieldRow>
+	{#if !poolless}
+		<FieldRow even>
+			<FormField label={m.resources_idle_timeout()} bind:value={idleMinutes} type="number" min={1} max={1440} hint={m.resources_timeout_hint()} />
+			<FormField label={m.resources_max_duration()} bind:value={maxMinutes} type="number" min={1} max={10080} hint={m.resources_timeout_hint()} />
+		</FieldRow>
+	{/if}
 	<LabelsEditor bind:rows />
 	<div class="wb-actions">
 		{#if onback}<Button size={40} scheme="g" variant="plain" onclick={onback}>{m.resources_back()}</Button>{/if}
@@ -132,6 +139,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--miso-sp-12);
+	}
+
+	.name-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--miso-sp-12);
+		align-items: start;
+	}
+
+	@media (min-width: 601px) {
+		.name-row--pool {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 
 	form.capped {

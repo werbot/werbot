@@ -16,12 +16,16 @@ var coreSealed = []SealedColumn{
 	{"audit_sink", []string{"secret_ciphertext"}, "key_id"},
 	{"credential", []string{"ciphertext"}, "key_id"},
 	{"gateway", []string{"host_key_ciphertext"}, "host_key_key_id"},
+	{"gateway_tls_cert", []string{"key_ciphertext"}, "key_id"},
 	{"idp_oidc", []string{"client_secret_ciphertext"}, "key_id"},
 	{"mcp_upstream_token", []string{"access_ciphertext", "refresh_ciphertext"}, "key_id"},
+	{"oidc_app_client", []string{"secret_ciphertext"}, "key_id"},
 	{"org_ca", []string{"ciphertext"}, "key_id"},
 	{"org_ca", []string{"next_ciphertext"}, "next_key_id"},
 	{"org_setting", []string{"llm_api_key_ciphertext"}, "llm_key_id"},
 	{"org_storage", []string{"secret_ciphertext"}, "secret_key_id"},
+	{"saml_idp_key", []string{"key_ciphertext"}, "key_id"},
+	{"saml_idp_key", []string{"next_key_ciphertext"}, "next_key_id"},
 	{"secret_store", []string{"auth_secret_ciphertext"}, "key_id"},
 	{"user_idp_link", []string{"refresh_ciphertext"}, "key_id"},
 	{"workload_ca", []string{"ciphertext"}, "key_id"},
@@ -30,6 +34,9 @@ var coreSealed = []SealedColumn{
 // notMoved are all other binary columns and key ids of the core, with the
 // reason why the reseal has nothing to do there.
 var notMoved = map[string]string{
+	"app_login_code.code_hash":            "hash",
+	"app_login_code.state_hash":           "hash",
+	"app_session.token_hash":              "hash",
 	"approval.command_sha256":             "hash",
 	"approval_plan_step.sha256":           "hash",
 	"audit_sink.chain_hash":               "hash",

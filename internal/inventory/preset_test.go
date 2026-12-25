@@ -176,7 +176,9 @@ func TestListResourceTypesIncludesPresets(t *testing.T) {
 	res, err = e.rh.ListResourceTypes(otherOrg, connect.NewRequest(&werbotv1.ListResourceTypesRequest{}))
 	require.NoError(t, err)
 	for _, ty := range res.Msg.GetTypes() {
-		assert.Empty(t, ty.GetPresetId(), "a preset of another organization is invisible")
+		if ty.GetSitePreset() == nil { // built-in presets are every organization's
+			assert.Empty(t, ty.GetPresetId(), "a preset of another organization is invisible")
+		}
 	}
 }
 

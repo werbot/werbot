@@ -28,13 +28,18 @@ SELECT r.id, r.org_id, r.name, r.type, r.category, r.gateway_id, r.config, r.pre
        CASE WHEN hs.n = 0 THEN 'unknown' WHEN hs.any_ok THEN 'healthy' ELSE 'unhealthy' END::text AS health_state,
        coalesce(hs.checked_at, 'epoch'::timestamptz)::timestamptz AS health_checked_at,
        coalesce(hs.last_error, '')::text AS health_error,
+       coalesce(string_to_array(hs.warnings, E'\n'), '{}')::text[] AS health_warnings,
+       coalesce(hs.version, '')::text AS health_version,
        r.agent_readonly_status, r.agent_readonly_detail
 FROM resource r
 LEFT JOIN resource_host_key h ON h.resource_id = r.id
 -- Fresh (3 min) probes of the online instances of the resource's pool.
 LEFT JOIN LATERAL (
     SELECT count(*) AS n, coalesce(bool_or(rh.ok), false) AS any_ok, max(rh.checked_at) AS checked_at,
-           (array_agg(rh.error ORDER BY rh.checked_at DESC) FILTER (WHERE NOT rh.ok))[1] AS last_error
+           (array_agg(rh.error ORDER BY rh.checked_at DESC) FILTER (WHERE NOT rh.ok))[1] AS last_error,
+           -- joined: array_agg takes no arrays of different lengths, and a stored warning has no newline
+           (array_agg(array_to_string(rh.warnings, E'\n') ORDER BY rh.checked_at DESC))[1] AS warnings,
+           (array_agg(rh.version ORDER BY rh.checked_at DESC))[1] AS version
     FROM resource_health rh
     JOIN gateway_instance gi ON gi.id = rh.gateway_instance_id AND gi.org_id = r.org_id AND gi.gateway_id = r.gateway_id
     WHERE rh.resource_id = r.id AND rh.org_id = r.org_id
@@ -53,13 +58,18 @@ SELECT r.id, r.org_id, r.name, r.type, r.category, r.gateway_id, r.config, r.pre
        CASE WHEN hs.n = 0 THEN 'unknown' WHEN hs.any_ok THEN 'healthy' ELSE 'unhealthy' END::text AS health_state,
        coalesce(hs.checked_at, 'epoch'::timestamptz)::timestamptz AS health_checked_at,
        coalesce(hs.last_error, '')::text AS health_error,
+       coalesce(string_to_array(hs.warnings, E'\n'), '{}')::text[] AS health_warnings,
+       coalesce(hs.version, '')::text AS health_version,
        r.agent_readonly_status, r.agent_readonly_detail
 FROM resource r
 LEFT JOIN resource_host_key h ON h.resource_id = r.id
 -- Fresh (3 min) probes of the online instances of the resource's pool.
 LEFT JOIN LATERAL (
     SELECT count(*) AS n, coalesce(bool_or(rh.ok), false) AS any_ok, max(rh.checked_at) AS checked_at,
-           (array_agg(rh.error ORDER BY rh.checked_at DESC) FILTER (WHERE NOT rh.ok))[1] AS last_error
+           (array_agg(rh.error ORDER BY rh.checked_at DESC) FILTER (WHERE NOT rh.ok))[1] AS last_error,
+           -- joined: array_agg takes no arrays of different lengths, and a stored warning has no newline
+           (array_agg(array_to_string(rh.warnings, E'\n') ORDER BY rh.checked_at DESC))[1] AS warnings,
+           (array_agg(rh.version ORDER BY rh.checked_at DESC))[1] AS version
     FROM resource_health rh
     JOIN gateway_instance gi ON gi.id = rh.gateway_instance_id AND gi.org_id = r.org_id AND gi.gateway_id = r.gateway_id
     WHERE rh.resource_id = r.id AND rh.org_id = r.org_id
@@ -131,9 +141,10 @@ RETURNING id;
 SELECT id FROM gateway WHERE org_id = @org_id AND name = @name;
 
 -- name: AssignUnpooledResources :execrows
--- Only while gateway_id is the single pool of the organization.
+-- Only while gateway_id is the single pool of the organization; a resource of
+-- a type without gateway sessions (kindless_types) stays without a pool.
 UPDATE resource r SET gateway_id = @gateway_id::uuid, updated_at = now()
-WHERE r.org_id = @org_id AND r.gateway_id IS NULL
+WHERE r.org_id = @org_id AND r.gateway_id IS NULL AND r.type <> ALL(@kindless_types::text[])
   AND (SELECT count(*) FROM gateway g WHERE g.org_id = @org_id) = 1;
 
 -- name: ListGateways :many
@@ -230,46 +241,6 @@ RETURNING id, org_id, gateway_id;
 
 -- name: DeleteExpiredJoinTokens :execrows
 DELETE FROM gateway_join_token WHERE expires_at < now() - interval '7 days';
-
--- name: UpsertResourceHealth :exec
--- Rows of resources outside the instance's pool or organization are skipped;
--- the newest of repeated resource ids wins. checked_at is clamped to now() and an
--- older result never replaces a newer one.
-INSERT INTO resource_health (resource_id, gateway_instance_id, org_id, ok, error, checked_at)
-SELECT DISTINCT ON (r.id) r.id, i.id, r.org_id, h.ok, h.error, least(h.checked_at, now())
-FROM (SELECT unnest(@resource_ids::uuid[]) AS resource_id, unnest(@oks::bool[]) AS ok,
-             unnest(@errors::text[]) AS error, unnest(@checked_ats::timestamptz[]) AS checked_at) h
-JOIN resource r ON r.id = h.resource_id AND r.org_id = @org_id
-JOIN gateway_instance i ON i.id = @instance_id AND i.org_id = @org_id AND i.gateway_id = r.gateway_id
-ORDER BY r.id, h.checked_at DESC
-ON CONFLICT (resource_id, gateway_instance_id)
-DO UPDATE SET ok = EXCLUDED.ok, error = EXCLUDED.error, checked_at = EXCLUDED.checked_at
-WHERE resource_health.checked_at <= EXCLUDED.checked_at;
-
--- name: SetAgentReadonlyChecked :many
--- Check results of the agent_readonly credential from an instance of the
--- resource's pool. A result counts only for the current check version:
--- greatest(updated_at of the credential, resource.updated_at) in microseconds;
--- and only when it ended after the stored result of that version (the end
--- time is clamped to now()); of repeated ids the newest wins. changed is false
--- when status and detail stay. resource.updated_at stays: it is part of the
--- version.
-UPDATE resource r
-SET agent_readonly_status = h.status, agent_readonly_detail = h.detail, agent_readonly_checked_at = h.checked_at
-FROM (SELECT DISTINCT ON (u.resource_id) u.resource_id, u.status, u.detail, u.version, least(u.checked_at, now()) AS checked_at
-      FROM (SELECT unnest(@resource_ids::uuid[]) AS resource_id, unnest(@statuses::text[]) AS status,
-                   unnest(@details::text[]) AS detail, unnest(@versions::bigint[]) AS version,
-                   unnest(@checked_ats::timestamptz[]) AS checked_at) u
-      ORDER BY u.resource_id, u.checked_at DESC) h,
-     credential c, gateway_instance i, resource o
-WHERE r.id = h.resource_id AND r.org_id = @org_id AND o.id = r.id
-  AND c.resource_id = r.id AND c.org_id = r.org_id AND c.slot = 'agent_readonly'
-  AND i.id = @instance_id AND i.org_id = @org_id AND i.gateway_id = r.gateway_id
-  AND (extract(epoch FROM greatest(c.updated_at, r.updated_at)) * 1000000)::bigint = h.version
-  AND (o.agent_readonly_checked_at IS NULL OR o.agent_readonly_checked_at < h.checked_at
-       OR o.agent_readonly_checked_at < greatest(c.updated_at, r.updated_at))
-RETURNING r.id, r.agent_readonly_status, r.agent_readonly_detail,
-  ((o.agent_readonly_status, o.agent_readonly_detail) IS DISTINCT FROM (h.status, h.detail))::bool AS changed;
 
 -- name: OnlineInstanceIDs :many
 SELECT id FROM gateway_instance

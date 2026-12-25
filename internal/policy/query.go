@@ -48,9 +48,16 @@ func sftpActions(types []connector.Type) []string {
 // operationActions are the actions that run one operation, which command
 // rules cover: the exec actions, then the query, the call and the sftp
 // actions of the registered types.
-func operationActions() []string {
-	types := connector.Types()
-	return slices.Concat(execActions(), queryActions(types), callActions(types), sftpActions(types))
+func operationActions() []string { return operationsOf(connector.Types()) }
+
+// agentOperationActions are the operationActions a rule can open to agents: they
+// run no commands of a ChildExec type.
+func agentOperationActions() []string {
+	return operationsOf(slices.DeleteFunc(connector.Types(), connector.Type.ChildExec))
+}
+
+func operationsOf(types []connector.Type) []string {
+	return slices.Concat(execActions(types), queryActions(types), callActions(types), sftpActions(types))
 }
 
 // operationAction is the action of t that runs one operation and the kind of
@@ -63,11 +70,11 @@ func operationAction(t connector.Type) (string, connector.Kind, bool) {
 	return a, connector.KindStream, ok
 }
 
-// testQuery classifies the SQL text command with the dialect of the type and
-// the secret tables of the resource, and decides it in the resource database:
+// testQuery classifies the query text command with the dialect of the type and
+// the secret tables and the preset of the resource, and decides it in the resource database:
 // connect first, then action. A query has no paths and no cwd.
 func (c check) testQuery(action, command string) CommandResult {
-	r := sqlclass.Classify(sqlclass.Dialect(c.typ.Name), command, sqlclass.Options{SecretTables: c.res.SecretTables})
+	r := sqlclass.Classify(sqlclass.Dialect(c.typ.Name), command, sqlclass.Options{SecretTables: c.res.SecretTables, Preset: c.res.Preset})
 	out := CommandResult{Classes: make([]string, len(r.Classes)), Transient: r.Transient}
 	for i, cl := range r.Classes {
 		out.Classes[i] = string(cl)

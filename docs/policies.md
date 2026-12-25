@@ -2,11 +2,11 @@
 
 Werbot can decide each command a user runs through a gateway, not only whether the user may open the resource. The gateway sorts the command into risk classes, checks the command rules and custom Cedar policies of the organization, and then runs the command, refuses it or asks an approver first. This guide covers the classes, class overrides, command rules, folder rules, the command console, custom Cedar, command approvals, output masking and the test box.
 
-> **Command text is stored.** Every session started with a command keeps it in the session list (`session.command`, up to 64 KiB) with the paths it touches (`session.paths`), and a refused command is kept in its `session.deny` or `session.command_denied` audit event (the first 1024 bytes). A command waiting for approval is stored with the request and shown to the approvers. Owners and admins see all of these. A command line can contain a password or a token: pass secrets through files or environment variables, never as command arguments.
+> **Command text is stored.** Every session started with a command keeps it in the session list (`session.command`, up to 64 KiB) with the paths it touches (`session.paths`), and a refused command is kept in its `session.deny` or `session.command_denied` audit event (the first 1024 bytes; for a cluster the `<namespace>/<pod>/<container>` comes first). A command waiting for approval is stored with the request and shown to the approvers. Owners and admins see all of these. A command line can contain a password or a token: pass secrets through files or environment variables, never as command arguments.
 
 ## What is checked
 
-A binding (or a grant) lets a user open a resource; on an `ssh` resource it allows the actions `ssh.connect`, `ssh.exec`, `ssh.shell` and `ssh.sftp`. The command check runs on top of it, for every session that carries a command:
+A binding (or a grant) lets a user open a resource; on an `ssh` resource it allows the actions `ssh.connect`, `ssh.exec`, `ssh.shell` and `ssh.sftp`. The command check runs on top of it, for every session that carries a command (for `kubectl exec` in a cluster see [rules](kubernetes-sessions.md#rules-and-approvals)):
 
 - `ssh user+resource@gateway <command>` (an exec, with or without `-t`) is checked before it starts, with its classes and the paths it names ([Folders](#folders)).
 - An SFTP session (`sftp`, `scp`) is checked per file operation as the action `ssh.sftp`, with its classes and the paths the target resolves ([sftp.md](sftp.md)).
@@ -29,6 +29,7 @@ The gateway parses the command as a bash command line (pipes, lists, `$(…)`, r
 | `secrets` | `printenv`, `env` and `set` without arguments, `history`; any argument or redirection that names `~/.ssh`, `.env`, `/proc/*/environ`, `/etc/shadow`, `.aws/credentials`, `.kube/config`, `.git-credentials`, `.netrc`, `.pgpass` |
 | `egress` | `curl`, `wget`, `scp`, `rsync`, `nc`, `socat`, `ssh`, `sftp`, `ftp`, `telnet` to any host other than `localhost`, `127.0.0.1`, `::1` and the resource's own host (those are `read`); a proxy option or a host the classifier cannot find is `egress` too |
 | `opaque` | Scripts and unknown programs or paths (`./deploy.sh`, `/opt/app/bin/x`), `python`, `perl`, `node` and other interpreters, `bash` without `-c` or with a non-literal `-c`, `awk` and `sed` scripts that run commands or write files, `git diff --ext-diff`, `eval`, `source`, `base64 -d`, `kubectl exec`, `docker run`, an unknown subcommand of a listed tool, shell functions, and anything that does not parse |
+| `admin` | No shell command has it by itself: it is the class of administration paths of web applications ([apps-presets.md](apps-presets.md#request-classes)), and a [class override](#class-overrides) may give it to a command. |
 
 Examples: `tail -n 50 /var/log/syslog | grep error` is `read`; `sudo systemctl restart nginx` is `privilege` and `write`; `cat ~/.ssh/id_ed25519` is `read` and `secrets`.
 
@@ -64,7 +65,7 @@ Rules on `write` or `opaque`, and the **Only allowed commands** preset, therefor
 
 ## Class overrides
 
-Owners and admins add overrides on **Policies**, **Command rules**, tab **Class overrides**, button **Add override** (`PolicyService` `CreateClassRule`, `DeleteClassRule`). An override has a pattern and one or more classes. It **replaces** the built-in classes of a matching command; the classes of its arguments (a `secrets` path, for example) still apply.
+Owners and admins add overrides on **Policies**, **Command rules**, tab **Class overrides**, button **Add override** (`PolicyService` `CreateClassRule`, `DeleteClassRule`). An override has a pattern and one or more classes. It **replaces** the built-in classes of a matching command; the classes of its arguments (a `secrets` path, for example) still apply. An override therefore also takes a class away: with `rm` → `admin`, `rm -rf` is no longer `destructive`, and neither your rules on `destructive` nor the agent baseline see it. List every class the command must keep.
 
 - The pattern is a glob per word, matched against the normalized command name and its leading arguments: `./deploy.sh`, `kubectl rollout *`, `backup-*`. Every word must match a literal argument.
 - When several overrides match, the one with more words wins, then the first by pattern.
@@ -96,7 +97,7 @@ Rules reach the gateways with the next policy snapshot (within about 2 seconds).
 
 ## Queries
 
-Database resources decide each query as the action `<type>.query` (`postgres.query`, `mysql.query`) with SQL classes and the context keys `db_name`, `tables` and `write_tables`. Command rules cover queries with the same classes; a query the classifier cannot parse is only `opaque`. Classes, approvals of queries and the agent credential: [databases.md](databases.md#query-checks); MySQL and MariaDB: [databases.md](databases.md#mysql-query-checks). The `redis.query`, `mongodb.query` and `elasticsearch.query` actions decide commands and requests with the classes of [redis.md](redis.md#query-checks), [mongodb.md](mongodb.md#query-checks) and [elasticsearch.md](elasticsearch.md#query-checks).
+Database resources decide each query as the action `<type>.query` (`postgres.query`, `mysql.query`) with SQL classes and the context keys `db_name`, `tables` and `write_tables`. Command rules cover queries with the same classes; a query the classifier cannot parse is only `opaque`. Classes, approvals of queries and the agent credential: [databases.md](databases.md#query-checks); MySQL and MariaDB: [databases.md](databases.md#mysql-query-checks). The `redis.query`, `mongodb.query` and `elasticsearch.query` actions decide commands and requests with the classes of [redis.md](redis.md#query-checks), [mongodb.md](mongodb.md#query-checks) and [elasticsearch.md](elasticsearch.md#query-checks). Each request of a web application is `site.query`, with one class. A rule on `admin` or `destructive` should list `opaque` too, because a request that cannot be read is only `opaque`. Some [application presets](apps-presets.md#approvals) ask for an approval of certain classes without any rule of yours; the reason is then `preset:approval`.
 
 ## Folders
 
@@ -196,6 +197,7 @@ AI agents ([agents.md](agents.md)) go through the same rules, in two passes: the
 | `agent:baseline:db_readonly` | Without a verified agent credential agents are denied the database, even under a custom `permit`. |
 | `agent:baseline:mcp_connect` | Agents open `mcp` sessions ([mcp-proxy.md](mcp-proxy.md#agents)). |
 | `agent:baseline:mcp_read` | Agents call tools of exactly the `read` class. |
+| `agent:baseline:l3_connect`, `agent:baseline:l3_read` | Agents open web applications (`site`) and send requests of exactly the `read` class ([apps-presets.md](apps-presets.md#agents)). |
 
 A command rule that names agents with `approval` appears as `command:<id>:agent`.
 
@@ -206,9 +208,9 @@ Owners and admins can write their own [Cedar](https://www.cedarpolicy.com) polic
 What a policy can use:
 
 - `principal`: `Werbot::User`, a member of `Werbot::Team` entities, or `Werbot::Agent` with `sponsor` (its `Werbot::User`) and `status` ([agents.md](agents.md#custom-cedar-for-agents)).
-- `action`: `Werbot::Action::"<type>.connect"`, `Werbot::Action::"<type>.exec"` and `Werbot::Action::"<type>.shell"` (for `ssh`: `ssh.connect`, `ssh.exec`, `ssh.shell`; each SFTP operation is `ssh.sftp`); a tool call of an `mcp` resource is `mcp.call` ([mcp-proxy.md](mcp-proxy.md#policies)).
+- `action`: `Werbot::Action::"<type>.connect"`, `Werbot::Action::"<type>.exec"` and `Werbot::Action::"<type>.shell"` (for `ssh`: `ssh.connect`, `ssh.exec`, `ssh.shell`; each SFTP operation is `ssh.sftp`); a tool call of an `mcp` resource is `mcp.call` ([mcp-proxy.md](mcp-proxy.md#policies)); a request of a web application is `site.query`.
 - `resource`: `Werbot::Resource` with `name`, `type` and its labels as tags (`resource.hasTag("env") && resource.getTag("env") == "prod"`).
-- `context`: `ip`, `country`, `weekday`, `hour` (UTC), `now`, `ip_blocked`, `port`, `cli_session_id`, for commands `command` (the command text), `classes` (a set of strings), `paths` (the normalized paths, a set of strings), `path_hits` and `path_outside` (ids of the folder rules a path hit or fell outside), and `approval_granted`; for a tool call `tool` (its name) and `args` (its arguments, read only under `has`: [mcp-proxy.md](mcp-proxy.md#arguments)); for a shell `console` (true while the console checks the line); for an SFTP operation `sftp_op` (its name, `""` otherwise; [sftp.md](sftp.md#rules-and-custom-cedar)); `kind` (`exec`, `terminal`, `stream`, `datagram`) and `run_id` (the agent run, empty for people).
+- `context`: `ip`, `country`, `weekday`, `hour` (UTC), `now`, `ip_blocked`, `port`, `cli_session_id`, for commands `command` (the command text), `classes` (a set of strings), `paths` (the normalized paths, a set of strings), `path_hits` and `path_outside` (ids of the folder rules a path hit or fell outside), and `approval_granted`; for a tool call `tool` (its name) and `args` (its arguments, read only under `has`: [mcp-proxy.md](mcp-proxy.md#arguments)); for a shell `console` (true while the console checks the line); for an SFTP operation `sftp_op` (its name, `""` otherwise; [sftp.md](sftp.md#rules-and-custom-cedar)); for a request of a `site` also `path`, `method`, `query_keys` and others ([apps-presets.md](apps-presets.md#custom-cedar)); `kind` (`exec`, `terminal`, `stream`, `datagram`, `http`) and `run_id` (the agent run, empty for people).
 
 Annotations:
 
@@ -253,7 +255,7 @@ Waiting for approval 0199f0c2-…, timeout 5m
 https://werbot.example.com/requests?id=0199f0c2-…
 ```
 
-- The approvers get the `access_request` email and see the request, with the command and its classes, on **Requests**. A command approval is never approved automatically and nobody approves their own command. The approvers are those of the approval policies that match the user and the resource; without a matching policy, the owners and admins ([jit.md](jit.md#approval-policies)).
+- The approvers get the `access_request` email and see the request, with the command and its classes, on **Requests**. A command approval is never approved automatically and nobody approves their own command; the sponsor of an agent may approve the agent's only while nobody else can and no policy sets `four_eyes` ([jit.md](jit.md#sponsors-of-agents)). The approvers are those of the approval policies that match the user (for an agent: `all_agents`) and the resource; without a matching policy, the owners and admins ([jit.md](jit.md#approval-policies)).
 - The wait lasts `command_approval_ttl` (default `5m`, `30s` to `1h`, **Settings**). The gateway learns the decision from the tunnel at once and also reads it every 15 seconds, so a lost notification delays the command by at most 15 seconds.
 - **Approved**: the user sees `Approved` on the same stream, and the gateway decides the command again on its current policy (a binding, lock or rule may have changed meanwhile) and runs it on the resource as it is now. If the resource's connection settings (for example its host or port) changed during the wait, the command is refused with `Access denied`. One approval covers one run of one command.
 - **Denied** or canceled: `Command denied: <message>`, or `Command denied: approval denied`.
@@ -276,7 +278,7 @@ The gateway can hide secrets in the output of exec sessions. The organization se
 | `all` | Every exec session. |
 | `none` | Nothing. |
 
-A change of the masking mode reaches the gateways within 2 seconds; output an agent got before that stays as it was.
+A change of the mode reaches the gateways within 2 seconds and applies to sessions that start after it. An open session, such as an agent's warm `db_query` or `http_request` session, keeps the mode it started with until it ends.
 
 What is masked, each match replaced by `[masked]`:
 
@@ -287,7 +289,7 @@ What is masked, each match replaced by `[masked]`:
 
 Limits:
 
-- Only exec output (stdout and stderr, without a PTY) and the rows of database sessions ([databases.md](databases.md#agent-sessions)) are masked. A terminal, including `ssh -t … <command>`, is never masked: holding back output would break interactive programs.
+- Only exec output (stdout and stderr, without a PTY), the rows of database sessions ([databases.md](databases.md#agent-sessions)), the results of MCP tools ([mcp-proxy.md](mcp-proxy.md)) and the answers of web applications to agents ([apps-presets.md](apps-presets.md#what-agents-do-not-see)) are masked. A terminal, including `ssh -t … <command>`, is never masked: holding back output would break interactive programs.
 - A secret shorter than 4 bytes is not masked.
 - The gateway checks whole lines and holds an unfinished line up to 4 KiB. In a longer line, a match split at a 4 KiB boundary is not masked.
 - A `BEGIN … PRIVATE KEY` line without a matching `END` hides the rest of that command's output.
@@ -295,4 +297,4 @@ Limits:
 
 ## Testing a command
 
-The test box (button **Test a command** on **Policies**, **Command rules**; `PolicyService` `TestCommand`, owners and admins) takes a user or an agent, a resource, a command and an optional working directory (`cwd`, default `~`; a database resource takes an SQL query instead, without `cwd`) and shows its classes, its paths and the decision now: allowed or denied, the rules that decided, whether an approval would be asked and the message. It uses the same class overrides, command rules, folder rules and custom policies as the gateways and does not run anything.
+The test box (button **Test a command** on **Policies**, **Command rules**; `PolicyService` `TestCommand`, owners and admins) takes a user or an agent, a resource, a command and an optional working directory (`cwd`, default `~`; a database resource takes an SQL query instead, without `cwd`, and a cluster takes a command without one) and shows its classes, its paths and the decision now: allowed or denied, the rules that decided, whether an approval would be asked and the message. It uses the same class overrides, command rules, folder rules and custom policies as the gateways and does not run anything. For a `site` type the request as `DELETE /v2/droplets/1`; a custom policy that reads the request (`context.path`, for example) or `context.kind` can decide otherwise on the gateway ([apps-presets.md](apps-presets.md#custom-cedar)).

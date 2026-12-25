@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -23,7 +25,8 @@ import (
 const (
 	PlanMaxSteps     = 50
 	PlanMaxText      = 65536  // bytes of one step as sent
-	PlanMaxQueryText = 16384  // bytes of the approval text of a query step: the gateway approves no longer one
+	PlanMaxQueryText = 16384  // bytes of the approval text of a query or request step: the gateway approves no longer one
+	PlanMaxPath      = 8192   // bytes of the path and query of a request step
 	PlanMaxTotal     = 262144 // bytes of all steps as sent
 	PlanDefaultTTL   = time.Hour
 	PlanMinTTL       = time.Minute
@@ -37,8 +40,21 @@ const (
 	DecisionDeny     = "deny"
 )
 
-// PlanStepInput is one step of a plan: a command, or a query on a database resource.
-type PlanStepInput struct{ Resource, Text string }
+// PlanStepInput is one step of a plan: Text, a command or a query on a
+// database resource, or Request, a request to a resource that takes them.
+type PlanStepInput struct {
+	Resource, Text string
+	Request        *PlanRequest
+}
+
+// PlanRequest is an HTTP request as a plan step. Path is its target with the
+// query; BodySHA256 is the lower-case hex SHA-256 of its body, "" without one.
+type PlanRequest struct{ Method, Path, BodySHA256 string }
+
+var (
+	requestMethod = regexp.MustCompile(`^[A-Z]{1,16}$`)
+	requestBody   = regexp.MustCompile(`^([0-9a-f]{64})?$`)
+)
 
 // PlanInput is a plan of an agent run; TTL 0 is PlanDefaultTTL.
 type PlanInput struct {
@@ -49,7 +65,7 @@ type PlanInput struct {
 
 // PlanStep is one step of a plan as the policy evaluated it. Text is the
 // gateway's approval text of the step and SHA256 its digest: a step covers a
-// command or query whose approval has the same digest.
+// command, query or request whose approval has the same digest.
 type PlanStep struct {
 	Idx            int
 	ResourceID     uuid.UUID
@@ -60,8 +76,8 @@ type PlanStep struct {
 }
 
 // StepEval is what the policy says of a step now: its approval text (a
-// command as given, a query in the gateway's canonical form), classes and
-// decision.
+// command as given, a query or request in the gateway's canonical form),
+// classes and decision.
 type StepEval struct {
 	Text     string
 	Classes  []string
@@ -73,6 +89,9 @@ type StepEval struct {
 // refuses it as an unknown name, telling nothing about it.
 type PlanEvaluator interface {
 	EvaluateStep(ctx context.Context, p principal.Principal, resourceID uuid.UUID, text string) (StepEval, error)
+	// EvaluateRequest is EvaluateStep of a request; a resource whose type has
+	// no request steps is apperr.ErrInvalidArgument.
+	EvaluateRequest(ctx context.Context, p principal.Principal, resourceID uuid.UUID, r PlanRequest) (StepEval, error)
 }
 
 // ProposePlan asks one approval for the steps of p's agent run. Every step is
@@ -134,10 +153,11 @@ func (in PlanInput) validate() (string, time.Duration, error) {
 	}
 	total := 0
 	for _, st := range in.Steps {
-		if err := stepText(st.Text); err != nil {
+		size, err := st.validate()
+		if err != nil {
 			return "", 0, err
 		}
-		total += len(st.Text)
+		total += size
 	}
 	if total > PlanMaxTotal {
 		return "", 0, invalid("plan steps exceed %d bytes", PlanMaxTotal)
@@ -150,10 +170,34 @@ func (in PlanInput) validate() (string, time.Duration, error) {
 	return reason, ttl, err
 }
 
-// stepText refuses an empty step, one over PlanMaxText bytes, or one the database cannot store.
+// validate checks st and returns its size.
+func (st PlanStepInput) validate() (int, error) {
+	if (st.Text == "") == (st.Request == nil) {
+		return 0, invalid("step needs exactly one of text or request")
+	}
+	if st.Request != nil {
+		return len(st.Request.Path), st.Request.validate()
+	}
+	return len(st.Text), stepText(st.Text)
+}
+
+// validate refuses a request no gateway takes; the evaluator reads the path.
+func (r PlanRequest) validate() error {
+	switch {
+	case !requestMethod.MatchString(r.Method) || r.Method == http.MethodConnect:
+		return invalid("request method must be 1 to 16 upper-case letters and not CONNECT")
+	case !strings.HasPrefix(r.Path, "/") || len(r.Path) > PlanMaxPath:
+		return invalid("request path must start with / and have at most %d bytes", PlanMaxPath)
+	case !requestBody.MatchString(r.BodySHA256):
+		return invalid("body_sha256 must be 64 lower-case hex digits or empty")
+	}
+	return nil
+}
+
+// stepText refuses a text over PlanMaxText bytes or one the database cannot store.
 func stepText(t string) error {
 	switch {
-	case t == "" || len(t) > PlanMaxText:
+	case len(t) > PlanMaxText:
 		return invalid("a step has 1 to %d bytes", PlanMaxText)
 	case !utf8.ValidString(t) || strings.ContainsRune(t, 0):
 		return invalid("a step must be UTF-8 without NUL")
@@ -198,14 +242,14 @@ func (s *Service) evaluateSteps(ctx context.Context, p principal.Principal, in [
 	out := make([]PlanStep, len(in))
 	for i, st := range in {
 		r := res[st.Resource]
-		ev, err := s.cfg.Plans.EvaluateStep(ctx, p, r.ID, st.Text)
+		ev, err := s.evaluateStep(ctx, p, r.ID, st)
 		if errors.Is(err, apperr.ErrNotFound) {
 			return nil, invalid("unknown resource %q", st.Resource)
 		}
 		if err != nil {
 			return nil, err
 		}
-		if err := checkEval(ev, runsQueries(r.Type)); err != nil {
+		if err := checkEval(ev, st.kind(r.Type)); err != nil {
 			return nil, err
 		}
 		stepSHA := sha256.Sum256([]byte(ev.Text))
@@ -215,11 +259,31 @@ func (s *Service) evaluateSteps(ctx context.Context, p principal.Principal, in [
 	return out, nil
 }
 
-// checkEval refuses a query step the gateway could never approve and an evaluation without text or decision.
-func checkEval(ev StepEval, query bool) error {
+// evaluateStep evaluates st on resource id.
+func (s *Service) evaluateStep(ctx context.Context, p principal.Principal, id uuid.UUID, st PlanStepInput) (StepEval, error) {
+	if st.Request != nil {
+		return s.cfg.Plans.EvaluateRequest(ctx, p, id, *st.Request)
+	}
+	return s.cfg.Plans.EvaluateStep(ctx, p, id, st.Text)
+}
+
+// kind says what st is on a resource of type typ.
+func (st PlanStepInput) kind(typ string) string {
 	switch {
-	case query && len(ev.Text) > PlanMaxQueryText:
-		return invalid("query step exceeds %d bytes", PlanMaxQueryText)
+	case st.Request != nil:
+		return "request"
+	case runsQueries(typ):
+		return "query"
+	}
+	return "command"
+}
+
+// checkEval refuses a query or request step the gateway could never approve and
+// an evaluation without text or decision.
+func checkEval(ev StepEval, kind string) error {
+	switch {
+	case kind != "command" && len(ev.Text) > PlanMaxQueryText:
+		return invalid("%s step exceeds %d bytes of approval text", kind, PlanMaxQueryText)
 	case ev.Text == "":
 		return errors.New("access: plan step evaluated without text")
 	case ev.Decision != DecisionAllow && ev.Decision != DecisionApproval && ev.Decision != DecisionDeny:

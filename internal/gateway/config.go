@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,6 +32,7 @@ type Config struct {
 	Name          string // instance hostname in the pool
 	IdleTimeout   time.Duration
 	HTTPAddr      string // empty: disabled
+	HTTPSAddr     string // the https front of web applications; empty: disabled
 	DrainTimeout  time.Duration
 	MaxSessions   int
 	SpoolMax      int64         // recording spool size cap in bytes
@@ -81,7 +81,7 @@ const DefaultSpoolMax int64 = 1 << 30
 
 // ConfigVars lists the WERBOT_GATEWAY_* variables in Config field order.
 func ConfigVars() []string {
-	return []string{envServer, envToken, envDataDir, envSSHAddr, envProxy, envName, envIdle, envHTTPAddr, envDrain, envMaxSess, envSpoolMax, envMaxDur, envWSAddr, envWSTLSCert, envWSTLSKey, envTrustedProxies}
+	return []string{envServer, envToken, envDataDir, envSSHAddr, envProxy, envName, envIdle, envHTTPAddr, envHTTPSAddr, envDrain, envMaxSess, envSpoolMax, envMaxDur, envWSAddr, envWSTLSCert, envWSTLSKey, envTrustedProxies}
 }
 
 func orDefault(s, def string) string {
@@ -134,6 +134,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	fs.StringVar(&c.Name, "name", name, "instance hostname")
 	fs.DurationVar(&c.IdleTimeout, "idle-timeout", c.IdleTimeout, "session idle timeout")
 	fs.StringVar(&c.HTTPAddr, "http-addr", env[envHTTPAddr], "readyz/metrics address; empty disables")
+	fs.StringVar(&c.HTTPSAddr, "https-addr", env[envHTTPSAddr], "https front address for web applications; empty disables")
 	fs.DurationVar(&c.DrainTimeout, "drain-timeout", c.DrainTimeout, "shutdown drain timeout")
 	fs.IntVar(&c.MaxSessions, "max-sessions", c.MaxSessions, "concurrent session limit")
 	spoolMax := fs.String("spool-max", orDefault(env[envSpoolMax], strconv.FormatInt(DefaultSpoolMax, 10)), "recording spool size cap: bytes or KiB/MiB/GiB")
@@ -261,31 +262,3 @@ func ParseJoinToken(s string) (caFingerprint string, err error) {
 	}
 	return m[2], nil
 }
-
-// errNoIdentity means dataDir has never held a complete identity.
-var errNoIdentity = errors.New("no instance identity")
-
-// identityError reports why dataDir holds no usable instance identity: none was saved,
-// its gateway.json is corrupt, or its client certificate does not load or has expired.
-// nil means enrolled.
-func identityError(dataDir string) error {
-	if _, err := os.Stat(filepath.Join(dataDir, stateFile)); err != nil {
-		return errNoIdentity
-	}
-	st, cs, err := loadIdentity(dataDir)
-	if err != nil {
-		return err
-	}
-	if st.GatewayID == uuid.Nil || st.InstanceID == uuid.Nil {
-		return fmt.Errorf("%s has no gateway_id or instance_id", stateFile)
-	}
-	if exp := cs.Leaf().NotAfter; !time.Now().Before(exp) {
-		return fmt.Errorf("gateway certificate expired at %s", exp.UTC().Format(time.RFC3339))
-	}
-	return nil
-}
-
-// Enrolled reports whether dataDir holds a usable instance identity: a corrupt
-// gateway.json or an expired or unloadable certificate counts as not enrolled, so the
-// instance enrolls again.
-func Enrolled(dataDir string) bool { return identityError(dataDir) == nil }

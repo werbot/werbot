@@ -95,6 +95,10 @@ func (r *rig) fill(t testing.TB, tn dbtest.Tenant) {
 		tn.Member, tn.IDP, tn.ID)
 	r.exec(t, `INSERT INTO org_ca (org_id, purpose, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at)
 		VALUES ($1, 'user', 'x', 'x', 'pub', 'x', 'x', 'next', 'rotating', now())`, tn.ID)
+	r.exec(t, "INSERT INTO gateway_tls_cert (gateway_id, org_id, cert_pem, key_ciphertext, key_id, not_after) VALUES ($1, $2, 'pem', 'x', 'x', now())", tn.Pool, tn.ID)
+	r.exec(t, "INSERT INTO oidc_app_client (org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris) VALUES ($1, $2::uuid, $2::uuid::text, 'x', 'x', '{https://app.example.test/cb}')",
+		tn.ID, tn.Resource)
+	r.exec(t, "INSERT INTO saml_idp_key (org_id, cert_pem, key_ciphertext, key_id, next_cert_pem, next_key_ciphertext, next_key_id) VALUES ($1, 'pem', 'x', 'x', 'next', 'x', 'x')", tn.ID)
 	for _, c := range r.cols {
 		for _, name := range c.Ciphertexts {
 			ct, id, err := r.box.Seal([]byte(plainOf(tn.ID, c, name)))

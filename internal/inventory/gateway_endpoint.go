@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -117,7 +116,7 @@ func (g *Gateways) relayURL(id uuid.UUID, relay bool) string {
 // A nil relay keeps the switch; otherwise it is set and written to the audit event.
 // Owners and admins only.
 func (g *Gateways) Update(ctx context.Context, id uuid.UUID, sshAddress, wsURL string, relay *bool) (Gateway, error) {
-	var row dbq.ListGatewaysRow
+	var row poolRow
 	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
 		if err := errors.Join(validAddress(sshAddress), validateWSURL(wsURL)); err != nil {
 			return err
@@ -136,21 +135,13 @@ func (g *Gateways) Update(ctx context.Context, id uuid.UUID, sshAddress, wsURL s
 		if err := userActor(ctx, p).audit(ctx, tx, p.OrgID, "gateway.update", "gateway", id, data); err != nil {
 			return err
 		}
-		rows, err := st.ListGateways(ctx, p.OrgID)
-		if err != nil {
-			return err
-		}
-		i := slices.IndexFunc(rows, func(r dbq.ListGatewaysRow) bool { return r.ID == id })
-		if i < 0 {
-			return errGatewayNotFound
-		}
-		row = rows[i]
-		return nil
+		row, err = readPool(ctx, st, tx, p.OrgID, id)
+		return err
 	})
 	if err != nil {
 		return Gateway{}, err
 	}
-	out, _ := g.toGateway(ctx, row) // the update is done: a key not read now only leaves HostKey empty
+	out, _ := g.gatewayView(ctx, row) // the update is done: a key not read now only leaves HostKey empty
 	return out, nil
 }
 

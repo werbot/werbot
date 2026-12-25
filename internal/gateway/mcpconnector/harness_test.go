@@ -72,7 +72,7 @@ func (h *harness) session(stream net.Conn) *gateway.Session {
 	return &gateway.Session{
 		ID: uuid.New(), Kind: gateway.KindStream, Front: "test", User: user,
 		Resource: gateway.Resource{ID: uuid.New(), Name: "issues", Type: "mcp", Config: raw},
-		Secret:   h.secret, Stream: stream, Target: "127.0.0.1:10443", Recording: h.rec, Metrics: h.reg,
+		Secret:   h.secret, Stream: struct{ io.ReadWriteCloser }{stream}, Target: "127.0.0.1:10443", Recording: h.rec, Metrics: h.reg,
 		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
 			h.dials.Add(1)
 			var d net.Dialer

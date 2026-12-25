@@ -32,6 +32,7 @@ type sshFront struct {
 	log              *slog.Logger
 	handshakeTimeout time.Duration // closes a connection that has not authenticated by then
 	keepalive        time.Duration // keepalive@openssh.com period while a session waits to open
+	stuckGrace       time.Duration // how long a client may hold a session after its end (sshClient.watch)
 
 	once   sync.Once
 	srv    *ssh.Server   // shared by every listener; built by the first Serve
@@ -39,7 +40,7 @@ type sshFront struct {
 }
 
 func newSSHFront(cfg Config, hostKey gossh.Signer, logger *slog.Logger) *sshFront {
-	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second}
+	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 30 * time.Second}
 }
 
 // Serve accepts SSH connections on ln until ctx ends, then closes ln. It may run
@@ -77,7 +78,7 @@ func (f *sshFront) server(p *Pipeline) *ssh.Server {
 }
 
 func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
-	h := &sshHandler{p: p, log: f.log, keepalive: f.keepalive}
+	h := &sshHandler{p: p, log: f.log, keepalive: f.keepalive, stuckGrace: f.stuckGrace}
 	srv := &ssh.Server{
 		Version:          "Werbot_" + strings.ReplaceAll(version.Version, "-", "_"),
 		PublicKeyHandler: h.auth,
@@ -148,9 +149,10 @@ func (h *sshHandler) authFailed(ctx ssh.Context) {
 }
 
 type sshHandler struct {
-	p         *Pipeline
-	log       *slog.Logger
-	keepalive time.Duration
+	p          *Pipeline
+	log        *slog.Logger
+	keepalive  time.Duration
+	stuckGrace time.Duration
 }
 
 // auth checks the key and the login. x/crypto also calls it for keys the client
@@ -225,7 +227,7 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.Prohibited, usageText)
 		return
 	}
-	ec := &earlyChannel{nc: nc}
+	ec := &earlyChannel{nc: nc, client: &sshClient{}}
 	r := h.request(ctx, resource, kind, Window{}, net.JoinHostPort(d.Host, strconv.FormatUint(uint64(d.Port), 10)))
 	r.Accept = ec.accept
 	sess, err := h.p.Open(ctx, r)
@@ -247,7 +249,7 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 	defer ch.Close() //nolint:errcheck // the client may be gone
 	attach(sess, kind, ch)
 	defer session(ctx)()
-	_ = h.p.Run(ctx, sess, c) // the pipeline logs connector errors
+	_ = h.run(ctx, ec.client, sess, c) // the pipeline logs connector errors
 }
 
 // request is the OpenRequest of the key that signed the handshake; a
@@ -264,6 +266,7 @@ func (h *sshHandler) request(ctx ssh.Context, resource string, kind Kind, w Wind
 		r.Identity, r.Handshake = a.id, &Handshake{User: a.u, At: a.at}
 	}
 	r.Transport, _ = ctx.Value(transportKey{}).(string)
+	r.portToken, _ = ctx.Value(portTokenKey{}).(uuid.UUID)
 	r.MFA.Method, _ = ctx.Value(mfaMethodKey{}).(string)
 	sid, _ := ctx.Value(ssh.ContextKeySessionID).(string) // hex, set with the connection metadata
 	r.MFA.Session, _ = hex.DecodeString(sid)

@@ -211,6 +211,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s.Identity.SetSupportAccess(s.supportBanner)
 	mails.Failed = s.Support.MailFailed
 	periodic = append(periodic, supportaccess.RegisterJobs(workers, s.Support)...)
+	s.Inventory.FreshFactor = identity.CheckFreshMFA
 	s.Identity.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: s.Access.RevokeMemberAccess,
 		EndAgentRuns: s.Agents.EndSponsorRuns, TerminateSessions: s.Sessions.TerminateUserSessions, EndSessionRuns: s.Agents.EndSessionRuns,
 		EndSupportAccess: s.Support.AccountDeleted})

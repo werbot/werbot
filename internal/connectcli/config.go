@@ -29,6 +29,9 @@ const (
 	usageText          = "usage: werbot connect [flags] [<local_port>:]<resource>[:<target_port>] ..."
 )
 
+// errExecOne refuses --exec without exactly one http resource.
+var errExecOne = errors.New("--exec needs exactly one http resource")
+
 // ConfigVars lists the WERBOT_CONNECT_* variables in Config field order.
 func ConfigVars() []string { return []string{envGateway, envLogin} }
 
@@ -49,6 +52,12 @@ type Config struct {
 	// RelayClient) signs in to it; neither has a flag or a variable.
 	RelayURL   string
 	HTTPClient *http.Client
+	// Exec (--exec) runs a command with the URL and token of the only http
+	// resource in WERBOT_SITE_URL and WERBOT_SITE_TOKEN, for a cluster with
+	// KUBECONFIG; Run ends with it.
+	Exec string
+	// Once (--once) closes each TCP port after its first connection.
+	Once bool
 }
 
 // Spec is one [<local_port>:]<resource>[:<target_port>] argument; 0 means not given.
@@ -112,6 +121,8 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	fs.StringVar(&c.Login, "login", getenv(envLogin), "Werbot login")
 	fs.StringVar(&c.Identity, "i", "", "private key file (default: ssh-agent from SSH_AUTH_SOCK, else ~/.ssh/id_ed25519)")
 	fs.StringVar(&c.KnownHosts, "known-hosts", "", "known_hosts file (default ~/.ssh/known_hosts)")
+	fs.StringVar(&c.Exec, "exec", "", "run a command (split on spaces) with WERBOT_SITE_URL and WERBOT_SITE_TOKEN of the http resource, or KUBECONFIG of a cluster; exit with its code")
+	fs.BoolVar(&c.Once, "once", false, "close each TCP port after its first connection")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) { // parse errors are returned, help is printed
 			fs.SetOutput(os.Stderr)
@@ -120,13 +131,8 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 		}
 		return c, fmt.Errorf("connect flags: %w", err)
 	}
-	switch {
-	case c.Gateway == "":
-		return c, fmt.Errorf("the gateway is required: set --gateway or %s", envGateway)
-	case c.Login == "":
-		return c, fmt.Errorf("the login is required: set --login or %s", envLogin)
-	case fs.NArg() == 0:
-		return c, errors.New(usageText) //nolint:staticcheck // a usage line ends with "..."
+	if err := c.required(fs.NArg()); err != nil {
+		return c, err
 	}
 	if err := c.parseGateway(); err != nil {
 		return c, err
@@ -146,6 +152,22 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 		c.KnownHosts = filepath.Join(home, ".ssh", "known_hosts")
 	}
 	return c, nil
+}
+
+// required checks what LoadConfig needs before parsing: the gateway, the
+// login and nargs resources, exactly one with --exec.
+func (c *Config) required(nargs int) error {
+	switch {
+	case c.Gateway == "":
+		return fmt.Errorf("the gateway is required: set --gateway or %s", envGateway)
+	case c.Login == "":
+		return fmt.Errorf("the login is required: set --login or %s", envLogin)
+	case nargs == 0:
+		return errors.New(usageText) //nolint:staticcheck // a usage line ends with "..."
+	case c.Exec != "" && nargs != 1:
+		return errExecOne
+	}
+	return nil
 }
 
 // parseGateway moves a ws:// or wss:// gateway to WSURL; a host[:port] gets

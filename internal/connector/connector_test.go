@@ -41,6 +41,17 @@ func TestRegisterRejectsBadRecordedAndEndpoint(t *testing.T) {
 	assert.False(t, d.Records(KindStream))
 }
 
+func TestKindHTTPRegistered(t *testing.T) {
+	t.Cleanup(func() { registry = nil })
+	assert.NotPanics(t, func() {
+		h := valid("h")
+		h.Kinds = []Kind{KindHTTP, KindStream}
+		h.Recorded = []Kind{KindHTTP}
+		Register(h)
+	})
+	assert.Panics(t, func() { b := valid("b"); b.Kinds = []Kind{"bogus"}; Register(b) })
+}
+
 func TestEndpointOf(t *testing.T) {
 	ty := valid("e")
 	ty.NewConfig = func() proto.Message { return &wrapperspb.StringValue{} }

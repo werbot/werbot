@@ -49,7 +49,7 @@ func TestSSHArgs(t *testing.T) {
 		"alice+db@db.werbot.example.com", "uptime", "-a",
 	}, got)
 
-	_, err = sshArgs(dir, exe, testServer, testProfile, &werbotv1.AccessibleResource{Name: "db"}, nil)
+	_, err = sshArgs(dir, exe, testServer, testProfile, &werbotv1.AccessibleResource{Name: "db", Kinds: []string{"terminal"}}, nil)
 	assert.EqualError(t, err, "gateway address for db is not set; ask an admin to set it on the Gateways page")
 }
 

@@ -4,6 +4,7 @@ package inventory
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"time"
@@ -145,6 +146,9 @@ func validateConfig(t connector.Type, cfg proto.Message) ([]byte, error) {
 		return nil, invalid("config does not match type %q", t.Name)
 	}
 	if err := t.Validate(cfg); err != nil {
+		if errors.Is(err, apperr.ErrFailedPrecondition) {
+			return nil, err // a config this build cannot serve yet, not a wrong one
+		}
 		return nil, invalid("%v", err)
 	}
 	return protojson.Marshal(cfg)
@@ -158,6 +162,7 @@ func toResource(r dbq.GetResourceRow) (Resource, error) {
 		Health:              healthStatus(r.HealthState, r.HealthCheckedAt, r.HealthError),
 		AgentReadonlyStatus: r.AgentReadonlyStatus, AgentReadonlyDetail: r.AgentReadonlyDetail,
 	}
+	res.Health.Warnings, res.Health.Version = r.HealthWarnings, r.HealthVersion
 	if err := json.Unmarshal(r.Labels, &res.Labels); err != nil {
 		return Resource{}, fmt.Errorf("inventory: decode labels: %w", err)
 	}

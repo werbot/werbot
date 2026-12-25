@@ -23,8 +23,11 @@ const maxApprovalText = 16384
 // parameters a line with them as the querylog shows them. An approval in one
 // database, or of one set of parameters, never covers another. A tool call's
 // is the tool and its canonical arguments (Params[0]): "<tool> <json>"; a
-// file op's is its text with the resolved paths.
+// file op's is its text with the resolved paths. An op with Approval has that.
 func ApprovalText(op Op) string {
+	if op.Approval != "" {
+		return op.Approval
+	}
 	switch op.Kind {
 	case "tool_call":
 		return toolApprovalText(op)
@@ -109,6 +112,8 @@ func (g *Guard) approvable(op Op) (*statement, bool) {
 	if op.Kind != "parse" && op.Kind != "execute" {
 		return nil, true
 	}
+	g.checkMu.Lock()
+	defer g.checkMu.Unlock()
 	st := g.stmts[op.Statement]
 	return st, st != nil && st.sha == g.sha(op) && (op.Text != "" || op.Kind == "parse")
 }
@@ -123,6 +128,8 @@ func (g *Guard) approved(op Op, st *statement, text string, v Verdict) Verdict {
 		return Refused(v, denyMessage(d.Message, v.Classes))
 	}
 	if st != nil {
+		g.checkMu.Lock()
+		defer g.checkMu.Unlock()
 		st.approved, st.approvedAt = sha256.Sum256([]byte(text)), time.Now()
 	}
 	v.Allow, v.Obligations, v.Message, v.PolicyIDs = true, nil, "", d.Reasons

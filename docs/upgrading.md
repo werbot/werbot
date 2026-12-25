@@ -11,6 +11,10 @@ Werbot follows semantic versioning from `v1.0.0`:
 
 ## Release notes
 
+### Kubernetes clusters
+
+The `kubernetes` resource type is new ([kubernetes.md](kubernetes.md)). Migrations `01060` (child sessions) and `01062` (resource checks) run at server start. A pool serves clusters once every online instance runs this release.
+
 ### 1.0 → 1.1: client and server binaries
 
 `werbot` is split into two programs. Check these changes before you upgrade:
@@ -183,6 +187,49 @@ This release adds the SSH relay, a version policy for gateways, one-command gate
 - **Legal holds of Werbot Enterprise.** Migration `00006` of the module `worm` adds the notes about who set the S3 legal hold of an object. Who set those on recordings that were held before 1.3 is not known: the release of such a hold leaves them on the objects, shows how many there are and gives their list ([Recording retention](https://docs.werbot.com/enterprise/worm/#legal-holds-that-stay)). Give the access key of the recordings bucket, and of the own buckets of organizations, the permission `s3:GetObjectLegalHold`; without it new holds work too, but their release leaves the S3 legal holds as well.
 - **Stop time.** The stop times of the 1.2 files left out the relay between replicas, which needs up to 13 s. The compose files of 1.3 wait 90 s (`deploy/docker-compose.yaml` and the demo, built-in gateway), 60 s (standalone gateways) and 40 s (server of the cluster example). A compose file, systemd unit or pod spec of your own needs `stop_grace_period`, `TimeoutStopSec` or `terminationGracePeriodSeconds` to match ([install.md](install.md#docker-compose), [scaling.md](scaling.md#kubernetes)).
 - **Set up on the server.** `werbot-server setup` creates the first account and its organization from a shell on the server ([organizations.md](organizations.md#set-up-on-the-server)).
+
+### Web applications and local ports
+
+The release adds the `site` resource type (web applications at `https://<slug>.<apps domain>`, [apps.md](apps.md)) with [application presets](apps-presets.md), the command class `admin` and the agent tool `http_request`, and changes `werbot connect`. Check these before you upgrade:
+
+- **Upgrade the server first.** A gateway that is newer than its server asks the server for the apps certificate and gets `Unimplemented`: its `https` front (`WERBOT_GATEWAY_HTTPS_ADDR`) then runs without a certificate, accepts no TLS handshake and logs one line for each change of state. It starts serving after the server is upgraded, within a minute; nothing else on the gateway is affected. A gateway newer than the server stays unsupported ([Gateways](#gateways)).
+- **Migrations.** The server applies `01000` to `01003`, `01020`, `01040` and `01041` at start. They apply also when a migration with a higher number is already in the database (migrations run out of order), so no manual step is needed. They add the apps domain of a pool, app sessions and login codes, the session kinds `http` and front `https`, the credential kinds `basic` and `cookie`, a unique subdomain per pool (`01003`; it cannot fail on an existing database, since resource names are already unique), the OIDC clients of applications (`01040`), and the SAML signing key of an organization (`01041`). After later migrations `goose down` below `01000` does nothing; downgrade by restoring the backup ([Downgrade](#downgrade)).
+- **Class `admin`: servers, then gateways, then rules.** Migration `01020` lets command rules and class overrides name the new class `admin`. A gateway of an earlier release does not know the class and refuses the whole policy snapshot of an organization that uses it in a class override, so it keeps deciding by its last snapshot. A server of an earlier release closes the connection of a gateway that reports the class. Upgrade the servers, then every gateway, and only then save a rule or an override with `admin`.
+- **`http_request` and the client.** Over `/mcp` the tool comes with the upgraded server. Over stdio it is part of the `werbot` client: upgrade the client on each machine that runs `werbot mcp`.
+- **Agents reach sites.** An agent whose sponsor may open a `site` sends `read` requests to it without a rule of its own. Lock the agents out with a command rule on `read` or a custom `forbid` where you do not want that ([apps-presets.md](apps-presets.md#agents)).
+- **Existing rules cover sites.** A command rule on labels applies to a `site` that carries them, by the class of each request: a rule that asks for an approval of `write` also holds the `POST` requests of an application.
+- **Reserved preset names.** A new resource preset cannot take the name of a built-in application preset (`grafana`, `gitea`, …). An existing one keeps its name and still works; the two are different entries in the type list.
+- **Sign in with Werbot.** A `site` can sign its people in through Werbot as an OpenID Connect provider ([idp.md](idp.md)). It is off until an owner or admin creates a client on the resource. The discovery document now also lists the client authentication `client_secret_post`; `werbot` and MCP clients work as before. The authorization server ignores request parameters whose names are not in lower case.
+- **`/oauth/token` takes only `POST`.** So do `/oauth/revoke`, `/oauth/introspect` and `/oauth/device_authorization`. Any other method gets `405` with `Allow: POST`, for every client: a `GET` would put secrets into the address. All answers of `/oauth/token` carry `Cache-Control: no-store`. The `werbot` client uses `POST`; check scripts of your own.
+- **Logs of a proxy.** When a proxy in front of the server logs full URLs, turn off the query for `/oauth/authorize/callback` and `/apps/<id>/open` before you use this sign-in. In front of the gateways do the same for `/.werbot/login`, `/.werbot/callback` and the redirect addresses of the applications ([idp.md](idp.md#what-the-application-must-do-itself)).
+- **Cloud consoles.** The resource types `gcp_console` and `azure_portal` sign people in to the Google Cloud console and the Azure portal ([idp-consoles.md](idp-consoles.md)). They use no gateway. Create them after every server replica is upgraded. An old replica that creates the first pool of the organization puts existing consoles into it, and this pool can then not be deleted (`gateway still serves resources`). Open each console resource on an upgraded server and save it once: that takes it out of the pool.
+- **Path `/saml/`.** The cloud consoles use `/saml/` on `WERBOT_PUBLIC_URL`. A proxy in front of the server that passes only known paths has to pass this one too.
+- **New dependencies.** The server includes `github.com/russellhaering/goxmldsig` v1.6.1 and `github.com/beevik/etree` v1.8.1 for SAML signatures, with `github.com/jonboulle/clockwork` v0.5.0. No new environment variable for them.
+- **Nothing changes for existing resources and the default pools.** The `https` front is off until `WERBOT_GATEWAY_HTTPS_ADDR` is set and a pool has an apps domain.
+- **`werbot connect` on Linux.** A TCP port now closes a connection from a process of another user, so a client started with `sudo` or by another account (for example `sudo psql -h 127.0.0.1`) is refused: run the client as the user that runs `werbot connect`. Other systems are not affected ([security.md](security.md#local-port)).
+
+### Stricter approvals, logins and agent runs
+
+This release is stricter about approvals for agents, new logins and denied agents. Check these changes before you upgrade:
+
+- **Sponsors of agents.** A sponsor no longer approves or denies the requests of their own agent when another member could approve them. This holds for requests that wait during the upgrade too. In an organization with one owner and no other approver nothing changes: the owner goes on deciding for their agents. A plan or a request by labels whose resources have different approvers is refused with `no one can approve this request` when only the sponsor covers all of them. `four_eyes` stays a complete ban ([jit.md](jit.md#sponsors-of-agents)).
+- **Reserved logins.** New users cannot get the logins `admin`, `administrator` and `root`. Setup and the invitation answer `login "admin" is reserved, choose another`; an identity provider or SCIM gives `admin-2`. Users who have such a login keep it, and a login cannot be changed. An application with [header sign-in](apps-presets.md#header-sign-in) receives it, so look for these users first (the first query below).
+- **Pause of an agent run.** Denials now add up over all sessions of a run; before, every new session set the count back to 0. A run that gets refusals on databases or through MCP can therefore pause sooner, at the fifth one. An allowed SSH command, **Resume** or more than 10 minutes without a denial starts the count again ([agents.md](agents.md#pause-after-denials)).
+
+The web applications and cloud consoles are new in this release. If you already ran them from an earlier build, these points change for you; otherwise know them before you start:
+
+- **Grafana Live.** Its WebSocket is `write`, like every other. Agents open it only when a rule gives them `write`. People lose it only where a rule on `write` refuses it or asks for an approval. The gateway decides the class, so the change comes with each upgraded gateway ([apps-presets.md](apps-presets.md#websocket-messages-are-not-checked)).
+- **Azure consoles and verified emails.** An Azure console, and any console with the NameID format **Email address**, opens only for a person with a verified email. The upgrade verifies nobody. The owner from the first setup, and everybody who has neither reset the password by mail nor signed in through a provider that vouches since v1.2.0, may be unverified (the second query below). What each of them has to do, also without SMTP: [idp-consoles.md](idp-consoles.md#consoles-that-need-a-verified-email).
+- **Second factor for consoles.** Creating a console and changing its settings need a fresh second factor, as OIDC clients do. A script gets `mfa required` ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)).
+- **Images and fonts under a masking rule** (Enterprise) are shown; they were refused. The filter does not look inside them, so a scan, a chart or the metadata of an image can show personal data ([gateway.md](gateway.md#output-filters)).
+- **Renewed cookies.** When an application renews a cookie of a `cookie` credential, people see `[masked]` as its value, as agents do. A page whose script reads this cookie can stop working ([apps.md](apps.md#credentials)).
+
+Both queries only read:
+
+```sql
+SELECT login, email FROM users WHERE login IN ('admin', 'administrator', 'root');
+SELECT login, email FROM users WHERE email_verified_at IS NULL;
+```
 
 ## Backup
 

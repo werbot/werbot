@@ -47,10 +47,11 @@ SELECT greatest(extract(epoch FROM expires_at - clock_timestamp()), 0)::float8 A
 WHERE org_id = @org_id AND user_id = @user_id AND support_request_id = @support_request_id::uuid AND disabled_at IS NULL;
 
 -- name: OpenAgentSession :one
--- An open session of an agent run served by the instance.
+-- An open session of an agent run served by the instance; a child has no
+-- credential (its parent has it).
 SELECT agent_run_id::uuid AS agent_run_id, resource_id::uuid AS resource_id FROM session
 WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND ended_at IS NULL
-  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL;
+  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL;
 
 -- name: SessionInOrg :one
 SELECT EXISTS (SELECT 1 FROM session WHERE id = @id AND org_id = @org_id);
@@ -106,7 +107,7 @@ VALUES (@session_id, @org_id, @store, @format, 1, @enc_key)
 ON CONFLICT DO NOTHING;
 
 -- name: SessionResourceType :one
-SELECT s.kind, s.command, r.type
+SELECT s.kind, s.command, s.parent_id, r.type
 FROM session s
 JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 WHERE s.id = @id AND s.org_id = @org_id;
@@ -146,7 +147,7 @@ WHERE session_id = @session_id AND org_id = @org_id;
 -- the name of the request, also after the access and without the account. They chose
 -- it themselves: support_request_id tells them from everybody else.
 SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
-       s.kind, s.target, s.front,
+       s.kind, s.target, s.front, s.parent_id,
        (s.ended_at IS NULL AND s.kind = 'terminal' AND s.gateway_instance_id IS NOT NULL)::bool AS live, coalesce(s.command, '')::text AS command, s.classes, s.paths, s.bytes_up, s.bytes_down, s.datagrams_up, s.datagrams_down,
        coalesce((
            SELECT sr.requester_name FROM support_access_request sr WHERE sr.id = s.support_request_id AND sr.org_id = s.org_id
@@ -170,6 +171,7 @@ WHERE s.org_id = @org_id
   AND (sqlc.narg(to_ts)::timestamptz IS NULL OR s.started_at < sqlc.narg(to_ts))
   AND (@status::text = '' OR (@status::text = 'active') = (s.ended_at IS NULL))
   AND (sqlc.narg(id)::uuid IS NULL OR s.id = sqlc.narg(id))
+  AND (sqlc.narg(parent_id)::uuid IS NULL OR s.parent_id = sqlc.narg(parent_id))
 ORDER BY s.started_at DESC, s.id DESC
 LIMIT @row_limit::int OFFSET @row_offset::int;
 
@@ -273,11 +275,12 @@ WHERE t.id = @id AND t.org_id = @org_id AND t.gateway_instance_id = @instance_id
 DELETE FROM stream_ticket WHERE expires_at < now() - make_interval(secs => @after_secs::float8);
 
 -- name: OpenSession :one
--- A session of the organization with whether instance_id serves it and has ended.
-SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip,
+-- A session of the organization with whether instance_id serves it and has
+-- ended; a child has no credential (its parent has it).
+SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip, app_session_id,
        coalesce(gateway_instance_id = @instance_id::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
 FROM session
-WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS NOT NULL;
+WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL;
 
 -- name: QuerylogRecording :one
 -- The chunks of a querylog.ingest job's recording and its session's start.

@@ -82,6 +82,35 @@ type AgentToolCall struct {
 	Source      string
 }
 
+type AppLoginCode struct {
+	CodeHash      []byte
+	StateHash     []byte
+	OrgID         uuid.UUID
+	UserID        uuid.UUID
+	ResourceID    uuid.UUID
+	GatewayID     uuid.UUID
+	UserSessionID uuid.UUID
+	ExpiresAt     time.Time
+	UsedAt        *time.Time
+	CreatedAt     time.Time
+}
+
+type AppSession struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	UserID        uuid.UUID
+	ResourceID    uuid.UUID
+	GatewayID     uuid.UUID
+	TokenHash     []byte
+	UserSessionID *uuid.UUID
+	CliSessionID  *uuid.UUID
+	AgentRunID    *uuid.UUID
+	CreatedAt     time.Time
+	LastSeenAt    time.Time
+	ExpiresAt     time.Time
+	RevokedAt     *time.Time
+}
+
 type Approval struct {
 	ID                uuid.UUID
 	OrgID             uuid.UUID
@@ -285,6 +314,7 @@ type Gateway struct {
 	SshAddress        string
 	WsUrl             string
 	Relay             bool
+	AppsDomain        string
 }
 
 type GatewayInstance struct {
@@ -314,6 +344,16 @@ type GatewayJoinToken struct {
 	RevokedAt *time.Time
 	CreatedBy *uuid.UUID
 	CreatedAt time.Time
+}
+
+type GatewayTlsCert struct {
+	GatewayID     uuid.UUID
+	OrgID         uuid.UUID
+	CertPem       string
+	KeyCiphertext []byte
+	KeyID         string
+	NotAfter      time.Time
+	UpdatedAt     time.Time
 }
 
 type GeoipDb struct {
@@ -506,6 +546,7 @@ type OauthAuthRequest struct {
 	OrgHint         string
 	IdpBound        bool
 	ApprovedSession *uuid.UUID
+	Nonce           *string
 }
 
 type OauthClientMetadatum struct {
@@ -554,6 +595,19 @@ type OauthSigningKey struct {
 	RotationStartedAt *time.Time
 	CryptoCiphertext  []byte
 	CryptoKeyID       *string
+}
+
+type OidcAppClient struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	ResourceID       uuid.UUID
+	ClientID         string
+	SecretCiphertext []byte
+	KeyID            string
+	RedirectUris     []string
+	Pkce             bool
+	CreatedAt        time.Time
+	RotatedAt        *time.Time
 }
 
 type OneTimeToken struct {
@@ -767,6 +821,8 @@ type ResourceHealth struct {
 	Ok                bool
 	Error             string
 	CheckedAt         time.Time
+	Warnings          []string
+	Version           string
 }
 
 type ResourceHostKey struct {
@@ -812,6 +868,17 @@ type ResourceSchedule struct {
 	OrgID      uuid.UUID
 	Weekday    int16
 	Hour       int16
+}
+
+type SamlIdpKey struct {
+	OrgID             uuid.UUID
+	CertPem           string
+	KeyCiphertext     []byte
+	KeyID             string
+	NextCertPem       *string
+	NextKeyCiphertext []byte
+	NextKeyID         *string
+	RotatedAt         *time.Time
 }
 
 type SecretStore struct {
@@ -871,6 +938,8 @@ type Session struct {
 	Transport            string
 	Queries              int64
 	SupportRequestID     *uuid.UUID
+	AppSessionID         *uuid.UUID
+	ParentID             *uuid.UUID
 }
 
 type SigningKey struct {

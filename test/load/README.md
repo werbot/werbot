@@ -265,6 +265,45 @@ The two prod-redis misses of this trial were closed by the release-gate run abov
 
 The direct prod-db stream is no slower here (481–512 MB/s) than on the release-gate host, Werbot's is (314–334 against 488 MB/s). The cause was not profiled.
 
+## Apps: https front
+
+`make load LOAD_TESTS=Apps`. The stand adds `test/targets/apps.yaml` (the https front `:8443` of the gateways and an upstream; only for this test). One gateway instance holds `-load.app-sessions` http sessions (default 1000, one app login each) and serves `-load.app-rate` requests a second (default 2000) for `-load.app-duration` (default 1m), once straight to the upstream and once through the front.
+
+| Load | Metric | Criterion |
+|---|---|---|
+| Apps | failed requests | 0 |
+| Apps | p99 of the first request after 1m idle | reference |
+| Apps | added p99 at 2000 req/s, 1000 sessions | ≤ 5 ms |
+| Apps | gateway RSS | ≤ 200 MB + 256 kB a session (456 MB at 1000) |
+
+The sessions are idle during the direct run. After 30 seconds without a request a session waits for its check on the server, so every session sends one request before the measured run. The reference row shows how long these requests take; the 5 ms budget covers sessions in use.
+
+### Apps stand and results
+
+Runs of 2026-12-22, default profile. Host: 8 vCPU Intel Xeon Platinum 8358, 31 GiB RAM, Ubuntu 24.04.5, kernel 6.8.0-155-generic, Docker 29.1.3, Compose 5.5.0, Go 1.27.5. No request failed in any run. 35858905 is the commit before the gateway checks site sessions ahead of time (c2093599); it ran with the same test, between the runs of 666b3b68.
+
+| Commit | Added p99 | First request after 1m idle, p99 | Gateway RSS after load | Pass |
+|---|---|---|---|---|
+| 666b3b68 | 4.161 ms | 109.757 ms | 281.4 MB | PASS |
+| 666b3b68 | 4.075 ms | 56.798 ms | 278.9 MB | PASS |
+| 666b3b68 | 4.550 ms | 505.033 ms | 312.4 MB | PASS |
+| 666b3b68 | 4.296 ms | 88.995 ms | 275.5 MB | PASS |
+| 666b3b68 | 4.181 ms | 82.571 ms | 285.8 MB | PASS |
+| 35858905 | 5.320 ms | 58.070 ms | 272.8 MB | FAIL (p99) |
+| 35858905 | 6.988 ms | 79.516 ms | 292.9 MB | FAIL (p99) |
+
+The test makes all 1000 sessions come back within half a second, so the reference row is the latency of 1000 checks at once.
+
+Run of 2026-12-18 (finished 16:33 UTC), default profile, exit code 0, with the first requests after the idle time still inside the measured run. Host: 8 vCPU AMD EPYC-Milan, 30 GiB RAM, kernel 7.0.0-48-generic, Docker 29.1.3, Compose 2.40.3, Go 1.27.5. Command: `ulimit -n 65536; make load LOAD_TESTS=Apps`.
+
+| Run | Commit | Failed requests | Added p99 (direct / front) | Gateway RSS (start / after open / after load) | Pass |
+|---|---|---|---|---|---|
+| 1 | ed499a2a | 0 | 4.847 ms | max 642.9 MB | FAIL (RSS) |
+| 2 | K1c-f round 1 (not committed) | 0 | 4.896 ms | max 264.8 MB | PASS |
+| 3 | f2c4dcf1 | 0 (0 direct, 0 through the front) | 4.934 ms (0.452 / 5.386 ms) | 63.9 / 151.1 / 267.6 MB | PASS |
+
+Run 1 missed the RSS budget: the database guard of each gateway session allocated a 1024-entry channel of values, about 393 kB a session. The channel now holds pointers (8bb5fc24).
+
 ## Stand
 
 | Field | Value |

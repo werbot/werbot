@@ -2,11 +2,13 @@ package db_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -221,4 +223,27 @@ func TestWithLockWaitHonorsContext(t *testing.T) {
 
 	close(release)
 	assert.NoError(t, <-firstErr)
+}
+
+// A migration whose version is lower than the applied maximum (another
+// branch merged later) still applies instead of failing the whole run.
+func TestMigrateAllowsMissing(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := sql.Open("pgx", dbtest.Empty(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	mig := func(table string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE " + table + " (a int);\n-- +goose Down\nDROP TABLE " + table + ";\n")}
+	}
+	fsys := fstest.MapFS{"00001_a.sql": mig("mig_a"), "01000_c.sql": mig("mig_c")}
+	require.NoError(t, db.Migrate(ctx, sqlDB, fsys))
+
+	fsys["00500_b.sql"] = mig("mig_b")
+	require.NoError(t, db.Migrate(ctx, sqlDB, fsys))
+	for _, table := range []string{"mig_a", "mig_b", "mig_c"} {
+		var found bool
+		require.NoError(t, sqlDB.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&found))
+		assert.True(t, found, table)
+	}
 }

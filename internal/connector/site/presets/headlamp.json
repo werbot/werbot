@@ -1,0 +1,11 @@
+{
+  "name": "headlamp",
+  "display_name": "Headlamp",
+  "sso_mode": "token",
+  "inject": {"credential": "api_key"},
+  "path_rules": [
+    {"glob": "/clusters/**", "class": "admin"}
+  ],
+  "default_port": 4466,
+  "category": "applications"
+}

@@ -2108,22 +2108,22 @@ const file_werbot_v1_policy_proto_rawDesc = "" +
 	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x19\n" +
 	"\x17ListCommandRulesRequest\"H\n" +
 	"\x18ListCommandRulesResponse\x12,\n" +
-	"\x05rules\x18\x01 \x03(\v2\x16.werbot.v1.CommandRuleR\x05rules\"\xf8\x02\n" +
+	"\x05rules\x18\x01 \x03(\v2\x16.werbot.v1.CommandRuleR\x05rules\"\xff\x02\n" +
 	"\x18CreateCommandRuleRequest\x12\x1d\n" +
 	"\x04name\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18?R\x04name\x12/\n" +
 	"\bsubjects\x18\x02 \x01(\v2\x13.werbot.v1.SubjectsR\bsubjects\x12H\n" +
-	"\x11resource_selector\x18\x03 \x01(\v2\x1b.werbot.v1.ResourceSelectorR\x10resourceSelector\x12h\n" +
-	"\aclasses\x18\x04 \x03(\tBN\xbaHK\x92\x01H\b\x01\x10\a\x18\x01\"@r>R\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\aclasses\x124\n" +
+	"\x11resource_selector\x18\x03 \x01(\v2\x1b.werbot.v1.ResourceSelectorR\x10resourceSelector\x12o\n" +
+	"\aclasses\x18\x04 \x03(\tBU\xbaHR\x92\x01O\b\x01\x10\b\x18\x01\"GrER\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\x05adminR\aclasses\x124\n" +
 	"\x06effect\x18\x05 \x01(\tB\x1c\xbaH\x19r\x17R\x05allowR\x04denyR\bapprovalR\x06effect\x12\"\n" +
 	"\amessage\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\amessage\"G\n" +
 	"\x19CreateCommandRuleResponse\x12*\n" +
-	"\x04rule\x18\x01 \x01(\v2\x16.werbot.v1.CommandRuleR\x04rule\"\x92\x03\n" +
+	"\x04rule\x18\x01 \x01(\v2\x16.werbot.v1.CommandRuleR\x04rule\"\x99\x03\n" +
 	"\x18UpdateCommandRuleRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18?R\x04name\x12/\n" +
 	"\bsubjects\x18\x03 \x01(\v2\x13.werbot.v1.SubjectsR\bsubjects\x12H\n" +
-	"\x11resource_selector\x18\x04 \x01(\v2\x1b.werbot.v1.ResourceSelectorR\x10resourceSelector\x12h\n" +
-	"\aclasses\x18\x05 \x03(\tBN\xbaHK\x92\x01H\b\x01\x10\a\x18\x01\"@r>R\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\aclasses\x124\n" +
+	"\x11resource_selector\x18\x04 \x01(\v2\x1b.werbot.v1.ResourceSelectorR\x10resourceSelector\x12o\n" +
+	"\aclasses\x18\x05 \x03(\tBU\xbaHR\x92\x01O\b\x01\x10\b\x18\x01\"GrER\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\x05adminR\aclasses\x124\n" +
 	"\x06effect\x18\x06 \x01(\tB\x1c\xbaH\x19r\x17R\x05allowR\x04denyR\bapprovalR\x06effect\x12\"\n" +
 	"\amessage\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\amessage\"G\n" +
 	"\x19UpdateCommandRuleResponse\x12*\n" +
@@ -2141,11 +2141,11 @@ const file_werbot_v1_policy_proto_rawDesc = "" +
 	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x17\n" +
 	"\x15ListClassRulesRequest\"D\n" +
 	"\x16ListClassRulesResponse\x12*\n" +
-	"\x05rules\x18\x01 \x03(\v2\x14.werbot.v1.ClassRuleR\x05rules\"\xa8\x01\n" +
+	"\x05rules\x18\x01 \x03(\v2\x14.werbot.v1.ClassRuleR\x05rules\"\xaf\x01\n" +
 	"\x16CreateClassRuleRequest\x12$\n" +
 	"\apattern\x18\x01 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01(\xff\x01R\apattern\x12h\n" +
-	"\aclasses\x18\x02 \x03(\tBN\xbaHK\x92\x01H\b\x01\x10\a\x18\x01\"@r>R\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\aclasses\"C\n" +
+	"\xbaH\ar\x05\x10\x01(\xff\x01R\apattern\x12o\n" +
+	"\aclasses\x18\x02 \x03(\tBU\xbaHR\x92\x01O\b\x01\x10\b\x18\x01\"GrER\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\x05adminR\aclasses\"C\n" +
 	"\x17CreateClassRuleResponse\x12(\n" +
 	"\x04rule\x18\x01 \x01(\v2\x14.werbot.v1.ClassRuleR\x04rule\"2\n" +
 	"\x16DeleteClassRuleRequest\x12\x18\n" +

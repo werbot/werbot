@@ -74,8 +74,8 @@ func MFAStrength(ps *PolicySet, r Request) string {
 	return "webauthn"
 }
 
-// reachable reports whether d allows, or denies only until the user confirms
+// Reachable reports whether d allows, or denies only until the user confirms
 // a second factor; an agent's decision never carries mfa (mergeAgent).
-func reachable(d Decision) bool {
+func Reachable(d Decision) bool {
 	return d.Allow || slices.Equal(d.Obligations, []string{ObligationMFA})
 }

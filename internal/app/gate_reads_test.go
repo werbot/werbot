@@ -71,6 +71,8 @@ func TestReadingMakesNoRows(t *testing.T) {
 			WHERE id = $1`, tn.ID, state)
 		owner := s.freshClientIn(t, tn.ID, tn.Owner)
 		_, support := dbtest.NewSupport(t, s.pool, tn)
+		exec(`INSERT INTO oidc_app_client (org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris)
+			VALUES ($1, $2::uuid, $2::uuid::text, 'x', 'x', '{https://app.example.test/cb}')`, tn.ID, tn.Resource)
 		before := s.rowsOf(t, tn.ID)
 		require.Greater(t, len(before), 60, "control: the tables")
 		require.Zero(t, before["org_ca"], "control: no certificate authority yet")
@@ -93,7 +95,7 @@ func TestReadingMakesNoRows(t *testing.T) {
 			}
 			require.Equal(t, before, s.rowsOf(t, tn.ID), "%s: %s", state, method)
 		}
-		assert.ElementsMatch(t, []string{"SecretStoreService/GetWorkloadIdentity", // makes a certificate authority, so the gate refuses it
+		assert.ElementsMatch(t, []string{"SecretStoreService/GetWorkloadIdentity", "AppService/GetSAMLIdP", // make a certificate authority or a key, so the gate refuses them
 			"AgentService/ListProxyTools", "ResourceService/ListAccessibleResources"}, // for an agent; the key of the gateway is a placeholder
 			refused, "every other method ran")
 		exec("UPDATE resource SET gateway_id = NULL WHERE org_id = $1", tn.ID)
@@ -110,6 +112,7 @@ func readingBodies(tn dbtest.Tenant) map[string]string {
 	return map[string]string{
 		"AccessRequestService/GetRequest":             id("id", tn.AccessRequest),
 		"AgentService/GetRun":                         id("id", tn.AgentRun),
+		"AppService/GetOIDCClient":                    id("resourceId", tn.Resource),
 		"AuditService/GetEvent":                       id("id", tn.AuditEvent),
 		"GatewayService/ListJoinTokens":               id("gatewayId", tn.Pool),
 		"IdentityProviderService/GetIdentityProvider": id("id", tn.IDP),

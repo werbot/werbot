@@ -156,6 +156,7 @@ var membershipReads = map[string]string{
 	"GetSessionByToken": "expiry", "GetCLISessionRole": "expiry", "LookupCertUser": "expiry", "LookupSSHKeyUser": "expiry",
 	"LookupLoginUser": "expiry", "CreateSession": "expiry", "LockLoginMember": "expiry",
 	"GetMemberRole": "expiry", "ListUserOrganizations": "expiry", "UserByVerifiedEmail": "expiry", "DisabledMembers": "expiry",
+	"LookupUserByID": "expiry", "UserClaims": "expiry",
 
 	"GetLoginUser": "regular", "GetResetUser": "regular", "GetUserOrg": "regular", "GetMemberByEmail": "regular", "SetExternalRole": "regular", "UpdateMemberRole": "regular",
 	"IsOrphaned": "regular", "LockUserMemberships": "regular", "LockUserOrgOwners": "regular", "ShareOwnMemberships": "regular",

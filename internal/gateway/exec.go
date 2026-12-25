@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/platform/shellclass"
 )
 
 // Errors of a command the approvers refused or did not decide in time.
@@ -60,14 +62,15 @@ func withExecAction(req AccessRequest, r OpenRequest, typ connector.Type) Access
 // Home, when set, resolves "~" in the paths and the path rules (a console line).
 type commandInput struct {
 	Text, Cwd, Home string
+	Shown           string              // what the approvers read instead of Text, where it runs included; "": Text
 	Redact          func(string) string // the text the approvers read without the session's credential; nil: none yet
 }
 
 // script is the text the approvers read: a console line with the cd to its cwd
-// it runs after (ConsoleScript), an exec's command as it is; through Redact
-// when set.
+// it runs after (ConsoleScript), an exec's command as it is, or Shown when set;
+// through Redact when set.
 func (in commandInput) script() string {
-	text := in.Text
+	text := cmp.Or(in.Shown, in.Text)
 	if in.Home != "" {
 		text = ConsoleScript(in.Cwd, in.Text)
 	}
@@ -92,11 +95,19 @@ func ShellQuote(s string) string {
 // and paths, and the path rules they hit or leave. The command is classified
 // with the snapshot class rules and the host of the resource. An sftp action
 // only names its command: connector.SFTPCommand is no shell command, and each
-// SFTP operation is decided on its own (Ruling G2).
+// SFTP operation is decided on its own (Ruling G2). A command of a ChildExec
+// type runs in a place of which neither the home nor the working folder is
+// known (AnalyzePlaceless): Cwd and Home are not used.
 func (p *Policy) withCommand(req AccessRequest, in commandInput) AccessRequest {
 	req.Command = in.Text
 	typ, _ := connector.Lookup(req.Resource.Type)
 	if sftp, ok := typ.SFTPAction(); ok && req.Action == sftp {
+		return req
+	}
+	if typ.ChildExec() {
+		var a shellclass.Analysis
+		a, req.PathHits, req.PathOutside = p.analyzePlaceless(in.Text)
+		req.Classes, req.Paths = a.Strings()
 		return req
 	}
 	ep, _, _ := req.Resource.Endpoint() // an invalid config leaves no host: every remote host is egress

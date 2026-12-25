@@ -30,8 +30,8 @@ func (c *tunnelClient) GetWriteCredential(ctx context.Context, sessionID uuid.UU
 }
 
 // GetProbeCredential reveals the slot credential (agent_readonly, or primary
-// for a type with connector.Type ReadonlyPrimary) of resourceID, or its
-// reference, for its read-only check, with the check version. configVersion
+// for a type with connector.Type ReadonlyPrimary or PrimaryCheck) of resourceID,
+// or its reference, for its check, with the check version. configVersion
 // is the resource's in the snapshot the check reads; the server refuses another.
 func (c *tunnelClient) GetProbeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)

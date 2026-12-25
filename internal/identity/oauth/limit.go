@@ -27,12 +27,13 @@ const (
 	ApprovalsPerUser   = 300
 )
 
-// limitToken counts POST /oauth/token per client IP before op: past
-// TokenPerIP in a minute it answers 429 with Retry-After: 60, and a rate
-// store error answers 500 (fail-closed). Other requests pass uncounted.
+// limitToken counts /oauth/token, which postOnly keeps to POST, per client IP
+// before op: past TokenPerIP in a minute it answers 429 with Retry-After: 60,
+// and a rate store error answers 500 (fail-closed). Other requests pass
+// uncounted.
 func limitToken(pool *pgxpool.Pool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/oauth/token" {
+		if r.URL.Path != "/oauth/token" {
 			next.ServeHTTP(w, r)
 			return
 		}

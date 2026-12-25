@@ -164,7 +164,7 @@
 
 <!-- Escape closes an open select popup first -->
 <Modal bind:open={() => testing, (v) => !v && !selectOpen() && (testing = false)} title={m.policies_test_title()} width={640}>
-	<TestCommand users={scope.users} resources={scope.resources} queryResources={scope.queryResources} rules={list} />
+	<TestCommand users={scope.users} resources={scope.resources} queryResources={scope.queryResources} podResources={scope.podResources} rules={list} />
 </Modal>
 
 <!-- Escape reaches the drawer too: ignore it while a select popup, the delete confirm or a menu is open -->

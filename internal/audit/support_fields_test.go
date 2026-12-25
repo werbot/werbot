@@ -29,7 +29,7 @@ var filterFields = map[string]string{
 	"InstanceService/ListOrganizations":     "page page_size",
 	"MCPToolService/ListPins":               "resource_id",
 	"ResourceService/ListResources":         "label_filter",
-	"SessionService/ListSessions":           "from page page_size resource_id status to user_id",
+	"SessionService/ListSessions":           "from page page_size parent_id resource_id status to user_id",
 	"SupportAccessService/ListRequests":     "mine status",
 }
 
@@ -79,6 +79,18 @@ var answerFields = map[string]string{ //nolint:gosec // names of fields, no cred
 	"OrgExport.download_url":                  closedMethod,
 	"GetWorkloadIdentityResponse.issuer":      closedMethod,
 	"GetWorkloadIdentityResponse.jwks_uri":    closedMethod,
+
+	"OIDCClient.issuer":                          ownPlace,
+	"OIDCClient.discovery_url":                   ownPlace,
+	"OpenAppResponse.url":                        closedMethod,
+	"OpenAppTokenResponse.url":                   closedMethod,
+	"OpenConsoleResponse.url":                    closedMethod,
+	"ConsolePost.acs_url":                        closedMethod,
+	"ApproveAppAuthRequestResponse.redirect_url": closedMethod,
+	"GetSAMLIdPResponse.sso_url":                 closedMethod,
+	"GetSAMLIdPResponse.metadata_url":            closedMethod,
+	"RotateSAMLKeyResponse.sso_url":              closedMethod,
+	"RotateSAMLKeyResponse.metadata_url":         closedMethod,
 }
 
 // apiFields are the fields of the listing requests of werbot.v1 by method, and the

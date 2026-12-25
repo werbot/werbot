@@ -8,6 +8,7 @@ package werbotv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v11 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
 	v1 "github.com/werbot/werbot/gen/werbot/connector/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -88,13 +89,15 @@ type ResourceType struct {
 	ConfigTypeUrl   string                 `protobuf:"bytes,6,opt,name=config_type_url,json=configTypeUrl,proto3" json:"config_type_url,omitempty"` // "type.googleapis.com/<FullName>"
 	Kinds           []string               `protobuf:"bytes,7,rep,name=kinds,proto3" json:"kinds,omitempty"`                                        // connector.Type.Kinds in registration order: "terminal" | "exec" | "stream"
 	// Preset entries only (empty for builtin types): name and category are the
-	// preset's, the rest comes from its base type.
+	// preset's, the rest comes from its base type. preset_id of a built-in site
+	// preset is "builtin:<name>", of an organization preset its UUID.
 	PresetId      string          `protobuf:"bytes,8,opt,name=preset_id,json=presetId,proto3" json:"preset_id,omitempty"`
 	BaseType      string          `protobuf:"bytes,9,opt,name=base_type,json=baseType,proto3" json:"base_type,omitempty"`
 	DisplayName   string          `protobuf:"bytes,10,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	Icon          string          `protobuf:"bytes,11,opt,name=icon,proto3" json:"icon,omitempty"`
 	DefaultPorts  []*v1.PortRange `protobuf:"bytes,12,rep,name=default_ports,json=defaultPorts,proto3" json:"default_ports,omitempty"`
 	LaunchHint    string          `protobuf:"bytes,13,opt,name=launch_hint,json=launchHint,proto3" json:"launch_hint,omitempty"`
+	SitePreset    *v11.PresetInfo `protobuf:"bytes,14,opt,name=site_preset,json=sitePreset,proto3" json:"site_preset,omitempty"` // built-in site presets only
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -220,6 +223,13 @@ func (x *ResourceType) GetLaunchHint() string {
 	return ""
 }
 
+func (x *ResourceType) GetSitePreset() *v11.PresetInfo {
+	if x != nil {
+		return x.SitePreset
+	}
+	return nil
+}
+
 type HostKey struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	KeyType           string                 `protobuf:"bytes,1,opt,name=key_type,json=keyType,proto3" json:"key_type,omitempty"`
@@ -286,6 +296,8 @@ type ResourceHealth struct {
 	State         ResourceHealth_State   `protobuf:"varint,1,opt,name=state,proto3,enum=werbot.v1.ResourceHealth_State" json:"state,omitempty"`
 	CheckedAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"` // unset while the state is unknown
 	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`                          // reason of the latest failed probe; empty unless unhealthy
+	Warnings      []string               `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`                    // of the latest resource check, e.g. "legacy_token"
+	Version       string                 `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`                      // of the target, as the latest resource check read it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -341,6 +353,20 @@ func (x *ResourceHealth) GetError() string {
 	return ""
 }
 
+func (x *ResourceHealth) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
+func (x *ResourceHealth) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
 type Resource struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -373,6 +399,9 @@ type Resource struct {
 	AdminCredentialKind string `protobuf:"bytes,22,opt,name=admin_credential_kind,json=adminCredentialKind,proto3" json:"admin_credential_kind,omitempty"`
 	AdminUsername       string `protobuf:"bytes,23,opt,name=admin_username,json=adminUsername,proto3" json:"admin_username,omitempty"`
 	AdminCredentialRef  string `protobuf:"bytes,24,opt,name=admin_credential_ref,json=adminCredentialRef,proto3" json:"admin_credential_ref,omitempty"`
+	// A site whose preset signs users in with an identity header that nothing
+	// lets the application verify.
+	HeaderSsoUnverified bool `protobuf:"varint,25,opt,name=header_sso_unverified,json=headerSsoUnverified,proto3" json:"header_sso_unverified,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -573,6 +602,13 @@ func (x *Resource) GetAdminCredentialRef() string {
 		return x.AdminCredentialRef
 	}
 	return ""
+}
+
+func (x *Resource) GetHeaderSsoUnverified() bool {
+	if x != nil {
+		return x.HeaderSsoUnverified
+	}
+	return false
 }
 
 type ListResourceTypesRequest struct {
@@ -1734,7 +1770,7 @@ var File_werbot_v1_resource_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\n" +
-	"\x18werbot/v1/resource.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19google/protobuf/any.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1fwerbot/connector/v1/ports.proto\"\xae\x03\n" +
+	"\x18werbot/v1/resource.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19google/protobuf/any.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a#werbot/connector/site/v1/site.proto\x1a\x1fwerbot/connector/v1/ports.proto\"\xf5\x03\n" +
 	"\fResourceType\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bcategory\x18\x02 \x01(\tR\bcategory\x12)\n" +
@@ -1750,22 +1786,26 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\x04icon\x18\v \x01(\tR\x04icon\x12C\n" +
 	"\rdefault_ports\x18\f \x03(\v2\x1e.werbot.connector.v1.PortRangeR\fdefaultPorts\x12\x1f\n" +
 	"\vlaunch_hint\x18\r \x01(\tR\n" +
-	"launchHint\"\x8e\x01\n" +
+	"launchHint\x12E\n" +
+	"\vsite_preset\x18\x0e \x01(\v2$.werbot.connector.site.v1.PresetInfoR\n" +
+	"sitePreset\"\x8e\x01\n" +
 	"\aHostKey\x12\x19\n" +
 	"\bkey_type\x18\x01 \x01(\tR\akeyType\x12-\n" +
 	"\x12fingerprint_sha256\x18\x02 \x01(\tR\x11fingerprintSha256\x129\n" +
 	"\n" +
-	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xf3\x01\n" +
+	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xa9\x02\n" +
 	"\x0eResourceHealth\x125\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1f.werbot.v1.ResourceHealth.StateR\x05state\x129\n" +
 	"\n" +
 	"checked_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error\"Y\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1a\n" +
+	"\bwarnings\x18\x04 \x03(\tR\bwarnings\x12\x18\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\"Y\n" +
 	"\x05State\x12\x15\n" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rSTATE_UNKNOWN\x10\x01\x12\x11\n" +
 	"\rSTATE_HEALTHY\x10\x02\x12\x13\n" +
-	"\x0fSTATE_UNHEALTHY\x10\x03\"\xdc\b\n" +
+	"\x0fSTATE_UNHEALTHY\x10\x03\"\x90\t\n" +
 	"\bResource\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -1795,7 +1835,8 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\x14agent_credential_ref\x18\x15 \x01(\tR\x12agentCredentialRef\x122\n" +
 	"\x15admin_credential_kind\x18\x16 \x01(\tR\x13adminCredentialKind\x12%\n" +
 	"\x0eadmin_username\x18\x17 \x01(\tR\radminUsername\x120\n" +
-	"\x14admin_credential_ref\x18\x18 \x01(\tR\x12adminCredentialRef\x1a9\n" +
+	"\x14admin_credential_ref\x18\x18 \x01(\tR\x12adminCredentialRef\x122\n" +
+	"\x15header_sso_unverified\x18\x19 \x01(\bR\x13headerSsoUnverified\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1a\n" +
@@ -1955,64 +1996,66 @@ var file_werbot_v1_resource_proto_goTypes = []any{
 	nil,                                     // 29: werbot.v1.CreateResourceRequest.LabelsEntry
 	nil,                                     // 30: werbot.v1.UpdateResourceRequest.LabelsEntry
 	(*v1.PortRange)(nil),                    // 31: werbot.connector.v1.PortRange
-	(*timestamppb.Timestamp)(nil),           // 32: google.protobuf.Timestamp
-	(*anypb.Any)(nil),                       // 33: google.protobuf.Any
-	(*durationpb.Duration)(nil),             // 34: google.protobuf.Duration
+	(*v11.PresetInfo)(nil),                  // 32: werbot.connector.site.v1.PresetInfo
+	(*timestamppb.Timestamp)(nil),           // 33: google.protobuf.Timestamp
+	(*anypb.Any)(nil),                       // 34: google.protobuf.Any
+	(*durationpb.Duration)(nil),             // 35: google.protobuf.Duration
 }
 var file_werbot_v1_resource_proto_depIdxs = []int32{
 	31, // 0: werbot.v1.ResourceType.default_ports:type_name -> werbot.connector.v1.PortRange
-	32, // 1: werbot.v1.HostKey.created_at:type_name -> google.protobuf.Timestamp
-	0,  // 2: werbot.v1.ResourceHealth.state:type_name -> werbot.v1.ResourceHealth.State
-	32, // 3: werbot.v1.ResourceHealth.checked_at:type_name -> google.protobuf.Timestamp
-	33, // 4: werbot.v1.Resource.config:type_name -> google.protobuf.Any
-	26, // 5: werbot.v1.Resource.labels:type_name -> werbot.v1.Resource.LabelsEntry
-	2,  // 6: werbot.v1.Resource.host_key:type_name -> werbot.v1.HostKey
-	32, // 7: werbot.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
-	32, // 8: werbot.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
-	34, // 9: werbot.v1.Resource.idle_timeout:type_name -> google.protobuf.Duration
-	34, // 10: werbot.v1.Resource.max_duration:type_name -> google.protobuf.Duration
-	3,  // 11: werbot.v1.Resource.health:type_name -> werbot.v1.ResourceHealth
-	1,  // 12: werbot.v1.ListResourceTypesResponse.types:type_name -> werbot.v1.ResourceType
-	27, // 13: werbot.v1.AccessibleResource.labels:type_name -> werbot.v1.AccessibleResource.LabelsEntry
-	7,  // 14: werbot.v1.ListAccessibleResourcesResponse.resources:type_name -> werbot.v1.AccessibleResource
-	28, // 15: werbot.v1.ListResourcesRequest.label_filter:type_name -> werbot.v1.ListResourcesRequest.LabelFilterEntry
-	4,  // 16: werbot.v1.ListResourcesResponse.resources:type_name -> werbot.v1.Resource
-	4,  // 17: werbot.v1.GetResourceResponse.resource:type_name -> werbot.v1.Resource
-	33, // 18: werbot.v1.CreateResourceRequest.config:type_name -> google.protobuf.Any
-	29, // 19: werbot.v1.CreateResourceRequest.labels:type_name -> werbot.v1.CreateResourceRequest.LabelsEntry
-	34, // 20: werbot.v1.CreateResourceRequest.idle_timeout:type_name -> google.protobuf.Duration
-	34, // 21: werbot.v1.CreateResourceRequest.max_duration:type_name -> google.protobuf.Duration
-	4,  // 22: werbot.v1.CreateResourceResponse.resource:type_name -> werbot.v1.Resource
-	33, // 23: werbot.v1.UpdateResourceRequest.config:type_name -> google.protobuf.Any
-	30, // 24: werbot.v1.UpdateResourceRequest.labels:type_name -> werbot.v1.UpdateResourceRequest.LabelsEntry
-	34, // 25: werbot.v1.UpdateResourceRequest.idle_timeout:type_name -> google.protobuf.Duration
-	34, // 26: werbot.v1.UpdateResourceRequest.max_duration:type_name -> google.protobuf.Duration
-	4,  // 27: werbot.v1.UpdateResourceResponse.resource:type_name -> werbot.v1.Resource
-	5,  // 28: werbot.v1.ResourceService.ListResourceTypes:input_type -> werbot.v1.ListResourceTypesRequest
-	10, // 29: werbot.v1.ResourceService.ListResources:input_type -> werbot.v1.ListResourcesRequest
-	8,  // 30: werbot.v1.ResourceService.ListAccessibleResources:input_type -> werbot.v1.ListAccessibleResourcesRequest
-	12, // 31: werbot.v1.ResourceService.GetResource:input_type -> werbot.v1.GetResourceRequest
-	14, // 32: werbot.v1.ResourceService.CreateResource:input_type -> werbot.v1.CreateResourceRequest
-	16, // 33: werbot.v1.ResourceService.UpdateResource:input_type -> werbot.v1.UpdateResourceRequest
-	18, // 34: werbot.v1.ResourceService.DeleteResource:input_type -> werbot.v1.DeleteResourceRequest
-	20, // 35: werbot.v1.ResourceService.SetCredential:input_type -> werbot.v1.SetCredentialRequest
-	22, // 36: werbot.v1.ResourceService.ClearCredential:input_type -> werbot.v1.ClearCredentialRequest
-	24, // 37: werbot.v1.ResourceService.ClearHostKey:input_type -> werbot.v1.ClearHostKeyRequest
-	6,  // 38: werbot.v1.ResourceService.ListResourceTypes:output_type -> werbot.v1.ListResourceTypesResponse
-	11, // 39: werbot.v1.ResourceService.ListResources:output_type -> werbot.v1.ListResourcesResponse
-	9,  // 40: werbot.v1.ResourceService.ListAccessibleResources:output_type -> werbot.v1.ListAccessibleResourcesResponse
-	13, // 41: werbot.v1.ResourceService.GetResource:output_type -> werbot.v1.GetResourceResponse
-	15, // 42: werbot.v1.ResourceService.CreateResource:output_type -> werbot.v1.CreateResourceResponse
-	17, // 43: werbot.v1.ResourceService.UpdateResource:output_type -> werbot.v1.UpdateResourceResponse
-	19, // 44: werbot.v1.ResourceService.DeleteResource:output_type -> werbot.v1.DeleteResourceResponse
-	21, // 45: werbot.v1.ResourceService.SetCredential:output_type -> werbot.v1.SetCredentialResponse
-	23, // 46: werbot.v1.ResourceService.ClearCredential:output_type -> werbot.v1.ClearCredentialResponse
-	25, // 47: werbot.v1.ResourceService.ClearHostKey:output_type -> werbot.v1.ClearHostKeyResponse
-	38, // [38:48] is the sub-list for method output_type
-	28, // [28:38] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	32, // 1: werbot.v1.ResourceType.site_preset:type_name -> werbot.connector.site.v1.PresetInfo
+	33, // 2: werbot.v1.HostKey.created_at:type_name -> google.protobuf.Timestamp
+	0,  // 3: werbot.v1.ResourceHealth.state:type_name -> werbot.v1.ResourceHealth.State
+	33, // 4: werbot.v1.ResourceHealth.checked_at:type_name -> google.protobuf.Timestamp
+	34, // 5: werbot.v1.Resource.config:type_name -> google.protobuf.Any
+	26, // 6: werbot.v1.Resource.labels:type_name -> werbot.v1.Resource.LabelsEntry
+	2,  // 7: werbot.v1.Resource.host_key:type_name -> werbot.v1.HostKey
+	33, // 8: werbot.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
+	33, // 9: werbot.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
+	35, // 10: werbot.v1.Resource.idle_timeout:type_name -> google.protobuf.Duration
+	35, // 11: werbot.v1.Resource.max_duration:type_name -> google.protobuf.Duration
+	3,  // 12: werbot.v1.Resource.health:type_name -> werbot.v1.ResourceHealth
+	1,  // 13: werbot.v1.ListResourceTypesResponse.types:type_name -> werbot.v1.ResourceType
+	27, // 14: werbot.v1.AccessibleResource.labels:type_name -> werbot.v1.AccessibleResource.LabelsEntry
+	7,  // 15: werbot.v1.ListAccessibleResourcesResponse.resources:type_name -> werbot.v1.AccessibleResource
+	28, // 16: werbot.v1.ListResourcesRequest.label_filter:type_name -> werbot.v1.ListResourcesRequest.LabelFilterEntry
+	4,  // 17: werbot.v1.ListResourcesResponse.resources:type_name -> werbot.v1.Resource
+	4,  // 18: werbot.v1.GetResourceResponse.resource:type_name -> werbot.v1.Resource
+	34, // 19: werbot.v1.CreateResourceRequest.config:type_name -> google.protobuf.Any
+	29, // 20: werbot.v1.CreateResourceRequest.labels:type_name -> werbot.v1.CreateResourceRequest.LabelsEntry
+	35, // 21: werbot.v1.CreateResourceRequest.idle_timeout:type_name -> google.protobuf.Duration
+	35, // 22: werbot.v1.CreateResourceRequest.max_duration:type_name -> google.protobuf.Duration
+	4,  // 23: werbot.v1.CreateResourceResponse.resource:type_name -> werbot.v1.Resource
+	34, // 24: werbot.v1.UpdateResourceRequest.config:type_name -> google.protobuf.Any
+	30, // 25: werbot.v1.UpdateResourceRequest.labels:type_name -> werbot.v1.UpdateResourceRequest.LabelsEntry
+	35, // 26: werbot.v1.UpdateResourceRequest.idle_timeout:type_name -> google.protobuf.Duration
+	35, // 27: werbot.v1.UpdateResourceRequest.max_duration:type_name -> google.protobuf.Duration
+	4,  // 28: werbot.v1.UpdateResourceResponse.resource:type_name -> werbot.v1.Resource
+	5,  // 29: werbot.v1.ResourceService.ListResourceTypes:input_type -> werbot.v1.ListResourceTypesRequest
+	10, // 30: werbot.v1.ResourceService.ListResources:input_type -> werbot.v1.ListResourcesRequest
+	8,  // 31: werbot.v1.ResourceService.ListAccessibleResources:input_type -> werbot.v1.ListAccessibleResourcesRequest
+	12, // 32: werbot.v1.ResourceService.GetResource:input_type -> werbot.v1.GetResourceRequest
+	14, // 33: werbot.v1.ResourceService.CreateResource:input_type -> werbot.v1.CreateResourceRequest
+	16, // 34: werbot.v1.ResourceService.UpdateResource:input_type -> werbot.v1.UpdateResourceRequest
+	18, // 35: werbot.v1.ResourceService.DeleteResource:input_type -> werbot.v1.DeleteResourceRequest
+	20, // 36: werbot.v1.ResourceService.SetCredential:input_type -> werbot.v1.SetCredentialRequest
+	22, // 37: werbot.v1.ResourceService.ClearCredential:input_type -> werbot.v1.ClearCredentialRequest
+	24, // 38: werbot.v1.ResourceService.ClearHostKey:input_type -> werbot.v1.ClearHostKeyRequest
+	6,  // 39: werbot.v1.ResourceService.ListResourceTypes:output_type -> werbot.v1.ListResourceTypesResponse
+	11, // 40: werbot.v1.ResourceService.ListResources:output_type -> werbot.v1.ListResourcesResponse
+	9,  // 41: werbot.v1.ResourceService.ListAccessibleResources:output_type -> werbot.v1.ListAccessibleResourcesResponse
+	13, // 42: werbot.v1.ResourceService.GetResource:output_type -> werbot.v1.GetResourceResponse
+	15, // 43: werbot.v1.ResourceService.CreateResource:output_type -> werbot.v1.CreateResourceResponse
+	17, // 44: werbot.v1.ResourceService.UpdateResource:output_type -> werbot.v1.UpdateResourceResponse
+	19, // 45: werbot.v1.ResourceService.DeleteResource:output_type -> werbot.v1.DeleteResourceResponse
+	21, // 46: werbot.v1.ResourceService.SetCredential:output_type -> werbot.v1.SetCredentialResponse
+	23, // 47: werbot.v1.ResourceService.ClearCredential:output_type -> werbot.v1.ClearCredentialResponse
+	25, // 48: werbot.v1.ResourceService.ClearHostKey:output_type -> werbot.v1.ClearHostKeyResponse
+	39, // [39:49] is the sub-list for method output_type
+	29, // [29:39] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_resource_proto_init() }

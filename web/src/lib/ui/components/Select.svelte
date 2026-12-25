@@ -5,6 +5,7 @@
 		value: string;
 		label: string;
 		icon?: IconName;
+		disabled?: boolean;
 	}
 </script>
 
@@ -70,6 +71,7 @@
 					<MenuItem
 						icon={option.icon}
 						selected={option.value === value}
+						disabled={option.disabled}
 						onclick={() => pick(option, close)}
 					>
 						{option.label}

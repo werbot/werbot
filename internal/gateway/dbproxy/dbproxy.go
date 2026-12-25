@@ -29,6 +29,13 @@ type Op struct {
 	Opaque          bool
 	Classes         []string // of a tool_call or a file op
 	Args            cedar.Record
+	// Fields are the query context of the type's action (connector.QueryFields);
+	// an op that has them is decided every time, never from the decision cache.
+	Fields map[string]any
+	// Approval is what the approvers read and what the approval covers instead
+	// of the text ApprovalText builds; the policy, denials and the querylog
+	// keep Text.
+	Approval string
 	// SFTPOp, Paths, PathHits and PathOutside describe a file op.
 	SFTPOp                       string
 	Paths, PathHits, PathOutside []string

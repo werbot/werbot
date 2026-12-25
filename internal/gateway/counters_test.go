@@ -108,6 +108,13 @@ func TestHeartbeatCountersEveryFourth(t *testing.T) {
 	}
 }
 
+// Every counter goes out as itself.
+func TestCountersProto(t *testing.T) {
+	id := uuid.New()
+	want := &gatewayv1.SessionCounters{SessionId: id.String(), BytesUp: 1, BytesDown: 2, DatagramsUp: 3, DatagramsDown: 4}
+	require.True(t, proto.Equal(want, countersProto(id, [4]int64{1, 2, 3, 4})))
+}
+
 type plainRWC struct{ io.ReadWriteCloser }
 
 type halfCloser struct{ plainRWC }
@@ -164,4 +171,13 @@ func TestCountersWrap(t *testing.T) {
 	require.Equal(t, [4]int64{6, 8, 1, 1}, c.load())
 	require.Less(t, c.idleFor(time.Now()), time.Minute, "traffic restarts the idle clock")
 	require.Equal(t, time.Hour, c.idleFor(start.Add(time.Hour+time.Duration(c.last.Load()))), "monotonic offsets from the start")
+}
+
+// A connector counts and logs with those of the gateway.
+func TestSessionHasMetricsAndLog(t *testing.T) {
+	e := newPipeEnv(t, 10)
+	s := e.open(t, "fake", KindExec)
+	defer e.p.abort(s)
+	require.Same(t, e.reg, s.Metrics)
+	require.Same(t, e.p.log, s.Log)
 }

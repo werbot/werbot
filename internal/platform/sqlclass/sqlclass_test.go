@@ -223,3 +223,18 @@ func TestValidGlobs(t *testing.T) {
 		t.Errorf("valid globs: %v", err)
 	}
 }
+
+type presetParser struct{ got *string }
+
+func (p presetParser) Classify(_ string, opt Options) Result {
+	*p.got = opt.Preset
+	return Opaque()
+}
+
+func TestClassifyPassesPreset(t *testing.T) {
+	var got string
+	Classify(register(t, presetParser{&got}), "GET /x", Options{Preset: "grafana"})
+	if got != "grafana" {
+		t.Fatalf("parser got preset %q, want grafana", got)
+	}
+}

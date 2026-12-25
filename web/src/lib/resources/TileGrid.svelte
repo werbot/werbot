@@ -5,6 +5,8 @@
 		value: string;
 		label: string;
 		icon: IconName;
+		/** a short second line: what tells two apart */
+		hint?: string;
 	}
 
 	interface Props {
@@ -16,11 +18,13 @@
 	let { tiles, label, onpick }: Props = $props();
 </script>
 
-<div class="grid" role="group" aria-label={label}>
+<!-- a long list takes smaller tiles, so that it fits a laptop screen -->
+<div class={['grid', tiles.length > 12 && 'grid--dense']} role="group" aria-label={label}>
 	{#each tiles as tile (tile.value)}
 		<button type="button" class="tile" onclick={() => onpick(tile.value)}>
 			<Icon name={tile.icon} size={32} />
 			<span>{tile.label}</span>
+			{#if tile.hint}<span class="hint">{tile.hint}</span>{/if}
 		</button>
 	{/each}
 </div>
@@ -30,6 +34,27 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
 		gap: var(--miso-sp-12);
+	}
+
+	.grid--dense {
+		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+		gap: var(--miso-sp-08);
+	}
+
+	.grid--dense .tile {
+		min-height: 72px;
+		padding: var(--miso-sp-04) var(--miso-sp-08);
+		gap: var(--miso-sp-04);
+	}
+
+	.grid--dense .tile :global(svg) {
+		width: 24px;
+		height: 24px;
+	}
+
+	.hint {
+		font: var(--miso-font-ui-11-reg);
+		color: var(--miso-txt-tertiary);
 	}
 
 	.tile {
@@ -63,6 +88,11 @@
 	.tile:hover :global(svg),
 	.tile:focus-visible :global(svg) {
 		fill: var(--wb-on-brand);
+	}
+
+	.tile:hover .hint,
+	.tile:focus-visible .hint {
+		color: inherit;
 	}
 
 	.tile:active {

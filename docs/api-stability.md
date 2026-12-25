@@ -14,6 +14,7 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `AccessRequestService` | `access_request.proto` |
 | `AgentService` | `agent.proto` |
 | `AgentProfileService` | `agent_profile.proto` |
+| `AppService` | `app.proto` |
 | `ApprovalPolicyService` | `approval_policy.proto` |
 | `AuditService` | `audit.proto` |
 | `AuditSinkService` | `audit.proto` |
@@ -50,15 +51,17 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `TeamService` | `team.proto` |
 | `UsageService` | `usage.proto` |
 
+`AppService` opens applications (`OpenApp`) and manages the OIDC client of an application (`GetOIDCClient`, `SetOIDCClient`, `RotateOIDCSecret`, `DeleteOIDCClient`). `OpenAppToken` answers a token, its expiry and the address for a resource whose clients cannot sign in with a browser (`kubernetes`), and `OpenApp` refuses those types. `client_secret` is answered only when a client is created or its secret is rotated. `GetSAMLIdP` returns the addresses and certificates of the organization's SAML identity provider and `RotateSAMLKey` changes its signing key; neither answers a private key. `OpenConsole` signs the caller in to a cloud console: it answers the address to open, or the address and the signed SAML response that the browser posts to it.
+
 `AuditSinkService.ListSinkKinds` lists every registered sink kind with its formats and license feature: the core kinds `webhook`, `syslog` and `otlp`, and the kinds of modules. `AuditSink.kind` matches `^[a-z][a-z0-9_]{0,31}$` and `format` is one of `ocsf`, `native`, `cef` and `leef`. A core kind uses `config`; any other kind sends `config` empty and uses `config_json`, a JSON object of at most 16384 bytes. It is compacted and stored as `jsonb`, so `List` returns the same members, but key order and whitespace may differ from the request. A sink whose kind is no longer registered is listed and can be deleted; `Create`, `Update` and `Reset` answer `unknown sink kind`, and `Test` reports it.
 
 ### gateway.v1
 
-The tunnel between a gateway instance and the server, package `gateway.v1` (`proto/gateway/v1`): `TunnelService` and its messages. It is frozen like `werbot.v1`, so a gateway of either of the two previous minor releases keeps working ([Version skew](#version-skew)). Methods: `Connect`, `AuthenticateUser`, `StartSession`, `EndSession`, `PinHostKey`, `RenewCertificate`, `UploadRecordingChunk`, `FinishRecording`, `RequestApproval`, `GetApproval`, `RecordDenial`, `Stream`, `CreateMFAChallenge`, `VerifyMFATOTP`, `GetMFAChallenge`, `GetWriteCredential`, `GetProbeCredential`, `ReportMCPTools`, `RefreshCredential`, `SignTargetCert`, `GetSecretStoreAuth`, `IssueWorkloadJWT`, `IssueWorkloadCert`, `ModuleCall`.
+The tunnel between a gateway instance and the server, package `gateway.v1` (`proto/gateway/v1`): `TunnelService` and its messages. It is frozen like `werbot.v1`, so a gateway of either of the two previous minor releases keeps working ([Version skew](#version-skew)). Methods: `Connect`, `AuthenticateUser`, `StartSession`, `EndSession`, `PinHostKey`, `RenewCertificate`, `UploadRecordingChunk`, `FinishRecording`, `RequestApproval`, `GetApproval`, `RecordDenial`, `Stream`, `CreateMFAChallenge`, `VerifyMFATOTP`, `GetMFAChallenge`, `GetWriteCredential`, `GetProbeCredential`, `ReportMCPTools`, `RefreshCredential`, `SignTargetCert`, `GetSecretStoreAuth`, `IssueWorkloadJWT`, `IssueWorkloadCert`, `ModuleCall`, `RedeemAppCode`, `CheckAppSession`, `GetGatewayTLSCert`, `RevokeAppSession`.
 
 ### Resource configs
 
-The `config` of each resource type is a message of its connector package ([connectors.md](connectors.md)): `werbot.connector.ssh.v1`, `werbot.connector.tcp.v1`, `werbot.connector.udp.v1`, `werbot.connector.telnet.v1`, `werbot.connector.postgres.v1`, `werbot.connector.mysql.v1`, `werbot.connector.redis.v1`, `werbot.connector.mongodb.v1`, `werbot.connector.elasticsearch.v1`, `werbot.connector.mcp.v1`, and the shared types of `werbot.connector.v1`.
+The `config` of each resource type is a message of its connector package ([connectors.md](connectors.md)): `werbot.connector.ssh.v1`, `werbot.connector.tcp.v1`, `werbot.connector.udp.v1`, `werbot.connector.telnet.v1`, `werbot.connector.postgres.v1`, `werbot.connector.mysql.v1`, `werbot.connector.redis.v1`, `werbot.connector.mongodb.v1`, `werbot.connector.elasticsearch.v1`, `werbot.connector.mcp.v1`, `werbot.connector.site.v1`, `werbot.connector.gcp_console.v1`, `werbot.connector.azure_portal.v1`, `werbot.connector.kubernetes.v1`, and the shared types of `werbot.connector.v1`.
 
 ### Go packages
 
@@ -96,11 +99,11 @@ The `sdk` packages are frozen for `1.x`; [sdk.md](sdk.md) lists every exported n
 
 ### MCP tools
 
-The tools of `werbot mcp` and of the remote endpoint: `list_resources`, `ssh_exec`, `db_query`, `request_access`, `run_status`, `propose_plan`, with their input and output fields. Proxy tools keep the name `<resource>__<tool>` ([mcp-proxy.md](mcp-proxy.md#agents)).
+The tools of `werbot mcp` and of the remote endpoint: `list_resources`, `ssh_exec`, `db_query`, `http_request`, `request_access`, `run_status`, `propose_plan`, with their input and output fields. Proxy tools keep the name `<resource>__<tool>` ([mcp-proxy.md](mcp-proxy.md#agents)).
 
 ### Records and events
 
-- Query log lines: the keys and kinds of [databases.md](databases.md#query-log), including the `file` kind with `sha256` ([sftp.md](sftp.md#query-log)).
+- Query log lines: the keys and kinds of [databases.md](databases.md#query-log), including the `file` kind with `sha256` ([sftp.md](sftp.md#query-log)) and the `request` kind with its HTTP keys ([apps.md](apps.md#query-log)).
 - Audit export: the `native`, `ocsf` (OCSF 1.9.0) and `cef` formats ([audit-export.md](audit-export.md#formats)) and the webhook signature ([audit-export.md](audit-export.md#webhook-signature)).
 
 ## Deprecation

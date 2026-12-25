@@ -57,6 +57,16 @@ func TestConnectKeepsGivenFlags(t *testing.T) {
 	assert.Equal(t, "kh", got.KnownHosts)
 }
 
+// --exec and --once reach connect; --exec takes exactly one resource.
+func TestConnectExecFlags(t *testing.T) {
+	h := newHarness(t)
+	got := captureConnect(t)
+	require.NoError(t, h.run("connect", "--exec", "make test", "--once", "db"))
+	assert.Equal(t, "make test", got.Exec)
+	assert.True(t, got.Once)
+	assert.EqualError(t, h.run("connect", "--exec", "make", "db", "db"), "--exec needs exactly one http resource")
+}
+
 func TestConnectWithoutProfile(t *testing.T) {
 	h := newHarness(t)
 	h.logout(t)

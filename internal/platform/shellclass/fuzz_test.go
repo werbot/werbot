@@ -31,7 +31,7 @@ func addCommands(f *testing.F) {
 	}
 }
 
-// FuzzClassify: no panic; a non-empty, ascending list of the seven classes;
+// FuzzClassify: no panic; a non-empty, ascending list of the eight classes;
 // the same result twice; a Normalize name read back from its quoted form is the same name.
 func FuzzClassify(f *testing.F) {
 	addCommands(f)

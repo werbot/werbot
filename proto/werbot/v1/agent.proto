@@ -224,17 +224,36 @@ message FinishToolCallRequest {
 }
 message FinishToolCallResponse {}
 
-// PlanStep is one step of a plan: a command or a database query on a resource.
-// classes and decision are set in responses only.
-message PlanStep {
-  string resource = 1 [(buf.validate.field).string = {min_len: 1, max_len: 255}];
-  string text = 2 [(buf.validate.field).string = {min_bytes: 1, max_bytes: 65536}];
-  repeated string classes = 3;
-  string decision = 4; // "allow" | "approval" | "deny"
+// PlanRequest is a plan step that is one HTTP request to a site resource. path
+// is the request target with its query; body_sha256 is the lower-case hex
+// SHA-256 of the exact body bytes, empty for a request without a body.
+message PlanRequest {
+  string method = 1 [(buf.validate.field).string = {
+    pattern: "^[A-Z]{1,16}$"
+    not_in: ["CONNECT"]
+  }];
+  string path = 2 [(buf.validate.field).string = {prefix: "/", max_bytes: 8192}];
+  string body_sha256 = 3 [(buf.validate.field).string.pattern = "^([0-9a-f]{64})?$"];
 }
 
-// ProposePlanRequest asks one approval for 1 to 50 steps (text sum up to
-// 262144 bytes, checked in code); ttl unset: 1h, otherwise 1m to 1h.
+// PlanStep is one step of a plan: a command or a database query on a resource
+// (text), or an HTTP request to it (request). classes and decision are set in
+// responses only; a response has the text of a request step in text.
+message PlanStep {
+  option (buf.validate.message).cel = {
+    id: "plan_step.text_or_request"
+    message: "step needs exactly one of text or request"
+    expression: "(size(this.text) > 0) != has(this.request)"
+  };
+  string resource = 1 [(buf.validate.field).string = {min_len: 1, max_len: 255}];
+  string text = 2 [(buf.validate.field).string.max_bytes = 65536];
+  repeated string classes = 3;
+  string decision = 4; // "allow" | "approval" | "deny"
+  PlanRequest request = 5;
+}
+
+// ProposePlanRequest asks one approval for 1 to 50 steps (text and path
+// sum up to 262144 bytes, checked in code); ttl unset: 1h, otherwise 1m to 1h.
 message ProposePlanRequest {
   string reason = 1 [(buf.validate.field).string.max_len = 1024];
   repeated PlanStep steps = 2 [(buf.validate.field).repeated = {min_items: 1, max_items: 50}];

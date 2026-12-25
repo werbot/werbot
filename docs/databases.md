@@ -165,8 +165,8 @@ A line is a JSON object; empty fields are left out except `t` and `kind`:
 | Key | Meaning |
 | --- | --- |
 | `t` | Seconds since the gateway logged in to the database for the session, to the microsecond. |
-| `kind` | `query`, `parse`, `execute`, `cancel`, `command`, `request`, `tool_call`, or `file` for an SFTP session ([sftp.md](sftp.md#query-log)). |
-| `sql`, `command` | The text. `command` holds it for the kinds `command`, `request`, `tool_call` and `file`, `sql` for the rest. |
+| `kind` | `query`, `parse`, `execute`, `cancel`, `command`, `request`, `stream_start` (the start of a watch or a followed log), `tool_call`, or `file` for an SFTP session ([sftp.md](sftp.md#query-log)). |
+| `sql`, `command` | The text. `command` holds it for the kinds `command`, `request`, `stream_start`, `tool_call` and `file`, `sql` for the rest. |
 | `db` | Database name. |
 | `params` | Bind parameter values (only with `record_params`; an approval holds them regardless, see [Approvals](#approvals)). |
 | `statement` | Prepared statement name for `execute` and `parse` (empty for the unnamed statement); the text is in `sql`. |
@@ -175,6 +175,7 @@ A line is a JSON object; empty fields are left out except `t` and `kind`:
 | `duration_us` | Time until the answer, in microseconds. |
 | `error` | `<SQLSTATE>: <message>` of the database error when the operation failed, for example `22012: division by zero`. |
 | `sha256` | `file` only: SHA-256 of a whole file transfer, hex. |
+| `method`, `host`, `path`, `query`, `status`, `req_bytes`, `resp_bytes`, `frames_in`, `frames_out`, `body`, `impersonated`, `approval` | `request` (a `site` web application, a Kubernetes cluster) and `stream_start` (a cluster) only: the request and its answer; `impersonated` is a cluster's, `approval` a site's, see [apps.md](apps.md#query-log) and [kubernetes.md](kubernetes-sessions.md#journal). |
 
 In the extended protocol there is one line per statement that reached the database: a successful `Parse` writes none, a failed `Parse` writes a `parse` line, and a failed `Bind` writes an `execute` line. After an error the database skips every message up to the next `Sync`, so the statements it skipped get no line. An error at `Sync` (for example a deferred constraint at the implicit commit) writes an `execute` line with no text and that error. A `Sync` sent during `COPY FROM STDIN` is ignored by the database and gets no line. A fast-path function call is a `query` line with the text `fastpath function <oid>`.
 

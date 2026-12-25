@@ -53,9 +53,10 @@ type stack struct {
 
 	dials, accepted atomic.Int64 // SSH connections of the test / accepted by the gateway listeners
 
-	url    string // http://<HTTPAddr>
-	alice  string // alice's user id
-	gwData string // DataDir of the first instance
+	url    string  // http://<HTTPAddr>
+	server replica // the server's Run; server.stop stops it before the test cleanup
+	alice  string  // alice's user id
+	gwData string  // DataDir of the first instance
 }
 
 // startStack runs the stack on a fresh database with 127.0.0.1 ports only;
@@ -87,7 +88,7 @@ func startStackWith(t *testing.T, o Options, extra func(httpAddr string) map[str
 		maps.Copy(vars, extra(httpAddr))
 	}
 	r := startRunWith(t, []string{"server"}, env(vars), o).healthy(t)
-	s := &stack{pool: pool, sys: dbtest.SystemPool(t, pool), url: r.api, target: sshtest.StartTarget(t, "target-secret", nil, opts...)}
+	s := &stack{pool: pool, sys: dbtest.SystemPool(t, pool), url: r.api, server: r, target: sshtest.StartTarget(t, "target-secret", nil, opts...)}
 	ctx := context.Background()
 
 	hc, _ := jarClient(t, http.DefaultTransport)

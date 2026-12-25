@@ -15,18 +15,20 @@ import (
 
 const assignUnpooledResources = `-- name: AssignUnpooledResources :execrows
 UPDATE resource r SET gateway_id = $1::uuid, updated_at = now()
-WHERE r.org_id = $2 AND r.gateway_id IS NULL
+WHERE r.org_id = $2 AND r.gateway_id IS NULL AND r.type <> ALL($3::text[])
   AND (SELECT count(*) FROM gateway g WHERE g.org_id = $2) = 1
 `
 
 type AssignUnpooledResourcesParams struct {
-	GatewayID uuid.UUID
-	OrgID     uuid.UUID
+	GatewayID     uuid.UUID
+	OrgID         uuid.UUID
+	KindlessTypes []string
 }
 
-// Only while gateway_id is the single pool of the organization.
+// Only while gateway_id is the single pool of the organization; a resource of
+// a type without gateway sessions (kindless_types) stays without a pool.
 func (q *Queries) AssignUnpooledResources(ctx context.Context, arg AssignUnpooledResourcesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, assignUnpooledResources, arg.GatewayID, arg.OrgID)
+	result, err := q.db.Exec(ctx, assignUnpooledResources, arg.GatewayID, arg.OrgID, arg.KindlessTypes)
 	if err != nil {
 		return 0, err
 	}
@@ -525,12 +527,17 @@ SELECT r.id, r.org_id, r.name, r.type, r.category, r.gateway_id, r.config, r.pre
        CASE WHEN hs.n = 0 THEN 'unknown' WHEN hs.any_ok THEN 'healthy' ELSE 'unhealthy' END::text AS health_state,
        coalesce(hs.checked_at, 'epoch'::timestamptz)::timestamptz AS health_checked_at,
        coalesce(hs.last_error, '')::text AS health_error,
+       coalesce(string_to_array(hs.warnings, E'\n'), '{}')::text[] AS health_warnings,
+       coalesce(hs.version, '')::text AS health_version,
        r.agent_readonly_status, r.agent_readonly_detail
 FROM resource r
 LEFT JOIN resource_host_key h ON h.resource_id = r.id
 LEFT JOIN LATERAL (
     SELECT count(*) AS n, coalesce(bool_or(rh.ok), false) AS any_ok, max(rh.checked_at) AS checked_at,
-           (array_agg(rh.error ORDER BY rh.checked_at DESC) FILTER (WHERE NOT rh.ok))[1] AS last_error
+           (array_agg(rh.error ORDER BY rh.checked_at DESC) FILTER (WHERE NOT rh.ok))[1] AS last_error,
+           -- joined: array_agg takes no arrays of different lengths, and a stored warning has no newline
+           (array_agg(array_to_string(rh.warnings, E'\n') ORDER BY rh.checked_at DESC))[1] AS warnings,
+           (array_agg(rh.version ORDER BY rh.checked_at DESC))[1] AS version
     FROM resource_health rh
     JOIN gateway_instance gi ON gi.id = rh.gateway_instance_id AND gi.org_id = r.org_id AND gi.gateway_id = r.gateway_id
     WHERE rh.resource_id = r.id AND rh.org_id = r.org_id
@@ -566,6 +573,8 @@ type GetResourceRow struct {
 	HealthState         string
 	HealthCheckedAt     time.Time
 	HealthError         string
+	HealthWarnings      []string
+	HealthVersion       string
 	AgentReadonlyStatus string
 	AgentReadonlyDetail string
 }
@@ -597,6 +606,8 @@ func (q *Queries) GetResource(ctx context.Context, arg GetResourceParams) (GetRe
 		&i.HealthState,
 		&i.HealthCheckedAt,
 		&i.HealthError,
+		&i.HealthWarnings,
+		&i.HealthVersion,
 		&i.AgentReadonlyStatus,
 		&i.AgentReadonlyDetail,
 	)
@@ -919,12 +930,17 @@ SELECT r.id, r.org_id, r.name, r.type, r.category, r.gateway_id, r.config, r.pre
        CASE WHEN hs.n = 0 THEN 'unknown' WHEN hs.any_ok THEN 'healthy' ELSE 'unhealthy' END::text AS health_state,
        coalesce(hs.checked_at, 'epoch'::timestamptz)::timestamptz AS health_checked_at,
        coalesce(hs.last_error, '')::text AS health_error,
+       coalesce(string_to_array(hs.warnings, E'\n'), '{}')::text[] AS health_warnings,
+       coalesce(hs.version, '')::text AS health_version,
        r.agent_readonly_status, r.agent_readonly_detail
 FROM resource r
 LEFT JOIN resource_host_key h ON h.resource_id = r.id
 LEFT JOIN LATERAL (
     SELECT count(*) AS n, coalesce(bool_or(rh.ok), false) AS any_ok, max(rh.checked_at) AS checked_at,
-           (array_agg(rh.error ORDER BY rh.checked_at DESC) FILTER (WHERE NOT rh.ok))[1] AS last_error
+           (array_agg(rh.error ORDER BY rh.checked_at DESC) FILTER (WHERE NOT rh.ok))[1] AS last_error,
+           -- joined: array_agg takes no arrays of different lengths, and a stored warning has no newline
+           (array_agg(array_to_string(rh.warnings, E'\n') ORDER BY rh.checked_at DESC))[1] AS warnings,
+           (array_agg(rh.version ORDER BY rh.checked_at DESC))[1] AS version
     FROM resource_health rh
     JOIN gateway_instance gi ON gi.id = rh.gateway_instance_id AND gi.org_id = r.org_id AND gi.gateway_id = r.gateway_id
     WHERE rh.resource_id = r.id AND rh.org_id = r.org_id
@@ -968,6 +984,8 @@ type ListResourcesRow struct {
 	HealthState         string
 	HealthCheckedAt     time.Time
 	HealthError         string
+	HealthWarnings      []string
+	HealthVersion       string
 	AgentReadonlyStatus string
 	AgentReadonlyDetail string
 }
@@ -1004,6 +1022,8 @@ func (q *Queries) ListResources(ctx context.Context, arg ListResourcesParams) ([
 			&i.HealthState,
 			&i.HealthCheckedAt,
 			&i.HealthError,
+			&i.HealthWarnings,
+			&i.HealthVersion,
 			&i.AgentReadonlyStatus,
 			&i.AgentReadonlyDetail,
 		); err != nil {
@@ -1161,82 +1181,6 @@ func (q *Queries) RevokeJoinToken(ctx context.Context, arg RevokeJoinTokenParams
 	return i, err
 }
 
-const setAgentReadonlyChecked = `-- name: SetAgentReadonlyChecked :many
-UPDATE resource r
-SET agent_readonly_status = h.status, agent_readonly_detail = h.detail, agent_readonly_checked_at = h.checked_at
-FROM (SELECT DISTINCT ON (u.resource_id) u.resource_id, u.status, u.detail, u.version, least(u.checked_at, now()) AS checked_at
-      FROM (SELECT unnest($3::uuid[]) AS resource_id, unnest($4::text[]) AS status,
-                   unnest($5::text[]) AS detail, unnest($6::bigint[]) AS version,
-                   unnest($7::timestamptz[]) AS checked_at) u
-      ORDER BY u.resource_id, u.checked_at DESC) h,
-     credential c, gateway_instance i, resource o
-WHERE r.id = h.resource_id AND r.org_id = $1 AND o.id = r.id
-  AND c.resource_id = r.id AND c.org_id = r.org_id AND c.slot = 'agent_readonly'
-  AND i.id = $2 AND i.org_id = $1 AND i.gateway_id = r.gateway_id
-  AND (extract(epoch FROM greatest(c.updated_at, r.updated_at)) * 1000000)::bigint = h.version
-  AND (o.agent_readonly_checked_at IS NULL OR o.agent_readonly_checked_at < h.checked_at
-       OR o.agent_readonly_checked_at < greatest(c.updated_at, r.updated_at))
-RETURNING r.id, r.agent_readonly_status, r.agent_readonly_detail,
-  ((o.agent_readonly_status, o.agent_readonly_detail) IS DISTINCT FROM (h.status, h.detail))::bool AS changed
-`
-
-type SetAgentReadonlyCheckedParams struct {
-	OrgID       uuid.UUID
-	InstanceID  uuid.UUID
-	ResourceIds []uuid.UUID
-	Statuses    []string
-	Details     []string
-	Versions    []int64
-	CheckedAts  []time.Time
-}
-
-type SetAgentReadonlyCheckedRow struct {
-	ID                  uuid.UUID
-	AgentReadonlyStatus string
-	AgentReadonlyDetail string
-	Changed             bool
-}
-
-// Check results of the agent_readonly credential from an instance of the
-// resource's pool. A result counts only for the current check version:
-// greatest(updated_at of the credential, resource.updated_at) in microseconds;
-// and only when it ended after the stored result of that version (the end
-// time is clamped to now()); of repeated ids the newest wins. changed is false
-// when status and detail stay. resource.updated_at stays: it is part of the
-// version.
-func (q *Queries) SetAgentReadonlyChecked(ctx context.Context, arg SetAgentReadonlyCheckedParams) ([]SetAgentReadonlyCheckedRow, error) {
-	rows, err := q.db.Query(ctx, setAgentReadonlyChecked,
-		arg.OrgID,
-		arg.InstanceID,
-		arg.ResourceIds,
-		arg.Statuses,
-		arg.Details,
-		arg.Versions,
-		arg.CheckedAts,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []SetAgentReadonlyCheckedRow
-	for rows.Next() {
-		var i SetAgentReadonlyCheckedRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.AgentReadonlyStatus,
-			&i.AgentReadonlyDetail,
-			&i.Changed,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const spendJoinToken = `-- name: SpendJoinToken :one
 UPDATE gateway_join_token SET uses = uses + 1
 WHERE token_hash = $1 AND uses < max_uses AND expires_at > now() AND revoked_at IS NULL
@@ -1363,41 +1307,4 @@ func (q *Queries) UpdateResourcePreset(ctx context.Context, arg UpdateResourcePr
 		&i.CreatedAt,
 	)
 	return i, err
-}
-
-const upsertResourceHealth = `-- name: UpsertResourceHealth :exec
-INSERT INTO resource_health (resource_id, gateway_instance_id, org_id, ok, error, checked_at)
-SELECT DISTINCT ON (r.id) r.id, i.id, r.org_id, h.ok, h.error, least(h.checked_at, now())
-FROM (SELECT unnest($1::uuid[]) AS resource_id, unnest($2::bool[]) AS ok,
-             unnest($3::text[]) AS error, unnest($4::timestamptz[]) AS checked_at) h
-JOIN resource r ON r.id = h.resource_id AND r.org_id = $5
-JOIN gateway_instance i ON i.id = $6 AND i.org_id = $5 AND i.gateway_id = r.gateway_id
-ORDER BY r.id, h.checked_at DESC
-ON CONFLICT (resource_id, gateway_instance_id)
-DO UPDATE SET ok = EXCLUDED.ok, error = EXCLUDED.error, checked_at = EXCLUDED.checked_at
-WHERE resource_health.checked_at <= EXCLUDED.checked_at
-`
-
-type UpsertResourceHealthParams struct {
-	ResourceIds []uuid.UUID
-	Oks         []bool
-	Errors      []string
-	CheckedAts  []time.Time
-	OrgID       uuid.UUID
-	InstanceID  uuid.UUID
-}
-
-// Rows of resources outside the instance's pool or organization are skipped;
-// the newest of repeated resource ids wins. checked_at is clamped to now() and an
-// older result never replaces a newer one.
-func (q *Queries) UpsertResourceHealth(ctx context.Context, arg UpsertResourceHealthParams) error {
-	_, err := q.db.Exec(ctx, upsertResourceHealth,
-		arg.ResourceIds,
-		arg.Oks,
-		arg.Errors,
-		arg.CheckedAts,
-		arg.OrgID,
-		arg.InstanceID,
-	)
-	return err
 }

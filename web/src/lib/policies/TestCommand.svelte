@@ -16,10 +16,12 @@
 		resources: SelectOption[];
 		/** the resources whose type takes SQL: the command is a query, without a working folder */
 		queryResources: Set<string>;
+		/** the resources whose commands run in pods: their working folder is not known */
+		podResources: Set<string>;
 		rules: CommandRule[];
 	}
 
-	let { users, resources, queryResources, rules }: Props = $props();
+	let { users, resources, queryResources, podResources, rules }: Props = $props();
 
 	let userId = $state('');
 	let resourceId = $state('');
@@ -36,12 +38,13 @@
 	};
 	const verdict = $derived(result ? verdicts[verdictOf(result)] : undefined);
 	const sql = $derived(queryResources.has(resourceId));
+	const pod = $derived(podResources.has(resourceId));
 
 	async function run(e: SubmitEvent) {
 		e.preventDefault();
 		try {
 			const [res, custom, paths, terminals] = await Promise.all([
-				policy.testCommand({ subject: { case: 'userId', value: userId }, resourceId, command, cwd: sql ? '' : cwd }),
+				policy.testCommand({ subject: { case: 'userId', value: userId }, resourceId, command, cwd: sql || pod ? '' : cwd }),
 				policy.listCustomPolicies({}),
 				policy.listPathRules({}),
 				policy.listTerminalRules({})
@@ -65,10 +68,11 @@
 		{#if sql}
 			<FormField label={m.policies_test_sql()} bind:value={command} required maxlength={65536} multiline rows={3} spellcheck="false" />
 		{:else}
-			<div class="pair">
+			<div class={{ pair: !pod }}>
 				<FormField label={m.policies_test_command()} bind:value={command} required maxlength={65536} />
-				<FormField label={m.policies_test_cwd()} bind:value={cwd} placeholder="~" maxlength={1024} />
+				{#if !pod}<FormField label={m.policies_test_cwd()} bind:value={cwd} placeholder="~" maxlength={1024} />{/if}
 			</div>
+			{#if pod}<p class="hint">{m.policies_test_pod_hint()}</p>{/if}
 		{/if}
 		<div><Button size={40} type="submit" variant="solid" disabled={!userId || !resourceId}>{m.policies_test_run()}</Button></div>
 	</form>
@@ -96,6 +100,12 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--miso-sp-12);
+	}
+
+	.hint {
+		margin: 0;
+		font: var(--miso-font-ui-12-reg);
+		color: var(--miso-txt-tertiary);
 	}
 
 	.result {

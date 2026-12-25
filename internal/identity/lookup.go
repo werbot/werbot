@@ -50,6 +50,14 @@ func (s *Service) LookupLogin(ctx context.Context, orgID uuid.UUID, login string
 	})
 }
 
+// LookupUser returns member userID of orgID.
+func (s *Service) LookupUser(ctx context.Context, orgID, userID uuid.UUID) (UserRef, error) {
+	return s.lookupRef(orgID, func(st *dbq.Queries) (dbq.LookupLoginUserRow, error) {
+		r, err := st.LookupUserByID(ctx, dbq.LookupUserByIDParams{OrgID: orgID, UserID: userID})
+		return dbq.LookupLoginUserRow(r), err
+	})
+}
+
 // Membership returns the role of userID in orgID; no member row is
 // ErrNotFound, a disabled member ErrMembershipDisabled. It implements
 // oauth.Users. An expired member is no row.

@@ -35,3 +35,20 @@ func TestGuardRecordRedacts(t *testing.T) {
 	require.Equal(t, "db_[redacted]", got.DB)
 	require.Equal(t, []string{"t_[redacted]", "users"}, got.Tables)
 }
+
+// The http fields of a request line go through Redact too.
+func TestGuardRecordRedactsHTTP(t *testing.T) {
+	const value = "fake-resolved-value"
+	sink := &spySink{}
+	redact := func(s string) string { return strings.ReplaceAll(s, value, "[redacted]") }
+	g := dbproxy.NewGuard(&gateway.Session{Recording: sink}, gateway.SessionHooks{Redact: redact},
+		dbproxy.GuardConfig{Type: "site", Metrics: metrics.NewRegistry()})
+	g.Log(dbproxy.Entry{Kind: "request", Method: "GET", Host: "a.example.test", Path: "/ok", Query: "a=***", Body: "plain"})
+	g.Log(dbproxy.Entry{Kind: "request", Method: "POST", Host: "h-" + value, Path: "/p/" + value, Query: "q=" + value, Body: "b " + value})
+	g.Close()
+
+	require.Len(t, sink.entries, 2)
+	require.Equal(t, dbproxy.Entry{Kind: "request", Method: "GET", Host: "a.example.test", Path: "/ok", Query: "a=***", Body: "plain"}, sink.entries[0], "positive control")
+	got := sink.entries[1]
+	require.Equal(t, []string{"h-[redacted]", "/p/[redacted]", "q=[redacted]", "b [redacted]"}, []string{got.Host, got.Path, got.Query, got.Body})
+}

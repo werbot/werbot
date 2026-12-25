@@ -15,6 +15,10 @@ const (
 	ChannelType = "datagram@werbot.com"
 	// ResourceRequest is the global request that answers ResourceInfo as JSON.
 	ResourceRequest = "resource@werbot.com"
+	// LocalTokenSign is the payload of a ResourceRequest by which a client says
+	// that its local port for the resource asks for a token. It holds for the
+	// resource on the SSH connection that carried it.
+	LocalTokenSign = "local-token"
 	// MaxPayload is the largest datagram a frame carries: its length is a uint16.
 	MaxPayload = 65535
 )

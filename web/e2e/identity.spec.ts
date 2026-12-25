@@ -44,7 +44,7 @@ test.describe.serial('identity', () => {
 		await bobPage.getByLabel(en.field_password, { exact: true }).fill(bob.password);
 		await bobPage.getByRole('button', { name: en.invite_accept_submit }).click();
 		await expect(bobPage).toHaveURL('/');
-		await expect(bobPage.getByRole('link', { name: en.nav_access })).toBeVisible();
+		await expect(bobPage.getByRole('link', { name: en.nav_access, exact: true })).toBeVisible();
 		await expect(bobPage.getByRole('link', { name: en.nav_organization })).toBeHidden();
 		await expect(bobPage.getByRole('heading', { name: en.dashboard_recent_sessions })).toBeVisible();
 		await expect(bobPage.getByRole('heading', { name: en.dashboard_resource_health })).toBeHidden();

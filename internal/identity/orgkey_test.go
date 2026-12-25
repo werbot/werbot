@@ -280,7 +280,7 @@ func TestTOTPStaysOnInstanceKey(t *testing.T) {
 func TestSetupMakesNoOrgKey(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	ctx := t.Context()
-	token, err := svc.Setup(ctx, SetupInput{Email: "root@example.com", Login: "root", Name: "Root", Password: testPassword,
+	token, err := svc.Setup(ctx, SetupInput{Email: "olga@example.com", Login: "olga", Name: "Olga", Password: testPassword,
 		OrganizationName: "Acme"}, "test")
 	require.NoError(t, err)
 	p, err := svc.AuthenticateSession(ctx, token)
@@ -290,7 +290,7 @@ func TestSetupMakesNoOrgKey(t *testing.T) {
 		org, err = svc.CreateOrganization(ctx, tx, "Other", p.UserID)
 		return err
 	}))
-	_, err = svc.Login(ctx, "root@example.com", testPassword, "test")
+	_, err = svc.Login(ctx, "olga@example.com", testPassword, "test")
 	require.NoError(t, err)
 	assert.Zero(t, countOrgKeys(t, pool))
 

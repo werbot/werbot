@@ -35,11 +35,17 @@ forbid (principal, action == Werbot::Action::"ssh.sftp", resource) when { contex
 // ends: the other gateway tests rely on "ssh" having none (exec_test.go).
 func withSSHConnector(t *testing.T, serve func(context.Context, *Session) error) {
 	t.Helper()
-	RegisterConnector(funcConn{typ: "ssh", kinds: []Kind{KindTerminal, KindExec, KindStream}, serve: serve})
+	withConnector(t, funcConn{typ: "ssh", kinds: []Kind{KindTerminal, KindExec, KindStream}, serve: serve})
+}
+
+// withConnector registers c until the test ends.
+func withConnector(t *testing.T, c Connector) {
+	t.Helper()
+	RegisterConnector(c)
 	t.Cleanup(func() {
 		connMu.Lock()
 		defer connMu.Unlock()
-		delete(connRegs, "ssh")
+		delete(connRegs, c.Type())
 	})
 }
 

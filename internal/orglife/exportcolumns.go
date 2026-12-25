@@ -44,6 +44,8 @@ var (
 
 // unexportedTables stay out of an export with all their columns.
 var unexportedTables = map[string]string{
+	"app_login_code":    "codes that live for seconds",
+	"app_session":       "sign-ins of applications",
 	"cli_session":       "sign-ins of the CLI and of agents",
 	"mfa_challenge":     "codes that live for minutes",
 	"one_time_token":    "tokens of links and sign-ins",
@@ -104,6 +106,7 @@ var harmlessColumns = with(eeHarmlessColumns, map[string]string{ //nolint:gosec 
 	"command_rule.resource_selector":       labels,
 	"command_rule.subjects":                people,
 	"gateway.ws_url":                       checked,
+	"gateway_tls_cert.cert_pem":            public,
 	"gateway_instance.cert_expires_at":     aCert,
 	"gateway_instance.cert_serial":         aCert,
 	"gateway_instance.prev_cert_serial":    aCert,
@@ -131,6 +134,8 @@ var harmlessColumns = with(eeHarmlessColumns, map[string]string{ //nolint:gosec 
 	"resource_host_key.public_key":         public,
 	"resource_label.key":                   labels,
 	"resource_preset.default_ports":        "numbers",
+	"saml_idp_key.cert_pem":                public,
+	"saml_idp_key.next_cert_pem":           public,
 	"secret_store.address":                 checked,
 	"secret_store.auth_method":             "name of a method",
 	"secret_store.kv_mounts":               "paths and versions",
@@ -179,16 +184,21 @@ var settings = with(eeSettings, map[string]setting{
 		"otlp":    "url ca_pem",
 	})},
 	"resource.config": {"type", map[string]string{
+		"azure_portal":  "tenantId spEntityId acsUrl nameIdFormat attributes",
 		"elasticsearch": "url caPem secretTables username agentUsername",
+		"gcp_console":   "spEntityId acsUrl nameIdFormat attributes",
+		"kubernetes":    "mode server caPem groupMap allowSystemGroups slug",
 		"mcp":           "url authMode oauthClientId oauthScopes toolClasses trustAnnotations assertionAudience caPem",
 		"mongodb":       "host port replicaSet tlsMode caPem authDb allowedDatabases secretTables username agentUsername",
 		"mysql":         "host port database allowedDatabases tlsMode caPem recordParams secretTables username agentUsername",
 		"postgres":      "host port database allowedDatabases sslmode caPem recordParams secretTables username agentUsername",
 		"redis":         "host port tlsMode caPem username agentUsername recordValues",
-		"ssh":           "host port login portForwarding remoteForwarding hostCertRequired agentLogin",
-		"tcp":           "host ports",
-		"telnet":        "host port login",
-		"udp":           "host ports flowIdle",
+		"site": "upstream caPem tlsSkipVerify slug jwt jwtClaims passAuthorization logBodies allowWebsocket preset " +
+			"headerSsoAck headerSsoAllowlist roleRules",
+		"ssh":    "host port login portForwarding remoteForwarding hostCertRequired agentLogin",
+		"tcp":    "host ports",
+		"telnet": "host port login",
+		"udp":    "host ports flowIdle",
 	}},
 	"secret_store.auth_config": {"kind", with(eeStores, map[string]string{"vault": "role role_id mount audience"})},
 })
@@ -196,7 +206,7 @@ var settings = with(eeSettings, map[string]setting{
 // memberSQL is the exported value of the member s of a setting. An audience and a
 // chat to broadcast to are any text: they are shortened when they look like an
 // address.
-var memberSQL = "CASE WHEN s.key IN ('url', 'assertionAudience', " + eeAddresses + ")" +
+var memberSQL = "CASE WHEN s.key IN ('url', 'upstream', 'server', 'assertionAudience', " + eeAddresses + ")" +
 	" OR s.key IN ('audience', 'broadcast') AND s.value #>> '{}' ~ '[/?#]' THEN to_jsonb(" + fmt.Sprintf(origin, "s.value #>> '{}'") +
 	") WHEN s.key IN ('address', 'host') THEN to_jsonb(" + fmt.Sprintf(hostPort, "s.value #>> '{}'") +
 	") WHEN s.key IN ('ca_pem', 'caPem') THEN to_jsonb(" + fmt.Sprintf(certificates, "s.value #>> '{}'") + ") ELSE s.value END"

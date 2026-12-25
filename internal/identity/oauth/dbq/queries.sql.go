@@ -220,8 +220,8 @@ func (q *Queries) CreateAgentProfile(ctx context.Context, arg CreateAgentProfile
 
 const createAuthRequest = `-- name: CreateAuthRequest :one
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, org_hint, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + interval '10 minutes')
+INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, nonce, client_hostname, client_ip, org_hint, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now() + interval '10 minutes')
 RETURNING id
 `
 
@@ -233,6 +233,7 @@ type CreateAuthRequestParams struct {
 	CodeChallenge  string
 	Scopes         []string
 	State          string
+	Nonce          *string
 	ClientHostname string
 	ClientIp       *netip.Addr
 	OrgHint        string
@@ -248,6 +249,7 @@ func (q *Queries) CreateAuthRequest(ctx context.Context, arg CreateAuthRequestPa
 		arg.CodeChallenge,
 		arg.Scopes,
 		arg.State,
+		arg.Nonce,
 		arg.ClientHostname,
 		arg.ClientIp,
 		arg.OrgHint,
@@ -325,6 +327,23 @@ func (q *Queries) CreateDeviceCode(ctx context.Context, arg CreateDeviceCodePara
 	return err
 }
 
+const deleteAppClient = `-- name: DeleteAppClient :one
+DELETE FROM oidc_app_client WHERE resource_id = $1 AND org_id = $2
+RETURNING client_id
+`
+
+type DeleteAppClientParams struct {
+	ResourceID uuid.UUID
+	OrgID      uuid.UUID
+}
+
+func (q *Queries) DeleteAppClient(ctx context.Context, arg DeleteAppClientParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteAppClient, arg.ResourceID, arg.OrgID)
+	var client_id string
+	err := row.Scan(&client_id)
+	return client_id, err
+}
+
 const deleteAuthRequest = `-- name: DeleteAuthRequest :exec
 DELETE FROM oauth_auth_request WHERE id = $1
 `
@@ -334,12 +353,27 @@ func (q *Queries) DeleteAuthRequest(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const denyAppRequest = `-- name: DenyAppRequest :execrows
+UPDATE oauth_auth_request SET expires_at = now()
+WHERE id = $1 AND client_kind = 'app' AND user_id IS NULL AND expires_at > now()
+`
+
+func (q *Queries) DenyAppRequest(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, denyAppRequest, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const denyAuthRequest = `-- name: DenyAuthRequest :execrows
 UPDATE oauth_auth_request SET expires_at = now()
 WHERE id = $1 AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app'
 `
 
 // The callback then sees an unfinished request: interaction_required.
+// An application's request: DenyAppRequest.
 func (q *Queries) DenyAuthRequest(ctx context.Context, id uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, denyAuthRequest, id)
 	if err != nil {
@@ -411,8 +445,79 @@ func (q *Queries) GCClientMetadata(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const getAppClient = `-- name: GetAppClient :one
+SELECT id, org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce, created_at, rotated_at FROM oidc_app_client WHERE resource_id = $1 AND org_id = $2
+`
+
+type GetAppClientParams struct {
+	ResourceID uuid.UUID
+	OrgID      uuid.UUID
+}
+
+func (q *Queries) GetAppClient(ctx context.Context, arg GetAppClientParams) (OidcAppClient, error) {
+	row := q.db.QueryRow(ctx, getAppClient, arg.ResourceID, arg.OrgID)
+	var i OidcAppClient
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ResourceID,
+		&i.ClientID,
+		&i.SecretCiphertext,
+		&i.KeyID,
+		&i.RedirectUris,
+		&i.Pkce,
+		&i.CreatedAt,
+		&i.RotatedAt,
+	)
+	return i, err
+}
+
+const getAppClientByClientID = `-- name: GetAppClientByClientID :one
+SELECT id, org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce, created_at, rotated_at FROM oidc_app_client WHERE client_id = $1
+`
+
+func (q *Queries) GetAppClientByClientID(ctx context.Context, clientID string) (OidcAppClient, error) {
+	row := q.db.QueryRow(ctx, getAppClientByClientID, clientID)
+	var i OidcAppClient
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ResourceID,
+		&i.ClientID,
+		&i.SecretCiphertext,
+		&i.KeyID,
+		&i.RedirectUris,
+		&i.Pkce,
+		&i.CreatedAt,
+		&i.RotatedAt,
+	)
+	return i, err
+}
+
+const getAppClientByID = `-- name: GetAppClientByID :one
+SELECT id, org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce, created_at, rotated_at FROM oidc_app_client WHERE id = $1
+`
+
+func (q *Queries) GetAppClientByID(ctx context.Context, id uuid.UUID) (OidcAppClient, error) {
+	row := q.db.QueryRow(ctx, getAppClientByID, id)
+	var i OidcAppClient
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ResourceID,
+		&i.ClientID,
+		&i.SecretCiphertext,
+		&i.KeyID,
+		&i.RedirectUris,
+		&i.Pkce,
+		&i.CreatedAt,
+		&i.RotatedAt,
+	)
+	return i, err
+}
+
 const getAuthRequest = `-- name: GetAuthRequest :one
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE id = $1
 `
@@ -427,6 +532,7 @@ type GetAuthRequestRow struct {
 	CodeChallenge string
 	Scopes        []string
 	State         string
+	Nonce         *string
 	UserID        *uuid.UUID
 	OrgID         *uuid.UUID
 	Done          bool
@@ -446,6 +552,7 @@ func (q *Queries) GetAuthRequest(ctx context.Context, id uuid.UUID) (GetAuthRequ
 		&i.CodeChallenge,
 		&i.Scopes,
 		&i.State,
+		&i.Nonce,
 		&i.UserID,
 		&i.OrgID,
 		&i.Done,
@@ -454,7 +561,7 @@ func (q *Queries) GetAuthRequest(ctx context.Context, id uuid.UUID) (GetAuthRequ
 }
 
 const getAuthRequestByCode = `-- name: GetAuthRequestByCode :one
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE code_hash = $1 AND expires_at > now()
 `
@@ -469,6 +576,7 @@ type GetAuthRequestByCodeRow struct {
 	CodeChallenge string
 	Scopes        []string
 	State         string
+	Nonce         *string
 	UserID        *uuid.UUID
 	OrgID         *uuid.UUID
 	Done          bool
@@ -487,6 +595,7 @@ func (q *Queries) GetAuthRequestByCode(ctx context.Context, codeHash []byte) (Ge
 		&i.CodeChallenge,
 		&i.Scopes,
 		&i.State,
+		&i.Nonce,
 		&i.UserID,
 		&i.OrgID,
 		&i.Done,
@@ -561,11 +670,31 @@ func (q *Queries) GetLiveCLISession(ctx context.Context, refreshHash []byte) (Ge
 	return i, err
 }
 
+const getPendingAppRequest = `-- name: GetPendingAppRequest :one
+SELECT client_id, redirect_uri, state FROM oauth_auth_request
+WHERE id = $1 AND client_kind = 'app' AND user_id IS NULL AND expires_at > now()
+`
+
+type GetPendingAppRequestRow struct {
+	ClientID    string
+	RedirectUri string
+	State       string
+}
+
+// The pending request of an application client; no row for another kind.
+func (q *Queries) GetPendingAppRequest(ctx context.Context, id uuid.UUID) (GetPendingAppRequestRow, error) {
+	row := q.db.QueryRow(ctx, getPendingAppRequest, id)
+	var i GetPendingAppRequestRow
+	err := row.Scan(&i.ClientID, &i.RedirectUri, &i.State)
+	return i, err
+}
+
 const getPendingAuthRequest = `-- name: GetPendingAuthRequest :one
 SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri, org_hint,
        coalesce((SELECT o.name FROM organization o WHERE o.id = $1::uuid), '')::text AS org_name
 FROM oauth_auth_request r
 WHERE r.id = $2 AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app'
 `
 
 type GetPendingAuthRequestParams struct {
@@ -586,6 +715,7 @@ type GetPendingAuthRequestRow struct {
 
 // client_hostname of a URL client is its client_name (CreateAuthRequest).
 // org_name: the caller's organization, for matchOrgHint.
+// An application's request has no consent page: GetPendingAppRequest.
 func (q *Queries) GetPendingAuthRequest(ctx context.Context, arg GetPendingAuthRequestParams) (GetPendingAuthRequestRow, error) {
 	row := q.db.QueryRow(ctx, getPendingAuthRequest, arg.CallerOrgID, arg.ID)
 	var i GetPendingAuthRequestRow
@@ -668,6 +798,52 @@ func (q *Queries) GetSigningKey(ctx context.Context) (OauthSigningKey, error) {
 		&i.RotationStartedAt,
 		&i.CryptoCiphertext,
 		&i.CryptoKeyID,
+	)
+	return i, err
+}
+
+const insertAppClient = `-- name: InsertAppClient :one
+INSERT INTO oidc_app_client (org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce)
+SELECT r.org_id, r.id, $1, $2, $3, $4, $5
+FROM resource r WHERE r.id = $6 AND r.org_id = $7
+ON CONFLICT (resource_id) DO NOTHING
+RETURNING id, org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce, created_at, rotated_at
+`
+
+type InsertAppClientParams struct {
+	ClientID         string
+	SecretCiphertext []byte
+	KeyID            string
+	RedirectUris     []string
+	Pkce             bool
+	ResourceID       uuid.UUID
+	OrgID            uuid.UUID
+}
+
+// The client of an application of the organization; no row when the resource
+// has one already (also from a concurrent call) or is not the organization's.
+func (q *Queries) InsertAppClient(ctx context.Context, arg InsertAppClientParams) (OidcAppClient, error) {
+	row := q.db.QueryRow(ctx, insertAppClient,
+		arg.ClientID,
+		arg.SecretCiphertext,
+		arg.KeyID,
+		arg.RedirectUris,
+		arg.Pkce,
+		arg.ResourceID,
+		arg.OrgID,
+	)
+	var i OidcAppClient
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ResourceID,
+		&i.ClientID,
+		&i.SecretCiphertext,
+		&i.KeyID,
+		&i.RedirectUris,
+		&i.Pkce,
+		&i.CreatedAt,
+		&i.RotatedAt,
 	)
 	return i, err
 }
@@ -1048,6 +1224,31 @@ func (q *Queries) RevokeReusedCLISession(ctx context.Context, prevRefreshHash []
 	return i, err
 }
 
+const rotateAppClientSecret = `-- name: RotateAppClientSecret :one
+UPDATE oidc_app_client SET secret_ciphertext = $1, key_id = $2, rotated_at = now()
+WHERE resource_id = $3 AND org_id = $4
+RETURNING client_id
+`
+
+type RotateAppClientSecretParams struct {
+	SecretCiphertext []byte
+	KeyID            string
+	ResourceID       uuid.UUID
+	OrgID            uuid.UUID
+}
+
+func (q *Queries) RotateAppClientSecret(ctx context.Context, arg RotateAppClientSecretParams) (string, error) {
+	row := q.db.QueryRow(ctx, rotateAppClientSecret,
+		arg.SecretCiphertext,
+		arg.KeyID,
+		arg.ResourceID,
+		arg.OrgID,
+	)
+	var client_id string
+	err := row.Scan(&client_id)
+	return client_id, err
+}
+
 const rotateCLISession = `-- name: RotateCLISession :execrows
 UPDATE cli_session c SET prev_refresh_hash = c.refresh_hash, refresh_hash = $1, last_used_at = now(),
     expires_at = least(now() + s.cli_session_ttl, c.absolute_expires_at, c.created_at + s.cli_session_max)
@@ -1179,6 +1380,43 @@ func (q *Queries) StartSigningKeyRotation(ctx context.Context, arg StartSigningK
 		&i.RotationStartedAt,
 		&i.CryptoCiphertext,
 		&i.CryptoKeyID,
+	)
+	return i, err
+}
+
+const updateAppClient = `-- name: UpdateAppClient :one
+UPDATE oidc_app_client SET redirect_uris = $1, pkce = coalesce($2::boolean, pkce)
+WHERE resource_id = $3 AND org_id = $4
+RETURNING id, org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce, created_at, rotated_at
+`
+
+type UpdateAppClientParams struct {
+	RedirectUris []string
+	Pkce         *bool
+	ResourceID   uuid.UUID
+	OrgID        uuid.UUID
+}
+
+// pkce NULL keeps the stored rule.
+func (q *Queries) UpdateAppClient(ctx context.Context, arg UpdateAppClientParams) (OidcAppClient, error) {
+	row := q.db.QueryRow(ctx, updateAppClient,
+		arg.RedirectUris,
+		arg.Pkce,
+		arg.ResourceID,
+		arg.OrgID,
+	)
+	var i OidcAppClient
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ResourceID,
+		&i.ClientID,
+		&i.SecretCiphertext,
+		&i.KeyID,
+		&i.RedirectUris,
+		&i.Pkce,
+		&i.CreatedAt,
+		&i.RotatedAt,
 	)
 	return i, err
 }

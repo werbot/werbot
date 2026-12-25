@@ -12,6 +12,15 @@ func (p *Policy) Analyze(command, resourceHost, cwd string) shellclass.Analysis 
 	return p.classifier.Analyze(command, resourceHost, cwd)
 }
 
+// analyzePlaceless is Analyze and the path rules of p for a command whose home and
+// working folder nobody knows.
+func (p *Policy) analyzePlaceless(command string) (a shellclass.Analysis, hits, outside []string) {
+	if p == nil {
+		return p.Analyze(command, "", ""), nil, nil
+	}
+	return p.classifier.AnalyzePlaceless(command, p.paths)
+}
+
 // PathRules are the snapshot path rules, by ID.
 func (p *Policy) PathRules() []shellclass.PathRule {
 	if p == nil {

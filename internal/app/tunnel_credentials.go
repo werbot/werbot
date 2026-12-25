@@ -52,7 +52,8 @@ type tunnelCredentials struct {
 // needs one. A registered type that accepts no credential kind can have none
 // stored (SetCredential checks the kind, the type never changes): no lookup.
 // An agent's session of a type with a query action gets only the verified
-// agent_readonly credential; an mcp session the upstream one of its member.
+// agent_readonly credential, unless the type is AgentPrimary (site); an mcp
+// session the upstream one of its member.
 func (c tunnelCredentials) Reveal(ctx context.Context, s tunnel.SessionStart, resourceType string) (tunnel.Secret, error) {
 	t, ok := connector.Lookup(resourceType)
 	if ok && len(t.Credentials) == 0 {
@@ -66,7 +67,7 @@ func (c tunnelCredentials) Reveal(ctx context.Context, s tunnel.SessionStart, re
 		sec, _, err := c.mcpSecret(ctx, s, res, false)
 		return sec, err
 	}
-	if _, query := t.QueryAction(); ok && s.AgentRunID != nil && query {
+	if _, query := t.QueryAction(); ok && s.AgentRunID != nil && query && !t.AgentPrimary {
 		return c.agentReadonly(ctx, s.OrgID, s.ResourceID)
 	}
 	return c.primary(ctx, s.OrgID, s.ResourceID)
@@ -169,9 +170,11 @@ func is(p *uuid.UUID, id uuid.UUID) bool { return p != nil && *p == id }
 
 // ProbeCredential is the slot credential of a resource of gw's pool with
 // its version: the later of the credential's and the resource's updated_at,
-// in microseconds. The readonly check reads agent_readonly, or primary for
-// a type whose check reads it (connector.Type ReadonlyPrimary, Ruling G1),
-// of a resource whose check status is not none. A module the instance runs
+// in microseconds. The resource check of a type with connector.Type
+// PrimaryCheck reads primary, whatever the readonly status is (Ruling C16).
+// The readonly check reads agent_readonly, or primary for a type whose check
+// reads it (connector.Type ReadonlyPrimary, Ruling G1), of a resource whose
+// check status is not none. A module the instance runs
 // reads admin, or any other primary, when its requirement asked for the
 // admin credential (moduleRoute); otherwise the admin slot is NotFound and
 // any other primary InvalidArgument, never revealed. A missing credential
@@ -209,13 +212,13 @@ func (c tunnelCredentials) ProbeCredential(ctx context.Context, gw tunnel.Gatewa
 var errProbeNotFound = fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 
 // moduleRoute reports whether a module reads slot of r: the admin slot, or a
-// primary outside the readonly check, when a module gw's instance runs asked
-// for the admin credential (the requirements are asked only then). The
-// admin slot without one is NotFound.
+// primary that neither the resource check nor the readonly check reads, when a
+// module gw's instance runs asked for the admin credential (the requirements
+// are asked only then). The admin slot without one is NotFound.
 func (c tunnelCredentials) moduleRoute(ctx context.Context, gw tunnel.Gateway, r inventory.Resource, slot string) (bool, error) {
 	t, _ := connector.Lookup(r.Type)
-	readonlyPrimary := t.ReadonlyPrimary && r.AgentReadonlyStatus != "none"
-	if slot != credential.SlotAdmin && (slot != credential.SlotPrimary || readonlyPrimary) {
+	checked := t.PrimaryCheck || t.ReadonlyPrimary && r.AgentReadonlyStatus != "none"
+	if slot != credential.SlotAdmin && (slot != credential.SlotPrimary || checked) {
 		return false, nil
 	}
 	ok, err := c.req.adminServed(ctx, gw, r.ID)
@@ -225,14 +228,19 @@ func (c tunnelCredentials) moduleRoute(ctx context.Context, gw tunnel.Gateway, r
 	return ok, err
 }
 
-// readonlyProbe refuses what the readonly check never reads: a resource
-// whose check status is none (NotFound), a slot other than agent_readonly
-// and the primary of a ReadonlyPrimary type (InvalidArgument).
+// readonlyProbe refuses what no check reads: apart from the primary of a
+// PrimaryCheck type, a resource whose readonly check status is none
+// (NotFound), a slot other than agent_readonly and the primary of a
+// ReadonlyPrimary type (InvalidArgument).
 func readonlyProbe(r inventory.Resource, slot string) error {
+	t, _ := connector.Lookup(r.Type)
+	if t.PrimaryCheck && slot == credential.SlotPrimary {
+		return nil
+	}
 	if r.AgentReadonlyStatus == "none" {
 		return errProbeNotFound
 	}
-	if t, _ := connector.Lookup(r.Type); slot != credential.SlotAgentReadonly && (slot != credential.SlotPrimary || !t.ReadonlyPrimary) {
+	if slot != credential.SlotAgentReadonly && (slot != credential.SlotPrimary || !t.ReadonlyPrimary) {
 		return fmt.Errorf("slot: %w", apperr.ErrInvalidArgument)
 	}
 	return nil

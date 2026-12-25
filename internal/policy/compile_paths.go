@@ -85,7 +85,7 @@ func target(subj string, resources []uuid.UUID) string {
 // of people or agents, sorted by ID; rules without subjects or resources emit
 // nothing. An invalid glob, access or effect fails the compile.
 func writePathRules(b *strings.Builder, rules []SnapshotPathRule) error {
-	actions := slices.Concat(execActions(), sftpActions(connector.Types()))
+	actions := slices.Concat(execActions(connector.Types()), sftpActions(connector.Types()))
 	for _, r := range slices.SortedFunc(slices.Values(rules), func(x, y SnapshotPathRule) int { return compareIDs(x.ID, y.ID) }) {
 		if err := r.validate(); err != nil {
 			return err

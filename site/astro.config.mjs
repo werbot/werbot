@@ -13,12 +13,12 @@ export default defineConfig({
         { label: 'Start', items: [{ slug: 'install' }, { slug: 'configuration' }, { slug: 'upgrading' }, { slug: 'api-stability' }, { slug: 'sdk' }] },
         {
           label: 'Access',
-          items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'ssh-ca' }, { slug: 'mfa' }, { slug: 'llm' }, { slug: 'sso' }, { slug: 'organizations' }, { slug: 'usage' }, { slug: 'cli' }],
+          items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'ssh-ca' }, { slug: 'mfa' }, { slug: 'llm' }, { slug: 'sso' }, { slug: 'organizations' }, { slug: 'usage' }, { slug: 'idp' }, { slug: 'idp-consoles' }, { slug: 'cli' }],
         },
         { label: 'Agents', items: [{ slug: 'agents' }, { slug: 'mcp-remote' }, { slug: 'mcp-proxy' }] },
         {
           label: 'Sessions',
-          items: [{ slug: 'web-terminal' }, { slug: 'connect' }, { slug: 'sftp' }, { slug: 'databases' }, { slug: 'redis' }, { slug: 'mongodb' }, { slug: 'elasticsearch' }, { slug: 'vnet' }, { slug: 'connectors' }],
+          items: [{ slug: 'web-terminal' }, { slug: 'connect' }, { slug: 'apps' }, { slug: 'apps-presets' }, { slug: 'sftp' }, { slug: 'databases' }, { slug: 'redis' }, { slug: 'mongodb' }, { slug: 'elasticsearch' }, { slug: 'vnet' }, { slug: 'kubernetes' }, { slug: 'kubernetes-sessions' }, { slug: 'connectors' }],
         },
         {
           label: 'Operations',

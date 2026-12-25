@@ -55,6 +55,18 @@ service TunnelService {
   rpc IssueWorkloadCert(IssueWorkloadCertRequest) returns (IssueWorkloadCertResponse);
   // ModuleCall calls a handler of a server module for a module on the gateway.
   rpc ModuleCall(ModuleCallRequest) returns (ModuleCallResponse);
+  // RedeemAppCode opens an app session of a resource of the caller's pool
+  // from a login code with its state, or from a Werbot-Token.
+  rpc RedeemAppCode(RedeemAppCodeRequest) returns (RedeemAppCodeResponse);
+  // CheckAppSession resolves a live app session of the caller's pool by the
+  // SHA-256 of its token.
+  rpc CheckAppSession(CheckAppSessionRequest) returns (CheckAppSessionResponse);
+  // GetGatewayTLSCert returns the apps domain and wildcard certificate of the
+  // caller's pool.
+  rpc GetGatewayTLSCert(GetGatewayTLSCertRequest) returns (GetGatewayTLSCertResponse);
+  // RevokeAppSession revokes the app session of the SHA-256 of a token in the
+  // caller's pool (logout of the https front); idempotent.
+  rpc RevokeAppSession(RevokeAppSessionRequest) returns (RevokeAppSessionResponse);
 }
 
 message ConnectRequest {
@@ -109,9 +121,11 @@ message Denial {
   string target = 5 [(buf.validate.field).string.max_bytes = 1024];
   string client_ip = 6 [(buf.validate.field).string = {ip: true, max_bytes: 64}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   // pii_unsupported: an output filter applies to a stream its connector
-  // cannot filter; pii_filter_failed: an output filter failed before start
+  // cannot filter; pii_filter_failed: an output filter failed before start;
+  // local_token_required: a stream not said to come from a local port with a
+  // token
   string reason = 7 [(buf.validate.field).string = {
-    in: ["denied", "target_not_allowed", "unsupported_type", "unsupported_kind", "busy", "spool_full", "auth_failed", "approval_denied", "approval_timeout", "module_unavailable", "restricted", "pii_unsupported", "pii_filter_failed"]
+    in: ["denied", "target_not_allowed", "unsupported_type", "unsupported_kind", "busy", "spool_full", "auth_failed", "approval_denied", "approval_timeout", "module_unavailable", "restricted", "pii_unsupported", "pii_filter_failed", "local_token_required"]
   }];
   google.protobuf.Timestamp at = 8;
   // the agent run of the attempt, when RecordDenial was not reachable
@@ -119,8 +133,8 @@ message Denial {
   // a console line denied inside this session (target: the line) and its decision
   string session_id = 10 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   repeated string classes = 11 [(buf.validate.field).repeated = {
-    max_items: 7
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    max_items: 8
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
   repeated string paths = 12 [(buf.validate.field).repeated = {max_items: 16, items: {string: {max_bytes: 1024}}}];
   repeated string reasons = 13 [(buf.validate.field).repeated = {max_items: 16, items: {string: {max_bytes: 128}}}];
@@ -142,6 +156,13 @@ message ResourceHealth {
   // when the check ended; of two results of one version the server keeps the
   // newer, and a result without it is dropped
   google.protobuf.Timestamp agent_readonly_checked_at = 8;
+  // the warnings of the last resource check and the version the target reported
+  // to it. No rule here: it would refuse the whole heartbeat for one value. The
+  // server keeps at most 16 warnings, and 64 bytes of each warning and of the
+  // version, printable characters only. A gateway keeps both fields of one
+  // result within 600 bytes, so that the largest heartbeat fits the read limit.
+  repeated string warnings = 9;
+  string version = 10;
 }
 
 // PoolInstances are the online instances of the caller's pool, sorted.
@@ -300,22 +321,22 @@ message StartSessionRequest {
   string resource_id = 2 [(buf.validate.field).string.uuid = true];
   string client_ip = 3 [(buf.validate.field).string = {ip: true, max_bytes: 64}];
   string kind = 4 [(buf.validate.field).string = {
-    in: ["terminal", "exec", "stream", "datagram"]
+    in: ["terminal", "exec", "stream", "datagram", "http"]
   }];
   // host:port the gateway connects to; empty for terminal and exec
   string target = 5 [(buf.validate.field).string.max_bytes = 300];
   // exec only: the authorized command (the gateway truncates) and its classes
   string command = 6 [(buf.validate.field).string.max_bytes = 65536];
   repeated string classes = 7 [(buf.validate.field).repeated = {
-    max_items: 7
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    max_items: 8
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
   // the paths the authorized command touches
   repeated string paths = 15 [(buf.validate.field).repeated = {max_items: 256, items: {string: {max_bytes: 1024}}}];
   // an agent's session: its run counts the action; a tool call of another run is not stored
   string agent_run_id = 8 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   string tool_call_id = 9 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
-  string front = 10 [(buf.validate.field).string = {in: ["ssh", "web"]}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
+  string front = 10 [(buf.validate.field).string = {in: ["ssh", "web", "https"]}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   // client transport; empty is tcp
   string transport = 11 [(buf.validate.field).string = {in: ["tcp", "ws", "internal", "relay"]}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   // a database session: the database the client asked for (the gateway truncates)
@@ -325,6 +346,14 @@ message StartSessionRequest {
   // server refuses a session authenticated at or before the member's last
   // sessions revoke.
   google.protobuf.Timestamp authenticated_at = 13;
+  // a child, an exec or a terminal inside an open session of the same
+  // instance, user and resource: that session, which must not have been asked
+  // to end. The server takes the front, transport, client address and agent run
+  // from it, whatever this request names, and answers without a credential;
+  // app_session_id must be empty.
+  string parent_session_id = 14 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
+  // an http session: the app session it serves (same user, resource and pool)
+  string app_session_id = 16 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
 }
 
 message StartSessionResponse {
@@ -363,8 +392,9 @@ message GetWriteCredentialResponse {
 message GetProbeCredentialRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   // agent_readonly, and primary for the types with ReadonlyPrimary (the
-  // readonly check); admin, and any other primary, for a module the instance
-  // runs whose requirement asked for the admin credential
+  // readonly check); primary for the types with PrimaryCheck (the resource
+  // check); admin, and any other primary, for a module the instance runs whose
+  // requirement asked for the admin credential
   string slot = 2 [(buf.validate.field).string = {in: ["primary", "agent_readonly", "admin"]}];
   // Resource.config_version of the snapshot the check reads its configuration
   // from; the server refuses the call when the resource changed since
@@ -395,9 +425,10 @@ message EndSessionRequest {
   // module_unavailable: a module the session requires is not running here;
   // gate_denied: a session gate refused the session before it started;
   // pii_filter_failed: the session's output filter failed;
-  // support_access: the support access of the user has ended (access_left)
+  // support_access: the support access of the user has ended (access_left);
+  // logout: the user logged out of an application (http sessions)
   string reason = 2 [(buf.validate.field).string = {
-    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable", "gate_denied", "pii_filter_failed", "support_access"]
+    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable", "gate_denied", "pii_filter_failed", "support_access", "logout"]
   }];
   // final totals; unset keeps the stored ones; session_id must equal session_id above
   SessionCounters counters = 3;
@@ -407,8 +438,8 @@ message EndSessionRequest {
   // console only: the last checked command (the gateway truncates), its classes and paths
   string command = 8 [(buf.validate.field).string.max_bytes = 65536];
   repeated string classes = 9 [(buf.validate.field).repeated = {
-    max_items: 7
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    max_items: 8
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
   repeated string paths = 10 [(buf.validate.field).repeated = {max_items: 256, items: {string: {max_bytes: 1024}}}];
   // querylog recording: the lines the gateway accepted
@@ -492,4 +523,65 @@ message GetApprovalRequest {
 message GetApprovalResponse {
   // "pending", "approved", "denied", "expired" or "canceled"
   string status = 1;
+}
+
+// RedeemAppCodeRequest opens an app session of resource_id, a resource of
+// the caller's pool: from a one-time login code with the state of the same
+// browser, or from an access token (Werbot-Token) of a live CLI session.
+message RedeemAppCodeRequest {
+  oneof by {
+    option (buf.validate.oneof).required = true;
+    string code = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}, debug_redact = true];
+    string access_token = 2 [(buf.validate.field).string = {min_len: 1, max_len: 8192}, debug_redact = true];
+  }
+  string state = 3 [(buf.validate.field).string.max_len = 128, debug_redact = true];
+  string resource_id = 4 [(buf.validate.field).string.uuid = true];
+  string client_ip = 5 [(buf.validate.field).string = {ip: true, max_bytes: 64}];
+}
+
+// RedeemAppCodeResponse: token is the new app session token (a code only;
+// empty for an access token, which is its own token).
+message RedeemAppCodeResponse {
+  string session_id = 1;
+  string token = 2 [debug_redact = true];
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message CheckAppSessionRequest {
+  // SHA-256 of the app session token
+  bytes token_hash = 1 [(buf.validate.field).bytes.len = 32, debug_redact = true];
+  string client_ip = 2 [(buf.validate.field).string = {ip: true, max_bytes: 64}];
+}
+
+// CheckAppSessionResponse is the app session and its user as AuthenticateUser
+// answers for the session's login.
+message CheckAppSessionResponse {
+  string session_id = 1;
+  AuthenticateUserResponse user = 2;
+  string resource_id = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  // The CLI session the app session was opened from; empty: a browser session.
+  string cli_session_id = 5;
+}
+
+message GetGatewayTLSCertRequest {}
+
+// GetGatewayTLSCertResponse is the wildcard certificate (chain, leaf first)
+// and key of the caller's pool, its apps domain and the Werbot web URL.
+message GetGatewayTLSCertResponse {
+  string cert_pem = 1;
+  string key_pem = 2 [debug_redact = true];
+  string domain = 3;
+  string web_url = 4;
+}
+
+message RevokeAppSessionRequest {
+  // SHA-256 of the app session token
+  bytes token_hash = 1 [(buf.validate.field).bytes.len = 32, debug_redact = true];
+}
+
+// RevokeAppSessionResponse tells whether a live app session was revoked;
+// false: none (unknown, another pool's, or already revoked).
+message RevokeAppSessionResponse {
+  bool revoked = 1;
 }

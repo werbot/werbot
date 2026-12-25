@@ -220,7 +220,8 @@ func heartbeatHealth(in []*gatewayv1.ResourceHealth) (out []ResourceHealth, drop
 			dropped++
 			continue
 		}
-		r := ResourceHealth{ResourceID: id, OK: h.GetOk(), Error: h.GetError(), CheckedAt: h.GetCheckedAt().AsTime()}
+		r := ResourceHealth{ResourceID: id, OK: h.GetOk(), Error: h.GetError(), CheckedAt: h.GetCheckedAt().AsTime(),
+			Warnings: h.GetWarnings(), Version: h.GetVersion()}
 		if h.GetAgentReadonlyCheckedAt().CheckValid() == nil {
 			r.AgentReadonlyStatus, r.AgentReadonlyDetail = h.GetAgentReadonlyStatus(), h.GetAgentReadonlyDetail()
 			r.AgentReadonlyVersion, r.AgentReadonlyCheckedAt = h.GetAgentReadonlyVersion(), h.GetAgentReadonlyCheckedAt().AsTime()

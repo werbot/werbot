@@ -12,6 +12,8 @@ import (
 // gets only in part. TestSupportConfigFieldsAreDecided of internal/app asks about every new field.
 var supportFields = map[protoreflect.Name]func(string) string{
 	"url":                supportview.Address,
+	"upstream":           supportview.Address,
+	"server":             supportview.Address,
 	"assertion_audience": func(string) string { return "" }, // often the whole url again
 	"ca_pem":             supportview.Certificates,
 }

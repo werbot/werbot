@@ -153,11 +153,12 @@ type Session struct {
 	DatagramsUp      int64                  `protobuf:"varint,16,opt,name=datagrams_up,json=datagramsUp,proto3" json:"datagrams_up,omitempty"`
 	DatagramsDown    int64                  `protobuf:"varint,17,opt,name=datagrams_down,json=datagramsDown,proto3" json:"datagrams_down,omitempty"`
 	Command          string                 `protobuf:"bytes,18,opt,name=command,proto3" json:"command,omitempty"`                                             // exec only; cut at 64 KiB
-	Classes          []string               `protobuf:"bytes,19,rep,name=classes,proto3" json:"classes,omitempty"`                                             // exec only: read | write | destructive | privilege | secrets | egress | opaque
+	Classes          []string               `protobuf:"bytes,19,rep,name=classes,proto3" json:"classes,omitempty"`                                             // exec only: read | write | destructive | privilege | secrets | egress | opaque | admin
 	Front            string                 `protobuf:"bytes,20,opt,name=front,proto3" json:"front,omitempty"`                                                 // ssh | web
 	Live             bool                   `protobuf:"varint,21,opt,name=live,proto3" json:"live,omitempty"`                                                  // an open terminal session that can be watched or terminated
 	Queries          int64                  `protobuf:"varint,22,opt,name=queries,proto3" json:"queries,omitempty"`                                            // querylog lines of the session; output only
 	RecordFormat     string                 `protobuf:"bytes,23,opt,name=record_format,json=recordFormat,proto3" json:"record_format,omitempty"`               // asciicast | querylog; empty without a recording; output only
+	ParentId         string                 `protobuf:"bytes,24,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`                           // the session this child (an exec or a terminal inside another session) runs in; empty for any other
 	Paths            []string               `protobuf:"bytes,25,rep,name=paths,proto3" json:"paths,omitempty"`                                                 // paths the command touched; output only
 	TextHidden       bool                   `protobuf:"varint,26,opt,name=text_hidden,json=textHidden,proto3" json:"text_hidden,omitempty"`                    // command is empty because support access does not show the commands of others; output only
 	SupportRequestId string                 `protobuf:"bytes,27,opt,name=support_request_id,json=supportRequestId,proto3" json:"support_request_id,omitempty"` // the support access request of a session of support; empty for a member; output only
@@ -356,6 +357,13 @@ func (x *Session) GetRecordFormat() string {
 	return ""
 }
 
+func (x *Session) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
 func (x *Session) GetPaths() []string {
 	if x != nil {
 		return x.Paths
@@ -378,14 +386,16 @@ func (x *Session) GetSupportRequestId() string {
 }
 
 type ListSessionsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	ResourceId    string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	From          *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
-	To            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
-	Status        SessionStatus          `protobuf:"varint,5,opt,name=status,proto3,enum=werbot.v1.SessionStatus" json:"status,omitempty"`
-	Page          int32                  `protobuf:"varint,6,opt,name=page,proto3" json:"page,omitempty"`
-	PageSize      int32                  `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // above 200 is clamped to 200
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	UserId     string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	ResourceId string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	From       *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
+	To         *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
+	Status     SessionStatus          `protobuf:"varint,5,opt,name=status,proto3,enum=werbot.v1.SessionStatus" json:"status,omitempty"`
+	Page       int32                  `protobuf:"varint,6,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize   int32                  `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // above 200 is clamped to 200
+	// only the children of this session; empty: every session, children included
+	ParentId      string `protobuf:"bytes,8,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -467,6 +477,13 @@ func (x *ListSessionsRequest) GetPageSize() int32 {
 		return x.PageSize
 	}
 	return 0
+}
+
+func (x *ListSessionsRequest) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
 }
 
 type ListSessionsResponse struct {
@@ -899,7 +916,7 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\tRecording\x12\x16\n" +
 	"\x06chunks\x18\x01 \x01(\x05R\x06chunks\x12\x14\n" +
 	"\x05bytes\x18\x02 \x01(\x03R\x05bytes\x12\x1a\n" +
-	"\bfinished\x18\x03 \x01(\bR\bfinished\"\xca\x06\n" +
+	"\bfinished\x18\x03 \x01(\bR\bfinished\"\xe7\x06\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1d\n" +
@@ -930,11 +947,12 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\x05front\x18\x14 \x01(\tR\x05front\x12\x12\n" +
 	"\x04live\x18\x15 \x01(\bR\x04live\x12\x18\n" +
 	"\aqueries\x18\x16 \x01(\x03R\aqueries\x12#\n" +
-	"\rrecord_format\x18\x17 \x01(\tR\frecordFormat\x12\x14\n" +
+	"\rrecord_format\x18\x17 \x01(\tR\frecordFormat\x12\x1b\n" +
+	"\tparent_id\x18\x18 \x01(\tR\bparentId\x12\x14\n" +
 	"\x05paths\x18\x19 \x03(\tR\x05paths\x12\x1f\n" +
 	"\vtext_hidden\x18\x1a \x01(\bR\n" +
 	"textHidden\x12,\n" +
-	"\x12support_request_id\x18\x1b \x01(\tR\x10supportRequestId\"\xc9\x02\n" +
+	"\x12support_request_id\x18\x1b \x01(\tR\x10supportRequestId\"\xf3\x02\n" +
 	"\x13ListSessionsRequest\x12$\n" +
 	"\auser_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\x12,\n" +
 	"\vresource_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
@@ -943,7 +961,8 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\x02to\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12:\n" +
 	"\x06status\x18\x05 \x01(\x0e2\x18.werbot.v1.SessionStatusB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06status\x12 \n" +
 	"\x04page\x18\x06 \x01(\x05B\f\xbaH\t\x1a\a\x18\x80\xad\xe2\x04(\x00R\x04page\x12$\n" +
-	"\tpage_size\x18\a \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpageSize\"y\n" +
+	"\tpage_size\x18\a \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpageSize\x12(\n" +
+	"\tparent_id\x18\b \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\bparentId\"y\n" +
 	"\x14ListSessionsResponse\x12.\n" +
 	"\bsessions\x18\x01 \x03(\v2\x12.werbot.v1.SessionR\bsessions\x12\x1b\n" +
 	"\tnext_page\x18\x02 \x01(\x05R\bnextPage\x12\x14\n" +

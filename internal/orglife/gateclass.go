@@ -41,41 +41,49 @@ var procedures = map[string]served{
 
 	// Reads by its name, but the first call makes the CA of the organization.
 	werbotv1connect.SecretStoreServiceGetWorkloadIdentityProcedure: inFrozen,
+	// The same: the first call makes the signing key.
+	werbotv1connect.AppServiceGetSAMLIdPProcedure: inFrozen,
 
 	// A frozen plan closes settings, not access: requests and approvals, runs of
-	// agents, sessions, certificates, CLI logins and their consent, the own MCP
-	// connections and locks go on.
-	werbotv1connect.AccessRequestServiceCreateRequestProcedure:     inFrozen,
-	werbotv1connect.AccessRequestServiceApproveProcedure:           inFrozen,
-	werbotv1connect.AccessRequestServiceDenyProcedure:              inFrozen,
-	werbotv1connect.AccessRequestServiceCancelProcedure:            inFrozen,
-	werbotv1connect.AccessRequestServiceRevokeGrantProcedure:       inFrozen,
-	werbotv1connect.AccessRequestServiceReviewBreakGlassProcedure:  inFrozen,
-	werbotv1connect.AccessRequestServiceExplainCommandProcedure:    inFrozen,
-	werbotv1connect.AgentServiceEndRunProcedure:                    inFrozen,
-	werbotv1connect.AgentServiceResumeRunProcedure:                 inFrozen,
-	werbotv1connect.AgentServiceRecordToolCallProcedure:            inFrozen,
-	werbotv1connect.AgentServiceFinishToolCallProcedure:            inFrozen,
-	werbotv1connect.AgentServiceProposePlanProcedure:               inFrozen,
-	werbotv1connect.SessionServiceTerminateSessionProcedure:        inFrozen,
-	werbotv1connect.SessionServiceModerateSessionProcedure:         inFrozen,
-	werbotv1connect.CertServiceIssueUserCertProcedure:              inFrozen,
-	werbotv1connect.CLISessionServiceRevokeCLISessionProcedure:     inFrozen,
-	werbotv1connect.OAuthConsentServiceApproveAuthRequestProcedure: inFrozen,
-	werbotv1connect.OAuthConsentServiceDenyAuthRequestProcedure:    inFrozen,
-	werbotv1connect.OAuthConsentServiceLookupDeviceCodeProcedure:   inFrozen,
-	werbotv1connect.OAuthConsentServiceApproveDeviceCodeProcedure:  inFrozen,
-	werbotv1connect.OAuthConsentServiceDenyDeviceCodeProcedure:     inFrozen,
-	werbotv1connect.MCPUpstreamServiceConnectProcedure:             inFrozen,
-	werbotv1connect.MCPUpstreamServiceDisconnectProcedure:          inFrozen,
-	werbotv1connect.LockServiceCreateLockProcedure:                 inFrozen,
-	werbotv1connect.LockServiceDeleteLockProcedure:                 inFrozen,
+	// agents, sessions, applications, clusters, consoles, certificates, CLI logins and
+	// their consent, the own MCP connections and locks go on.
+	werbotv1connect.AccessRequestServiceCreateRequestProcedure:        inFrozen,
+	werbotv1connect.AccessRequestServiceApproveProcedure:              inFrozen,
+	werbotv1connect.AccessRequestServiceDenyProcedure:                 inFrozen,
+	werbotv1connect.AccessRequestServiceCancelProcedure:               inFrozen,
+	werbotv1connect.AccessRequestServiceRevokeGrantProcedure:          inFrozen,
+	werbotv1connect.AccessRequestServiceReviewBreakGlassProcedure:     inFrozen,
+	werbotv1connect.AccessRequestServiceExplainCommandProcedure:       inFrozen,
+	werbotv1connect.AgentServiceEndRunProcedure:                       inFrozen,
+	werbotv1connect.AgentServiceResumeRunProcedure:                    inFrozen,
+	werbotv1connect.AgentServiceRecordToolCallProcedure:               inFrozen,
+	werbotv1connect.AgentServiceFinishToolCallProcedure:               inFrozen,
+	werbotv1connect.AgentServiceProposePlanProcedure:                  inFrozen,
+	werbotv1connect.SessionServiceTerminateSessionProcedure:           inFrozen,
+	werbotv1connect.SessionServiceModerateSessionProcedure:            inFrozen,
+	werbotv1connect.AppServiceOpenAppProcedure:                        inFrozen,
+	werbotv1connect.AppServiceOpenAppTokenProcedure:                   inFrozen,
+	werbotv1connect.AppServiceOpenConsoleProcedure:                    inFrozen,
+	werbotv1connect.OAuthConsentServiceApproveAppAuthRequestProcedure: inFrozen,
+	werbotv1connect.CertServiceIssueUserCertProcedure:                 inFrozen,
+	werbotv1connect.CLISessionServiceRevokeCLISessionProcedure:        inFrozen,
+	werbotv1connect.OAuthConsentServiceApproveAuthRequestProcedure:    inFrozen,
+	werbotv1connect.OAuthConsentServiceDenyAuthRequestProcedure:       inFrozen,
+	werbotv1connect.OAuthConsentServiceLookupDeviceCodeProcedure:      inFrozen,
+	werbotv1connect.OAuthConsentServiceApproveDeviceCodeProcedure:     inFrozen,
+	werbotv1connect.OAuthConsentServiceDenyDeviceCodeProcedure:        inFrozen,
+	werbotv1connect.MCPUpstreamServiceConnectProcedure:                inFrozen,
+	werbotv1connect.MCPUpstreamServiceDisconnectProcedure:             inFrozen,
+	werbotv1connect.LockServiceCreateLockProcedure:                    inFrozen,
+	werbotv1connect.LockServiceDeleteLockProcedure:                    inFrozen,
 
 	// These settings only take access away, each by its own rules (the last owner,
 	// the second factor). RemoveTeamMember is not one: a team can carry a rule or a
 	// lock, which end for a person who leaves it.
 	werbotv1connect.MemberServiceRemoveMemberProcedure:             inFrozen,
 	werbotv1connect.AccessServiceDeleteBindingProcedure:            inFrozen,
+	werbotv1connect.AppServiceDeleteOIDCClientProcedure:            inFrozen,
+	werbotv1connect.GatewayServiceDeleteAppsCertProcedure:          inFrozen,
 	werbotv1connect.HostServiceRevokeHostProcedure:                 inFrozen,
 	werbotv1connect.HostServiceRevokeJoinTokenProcedure:            inFrozen,
 	werbotv1connect.GatewayServiceRevokeJoinTokenProcedure:         inFrozen,
@@ -175,7 +183,9 @@ func classify(httpMethod, path string, mutating map[string]bool) served {
 		return inFrozen
 	}
 	// The web interface, health, OAuth. A new path of the core that is not under
-	// /api/ or /v1/ lands here too, and no test asks for a decision about it.
+	// /api/ or /v1/ lands here too, and no test asks for a decision about it. /saml/
+	// does on purpose: it shows public certificates, also during a purge, and the
+	// sign-in itself needs OpenConsole, which the gate refuses.
 	return always
 }
 

@@ -83,6 +83,7 @@ func TestCrossOriginProtection(t *testing.T) {
 // webhookPaths has one request path for every pattern of CrossOriginBypass.
 var webhookPaths = map[string]string{
 	"/api/sso/{kind}/callback":   "/api/sso/saml/callback",
+	"POST /saml/{org_id}/sso":    "/saml/0198c0de/sso",
 	"/api/ee/scim/v2/":           "/api/ee/scim/v2/Users",
 	"/api/ee/ssf/":               "/api/ee/ssf/0198c0de",
 	"/api/ee/teams/messages":     "/api/ee/teams/messages",
@@ -90,9 +91,9 @@ var webhookPaths = map[string]string{
 	"/api/ee/itsm/jira/webhook/": "/api/ee/itsm/jira/webhook/0198c0de",
 }
 
-// The bypass list is exactly these six patterns, and nothing next to them.
+// The bypass list is exactly these seven patterns, and nothing next to them.
 func TestCrossOriginBypassList(t *testing.T) {
-	assert.Equal(t, []string{"/api/sso/{kind}/callback", "/api/ee/scim/v2/", "/api/ee/ssf/", "/api/ee/teams/messages",
+	assert.Equal(t, []string{"/api/sso/{kind}/callback", "POST /saml/{org_id}/sso", "/api/ee/scim/v2/", "/api/ee/ssf/", "/api/ee/teams/messages",
 		"/api/ee/telegram/webhook/", "/api/ee/itsm/jira/webhook/"}, httpserver.CrossOriginBypass)
 	send := crossOriginSend(t)
 	for _, pattern := range httpserver.CrossOriginBypass {
@@ -101,8 +102,10 @@ func TestCrossOriginBypassList(t *testing.T) {
 		assert.True(t, called, pattern)
 		assert.Equal(t, http.StatusOK, code, pattern)
 	}
+	_, called := send("DELETE", "/saml/0198c0de/sso", crossSite)
+	assert.False(t, called, "only the POST of the form")
 	for _, p := range []string{inviteMember, "/werbot.ee.v1.ScimService/CreateToken", "/oauth/token", "/api/sso/saml/callback/x",
-		"/api/ee/teams/messages/x", "/api/ee/itsm/callback/jira", "/api/ee/links/callback/slack"} {
+		"/saml/0198c0de/metadata", "/saml/0198c0de/sso/x", "/saml/sso", "/api/ee/teams/messages/x", "/api/ee/itsm/callback/jira", "/api/ee/links/callback/slack"} {
 		_, called := send("POST", p, sameOrigin)
 		assert.True(t, called, "same origin "+p)
 		code, called := send("POST", p, crossSite)

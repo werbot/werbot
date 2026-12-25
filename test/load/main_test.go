@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -70,8 +71,19 @@ func TestMain(m *testing.M) {
 	}
 	ctx := context.Background()
 	var err error
+	// TestApps alone gets the apps compose file (httpecho, the gateways' https
+	// front on 8443): TestL4 checks the gateways listen on nothing else
+	var files []string
+	if strings.Contains(flag.Lookup("test.run").Value.String(), "Apps") {
+		compose, err := filepath.Abs("../targets/apps.yaml") // Options.Files are absolute
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "apps compose: %v\n", err)
+			os.Exit(1)
+		}
+		files = []string{compose}
+	}
 	// idle L4 sessions outlive the default 5m gateway idle timeout
-	if st, err = cluster.Up(ctx, cluster.Options{Env: map[string]string{"GW_IDLE_TIMEOUT": "1h"}}); err != nil {
+	if st, err = cluster.Up(ctx, cluster.Options{Env: map[string]string{"GW_IDLE_TIMEOUT": "1h"}, Files: files}); err != nil {
 		fmt.Fprintf(os.Stderr, "cluster stand: %v\n", err)
 		os.Exit(1)
 	}

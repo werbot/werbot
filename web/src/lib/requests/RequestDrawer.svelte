@@ -201,6 +201,11 @@
 		gap: var(--miso-sp-08);
 	}
 
+	code {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
 	.explain__text {
 		margin: 0;
 		white-space: pre-wrap;

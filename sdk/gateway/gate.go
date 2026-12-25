@@ -8,6 +8,7 @@ const (
 	KindExec     = "exec"
 	KindStream   = "stream"
 	KindDatagram = "datagram"
+	KindHTTP     = "http"
 )
 
 // Types of a GateEvent.

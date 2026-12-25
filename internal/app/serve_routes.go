@@ -46,6 +46,7 @@ type routes struct {
 	mcp      *mcpremote.Endpoint
 	host     *hostmodules.Host
 	subs     *subscriptions
+	bearer   identity.BearerVerifier // access tokens of app sessions (the tunnel's RedeemAppCode)
 }
 
 // poolMetrics is serve's metrics registry with the database pool gauges and
@@ -95,6 +96,9 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	if err != nil {
 		return routes{}, err
 	}
+	idp := newSAMLProvider(cfg, s)
+	mountApps(mux, s, bearer, idp, opts)
+	mux.Handle("/saml/", idp.Handler())
 	support := supportaccess.Gate(mux, hostmodules.SupportProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes),
 		s.Sessions.RecordedSession, s.Sessions.SupportLeft, pool, logger)
 	gated := orglife.Gate(support, hostmodules.MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes), s.planFrozen, logger)
@@ -121,7 +125,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	} else {
 		mux.Handle("/", http.NotFoundHandler())
 	}
-	r.mcp = mcp
+	r.mcp, r.bearer = mcp, bearer
 	r.handler = clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, api))
 	return r, nil
 }

@@ -1,0 +1,13 @@
+{
+  "name": "gitea",
+  "display_name": "Gitea / Forgejo",
+  "sso_mode": "header",
+  "inject": {"credential": "none", "identity": {"X-WEBAUTH-USER": "{login}"}, "header_check": "none"},
+  "path_rules": [
+    {"glob": "/api/v1/admin/**", "class": "admin"},
+    {"glob": "/admin/**", "class": "admin"},
+    {"glob": "/-/admin/**", "class": "admin"}
+  ],
+  "default_port": 3000,
+  "category": "applications"
+}

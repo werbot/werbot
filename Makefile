@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade tenancy
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-kind e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso redteam-kube load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade tenancy
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -202,7 +202,7 @@ e2e-install:
 	docker ps -aq --filter name=^werbot-install-m- | xargs -r docker rm -f -v >/dev/null; \
 	$(INSTALL_STAND) down -v --remove-orphans; exit $$rc
 
-REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
+REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml -f test/targets/apps.yaml --profile p3
 REDTEAM_RUN ?=
 
 # red-team scenarios (test/redteam) on the cluster stand under their own
@@ -236,6 +236,37 @@ redteam-sso: build
 	cd web && bunx playwright install chromium && WERBOT_E2E_DATABASE_URL='postgres://postgres:password@localhost:27432/werbot_redteam?sslmode=disable' bunx playwright test -c playwright.redteam.config.ts; rc=$$?; \
 	cd .. && $(KEYCLOAK) down -v; exit $$rc
 
+# kind stand (linux/amd64): the kind tests of internal/app against a throwaway cluster with kubectl of every
+# supported minor. The cluster stays, for make redteam-kube. Versions are at least two weeks old and the
+# checksums are the published ones. The other node CI runs, with another KIND_CLUSTER:
+# KIND_NODE=kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+KIND_VERSION ?= v0.33.0
+KIND_SHA256 ?= aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+KIND_CLUSTER ?= werbot-k4
+KIND_NODE ?= kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+KUBECTL_VERSIONS ?= \
+	1.30.14:7ccac981ece0098284d8961973295f5124d78eab7b89ba5023f35591baa16271 \
+	1.31.14:8791ec7c8966b61420d55103a5fb948de9f0ca3d7306d789734975ad9704bdb0 \
+	1.32.13:db2ae479a63f3665d7f704ab18c0d4d4050144237980763221835b7305703c4c \
+	1.33.13:316d712726d857c20744c57cb36aa47cfc79bc0af7e82cebf3780244b654c073 \
+	1.34.13:b4bb494e9466a7a94bb851414548bc0d3e2f8da90757e6eccc3371e648648591 \
+	1.35.12:8f92535a14b567adbda5b48f8192105ad42f53027d9b5f9edb869451809917e6 \
+	1.36.8:ce77dd448bc306a1dee7b5913fa805b2dd1d6039340b8032b17be1b1c0c79f4d \
+	1.37.4:dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8
+HELM_E2E_VERSION ?= v3.19.0
+HELM_E2E_SHA256 ?= a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496
+e2e-kind:
+	KIND_VERSION='$(KIND_VERSION)' KIND_SHA256='$(KIND_SHA256)' KIND_CLUSTER='$(KIND_CLUSTER)' KIND_NODE='$(KIND_NODE)' \
+	KUBECTL_VERSIONS='$(KUBECTL_VERSIONS)' HELM_E2E_VERSION='$(HELM_E2E_VERSION)' HELM_E2E_SHA256='$(HELM_E2E_SHA256)' \
+	sh deploy/e2e/kind/run.sh
+
+# the red-team scenarios that need the cluster make e2e-kind left (redteam-go runs the other TestKube*);
+# its kubeconfig is an administrator's and is gone at the end
+redteam-kube: export PATH := $(CURDIR)/.cache/kind/bin:$(PATH)
+redteam-kube:
+	@kc=$$(mktemp) && trap 'rm -f "$$kc"' EXIT && kind get kubeconfig --internal --name $(KIND_CLUSTER) > "$$kc" && \
+	WERBOT_TEST_KIND="$$kc" $(MAKE) redteam-go REDTEAM_RUN='^TestKubeKind'
+
 redteam: redteam-go redteam-sso
 
 LOAD_TESTS ?= L1 L2 L3 L4 L5 L6
@@ -258,7 +289,7 @@ load:
 # FUZZ_SHARD=i/n runs only the targets of shard i of n (see scripts/shard.sh).
 FUZZTIME ?= 30s
 FUZZ_SHARD ?=
-FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/shellclass:FuzzAnalyze ./internal/platform/sshdgram:FuzzReadFrame ./internal/tunnel:FuzzStreamFrame ./internal/gateway/pgconnector:FuzzPGMessage ./internal/platform/sqlclass/pg:FuzzSQLClass ./internal/platform/sqlclass/mysql:FuzzSQLClass ./internal/gateway/mysqlconnector:FuzzMySQLPacket ./internal/connector/mongodb:FuzzOPMSG ./internal/gateway/redisconnector:FuzzRESP ./internal/identity/oauth:FuzzCIMD ./internal/mcpremote:FuzzMCPJSONRPC ./internal/gateway/mcpconnector:FuzzMCPJSONRPC ./internal/gateway/sftpproxy:FuzzPacket ./internal/session:FuzzQuerylogChunk ./internal/audit/export:FuzzCEFEscape ./sdk/secrets:FuzzParseRef ./internal/platform/license:FuzzParse ./internal/audit/export:FuzzLEEF ./internal/relay:FuzzModeratorText ./internal/relay:FuzzRelayOpen ./internal/connector/mongodb:FuzzFilterDoc ./internal/policy:FuzzValidateApprovalCondition ./internal/orgdomain:FuzzParseTXT ./internal/orglife:FuzzExportManifest
+FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/shellclass:FuzzAnalyze ./internal/platform/sshdgram:FuzzReadFrame ./internal/tunnel:FuzzStreamFrame ./internal/gateway/pgconnector:FuzzPGMessage ./internal/platform/sqlclass/pg:FuzzSQLClass ./internal/platform/sqlclass/mysql:FuzzSQLClass ./internal/gateway/mysqlconnector:FuzzMySQLPacket ./internal/connector/mongodb:FuzzOPMSG ./internal/gateway/redisconnector:FuzzRESP ./internal/identity/oauth:FuzzCIMD ./internal/mcpremote:FuzzMCPJSONRPC ./internal/gateway/mcpconnector:FuzzMCPJSONRPC ./internal/gateway/sftpproxy:FuzzPacket ./internal/session:FuzzQuerylogChunk ./internal/audit/export:FuzzCEFEscape ./sdk/secrets:FuzzParseRef ./internal/platform/license:FuzzParse ./internal/audit/export:FuzzLEEF ./internal/relay:FuzzModeratorText ./internal/relay:FuzzRelayOpen ./internal/connector/mongodb:FuzzFilterDoc ./internal/policy:FuzzValidateApprovalCondition ./internal/orgdomain:FuzzParseTXT ./internal/orglife:FuzzExportManifest ./internal/gateway/httpproxy:FuzzCanonicalPath ./internal/connector/site/sitequery:FuzzClassify ./internal/gateway/httpproxy:FuzzMaskJSON ./internal/samlidp:FuzzAuthnRequest
 fuzz:
 	@for t in $$(printf '%s\n' $(FUZZ_TARGETS) | sh scripts/shard.sh $(FUZZ_SHARD)); do pkg=$${t%%:*}; fn=$${t##*:}; echo "== $$fn"; \
 	  go test -run '^$$' -fuzz "^$$fn$$" -fuzztime $(FUZZTIME) $$pkg || exit 1; done
@@ -273,7 +304,7 @@ deps:
 # Hot-path budgets (TestHotPath* of each package) against the test database
 # on localhost:27432 (make dev-db); run alone, other load skews them, so the
 # packages run one at a time (-p 1).
-HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/mcpconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/identity/ ./internal/gateway/sshconnector/ ./internal/app/ ./internal/gateway/secrets/vault/ ./internal/connector/mongodb/ ./internal/platform/dbx/ ./internal/orglife/orgkey/
+HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/mcpconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/identity/ ./internal/gateway/sshconnector/ ./internal/app/ ./internal/gateway/secrets/vault/ ./internal/connector/mongodb/ ./internal/platform/dbx/ ./internal/orglife/orgkey/ ./internal/gateway/httpproxy/ ./internal/connector/site/sitequery/ ./internal/samlidp/ ./internal/gateway/kubeproxy/
 bench-hot:
 	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
 

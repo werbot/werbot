@@ -133,6 +133,7 @@ func storeSecrets(t *testing.T, s mcpStage) orgSecrets {
 	v, err := out["audit sink"]()
 	require.NoError(t, err)
 	require.Contains(t, v, secret)
+	storeAppSecrets(t, s, out)
 	return out
 }
 
@@ -181,36 +182,42 @@ func asV12(t *testing.T, sys *pgxpool.Pool, keys *orgkey.Keys, box *secretbox.Bo
 	sealedValues(t, sys, keys, org) // every column has one
 	require.NoError(t, dbx.System(t.Context(), sys, dbx.ReasonBootstrap, func(tx pgx.Tx) error {
 		for _, c := range movedColumns(t, tx) {
-			type row struct {
-				ctid, key string
-				cts       [][]byte
-			}
-			rows, err := tx.Query(t.Context(), fmt.Sprintf("SELECT ctid::text, %s, ARRAY[%s] FROM %s WHERE org_id = $1 AND %[1]s IS NOT NULL",
-				c.KeyID, strings.Join(c.Ciphertexts, ", "), c.Table), org)
-			require.NoError(t, err)
-			all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (x row, err error) { return x, r.Scan(&x.ctid, &x.key, &x.cts) })
-			require.NoError(t, err)
-			for _, r := range all {
-				set, args := c.KeyID+" = $2", []any{r.ctid, box.KeyID()}
-				for i, name := range c.Ciphertexts {
-					if r.cts[i] == nil {
-						continue
-					}
-					plain, err := keys.Open(t.Context(), org, r.cts[i], r.key)
-					require.NoError(t, err)
-					ct, _, err := box.Seal(plain)
-					require.NoError(t, err)
-					args = append(args, ct)
-					set += fmt.Sprintf(", %s = $%d", name, len(args))
-				}
-				_, err := tx.Exec(t.Context(), fmt.Sprintf("UPDATE %s SET %s WHERE ctid = $1::text::tid", c.Table, set), args...)
-				require.NoError(t, err)
-			}
+			underInstallation(t, tx, c, keys, box, org)
 		}
 		_, err := tx.Exec(t.Context(), "DELETE FROM org_key WHERE org_id = $1", org)
 		return err
 	}))
 	keys.ForgetAll()
+}
+
+// underInstallation seals the values of org in c with the installation key.
+func underInstallation(t *testing.T, tx pgx.Tx, c orglife.SealedColumn, keys *orgkey.Keys, box *secretbox.Box, org uuid.UUID) {
+	t.Helper()
+	type row struct {
+		ctid, key string
+		cts       [][]byte
+	}
+	rows, err := tx.Query(t.Context(), fmt.Sprintf("SELECT ctid::text, %s, ARRAY[%s] FROM %s WHERE org_id = $1 AND %[1]s IS NOT NULL",
+		c.KeyID, strings.Join(c.Ciphertexts, ", "), c.Table), org)
+	require.NoError(t, err)
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (x row, err error) { return x, r.Scan(&x.ctid, &x.key, &x.cts) })
+	require.NoError(t, err)
+	for _, r := range all {
+		set, args := c.KeyID+" = $2", []any{r.ctid, box.KeyID()}
+		for i, name := range c.Ciphertexts {
+			if r.cts[i] == nil {
+				continue
+			}
+			plain, err := keys.Open(t.Context(), org, r.cts[i], r.key)
+			require.NoError(t, err)
+			ct, _, err := box.Seal(plain)
+			require.NoError(t, err)
+			args = append(args, ct)
+			set += fmt.Sprintf(", %s = $%d", name, len(args))
+		}
+		_, err := tx.Exec(t.Context(), fmt.Sprintf("UPDATE %s SET %s WHERE ctid = $1::text::tid", c.Table, set), args...)
+		require.NoError(t, err)
+	}
 }
 
 func keyIDs(vs []sealedValue) []string {

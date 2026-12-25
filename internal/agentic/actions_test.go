@@ -21,8 +21,13 @@ import (
 // inserts an exec session of the run in the same transaction (as
 // session.Start does); ended closes the session at once.
 func startSession(svc *agentic.Service, pool *pgxpool.Pool, f dbtest.Fixture, run, user uuid.UUID, ended bool) error {
+	return startAction(svc, pool, f, agentic.ActionInput{OrgID: f.OrgID, RunID: run, UserID: user}, ended)
+}
+
+// startAction is startSession of the action in.
+func startAction(svc *agentic.Service, pool *pgxpool.Pool, f dbtest.Fixture, in agentic.ActionInput, ended bool) error {
 	return dbx.InOrg(bg, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
-		if err := svc.CountAction(bg, tx, agentic.ActionInput{OrgID: f.OrgID, RunID: run, UserID: user}); err != nil {
+		if err := svc.CountAction(bg, tx, in); err != nil {
 			return err
 		}
 		_, err := tx.Exec(bg,
@@ -30,7 +35,7 @@ func startSession(svc *agentic.Service, pool *pgxpool.Pool, f dbtest.Fixture, ru
 			     ended_at, end_reason)
 			 VALUES ($1, $2, $3, $4, $5, '10.0.0.1', 'exec', $6,
 			     CASE WHEN $7::bool THEN now() END, CASE WHEN $7::bool THEN 'closed' END)`,
-			f.OrgID, user, f.ResourceID, f.GatewayID, f.InstanceID, run, ended)
+			f.OrgID, in.UserID, f.ResourceID, f.GatewayID, f.InstanceID, in.RunID, ended)
 		return err
 	})
 }
@@ -48,10 +53,13 @@ func TestCountActionLimit(t *testing.T) {
 	run := dbtest.AgentRun(t, pool, f.OrgID, dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude"), 3, 4)
 	exec(t, sys, "UPDATE agent_run SET denials_in_row = 2 WHERE id = $1", run)
 
-	for i := range 3 {
+	for i := range 2 {
 		require.NoError(t, startSession(svc, pool, f, run, f.MemberID, true), "action %d", i+1)
 	}
-	assert.Equal(t, 0, stateOf(t, sys, run).DenialsInRow, "an allowed action resets the denial counter")
+	assert.Equal(t, 2, stateOf(t, sys, run).DenialsInRow, "a new session keeps the denial counter")
+	command := agentic.ActionInput{OrgID: f.OrgID, RunID: run, UserID: f.MemberID, Command: true}
+	require.NoError(t, startAction(svc, pool, f, command, true))
+	assert.Equal(t, 0, stateOf(t, sys, run).DenialsInRow, "an allowed command resets the denial counter")
 	err := startSession(svc, pool, f, run, f.MemberID, true)
 	require.ErrorIs(t, err, agentic.ErrLimitExceeded)
 	assert.ErrorIs(t, err, apperr.ErrFailedPrecondition)
@@ -117,6 +125,38 @@ func TestCountActionTwoReplicas(t *testing.T) {
 	actions := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 100)
 	assert.Equal(t, 10, race(actions, true), "max_actions 10: sessions closed at once")
 	assert.Equal(t, 10, actionsOf(t, sys, actions))
+}
+
+// TestDenialsTwoReplicas: denials and session starts of one run in parallel
+// on two server replicas (an agent on two gateways) lose no denial, so the
+// fifth pauses the run.
+func TestDenialsTwoReplicas(t *testing.T) {
+	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
+	other, err := pgxpool.New(bg, pool.Config().ConnString())
+	require.NoError(t, err)
+	t.Cleanup(other.Close)
+	replica := agentic.New(other, &dbtest.Mails{}, agentic.Config{})
+	run := dbtest.AgentRun(t, pool, f.OrgID, dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude"), 100, 100)
+	d := agentic.Denial{Resource: "web", Command: "DELETE /", Classes: []string{"destructive"}}
+
+	var wg sync.WaitGroup
+	for range agentic.PauseAfterDenials - 1 {
+		wg.Go(func() {
+			paused, err := replica.RecordDenial(bg, f.OrgID, run, d)
+			assert.NoError(t, err)
+			assert.False(t, paused)
+		})
+	}
+	for range 20 {
+		wg.Go(func() { assert.NoError(t, startSession(svc, pool, f, run, f.MemberID, true)) })
+	}
+	wg.Wait()
+	assert.Equal(t, runState{Status: "running", DenialsInRow: 4}, stateOf(t, sys, run))
+	paused, err := svc.RecordDenial(bg, f.OrgID, run, d)
+	require.NoError(t, err)
+	assert.True(t, paused)
+	assert.Equal(t, 20, actionsOf(t, sys, run))
 }
 
 func TestCountActionRejects(t *testing.T) {

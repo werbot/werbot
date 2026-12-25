@@ -22,8 +22,12 @@ import (
 	"github.com/werbot/werbot/internal/connectcli"
 )
 
-// errNoAddress is the error for a resource whose pool has no address.
+// errNoAddress is the error for a resource whose pool has no address. It says where
+// to go: a type without kinds never has a gateway.
 func errNoAddress(r *werbotv1.AccessibleResource) error {
+	if len(r.GetKinds()) == 0 {
+		return fmt.Errorf("resource %s has no gateway session; open it in the web interface", r.GetName())
+	}
 	return fmt.Errorf("gateway address for %s is not set; ask an admin to set it on the Gateways page", r.GetName())
 }
 

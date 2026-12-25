@@ -24,6 +24,7 @@ Profiles live in `WERBOT_HOME` (default `~/.werbot`, Windows `%USERPROFILE%\.wer
 | `profile.json` | server, login, access and refresh token |
 | `id_ed25519`, `id_ed25519-cert.pub` | the CLI key and its user certificate |
 | `known_hosts` | host keys of the gateways, written by `ssh`, `ssh-config`, `connect` and `proxy`; its first line is `# organization <id>` |
+| `kube/<id>.json` | the token of a Kubernetes cluster, at most 1 hour |
 | `current` (in the home) | the server of the last login |
 
 Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and-user-certificates)). Set `WERBOT_SERVER` to use another logged-in server for one command.
@@ -44,6 +45,8 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 | `werbot org list` | Table `ID NAME ROLE` of your organizations; `*` marks the one of the current profile. `--json`: one JSON document `{"organizations":[…],"restricted":false}` ([JSON output](#json-output)). |
 | `werbot org switch <name\|id>` | Logs in again to another of your organizations ([Organizations](#organizations)). `--device` uses the device flow. |
 | `werbot logout` | Revokes the session on the server and removes the profile. |
+| `werbot kube login <cluster>` | Adds a Kubernetes cluster to your kubeconfig and makes it current; `--kubeconfig` names the file ([kubernetes.md](kubernetes.md#sign-in-with-kubectl)). |
+| `werbot kube credentials --cluster <id>` | Prints the token of a cluster; `kubectl` runs it. |
 | `werbot mcp` | Serves MCP on stdio as an agent of your account ([AI agents](#ai-agents)). |
 | `werbot agent run -- <cmd>` | Runs a program with `ssh` set up for an agent run ([AI agents](#ai-agents)). |
 | `werbot agents` | Table `NAME STATUS MAX ACTIONS MAX DURATION MAX CONCURRENT ACTIVE RUNS` of your agents (owners and admins: all). |
@@ -52,7 +55,7 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 
 `ssh`, `ssh-config` and `connect` use only the resources you can open. `werbot ssh` to a resource you can only request fails with `resource <r> is not accessible; run werbot request <r>`.
 
-A resource whose pool has no SSH address, WebSocket URL or [relay](gateway.md#relay) fails with `gateway address for <resource> is not set; ask an admin to set it on the Gateways page` ([gateway.md](gateway.md#ssh-address)).
+A resource whose pool has no SSH address, WebSocket URL or [relay](gateway.md#relay) fails with `gateway address for <resource> is not set; ask an admin to set it on the Gateways page` ([gateway.md](gateway.md#ssh-address)). A resource that never uses a gateway, such as `gcp_console` or `azure_portal`, fails with `resource <resource> has no gateway session; open it in the web interface`.
 
 ## Organizations
 
@@ -100,7 +103,7 @@ $ werbot approve 019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d --comment ok
 Request 019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d approved
 ```
 
-`EXPIRES` of a pending request is its decision deadline; of an approved request, the end of the grant. Nobody can approve their own request.
+`EXPIRES` of a pending request is its decision deadline; of an approved request, the end of the grant. Nobody can approve a request they made themselves; the sponsor of an agent can approve the agent's requests only while nobody else can and no policy sets `four_eyes` ([jit.md](jit.md#sponsors-of-agents)).
 
 Exit codes: `0` when access is granted, the request is canceled with Ctrl-C, or `approve`/`deny` succeeds; `1` with the message on any error, including `Request <id> was denied: <comment>` and `Request <id> expired`.
 

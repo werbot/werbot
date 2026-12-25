@@ -91,10 +91,10 @@ func (r *Recordings) firstKey(ctx context.Context, orgID, sessionID uuid.UUID) (
 // logsQueries reports whether session s is recorded as querylog: its type
 // records its kind, as querylog or, for an SFTP session (an exec of
 // connector.SFTPCommand on a type with an sftp action), as the gateway logs
-// its operations (Ruling G16).
+// its operations (Ruling G16). A child never is.
 func logsQueries(s dbq.SessionResourceTypeRow) bool {
 	t, ok := connector.Lookup(s.Type)
-	if !ok || !t.Records(connector.Kind(s.Kind)) {
+	if s.ParentID != nil || !ok || !t.Records(connector.Kind(s.Kind)) {
 		return false
 	}
 	if t.RecordFormat == connector.RecordQuerylog {

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/cedar-policy/cedar-go"
+
+	"github.com/werbot/werbot/internal/platform/shellclass"
 )
 
 // PDP decides the operations of a running session against the current
@@ -25,13 +27,21 @@ type QueryProfile struct {
 	TextDependent bool // a custom Cedar policy may apply: a decision may depend on the text
 }
 
-// allClasses are the seven classes of shellclass, as a query probe.
-var allClasses = []string{"destructive", "egress", "opaque", "privilege", "read", "secrets", "write"}
+// allClasses are the classes of shellclass, as a query probe.
+var allClasses = classNames(shellclass.Classes())
+
+func classNames(cs []shellclass.Class) []string {
+	out := make([]string, len(cs))
+	for i, c := range cs {
+		out[i] = string(c)
+	}
+	return out
+}
 
 // QueryProfile is the profile of the query request r (Action, User,
 // Resource, IP and Kind set). The built-in rules depend only on the subject,
 // the resource and whether the classes contain one of a list, so a probe
-// with all seven classes that is allowed means no operation is denied.
+// with all of them that is allowed means no operation is denied.
 // Custom Cedar that may apply to the action may read the text, tables or
 // time: it always has rules. Custom Cedar scoped to other actions only never
 // applies to r.

@@ -33,7 +33,7 @@ func idMap(tn werbottest.Tenant) map[string]uuid.UUID {
 		"agent_id": tn.Agent, "run_id": tn.AgentRun, "approval_id": tn.AccessRequest, "request_id": tn.AccessRequest,
 		"grant_id": tn.Grant, "policy_id": tn.ApprovalPolicy, "binding_id": tn.Binding, "lock_id": tn.Lock,
 		"idp_id": tn.IDP, "sink_id": tn.AuditSink, "store_id": tn.SecretStore, "host_id": tn.Host,
-		"cli_session_id": tn.CLISession, "preset_id": tn.Preset,
+		"cli_session_id": tn.CLISession, "preset_id": tn.Preset, "parent_id": tn.Session,
 
 		"ResourceService.id": tn.Resource, "GatewayService.id": tn.Pool, "SessionService.id": tn.Session,
 		"MemberService.id": tn.Member, "TeamService.id": tn.Team, "AgentService.id": tn.Agent,

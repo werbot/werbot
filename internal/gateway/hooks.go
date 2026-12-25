@@ -63,6 +63,9 @@ type SessionHooks struct {
 	// (oauth or assertion); nil for any other session. The caller replaces
 	// its secret.
 	RefreshCredential func(ctx context.Context) (Secret, error)
+	// Assertion is a new JWT assertion for the user of the session (NewAssertion
+	// caches it); nil for any session but a site's.
+	Assertion func(ctx context.Context) (Secret, error)
 	// ReportMCPTools reports the tools of the session's mcp resource and
 	// returns their pins.
 	ReportMCPTools func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error)
@@ -126,12 +129,13 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 			return p.resolve(ctx, s, sec) // fetched again for this write, never cached
 		},
 		RefreshCredential: p.refreshCredential(s),
+		Assertion:         p.assertionHook(s),
 		ReportMCPTools: func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error) {
 			return p.ctl.ReportMCPTools(ctx, s.ID, s.Resource.ID, tools)
 		},
 		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
 		Filter:     s.filter,
-		Redact:     s.redactSent,
+		Redact:     s.sentRedactor(),
 	}
 	if a := s.User.Agent; a != nil {
 		h.Limits = &a.Limits
@@ -177,6 +181,7 @@ func (s sessionPDP) with(r AccessRequest) AccessRequest {
 	b.Action, b.Command, b.Classes, b.ApprovalGranted = r.Action, r.Command, r.Classes, r.ApprovalGranted
 	b.DBName, b.Tables, b.WriteTables, b.Tool, b.Args = r.DBName, r.Tables, r.WriteTables, r.Tool, r.Args
 	b.Paths, b.PathHits, b.PathOutside, b.SFTPOp = r.Paths, r.PathHits, r.PathOutside, r.SFTPOp
+	b.Query = r.Query
 	return b
 }
 

@@ -56,3 +56,12 @@ func TestValidTarget(t *testing.T) {
 	assert.Equal(t, Endpoint{Host: "h", Ports: []PortRange{{Port: 5432}}}, HostPortEndpoint("h", 0, 5432))
 	assert.Equal(t, Endpoint{Host: "h", Ports: []PortRange{{Port: 6000}}}, HostPortEndpoint("h", 6000, 5432))
 }
+
+func TestValidLabel(t *testing.T) {
+	for _, s := range []string{"a", "prod-1", "0", strings.Repeat("a", 63)} {
+		assert.True(t, ValidLabel(s), s)
+	}
+	for _, s := range []string{"", "-a", "a-", "a.b", "A", "a_b", "a\n", strings.Repeat("a", 64)} {
+		assert.False(t, ValidLabel(s), s)
+	}
+}

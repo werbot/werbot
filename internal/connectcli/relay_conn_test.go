@@ -132,7 +132,7 @@ func TestHostKeyAddrRelay(t *testing.T) {
 
 	key := newKey(t)
 	f := startFake(t, key.PublicKey(), tcpInfo)
-	relay := startRelay(t, false, upgraded(toGateway(f.addr)))
+	relay := startRelay(t, false, upgraded(toSSHServer(f.addr)))
 	path := filepath.Join(t.TempDir(), "known_hosts")
 	conf := &gossh.ClientConfig{User: "alice+pg", Auth: []gossh.AuthMethod{gossh.PublicKeys(key)}, HostKeyCallback: hostKeyCallback(path)}
 	know := func(k gossh.PublicKey) {
@@ -155,7 +155,7 @@ func TestHostKeyAddrRelay(t *testing.T) {
 func TestConnectRelay(t *testing.T) {
 	port := freePortNum(t)
 	f, cfg := testSetup(t, tcpInfo, strconv.Itoa(int(port))+":pg")
-	relay := startRelay(t, false, upgraded(toGateway(f.addr)))
+	relay := startRelay(t, false, upgraded(toSSHServer(f.addr)))
 	ep := relay.endpoint(relay.srv.URL)
 	cfg.Gateway, cfg.RelayURL, cfg.HTTPClient = "", ep.RelayURL, ep.HTTPClient
 	r := startRun(t, cfg)

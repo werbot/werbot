@@ -46,11 +46,12 @@ var plainNames = map[string]string{
 	"internal/identity": "challenge_id email email_change_requested email_changed fields fingerprint force from generation groups " +
 		"hosts_pending idp_id key_store kind llm_api_key method mfa name org_id purpose reason role source subject " +
 		"support_emergency_access team_id teams_added teams_removed to user_id", // llm_api_key: what happened to it
-	"internal/identity/oauth":     "[claimOrg] [claimRun] act agent_id client_id expires_at flow hostname label reason scope sub",
+	"internal/identity/oauth": "[claimOrg] [claimRun] act agent_id client_id expires_at flow hostname label pkce reason " +
+		"redirect_uris resource_id scope sub", // redirect_uris: eventFor cuts them
 	"internal/identity/oidclogin": "allow_signup enabled idp_id issuer name subject",
 	"internal/instance":           "email name org_creation org_id",
-	"internal/inventory": "base_type ca_generation client_ip detail expires_at fingerprint gateway_id hash host_id hostname " +
-		"instance_id instances max_uses minimum name new new_hash old_hash relay serial ssh_address status token_id tool type ws_url",
+	"internal/inventory": "base_type ca_generation cert_sha256 client_ip detail domain expires_at fingerprint gateway_id hash host_id hostname " +
+		"instance_id instances max_uses minimum name new new_hash not_after old_hash relay serial ssh_address status token_id tool type ws_url",
 	"internal/modules":   "aud exp iat iss jti nbf sub",
 	"internal/orgdomain": "domain reason",
 	"internal/orglife": "accounts bucket by bytes code complete deleted_at deleted_by emptied endpoint exports hooks_failed left " +
@@ -58,9 +59,9 @@ var plainNames = map[string]string{
 		"organization_state prefix prefixes purge_after purge_started reason recordings refused_until region replaced_by rows " +
 		"skipped_recordings store stores via waits_until",
 	"internal/policy": "access classes countries effect enabled max_age_seconds mode name networks paths pattern schedule strength",
-	"internal/session": "agent_run_id at before break_glass bytes chunks classes code count db db_name decision duration_us error " +
-		"failed front gateway_instance_id held key_fingerprint kind left_out mount path paths reason reasons refetch rows " +
-		"session_id store t tables transport version version_id", // path: of a secret in a store
+	"internal/session": "acs_url agent_run_id app_session_id at before break_glass bytes cert_sha256 chunks classes code count db db_name decision duration_us error " +
+		"failed front gateway_instance_id header_sso_unverified held key_fingerprint key_id kind left_out mode mount parent_id path paths reason reasons refetch " +
+		"resource_id rows session_id sp stage store t tables transport version version_id", // path: of a secret in a store; acs_url: eventFor cuts it
 	"internal/supportaccess": "access_lost duration expires_at method object org_id reason requester_name role session_id ticket user_id",
 	"internal/system":        "customer expires_at features from license_id to",
 }

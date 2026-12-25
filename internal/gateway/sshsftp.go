@@ -59,7 +59,7 @@ func (h *sshHandler) serveSFTP(s ssh.Session) int {
 	var exit atomic.Int32
 	sess.Exec = &Exec{Command: sess.Command, Stdin: s, Stdout: s, Stderr: notice,
 		SetExitStatus: func(code int) { exit.Store(int32(code)) }} //nolint:gosec // SSH exit statuses fit in 32 bits
-	if err := h.p.Run(sctx, sess, c); err != nil {
+	if err := h.run(sctx, clientOf(sctx), sess, c); err != nil {
 		say(notice, runText(err, resource))
 		return 1
 	}

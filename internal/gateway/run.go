@@ -19,11 +19,12 @@ import (
 
 // Serve runs the gateway with the SSH front on ln and no HTTP endpoint.
 func Serve(ctx context.Context, cfg Config, ln net.Listener, logger *slog.Logger) error {
-	return serve(ctx, cfg, ln, nil, nil, logger)
+	return serve(ctx, cfg, ln, nil, nil, nil, logger)
 }
 
-// Run listens on cfg.SSHAddr (unless cfg.SSHListener is set) and, when set, cfg.HTTPAddr
-// and cfg.WSAddr, then serves until ctx ends. It closes every listener when it returns.
+// Run listens on cfg.SSHAddr (unless cfg.SSHListener is set) and, when set, cfg.HTTPAddr,
+// cfg.WSAddr and cfg.HTTPSAddr, then serves until ctx ends. It closes every listener when
+// it returns.
 func Run(ctx context.Context, cfg Config, logger *slog.Logger) error {
 	var err error
 	sshLn := cfg.SSHListener
@@ -44,7 +45,12 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger) error {
 		closeAll(sshLn, httpLn)
 		return err
 	}
-	return serve(ctx, cfg, sshLn, httpLn, wsLn, logger)
+	httpsLn, err := listenHTTPS(cfg)
+	if err != nil {
+		closeAll(sshLn, httpLn, wsLn)
+		return err
+	}
+	return serve(ctx, cfg, sshLn, httpLn, wsLn, httpsLn, logger)
 }
 
 // newWSListener opens the WebSocket input; tests count its calls.
@@ -64,15 +70,16 @@ func listenWS(cfg Config) (net.Listener, error) {
 }
 
 // serve enrolls (or loads the identity), keeps the tunnel and serves SSH on sshLn
-// and wsLn (nil: off; never behind the PROXY protocol) and on the streams the server
-// relays, /readyz, /metrics on httpLn (nil: off) until ctx ends, a listener fails or
-// the tunnel stops for good (expired certificate). Session ends and recordings go
-// through the spool in DataDir/spool. On stop it drains: new sessions are refused at
-// once, running ones get cfg.DrainTimeout, and the spool gets up to 10s to deliver
-// their ends; what is left stays on disk for the next start. The tunnel error, if
-// any, is returned after the drain.
-func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, logger *slog.Logger) error {
-	defer closeAll(sshLn, httpLn, wsLn) // closed twice on the normal path
+// and wsLn (nil: off; never behind the PROXY protocol), web applications on httpsLn
+// (nil: off) and on the streams the server relays, /readyz, /metrics on httpLn (nil:
+// off) until ctx ends, a listener fails or the tunnel stops for good (expired
+// certificate). Session ends and recordings go through the spool in DataDir/spool. On
+// stop it drains: new sessions are refused at once, running ones get
+// cfg.DrainTimeout, and the spool gets up to 10s to deliver their ends; what is left
+// stays on disk for the next start. The tunnel error, if any, is returned after the
+// drain.
+func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn, httpsLn net.Listener, logger *slog.Logger) error {
+	defer closeAll(sshLn, httpLn, wsLn, httpsLn) // closed twice on the normal path
 	if cfg.Metrics == nil {
 		cfg.Metrics = metrics.NewRegistry() // shared by the pipeline and the tunnel
 	}
@@ -159,8 +166,10 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 		close(drained)
 	}()
 	logger.Info("gateway: serving", "ssh_addr", sshLn.Addr().String(), "instance_id", st.InstanceID)
+	httpsDone := serveHTTPS(frontCtx, httpsLn, tc, p, logger)
 	err = serveFronts(frontCtx, newSSHFront(cfg, hostKey, logger), p, wrapListener(sshLn, cfg.ProxyProtocol), wsLn, relayLn)
 	<-drained
+	err = errors.Join(err, <-httpsDone) // its requests ended with their sessions
 	stopSweep()
 	<-sweepDone
 	<-probeDone

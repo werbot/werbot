@@ -164,16 +164,16 @@ func TestApproversExcludeRequester(t *testing.T) {
 
 func TestFourEyesExcludesSponsor(t *testing.T) {
 	run := uuid.New()
-	cmd := Approval{RequesterID: u1, AgentRunID: &run}
-	t.Run("sponsor without four eyes", func(t *testing.T) {
-		assert.True(t, canDecide(cmd, terms{Admins: true}, approver{UserID: u1, Role: "owner"}))
+	cmd := Approval{Kind: KindCommand, RequesterID: u1, AgentRunID: &run, ResourceID: &r1}
+	t.Run("sponsor alone without four eyes", func(t *testing.T) {
+		assert.True(t, sponsorEval([]ApprovalPolicy{agentsPol(r1, false)}).canDecide(cmd, u1))
 	})
-	t.Run("sponsor with four eyes", func(t *testing.T) {
-		assert.False(t, canDecide(cmd, terms{Admins: true, FourEyes: true}, approver{UserID: u1, Role: "owner"}))
+	t.Run("sponsor alone with four eyes", func(t *testing.T) {
+		assert.False(t, sponsorEval([]ApprovalPolicy{agentsPol(r1, true)}).canDecide(cmd, u1))
 	})
 	t.Run("access never self", func(t *testing.T) {
-		acc := Approval{RequesterID: u1}
-		assert.False(t, canDecide(acc, terms{Admins: true}, approver{UserID: u1, Role: "owner"}))
+		own := Approval{Kind: KindAccess, RequesterID: u1, ResourceID: &r1}
+		assert.False(t, sponsorEval([]ApprovalPolicy{pol("a", ModeManual, nil)}).canDecide(own, u1))
 	})
 }
 

@@ -31,7 +31,7 @@ Terminate TLS on the load balancer or ingress in front of web. Web removes incom
 - `WERBOT_WEB_URL` = the public UI address that users open, for example `https://ui.example.com`. Links in emails (invites, password resets) use it, the relay URL of a pool and the install command of the Add gateway page start with it, and the server takes changing browser requests from its origin. Over plain `http://` browsers send no `Sec-Fetch-Site`, so the origin decides: with another address, or a proxy in front of web that changes the `Host` header, every change in the UI gets `403` ([security.md](security.md#cross-origin-requests)).
 - `WERBOT_PUBLIC_URL` stays the server address: gateways build the tunnel address from it. They enroll at `--server` (`WERBOT_GATEWAY_SERVER_URL`), and the start command in the UI passes the web domain there ([gateway.md](gateway.md#firewall)).
 - Put the subnet of the web replicas into `WERBOT_TRUSTED_PROXIES` of the server. Otherwise audit and IP rules see the address of web, and an "allowed CIDRs" rule denies everyone.
-- Open the server HTTP port only to web and the gateways.
+- Open the server HTTP port only to web and the gateways. When applications or cloud consoles sign people in through Werbot, browsers also need `/oauth/` ([idp.md](idp.md)) and `/saml/` ([idp-consoles.md](idp-consoles.md)) on `WERBOT_PUBLIC_URL`; web does not proxy `/saml/`.
 
 ## WebSocket
 

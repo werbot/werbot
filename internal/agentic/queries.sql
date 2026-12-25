@@ -98,9 +98,21 @@ FOR UPDATE OF r;
 SELECT count(*) FROM session WHERE org_id = @org_id AND agent_run_id = @run_id AND ended_at IS NULL;
 
 -- name: CountAction :exec
--- An allowed action ends a series of denials.
-UPDATE agent_run SET actions = actions + 1, denials_in_row = 0
+-- An allowed command ends a series of denials; any other new session keeps it.
+UPDATE agent_run SET actions = actions + 1,
+    denials_in_row = CASE WHEN @command::bool THEN 0 ELSE denials_in_row END
 WHERE org_id = @org_id AND id = @id;
+
+-- name: DeniedWithin :one
+-- Whether a denial of the run was counted in the last window_secs (index
+-- audit_event_agent_run_idx). A denial of the gateway heartbeat is audited, not
+-- counted; session.Deny gives it a key_fingerprint, which a counted one never has.
+SELECT EXISTS (
+    SELECT 1 FROM audit_event
+    WHERE org_id = @org_id AND action = 'session.deny' AND data ? 'agent_run_id'
+      AND data->>'agent_run_id' = @run_id::text AND NOT data ? 'key_fingerprint'
+      AND created_at >= now() - make_interval(secs => @window_secs::float8)
+);
 
 -- name: SetDenials :exec
 UPDATE agent_run SET denials_in_row = @denials_in_row, status = @status

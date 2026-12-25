@@ -18,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oidclogin"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
+	"github.com/werbot/werbot/internal/platform/nextpath"
 	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/sdk"
 )
@@ -74,7 +75,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if err := h.cookies.SetCookie(w, nextCookie, oidclogin.SafeNext(r.URL.Query().Get("next"))); err != nil {
+	if err := h.cookies.SetCookie(w, nextCookie, nextpath.Safe(r.URL.Query().Get("next"))); err != nil {
 		h.fail(w, r, kind, id, "cookie", err)
 		return
 	}
@@ -120,7 +121,7 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 	next, _ := h.cookies.CheckCookie(r, nextCookie)
 	h.cookies.DeleteCookie(w, nextCookie)
 	h.svc.SetSessionCookie(w, res.Token)
-	http.Redirect(w, r, oidclogin.SafeNext(next), http.StatusFound) //nolint:gosec // SafeNext keeps a path of this origin only
+	http.Redirect(w, r, nextpath.Safe(next), http.StatusFound) //nolint:gosec // nextpath.Safe keeps a path of this origin only
 }
 
 // limit counts the request in login:ip:<ip>.

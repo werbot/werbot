@@ -29,6 +29,7 @@ func TakeConnectors() map[string]Connector {
 			delete(connRegs, typ)
 		}
 	}
+	connRegs[siteDouble{}.Type()] = siteDouble{webConn{h: theWebHandler}}
 	return taken
 }
 
@@ -105,7 +106,10 @@ func (g *EndGateway) Run(ctx context.Context, t *testing.T, c Connector, edit fu
 func (g *EndGateway) Ended() []string { return g.e.f.endsOf(g.id) }
 
 // Terminate ends the session as the server's command does.
-func (g *EndGateway) Terminate() { g.e.p.active.Terminate(g.id, "terminated") }
+func (g *EndGateway) Terminate() { g.End("terminated") }
+
+// End ends the session with reason.
+func (g *EndGateway) End(reason string) { g.e.p.active.Terminate(g.id, reason) }
 
 // EndCause is a way the gateway ends a running session: Before is set up before it opens,
 // Now happens once it runs, and it has ended with Reason after at most After.

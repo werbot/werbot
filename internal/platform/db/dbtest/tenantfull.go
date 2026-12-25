@@ -43,6 +43,8 @@ func (b *builder) settings(tn Tenant) {
 		VALUES ($1, 'https://s3.example.test', 'bucket', 'x', 'x', 'org:00000000', now())`, tn.ID)
 	b.exec("INSERT INTO org_ca (org_id, purpose, ciphertext, key_id, public_key) VALUES ($1, 'user', 'x', 'x', 'x')", tn.ID)
 	b.exec("INSERT INTO workload_ca (org_id, cert_pem, ciphertext, key_id) VALUES ($1, 'x', 'x', 'x')", tn.ID)
+	b.exec("INSERT INTO saml_idp_key (org_id, cert_pem, key_ciphertext, key_id) VALUES ($1, 'x', 'x', 'x')", tn.ID)
+	b.exec("INSERT INTO gateway_tls_cert (gateway_id, org_id, cert_pem, key_ciphertext, key_id, not_after) VALUES ($1, $2, 'x', 'x', 'x', now())", tn.Pool, tn.ID)
 	b.exec("INSERT INTO usage_daily (org_id, day, kind, subject_id) VALUES ($1, current_date, 'human', $2)", tn.ID, tn.Member)
 }
 
@@ -61,6 +63,11 @@ func (b *builder) signIns(tn Tenant) {
 	b.exec("INSERT INTO mfa_verification (org_id, user_id, binding, method) VALUES ($1, $2, 'web', 'totp')", tn.ID, tn.Member)
 	b.exec(`INSERT INTO webauthn_ceremony (org_id, user_id, kind, session_data, expires_at)
 		VALUES ($1, $2, 'register', '{}', now() + interval '1 hour')`, tn.ID, tn.Member)
+	b.exec(`INSERT INTO app_session (org_id, user_id, resource_id, gateway_id, token_hash, user_session_id, expires_at)
+		VALUES ($1, $2, $3, $4, sha256(gen_random_uuid()::text::bytea), $5, now() + interval '1 hour')`, tn.ID, tn.Member, tn.Resource, tn.Pool, session)
+	b.exec(`INSERT INTO app_login_code (code_hash, state_hash, org_id, user_id, resource_id, gateway_id, user_session_id, expires_at)
+		VALUES (sha256(gen_random_uuid()::text::bytea), sha256('x'), $1, $2, $3, $4, $5, now() + interval '1 hour')`,
+		tn.ID, tn.Member, tn.Resource, tn.Pool, session)
 	var key uuid.UUID
 	b.sshKey(&key, tn.Member, "bound", &tn.ID)
 	b.exec(`INSERT INTO stream_ticket (org_id, mode, session_id, user_id, gateway_instance_id, target_server_id, user_session_id, expires_at)
@@ -89,6 +96,8 @@ func (b *builder) resourceRows(tn Tenant) {
 	b.exec("INSERT INTO resource_host_key (resource_id, org_id, key_type, public_key, fingerprint_sha256) VALUES ($1, $2, 'x', 'x', 'x')", tn.Resource, tn.ID)
 	b.exec("INSERT INTO resource_health (resource_id, gateway_instance_id, org_id, ok, checked_at) VALUES ($1, $2, $3, true, now())",
 		tn.Resource, tn.Instance, tn.ID)
+	b.exec(`INSERT INTO oidc_app_client (org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris)
+		VALUES ($1, $2, $3, 'x', 'x', '{https://app.example.test/cb}')`, tn.ID, tn.Resource, uuid.NewString())
 	b.exec("INSERT INTO mcp_tool_pin (org_id, resource_id, tool, hash, status) VALUES ($1, $2, 'x', sha256('x'), 'approved')", tn.ID, tn.Resource)
 	b.exec(`INSERT INTO mcp_upstream_token (org_id, user_id, resource_id, client_id, issuer, access_ciphertext, key_id, expires_at)
 		VALUES ($1, $2, $3, 'x', 'x', 'x', 'x', now())`, tn.ID, tn.Member, tn.Resource)

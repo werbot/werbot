@@ -31,6 +31,9 @@ const (
 	DefaultStatementTimeout = 30 * time.Second
 	DefaultMaxQueries       = 1000
 	PauseAfterDenials       = 5 // consecutive denials that pause a run
+	// DenialWindow is the longest gap between two denials in a row: after a
+	// longer one the count starts again at 1.
+	DenialWindow = 10 * time.Minute
 )
 
 // Errors of a run that refuses an action; all map to FailedPrecondition.

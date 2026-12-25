@@ -37,6 +37,7 @@ var procedures = map[string]decision{
 	werbotv1connect.AgentServiceGetRunProcedure:                        opened,
 	werbotv1connect.AgentProfileServiceListAgentProfilesProcedure:      opened,
 	werbotv1connect.ApprovalPolicyServiceListApprovalPoliciesProcedure: opened,
+	werbotv1connect.AppServiceGetOIDCClientProcedure:                   opened,
 
 	werbotv1connect.AuditServiceListEventsProcedure:        opened,
 	werbotv1connect.AuditServiceGetEventProcedure:          opened,
@@ -155,6 +156,7 @@ var paths = map[string]decision{
 	"/api/oidc/":            opened,
 	"/api/sso/":             opened,
 	"/api/ee/sso/saml/":     opened, // of a module: public metadata
+	"/saml/":                opened, // public metadata and the way to the web interface; OpenConsole is closed
 
 	"GET /api/terminal":                own,
 	"GET " + recordingsPath + "{file}": recorded,

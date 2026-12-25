@@ -40,18 +40,18 @@ SELECT pg_notify(@channel::text, '');
 -- name: CreateAuthRequest :one
 -- Also drops requests that ended over an hour ago (no cleanup job).
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, org_hint, expires_at)
-VALUES (@client_id, @client_kind, @resource, @redirect_uri, @code_challenge, @scopes, @state, @client_hostname, @client_ip, @org_hint, now() + interval '10 minutes')
+INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, nonce, client_hostname, client_ip, org_hint, expires_at)
+VALUES (@client_id, @client_kind, @resource, @redirect_uri, @code_challenge, @scopes, @state, @nonce, @client_hostname, @client_ip, @org_hint, now() + interval '10 minutes')
 RETURNING id;
 
 -- name: GetAuthRequest :one
 -- No expiry filter: op needs redirect_uri to report an ended request.
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE id = @id;
 
 -- name: GetAuthRequestByCode :one
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE code_hash = @code_hash AND expires_at > now();
 
@@ -65,10 +65,12 @@ DELETE FROM oauth_auth_request WHERE id = @id;
 -- name: GetPendingAuthRequest :one
 -- client_hostname of a URL client is its client_name (CreateAuthRequest).
 -- org_name: the caller's organization, for matchOrgHint.
+-- An application's request has no consent page: GetPendingAppRequest.
 SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri, org_hint,
        coalesce((SELECT o.name FROM organization o WHERE o.id = @caller_org_id::uuid), '')::text AS org_name
 FROM oauth_auth_request r
-WHERE r.id = @id AND user_id IS NULL AND expires_at > now();
+WHERE r.id = @id AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app';
 
 -- name: ApproveAuthRequest :execrows
 -- agent_id: the agent a URL client acts as; NULL for werbot-cli. idp_bound is
@@ -80,8 +82,10 @@ WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: DenyAuthRequest :execrows
 -- The callback then sees an unfinished request: interaction_required.
+-- An application's request: DenyAppRequest.
 UPDATE oauth_auth_request SET expires_at = now()
-WHERE id = @id AND user_id IS NULL AND expires_at > now();
+WHERE id = @id AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app';
 
 -- name: LockMember :one
 -- The user, then the membership, before the rows that refer to them (lock
@@ -265,3 +269,45 @@ ON CONFLICT (client_id) DO UPDATE SET document = excluded.document, fetched_at =
 
 -- name: GCClientMetadata :execrows
 DELETE FROM oauth_client_metadata WHERE expires_at < now() - interval '1 day';
+
+-- name: InsertAppClient :one
+-- The client of an application of the organization; no row when the resource
+-- has one already (also from a concurrent call) or is not the organization's.
+INSERT INTO oidc_app_client (org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce)
+SELECT r.org_id, r.id, @client_id, @secret_ciphertext, @key_id, @redirect_uris, @pkce
+FROM resource r WHERE r.id = @resource_id AND r.org_id = @org_id
+ON CONFLICT (resource_id) DO NOTHING
+RETURNING *;
+
+-- name: UpdateAppClient :one
+-- pkce NULL keeps the stored rule.
+UPDATE oidc_app_client SET redirect_uris = @redirect_uris, pkce = coalesce(sqlc.narg(pkce)::boolean, pkce)
+WHERE resource_id = @resource_id AND org_id = @org_id
+RETURNING *;
+
+-- name: GetAppClient :one
+SELECT * FROM oidc_app_client WHERE resource_id = @resource_id AND org_id = @org_id;
+
+-- name: RotateAppClientSecret :one
+UPDATE oidc_app_client SET secret_ciphertext = @secret_ciphertext, key_id = @key_id, rotated_at = now()
+WHERE resource_id = @resource_id AND org_id = @org_id
+RETURNING client_id;
+
+-- name: DeleteAppClient :one
+DELETE FROM oidc_app_client WHERE resource_id = @resource_id AND org_id = @org_id
+RETURNING client_id;
+
+-- name: GetAppClientByClientID :one
+SELECT * FROM oidc_app_client WHERE client_id = @client_id;
+
+-- name: GetAppClientByID :one
+SELECT * FROM oidc_app_client WHERE id = @id;
+
+-- name: GetPendingAppRequest :one
+-- The pending request of an application client; no row for another kind.
+SELECT client_id, redirect_uri, state FROM oauth_auth_request
+WHERE id = @id AND client_kind = 'app' AND user_id IS NULL AND expires_at > now();
+
+-- name: DenyAppRequest :execrows
+UPDATE oauth_auth_request SET expires_at = now()
+WHERE id = @id AND client_kind = 'app' AND user_id IS NULL AND expires_at > now();

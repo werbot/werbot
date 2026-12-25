@@ -4,6 +4,8 @@ Members sign in to the web UI with an identity provider (IdP) that speaks OpenID
 
 Only owners create, change and delete IdPs on **Settings, Single sign-on** (`/settings/sso`, `IdentityProviderService`): through an IdP it sets up, an admin could sign in as an owner. Admins see the IdPs read only; a change by an admin is refused with `permission_denied` (`internal/identity/oidclogin/rpc.go`). Every create, change and delete asks for a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions).
 
+This page is about signing in to Werbot. The other direction, where an application behind Werbot signs people in with their Werbot account and Werbot is the IdP, is on [idp.md](idp.md). For the Google Cloud console and the Azure portal, where Werbot is a SAML IdP, it is on [idp-consoles.md](idp-consoles.md). The two directions work together: a person signs in to Werbot through your IdP, and to the application or the cloud through Werbot.
+
 ## Set up an IdP
 
 1. In the IdP, create a confidential OIDC client (authorization code flow with PKCE).
@@ -126,7 +128,7 @@ The callback links an IdP identity to a Werbot member in this order:
 
 1. The identity (IdP and `sub`) is already linked: the linked member signs in.
 2. The ID token has `email_verified: true` and the email matches a member of the organization: Werbot links them and signs the member in.
-3. The IdP has `allow_signup` on (**Create a member on first sign-in**), the email is verified, no user of the installation has it and no other organization verified its domain: Werbot creates a member with the role `member` and a login made from the local part of the email. A user of another organization joins by an invitation, or through SCIM (Enterprise).
+3. The IdP has `allow_signup` on (**Create a member on first sign-in**), the email is verified, no user of the installation has it and no other organization verified its domain: Werbot creates a member with the role `member` and a login made from the local part of the email. When that login is taken or reserved (`admin`, `administrator`, `root`), it gets a suffix: `admin-2`. A user of another organization joins by an invitation, or through SCIM (Enterprise).
 4. Anything else: the login fails with `Sign-in with the identity provider failed.`
 
 Only a verified email links or creates an account. An IdP that omits the `email_verified` claim, such as Entra ID, never links by email and never provisions; users of such an IdP need an account that is linked another way, or a different IdP setup that returns the claim. A user already linked keeps signing in.

@@ -6,7 +6,7 @@ For developers who add a target type. A connector serves one resource type on th
 
 A front accepts the user in its own protocol and produces a session of one kind. A connector serves the kinds it declares. A new front or connector costs M+N, not M×N.
 
-- Kinds: `terminal`, `exec`, `stream`, `datagram` (`http` and `operation` come later).
+- Kinds: `terminal`, `exec`, `stream`, `datagram` and `http` (`operation` comes later).
 - Front `ssh`: shell and exec with a PTY give `terminal`; exec without a PTY gives `exec`; `direct-tcpip` gives `stream`; the channel `datagram@werbot.com` (only `werbot connect`) gives `datagram`.
 - Fronts `tunnel`, `mcp` and `web` are on the roadmap.
 - The interfaces live in `internal/gateway` and move to `sdk` unchanged in wave 1.
@@ -102,9 +102,15 @@ Besides `primary` and `agent_readonly`, a resource has a third credential slot, 
 | `mongodb` | L3 | `stream` | query log (`querylog`) | Direct MongoDB driver or `mongosh` connection through `werbot connect`; the gateway logs in and shows a standalone server. See [mongodb.md](mongodb.md). |
 | `elasticsearch` | L3 | `stream` | query log (`querylog`) | HTTP requests to Elasticsearch through a local port of `werbot connect`; the gateway adds the credential. See [elasticsearch.md](elasticsearch.md). |
 | `mcp` | L3 | `stream` | query log (`querylog`) | An MCP server over Streamable HTTP through a local port of `werbot connect` or the agent's `<resource>__<tool>` tools; the gateway adds the credential, decides each tool call (`mcp.call`) and pins the tools. See [mcp-proxy.md](mcp-proxy.md). |
+| `site` | L3 | `http`, `stream` | query log (`querylog`) | A web application behind the apps domain of its pool; the gateway decides each request (`site.query`) and has 21 built-in [presets](apps-presets.md): `upstream` is `https://`, `http://` or `h2c://`; `slug` is its subdomain (default the resource name, unique in the pool). Credentials `basic`, `api_key`, `headers`, `cookie` or `client_cert`. The `http` kind needs the gateway `https` front ([apps.md](apps.md)). |
 | `udp` | L1 | `datagram` | none | Request-response protocols only: DNS, SNMP, syslog, NTP, RADIUS. RTP and VoIP do not fit: UDP rides over TCP. `flow_idle` (default `2m`), up to 32 flows per session, 8192 bytes per datagram. |
+| `kubernetes` | L2 | `http`, `stream` | query log (`querylog`) | The API of a Kubernetes cluster behind the apps domain of its pool; the gateway impersonates the user and journals each request. `exec` and `attach` are sessions of their own with a recording; `port-forward` passes and is journaled. Credential `kubeconfig` (mode `kubeconfig`). The health probe asks `/version` and a [resource check](kubernetes.md#resource-check) asks what the gateway may do. See [kubernetes.md](kubernetes.md). |
+| `gcp_console` | L1 | none | none | The Google Cloud console. No gateway session and no pool: the server signs the person in with SAML and the browser goes to the cloud. See [idp-consoles.md](idp-consoles.md). |
+| `azure_portal` | L1 | none | none | The Azure portal, the same way. See [idp-consoles.md](idp-consoles.md#set-up-azure). |
 
-`Endpoint` sets the host and ports a `stream` or `datagram` session may reach (and the TCP health check); `Recorded` sets the kinds whose payload is recorded as asciicast. The health check is a TCP connect from two instances of the pool; `udp` has none.
+`Endpoint` sets the host and ports a `stream` or `datagram` session may reach (and the TCP health check); `Recorded` sets the kinds whose payload is recorded as asciicast; the commands of a cluster are recorded without being in it, each as a session of kind `exec` or `terminal`. The health check is a TCP connect from two instances of the pool; `udp` and types without kinds have none.
+
+A type without `Kinds` has no gateway session: it declares no `Recorded` and no `Endpoint`, has no gateway package, and its resources never get a pool.
 
 ## Remote forwarding (`ssh -R`)
 
@@ -131,7 +137,7 @@ Resources without `host_cert_required` use trust on first use and offer no certi
 
 A preset is a resource type without code: a name on top of the `tcp` or `udp` connector. Owners and admins manage presets in the web UI (Access, Presets) or through `ResourcePresetService`; every member sees them in the resource type list next to the built-in types.
 
-- Fields: `name` (`^[a-z][a-z0-9-]{0,31}$`, cannot be a built-in type name), `base_type` (`tcp` or `udp`), `display_name`, `icon` (a name from the web icon registry, empty for the base type icon), `default_ports` (1 to 16 ranges), `category` and `launch_hint`. `name` and `base_type` never change after creation.
+- Fields: `name` (`^[a-z][a-z0-9-]{0,31}$`, cannot be a built-in type name or, for a new preset, the name of a built-in [application preset](apps-presets.md)), `base_type` (`tcp` or `udp`), `display_name`, `icon` (a name from the web icon registry, empty for the base type icon), `default_ports` (1 to 16 ranges), `category` and `launch_hint`. `name` and `base_type` never change after creation.
 - `launch_hint` is shown as text on the resource page. `{host}` becomes `127.0.0.1` and `{port}` the local port of `werbot connect`, for example `psql -h {host} -p {port}`.
 - A resource made from a preset is stored with the base type and the `preset_id`. The connector, the config and the policy are those of the base type; the preset only supplies default ports, the category and the hint in the UI.
 - A preset that resources still use cannot be deleted (`FailedPrecondition`); delete or move the resources first.

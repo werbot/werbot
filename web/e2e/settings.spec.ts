@@ -66,7 +66,8 @@ test.describe('pool address', () => {
 		await drawer.getByLabel(en.gateways_ssh_address_label).fill('127.0.0.1:2222');
 		// wait for the update call itself, not for a toast
 		const updated = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.GatewayService/UpdateGateway'));
-		await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
+		// the apps domain card of the drawer has a Save of its own
+		await drawer.locator('form', { has: page.getByLabel(en.gateways_ssh_address_label) }).getByRole('button', { name: en.gateways_ssh_address_save }).click();
 		expect((await updated).ok()).toBe(true);
 
 		await page.reload();

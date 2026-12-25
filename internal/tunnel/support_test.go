@@ -137,3 +137,16 @@ func (f *fake) PinHostKey(_ context.Context, _, _ uuid.UUID, key gossh.PublicKey
 	f.pinned, f.pinSupport = append(f.pinned, key), append(f.pinSupport, support)
 	return nil
 }
+
+// TestStartChildTellsAccessLeft: so has the answer for a child.
+func TestStartChildTellsAccessLeft(t *testing.T) {
+	rig := newChildRig(&reqFake{}, nil)
+	got, err := rig.start(same)
+	require.NoError(t, err)
+	assert.Nil(t, got.GetAccessLeft())
+	rig.f.with(func(f *fake) { f.accessLeft = 90 * time.Second })
+	got, err = rig.start(same)
+	require.NoError(t, err)
+	require.NotNil(t, got.GetAccessLeft())
+	assert.Equal(t, 90*time.Second, got.GetAccessLeft().AsDuration())
+}

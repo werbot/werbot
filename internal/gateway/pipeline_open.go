@@ -2,18 +2,14 @@ package gateway
 
 import (
 	"context"
-	"crypto/tls"
-	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
-	gossh "golang.org/x/crypto/ssh"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
-	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway/recorder"
 	"github.com/werbot/werbot/internal/gateway/secrets"
 	sdksecrets "github.com/werbot/werbot/sdk/secrets"
@@ -27,9 +23,13 @@ import (
 // error wraps secrets.ErrUnavailable or ErrNotFound. So does a credential
 // issuer that fails (ErrIssue), after what the others issued is released.
 // A session gate that refuses (ErrGateDenied) ends it gate_denied before
-// any issuer runs. Access that ended while the server recorded the session
+// any issuer runs. For a child (Session.Child) no issuer runs: its parent has
+// the credential. Access that ended while the server recorded the session
 // ends it access_revoked with ErrDenied before all of these.
 func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
+	if r.Kind == KindHTTP && r.app == nil {
+		return p.openApp(ctx, r)
+	}
 	if err := p.active.reserve(p.cfg.MaxSessions); err != nil {
 		p.deny(ctx, r, AccessRequest{}, err)
 		return nil, p.reject(err)
@@ -45,12 +45,17 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 		return nil, ErrDenied
 	}
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
+	s.PodIdentity = p.cfg.podIdentity()
+	s.start = startOf(s.User, r)
 	if err := p.resolveOpen(ctx, s); err != nil {
 		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
 		return nil, err
 	}
 	if err := p.admitSession(ctx, s); err != nil { // ends gate_denied; no denial
 		return nil, err
+	}
+	if r.parent != nil {
+		return s, nil
 	}
 	if err := p.issue(ctx, s); err != nil {
 		p.abort(s) // releases what was issued, ends "error"; no denial
@@ -62,9 +67,13 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 // start records the session of req on the server (startErr maps a
 // refusal) and refuses it when a module it requires is not here.
 func (p *Pipeline) start(ctx context.Context, r OpenRequest, req AccessRequest, args startArgs) (started, error) {
-	st, err := p.ctl.StartSession(ctx, req.User.ID, req.Resource.ID, r.ClientIP, r.Kind, r.Target, req.Command, req.Classes, req.Paths, args)
+	command, refusal := req.Command, startErr
+	if r.parent != nil { // its command also on a type that has no action for commands
+		command, refusal = r.Command, childStartErr
+	}
+	st, err := p.ctl.StartSession(ctx, req.User.ID, req.Resource.ID, r.ClientIP, r.Kind, r.Target, command, req.Classes, req.Paths, args)
 	if err != nil {
-		return started{}, startErr(err)
+		return started{}, refusal(err)
 	}
 	return st, p.requireModules(st)
 }
@@ -166,24 +175,6 @@ func fetchResult(err error) string {
 	return "unavailable"
 }
 
-// usable refuses a value of a kind the connectors parse (key, certificate,
-// headers) that does not parse; the resolver never passes the error on.
-func usable(kind string, v []byte) error {
-	var err error
-	switch connector.CredentialKind(kind) {
-	case connector.CredentialPrivateKey:
-		_, err = gossh.ParseRawPrivateKey(v)
-	case connector.CredentialClientCert:
-		_, err = tls.X509KeyPair(v, v)
-	case connector.CredentialHeaders:
-		var h map[string]string
-		if err = json.Unmarshal(v, &h); err == nil && len(h) == 0 {
-			err = errors.New("no headers")
-		}
-	}
-	return err
-}
-
 // probeCredential is GetProbeCredential of the control plane the pipeline
 // has at the call, its reference unresolved: a check resolves its
 // credentials together (resolveAll).
@@ -237,8 +228,8 @@ const moduleSnapshotTimeout = 5 * time.Second
 
 // modulesApplied runs the module callbacks of a snapshot whose Policy is
 // stored (after snapshotApplied, so with its grants and parts); they share a
-// deadline of moduleSnapshotTimeout. Then it closes the agents' streams
-// opened on other module parts (closeOnNewParts). The tunnel calls it
+// deadline of moduleSnapshotTimeout. Then it closes the agents' warm
+// sessions opened on other module parts (closeOnNewParts). The tunnel calls it
 // on its stream goroutine only.
 func (p *Pipeline) modulesApplied(s *gatewayv1.Snapshot) {
 	ctx, cancel := context.WithTimeout(p.stop, moduleSnapshotTimeout)

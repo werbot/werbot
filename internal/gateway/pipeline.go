@@ -47,6 +47,7 @@ type Identity struct {
 // control is the control plane of the pipeline; *tunnelClient implements it.
 type control interface {
 	AuthenticateUser(ctx context.Context, id Identity, ip netip.Addr) (User, error)
+	CheckAppSession(ctx context.Context, tokenHash [32]byte, ip netip.Addr) (AppSession, error)
 	StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (started, error)
 	RecordDenial(ctx context.Context, runID uuid.UUID, resource, command string, classes, reasons []string) (paused bool, err error)
 	PinHostKey(ctx context.Context, sessionID, resourceID uuid.UUID, alg string, key []byte) error
@@ -138,7 +139,9 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 	p.resolver = secrets.New(ctl, p.dial, !cfg.DenyLocalTargets, reg, cfg.Licenses.Grant, logger) // embedded: no pod token (hostAuth)
 	p.health = newProber(ctl.Policy, tcpProbe(p.dial), reg)
 	p.health.probeDial, p.health.stores = p.dial, p.resolver
+	p.health.podIdentity = cfg.podIdentity()
 	p.health.readonly = newReadonlyChecks(p.probeCredential, p.resolveAll, p.dial, reg)
+	p.health.checks = newResourceChecks(p.probeCredential, p.resolveAll, p.dial, cfg.podIdentity())
 	return p
 }
 
@@ -156,19 +159,19 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	if err := p.sftpCheck(pol, r, typ); err != nil {
 		return nil, req, err
 	}
-	recorded := typ.Records(r.Kind)
-	if err := p.servable(ctx, r.Kind, req.Resource, host, recorded); err != nil {
+	recorded, format := r.recording(typ)
+	if err := p.servable(ctx, r, req.Resource, host, recorded); err != nil {
 		return nil, req, err
 	}
 	if err := p.shellBeforeCommand(pol, req, r, typ); err != nil {
 		return nil, req, err
 	}
-	if pol, req, err = p.authorizeCommand(ctx, pol, withExecAction(req, r, typ), commandInput{Text: r.Command, Cwd: "~"}, r.Notice); err != nil {
+	if pol, req, err = p.authorizeCommand(ctx, pol, withExecAction(req, r, typ), commandInput{Text: r.Command, Cwd: "~", Shown: r.approval()}, r.Notice); err != nil {
 		return nil, req, err
 	}
 	var gates []Gate
 	var filter *Filter
-	parts := p.cfg.Runtime.partsSum() // before the filters are asked: a newer one closes an agent's stream (closeOnNewParts)
+	parts := p.cfg.Runtime.partsSum() // before the filters are asked: a newer one closes an agent's warm session (closeOnNewParts)
 	if req, gates, filter, err = p.authorizeSession(ctx, pol, req, r, typ); err != nil {
 		return nil, req, err
 	}
@@ -182,9 +185,9 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		return nil, req, err
 	}
 	id, secret := st.ID, st.Secret
-	rec := p.recording(id, r, recorded, recordFormat(r, typ))
+	rec := p.recording(id, r, recorded, format)
 	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), parts: parts, started: time.Now(), accessEnds: st.AccessEnds, rec: rec}
-	t.idle, t.max = limits(res, p.cfg)
+	t.idle, t.max = limits(res, r.Kind, p.cfg)
 	p.track(id, t) // reported in heartbeats from now on, so the server keeps the session
 	s := &Session{
 		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target, Stream: stream,
@@ -194,6 +197,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		Dial:         p.dial,
 		Recording:    rec,
 		Metrics:      p.cfg.Metrics,
+		Log:          p.log,
 		gates:        gates,
 		filter:       filter,
 		Restrictions: filter.restrictions(),
@@ -215,10 +219,14 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	}
 	meter{sctx, p.active.bind(s.ID, cancel), p.meters}.wrap(s)
 	s.Dial = dialWithin(sctx, s.Dial)
+	c = p.withHTTP(sctx, s, c)
 	p.bindFilter(s, cancel)
 	s.trackOutcome()
+	endChildren := p.withChildren(sctx, s)
 	panicked, err := p.serve(sctx, s, c, cancel)
+	s.HTTP.markReady() // a session that never reached Serve (handler panic, gate refusal)
 	cancel(errServed)
+	endChildren()
 	reason := s.ended(sctx, err)
 	if panicked { // also after a client cancel or drain
 		reason = string(causeInternal)
@@ -249,7 +257,7 @@ func (p *Pipeline) serve(ctx context.Context, s *Session, c Connector, cancel co
 	if !p.startGated(ctx, s, c, cancel) {
 		return false, nil
 	}
-	defer filterOutput(s)()             // after the mask: closes the filter streams after its flush
+	defer filterOutput(ctx, s)()        // after the mask: closes the filter streams after its flush
 	defer maskExec(s, p.ctl.Policy())() // flushes right after Serve, before Run returns
 	ctx = WithHooks(ctx, p.hooks(s))
 	if s.Console {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -23,8 +24,8 @@ func TestSupportStartEveryWay(t *testing.T) {
 	for _, typ := range connector.Types() {
 		var bound, other uuid.UUID
 		for i, id := range []*uuid.UUID{&bound, &other} {
-			*id = dbtest.Resource(t, s.pool, s.f.OrgID, fmt.Sprintf("way-%s-%d", typ.Name, i), nil)
-			s.exec(t, `UPDATE resource SET gateway_id = $3, type = $2::text, config = CASE WHEN $2::text = 'echo' THEN '"x"'::jsonb ELSE config END WHERE id = $1`,
+			*id = dbtest.Resource(t, s.pool, s.f.OrgID, fmt.Sprintf("way-%s-%d", strings.ReplaceAll(typ.Name, "_", "-"), i), nil)
+			s.exec(t, `UPDATE resource SET gateway_id = $3, type = $2::text, config = CASE $2::text WHEN 'echo' THEN '"x"'::jsonb WHEN 'site' THEN '{"upstream": "https://app.example.test"}' ELSE config END WHERE id = $1`,
 				*id, typ.Name, s.f.GatewayID)
 		}
 		s.bind(s.owner, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: s.staff.String(), ResourceId: bound.String()})
@@ -35,13 +36,30 @@ func TestSupportStartEveryWay(t *testing.T) {
 				if kind == connector.KindStream || kind == connector.KindDatagram {
 					in.Target = "db:5432"
 				}
+				if kind == connector.KindHTTP {
+					in.AppSessionID = new(s.appSession(t, bound))
+				}
 				in.ResourceID = bound
 				assert.NoError(t, s.begin(t, in), "%s %s %v", typ.Name, kind, way)
+				if kind == connector.KindHTTP {
+					in.AppSessionID = new(s.appSession(t, other))
+				}
 				in.ResourceID = other
 				assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(s.begin(t, in)), "%s %s %v", typ.Name, kind, way)
 			}
 		}
 	}
+}
+
+// appSession is a live app session of staff for resource: a session of kind http has one.
+func (s supportPolicy) appSession(t *testing.T, resource uuid.UUID) (id uuid.UUID) {
+	t.Helper()
+	require.NoError(t, s.sys.QueryRow(t.Context(), `WITH u AS (INSERT INTO user_session (token_hash, user_id, org_id, expires_at)
+			VALUES (sha256(gen_random_uuid()::text::bytea), $2, $1, now() + interval '1 hour') RETURNING id)
+		INSERT INTO app_session (org_id, user_id, gateway_id, resource_id, token_hash, user_session_id, expires_at)
+			SELECT $1, $2, $3, $4, sha256(gen_random_uuid()::text::bytea), u.id, now() + interval '1 hour' FROM u RETURNING id`,
+		s.f.OrgID, s.staff, s.f.GatewayID, resource).Scan(&id))
+	return id
 }
 
 // TestSupportStartNewRule: a rule about the command or the kind that the gateway may not

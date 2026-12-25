@@ -1,9 +1,10 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { redirect } from '@sveltejs/kit';
 import { create } from '@bufbuild/protobuf';
-import { auth, system } from '#lib/api.js';
+import { auth, supportAccess, system } from '#lib/api.js';
 import type { GetSessionResponse } from '#lib/gen/werbot/v1/auth_pb.js';
 import { GetFeaturesResponseSchema } from '#lib/gen/werbot/v1/system_pb.js';
+import { inSupport } from '#lib/support-access.js';
 import type { LayoutLoad } from './$types';
 
 const ENROLL = '/profile/mfa';
@@ -25,5 +26,6 @@ export const load: LayoutLoad = async ({ url, untrack, depends }) => {
 	// The organization requires a second factor and the user has none: only the enrollment page is usable.
 	// url is read (tracked) only here, so while this holds every navigation is checked and otherwise none reruns the load.
 	if (session.mfaEnrollmentRequired && url.pathname !== ENROLL) redirect(307, ENROLL);
-	return { session, features: await features };
+	const support = await inSupport(session, (req) => supportAccess.listRequests(req));
+	return { session, support, features: await features };
 };

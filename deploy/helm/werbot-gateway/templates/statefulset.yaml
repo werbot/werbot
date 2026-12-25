@@ -16,6 +16,10 @@ spec:
       labels:
         {{- include "werbot-gateway.selectorLabels" . | nindent 8 }}
     spec:
+      {{- if (.Values.kubernetes).inCluster }}
+      serviceAccountName: {{ include "werbot-gateway.fullname" . | quote }}
+      automountServiceAccountToken: true
+      {{- end }}
       terminationGracePeriodSeconds: 60 # worst drain: 30s sessions + 10s cancelled ones + 10s spool ends = 50s
       securityContext:
         runAsNonRoot: true
@@ -40,6 +44,20 @@ spec:
                   name: {{ include "werbot-gateway.secretName" . | quote }}
                   key: WERBOT_GATEWAY_JOIN_TOKEN
                   optional: true # only the first start reads it; without an identity the gateway then says so itself
+            {{- if (.Values.https).enabled }}
+            - name: WERBOT_GATEWAY_HTTPS_ADDR
+              value: {{ printf ":%d" (int .Values.https.port) | quote }}
+            {{- /* /readyz for the probe below, and /metrics */}}
+            - name: WERBOT_GATEWAY_HTTP_ADDR
+              value: ":9090"
+          ports:
+            - name: https
+              containerPort: {{ int .Values.https.port }}
+          readinessProbe: # keeps a pod that cannot reach the server, or drains, out of the Service
+            httpGet:
+              path: /readyz
+              port: 9090
+            {{- end }}
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false

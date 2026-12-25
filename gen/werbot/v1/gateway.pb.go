@@ -35,13 +35,15 @@ type Gateway struct {
 	SshAddress string                 `protobuf:"bytes,7,opt,name=ssh_address,json=sshAddress,proto3" json:"ssh_address,omitempty"` // host:port clients dial; empty until set
 	// pool host key in authorized_keys format; empty when the server cannot read
 	// it, and in the answer of CreateGateway: do not trust the pool on first use
-	HostKey       string `protobuf:"bytes,8,opt,name=host_key,json=hostKey,proto3" json:"host_key,omitempty"`
-	WsUrl         string `protobuf:"bytes,9,opt,name=ws_url,json=wsUrl,proto3" json:"ws_url,omitempty"`           // WebSocket endpoint clients dial; empty until set
-	Degraded      bool   `protobuf:"varint,10,opt,name=degraded,proto3" json:"degraded,omitempty"`                // online instances report different module sets
-	Relay         bool   `protobuf:"varint,11,opt,name=relay,proto3" json:"relay,omitempty"`                      // clients may reach the pool through the server
-	RelayUrl      string `protobuf:"bytes,12,opt,name=relay_url,json=relayUrl,proto3" json:"relay_url,omitempty"` // WebSocket URL of the relay; empty when relay is off
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	HostKey          string                 `protobuf:"bytes,8,opt,name=host_key,json=hostKey,proto3" json:"host_key,omitempty"`
+	WsUrl            string                 `protobuf:"bytes,9,opt,name=ws_url,json=wsUrl,proto3" json:"ws_url,omitempty"`                                       // WebSocket endpoint clients dial; empty until set
+	Degraded         bool                   `protobuf:"varint,10,opt,name=degraded,proto3" json:"degraded,omitempty"`                                            // online instances report different module sets
+	Relay            bool                   `protobuf:"varint,11,opt,name=relay,proto3" json:"relay,omitempty"`                                                  // clients may reach the pool through the server
+	RelayUrl         string                 `protobuf:"bytes,12,opt,name=relay_url,json=relayUrl,proto3" json:"relay_url,omitempty"`                             // WebSocket URL of the relay; empty when relay is off
+	AppsDomain       string                 `protobuf:"bytes,13,opt,name=apps_domain,json=appsDomain,proto3" json:"apps_domain,omitempty"`                       // apps domain of the pool (<slug>.<apps_domain>); empty until set
+	AppsCertNotAfter *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=apps_cert_not_after,json=appsCertNotAfter,proto3" json:"apps_cert_not_after,omitempty"` // expiry of the wildcard certificate; unset without one
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Gateway) Reset() {
@@ -156,6 +158,20 @@ func (x *Gateway) GetRelayUrl() string {
 		return x.RelayUrl
 	}
 	return ""
+}
+
+func (x *Gateway) GetAppsDomain() string {
+	if x != nil {
+		return x.AppsDomain
+	}
+	return ""
+}
+
+func (x *Gateway) GetAppsCertNotAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AppsCertNotAfter
+	}
+	return nil
 }
 
 type GatewayInstance struct {
@@ -1108,6 +1124,201 @@ func (*DeleteGatewayInstanceResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{18}
 }
 
+type SetAppsDomainRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	GatewayId string                 `protobuf:"bytes,1,opt,name=gateway_id,json=gatewayId,proto3" json:"gateway_id,omitempty"`
+	// Apps domain of the pool; the certificate must cover *.<domain>.
+	Domain string `protobuf:"bytes,2,opt,name=domain,proto3" json:"domain,omitempty"`
+	// Certificate chain, leaf first.
+	CertPem string `protobuf:"bytes,3,opt,name=cert_pem,json=certPem,proto3" json:"cert_pem,omitempty"`
+	// Private key of the leaf; sealed on the server, never returned.
+	KeyPem        string `protobuf:"bytes,4,opt,name=key_pem,json=keyPem,proto3" json:"key_pem,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAppsDomainRequest) Reset() {
+	*x = SetAppsDomainRequest{}
+	mi := &file_werbot_v1_gateway_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAppsDomainRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAppsDomainRequest) ProtoMessage() {}
+
+func (x *SetAppsDomainRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_gateway_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAppsDomainRequest.ProtoReflect.Descriptor instead.
+func (*SetAppsDomainRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SetAppsDomainRequest) GetGatewayId() string {
+	if x != nil {
+		return x.GatewayId
+	}
+	return ""
+}
+
+func (x *SetAppsDomainRequest) GetDomain() string {
+	if x != nil {
+		return x.Domain
+	}
+	return ""
+}
+
+func (x *SetAppsDomainRequest) GetCertPem() string {
+	if x != nil {
+		return x.CertPem
+	}
+	return ""
+}
+
+func (x *SetAppsDomainRequest) GetKeyPem() string {
+	if x != nil {
+		return x.KeyPem
+	}
+	return ""
+}
+
+type SetAppsDomainResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Gateway       *Gateway               `protobuf:"bytes,1,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAppsDomainResponse) Reset() {
+	*x = SetAppsDomainResponse{}
+	mi := &file_werbot_v1_gateway_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAppsDomainResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAppsDomainResponse) ProtoMessage() {}
+
+func (x *SetAppsDomainResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_gateway_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAppsDomainResponse.ProtoReflect.Descriptor instead.
+func (*SetAppsDomainResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *SetAppsDomainResponse) GetGateway() *Gateway {
+	if x != nil {
+		return x.Gateway
+	}
+	return nil
+}
+
+type DeleteAppsCertRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	GatewayId     string                 `protobuf:"bytes,1,opt,name=gateway_id,json=gatewayId,proto3" json:"gateway_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteAppsCertRequest) Reset() {
+	*x = DeleteAppsCertRequest{}
+	mi := &file_werbot_v1_gateway_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteAppsCertRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteAppsCertRequest) ProtoMessage() {}
+
+func (x *DeleteAppsCertRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_gateway_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteAppsCertRequest.ProtoReflect.Descriptor instead.
+func (*DeleteAppsCertRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *DeleteAppsCertRequest) GetGatewayId() string {
+	if x != nil {
+		return x.GatewayId
+	}
+	return ""
+}
+
+type DeleteAppsCertResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteAppsCertResponse) Reset() {
+	*x = DeleteAppsCertResponse{}
+	mi := &file_werbot_v1_gateway_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteAppsCertResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteAppsCertResponse) ProtoMessage() {}
+
+func (x *DeleteAppsCertResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_gateway_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteAppsCertResponse.ProtoReflect.Descriptor instead.
+func (*DeleteAppsCertResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{22}
+}
+
 type EnrollRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	JoinToken     string                 `protobuf:"bytes,1,opt,name=join_token,json=joinToken,proto3" json:"join_token,omitempty"`
@@ -1121,7 +1332,7 @@ type EnrollRequest struct {
 
 func (x *EnrollRequest) Reset() {
 	*x = EnrollRequest{}
-	mi := &file_werbot_v1_gateway_proto_msgTypes[19]
+	mi := &file_werbot_v1_gateway_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1133,7 +1344,7 @@ func (x *EnrollRequest) String() string {
 func (*EnrollRequest) ProtoMessage() {}
 
 func (x *EnrollRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_gateway_proto_msgTypes[19]
+	mi := &file_werbot_v1_gateway_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1146,7 +1357,7 @@ func (x *EnrollRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollRequest.ProtoReflect.Descriptor instead.
 func (*EnrollRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{19}
+	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *EnrollRequest) GetJoinToken() string {
@@ -1198,7 +1409,7 @@ type EnrollResponse struct {
 
 func (x *EnrollResponse) Reset() {
 	*x = EnrollResponse{}
-	mi := &file_werbot_v1_gateway_proto_msgTypes[20]
+	mi := &file_werbot_v1_gateway_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1210,7 +1421,7 @@ func (x *EnrollResponse) String() string {
 func (*EnrollResponse) ProtoMessage() {}
 
 func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_gateway_proto_msgTypes[20]
+	mi := &file_werbot_v1_gateway_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1223,7 +1434,7 @@ func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollResponse.ProtoReflect.Descriptor instead.
 func (*EnrollResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{20}
+	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *EnrollResponse) GetGatewayId() string {
@@ -1272,7 +1483,7 @@ var File_werbot_v1_gateway_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\n" +
-	"\x17werbot/v1/gateway.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfc\x02\n" +
+	"\x17werbot/v1/gateway.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe8\x03\n" +
 	"\aGateway\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -1290,7 +1501,10 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\bdegraded\x18\n" +
 	" \x01(\bR\bdegraded\x12\x14\n" +
 	"\x05relay\x18\v \x01(\bR\x05relay\x12\x1b\n" +
-	"\trelay_url\x18\f \x01(\tR\brelayUrl\"\xaa\x03\n" +
+	"\trelay_url\x18\f \x01(\tR\brelayUrl\x12\x1f\n" +
+	"\vapps_domain\x18\r \x01(\tR\n" +
+	"appsDomain\x12I\n" +
+	"\x13apps_cert_not_after\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\x10appsCertNotAfter\"\xaa\x03\n" +
 	"\x0fGatewayInstance\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x18\n" +
@@ -1361,7 +1575,20 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\x17RevokeJoinTokenResponse\"8\n" +
 	"\x1cDeleteGatewayInstanceRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x1f\n" +
-	"\x1dDeleteGatewayInstanceResponse\"\xdc\x01\n" +
+	"\x1dDeleteGatewayInstanceResponse\"\xb4\x01\n" +
+	"\x14SetAppsDomainRequest\x12'\n" +
+	"\n" +
+	"gateway_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tgatewayId\x12\"\n" +
+	"\x06domain\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xfd\x01R\x06domain\x12&\n" +
+	"\bcert_pem\x18\x03 \x01(\tB\v\xbaH\br\x06\x10\x01(\x80\x80\x04R\acertPem\x12'\n" +
+	"\akey_pem\x18\x04 \x01(\tB\x0e\xbaH\br\x06\x10\x01(\x80\x80\x01\x80\x01\x01R\x06keyPem\"E\n" +
+	"\x15SetAppsDomainResponse\x12,\n" +
+	"\agateway\x18\x01 \x01(\v2\x12.werbot.v1.GatewayR\agateway\"@\n" +
+	"\x15DeleteAppsCertRequest\x12'\n" +
+	"\n" +
+	"gateway_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tgatewayId\"\x18\n" +
+	"\x16DeleteAppsCertResponse\"\xdc\x01\n" +
 	"\rEnrollRequest\x12)\n" +
 	"\n" +
 	"join_token\x18\x01 \x01(\tB\n" +
@@ -1385,7 +1612,7 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\n" +
 	"tunnel_url\x18\x05 \x01(\tR\ttunnelUrl\x12 \n" +
 	"\fhost_key_pem\x18\x06 \x01(\tR\n" +
-	"hostKeyPem2\xd4\x05\n" +
+	"hostKeyPem2\xff\x06\n" +
 	"\x0eGatewayService\x12R\n" +
 	"\rCreateGateway\x12\x1f.werbot.v1.CreateGatewayRequest\x1a .werbot.v1.CreateGatewayResponse\x12O\n" +
 	"\fListGateways\x12\x1e.werbot.v1.ListGatewaysRequest\x1a\x1f.werbot.v1.ListGatewaysResponse\x12R\n" +
@@ -1394,7 +1621,9 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\x0fCreateJoinToken\x12!.werbot.v1.CreateJoinTokenRequest\x1a\".werbot.v1.CreateJoinTokenResponse\x12U\n" +
 	"\x0eListJoinTokens\x12 .werbot.v1.ListJoinTokensRequest\x1a!.werbot.v1.ListJoinTokensResponse\x12X\n" +
 	"\x0fRevokeJoinToken\x12!.werbot.v1.RevokeJoinTokenRequest\x1a\".werbot.v1.RevokeJoinTokenResponse\x12j\n" +
-	"\x15DeleteGatewayInstance\x12'.werbot.v1.DeleteGatewayInstanceRequest\x1a(.werbot.v1.DeleteGatewayInstanceResponse2U\n" +
+	"\x15DeleteGatewayInstance\x12'.werbot.v1.DeleteGatewayInstanceRequest\x1a(.werbot.v1.DeleteGatewayInstanceResponse\x12R\n" +
+	"\rSetAppsDomain\x12\x1f.werbot.v1.SetAppsDomainRequest\x1a .werbot.v1.SetAppsDomainResponse\x12U\n" +
+	"\x0eDeleteAppsCert\x12 .werbot.v1.DeleteAppsCertRequest\x1a!.werbot.v1.DeleteAppsCertResponse2U\n" +
 	"\x14GatewayEnrollService\x12=\n" +
 	"\x06Enroll\x12\x18.werbot.v1.EnrollRequest\x1a\x19.werbot.v1.EnrollResponseB\x93\x01\n" +
 	"\rcom.werbot.v1B\fGatewayProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
@@ -1412,7 +1641,7 @@ func file_werbot_v1_gateway_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_gateway_proto_rawDescData
 }
 
-var file_werbot_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_werbot_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_werbot_v1_gateway_proto_goTypes = []any{
 	(*Gateway)(nil),                       // 0: werbot.v1.Gateway
 	(*GatewayInstance)(nil),               // 1: werbot.v1.GatewayInstance
@@ -1433,49 +1662,59 @@ var file_werbot_v1_gateway_proto_goTypes = []any{
 	(*RevokeJoinTokenResponse)(nil),       // 16: werbot.v1.RevokeJoinTokenResponse
 	(*DeleteGatewayInstanceRequest)(nil),  // 17: werbot.v1.DeleteGatewayInstanceRequest
 	(*DeleteGatewayInstanceResponse)(nil), // 18: werbot.v1.DeleteGatewayInstanceResponse
-	(*EnrollRequest)(nil),                 // 19: werbot.v1.EnrollRequest
-	(*EnrollResponse)(nil),                // 20: werbot.v1.EnrollResponse
-	(*timestamppb.Timestamp)(nil),         // 21: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),           // 22: google.protobuf.Duration
+	(*SetAppsDomainRequest)(nil),          // 19: werbot.v1.SetAppsDomainRequest
+	(*SetAppsDomainResponse)(nil),         // 20: werbot.v1.SetAppsDomainResponse
+	(*DeleteAppsCertRequest)(nil),         // 21: werbot.v1.DeleteAppsCertRequest
+	(*DeleteAppsCertResponse)(nil),        // 22: werbot.v1.DeleteAppsCertResponse
+	(*EnrollRequest)(nil),                 // 23: werbot.v1.EnrollRequest
+	(*EnrollResponse)(nil),                // 24: werbot.v1.EnrollResponse
+	(*timestamppb.Timestamp)(nil),         // 25: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),           // 26: google.protobuf.Duration
 }
 var file_werbot_v1_gateway_proto_depIdxs = []int32{
-	21, // 0: werbot.v1.Gateway.created_at:type_name -> google.protobuf.Timestamp
+	25, // 0: werbot.v1.Gateway.created_at:type_name -> google.protobuf.Timestamp
 	1,  // 1: werbot.v1.Gateway.instances:type_name -> werbot.v1.GatewayInstance
-	21, // 2: werbot.v1.GatewayInstance.last_seen_at:type_name -> google.protobuf.Timestamp
-	21, // 3: werbot.v1.GatewayInstance.cert_expires_at:type_name -> google.protobuf.Timestamp
-	21, // 4: werbot.v1.GatewayInstance.created_at:type_name -> google.protobuf.Timestamp
-	21, // 5: werbot.v1.JoinToken.expires_at:type_name -> google.protobuf.Timestamp
-	21, // 6: werbot.v1.JoinToken.revoked_at:type_name -> google.protobuf.Timestamp
-	21, // 7: werbot.v1.JoinToken.created_at:type_name -> google.protobuf.Timestamp
-	0,  // 8: werbot.v1.CreateGatewayResponse.gateway:type_name -> werbot.v1.Gateway
-	0,  // 9: werbot.v1.ListGatewaysResponse.gateways:type_name -> werbot.v1.Gateway
-	0,  // 10: werbot.v1.UpdateGatewayResponse.gateway:type_name -> werbot.v1.Gateway
-	22, // 11: werbot.v1.CreateJoinTokenRequest.expires_in:type_name -> google.protobuf.Duration
-	21, // 12: werbot.v1.CreateJoinTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	2,  // 13: werbot.v1.ListJoinTokensResponse.tokens:type_name -> werbot.v1.JoinToken
-	3,  // 14: werbot.v1.GatewayService.CreateGateway:input_type -> werbot.v1.CreateGatewayRequest
-	5,  // 15: werbot.v1.GatewayService.ListGateways:input_type -> werbot.v1.ListGatewaysRequest
-	7,  // 16: werbot.v1.GatewayService.UpdateGateway:input_type -> werbot.v1.UpdateGatewayRequest
-	9,  // 17: werbot.v1.GatewayService.DeleteGateway:input_type -> werbot.v1.DeleteGatewayRequest
-	11, // 18: werbot.v1.GatewayService.CreateJoinToken:input_type -> werbot.v1.CreateJoinTokenRequest
-	13, // 19: werbot.v1.GatewayService.ListJoinTokens:input_type -> werbot.v1.ListJoinTokensRequest
-	15, // 20: werbot.v1.GatewayService.RevokeJoinToken:input_type -> werbot.v1.RevokeJoinTokenRequest
-	17, // 21: werbot.v1.GatewayService.DeleteGatewayInstance:input_type -> werbot.v1.DeleteGatewayInstanceRequest
-	19, // 22: werbot.v1.GatewayEnrollService.Enroll:input_type -> werbot.v1.EnrollRequest
-	4,  // 23: werbot.v1.GatewayService.CreateGateway:output_type -> werbot.v1.CreateGatewayResponse
-	6,  // 24: werbot.v1.GatewayService.ListGateways:output_type -> werbot.v1.ListGatewaysResponse
-	8,  // 25: werbot.v1.GatewayService.UpdateGateway:output_type -> werbot.v1.UpdateGatewayResponse
-	10, // 26: werbot.v1.GatewayService.DeleteGateway:output_type -> werbot.v1.DeleteGatewayResponse
-	12, // 27: werbot.v1.GatewayService.CreateJoinToken:output_type -> werbot.v1.CreateJoinTokenResponse
-	14, // 28: werbot.v1.GatewayService.ListJoinTokens:output_type -> werbot.v1.ListJoinTokensResponse
-	16, // 29: werbot.v1.GatewayService.RevokeJoinToken:output_type -> werbot.v1.RevokeJoinTokenResponse
-	18, // 30: werbot.v1.GatewayService.DeleteGatewayInstance:output_type -> werbot.v1.DeleteGatewayInstanceResponse
-	20, // 31: werbot.v1.GatewayEnrollService.Enroll:output_type -> werbot.v1.EnrollResponse
-	23, // [23:32] is the sub-list for method output_type
-	14, // [14:23] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	25, // 2: werbot.v1.Gateway.apps_cert_not_after:type_name -> google.protobuf.Timestamp
+	25, // 3: werbot.v1.GatewayInstance.last_seen_at:type_name -> google.protobuf.Timestamp
+	25, // 4: werbot.v1.GatewayInstance.cert_expires_at:type_name -> google.protobuf.Timestamp
+	25, // 5: werbot.v1.GatewayInstance.created_at:type_name -> google.protobuf.Timestamp
+	25, // 6: werbot.v1.JoinToken.expires_at:type_name -> google.protobuf.Timestamp
+	25, // 7: werbot.v1.JoinToken.revoked_at:type_name -> google.protobuf.Timestamp
+	25, // 8: werbot.v1.JoinToken.created_at:type_name -> google.protobuf.Timestamp
+	0,  // 9: werbot.v1.CreateGatewayResponse.gateway:type_name -> werbot.v1.Gateway
+	0,  // 10: werbot.v1.ListGatewaysResponse.gateways:type_name -> werbot.v1.Gateway
+	0,  // 11: werbot.v1.UpdateGatewayResponse.gateway:type_name -> werbot.v1.Gateway
+	26, // 12: werbot.v1.CreateJoinTokenRequest.expires_in:type_name -> google.protobuf.Duration
+	25, // 13: werbot.v1.CreateJoinTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 14: werbot.v1.ListJoinTokensResponse.tokens:type_name -> werbot.v1.JoinToken
+	0,  // 15: werbot.v1.SetAppsDomainResponse.gateway:type_name -> werbot.v1.Gateway
+	3,  // 16: werbot.v1.GatewayService.CreateGateway:input_type -> werbot.v1.CreateGatewayRequest
+	5,  // 17: werbot.v1.GatewayService.ListGateways:input_type -> werbot.v1.ListGatewaysRequest
+	7,  // 18: werbot.v1.GatewayService.UpdateGateway:input_type -> werbot.v1.UpdateGatewayRequest
+	9,  // 19: werbot.v1.GatewayService.DeleteGateway:input_type -> werbot.v1.DeleteGatewayRequest
+	11, // 20: werbot.v1.GatewayService.CreateJoinToken:input_type -> werbot.v1.CreateJoinTokenRequest
+	13, // 21: werbot.v1.GatewayService.ListJoinTokens:input_type -> werbot.v1.ListJoinTokensRequest
+	15, // 22: werbot.v1.GatewayService.RevokeJoinToken:input_type -> werbot.v1.RevokeJoinTokenRequest
+	17, // 23: werbot.v1.GatewayService.DeleteGatewayInstance:input_type -> werbot.v1.DeleteGatewayInstanceRequest
+	19, // 24: werbot.v1.GatewayService.SetAppsDomain:input_type -> werbot.v1.SetAppsDomainRequest
+	21, // 25: werbot.v1.GatewayService.DeleteAppsCert:input_type -> werbot.v1.DeleteAppsCertRequest
+	23, // 26: werbot.v1.GatewayEnrollService.Enroll:input_type -> werbot.v1.EnrollRequest
+	4,  // 27: werbot.v1.GatewayService.CreateGateway:output_type -> werbot.v1.CreateGatewayResponse
+	6,  // 28: werbot.v1.GatewayService.ListGateways:output_type -> werbot.v1.ListGatewaysResponse
+	8,  // 29: werbot.v1.GatewayService.UpdateGateway:output_type -> werbot.v1.UpdateGatewayResponse
+	10, // 30: werbot.v1.GatewayService.DeleteGateway:output_type -> werbot.v1.DeleteGatewayResponse
+	12, // 31: werbot.v1.GatewayService.CreateJoinToken:output_type -> werbot.v1.CreateJoinTokenResponse
+	14, // 32: werbot.v1.GatewayService.ListJoinTokens:output_type -> werbot.v1.ListJoinTokensResponse
+	16, // 33: werbot.v1.GatewayService.RevokeJoinToken:output_type -> werbot.v1.RevokeJoinTokenResponse
+	18, // 34: werbot.v1.GatewayService.DeleteGatewayInstance:output_type -> werbot.v1.DeleteGatewayInstanceResponse
+	20, // 35: werbot.v1.GatewayService.SetAppsDomain:output_type -> werbot.v1.SetAppsDomainResponse
+	22, // 36: werbot.v1.GatewayService.DeleteAppsCert:output_type -> werbot.v1.DeleteAppsCertResponse
+	24, // 37: werbot.v1.GatewayEnrollService.Enroll:output_type -> werbot.v1.EnrollResponse
+	27, // [27:38] is the sub-list for method output_type
+	16, // [16:27] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_gateway_proto_init() }
@@ -1490,7 +1729,7 @@ func file_werbot_v1_gateway_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_gateway_proto_rawDesc), len(file_werbot_v1_gateway_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

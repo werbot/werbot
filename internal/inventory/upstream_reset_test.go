@@ -29,6 +29,7 @@ func TestUpdateMCPUpstreamDropsTokens(t *testing.T) {
 		"auth_mode":       {edit: func(c *mcpv1.Config) { c.AuthMode, c.OauthClientId, c.OauthScopes = "none", "", nil }},
 		"oauth_client_id": {edit: func(c *mcpv1.Config) { c.OauthClientId = "another" }},
 		"oauth_scopes":    {edit: func(c *mcpv1.Config) { c.OauthScopes = []string{"read", "write"} }, kept: true},
+		"same config":     {edit: func(*mcpv1.Config) {}, kept: true},
 		"name only":       {kept: true},
 	} {
 		r, err := e.svc.Create(e.ctx, e.org, inventory.CreateInput{Name: strings.NewReplacer("_", "-", " ", "-").Replace(name), Type: "mcp", Config: oauthCfg()})

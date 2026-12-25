@@ -1,6 +1,7 @@
 package gateway_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -53,6 +54,15 @@ func config(v map[string]any) []byte {
 
 const endWithin = time.Second
 
+// limitReasons are the ends of a session whose user still has the access.
+var limitReasons = []string{"idle_timeout", "max_duration"}
+
+// heldAnswer bounds what an http session may still give its client after one of
+// limitReasons, within answerGrace: the rest of an answer that the gateway got before the end. That is the
+// window of an HTTP/2 stream of net/http, 4 MiB, and the buffers of the proxy. The target
+// is cut at the end as everywhere.
+const heldAnswer = 4<<20 + 128<<10
+
 // TestTargetConnectionEndsPerConnector: the connection to the target has the life of the
 // session, for every connector and kind.
 func TestTargetConnectionEndsPerConnector(t *testing.T) {
@@ -61,11 +71,16 @@ func TestTargetConnectionEndsPerConnector(t *testing.T) {
 		if c.name != "" {
 			name = c.typ + "/" + c.name
 		}
-		t.Run(name, func(t *testing.T) { targetEnds(t, c) })
+		t.Run(name, func(t *testing.T) { targetEnds(t, c, "terminated") })
+		if c.kind == gateway.KindHTTP {
+			for _, reason := range limitReasons {
+				t.Run(name+"/"+reason, func(t *testing.T) { targetEnds(t, c, reason) })
+			}
+		}
 	}
 }
 
-func targetEnds(t *testing.T, c endCase) {
+func targetEnds(t *testing.T, c endCase, reason string) {
 	conn := realConnectors[c.typ]
 	require.NotNil(t, conn)
 	target := c.target(t)
@@ -104,7 +119,7 @@ func targetEnds(t *testing.T, c endCase) {
 	}
 	require.Positive(t, open(), "positive control")
 
-	g.Terminate()
+	g.End(reason)
 	require.Eventually(t, func() bool { return open() == 0 }, endWithin, time.Millisecond, "the connection to the target is open")
 	require.Zero(t, dials.open(), "every connection that the session dialed")
 	f.markEnd()
@@ -120,8 +135,12 @@ func targetEnds(t *testing.T, c endCase) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the session did not end")
 	}
-	require.Eventually(t, func() bool { return slices.Equal(g.Ended(), []string{"terminated"}) }, 5*time.Second, time.Millisecond)
-	assert.Empty(t, f.output(), "output after the end")
+	require.Eventually(t, func() bool { return slices.Equal(g.Ended(), []string{reason}) }, 5*time.Second, time.Millisecond)
+	if slices.Contains(limitReasons, reason) {
+		assert.LessOrEqual(t, len(bytes.Join(f.output(), nil)), heldAnswer, "output after the end that the gateway did not hold")
+	} else {
+		assert.Empty(t, f.output(), "output after the end")
+	}
 	assert.Equal(t, dialed, dials.count(), "a new connection after the end")
 	if tap != nil {
 		assert.Equal(t, accepted, tap.State().Accepted, "a new connection after the end")

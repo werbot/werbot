@@ -23,6 +23,9 @@ import (
 type Service struct {
 	pool  *pgxpool.Pool
 	hooks []endHook
+	apps  appTTLs // zero: AppCodeTTL and AppIdleTimeout; tests shorten them
+	// headerSSO is set by SetHeaderSSOCheck; nil records nothing.
+	headerSSO HeaderSSOCheck
 }
 
 // New returns a Service over pool.
@@ -39,6 +42,7 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // in an organization that is not active (the errors of orgstate). p.Guard, when
 // set, runs in the same transaction before the insert, after checkRevoked:
 // the revoke paths lock the membership before the agent runs, and so does Start.
+// A child (p.ParentID) starts only under its open parent, else ErrParentNotFound.
 func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 	if err := p.defaults(); err != nil {
 		return uuid.Nil, err
@@ -58,15 +62,16 @@ func (s *Service) record(ctx context.Context, p Start) (uuid.UUID, error) {
 		if err := checkRevoked(ctx, tx, p); err != nil {
 			return err
 		}
-		if p.Guard != nil {
-			if err := p.Guard(ctx, tx); err != nil {
-				return err
-			}
+		if err := checkAppSession(ctx, tx, p); err != nil {
+			return err
+		}
+		if err := p.admit(ctx, tx); err != nil {
+			return err
 		}
 		id, err = insertSession(ctx, tx, p)
 		return err
 	})
-	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrSessionsRevoked) || errors.Is(err, errAskSupport) {
+	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrSessionsRevoked) || errors.Is(err, errAskSupport) || errors.Is(err, ErrParentNotFound) {
 		return uuid.Nil, err
 	}
 	if err != nil {
@@ -75,7 +80,8 @@ func (s *Service) record(ctx context.Context, p Start) (uuid.UUID, error) {
 	return id, nil
 }
 
-// defaults sets the empty Kind, Front and Transport of p and refuses an unknown Front or Transport.
+// defaults sets the empty Kind, Front and Transport of p and refuses an unknown Front or Transport
+// and an app session where it does not belong (appSessionArgs).
 func (p *Start) defaults() error {
 	if p.Kind == "" {
 		p.Kind = "terminal"
@@ -83,7 +89,7 @@ func (p *Start) defaults() error {
 	if p.Front == "" {
 		p.Front = "ssh"
 	}
-	if p.Front != "ssh" && p.Front != "web" {
+	if p.Front != "ssh" && p.Front != "web" && p.Front != "https" {
 		return fmt.Errorf("invalid session front %q: %w", p.Front, apperr.ErrInvalidArgument)
 	}
 	if p.Transport == "" {
@@ -92,13 +98,13 @@ func (p *Start) defaults() error {
 	if !slices.Contains([]string{"tcp", "ws", "internal", "relay"}, p.Transport) {
 		return fmt.Errorf("invalid session transport %q: %w", p.Transport, apperr.ErrInvalidArgument)
 	}
-	return nil
+	return p.appSessionArgs()
 }
 
 // insertSession inserts the session of p and its session.start audit row in one statement.
 func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 	args := []any{p.OrgID, p.UserID, p.ResourceID, p.GatewayID, p.InstanceID, p.ClientIP, p.Kind, p.Target, p.Command, p.Classes, p.Paths,
-		p.AgentRunID, p.ToolCallID, p.Front, p.Transport}
+		p.AgentRunID, p.ToolCallID, p.Front, p.Transport, p.AppSessionID, p.ParentID}
 	data, agent, err := startData(ctx, tx, p)
 	if err != nil {
 		return uuid.Nil, err
@@ -130,16 +136,20 @@ func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 }
 
 // startData is the session.start audit data of p: its kind, target and transport, front
-// "web" for a web session, the database asked for and break_glass under an active break-glass grant.
+// "web" or "https" for a session not from ssh, the database asked for, the parent of a child and
+// break_glass under an active break-glass grant.
 // Its query also refuses an organization that is not active and an instance that does not
 // check the resource's host certificates, and returns the agent of p's run, nil without one.
 func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.UUID, error) {
 	data := map[string]any{"kind": p.Kind, "target": p.Target, "transport": p.Transport}
-	if p.Front == "web" {
+	if p.Front != "ssh" {
 		data["front"] = p.Front
 	}
 	if p.DBName != "" {
 		data["db_name"] = p.DBName
+	}
+	if p.ParentID != nil {
+		data["parent_id"] = p.ParentID.String()
 	}
 	var breakGlass, noHostCert, purging bool
 	var agent *uuid.UUID
@@ -175,9 +185,10 @@ const startSession = `WITH m AS (
 	WHERE org_id = $1 AND user_id = $2 AND disabled_at IS NULL AND (expires_at IS NULL OR expires_at > now())
 ), s AS (
 	INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, kind, target, command, classes, paths,
-		agent_run_id, tool_call_id, front, transport, support_request_id)
+		agent_run_id, tool_call_id, front, transport, app_session_id, parent_id, support_request_id)
 	SELECT m.org_id, m.user_id, $3::uuid, $4::uuid, $5::uuid, $6::inet, $7::text, $8::text, NULLIF($9::text, ''), $10::text[], $11::text[],
-		$12::uuid, (SELECT t.id FROM agent_tool_call t WHERE t.id = $13::uuid AND t.run_id = $12::uuid AND t.org_id = m.org_id), $14::text, $15::text, m.support_request_id
+		$12::uuid, (SELECT t.id FROM agent_tool_call t WHERE t.id = $13::uuid AND t.run_id = $12::uuid AND t.org_id = m.org_id), $14::text, $15::text,
+		$16::uuid, $17::uuid, m.support_request_id
 	FROM m
 	RETURNING id
 ), audit AS (`
@@ -227,6 +238,9 @@ func (s *Service) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reas
 			return err
 		}
 		if err := auditEnd(ctx, tx, "gateway", orgID, res, id, reason); err != nil {
+			return err
+		}
+		if err := revokeAppSession(ctx, tx, orgID, id, reason); err != nil {
 			return err
 		}
 		runEndHooks(ctx, tx, hooks, orgID, id)
@@ -286,7 +300,7 @@ func (s *Service) UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUI
 }
 
 // OpenAgentSession returns the agent run and resource of open session id of
-// instanceID; a closed session, a person's and another instance's are ErrNotFound.
+// instanceID; a closed session, a child, a person's and another instance's are ErrNotFound.
 func (s *Service) OpenAgentSession(ctx context.Context, orgID, instanceID, id uuid.UUID) (runID, resourceID uuid.UUID, err error) {
 	var row dbq.OpenAgentSessionRow
 	err = dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(r *dbx.Read) (err error) {

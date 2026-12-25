@@ -7,7 +7,9 @@ test('class colors', () => {
 	expect(classColor('read')).toBe('coolgrey');
 	expect(classColor('write')).toBe('blue');
 	for (const c of ['egress', 'secrets', 'opaque']) expect(classColor(c)).toBe('orange');
-	expect(CLASSES).toHaveLength(7);
+	expect(classColor('admin')).toBe('red');
+	expect(classLabel('admin')).toBe('admin');
+	expect(CLASSES).toHaveLength(8);
 });
 
 test('unknown class is neutral and shown as sent', () => {

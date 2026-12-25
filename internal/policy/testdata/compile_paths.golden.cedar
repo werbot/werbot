@@ -35,6 +35,12 @@ when { principal in [Werbot::Team::"019a0000-0000-7000-8000-000000000002"] && [W
 @id("blocklist")
 forbid (principal, action, resource) when { context.ip_blocked };
 
+@id("preset:approval")
+@obligation("approval")
+forbid (principal, action in [Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query", Werbot::Action::"site.query"], resource)
+when { resource has approval_classes && context.classes.containsAny(resource.approval_classes) }
+unless { context.approval_granted };
+
 @id("agent:baseline:connect")
 permit (principal is Werbot::Agent, action in [Werbot::Action::"ssh.connect"], resource)
 when { context.kind == "exec" };
@@ -76,6 +82,14 @@ when { context.kind == "stream" || context.kind == "" };
 @id("agent:baseline:mcp_read")
 permit (principal is Werbot::Agent, action in [Werbot::Action::"mcp.call"], resource)
 when { ["read"].containsAll(context.classes) };
+
+@id("agent:baseline:l3_connect")
+permit (principal is Werbot::Agent, action in [Werbot::Action::"site.connect"], resource)
+when { ["http", "stream", ""].contains(context.kind) };
+
+@id("agent:baseline:l3_read")
+permit (principal is Werbot::Agent, action in [Werbot::Action::"site.query"], resource)
+when { context.classes == ["read"] };
 
 @id("agent:baseline:frozen")
 forbid (principal is Werbot::Agent, action, resource)

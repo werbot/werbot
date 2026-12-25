@@ -114,6 +114,7 @@ func TestTunnelRenewsOnTimer(t *testing.T) {
 	// lifetime of a second would not do: its NotAfter has whole seconds, so it can
 	// be over before the client connects.
 	e := newTunnelEnv(t, nil, 20*time.Second)
+	e.c.callTimeout = time.Second // a renewal that fails is tried again only after renewRetry
 	old := e.c.certs.Leaf().SerialNumber
 	e.run(t, nil)
 	require.Eventually(t, func() bool {

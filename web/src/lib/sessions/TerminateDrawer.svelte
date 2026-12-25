@@ -9,9 +9,11 @@
 		/** session to terminate; null closes the drawer */
 		id: string | null;
 		onclose: () => void;
+		/** the session was terminated, before onclose; a cancel does not call it */
+		onterminated?: () => void;
 	}
 
-	let { id, onclose }: Props = $props();
+	let { id, onclose, onterminated }: Props = $props();
 
 	let reason = $state('');
 
@@ -22,6 +24,7 @@
 			await sessions.terminateSession({ id, reason });
 			toast({ tone: 'success', text: m.live_terminated() });
 			reason = '';
+			onterminated?.();
 			onclose();
 		} catch (err) {
 			failToast(err);

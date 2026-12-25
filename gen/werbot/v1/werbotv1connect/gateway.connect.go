@@ -59,6 +59,12 @@ const (
 	// GatewayServiceDeleteGatewayInstanceProcedure is the fully-qualified name of the GatewayService's
 	// DeleteGatewayInstance RPC.
 	GatewayServiceDeleteGatewayInstanceProcedure = "/werbot.v1.GatewayService/DeleteGatewayInstance"
+	// GatewayServiceSetAppsDomainProcedure is the fully-qualified name of the GatewayService's
+	// SetAppsDomain RPC.
+	GatewayServiceSetAppsDomainProcedure = "/werbot.v1.GatewayService/SetAppsDomain"
+	// GatewayServiceDeleteAppsCertProcedure is the fully-qualified name of the GatewayService's
+	// DeleteAppsCert RPC.
+	GatewayServiceDeleteAppsCertProcedure = "/werbot.v1.GatewayService/DeleteAppsCert"
 	// GatewayEnrollServiceEnrollProcedure is the fully-qualified name of the GatewayEnrollService's
 	// Enroll RPC.
 	GatewayEnrollServiceEnrollProcedure = "/werbot.v1.GatewayEnrollService/Enroll"
@@ -74,6 +80,9 @@ type GatewayServiceClient interface {
 	ListJoinTokens(context.Context, *connect.Request[v1.ListJoinTokensRequest]) (*connect.Response[v1.ListJoinTokensResponse], error)
 	RevokeJoinToken(context.Context, *connect.Request[v1.RevokeJoinTokenRequest]) (*connect.Response[v1.RevokeJoinTokenResponse], error)
 	DeleteGatewayInstance(context.Context, *connect.Request[v1.DeleteGatewayInstanceRequest]) (*connect.Response[v1.DeleteGatewayInstanceResponse], error)
+	// Owner or admin with a fresh MFA.
+	SetAppsDomain(context.Context, *connect.Request[v1.SetAppsDomainRequest]) (*connect.Response[v1.SetAppsDomainResponse], error)
+	DeleteAppsCert(context.Context, *connect.Request[v1.DeleteAppsCertRequest]) (*connect.Response[v1.DeleteAppsCertResponse], error)
 }
 
 // NewGatewayServiceClient constructs a client for the werbot.v1.GatewayService service. By default,
@@ -135,6 +144,18 @@ func NewGatewayServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(gatewayServiceMethods.ByName("DeleteGatewayInstance")),
 			connect.WithClientOptions(opts...),
 		),
+		setAppsDomain: connect.NewClient[v1.SetAppsDomainRequest, v1.SetAppsDomainResponse](
+			httpClient,
+			baseURL+GatewayServiceSetAppsDomainProcedure,
+			connect.WithSchema(gatewayServiceMethods.ByName("SetAppsDomain")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAppsCert: connect.NewClient[v1.DeleteAppsCertRequest, v1.DeleteAppsCertResponse](
+			httpClient,
+			baseURL+GatewayServiceDeleteAppsCertProcedure,
+			connect.WithSchema(gatewayServiceMethods.ByName("DeleteAppsCert")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -148,6 +169,8 @@ type gatewayServiceClient struct {
 	listJoinTokens        *connect.Client[v1.ListJoinTokensRequest, v1.ListJoinTokensResponse]
 	revokeJoinToken       *connect.Client[v1.RevokeJoinTokenRequest, v1.RevokeJoinTokenResponse]
 	deleteGatewayInstance *connect.Client[v1.DeleteGatewayInstanceRequest, v1.DeleteGatewayInstanceResponse]
+	setAppsDomain         *connect.Client[v1.SetAppsDomainRequest, v1.SetAppsDomainResponse]
+	deleteAppsCert        *connect.Client[v1.DeleteAppsCertRequest, v1.DeleteAppsCertResponse]
 }
 
 // CreateGateway calls werbot.v1.GatewayService.CreateGateway.
@@ -190,6 +213,16 @@ func (c *gatewayServiceClient) DeleteGatewayInstance(ctx context.Context, req *c
 	return c.deleteGatewayInstance.CallUnary(ctx, req)
 }
 
+// SetAppsDomain calls werbot.v1.GatewayService.SetAppsDomain.
+func (c *gatewayServiceClient) SetAppsDomain(ctx context.Context, req *connect.Request[v1.SetAppsDomainRequest]) (*connect.Response[v1.SetAppsDomainResponse], error) {
+	return c.setAppsDomain.CallUnary(ctx, req)
+}
+
+// DeleteAppsCert calls werbot.v1.GatewayService.DeleteAppsCert.
+func (c *gatewayServiceClient) DeleteAppsCert(ctx context.Context, req *connect.Request[v1.DeleteAppsCertRequest]) (*connect.Response[v1.DeleteAppsCertResponse], error) {
+	return c.deleteAppsCert.CallUnary(ctx, req)
+}
+
 // GatewayServiceHandler is an implementation of the werbot.v1.GatewayService service.
 type GatewayServiceHandler interface {
 	CreateGateway(context.Context, *connect.Request[v1.CreateGatewayRequest]) (*connect.Response[v1.CreateGatewayResponse], error)
@@ -200,6 +233,9 @@ type GatewayServiceHandler interface {
 	ListJoinTokens(context.Context, *connect.Request[v1.ListJoinTokensRequest]) (*connect.Response[v1.ListJoinTokensResponse], error)
 	RevokeJoinToken(context.Context, *connect.Request[v1.RevokeJoinTokenRequest]) (*connect.Response[v1.RevokeJoinTokenResponse], error)
 	DeleteGatewayInstance(context.Context, *connect.Request[v1.DeleteGatewayInstanceRequest]) (*connect.Response[v1.DeleteGatewayInstanceResponse], error)
+	// Owner or admin with a fresh MFA.
+	SetAppsDomain(context.Context, *connect.Request[v1.SetAppsDomainRequest]) (*connect.Response[v1.SetAppsDomainResponse], error)
+	DeleteAppsCert(context.Context, *connect.Request[v1.DeleteAppsCertRequest]) (*connect.Response[v1.DeleteAppsCertResponse], error)
 }
 
 // NewGatewayServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -257,6 +293,18 @@ func NewGatewayServiceHandler(svc GatewayServiceHandler, opts ...connect.Handler
 		connect.WithSchema(gatewayServiceMethods.ByName("DeleteGatewayInstance")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gatewayServiceSetAppsDomainHandler := connect.NewUnaryHandler(
+		GatewayServiceSetAppsDomainProcedure,
+		svc.SetAppsDomain,
+		connect.WithSchema(gatewayServiceMethods.ByName("SetAppsDomain")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gatewayServiceDeleteAppsCertHandler := connect.NewUnaryHandler(
+		GatewayServiceDeleteAppsCertProcedure,
+		svc.DeleteAppsCert,
+		connect.WithSchema(gatewayServiceMethods.ByName("DeleteAppsCert")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.GatewayService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GatewayServiceCreateGatewayProcedure:
@@ -275,6 +323,10 @@ func NewGatewayServiceHandler(svc GatewayServiceHandler, opts ...connect.Handler
 			gatewayServiceRevokeJoinTokenHandler.ServeHTTP(w, r)
 		case GatewayServiceDeleteGatewayInstanceProcedure:
 			gatewayServiceDeleteGatewayInstanceHandler.ServeHTTP(w, r)
+		case GatewayServiceSetAppsDomainProcedure:
+			gatewayServiceSetAppsDomainHandler.ServeHTTP(w, r)
+		case GatewayServiceDeleteAppsCertProcedure:
+			gatewayServiceDeleteAppsCertHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -314,6 +366,14 @@ func (UnimplementedGatewayServiceHandler) RevokeJoinToken(context.Context, *conn
 
 func (UnimplementedGatewayServiceHandler) DeleteGatewayInstance(context.Context, *connect.Request[v1.DeleteGatewayInstanceRequest]) (*connect.Response[v1.DeleteGatewayInstanceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.GatewayService.DeleteGatewayInstance is not implemented"))
+}
+
+func (UnimplementedGatewayServiceHandler) SetAppsDomain(context.Context, *connect.Request[v1.SetAppsDomainRequest]) (*connect.Response[v1.SetAppsDomainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.GatewayService.SetAppsDomain is not implemented"))
+}
+
+func (UnimplementedGatewayServiceHandler) DeleteAppsCert(context.Context, *connect.Request[v1.DeleteAppsCertRequest]) (*connect.Response[v1.DeleteAppsCertResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.GatewayService.DeleteAppsCert is not implemented"))
 }
 
 // GatewayEnrollServiceClient is a client for the werbot.v1.GatewayEnrollService service.

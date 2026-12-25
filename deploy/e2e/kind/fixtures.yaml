@@ -1,0 +1,80 @@
+# What the kind stand runs: the namespace e2e with the pod web, which has sh and
+# tar, serves HTTP on 8080 and logs a made-up secret, and its Service.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: e2e
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web
+  namespace: e2e
+  labels:
+    app: web
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: web
+      image: busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+      command: ["sh", "-c"]
+      args:
+        - |
+          mkdir -p /www /data && echo hello-from-web >/www/index.html
+          dd if=/dev/urandom of=/www/big bs=1M count=8 2>/dev/null
+          echo "web ready"
+          exec httpd -f -p 8080 -h /www
+      ports:
+        - containerPort: 8080
+      readinessProbe:
+        httpGet: {path: /index.html, port: 8080}
+        periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: e2e
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+# What a user of the cluster may do: the group the resource maps everyone to.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: e2e-users
+  namespace: e2e
+rules:
+  - apiGroups: [""]
+    resources: [pods, services]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch, create]
+  - apiGroups: [""]
+    resources: [services/proxy]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods/exec, pods/attach, pods/portforward]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: e2e-users
+  namespace: e2e
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: e2e-users
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: e2e-users

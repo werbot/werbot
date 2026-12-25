@@ -2,11 +2,12 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
+	"net/textproto"
 	"slices"
 	"strings"
 	"sync"
@@ -28,6 +29,7 @@ const (
 	KindExec     = connector.KindExec
 	KindStream   = connector.KindStream
 	KindDatagram = connector.KindDatagram
+	KindHTTP     = connector.KindHTTP
 )
 
 // Datagrams are the datagrams of one session. flow numbers a client flow (its
@@ -175,9 +177,18 @@ type Session struct {
 	Dial      func(ctx context.Context, network, address string) (net.Conn, error)
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
+	Log       *slog.Logger      // of the gateway, for what is about more than this session; nil: none
+	// HTTP is the http side of a KindHTTP session; nil for any other.
+	HTTP *HTTPSession
+	// Child opens a child of a KindHTTP or KindStream session (child.go);
+	// nil for any other, a child too.
+	Child ChildOpener
 	// Restrictions are what a gated or filtered session may not do
 	// (RestrictAll).
 	Restrictions Restrictions
+	// PodIdentity: the connector may use the identity of the pod the gateway
+	// runs in. False on the server's embedded gateway, whose pod is the server's.
+	PodIdentity bool
 	// PreSession is the State of the stream's PreSession, for the
 	// connector's GateWait, GateRefuse and Serve; nil without one.
 	PreSession any
@@ -185,6 +196,7 @@ type Session struct {
 	// gate; the connector sets it, Serve then skips what GateWait sent.
 	GateHeld bool
 
+	start     startArgs      // what StartSession recorded of its sign-in, for its children
 	outcome   *execOutcome   // an exec's exit status and output hash, kept by Run
 	fetches   sessionFetches // the credential references Open and the write credential resolved
 	cut       bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run
@@ -215,25 +227,27 @@ func redact(text, kind string, values [][]byte) string {
 	return text
 }
 
-// Values are the values of the credential that must never be shown,
-// longest first: each header value of a headers credential (a JSON object
-// of strings), else the whole value; none when it is empty.
+// headerKinds are the credentials an HTTP upstream gets in a header, or could
+// send back in one: a value in a header loses the white space at its ends.
+var headerKinds = []string{"headers", "basic", "cookie", "api_key", "bearer", "assertion"}
+
+// Values are the values of the credential that must never be shown, longest
+// first; one of headerKinds has each value with and without the white space at
+// its ends.
 func (s Secret) Values() [][]byte {
-	var pairs map[string]string
-	if s.Kind == "headers" && json.Unmarshal(s.Value, &pairs) == nil {
-		out := make([][]byte, 0, len(pairs))
-		for _, v := range pairs {
-			if v != "" {
-				out = append(out, []byte(v))
-			}
-		}
-		slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
+	out := s.values()
+	if !slices.Contains(headerKinds, s.Kind) {
 		return out
 	}
-	if len(s.Value) == 0 {
-		return nil
+	for _, v := range out {
+		t := textproto.TrimBytes(v)
+		if len(t) == len(v) || len(t) == 0 || s.Kind == "cookie" && len(t) < mask.MinSecretLen {
+			continue
+		}
+		out = append(out, t)
 	}
-	return [][]byte{s.Value}
+	slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
+	return out
 }
 
 // Window is a terminal size.

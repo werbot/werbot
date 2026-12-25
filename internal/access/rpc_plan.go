@@ -26,7 +26,11 @@ func (h *PlanHandler) ProposePlan(ctx context.Context, req *connect.Request[werb
 	}
 	in := PlanInput{Reason: req.Msg.GetReason(), TTL: req.Msg.GetTtl().AsDuration()}
 	for _, st := range req.Msg.GetSteps() {
-		in.Steps = append(in.Steps, PlanStepInput{Resource: st.GetResource(), Text: st.GetText()})
+		step := PlanStepInput{Resource: st.GetResource(), Text: st.GetText()}
+		if r := st.GetRequest(); r != nil {
+			step.Request = &PlanRequest{Method: r.GetMethod(), Path: r.GetPath(), BodySHA256: r.GetBodySha256()}
+		}
+		in.Steps = append(in.Steps, step)
 	}
 	a, err := h.svc.ProposePlan(ctx, p, in)
 	if err != nil {

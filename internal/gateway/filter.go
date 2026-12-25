@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"sync/atomic"
 
 	"github.com/werbot/werbot/sdk"
@@ -42,11 +43,14 @@ func filterReason(err error) string {
 // Filter is the chain of the session filters of one session, in the order
 // the modules added their output filters. A panic or an error of any of
 // them is its failure: reported once (onFail), after which no value passes
-// and no module method runs.
+// and no module method runs. Cell and JSON are called from several goroutines (a
+// reply, a querylog line), but the modules get one call at a time.
 type Filter struct {
-	fs     []sdk.SessionFilter
-	failed atomic.Bool
-	onFail func() // set by Run before the session is served; nil: none
+	fs       []sdk.SessionFilter
+	mu       sync.Mutex // held during the module calls of Cell and JSON and free again before their failure is reported
+	failed   atomic.Bool
+	reported atomic.Bool
+	onFail   func() // set by Run before the session is served; nil: none
 }
 
 // NewFilter returns the chain of fs; nil without any.
@@ -71,7 +75,8 @@ func (f *Filter) restrictions() Restrictions {
 // it cannot decode under the filter). Only the first failure is reported:
 // it ends the session pii_filter_failed.
 func (f *Filter) Fail() error {
-	if f.failed.CompareAndSwap(false, true) && f.onFail != nil {
+	f.failed.Store(true)
+	if f.reported.CompareAndSwap(false, true) && f.onFail != nil {
 		f.onFail()
 	}
 	return ErrFilterFailed
@@ -84,12 +89,31 @@ func (f *Filter) guard(err *error) {
 	}
 }
 
+// unlock ends the module calls of Cell or JSON. With an error, or a panic, which
+// leaves the error set before them, f failed: the next call sees it.
+func (f *Filter) unlock(err *error) {
+	if *err != nil {
+		f.failed.Store(true)
+	}
+	f.mu.Unlock()
+}
+
+// settle reports the failure of Cell or JSON once the lock is free.
+func (f *Filter) settle(err *error) {
+	if recover() != nil || *err != nil {
+		*err = f.Fail()
+	}
+}
+
 // Cell passes the value v of column through the chain.
 func (f *Filter) Cell(column string, v []byte) (out []byte, err error) {
+	defer f.settle(&err)
+	f.mu.Lock()
+	defer f.unlock(&err)
+	err = ErrFilterFailed // until the modules returned
 	if f.failed.Load() {
-		return nil, ErrFilterFailed
+		return nil, err
 	}
-	defer f.guard(&err)
 	for _, sf := range f.fs {
 		v = sf.Cell(column, v)
 	}
@@ -98,13 +122,17 @@ func (f *Filter) Cell(column string, v []byte) (out []byte, err error) {
 
 // JSON passes the JSON document v through the chain.
 func (f *Filter) JSON(v []byte) (out []byte, err error) {
+	defer f.settle(&err)
+	f.mu.Lock()
+	defer f.unlock(&err)
+	err = ErrFilterFailed // until the modules returned
 	if f.failed.Load() {
-		return nil, ErrFilterFailed
+		return nil, err
 	}
-	defer f.guard(&err)
 	for _, sf := range f.fs {
-		if v, err = sf.JSON(v); err != nil {
-			return nil, f.Fail()
+		var failure error
+		if v, failure = sf.JSON(v); failure != nil {
+			return nil, err
 		}
 	}
 	return v, nil

@@ -12,12 +12,16 @@ import (
 // paths unresolved). A path that cannot be computed sets Unresolved and adds
 // opaque to the classes. The class pass and the path pass walk the same parse.
 func (c *Classifier) Analyze(command, resourceHost, cwd string) Analysis {
+	return c.analyze(command, resourceHost, cwd, pathWalk{})
+}
+
+// analyze is Analyze with the path walk w.
+func (c *Classifier) analyze(command, resourceHost, cwd string, w pathWalk) Analysis {
 	f, ok := parse(command, 0)
 	if !ok {
 		return Analysis{Classes: opaque.list(), Unresolved: true}
 	}
 	s := c.classes(f, resourceHost, 0)
-	var w pathWalk
 	w.file(f, scope{cwd: startCwd(cwd)})
 	if w.unresolved {
 		s |= opaque
@@ -31,6 +35,7 @@ func (c *Classifier) Analyze(command, resourceHost, cwd string) Analysis {
 type pathWalk struct {
 	refs       refSet
 	unresolved bool
+	hidden     func(name string, args []word) bool // reports a command that may use a file the walk does not see; nil: nobody asks
 }
 
 func (w *pathWalk) file(f *syntax.File, sc scope) {
@@ -118,7 +123,7 @@ func (w *pathWalk) clause(cmd syntax.Command, sc scope) string {
 		w.substs(x, sc)
 	}
 	if sc.cwd != "" {
-		var probe pathWalk
+		probe := pathWalk{hidden: w.hidden}
 		if probe.lists(lists, sc) {
 			w.merge(&probe)
 			return sc.cwd

@@ -54,7 +54,7 @@ type tracked struct {
 	// the tunnel moves it.
 	accessEnds time.Time
 	access     *time.Timer
-	held       int           // console checks running (hold): the idle limit waits
+	held       int           // console checks running and children open (hold): the idle limit waits
 	rec        RecordingSink // the recording Open made; an *observedSink for a terminal
 	gate       *gateRun      // the session's gates (moderate.go); nil: none
 	c          *counters
@@ -210,7 +210,7 @@ func (a *activeSessions) countersOf(id uuid.UUID) *counters {
 	return nil
 }
 
-// hold marks a console check of session id running until release: expire
+// hold marks a console check or a child of session id running until release: expire
 // skips its idle limit (not its max duration) meanwhile, and the release
 // counts as activity. An unknown session is left alone.
 func (a *activeSessions) hold(id uuid.UUID) (release func()) {

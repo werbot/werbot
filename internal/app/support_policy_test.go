@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,8 +131,8 @@ func TestSupportRoleOpensNothing(t *testing.T) {
 	owner := principal.With(t.Context(), s.f.Principal(s.f.OwnerID))
 	var ids []uuid.UUID
 	for _, typ := range connector.Types() {
-		id := dbtest.Resource(t, s.pool, s.f.OrgID, "of-type-"+typ.Name, nil)
-		s.exec(t, `UPDATE resource SET type = $2::text, config = CASE WHEN $2::text = 'echo' THEN '"x"'::jsonb ELSE config END WHERE id = $1`, id, typ.Name)
+		id := dbtest.Resource(t, s.pool, s.f.OrgID, "of-type-"+strings.ReplaceAll(typ.Name, "_", "-"), nil)
+		s.exec(t, `UPDATE resource SET type = $2::text, config = CASE $2::text WHEN 'echo' THEN '"x"'::jsonb WHEN 'site' THEN '{"upstream": "https://app.example.test"}' ELSE config END WHERE id = $1`, id, typ.Name)
 		s.bind(owner, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: s.f.MemberID.String(), ResourceId: id.String()})
 		ids = append(ids, id)
 	}

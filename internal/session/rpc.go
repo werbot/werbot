@@ -48,24 +48,8 @@ func (h *SessionHandler) ListSessions(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	m := req.Msg
-	f := ListFilter{Page: int(m.GetPage()), PageSize: int(m.GetPageSize())}
-	switch m.GetStatus() {
-	case werbotv1.SessionStatus_SESSION_STATUS_ACTIVE:
-		f.Status = "active"
-	case werbotv1.SessionStatus_SESSION_STATUS_ENDED:
-		f.Status = "ended"
-	}
-	if f.UserID, err = optionalID(m.GetUserId()); err != nil {
-		return nil, apperr.ToConnect(err)
-	}
-	if f.ResourceID, err = optionalID(m.GetResourceId()); err != nil {
-		return nil, apperr.ToConnect(err)
-	}
-	if f.From, err = rpcid.OptionalTime(m.GetFrom()); err != nil {
-		return nil, apperr.ToConnect(err)
-	}
-	if f.To, err = rpcid.OptionalTime(m.GetTo()); err != nil {
+	f, err := listFilter(req.Msg)
+	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	items, next, total, err := h.svc.ListSessionsPage(ctx, p, f)
@@ -77,6 +61,31 @@ func (h *SessionHandler) ListSessions(ctx context.Context, req *connect.Request[
 		res.Sessions = append(res.Sessions, protoFor(p, s))
 	}
 	return connect.NewResponse(res), nil
+}
+
+// listFilter is the filter m asks for; a malformed id or time is apperr.ErrInvalidArgument.
+func listFilter(m *werbotv1.ListSessionsRequest) (f ListFilter, err error) {
+	f = ListFilter{Page: int(m.GetPage()), PageSize: int(m.GetPageSize())}
+	switch m.GetStatus() {
+	case werbotv1.SessionStatus_SESSION_STATUS_ACTIVE:
+		f.Status = "active"
+	case werbotv1.SessionStatus_SESSION_STATUS_ENDED:
+		f.Status = "ended"
+	}
+	if f.UserID, err = optionalID(m.GetUserId()); err != nil {
+		return f, err
+	}
+	if f.ResourceID, err = optionalID(m.GetResourceId()); err != nil {
+		return f, err
+	}
+	if f.ParentID, err = optionalID(m.GetParentId()); err != nil {
+		return f, err
+	}
+	if f.From, err = rpcid.OptionalTime(m.GetFrom()); err != nil {
+		return f, err
+	}
+	f.To, err = rpcid.OptionalTime(m.GetTo())
+	return f, err
 }
 
 // GetSession returns one session.
@@ -204,7 +213,7 @@ func protoFor(p principal.Principal, s Summary) *werbotv1.Session {
 func toProto(s Summary) *werbotv1.Session {
 	out := &werbotv1.Session{
 		Id: s.ID.String(), UserId: idString(s.UserID), UserLogin: s.UserLogin,
-		ResourceId: idString(s.ResourceID), ResourceName: s.ResourceName, GatewayId: idString(s.GatewayID),
+		ResourceId: idString(s.ResourceID), ResourceName: s.ResourceName, GatewayId: idString(s.GatewayID), ParentId: idString(s.ParentID),
 		ClientIp: s.ClientIP.String(), StartedAt: timestamppb.New(s.StartedAt), EndReason: s.EndReason,
 		Kind: s.Kind, Target: s.Target, Command: s.Command, Front: s.Front, Live: s.Live, Classes: s.Classes, Paths: s.Paths, BytesUp: s.BytesUp, BytesDown: s.BytesDown,
 		DatagramsUp: s.DatagramsUp, DatagramsDown: s.DatagramsDown, Queries: s.Queries, RecordFormat: s.RecordFormat,

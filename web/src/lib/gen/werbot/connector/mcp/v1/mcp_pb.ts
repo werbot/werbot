@@ -85,7 +85,7 @@ export const ConfigSchema: GenMessage<Config> = /*@__PURE__*/
 
 /**
  * ToolClassRule gives the tools matching pattern (path.Match, 1–128 bytes)
- * 1 to 7 command classes.
+ * 1 to 8 command classes.
  *
  * @generated from message werbot.connector.mcp.v1.ToolClassRule
  */

@@ -26,8 +26,9 @@ forbid (principal, action, resource) when { context.ip_blocked };
 // Compile turns s into a policy set and its Cedar text. The text is
 // deterministic: bindings sort by ID, rules by ResourceID, list items by
 // value, grants, locks, command, path, terminal and MFA rules and custom
-// policies by ID; the agent baseline follows (writeBaseline) and the
-// member:disabled forbid ends it (writeDisabled).
+// policies by ID; the approval of presets (writePresetApproval) and the agent
+// baseline follow (writeBaseline) and the member:disabled forbid ends it
+// (writeDisabled).
 // Agent entities join the resource entities.
 func Compile(s Snapshot) (*PolicySet, string, error) {
 	var b strings.Builder
@@ -54,6 +55,7 @@ func Compile(s Snapshot) (*PolicySet, string, error) {
 		return nil, "", err
 	}
 	b.WriteString(blocklistPolicy + "\n")
+	writePresetApproval(&b, connector.Types())
 	writeBaseline(&b, connector.Types(), s.BlockedRuns)
 	writeDisabled(&b, s.DisabledUsers)
 	text := b.String()
@@ -78,8 +80,8 @@ func writeDisabled(b *strings.Builder, users []uuid.UUID) {
 		strings.Join(entityRefs("Werbot::User", users), ", "))
 }
 
-// resourceEntities are the Cedar entities of resources: name, type and
-// agent_readonly attributes, labels as tags.
+// resourceEntities are the Cedar entities of resources: name, type,
+// agent_readonly and approval_classes attributes, labels as tags.
 func resourceEntities(resources []SnapshotResource) cedar.EntityMap {
 	entities := make(cedar.EntityMap, len(resources))
 	for _, r := range resources {
@@ -88,7 +90,8 @@ func resourceEntities(resources []SnapshotResource) cedar.EntityMap {
 		for k, v := range r.Labels {
 			tags[cedar.String(k)] = cedar.String(v)
 		}
-		attrs := cedar.RecordMap{"name": cedar.String(r.Name), "type": cedar.String(r.Type), "agent_readonly": cedar.Boolean(r.AgentReadonly)}
+		attrs := cedar.RecordMap{"name": cedar.String(r.Name), "type": cedar.String(r.Type), "agent_readonly": cedar.Boolean(r.AgentReadonly),
+			"approval_classes": stringSet(r.ApprovalClasses)}
 		entities[uid] = cedar.Entity{
 			UID:        uid,
 			Attributes: cedar.NewRecord(attrs),

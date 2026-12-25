@@ -163,6 +163,8 @@
 			reload={refresh}
 			bind:creating={tokenOpen}
 			bind:instanceMenu
+			ondeleteCert={() => 
+				ask({ title: m.gateways_apps_delete(), text: m.gateways_apps_delete_confirm(), run: () => gateways.deleteAppsCert({ gatewayId: current.id }), removes: true })}
 			ondeleteInstance={(i) =>
 				ask({ title: m.gateways_instance_delete(), text: m.gateways_instance_delete_confirm(), run: () => gateways.deleteGatewayInstance({ id: i.id }), removes: true })}
 			askRevoke={(run) =>

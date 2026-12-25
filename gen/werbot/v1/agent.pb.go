@@ -1750,21 +1750,86 @@ func (*FinishToolCallResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{26}
 }
 
-// PlanStep is one step of a plan: a command or a database query on a resource.
-// classes and decision are set in responses only.
+// PlanRequest is a plan step that is one HTTP request to a site resource. path
+// is the request target with its query; body_sha256 is the lower-case hex
+// SHA-256 of the exact body bytes, empty for a request without a body.
+type PlanRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Method        string                 `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	BodySha256    string                 `protobuf:"bytes,3,opt,name=body_sha256,json=bodySha256,proto3" json:"body_sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlanRequest) Reset() {
+	*x = PlanRequest{}
+	mi := &file_werbot_v1_agent_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanRequest) ProtoMessage() {}
+
+func (x *PlanRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_agent_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanRequest.ProtoReflect.Descriptor instead.
+func (*PlanRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *PlanRequest) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *PlanRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *PlanRequest) GetBodySha256() string {
+	if x != nil {
+		return x.BodySha256
+	}
+	return ""
+}
+
+// PlanStep is one step of a plan: a command or a database query on a resource
+// (text), or an HTTP request to it (request). classes and decision are set in
+// responses only; a response has the text of a request step in text.
 type PlanStep struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Resource      string                 `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
 	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	Classes       []string               `protobuf:"bytes,3,rep,name=classes,proto3" json:"classes,omitempty"`
 	Decision      string                 `protobuf:"bytes,4,opt,name=decision,proto3" json:"decision,omitempty"` // "allow" | "approval" | "deny"
+	Request       *PlanRequest           `protobuf:"bytes,5,opt,name=request,proto3" json:"request,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlanStep) Reset() {
 	*x = PlanStep{}
-	mi := &file_werbot_v1_agent_proto_msgTypes[27]
+	mi := &file_werbot_v1_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1776,7 +1841,7 @@ func (x *PlanStep) String() string {
 func (*PlanStep) ProtoMessage() {}
 
 func (x *PlanStep) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_agent_proto_msgTypes[27]
+	mi := &file_werbot_v1_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1789,7 +1854,7 @@ func (x *PlanStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanStep.ProtoReflect.Descriptor instead.
 func (*PlanStep) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{27}
+	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PlanStep) GetResource() string {
@@ -1820,8 +1885,15 @@ func (x *PlanStep) GetDecision() string {
 	return ""
 }
 
-// ProposePlanRequest asks one approval for 1 to 50 steps (text sum up to
-// 262144 bytes, checked in code); ttl unset: 1h, otherwise 1m to 1h.
+func (x *PlanStep) GetRequest() *PlanRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// ProposePlanRequest asks one approval for 1 to 50 steps (text and path
+// sum up to 262144 bytes, checked in code); ttl unset: 1h, otherwise 1m to 1h.
 type ProposePlanRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -1833,7 +1905,7 @@ type ProposePlanRequest struct {
 
 func (x *ProposePlanRequest) Reset() {
 	*x = ProposePlanRequest{}
-	mi := &file_werbot_v1_agent_proto_msgTypes[28]
+	mi := &file_werbot_v1_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1845,7 +1917,7 @@ func (x *ProposePlanRequest) String() string {
 func (*ProposePlanRequest) ProtoMessage() {}
 
 func (x *ProposePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_agent_proto_msgTypes[28]
+	mi := &file_werbot_v1_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1858,7 +1930,7 @@ func (x *ProposePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProposePlanRequest.ProtoReflect.Descriptor instead.
 func (*ProposePlanRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{28}
+	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ProposePlanRequest) GetReason() string {
@@ -1894,7 +1966,7 @@ type ProposePlanResponse struct {
 
 func (x *ProposePlanResponse) Reset() {
 	*x = ProposePlanResponse{}
-	mi := &file_werbot_v1_agent_proto_msgTypes[29]
+	mi := &file_werbot_v1_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1906,7 +1978,7 @@ func (x *ProposePlanResponse) String() string {
 func (*ProposePlanResponse) ProtoMessage() {}
 
 func (x *ProposePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_agent_proto_msgTypes[29]
+	mi := &file_werbot_v1_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1919,7 +1991,7 @@ func (x *ProposePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProposePlanResponse.ProtoReflect.Descriptor instead.
 func (*ProposePlanResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{29}
+	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ProposePlanResponse) GetApprovalId() string {
@@ -1951,7 +2023,7 @@ type ListProxyToolsRequest struct {
 
 func (x *ListProxyToolsRequest) Reset() {
 	*x = ListProxyToolsRequest{}
-	mi := &file_werbot_v1_agent_proto_msgTypes[30]
+	mi := &file_werbot_v1_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1963,7 +2035,7 @@ func (x *ListProxyToolsRequest) String() string {
 func (*ListProxyToolsRequest) ProtoMessage() {}
 
 func (x *ListProxyToolsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_agent_proto_msgTypes[30]
+	mi := &file_werbot_v1_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1976,7 +2048,7 @@ func (x *ListProxyToolsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProxyToolsRequest.ProtoReflect.Descriptor instead.
 func (*ListProxyToolsRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{30}
+	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{31}
 }
 
 // ListProxyToolsResponse lists the approved tools by resource, then name.
@@ -1989,7 +2061,7 @@ type ListProxyToolsResponse struct {
 
 func (x *ListProxyToolsResponse) Reset() {
 	*x = ListProxyToolsResponse{}
-	mi := &file_werbot_v1_agent_proto_msgTypes[31]
+	mi := &file_werbot_v1_agent_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2001,7 +2073,7 @@ func (x *ListProxyToolsResponse) String() string {
 func (*ListProxyToolsResponse) ProtoMessage() {}
 
 func (x *ListProxyToolsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_agent_proto_msgTypes[31]
+	mi := &file_werbot_v1_agent_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2014,7 +2086,7 @@ func (x *ListProxyToolsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProxyToolsResponse.ProtoReflect.Descriptor instead.
 func (*ListProxyToolsResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{31}
+	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListProxyToolsResponse) GetTools() []*ProxyTool {
@@ -2042,7 +2114,7 @@ type ProxyTool struct {
 
 func (x *ProxyTool) Reset() {
 	*x = ProxyTool{}
-	mi := &file_werbot_v1_agent_proto_msgTypes[32]
+	mi := &file_werbot_v1_agent_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2054,7 +2126,7 @@ func (x *ProxyTool) String() string {
 func (*ProxyTool) ProtoMessage() {}
 
 func (x *ProxyTool) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_agent_proto_msgTypes[32]
+	mi := &file_werbot_v1_agent_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2067,7 +2139,7 @@ func (x *ProxyTool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyTool.ProtoReflect.Descriptor instead.
 func (*ProxyTool) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{32}
+	return file_werbot_v1_agent_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ProxyTool) GetResource() string {
@@ -2262,13 +2334,20 @@ const file_werbot_v1_agent_proto_rawDesc = "" +
 	"\x15FinishToolCallRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x12B\n" +
 	"\x06status\x18\x02 \x01(\tB*\xbaH'r%R\x02okR\x05errorR\x10pending_approvalR\x06deniedR\x06status\"\x18\n" +
-	"\x16FinishToolCallResponse\"\x89\x01\n" +
+	"\x16FinishToolCallResponse\"\xa0\x01\n" +
+	"\vPlanRequest\x125\n" +
+	"\x06method\x18\x01 \x01(\tB\x1d\xbaH\x1ar\x182\r^[A-Z]{1,16}$Z\aCONNECTR\x06method\x12\x1f\n" +
+	"\x04path\x18\x02 \x01(\tB\v\xbaH\br\x06(\x80@:\x01/R\x04path\x129\n" +
+	"\vbody_sha256\x18\x03 \x01(\tB\x18\xbaH\x15r\x132\x11^([0-9a-f]{64})?$R\n" +
+	"bodySha256\"\xb2\x02\n" +
 	"\bPlanStep\x12&\n" +
 	"\bresource\x18\x01 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\xff\x01R\bresource\x12\x1f\n" +
-	"\x04text\x18\x02 \x01(\tB\v\xbaH\br\x06 \x01(\x80\x80\x04R\x04text\x12\x18\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xff\x01R\bresource\x12\x1d\n" +
+	"\x04text\x18\x02 \x01(\tB\t\xbaH\x06r\x04(\x80\x80\x04R\x04text\x12\x18\n" +
 	"\aclasses\x18\x03 \x03(\tR\aclasses\x12\x1a\n" +
-	"\bdecision\x18\x04 \x01(\tR\bdecision\"\x81\x02\n" +
+	"\bdecision\x18\x04 \x01(\tR\bdecision\x120\n" +
+	"\arequest\x18\x05 \x01(\v2\x16.werbot.v1.PlanRequestR\arequest:w\xbaHt\x1ar\n" +
+	"\x19plan_step.text_or_request\x12)step needs exactly one of text or request\x1a*(size(this.text) > 0) != has(this.request)\"\x81\x02\n" +
 	"\x12ProposePlanRequest\x12 \n" +
 	"\x06reason\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x06reason\x125\n" +
 	"\x05steps\x18\x02 \x03(\v2\x13.werbot.v1.PlanStepB\n" +
@@ -2320,7 +2399,7 @@ func file_werbot_v1_agent_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_agent_proto_rawDescData
 }
 
-var file_werbot_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_werbot_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_werbot_v1_agent_proto_goTypes = []any{
 	(*AgentLimits)(nil),            // 0: werbot.v1.AgentLimits
 	(*Agent)(nil),                  // 1: werbot.v1.Agent
@@ -2349,32 +2428,33 @@ var file_werbot_v1_agent_proto_goTypes = []any{
 	(*RecordToolCallResponse)(nil), // 24: werbot.v1.RecordToolCallResponse
 	(*FinishToolCallRequest)(nil),  // 25: werbot.v1.FinishToolCallRequest
 	(*FinishToolCallResponse)(nil), // 26: werbot.v1.FinishToolCallResponse
-	(*PlanStep)(nil),               // 27: werbot.v1.PlanStep
-	(*ProposePlanRequest)(nil),     // 28: werbot.v1.ProposePlanRequest
-	(*ProposePlanResponse)(nil),    // 29: werbot.v1.ProposePlanResponse
-	(*ListProxyToolsRequest)(nil),  // 30: werbot.v1.ListProxyToolsRequest
-	(*ListProxyToolsResponse)(nil), // 31: werbot.v1.ListProxyToolsResponse
-	(*ProxyTool)(nil),              // 32: werbot.v1.ProxyTool
-	(*durationpb.Duration)(nil),    // 33: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),  // 34: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),        // 35: google.protobuf.Struct
+	(*PlanRequest)(nil),            // 27: werbot.v1.PlanRequest
+	(*PlanStep)(nil),               // 28: werbot.v1.PlanStep
+	(*ProposePlanRequest)(nil),     // 29: werbot.v1.ProposePlanRequest
+	(*ProposePlanResponse)(nil),    // 30: werbot.v1.ProposePlanResponse
+	(*ListProxyToolsRequest)(nil),  // 31: werbot.v1.ListProxyToolsRequest
+	(*ListProxyToolsResponse)(nil), // 32: werbot.v1.ListProxyToolsResponse
+	(*ProxyTool)(nil),              // 33: werbot.v1.ProxyTool
+	(*durationpb.Duration)(nil),    // 34: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),  // 35: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),        // 36: google.protobuf.Struct
 }
 var file_werbot_v1_agent_proto_depIdxs = []int32{
-	33, // 0: werbot.v1.AgentLimits.max_duration:type_name -> google.protobuf.Duration
-	33, // 1: werbot.v1.AgentLimits.statement_timeout:type_name -> google.protobuf.Duration
+	34, // 0: werbot.v1.AgentLimits.max_duration:type_name -> google.protobuf.Duration
+	34, // 1: werbot.v1.AgentLimits.statement_timeout:type_name -> google.protobuf.Duration
 	0,  // 2: werbot.v1.Agent.limits:type_name -> werbot.v1.AgentLimits
-	34, // 3: werbot.v1.Agent.created_at:type_name -> google.protobuf.Timestamp
-	34, // 4: werbot.v1.AgentRun.started_at:type_name -> google.protobuf.Timestamp
-	34, // 5: werbot.v1.AgentRun.expires_at:type_name -> google.protobuf.Timestamp
-	34, // 6: werbot.v1.AgentRun.ended_at:type_name -> google.protobuf.Timestamp
-	35, // 7: werbot.v1.ToolCall.arguments:type_name -> google.protobuf.Struct
-	34, // 8: werbot.v1.ToolCall.started_at:type_name -> google.protobuf.Timestamp
-	34, // 9: werbot.v1.ToolCall.ended_at:type_name -> google.protobuf.Timestamp
-	34, // 10: werbot.v1.RunSession.started_at:type_name -> google.protobuf.Timestamp
-	34, // 11: werbot.v1.RunSession.ended_at:type_name -> google.protobuf.Timestamp
-	34, // 12: werbot.v1.RunApproval.created_at:type_name -> google.protobuf.Timestamp
-	34, // 13: werbot.v1.RunApproval.decided_at:type_name -> google.protobuf.Timestamp
-	34, // 14: werbot.v1.RunDenial.at:type_name -> google.protobuf.Timestamp
+	35, // 3: werbot.v1.Agent.created_at:type_name -> google.protobuf.Timestamp
+	35, // 4: werbot.v1.AgentRun.started_at:type_name -> google.protobuf.Timestamp
+	35, // 5: werbot.v1.AgentRun.expires_at:type_name -> google.protobuf.Timestamp
+	35, // 6: werbot.v1.AgentRun.ended_at:type_name -> google.protobuf.Timestamp
+	36, // 7: werbot.v1.ToolCall.arguments:type_name -> google.protobuf.Struct
+	35, // 8: werbot.v1.ToolCall.started_at:type_name -> google.protobuf.Timestamp
+	35, // 9: werbot.v1.ToolCall.ended_at:type_name -> google.protobuf.Timestamp
+	35, // 10: werbot.v1.RunSession.started_at:type_name -> google.protobuf.Timestamp
+	35, // 11: werbot.v1.RunSession.ended_at:type_name -> google.protobuf.Timestamp
+	35, // 12: werbot.v1.RunApproval.created_at:type_name -> google.protobuf.Timestamp
+	35, // 13: werbot.v1.RunApproval.decided_at:type_name -> google.protobuf.Timestamp
+	35, // 14: werbot.v1.RunDenial.at:type_name -> google.protobuf.Timestamp
 	1,  // 15: werbot.v1.ListAgentsResponse.agents:type_name -> werbot.v1.Agent
 	0,  // 16: werbot.v1.CreateAgentRequest.limits:type_name -> werbot.v1.AgentLimits
 	1,  // 17: werbot.v1.CreateAgentResponse.agent:type_name -> werbot.v1.Agent
@@ -2386,40 +2466,41 @@ var file_werbot_v1_agent_proto_depIdxs = []int32{
 	4,  // 23: werbot.v1.GetRunResponse.sessions:type_name -> werbot.v1.RunSession
 	5,  // 24: werbot.v1.GetRunResponse.approvals:type_name -> werbot.v1.RunApproval
 	6,  // 25: werbot.v1.GetRunResponse.denials:type_name -> werbot.v1.RunDenial
-	35, // 26: werbot.v1.RecordToolCallRequest.arguments:type_name -> google.protobuf.Struct
-	27, // 27: werbot.v1.ProposePlanRequest.steps:type_name -> werbot.v1.PlanStep
-	33, // 28: werbot.v1.ProposePlanRequest.ttl:type_name -> google.protobuf.Duration
-	27, // 29: werbot.v1.ProposePlanResponse.steps:type_name -> werbot.v1.PlanStep
-	32, // 30: werbot.v1.ListProxyToolsResponse.tools:type_name -> werbot.v1.ProxyTool
-	7,  // 31: werbot.v1.AgentService.ListAgents:input_type -> werbot.v1.ListAgentsRequest
-	9,  // 32: werbot.v1.AgentService.CreateAgent:input_type -> werbot.v1.CreateAgentRequest
-	11, // 33: werbot.v1.AgentService.UpdateAgent:input_type -> werbot.v1.UpdateAgentRequest
-	13, // 34: werbot.v1.AgentService.DeleteAgent:input_type -> werbot.v1.DeleteAgentRequest
-	15, // 35: werbot.v1.AgentService.ListRuns:input_type -> werbot.v1.ListRunsRequest
-	17, // 36: werbot.v1.AgentService.GetRun:input_type -> werbot.v1.GetRunRequest
-	19, // 37: werbot.v1.AgentService.EndRun:input_type -> werbot.v1.EndRunRequest
-	21, // 38: werbot.v1.AgentService.ResumeRun:input_type -> werbot.v1.ResumeRunRequest
-	23, // 39: werbot.v1.AgentService.RecordToolCall:input_type -> werbot.v1.RecordToolCallRequest
-	25, // 40: werbot.v1.AgentService.FinishToolCall:input_type -> werbot.v1.FinishToolCallRequest
-	28, // 41: werbot.v1.AgentService.ProposePlan:input_type -> werbot.v1.ProposePlanRequest
-	30, // 42: werbot.v1.AgentService.ListProxyTools:input_type -> werbot.v1.ListProxyToolsRequest
-	8,  // 43: werbot.v1.AgentService.ListAgents:output_type -> werbot.v1.ListAgentsResponse
-	10, // 44: werbot.v1.AgentService.CreateAgent:output_type -> werbot.v1.CreateAgentResponse
-	12, // 45: werbot.v1.AgentService.UpdateAgent:output_type -> werbot.v1.UpdateAgentResponse
-	14, // 46: werbot.v1.AgentService.DeleteAgent:output_type -> werbot.v1.DeleteAgentResponse
-	16, // 47: werbot.v1.AgentService.ListRuns:output_type -> werbot.v1.ListRunsResponse
-	18, // 48: werbot.v1.AgentService.GetRun:output_type -> werbot.v1.GetRunResponse
-	20, // 49: werbot.v1.AgentService.EndRun:output_type -> werbot.v1.EndRunResponse
-	22, // 50: werbot.v1.AgentService.ResumeRun:output_type -> werbot.v1.ResumeRunResponse
-	24, // 51: werbot.v1.AgentService.RecordToolCall:output_type -> werbot.v1.RecordToolCallResponse
-	26, // 52: werbot.v1.AgentService.FinishToolCall:output_type -> werbot.v1.FinishToolCallResponse
-	29, // 53: werbot.v1.AgentService.ProposePlan:output_type -> werbot.v1.ProposePlanResponse
-	31, // 54: werbot.v1.AgentService.ListProxyTools:output_type -> werbot.v1.ListProxyToolsResponse
-	43, // [43:55] is the sub-list for method output_type
-	31, // [31:43] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	36, // 26: werbot.v1.RecordToolCallRequest.arguments:type_name -> google.protobuf.Struct
+	27, // 27: werbot.v1.PlanStep.request:type_name -> werbot.v1.PlanRequest
+	28, // 28: werbot.v1.ProposePlanRequest.steps:type_name -> werbot.v1.PlanStep
+	34, // 29: werbot.v1.ProposePlanRequest.ttl:type_name -> google.protobuf.Duration
+	28, // 30: werbot.v1.ProposePlanResponse.steps:type_name -> werbot.v1.PlanStep
+	33, // 31: werbot.v1.ListProxyToolsResponse.tools:type_name -> werbot.v1.ProxyTool
+	7,  // 32: werbot.v1.AgentService.ListAgents:input_type -> werbot.v1.ListAgentsRequest
+	9,  // 33: werbot.v1.AgentService.CreateAgent:input_type -> werbot.v1.CreateAgentRequest
+	11, // 34: werbot.v1.AgentService.UpdateAgent:input_type -> werbot.v1.UpdateAgentRequest
+	13, // 35: werbot.v1.AgentService.DeleteAgent:input_type -> werbot.v1.DeleteAgentRequest
+	15, // 36: werbot.v1.AgentService.ListRuns:input_type -> werbot.v1.ListRunsRequest
+	17, // 37: werbot.v1.AgentService.GetRun:input_type -> werbot.v1.GetRunRequest
+	19, // 38: werbot.v1.AgentService.EndRun:input_type -> werbot.v1.EndRunRequest
+	21, // 39: werbot.v1.AgentService.ResumeRun:input_type -> werbot.v1.ResumeRunRequest
+	23, // 40: werbot.v1.AgentService.RecordToolCall:input_type -> werbot.v1.RecordToolCallRequest
+	25, // 41: werbot.v1.AgentService.FinishToolCall:input_type -> werbot.v1.FinishToolCallRequest
+	29, // 42: werbot.v1.AgentService.ProposePlan:input_type -> werbot.v1.ProposePlanRequest
+	31, // 43: werbot.v1.AgentService.ListProxyTools:input_type -> werbot.v1.ListProxyToolsRequest
+	8,  // 44: werbot.v1.AgentService.ListAgents:output_type -> werbot.v1.ListAgentsResponse
+	10, // 45: werbot.v1.AgentService.CreateAgent:output_type -> werbot.v1.CreateAgentResponse
+	12, // 46: werbot.v1.AgentService.UpdateAgent:output_type -> werbot.v1.UpdateAgentResponse
+	14, // 47: werbot.v1.AgentService.DeleteAgent:output_type -> werbot.v1.DeleteAgentResponse
+	16, // 48: werbot.v1.AgentService.ListRuns:output_type -> werbot.v1.ListRunsResponse
+	18, // 49: werbot.v1.AgentService.GetRun:output_type -> werbot.v1.GetRunResponse
+	20, // 50: werbot.v1.AgentService.EndRun:output_type -> werbot.v1.EndRunResponse
+	22, // 51: werbot.v1.AgentService.ResumeRun:output_type -> werbot.v1.ResumeRunResponse
+	24, // 52: werbot.v1.AgentService.RecordToolCall:output_type -> werbot.v1.RecordToolCallResponse
+	26, // 53: werbot.v1.AgentService.FinishToolCall:output_type -> werbot.v1.FinishToolCallResponse
+	30, // 54: werbot.v1.AgentService.ProposePlan:output_type -> werbot.v1.ProposePlanResponse
+	32, // 55: werbot.v1.AgentService.ListProxyTools:output_type -> werbot.v1.ListProxyToolsResponse
+	44, // [44:56] is the sub-list for method output_type
+	32, // [32:44] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_agent_proto_init() }
@@ -2434,7 +2515,7 @@ func file_werbot_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_agent_proto_rawDesc), len(file_werbot_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   33,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

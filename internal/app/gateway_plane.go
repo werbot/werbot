@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/orglife/orgkey"
@@ -68,14 +69,17 @@ func tunnelHTTP2() *http.HTTP2Config {
 // runGatewayPlane serves TunnelService over mTLS (HTTP/2 only) on ln and runs
 // the pool list ticker until ctx ends, then shuts the server down within 10s.
 // Streams must be closed with hub.Shutdown first, or the shutdown waits for them.
-func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s *services, hub *tunnel.Hub, reg *metrics.Registry, logger *slog.Logger) error {
+func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s *services, bearer identity.BearerVerifier, hub *tunnel.Hub,
+	reg *metrics.Registry, logger *slog.Logger) error {
 	tlsCfg, err := s.CA.ServerTLS(tunnelHosts(cfg.PublicURL))
 	if err != nil {
 		_ = ln.Close()
 		return err
 	}
 	mux := http.NewServeMux()
-	h := tunnel.New(newTunnelDeps(s, reg, logger), hub)
+	d := newTunnelDeps(s, reg, logger)
+	d.Apps = newTunnelApps(s, bearer)
+	h := tunnel.New(d, hub)
 	h.Mount(mux)
 	runCtx, stopRun := context.WithCancel(ctx)
 	var run sync.WaitGroup

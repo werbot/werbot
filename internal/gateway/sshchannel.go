@@ -9,19 +9,22 @@ import (
 // earlyChannel accepts a new SSH channel at most once: in Open, for a
 // connector with PreSession, or after it.
 type earlyChannel struct {
-	nc   gossh.NewChannel
-	ch   gossh.Channel // nil until accepted
-	err  error
-	done bool // Accept ran
+	nc     gossh.NewChannel
+	client *sshClient
+	ch     gossh.Channel // nil until accepted
+	err    error
+	done   bool // Accept ran
 }
 
 // open accepts the channel on its first call and returns the same channel after.
 func (e *earlyChannel) open() (gossh.Channel, error) {
 	if !e.done {
 		e.done = true
-		var reqs <-chan *gossh.Request
-		if e.ch, reqs, e.err = e.nc.Accept(); e.err == nil {
+		ch, reqs, err := e.nc.Accept()
+		if e.err = err; err == nil {
 			go gossh.DiscardRequests(reqs)
+			e.client.ch = e.client.channel(ch)
+			e.ch = e.client.ch
 		}
 	}
 	return e.ch, e.err

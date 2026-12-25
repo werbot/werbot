@@ -9,7 +9,6 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	gossh "golang.org/x/crypto/ssh"
-	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
@@ -68,16 +67,22 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 	if wt != nil {
 		ip = wt.ClientIP
 	}
+	res := userAnswer(u, h.d.Country(ip), at)
+	res.Web = webTicketOf(wt)
+	if err := h.setMFAAge(ctx, g, u, mfaBinding(req.Msg, wt), res); err != nil {
+		return nil, h.fail(ctx, "mfa age", err)
+	}
+	return connect.NewResponse(res), nil
+}
+
+// userAnswer is u as AuthenticateUser answers it, without its MFA age.
+func userAnswer(u User, country string, at time.Time) *gatewayv1.AuthenticateUserResponse {
 	teams := make([]string, len(u.TeamIDs))
 	for i, id := range u.TeamIDs {
 		teams[i] = id.String()
 	}
-	res := &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
-		Country: h.d.Country(ip), Agent: agentInfo(u), Web: webTicketOf(wt), AuthenticatedAt: timestamppb.New(at)}
-	if err := h.setMFAAge(ctx, g, req.Msg, u, wt, res); err != nil {
-		return nil, h.fail(ctx, "mfa age", err)
-	}
-	return connect.NewResponse(res), nil
+	return &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
+		Country: country, Agent: agentInfo(u), AuthenticatedAt: timestamppb.New(at)}
 }
 
 // userBy resolves the identity m names; the web ticket is set only for one.
@@ -121,6 +126,7 @@ func (h *Handler) byCert(ctx context.Context, orgID uuid.UUID, c *gatewayv1.Cert
 // agent's session counts an action of its run (Sessions.Start refuses it).
 // A recording that cannot begin ends the session with "error": none runs unrecorded.
 // The answer has what is left of the user's support access, if that is what they have.
+// A session with a parent is a child (startChild).
 func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gatewayv1.StartSessionRequest]) (*connect.Response[gatewayv1.StartSessionResponse], error) {
 	g, err := caller(ctx)
 	if err != nil {
@@ -134,6 +140,9 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
+	if s.ParentID != nil {
+		return h.startChild(ctx, g, s)
+	}
 	route, err := h.route(ctx, g, s)
 	if err != nil {
 		return nil, err
@@ -146,23 +155,11 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
-	var left time.Duration
-	s.AccessLeft = &left
-	id, err := h.d.Sessions.Start(ctx, s)
+	res, err := h.record(ctx, g, s)
 	if err != nil {
-		if errors.Is(err, apperr.ErrFailedPrecondition) { // e.g. an old gateway on host_cert_required: its user sees only a denial
-			h.log.WarnContext(ctx, "tunnel: start session refused", "instance_id", g.InstanceID, "resource_id", s.ResourceID, "error", err)
-		}
-		return nil, h.fail(ctx, "start session", err)
+		return nil, err
 	}
-	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {
-		return nil, h.unrecorded(ctx, g, id, err)
-	}
-	res := &gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(secret),
-		AdminCredential: admin, RequiredModules: route.required}
-	if left > 0 {
-		res.AccessLeft = durationpb.New(left)
-	}
+	res.Credential, res.AdminCredential, res.RequiredModules = credentialOf(secret), admin, route.required
 	return connect.NewResponse(res), nil
 }
 
@@ -195,7 +192,13 @@ func sessionStartOf(g Gateway, m *gatewayv1.StartSessionRequest) (s SessionStart
 	if s.AgentRunID, err = optionalID(m.GetAgentRunId(), "agent_run_id"); err != nil {
 		return s, err
 	}
-	s.ToolCallID, err = optionalID(m.GetToolCallId(), "tool_call_id")
+	if s.ToolCallID, err = optionalID(m.GetToolCallId(), "tool_call_id"); err != nil {
+		return s, err
+	}
+	if s.ParentID, err = optionalID(m.GetParentSessionId(), "parent_session_id"); err != nil {
+		return s, err
+	}
+	s.AppSessionID, err = optionalID(m.GetAppSessionId(), "app_session_id")
 	return s, err
 }
 

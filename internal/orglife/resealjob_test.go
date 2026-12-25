@@ -201,7 +201,7 @@ func TestResealWorker(t *testing.T) {
 	require.ErrorIs(t, r.work(t, k, r.a.ID, 1, log), errBusy)
 	assert.NotContains(t, log.String(), "cannot be", "reported when the tries end")
 	assert.Contains(t, log.String(), "secrets moved to the key of the organization")
-	assert.Contains(t, log.String(), "count=9")
+	assert.Contains(t, log.String(), "count=13")
 	snooze, ok := errors.AsType[*river.JobSnoozeError](r.work(t, k, r.a.ID, resealTries, log))
 	require.True(t, ok)
 	assert.Equal(t, resealAgain, snooze.Duration)

@@ -2,6 +2,7 @@ package gateway_test
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net"
 	"sync"
@@ -16,6 +17,7 @@ import (
 type front struct {
 	net.Conn
 	user *userSide
+	life context.Context // of the test
 
 	mu      sync.Mutex
 	stuck   chan struct{}
@@ -29,7 +31,7 @@ type userSide struct{ net.Conn }
 
 func newFront(t *testing.T) *front {
 	u, c := net.Pipe()
-	f := &front{Conn: c, user: &userSide{u}}
+	f := &front{Conn: c, user: &userSide{u}, life: t.Context()}
 	t.Cleanup(func() { _ = u.Close(); _ = c.Close(); f.unstick() })
 	return f
 }
@@ -123,6 +125,8 @@ func (f *front) as(s *gateway.Session, k gateway.Kind) {
 		s.Exec = &gateway.Exec{Stdin: f, Stdout: f, Stderr: io.Discard, SetExitStatus: func(int) {}}
 	case gateway.KindDatagram:
 		s.Datagram = datagrams{f}
+	case gateway.KindHTTP:
+		f.asHTTP(s)
 	default:
 		s.Stream = f
 	}

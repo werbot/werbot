@@ -1,8 +1,12 @@
 package gateway
 
 import (
+	"context"
+	"errors"
 	"io"
 	"sync"
+
+	"github.com/werbot/werbot/internal/gateway/recorder"
 )
 
 // filterOutput passes the output of a filtered terminal or exec through its
@@ -15,8 +19,8 @@ import (
 // later write to a copy is refused) and restores the session's own terminal,
 // exec and recording. serve masks an exec before its filter (maskExec), so
 // a filter never gets the session credential; it runs the returned func
-// right after maskExec's flush.
-func filterOutput(s *Session) (restore func()) {
+// right after maskExec's flush. ctx is the context the session is served under.
+func filterOutput(ctx context.Context, s *Session) (restore func()) {
 	f := s.filter
 	if f == nil || s.Terminal == nil && s.Exec == nil {
 		return noRestore
@@ -24,7 +28,7 @@ func filterOutput(s *Session) (restore func()) {
 	rec := s.Recording
 	var streams []*lockedStream
 	stream := func(w io.Writer) io.Writer {
-		st := &lockedStream{w: f.Stream(tee{w: w, rec: rec})}
+		st := &lockedStream{w: f.Stream(tee{ctx: ctx, w: w, rec: rec})}
 		streams = append(streams, st)
 		return st
 	}
@@ -59,14 +63,20 @@ type readWriter struct {
 }
 
 // tee records what it writes, then writes it to w: the recording keeps the
-// output also while a pause holds the client side, as a connector records it.
+// output also while a pause holds the client side, as a connector records it. What
+// the recording failed on, which ends ctx before Output returns, is not written, nor
+// is anything after it; for any other end of ctx the held tail still is.
 type tee struct {
+	ctx context.Context
 	w   io.Writer
 	rec RecordingSink
 }
 
 func (t tee) Write(p []byte) (int, error) {
 	t.rec.Output(p)
+	if cause := context.Cause(t.ctx); errors.Is(cause, endCause(recorder.EndReasonRecordingUnavailable)) {
+		return 0, cause
+	}
 	return t.w.Write(p)
 }
 

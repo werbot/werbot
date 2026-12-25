@@ -31,8 +31,8 @@ message RecordDenialRequest {
   // the refused command (the gateway truncates)
   string command = 3 [(buf.validate.field).string.max_bytes = 1024];
   repeated string classes = 4 [(buf.validate.field).repeated = {
-    max_items: 7
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    max_items: 8
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
   repeated string reasons = 5 [(buf.validate.field).repeated = {max_items: 16, items: {string: {max_bytes: 128}}}];
 }

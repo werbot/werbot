@@ -17,7 +17,7 @@ export interface TimelineItem {
 }
 
 const order: TimelineKind[] = ['tool_call', 'session', 'approval', 'denial'];
-const dangerous = new Set(['destructive', 'privilege', 'secrets', 'egress']);
+const dangerous = new Set(['destructive', 'privilege', 'admin', 'secrets', 'egress']);
 const noNames = new Map<string, string>();
 const when = (t?: Timestamp) => (t ? timestampDate(t) : new Date(0));
 

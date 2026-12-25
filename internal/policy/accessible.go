@@ -37,7 +37,7 @@ func (s *Service) AccessibleResources(ctx context.Context, orgID, userID uuid.UU
 		if !ok {
 			continue
 		}
-		if reachable(ps.Authorize(Request{UserID: userID, TeamIDs: teams, ResourceID: r.ID, Action: typ.Actions[0],
+		if Reachable(ps.Authorize(Request{UserID: userID, TeamIDs: teams, ResourceID: r.ID, Action: typ.Actions[0],
 			IP: ip, Country: country, Time: at, IPBlocked: blocked})) {
 			out = append(out, r.ID)
 		}

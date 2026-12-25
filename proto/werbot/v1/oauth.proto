@@ -12,6 +12,11 @@ service OAuthConsentService {
   rpc ApproveAuthRequest(ApproveAuthRequestRequest) returns (ApproveAuthRequestResponse);
   // Ends the request; redirect_url hands the CLI interaction_required.
   rpc DenyAuthRequest(DenyAuthRequestRequest) returns (DenyAuthRequestResponse);
+  // Approves the sign-in to an application as the caller, without a consent
+  // screen; the three methods above do not find such a request, and this one
+  // finds no other. redirect_url hands the application its code or, when the
+  // caller may not open it, access_denied.
+  rpc ApproveAppAuthRequest(ApproveAppAuthRequestRequest) returns (ApproveAppAuthRequestResponse);
   rpc LookupDeviceCode(LookupDeviceCodeRequest) returns (LookupDeviceCodeResponse);
   rpc ApproveDeviceCode(ApproveDeviceCodeRequest) returns (ApproveDeviceCodeResponse);
   rpc DenyDeviceCode(DenyDeviceCodeRequest) returns (DenyDeviceCodeResponse);
@@ -52,6 +57,13 @@ message DenyAuthRequestRequest {
   string id = 1 [(buf.validate.field).string.uuid = true];
 }
 message DenyAuthRequestResponse {
+  string redirect_url = 1;
+}
+
+message ApproveAppAuthRequestRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message ApproveAppAuthRequestResponse {
   string redirect_url = 1;
 }
 

@@ -93,11 +93,11 @@ func (s mcpStage) mcpRes(t *testing.T, mode string, edit ...func(*mcpv1.Config))
 	return id
 }
 
-// bindUser binds user to resource and returns the binding.
-func (s mcpStage) bindUser(t *testing.T, user, resource uuid.UUID) string {
+// bindUser binds user to resource.
+func (s mcpStage) bindUser(t *testing.T, user, resource uuid.UUID) {
 	t.Helper()
 	owner := principal.With(context.Background(), principal.Principal{UserID: s.f.OwnerID, OrgID: s.f.OrgID, Role: "owner"})
-	return s.bind(owner, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: user.String(), ResourceId: resource.String()})
+	s.bind(owner, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: user.String(), ResourceId: resource.String()})
 }
 
 // connectUser runs the upstream authorization of user for resource.
