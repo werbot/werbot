@@ -137,7 +137,7 @@ func (p *Pipeline) openChild(ctx, pctx context.Context, parent *Session, set *ch
 	go func() {
 		defer close(done)
 		defer over()
-		runErr = p.Run((&sshClient{id: s.ID, ended: done}).ofParent(cctx, pctx), s, c)
+		runErr = p.Run((&sshClient{ended: done}).ofParent(cctx, pctx), s, c)
 	}()
 	select {
 	case o := <-c.opened:

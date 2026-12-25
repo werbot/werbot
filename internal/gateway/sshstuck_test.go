@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gossh "golang.org/x/crypto/ssh"
 
 	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
@@ -46,22 +45,18 @@ func TestStuckClient(t *testing.T) {
 			transport.deaf.Store(true)
 			e.p.active.Terminate(id, "terminated")
 			e.requireFreed(t, id, "terminated")
+			if slices.Contains(forwardKinds, kind) {
+				return // its end closes the connection in any case
+			}
+			require.Eventually(t, func() bool { return strings.Contains(e.log.String(), stuckLine) }, 2*time.Second, 5*time.Millisecond)
 			assert.Equal(t, 1, strings.Count(e.log.String(), stuckLine), "%s", e.log.String())
 			assert.Contains(t, e.log.String(), id.String())
 		})
 	}
 }
 
-// requireKept checks that a client keeps its n sessions, so its connection too,
-// past the grace.
-func (e *sshEnv) requireKept(t *testing.T, n int) {
-	t.Helper()
-	require.Never(t, func() bool { return e.p.active.used() != n }, 3*stuckGraceTest, stuckGraceTest/4, "a session is gone")
-	assert.NotContains(t, e.log.String(), stuckLine)
-}
-
-// A stopped client loses every session and its connection when its access is
-// revoked.
+// A stopped client loses every session when its access is revoked, and then its
+// connection.
 func TestStuckClientRevoked(t *testing.T) {
 	e := floodSSH(t, Config{}, "flood")
 	c, transport := e.deafClient(t)
@@ -71,75 +66,130 @@ func TestStuckClientRevoked(t *testing.T) {
 	e.f.setPolicy(compileTest(t, e.m, sshPolicies+`forbid (principal, action, resource);`, nil, res{"rflood", "flood", "flood"}))
 	e.p.reevaluate(time.Now(), true)
 	e.requireFreed(t, id, "access_revoked")
-	assert.Contains(t, e.log.String(), stuckLine)
+	require.Eventually(t, func() bool { return strings.Contains(e.log.String(), stuckLine) }, 2*time.Second, 5*time.Millisecond)
 }
 
-// A limit costs a stopped client nothing but the session: that one keeps its
-// slot until the client reads on, the connection stays.
-func TestStuckClientLimits(t *testing.T) {
-	for reason, later := range map[string]time.Duration{"idle_timeout": 2 * time.Minute, "max_duration": 2 * time.Hour} {
+// A stopped client whose only session ended by a limit keeps its connection for a
+// while: once it goes on, it reads what it has and can work on.
+func TestStuckClientAfterLimit(t *testing.T) {
+	for _, reason := range []string{"idle_timeout", "max_duration"} {
 		t.Run(reason, func(t *testing.T) {
-			e := floodSSH(t, Config{IdleTimeout: time.Minute, MaxDuration: time.Hour}, "flood")
+			e := floodSSH(t, Config{}, "flood")
 			c, transport := e.deafClient(t)
-			id := e.flooded(t, c, "stream")
+			id := e.flooded(t, c, "exec")
 			transport.deaf.Store(true)
-			e.p.active.expire(time.Now().Add(later))
-			e.requireKept(t, 1)
-			transport.wake()
+			e.p.active.Terminate(id, reason)
 			e.requireFreed(t, id, reason)
+			time.Sleep(3 * stuckGraceTest)
+			transport.wake()
 			_, code := run(t, c, false, "done")
 			assert.Zero(t, code, "a new session on the same connection")
+			time.Sleep(6 * stuckGraceTest) // the whole wait
+			requireAlive(t, c)
+			assert.NotContains(t, e.log.String(), stuckLine)
 		})
 	}
 }
 
-// An end that took no access away leaves the other sessions of the connection
-// alone, however long the client needs for it.
+// Whatever ends the session of a stopped client, the end does not wait for it, and
+// the other session of the connection goes on.
 func TestStuckClientKeepsOthers(t *testing.T) {
-	setup := func(t *testing.T) (*sshEnv, *gossh.Client, *deafConn) {
-		e := floodSSH(t, Config{}, "flood")
-		c, transport := e.deafClient(t)
-		e.opened(t, func() { startCommand(t, c, false, "wait") })
-		return e, c, transport
+	for kind := range openKinds {
+		if slices.Contains(forwardKinds, kind) {
+			continue
+		}
+		for _, reason := range []string{"idle_timeout", "max_duration", "terminated", "access_revoked"} {
+			t.Run(kind+" "+reason, func(t *testing.T) {
+				var recorded atomic.Int32 // recordings closed
+				e := floodSSH(t, Config{Recording: func(uuid.UUID, int, int, string) RecordingSink { return closeSink{closed: &recorded} }}, typeOf(kind))
+				c, transport := e.deafClient(t)
+				e.opened(t, func() { startCommand(t, c, false, "wait") })
+				id := e.flooded(t, c, kind)
+				transport.deaf.Store(true)
+				e.p.active.Terminate(id, reason)
+				e.p.active.Terminate(id, "recording_unavailable") // the first cause wins
+				e.requireOther(t, id, reason)
+				assert.EqualValues(t, 1, recorded.Load(), "the recording is closed")
+				transport.wake()
+				requireAlive(t, c)
+				assert.NotContains(t, e.log.String(), stuckLine)
+			})
+		}
 	}
-	requireOther := func(t *testing.T, e *sshEnv, c *gossh.Client, ended uuid.UUID, reason string) {
-		t.Helper()
-		requireEnds(t, e.f, ended, reason)
-		require.Equal(t, 1, e.p.active.used(), "the other session goes on")
-		requireAlive(t, c)
-		assert.NotContains(t, e.log.String(), stuckLine)
-	}
-	for _, kind := range []string{"shell", "stream"} {
-		t.Run(kind+" of a stopped client", func(t *testing.T) {
-			e, c, transport := setup(t)
-			id := e.flooded(t, c, kind)
-			transport.deaf.Store(true)
-			e.p.active.Terminate(id, "idle_timeout")
-			e.requireKept(t, 2)
-			transport.wake()
-			requireOther(t, e, c, id, "idle_timeout")
-		})
-	}
-	t.Run("stream of a slow client", func(t *testing.T) {
-		e, c, transport := setup(t)
-		id := e.opened(t, func() {
-			st, err := c.Dial("tcp", "10.0.0.5:5432")
-			require.NoError(t, err)
-			transport.slow.Store(true)
-			go func() { _, _ = io.Copy(io.Discard, st) }()
-		})
-		require.Eventually(t, func() bool { return e.p.active.countersOf(id).load()[1] > 1<<20 }, 10*time.Second, 5*time.Millisecond)
-		e.p.active.Terminate(id, "max_duration")
-		require.Eventually(t, func() bool { return e.p.active.used() < 2 }, 10*time.Second, 5*time.Millisecond)
-		transport.slow.Store(false)
-		requireOther(t, e, c, id, "max_duration")
+}
+
+// closeSink is a recording that counts its Close.
+type closeSink struct {
+	nopSink
+	closed *atomic.Int32
+}
+
+func (s closeSink) Close(context.Context) error { s.closed.Add(1); return nil }
+
+// requireOther waits for the end of session id, one of two, while its client still
+// holds it.
+func (e *sshEnv) requireOther(t *testing.T, id uuid.UUID, reason string) {
+	t.Helper()
+	require.Eventually(t, func() bool { return e.p.active.used() == 1 }, 10*stuckGraceTest, 5*time.Millisecond, "the slot is taken")
+	requireEnds(t, e.f, id, reason)
+	require.Equal(t, 1, e.p.active.used(), "the other session goes on")
+}
+
+// A forward that the user cancels ends too when its client does not answer for the
+// connection at the target.
+func TestStuckForwardCanceled(t *testing.T) {
+	e := floodSSH(t, Config{}, "flood")
+	c, _ := e.deafClient(t)
+	e.opened(t, func() { startCommand(t, c, false, "wait") })
+	id := e.opened(t, func() { openKinds["unanswered forward"](t, c) })
+	require.True(t, sendForward(t, c, cancelTCPIPForward, "127.0.0.1", 8082))
+	e.requireOther(t, id, "closed")
+	requireAlive(t, c)
+	assert.NotContains(t, e.log.String(), stuckLine)
+}
+
+// A slow client that reads is not cut: it gets what was on its way, and its
+// connection stays.
+func TestSlowClientKeepsConnection(t *testing.T) {
+	e := floodSSH(t, Config{}, "flood")
+	c, transport := e.deafClient(t)
+	e.opened(t, func() { startCommand(t, c, false, "wait") })
+	var got atomic.Int64
+	id := e.opened(t, func() {
+		st, err := c.Dial("tcp", "10.0.0.5:5432")
+		require.NoError(t, err)
+		transport.slow.Store(true)
+		go func() { n, _ := io.Copy(io.Discard, st); got.Store(n) }()
 	})
-	t.Run("forward the user canceled", func(t *testing.T) { // its local target answers nothing
-		e, c, _ := setup(t)
-		e.opened(t, func() { openKinds["unanswered forward"](t, c) })
-		go func() { _, _, _ = c.SendRequest(cancelTCPIPForward, true, gossh.Marshal(fwdMsg{"127.0.0.1", 8082})) }()
-		e.requireKept(t, 2)
-	})
+	require.Eventually(t, func() bool { return e.down(id) > 1<<20 }, 10*time.Second, 5*time.Millisecond)
+	sent := e.down(id)
+	e.p.active.Terminate(id, "max_duration")
+	e.requireOther(t, id, "max_duration")
+	transport.slow.Store(false)
+	require.Eventually(t, func() bool { return got.Load() >= sent }, 5*time.Second, 5*time.Millisecond, "what was sent")
+	requireAlive(t, c)
+	assert.NotContains(t, e.log.String(), stuckLine)
+}
+
+// down is the bytes session id sent its client.
+func (e *sshEnv) down(id uuid.UUID) int64 { return e.p.active.countersOf(id).load()[1] }
+
+// The grace counts from the end of the session, not from that of its target: a
+// command that is over, its client in a pager, keeps its output and its status.
+func TestPausedClientGetsOutput(t *testing.T) {
+	e := floodSSH(t, Config{}, "flood")
+	c, _ := e.deafClient(t)
+	s, err := c.NewSession()
+	require.NoError(t, err)
+	out, err := s.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, s.Start("long"))
+	time.Sleep(4 * stuckGraceTest)
+	n, err := io.Copy(io.Discard, out)
+	require.NoError(t, err)
+	assert.EqualValues(t, longOutput, n)
+	assert.Equal(t, 7, exitCode(t, s.Wait()))
+	assert.NotContains(t, e.log.String(), stuckLine)
 }
 
 // A client is watched while its session still waits for the gates: it holds a
@@ -158,7 +208,7 @@ func TestStuckClientGated(t *testing.T) {
 	transport.deaf.Store(true)
 	e.p.active.Terminate(id, "terminated")
 	e.requireFreed(t, id, "terminated")
-	assert.Contains(t, e.log.String(), stuckLine)
+	require.Eventually(t, func() bool { return strings.Contains(e.log.String(), stuckLine) }, 2*time.Second, 5*time.Millisecond)
 }
 
 // A client that lives, but reads nothing of a session, loses that session and

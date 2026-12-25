@@ -66,14 +66,14 @@ func (h *sshHandler) serveSession(s ssh.Session) int {
 		}
 	}
 	r := h.sessionRequest(s, resource, pty, isPty)
-	defer session(sctx)() // from Open on: the idle limit never closes a wait for an approval
 	stop := keepalive(sctx, h.keepalive)
-	sess, err := h.p.Open(sctx, r)
+	sess, done, err := h.open(sctx, clientOf(sctx), r)
 	stop()
 	if err != nil {
 		say(openOut(r, s, err), openText(err, resource, r.Kind, h.p.ctl.Policy()))
 		return 1
 	}
+	defer done()
 	h.withKeepalive(sctx, sess)
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed

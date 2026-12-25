@@ -106,13 +106,39 @@ func (p *Pipeline) reevaluate(now time.Time, all bool) {
 	}
 }
 
+// granted reports, also after session id is over, whether the current policy would
+// still allow it.
+func (p *Pipeline) granted(id uuid.UUID) func() bool {
+	e := p.active.evaluationOf(id)
+	return func() bool {
+		pol, now := p.ctl.Policy(), time.Now()
+		if pol == nil {
+			return true
+		}
+		_, stale := p.stale(now)
+		_, ok := recheck(pol, e, now)
+		return ok && !stale
+	}
+}
+
+// evaluationOf is the evaluation of the opened session id.
+func (a *activeSessions) evaluationOf(id uuid.UUID) evaluation {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.sessions[id].evaluation(id)
+}
+
+func (t *tracked) evaluation(id uuid.UUID) evaluation {
+	return evaluation{id: id, req: t.req, kind: t.kind, host: t.host}
+}
+
 func (a *activeSessions) toEvaluate(version string, all bool) []evaluation {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out []evaluation
 	for id, t := range a.sessions {
 		if all || t.version != version {
-			out = append(out, evaluation{id: id, req: t.req, kind: t.kind, host: t.host})
+			out = append(out, t.evaluation(id))
 		}
 	}
 	return out

@@ -72,39 +72,22 @@ func nextChild(t *testing.T, started <-chan startedChild) startedChild {
 	}
 }
 
-// A child whose access was taken ends although its client stopped, and so does its
-// parent: nothing less than the end of the connection frees the write.
+// A child ends although its client stopped, whatever ended it, and so does its
+// parent, whose stream it shares. The other session of the connection goes on.
 func TestStuckChild(t *testing.T) {
-	for _, reason := range []string{"terminated", "access_revoked", "policy_stale"} {
+	for _, reason := range []string{"terminated", "access_revoked", "policy_stale", "idle_timeout", "max_duration", "recording_unavailable"} {
 		t.Run(reason, func(t *testing.T) {
 			e, started := childSSH(t, Config{}, stuckGraceTest, true)
 			c, transport := e.deafClient(t)
+			e.opened(t, func() { startCommand(t, c, false, "wait") })
 			_, k := e.stream(t, c, started)
 			transport.deaf.Store(true)
 			e.p.active.Terminate(k.id, reason)
-			e.requireFreed(t, k.id, reason)
+			e.requireOther(t, k.id, reason)
 			requireEnds(t, e.f, k.parent, "closed")
-			assert.Contains(t, e.log.String(), stuckLine)
-			assert.Contains(t, e.log.String(), k.id.String())
-		})
-	}
-}
-
-// Any other end of a child costs a stopped client nothing but the command: once it
-// reads on, its connection is as it was.
-func TestStuckChildOtherEnds(t *testing.T) {
-	for _, reason := range []string{"idle_timeout", "max_duration", "recording_unavailable"} {
-		t.Run(reason, func(t *testing.T) {
-			e, started := childSSH(t, Config{}, stuckGraceTest, true)
-			c, transport := e.deafClient(t)
-			_, k := e.stream(t, c, started)
-			transport.deaf.Store(true)
-			e.p.active.Terminate(k.id, reason)
-			e.requireKept(t, 2)
 			transport.wake()
-			e.requireFreed(t, k.id, reason)
-			_, code := run(t, c, false, "done")
-			assert.Zero(t, code, "a new session on the same connection")
+			requireAlive(t, c)
+			assert.NotContains(t, e.log.String(), stuckLine)
 		})
 	}
 }

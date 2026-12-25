@@ -38,14 +38,14 @@ func (h *sshHandler) serveSFTP(s ssh.Session) int {
 	r := h.request(sctx, resource, KindExec, Window{}, "")
 	r.Command, r.Action, r.Notice, r.ToolCall = connector.SFTPCommand, sftpAction(), notice, toolCallOf(s.Environ())
 	r.MFA.Prompt, r.MFA.Notice = noticePrompt(notice), true
-	defer session(sctx)() // from Open on: the idle limit never closes a wait for an approval
 	stop := keepalive(sctx, h.keepalive)
-	sess, err := h.p.Open(sctx, r)
+	sess, done, err := h.open(sctx, clientOf(sctx), r)
 	stop()
 	if err != nil {
 		say(notice, openText(err, resource, "sftp", h.p.ctl.Policy()))
 		return 1
 	}
+	defer done()
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
 		h.p.abort(sess)

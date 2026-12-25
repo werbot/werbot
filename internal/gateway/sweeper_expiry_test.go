@@ -157,3 +157,29 @@ func TestBestEffortKeepsSessions(t *testing.T) {
 		require.NotContains(t, e.log.String(), "policy is stale")
 	})
 }
+
+// Expected: whether a session would still be allowed follows the current policy, also
+// after its end, and in strict mode the tunnel.
+func TestGrantedAfterEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newPipeEnv(t, 10)
+		expiry := time.Now().Add(24 * time.Hour).Unix()
+		e.f.setPolicy(e.jitPolicy(t, "v1", until(expiry, 0), nil, "strict"))
+		s, _ := e.jitSessions(t)
+		granted := e.p.granted(s.ID)
+		e.p.active.Terminate(s.ID, "idle_timeout")
+		require.Equal(t, []string{"idle_timeout"}, e.endedWith(s.ID))
+		require.True(t, granted())
+		e.f.lose()
+		time.Sleep(StaleAfter)
+		require.True(t, granted())
+		time.Sleep(time.Second)
+		require.False(t, granted(), "stale")
+		e.f.reconnect()
+		require.True(t, granted())
+		e.f.setPolicy(nil)
+		require.True(t, granted(), "no policy yet")
+		e.f.setPolicy(compileV(t, e.m, "v2", `forbid (principal, action, resource);`))
+		require.False(t, granted(), "refused")
+	})
+}

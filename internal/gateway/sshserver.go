@@ -32,7 +32,8 @@ type sshFront struct {
 	log              *slog.Logger
 	handshakeTimeout time.Duration // closes a connection that has not authenticated by then
 	keepalive        time.Duration // keepalive@openssh.com period while a session waits to open
-	stuckGrace       time.Duration // how long a client may hold a session after its end (sshClient.watch)
+	stuckGrace       time.Duration // how long a client holds a session after its end (sshClient.watch)
+	leftWait         time.Duration // how long a connection without a session waits for a client that still reads (connIdle.waitLeft)
 
 	once   sync.Once
 	srv    *ssh.Server   // shared by every listener; built by the first Serve
@@ -42,7 +43,7 @@ type sshFront struct {
 var _ Front = (*sshFront)(nil)
 
 func newSSHFront(cfg Config, hostKey gossh.Signer, logger *slog.Logger) *sshFront {
-	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 30 * time.Second}
+	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: 5 * time.Minute}
 }
 
 func (*sshFront) Name() string { return "ssh" }
@@ -83,6 +84,7 @@ func (f *sshFront) server(p *Pipeline) *ssh.Server {
 
 func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 	h := &sshHandler{p: p, log: f.log, keepalive: f.keepalive, stuckGrace: f.stuckGrace}
+	people := &leftByPerson{n: map[uuid.UUID]int{}}
 	srv := &ssh.Server{
 		Version:          "Werbot_" + strings.ReplaceAll(version.Version, "-", "_"),
 		PublicKeyHandler: h.auth,
@@ -94,7 +96,7 @@ func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 		SubsystemHandlers: map[string]ssh.SubsystemHandler{"sftp": h.sftp}, // any other name is refused at request level
 		ConnCallback: func(ctx ssh.Context, conn net.Conn) net.Conn {
 			ctx.SetValue(transportKey{}, transportOf(conn))
-			idle := newConnIdle(conn, f.cfg.IdleTimeout)
+			idle := newConnIdle(f.cfg.IdleTimeout, leftCalls{conn: conn, people: people, log: f.log, grace: f.stuckGrace, limit: f.leftWait, by: map[*sshClient]int{}})
 			ctx.SetValue(connIdleKey{}, idle)
 			return newHandshakeConn(ctx, conn, f.handshakeTimeout, func() { idle.stop(); h.authFailed(ctx) })
 		},
@@ -227,14 +229,15 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.Prohibited, usageText)
 		return
 	}
-	ec := &earlyChannel{nc: nc, client: &sshClient{}}
+	ec := &earlyChannel{nc: nc, client: newSSHClient()}
 	r := h.request(ctx, resource, kind, Window{}, net.JoinHostPort(d.Host, strconv.FormatUint(uint64(d.Port), 10)))
 	r.Accept = ec.accept
-	sess, err := h.p.Open(ctx, r)
+	sess, done, err := h.open(ctx, ec.client, r)
 	if err != nil {
 		ec.reject(openText(err, resource, kind, h.p.ctl.Policy()))
 		return
 	}
+	defer done()
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
 		h.p.abort(sess)
@@ -248,8 +251,8 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 	}
 	defer ch.Close() //nolint:errcheck // the client may be gone
 	attach(sess, kind, ch)
-	defer session(ctx)()
 	_ = h.run(ctx, ec.client, sess, c) // the pipeline logs connector errors
+	done()                             // before the close, which may wait for the client
 }
 
 // request is the OpenRequest of the key that signed the handshake; a

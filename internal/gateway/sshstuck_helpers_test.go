@@ -64,6 +64,8 @@ func floodWrites(ctx context.Context, w io.Writer) {
 	}
 }
 
+const longOutput = 5 << 20
+
 // floodExec floods the client; the command "wait" sends nothing until the
 // session ends, "done" ends at once.
 func floodExec(ctx context.Context, e *Exec) {
@@ -71,6 +73,9 @@ func floodExec(ctx context.Context, e *Exec) {
 	case "wait":
 		<-ctx.Done()
 	case "done":
+	case "long": // ends by itself, with more output than a window holds
+		_, _ = e.Stdout.Write(make([]byte, longOutput))
+		e.SetExitStatus(7)
 	case connector.SFTPCommand:
 		floodWrites(ctx, e.Stdout)
 	default:
@@ -206,7 +211,7 @@ func startCommand(t *testing.T, c *gossh.Client, pty bool, cmd string) {
 }
 
 // stuckGraceTest is stuckGrace in the tests.
-const stuckGraceTest = 200 * time.Millisecond
+const stuckGraceTest = 500 * time.Millisecond
 
 // floodSSH is an SSH front over the resource "flood" of type typ, one on which
 // every kind of session floods its client.
@@ -230,7 +235,7 @@ func serveFlood(t *testing.T, cfg Config, typ, policies string, grace time.Durat
 	e.m["rflood"] = uuid.New()
 	e.f.setPolicy(compileTest(t, e.m, policies, nil, res{"rflood", "flood", typ}))
 	f := e.front(cfg, e.host)
-	f.stuckGrace = grace
+	f.stuckGrace, f.leftWait = grace, 6*grace
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	e.addr = e.serve(t, f, ln)

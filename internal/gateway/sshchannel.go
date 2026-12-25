@@ -60,3 +60,33 @@ func attach(s *Session, kind Kind, ch gossh.Channel) {
 		s.Stream = ch
 	}
 }
+
+// openForwarded opens a forwarded-tcpip channel for b on conn to client, from origin addr:port.
+func openForwarded(conn gossh.Conn, client *sshClient, b bindAddr, addr string, port uint32) (io.ReadWriteCloser, error) {
+	client.calls.Add(1) // the client confirms the channel
+	defer client.calls.Add(-1)
+	var ch gossh.Channel
+	var err error
+	open := func() {
+		var reqs <-chan *gossh.Request
+		if ch, reqs, err = conn.OpenChannel("forwarded-tcpip", gossh.Marshal(forwardedTCPIP{b.Host, b.Port, addr, port})); err == nil {
+			go gossh.DiscardRequests(reqs)
+		}
+	}
+	tooLate := func() {
+		if err == nil {
+			_ = ch.Close()
+		}
+	}
+	if !client.do(open, tooLate) {
+		return nil, io.ErrClosedPipe
+	}
+	if err != nil {
+		return nil, err
+	}
+	c := client.channel(ch)
+	if closed(client.left) { // confirmed at the last moment: its connector is gone
+		return nil, c.Close()
+	}
+	return c, nil
+}
