@@ -48,7 +48,7 @@ type Connector interface {
 }
 
 // TargetDialer marks a connector that reaches its target through Session.Dial
-// (telnet, tcp, udp). Open checks the host it dials against Config.DenyLocalTargets
+// (every built-in one). Open checks the host it dials against Config.DenyLocalTargets
 // before StartSession, so a refusal is a target_not_allowed denial, not a failed session.
 type TargetDialer interface{ DialsTarget() }
 

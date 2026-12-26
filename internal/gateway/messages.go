@@ -65,7 +65,7 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 	if r, ok := errors.AsType[restriction](err); ok {
 		return string(r)
 	}
-	return cmp.Or(filterText(err, resource, kind, pol), secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
+	return cmp.Or(localText(err), filterText(err, resource, kind, pol), secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
 }
 
 // filterText is the user text of a refusal of the output filters; "" for
@@ -112,7 +112,7 @@ func runText(err error, resource string) string {
 	if errors.Is(err, ErrConsoleUnavailable) {
 		return ErrConsoleUnavailable.Error()
 	}
-	return "Connection to " + resource + " failed"
+	return cmp.Or(localText(err), "Connection to "+resource+" failed")
 }
 
 // say writes msg as one line with CRLF line ends, as a terminal needs them.

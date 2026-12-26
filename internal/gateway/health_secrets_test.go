@@ -65,3 +65,16 @@ func TestHealthWithoutStores(t *testing.T) {
 }
 
 func noDial(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") }
+
+// A resource on the server's own host keeps that reason, and is logged with
+// it, while its secret store fails too.
+func TestHealthStoreKeepsLocalTarget(t *testing.T) {
+	h, _, log := localHealthEnv(t, true, hres(1, "hprobe", "127.0.0.1"))
+	h.stores = secrets.New(&fakeControl{}, noDial, false, metrics.NewRegistry(), nil, nil)
+	st, f := testStore(t, valueMarker, uid(1))
+	h.stores.Update([]*gatewayv1.SecretStore{st})
+	f.set(func(f *storeFake) { f.pingErr = errors.New("down") })
+	h.pass(t.Context(), uid(0), nil)
+	require.Equal(t, wantLocalHealth, h.take()[0].GetError())
+	require.Contains(t, log.String(), "resource=r1 ")
+}

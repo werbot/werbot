@@ -42,7 +42,7 @@ func TestEmbeddedGatewayRefusesPostgresOnServerDB(t *testing.T) {
 	_, err = c.Dial("tcp", "pg:"+strconv.Itoa(int(pc.Port)))
 	oe, ok := errors.AsType[*gossh.OpenChannelError](err)
 	require.True(t, ok, "not a channel refusal: %v", err)
-	assert.Equal(t, "Access denied", oe.Message)
+	assert.Equal(t, refusedText, oe.Message)
 	assert.Zero(t, sessionCount(t, s, res), "refused before StartSession")
 
 	// denials reach the server with the next heartbeat (every 15s); the

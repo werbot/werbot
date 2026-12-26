@@ -175,7 +175,8 @@ var gatewayRefusals = map[string]string{
 	notReadyText:                 "error",
 	busyText:                     "error",
 	"mcp upstream not connected": "error",
-	"Gateway pool is missing a required module, contact your administrator": "error",
+	"Gateway pool is missing a required module, contact your administrator":                                        "error",
+	"This gateway does not open targets on the server's own host or its database host, contact your administrator": "denied",
 }
 
 // connectFailures are the gateway's texts for a connector that could not

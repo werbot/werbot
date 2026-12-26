@@ -21,7 +21,7 @@ type Connector interface {
 }
 ```
 
-`Session` carries the fields of its kind: `Terminal`, `Exec`, `Stream` or `Datagram` (a `Datagrams` with `Recv`, `Send` and `Close`), plus `Target`, `PinKey`, `SignCert`, `CheckHostCert`, `Recording`, `Resource`, `Secret` and `Dial`. `Dial` connects to the target; on the embedded gateway it refuses local addresses. A connector that reaches its target through `Dial` (`telnet`, `tcp`, `udp`) also implements `TargetDialer` (`DialsTarget()`), so the pipeline checks the host before it starts the session.
+`Session` carries the fields of its kind: `Terminal`, `Exec`, `Stream` or `Datagram` (a `Datagrams` with `Recv`, `Send` and `Close`), plus `Target`, `PinKey`, `SignCert`, `CheckHostCert`, `Recording`, `Resource`, `Secret` and `Dial`. `Dial` connects to the target; on the embedded gateway it refuses local addresses. A connector that reaches its target through `Dial` (every built-in one) also implements `TargetDialer` (`DialsTarget()`), so the pipeline checks the host before it starts the session.
 
 ## What the pipeline does
 
@@ -59,7 +59,7 @@ Besides `primary` and `agent_readonly`, a resource has a third credential slot, 
 - Not log: return the error.
 - Start nothing before the first `Serve` (0 goroutines, 0 listeners).
 - Return from `Serve` when `ctx` is canceled.
-- Reach the target only through `Session.Dial`, with the context of the session: the gateway closes these connections with the session. A connector that dials by itself (`ssh`) closes its connection when `ctx` ends.
+- Reach the target only through `Session.Dial`, with the context of the session: the gateway closes these connections with the session.
 - Write output and input to `Recording.Output` and `Recording.Input`.
 - Verify the target host key through `PinKey` (TOFU through the server), or through `CheckHostCert` where the resource requires a host certificate.
 - Take copy buffers from the shared `sync.Pool`.

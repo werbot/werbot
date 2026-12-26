@@ -20,8 +20,11 @@ import (
 
 func init() { gateway.RegisterConnector(Connector{DialTimeout: 10 * time.Second}) }
 
-// Connector serves "ssh" sessions; DialTimeout bounds the dial and the handshake.
+// Connector serves "ssh" sessions; DialTimeout bounds the handshake with the target.
 type Connector struct{ DialTimeout time.Duration }
+
+// DialsTarget marks the connector as dialing through Session.Dial.
+func (Connector) DialsTarget() {}
 
 // Type is "ssh".
 func (Connector) Type() string { return "ssh" }
@@ -103,7 +106,7 @@ func (c Connector) login(ctx context.Context, s *gateway.Session, cfg *sshv1.Con
 		return nil, nil, err
 	}
 
-	client, err := connect(ctx, (&net.Dialer{Timeout: c.DialTimeout}).DialContext, addr, ccfg, c.DialTimeout)
+	client, err := connect(ctx, s.Dial, addr, ccfg, c.DialTimeout)
 	if err != nil {
 		return nil, nil, err
 	}
