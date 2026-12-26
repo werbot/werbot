@@ -74,7 +74,10 @@ Over the API, `InstanceService/ListInstanceAdmins` lists the instance admins, th
 
 - The last instance admin who can manage the installation keeps the right.
 - What the right opened ends at once: the console at the next request, every [support access](support-access.md) of that person with its live sessions, and their support requests that wait.
+- A change of the installation that they have already sent and that still waits is refused with `you are no longer an instance admin`.
 - Their memberships and sign-ins stay.
+
+When others keep the account busy, the server tries again for up to 8 seconds in all. After that it answers `the right has not been taken away, try again later`, and nothing has changed.
 
 ### Offboard a person of support
 

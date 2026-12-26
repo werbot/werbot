@@ -118,6 +118,7 @@ test('the refusals of support access have their own words', () => {
 		['connection test failed', Code.FailedPrecondition, m.error_support_test_failed],
 		['mfa factor required for support access: failed precondition', Code.FailedPrecondition, m.error_support_requester_no_factor],
 		['busy, try again later', Code.Unavailable, m.error_busy],
+		['too many calls of this kind at the moment, nothing has changed, try again later', Code.Unavailable, m.error_busy],
 		['the account of a support requester is in use, try again later: unavailable', Code.Unavailable, m.error_support_requester_busy]
 	];
 	for (const [raw, code, text] of said) expect(errorMessage(new ConnectError(raw, code)), raw).toBe(text());

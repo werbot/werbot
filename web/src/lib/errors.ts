@@ -48,6 +48,7 @@ const unavailable: Partial<Record<string, () => string>> = {
 	'the account has not been deleted, try again later': m.error_account_not_deleted,
 	'the account of a support requester is in use, try again later': m.error_support_requester_busy,
 	'busy, try again later': m.error_busy,
+	'too many calls of this kind at the moment, nothing has changed, try again later': m.error_busy,
 	'the right has not been taken away, try again later': m.error_admin_not_removed
 };
 

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
 
@@ -106,10 +107,13 @@ type Config struct {
 }
 
 // Service decides who gets support access and until when.
-type Service struct{ cfg Config }
+type Service struct {
+	cfg      Config
+	deciding *dbx.Places // by organization (about)
+}
 
 // New returns a Service.
-func New(cfg Config) *Service { return &Service{cfg: cfg} }
+func New(cfg Config) *Service { return &Service{cfg: cfg, deciding: dbx.DecisionPlaces(cfg.Pool)} }
 
 // Request is a support access request. ExpiresAt is until when an owner can decide,
 // once the access has started when it ends or has ended. RequestedBy is nil and

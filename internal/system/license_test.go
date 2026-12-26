@@ -46,7 +46,15 @@ func newLicEnv(t *testing.T) licEnv {
 	require.NoError(t, e.lic.Load(context.Background()))
 	require.NotEqual(t, uuid.Nil, e.lic.InstallationID())
 	e.h = system.NewLicenseHandler(e.lic)
+	e.setAdmin(t, e.f.OwnerID, true)
 	return e
+}
+
+// setAdmin gives user the right of an instance admin or takes it.
+func (e licEnv) setAdmin(t *testing.T, user uuid.UUID, admin bool) {
+	t.Helper()
+	_, err := e.sys.Exec(context.Background(), "UPDATE users SET instance_admin = $2 WHERE id = $1", user, admin)
+	require.NoError(t, err)
 }
 
 // payload is a saml license for this installation, valid for a year.

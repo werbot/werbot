@@ -147,3 +147,31 @@ func TestOAuthCARequiresInstanceAdmin(t *testing.T) {
 	_, _, data = lastAudit(t, r.pool, r.org, "ca.rotation.finish")
 	assert.JSONEq(t, fmt.Sprintf(`{"purpose": "oauth", "generation": %d, "force": true, "key_store": "test"}`, before.Generation+1), data)
 }
+
+// TestOAuthRotationLostRight: an instance admin whose right is gone when the change is
+// made neither starts nor finishes the rotation of the AS key, and there is no event; the
+// same calls with the right get through.
+func TestOAuthRotationLostRight(t *testing.T) {
+	svc, pool, f := rotationStand(t)
+	ctx := context.Background()
+	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box))
+	owner := f.Principal(f.OwnerID)
+	owner.InstanceAdmin = true
+	steps := map[string]func() error{
+		"idle":     func() error { _, err := svc.StartRotation(ctx, owner, CAPurposeOAuth, ""); return err },
+		"rotating": func() error { _, err := svc.FinishRotation(ctx, owner, CAPurposeOAuth, true); return err },
+	}
+	for _, step := range []string{"idle", "rotating"} {
+		before, err := oauth.ReadState(ctx, svc.pool)
+		require.NoError(t, err)
+		events := count(t, pool, "SELECT count(*) FROM audit_event")
+		setInstanceAdmin(t, pool, f.OwnerID, false)
+		require.EqualError(t, steps[step](), "you are no longer an instance admin: permission denied", step)
+		after, err := oauth.ReadState(ctx, svc.pool)
+		require.NoError(t, err)
+		assert.Equal(t, before, after, step)
+		assert.Equal(t, events, count(t, pool, "SELECT count(*) FROM audit_event"), step)
+		setInstanceAdmin(t, pool, f.OwnerID, true)
+		require.NoError(t, steps[step](), "control: %s", step)
+	}
+}

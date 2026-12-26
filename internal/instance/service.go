@@ -2,6 +2,7 @@ package instance
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rpcid"
 )
@@ -106,10 +108,10 @@ func (s *Service) CreateOrganization(ctx context.Context, name, ownerEmail strin
 	var out Organization
 	err = s.system(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		id, err := s.orgs.CreateOrganization(ctx, tx, name, uuid.Nil)
-		if err != nil {
-			return err
+		if err == nil {
+			err = s.orgs.InviteOwner(ctx, tx, id, ownerEmail)
 		}
-		if err := s.orgs.InviteOwner(ctx, tx, id, ownerEmail); err != nil {
+		if err := stillAdmin(ctx, tx, p, err); err != nil {
 			return err
 		}
 		if err := auditOrgCreate(ctx, tx, p, id, name); err != nil {
@@ -191,7 +193,8 @@ func (s *Service) UpdateSettings(ctx context.Context, in Settings, paths []strin
 	}
 	var out Settings
 	err = s.system(ctx, func(tx pgx.Tx, q *dbq.Queries) (err error) {
-		if out.OrgCreation, err = q.SetOrgCreation(ctx, in.OrgCreation); err != nil {
+		out.OrgCreation, err = q.SetOrgCreation(ctx, in.OrgCreation)
+		if err := stillAdmin(ctx, tx, p, err); err != nil {
 			return err
 		}
 		return audit(ctx, tx, p, auditlog.Event{Action: "instance.settings.update", TargetType: "installation",
@@ -231,8 +234,15 @@ func (s *Service) DeleteUser(ctx context.Context, email string) error {
 		return err
 	}
 	err = s.orgs.ChangingMembers(ctx, p.UserID, func(ctx context.Context) error {
-		return s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) error {
+		return s.system(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
+			own, err := lockOwn(ctx, tx, q, p, email)
+			if err != nil {
+				return err
+			}
 			id, err := s.orgs.DeleteUser(ctx, tx, email)
+			if !own {
+				err = stillAdmin(ctx, tx, p, err)
+			}
 			if err != nil {
 				return err
 			}
@@ -240,15 +250,31 @@ func (s *Service) DeleteUser(ctx context.Context, email string) error {
 				Data: map[string]any{"email": strings.ToLower(email)}})
 		})
 	})
-	return orBusy(ctx, err, "the deletion of an account by an instance admin", errNotDeleted)
+	if ctx.Err() == nil && apperr.IsBusy(err) {
+		slog.WarnContext(ctx, "database busy: the deletion of an account by an instance admin is given up", "err", err)
+		return errNotDeleted
+	}
+	return err
 }
 
-// orBusy is err, the end of the transaction of what, or busy when the database gave up a
-// wait: then nothing has changed.
-func orBusy(ctx context.Context, err error, what string, busy error) error {
-	if ctx.Err() == nil && apperr.IsBusy(err) {
-		slog.WarnContext(ctx, "database busy: "+what+" is given up", "err", err)
-		return busy
+// lockOwn reports whether email is that of p, whose account is gone after the deletion:
+// then p must be an instance admin before it, and stays one until tx ends.
+func lockOwn(ctx context.Context, tx pgx.Tx, q *dbq.Queries, p principal.Principal, email string) (bool, error) {
+	own, err := q.HasEmail(ctx, dbq.HasEmailParams{ID: p.UserID, Email: email})
+	if err != nil || !own {
+		return false, err
+	}
+	if err := orgstate.LockInstallation(ctx, tx); err != nil {
+		return false, err
+	}
+	return true, orgstate.RequireAdmin(ctx, tx, p.UserID)
+}
+
+// stillAdmin is err, the end of what p changed in tx, or the refusal when p is no instance
+// admin any more: the change can have waited since admin.
+func stillAdmin(ctx context.Context, tx pgx.Tx, p principal.Principal, err error) error {
+	if lost := orgstate.RequireAdmin(ctx, tx, p.UserID); err == nil || errors.Is(lost, apperr.ErrPermissionDenied) {
+		return lost
 	}
 	return err
 }

@@ -92,6 +92,9 @@ func (l *Lifecycle) Suspend(ctx context.Context, admin principal.Principal, orgI
 		if err := l.signOut(ctx, tx, orgID); err != nil {
 			return fmt.Errorf("orglife: sign out: %w", err)
 		}
+		if err := orgstate.RequireAdmin(ctx, tx, admin.UserID); err != nil { // the sign-out can have waited
+			return err
+		}
 		return changedByAdmin(ctx, tx, admin, o, "suspend", nil)
 	})
 }

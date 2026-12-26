@@ -210,9 +210,10 @@ func TestRemoveLastInstanceAdmin(t *testing.T) {
 	assert.Equal(t, []event{by(s.OwnerID, "instance.admin.remove", "user", s.OwnerID.String(), map[string]any{"email": s.emailOf(t, s.OwnerID)})}, s.events(t, nil))
 }
 
-// TestRemoveInstanceAdminBusy: somebody stands in the queue of the support access that
-// ends, or has the account, until the database gives up the wait. The answer says that
-// the right is still there, nothing has changed, and the same call gets through later.
+// TestRemoveInstanceAdminBusy: somebody stands in the queue of the requester or in that of
+// the support access that ends, or has the account or the installation, until the database
+// gives up the wait of each try. The answer says that the right is still there, nothing has
+// changed, and the same call gets through later.
 func TestRemoveInstanceAdminBusy(t *testing.T) {
 	s := newStand(t)
 	a := s.NewOrg(t, "a")
@@ -225,7 +226,9 @@ func TestRemoveInstanceAdminBusy(t *testing.T) {
 		lock  string
 		waits string // the statement whose wait the test ends as statement_timeout does (57014); jobs of the server can wait too
 	}{
-		"the account":        {"SELECT FROM users WHERE id = $2 AND $1::uuid IS NOT NULL FOR UPDATE", "-- name: RemoveInstanceAdmin "},
+		"the account": {"SELECT FROM users WHERE id = $2 AND $1::uuid IS NOT NULL FOR UPDATE", "-- name: RemoveInstanceAdmin "},
+		"the queue": {"SELECT pg_advisory_xact_lock_shared(1465079120, hashtext($2::uuid::text)) WHERE $1::uuid IS NOT NULL",
+			"SELECT pg_advisory_xact_lock($1, hashtext("},
 		"the installation":   {"SELECT FROM installation WHERE $1::uuid IS NOT NULL AND $2::uuid IS NOT NULL FOR UPDATE", "SELECT FROM installation FOR UPDATE"},
 		"the support access": {"SELECT pg_advisory_xact_lock(support_end_queue($1, $2))", "nothing: the wait in the COMMIT ends by itself"},
 	} {
@@ -248,15 +251,17 @@ func TestRemoveInstanceAdminBusy(t *testing.T) {
 			return len(done) > 0
 		}, 20*time.Second, 100*time.Millisecond)
 		assertCode(t, connect.CodeUnavailable, "the right has not been taken away, try again later: unavailable", <-done, name)
-		assert.LessOrEqual(t, len(tries), 1, "%s: one try", name)
-		assert.Less(t, time.Since(begin), 3500*time.Millisecond, "%s: one try", name) // the wait in the COMMIT is 2 s
+		if name != "the support access" {
+			assert.Len(t, tries, 3, name)
+		}
+		assert.Less(t, time.Since(begin), 9*time.Second, name) // the wait in the COMMIT is 2 s in each try
 		assert.True(t, s.isAdmin(t, staff), name)
 		assert.Equal(t, before, s.rows(t, a.ID), name)
 		assert.Equal(t, events, s.events(t, nil), name)
 		assert.Equal(t, "open", dbtest.SupportState(t, s.Pool, request), name)
 		require.NoError(t, held.Rollback(t.Context()))
 	}
-	assert.Equal(t, 3, strings.Count(log.String(), `msg="database busy: taking the right of an instance admin away is given up" err=`))
+	assert.Equal(t, 4, strings.Count(log.String(), `msg="database busy: a change is given up" tries=3 err=`))
 
 	require.NoError(t, s.remove(t, s.Client, staff.String()), "control: the same call later")
 	assert.False(t, s.isAdmin(t, staff))

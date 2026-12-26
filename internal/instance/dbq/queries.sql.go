@@ -24,6 +24,22 @@ func (q *Queries) GetOrgCreation(ctx context.Context) (string, error) {
 	return org_creation, err
 }
 
+const hasEmail = `-- name: HasEmail :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND lower(email) = lower($2::text))
+`
+
+type HasEmailParams struct {
+	ID    uuid.UUID
+	Email string
+}
+
+func (q *Queries) HasEmail(ctx context.Context, arg HasEmailParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasEmail, arg.ID, arg.Email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listInstanceAdmins = `-- name: ListInstanceAdmins :many
 SELECT id, name, login, email FROM users WHERE instance_admin
 ORDER BY created_at, id LIMIT $2 OFFSET $1

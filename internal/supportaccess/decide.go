@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -64,14 +65,48 @@ func (s *Service) Deny(ctx context.Context, p principal.Principal, id uuid.UUID)
 	})
 }
 
-// decide runs fn with the request id of p's organization for p, an owner of it, under
-// the locks of both accounts and those of lockDecision.
+// decideWait is how long a decision or a new request takes from its first statement to its
+// last one: it has the account of the requester for no longer.
+const decideWait = 2 * time.Second
+
+// about runs fn, which decides about a request of requester to org or makes one, within
+// decideWait, one at a time for each organization and in the queue of the requester
+// (orgstate.QueueDecision): such a transaction has the account while it waits for others,
+// and whoever takes the right of an instance admin away waits for that account. The next
+// one of org waits without a connection (dbx.ErrNoPlace), and those of other organizations
+// do not wait for it. What ends an access waits for no place and in no such queue. fn reads
+// what it decides by: the call can have waited.
+func (s *Service) about(ctx context.Context, org, requester uuid.UUID, fn func(tx pgx.Tx) (Request, error)) (out Request, err error) {
+	err = s.deciding.Do(ctx, []uuid.UUID{org}, func() error {
+		out, err = s.inTx(ctx, func(tx pgx.Tx) (Request, error) {
+			tx = dbx.Within(tx, decideWait)
+			if err := orgstate.QueueDecision(ctx, tx, requester); err != nil {
+				return Request{}, err
+			}
+			return fn(tx)
+		})
+		return err
+	})
+	return out, err
+}
+
+// decide runs fn with the request id of p's organization for p, an owner of it, in a
+// place of that organization (about), under the locks of both accounts and those of
+// lockDecision.
 func (s *Service) decide(ctx context.Context, p principal.Principal, id uuid.UUID, decision string, fn func(tx pgx.Tx, r Request) (Request, error)) (Request, error) {
 	if !decides(p) {
 		return Request{}, errNotOwner
 	}
-	return s.inTx(ctx, func(tx pgx.Tx) (Request, error) {
-		r, err := take(ctx, tx, id, p.UserID, func(r Request) bool { return r.OrgID == p.OrgID })
+	mine := func(r Request) bool { return r.OrgID == p.OrgID }
+	r, err := s.inTx(ctx, func(tx pgx.Tx) (Request, error) { return read(ctx, tx, id, mine) })
+	if err != nil {
+		return Request{}, err
+	}
+	if r.RequestedBy == nil { // the account is deleted, and the request closed with it
+		return Request{}, ErrNotPending
+	}
+	return s.about(ctx, r.OrgID, *r.RequestedBy, func(tx pgx.Tx) (Request, error) {
+		r, err := take(ctx, tx, id, p.UserID, mine)
 		if err != nil {
 			return Request{}, err
 		}
@@ -129,23 +164,24 @@ func (s *Service) inTx(ctx context.Context, fn func(tx pgx.Tx) (Request, error))
 // so it stays until tx ends. A request that is not mine is apperr.ErrNotFound, and
 // nothing is locked.
 func take(ctx context.Context, tx pgx.Tx, id, caller uuid.UUID, mine func(Request) bool) (Request, error) {
-	q := dbq.New(tx)
-	read := func() (Request, error) {
-		row, err := q.GetRequest(ctx, id)
-		r := fromRow(row)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && !mine(r) {
-			return Request{}, errNoRequest
-		}
-		return r, err
-	}
-	r, err := read()
+	r, err := read(ctx, tx, id, mine)
 	if err != nil || r.RequestedBy == nil {
 		return r, err
 	}
-	if err := q.LockAccounts(ctx, []uuid.UUID{caller, *r.RequestedBy}); err != nil {
+	if err := dbq.New(tx).LockAccounts(ctx, []uuid.UUID{caller, *r.RequestedBy}); err != nil {
 		return Request{}, err
 	}
-	return read()
+	return read(ctx, tx, id, mine)
+}
+
+// read returns the request id; one that is not mine is apperr.ErrNotFound.
+func read(ctx context.Context, tx pgx.Tx, id uuid.UUID, mine func(Request) bool) (Request, error) {
+	row, err := dbq.New(tx).GetRequest(ctx, id)
+	r := fromRow(row)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !mine(r) {
+		return Request{}, errNoRequest
+	}
+	return r, err
 }
 
 var errNoRequest = fmt.Errorf("support request not found: %w", apperr.ErrNotFound)

@@ -32,14 +32,19 @@ func (s *Service) CreateOwnOrganization(ctx context.Context, name string) (uuid.
 	if p.IdPBound {
 		return uuid.Nil, errBoundSession
 	}
-	if principal.RequireInstanceAdmin(ctx) != nil {
+	asAdmin := principal.RequireInstanceAdmin(ctx) == nil
+	if !asAdmin {
 		if err := s.admitUser(ctx, p.UserID); err != nil {
 			return uuid.Nil, err
 		}
 	}
 	var id uuid.UUID
 	err = s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) (err error) {
-		if id, err = s.orgs.CreateOrganization(ctx, tx, name, p.UserID); err != nil {
+		id, err = s.orgs.CreateOrganization(ctx, tx, name, p.UserID)
+		if asAdmin {
+			err = stillAdmin(ctx, tx, p, err)
+		}
+		if err != nil {
 			return err
 		}
 		if err := audit(ctx, tx, p, auditlog.Event{OrgID: &id, Action: "organization.create", TargetType: "organization",

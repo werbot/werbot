@@ -44,6 +44,7 @@ func TestStoreKeysFollowOrgPlan(t *testing.T) {
 
 	admin := b.Principal(b.OwnerID)
 	admin.InstanceAdmin = true
+	setInstanceAdmin(t, pool, b.OwnerID, true)
 	ca, err := svc.StartRotation(ctx, admin, CAPurposeOAuth, "test")
 	require.NoError(t, err, "the key of the authorization server follows the license")
 	assert.Equal(t, "test", ca.NextKeyStore)

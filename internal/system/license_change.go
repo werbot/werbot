@@ -12,6 +12,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/license"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/system/dbq"
 )
@@ -53,6 +54,9 @@ func (l *Licenses) Set(ctx context.Context, p principal.Principal, token string)
 		if err != nil {
 			return err
 		}
+		if err := orgstate.RequireAdmin(ctx, tx, p.UserID); err != nil {
+			return err
+		}
 		if err := license.Verify(pl, payload, sig, l.cfg.Keys, id.String()); err != nil {
 			return invalidLicense{err}
 		}
@@ -82,6 +86,9 @@ func (l *Licenses) Delete(ctx context.Context, p principal.Principal) error {
 	err := dbx.System(ctx, l.cfg.Pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		if _, err := q.LockInstallation(ctx); err != nil {
+			return err
+		}
+		if err := orgstate.RequireAdmin(ctx, tx, p.UserID); err != nil {
 			return err
 		}
 		ids, err := q.DeleteLicense(ctx)

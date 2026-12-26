@@ -173,6 +173,7 @@ func TestOrphanedKeyStoreKey(t *testing.T) {
 	ctx := context.Background()
 	owner := f.Principal(f.OwnerID)
 	owner.InstanceAdmin = true // rotates the AS key too
+	setInstanceAdmin(t, pool, f.OwnerID, true)
 	_, host, err := svc.CAKeys(ctx, f.OrgID)
 	require.NoError(t, err)
 	_, err = svc.StartRotation(ctx, owner, CAPurposeTarget, "test")
@@ -223,6 +224,7 @@ func TestSigningKeyNeedsActiveOrg(t *testing.T) {
 	ctx := context.Background()
 	owner := f.Principal(f.OwnerID)
 	owner.InstanceAdmin = true
+	setInstanceAdmin(t, pool, f.OwnerID, true)
 	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box))
 	start := func(keyStore string) func() error {
 		return func() error { _, err := svc.StartRotation(ctx, owner, CAPurposeOAuth, keyStore); return err }

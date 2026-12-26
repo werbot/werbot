@@ -80,7 +80,7 @@ func TestEndingSupportNoTimeLeft(t *testing.T) {
 	var pg *pgconn.PgError
 	require.ErrorAs(t, err, &pg)
 	assert.Equal(t, "57014", pg.Code)
-	assert.Equal(t, "no time is left after the end of a support access", pg.Message)
+	assert.Equal(t, "no time is left for the transaction", pg.Message)
 	require.ErrorIs(t, tx.Commit(t.Context()), pgx.ErrTxCommitRollback)
 	var name string
 	require.NoError(t, sys.QueryRow(t.Context(), "SELECT name FROM users WHERE id = $1", user).Scan(&name))

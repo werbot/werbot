@@ -158,8 +158,10 @@ func TestOAuthKeyFollowsLicense(t *testing.T) {
 	require.NoError(t, oauth.EnsureSigningKey(ctx, r.pool, r.d.Box))
 	admin := r.b.Principal(r.b.OwnerID)
 	admin.InstanceAdmin = true
+	_, err := r.sys.Exec(ctx, "UPDATE users SET instance_admin = true WHERE id = $1", admin.UserID)
+	require.NoError(t, err)
 	r.plan(r.b.OrgID)
-	_, err := r.d.Identity.StartRotation(ctx, admin, identity.CAPurposeTarget, "test")
+	_, err = r.d.Identity.StartRotation(ctx, admin, identity.CAPurposeTarget, "test")
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied, "control: B itself has no key store")
 	for range 2 { // into the store, then to another key there
 		_, err = r.d.Identity.StartRotation(ctx, admin, identity.CAPurposeOAuth, "test")

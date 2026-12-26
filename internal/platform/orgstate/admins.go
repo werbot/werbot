@@ -8,13 +8,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/domainname"
 )
 
 // LockInstallation makes tx wait for another deletion of an organization or of the
 // account of an instance admin, or for another one that takes the right of an instance
 // admin away, so that two of them never leave nobody to manage the installation
-// (AdminRemains). It comes before every other lock of tx.
+// (AdminRemains). It comes before every other lock of tx but that of QueueRemoval.
 func LockInstallation(ctx context.Context, tx pgx.Tx) error {
 	tag, err := tx.Exec(ctx, "SELECT FROM installation FOR UPDATE")
 	if err == nil && tag.RowsAffected() != 1 {
@@ -22,6 +23,24 @@ func LockInstallation(ctx context.Context, tx pgx.Tx) error {
 	}
 	if err != nil {
 		return fmt.Errorf("orgstate: lock installation: %w", err)
+	}
+	return nil
+}
+
+// errAdminNoMore refuses a change by somebody who was an instance admin when the call began.
+var errAdminNoMore = fmt.Errorf("you are no longer an instance admin: %w", apperr.ErrPermissionDenied)
+
+// RequireAdmin refuses a change of the installation by userID who is no instance admin any
+// more, or whose account is gone (apperr.ErrPermissionDenied): the call can have waited
+// since the right was checked. Call it in the transaction of the change, after its last
+// wait. With LockInstallation nobody takes the right away before tx ends.
+func RequireAdmin(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	var admin bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND instance_admin)", userID).Scan(&admin); err != nil {
+		return fmt.Errorf("orgstate: look for the instance admin: %w", err)
+	}
+	if !admin {
+		return errAdminNoMore
 	}
 	return nil
 }

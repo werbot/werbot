@@ -94,6 +94,9 @@ func (s *Service) rotateOAuth(ctx context.Context, p principal.Principal, action
 		if err != nil {
 			return err
 		}
+		if err := orgstate.RequireAdmin(ctx, tx, p.UserID); err != nil {
+			return err
+		}
 		ca = toOAuthCA(k)
 		return auditRotation(ctx, tx, p, action, "oauth_signing_key", ca, data)
 	})
