@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { timestampNow } from '@bufbuild/protobuf/wkt';
+import { timestampFromMs, timestampNow } from '@bufbuild/protobuf/wkt';
 import { expect, test } from 'vitest';
 import { MemberSchema } from '#lib/gen/werbot/v1/member_pb.js';
 import { fmt } from '#lib/format.js';
@@ -23,4 +23,12 @@ test('a temporary membership of support says until when it lasts', () => {
 	const expiresAt = timestampNow();
 	expect(supportUntil(create(MemberSchema, { supportRequestId: 'r', expiresAt }))).toBe(m.members_support_until({ time: fmt(expiresAt) }));
 	expect(supportUntil(create(MemberSchema, {}))).toBe('');
+});
+
+test('a temporary membership of support that is over is not a disabled member: it says when it ended', () => {
+	const [ended, expiresAt] = [timestampFromMs(Date.UTC(2026, 0, 2, 15)), timestampFromMs(Date.UTC(2026, 0, 2, 18))];
+	const over = create(MemberSchema, { supportRequestId: 'r', expiresAt, disabledAt: ended, disabledReason: 'scim' });
+	expect(memberStatus(over)).toEqual({ disabled: false, removing: false, reason: '' });
+	expect(fmt(ended)).not.toBe(fmt(expiresAt));
+	expect(supportUntil(over)).toBe(m.members_support_until({ time: fmt(ended) }));
 });
