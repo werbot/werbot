@@ -156,7 +156,7 @@ A health probe connects and sends a startup message without a password. Any answ
 
 ### Query log
 
-A `postgres` session is recorded as a query log (`recording.format` `querylog`) instead of a terminal recording. Each line is one operation that reached the database, written in order. A full log buffer (1024 entries) slows the session down; lines are never dropped. The hash chain and the integrity check are the same as for terminal recordings.
+A `postgres` session is recorded as a query log (`recording.format` `querylog`) instead of a terminal recording. Each line is one operation that reached the database, written in order. In a `mysql` session a command that finds the connection closed by the database has no line; the session ends. A command that was sent but got no valid answer has a line with an error: the database may have run it. A full log buffer (1024 entries) slows the session down; lines are never dropped. The hash chain and the integrity check are the same as for terminal recordings.
 
 Replay: `GET /api/recordings/<session_id>.querylog` (`application/x-ndjson`; the header `X-Werbot-Recording-Verified` is `true` or `false`). The `.cast` extension on a query log answers 404, and the other way round. The same access rules as for `.cast` apply.
 

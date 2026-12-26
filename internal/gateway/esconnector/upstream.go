@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/textproto"
+
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
 // Bounds of the head of a database reply.
@@ -64,7 +66,7 @@ func (u *upstream) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // ready dials the connection unless the one kept is still open and quiet.
 func (u *upstream) ready(ctx context.Context) error {
-	if u.nc != nil && (u.br.Buffered() > 0 || peerClosed(u.nc)) {
+	if u.nc != nil && (u.br.Buffered() > 0 || dbproxy.PeerClosed(u.nc)) {
 		u.close()
 	}
 	if u.nc != nil {

@@ -38,12 +38,14 @@ func (streamAddr) String() string  { return "werbot" }
 // sends nothing unasked).
 type dbSide struct {
 	*client.Conn
-	r *bufio.Reader
-	w *bufio.Writer
+	nc net.Conn // the stream under r and w
+	r  *bufio.Reader
+	w  *bufio.Writer
 }
 
 func newDBSide(c *client.Conn) *dbSide {
-	return &dbSide{Conn: c, r: bufio.NewReaderSize(c.Conn.Conn, bufSize), w: bufio.NewWriterSize(c.Conn.Conn, bufSize)}
+	nc := c.Conn.Conn
+	return &dbSide{Conn: c, nc: nc, r: bufio.NewReaderSize(nc, bufSize), w: bufio.NewWriterSize(nc, bufSize)}
 }
 
 // query sends text as the gateway's own COM_QUERY and reads the whole reply

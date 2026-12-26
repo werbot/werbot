@@ -99,14 +99,19 @@ func Start(t testing.TB, o Options) *DB {
 	})
 	t.Cleanup(func() {
 		_ = ln.Close()
-		db.mu.Lock()
-		for nc := range db.open {
-			_ = nc.Close()
-		}
-		db.mu.Unlock()
+		db.CloseConns()
 		wg.Wait()
 	})
 	return db
+}
+
+// CloseConns closes the open connections, as a server that shuts down does.
+func (db *DB) CloseConns() {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	for nc := range db.open {
+		_ = nc.Close()
+	}
 }
 
 // Msgs are the commands received after a login, in order.

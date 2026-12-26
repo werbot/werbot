@@ -1,18 +1,18 @@
 //go:build unix
 
-package esconnector
+package dbproxy
 
 import (
 	"net"
 	"syscall"
 )
 
-// peerClosed reports whether the database closed the idle connection nc
-// or sent on it unasked: one non-blocking peek at its socket, so no request
+// PeerClosed reports whether the database closed the idle connection nc
+// or sent on it unasked: one non-blocking peek at its socket, so nothing
 // goes out on a connection that cannot answer it. A connection without a
 // socket is taken as open. The probe is best effort: it misses a TLS
 // record tls.Conn already read and bytes that arrive after the peek.
-func peerClosed(nc net.Conn) bool {
+func PeerClosed(nc net.Conn) bool {
 	if tc, ok := nc.(interface{ NetConn() net.Conn }); ok { // TLS: the socket under it
 		nc = tc.NetConn()
 	}

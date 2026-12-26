@@ -169,4 +169,4 @@ func (d *dbSide) quit() {
 
 // close closes the network connection; safe while another goroutine reads
 // or writes it.
-func (d *dbSide) close() { _ = d.Conn.Conn.Conn.Close() }
+func (d *dbSide) close() { _ = d.nc.Close() }
