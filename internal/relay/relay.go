@@ -45,6 +45,7 @@ const (
 	MaxStreams     = 1000             // client WebSockets plus remote bridges per replica
 	MaxUserStreams = 250              // of them for one person
 	pingInterval   = 30 * time.Second // client WebSocket keep-alive
+	pongTimeout    = 25 * time.Second // the client answers a ping within it: a lost one frees its slot within a minute
 )
 
 // Config identifies this replica.

@@ -29,7 +29,8 @@ message PipeFrame {
     string ticket_id = 1 [(buf.validate.field).string.uuid = true];
     bytes data = 2;
     Resize resize = 3;
-    // "closed", "denied", "not_found", "limit", "support_access" or "error"
+    // "closed", "denied", "not_found", "limit", "support_access",
+    // "input_blocked" or "error"
     string close = 4 [(buf.validate.field).string.max_len = 32];
     gateway.v1.ModeratorCommand moderator = 5;
   }

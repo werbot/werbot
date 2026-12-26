@@ -73,6 +73,7 @@ The WebSocket closes with one of these codes and a short reason:
 | `4008` | `limit` | A replica holds 1000 streams, or the session has 16 observers (16 moderators for moderation). |
 | `4008` | `user_limit` | You hold 250 streams on this replica. Close some of them and connect again. |
 | `1011` | `error` | The stream failed: the gateway did not open it within 10 seconds, a replica died or is starting or stopping, or the connection was lost. |
+| `1011` | `input_blocked` | Web terminal: the program did not take its input and the server got no answer from the browser meanwhile. |
 | `1011` | `Gateway is unavailable` | The resource exists but its pool has no online instance. |
 | `1009` | | A browser message was larger than 64 KiB. |
 
@@ -84,8 +85,8 @@ Before the upgrade the server answers plain HTTP: `403` when `Origin` is not the
 - The gauge `werbot_relay_streams{kind="web"}` shows the browser streams and their bridges a replica holds now, `kind="ssh"` the relayed SSH connections that share the limit; `werbot_relay_rejected_total{reason}` counts refused ones ([scaling.md](scaling.md#metrics)).
 - Replicas reach each other on `WERBOT_INTERNAL_ADDR` (mTLS, default `:8444`). Each replica publishes `WERBOT_INTERNAL_URL` for the others to dial. The network between replicas must allow it ([scaling.md](scaling.md#internal-listener)).
 - A ticket is single use, valid for 30 seconds, and tied to the organization and the gateway instance.
-- A program that does not read its input can fall behind by several megabytes, for example after many long pastes. The terminal then shows no new output, and about a minute later it closes, with `1000` or as a lost connection. **Reconnect** starts a new session. A few typed lines or a short paste do not cause this.
+- A program that does not read its input can fall behind by several megabytes, for example after many long pastes. The terminal then shows no new output, and about a minute later it closes with `input_blocked`; the page says that the program does not read its input. **Reconnect** starts a new session. A few typed lines or a short paste do not cause this.
 - A closed browser frees its stream within a few seconds. A browser that vanished without closing the connection, for example after a power loss, frees it after about a minute.
-- The browser connection is pinged every 30 seconds; the load balancer must keep idle WebSockets longer ([scaling.md](scaling.md#websocket-streams)).
+- The browser connection is pinged every 30 seconds, and an answer may take 25 seconds; the load balancer must keep idle WebSockets longer ([scaling.md](scaling.md#websocket-streams)).
 - One UI origin: `Origin` must equal `WERBOT_WEB_URL` ([web.md](web.md#websocket)).
 - When a server replica that carries a stream dies, the stream and its web session end. SSH sessions are not affected ([failure-modes.md](failure-modes.md)).

@@ -27,6 +27,10 @@ const (
 	// ReasonSupportEnded is a live view closed because the support access of the
 	// viewer ended; the replica that holds the browser sets it.
 	ReasonSupportEnded = "support_access"
+	// ReasonInputBlocked is a stream closed because its client does not answer
+	// while the program does not take the client's input; the replica of the
+	// client sets it.
+	ReasonInputBlocked = "input_blocked"
 )
 
 // Stream limits: one received message, one sent data frame and the window

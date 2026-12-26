@@ -473,7 +473,8 @@ func (x *Resize) GetRows() int32 {
 	return 0
 }
 
-// StreamClose ends a stream: "closed", "denied", "not_found", "limit" or "error".
+// StreamClose ends a stream: "closed", "denied", "not_found", "limit",
+// "input_blocked" or "error".
 type StreamClose struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`

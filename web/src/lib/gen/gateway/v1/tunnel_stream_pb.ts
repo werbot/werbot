@@ -187,7 +187,8 @@ export const ResizeSchema: GenMessage<Resize> = /*@__PURE__*/
   messageDesc(file_gateway_v1_tunnel_stream, 5);
 
 /**
- * StreamClose ends a stream: "closed", "denied", "not_found", "limit" or "error".
+ * StreamClose ends a stream: "closed", "denied", "not_found", "limit",
+ * "input_blocked" or "error".
  *
  * @generated from message gateway.v1.StreamClose
  */

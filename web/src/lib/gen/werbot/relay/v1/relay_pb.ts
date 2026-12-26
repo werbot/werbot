@@ -83,7 +83,8 @@ export type PipeFrame = Message<"werbot.relay.v1.PipeFrame"> & {
     case: "resize";
   } | {
     /**
-     * "closed", "denied", "not_found", "limit", "support_access" or "error"
+     * "closed", "denied", "not_found", "limit", "support_access",
+     * "input_blocked" or "error"
      *
      * @generated from field: string close = 4;
      */

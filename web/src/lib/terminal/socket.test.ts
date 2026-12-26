@@ -66,6 +66,9 @@ describe('closeMessage', () => {
 		expect(closeMessage(4008, 'user_limit')).toBe(m.terminal_user_limit());
 		expect(closeMessage(4008, 'limit')).toBe(m.terminal_limit());
 	});
+	it('says that the program does not read, not that the session ended', () => {
+		expect(closeMessage(1011, 'input_blocked')).toBe(m.terminal_input_blocked());
+	});
 	it('falls back to a generic error', () => {
 		expect(closeMessage(1006)).toBe(m.terminal_error());
 	});

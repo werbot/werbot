@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -192,19 +191,7 @@ func reading(ws *websocket.Conn) (<-chan []byte, *atomic.Int64) {
 func heldClient(t *testing.T, r *Relay, kind string) (*websocket.Conn, *atomic.Bool) {
 	t.Helper()
 	hold := new(atomic.Bool)
-	r.cfg.WebURL = webURL
-	h := sshRoute(r, &cli)
-	if kind == "terminal" {
-		h = serveWS(t, r, &member).Config.Handler
-	}
-	srv := httptest.NewUnstartedServer(h)
-	srv.Listener = heldListener{srv.Listener, hold}
-	srv.Start()
-	t.Cleanup(srv.Close)
-	if kind == "terminal" {
-		return mustDial(t, srv, "/api/terminal?resource=db"), hold
-	}
-	return mustSSH(t, srv, uuid.New()), hold
+	return clientOf(t, r, kind, func(srv *httptest.Server) { srv.Listener = heldListener{srv.Listener, hold} }), hold
 }
 
 type heldListener struct {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -187,8 +188,12 @@ func (r *Relay) serveWS(w http.ResponseWriter, req *http.Request, kind wsKind, o
 		wg.Go(func() { r.endWithAccess(ctx, p, pipe, left) })
 	}
 	wg.Go(func() { toBrowser(ctx, conn, pipe, kind) })
-	wg.Go(func() { r.pingBrowser(ctx, conn, pipe) })
-	fromBrowser(ctx, conn, pipe, kind)
+	var blocked atomic.Bool
+	wg.Go(func() { r.pingBrowser(ctx, conn, pipe, &blocked) })
+	fromBrowser(ctx, conn, pipe, kind, &blocked)
+	// From here only the handshake of a Close reads. It waits without a limit for
+	// the rest of a message that a lost client sent in part.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(10 * time.Second))
 	_ = pipe.Close(ReasonClosed)
 	cancel() // ends pingBrowser; toBrowser ends with the stream
 	wg.Wait()
@@ -234,15 +239,17 @@ func toBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind
 // moderator's commands, to the stream until the browser goes; a live view
 // drops all browser input, and malformed text is skipped. An SSH client sends
 // its connection's bytes, any text is skipped. While the gateway does not take
-// a message, probeBlocked watches the client.
-func fromBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind) {
+// a message, probeBlocked watches the client; for a terminal blocked is set too.
+func fromBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind, blocked *atomic.Bool) {
 	for {
 		typ, b, err := conn.Read(ctx)
 		if err != nil {
 			return
 		}
 		stop := probeBlocked(ctx, conn, pipe)
+		blocked.Store(kind == kindTerminal) // only there it is a program that does not read
 		err = forward(pipe, kind, typ, b)
+		blocked.Store(false)
 		stop()
 		if err != nil {
 			return
@@ -275,26 +282,4 @@ func parseResize(b []byte) (cols, rows int, ok bool) {
 		return 0, 0, false
 	}
 	return m.Cols, m.Rows, inWindow(m.Cols, m.Rows)
-}
-
-// pingBrowser pings the browser every r.ping until ctx ends; an unanswered
-// ping closes the stream and drops the connection.
-func (r *Relay) pingBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe) {
-	t := time.NewTicker(r.ping)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		pctx, cancel := context.WithTimeout(ctx, r.ping)
-		err := conn.Ping(pctx)
-		cancel()
-		if err != nil && ctx.Err() == nil {
-			_ = pipe.Close(ReasonClosed)
-			_ = conn.CloseNow()
-			return
-		}
-	}
 }
