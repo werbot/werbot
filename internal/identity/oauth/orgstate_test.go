@@ -89,10 +89,10 @@ func TestCLIGrantDuringSuspension(t *testing.T) {
 }
 
 // TestCodeExchangeBusyOrg: an exchange that waits too long for a change of its
-// organization answers server_error, not that the code is spent or the
+// organization answers that the server is busy, not that the code is spent or the
 // organization not active, and the same code works afterwards.
 func TestCodeExchangeBusyOrg(t *testing.T) {
-	for _, name := range []string{"code exchange", "MCP code exchange", "device code exchange"} {
+	for name, busy := range busyGrants {
 		t.Run(name, func(t *testing.T) {
 			s := newPasswordStand(t)
 			grant := cliGrants[name].prepare(t, s)
@@ -101,7 +101,7 @@ func TestCodeExchangeBusyOrg(t *testing.T) {
 			defer tx.Rollback(context.Background()) //nolint:errcheck // a no-op after the rollback below
 			_, err = tx.Exec(t.Context(), "SELECT 1 FROM organization WHERE id = $1 FOR UPDATE", s.fx.OrgID)
 			require.NoError(t, err)
-			require.EqualError(t, grant(), "server_error")
+			require.EqualError(t, grant(), busy)
 			require.NoError(t, tx.Rollback(t.Context()))
 			exec(t, s.stand, "UPDATE oauth_device_code SET last_poll_at = NULL")
 			require.NoError(t, grant(), "the same code")

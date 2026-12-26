@@ -15,6 +15,8 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
+	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -60,7 +62,7 @@ func (s *Service) finishLogin(ctx context.Context, userID, orgID uuid.UUID, was 
 		res LoginResult
 		f   dbq.GetLoginFactorsRow
 	)
-	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
+	err := s.signIn(ctx, userID, orgstate.ShareAccount, func(ctx context.Context, tx pgx.Tx) (err error) {
 		res, f, err = s.passwordSession(ctx, tx, userID, orgID, was, userAgent)
 		return err
 	})
@@ -131,8 +133,8 @@ func mfaRef(mfaToken string) string { return hex.EncodeToString(hashSecret(mfaTo
 // now()); auth.login names the token's login method and IdP. An unknown, used
 // or expired token is ErrNotFound, also one issued before a new password
 // or email (endOtherSignIns) or a revoke (revokeSessions). A TOTP or recovery
-// code attempt counts against mfa:<user_id> first (WebAuthn does not). A wrong
-// factor is ErrInvalidCode: the token stays usable and auth.mfa.fail is written.
+// code attempt counts against mfa:<user_id> first (WebAuthn does not), unless it ends
+// as orgstate.ErrSignInBusy. A wrong factor is ErrInvalidCode: the token stays usable and auth.mfa.fail is written.
 // The token of a password login is ErrSSORequired when the organization turned
 // sso_enforced on since, or the owner lost the role; that of an external login
 // ErrNoAccount when the user is only a temporary member by now.
@@ -158,14 +160,28 @@ func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAPro
 		}
 	}
 	var token string
-	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
+	err = s.signIn(ctx, who.UserID, orgstate.ChangeAccount, func(ctx context.Context, tx pgx.Tx) (err error) {
 		token, err = s.mfaSession(ctx, tx, who, mfaToken, proof, method, userAgent)
 		return err
 	})
-	if errors.Is(err, apperr.ErrPermissionDenied) && !errors.Is(err, ErrMembershipDisabled) && !errors.Is(err, ErrNoAccount) { // a wrong factor or a locked passkey
-		return "", errors.Join(err, s.auditMFAFail(ctx, who.OrgID, who.UserID, method))
+	if err != nil {
+		return "", s.mfaRefused(ctx, who, method, err)
 	}
-	return token, err
+	return token, nil
+}
+
+// mfaRefused is err of CompleteMFA after what goes with it: a wrong factor or a locked passkey
+// is audited; an attempt that ended as busy has tried no factor in vain and is given back.
+func (s *Service) mfaRefused(ctx context.Context, who dbq.GetMFALoginTokenRow, method string, err error) error {
+	switch {
+	case errors.Is(err, orgstate.ErrSignInBusy) && method != factorWebAuthn:
+		if gerr := rate.Undo(ctx, s.pool, "mfa:"+who.UserID.String()); gerr != nil {
+			s.logger().WarnContext(ctx, "a busy sign-in has cost an attempt at the second factor", "err", gerr)
+		}
+	case errors.Is(err, apperr.ErrPermissionDenied) && !errors.Is(err, ErrMembershipDisabled) && !errors.Is(err, ErrNoAccount):
+		return errors.Join(err, s.auditMFAFail(ctx, who.OrgID, who.UserID, method))
+	}
+	return err
 }
 
 // lockMFALogin locks the user, as consumeToken does, then the membership of the

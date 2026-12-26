@@ -92,6 +92,25 @@ func TestSSOCallbackErrorRedirect(t *testing.T) {
 	assert.Zero(t, s.count("SELECT count(*) FROM audit_event WHERE action = 'auth.login'"))
 }
 
+// TestSSOBusySignIn: when others hold up the sign-in the login page says so, not that the
+// identity provider refused it. The browser has the reason only.
+func TestSSOBusySignIn(t *testing.T) {
+	s := newStand(t, false, "bob@example.com")
+	b := s.browser()
+	s.start(b, "/requests")
+	tx, err := s.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer tx.Rollback(context.Background()) //nolint:errcheck // a no-op after the one below
+	_, err = tx.Exec(t.Context(), "SELECT FROM membership WHERE user_id = $1 FOR UPDATE", s.bob)
+	require.NoError(t, err)
+	res := s.callback(b, "ok")
+	assert.Equal(t, "/login?error=busy", res.Location)
+	_, ok := s.session(res)
+	assert.False(t, ok)
+	require.NoError(t, tx.Rollback(t.Context()))
+	assert.Equal(t, "/requests", s.callback(b, "ok").Location, "the next path is kept")
+}
+
 func TestSSORejectsExternalNext(t *testing.T) {
 	s := newStand(t, false, "bob@example.com")
 	for next, want := range map[string]string{"/requests?x=1": "/requests?x=1", "//evil.test/x": "/",

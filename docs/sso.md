@@ -188,6 +188,14 @@ Discovery runs on every login and callback; Werbot does not cache it. When the I
 
 See [failure-modes.md](failure-modes.md).
 
+## When the account is busy
+
+A sign-in locks the account of the person and then their membership, for a moment. That holds for a password, the second factor, an identity provider, a switch of the organization, and for the CLI and MCP clients. When something else has them, for example a large change of groups, the sign-in waits up to 2 seconds, and with the account up to 0.5 seconds for the organization, and lets go of everything. It tries three times, up to 8 seconds in all. After that nothing has changed:
+
+- the web UI says that the server is busy. The attempt at the second factor is not counted, and the same code can be sent again. After a redirect to an identity provider the page is `/login?error=busy` and the sign-in starts there again;
+- `werbot login` goes on by itself, and so does a device login: the token endpoint answers `temporarily_unavailable` for an authorization code and `slow_down` for a device code, and both stay valid. An MCP client gets `temporarily_unavailable` too;
+- an approval on the authorization page stays open: approve again.
+
 ## Login from the CLI
 
 `werbot login` opens the authorization page of the web UI in the browser ([cli.md](cli.md)). Without a web session the page sends the user to the login page, where the IdP button works as usual, and returns to the authorization page afterwards. The CLI session is then checked at every renewal as described above.
@@ -213,8 +221,9 @@ The form messages are the ones the Connect client receives, with the core suffix
 | IdP or directory unreachable | redirect to `/login?error=sso` | `Unavailable` `identity provider unavailable: unavailable` |
 | No account to link or create | redirect to `/login?error=sso` | `PermissionDenied` `no linked account: permission denied` |
 | Too many attempts | redirect to `/login?error=sso` | `ResourceExhausted` `too many requests` |
+| [Account busy](#when-the-account-is-busy) | redirect to `/login?error=busy` | `Unavailable` `busy, try again later: unavailable` |
 
-The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go`). Werbot never logs the password or the IdP answer, only the reason of a failure.
+The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go`). A person signs in up to 30 times a minute through the providers of one organization, OIDC ones too (`external:<org_id>:<user_id>`, `internal/identity/signin.go`). Werbot never logs the password or the IdP answer, only the reason of a failure.
 
 ### Recheck of connector links
 

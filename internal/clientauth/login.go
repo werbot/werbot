@@ -41,7 +41,7 @@ type LoginOptions struct {
 	Out         io.Writer          // nil: prompts are discarded
 }
 
-// wait sleeps between device polls; tests replace it (Ruling G13).
+// wait sleeps between the requests for a token; tests replace it (Ruling G13).
 var wait = func(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
 	defer t.Stop()
@@ -222,9 +222,17 @@ func loginLoopback(ctx context.Context, server string, opts LoginOptions) (token
 	if e := q.Get("error"); e != "" {
 		return tokenResponse{}, fmt.Errorf("login failed: %s", e)
 	}
-	return tokenRequest(ctx, server, url.Values{
-		"grant_type": {"authorization_code"}, "code": {q.Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier},
-	})
+	for {
+		tok, err := tokenRequest(ctx, server, url.Values{
+			"grant_type": {"authorization_code"}, "code": {q.Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier},
+		})
+		if oauthCode(err) != "temporarily_unavailable" { // else the code is unspent, and the person has approved it
+			return tok, err
+		}
+		if err := wait(ctx, defaultPollPeriod); err != nil {
+			return tokenResponse{}, err
+		}
+	}
 }
 
 // callback answers 400 to a foreign state and hands the first matching

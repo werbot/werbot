@@ -52,14 +52,15 @@ func TestProviderLoginDuringNewEmail(t *testing.T) {
 }
 
 // TestFirstLoginsOfTwoProviders: two first logins of bob, each through another
-// provider, meet at his row: the second waits for the first, so both change the
-// account without a deadlock and both subjects are linked.
+// provider on another server, meet at his row: the second waits for the first, so both
+// change the account without a deadlock and both subjects are linked.
 func TestFirstLoginsOfTwoProviders(t *testing.T) {
 	s := newPasswordStand(t)
 	login := func(provider string) func() error {
 		ref := linkRef(s.pool, s.org, seedProvider(t, s.pool, s.org, provider, true))
+		svc := New(s.svc.pool, s.mails, s.svc.cfg) // on one server they pass one by one (signInExternal)
 		return func() error {
-			_, err := s.svc.ExternalLogin(context.Background(), ref, externalIn("sub-"+provider, "bob@example.com"), "test")
+			_, err := svc.ExternalLogin(context.Background(), ref, externalIn("sub-"+provider, "bob@example.com"), "test")
 			return err
 		}
 	}

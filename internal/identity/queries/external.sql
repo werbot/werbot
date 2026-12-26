@@ -1,3 +1,8 @@
+-- name: FindMemberByEmail :one
+-- GetMemberByEmail without the lock: whose sign-in it is, before it begins.
+SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
+WHERE m.org_id = @org_id AND m.support_request_id IS NULL AND lower(u.email) = @email;
+
 -- name: GetMemberByEmail :one
 -- The user stays locked as by LockUser, so the email cannot move away after the
 -- match; one whose email changed meanwhile is no row, nor is a temporary member: the

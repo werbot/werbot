@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -138,7 +139,12 @@ func TestCLIGrantDuringReset(t *testing.T) {
 	for name, g := range cliGrants {
 		t.Run(name+" before a reset", func(t *testing.T) {
 			s := newPasswordStand(t)
-			grant, reset := g.prepare(t, s), s.reset(t, nextPassword)
+			grant := g.prepare(t, s)
+			reset := dbtest.Ready(t, s.app, 1, func(own *pgxpool.Pool) func() error {
+				late := s
+				late.svc = identity.New(own, s.mails, identity.Config{WebURL: testWebURL, MailDelivery: true, Box: testBox(t)})
+				return late.reset(t, nextPassword)
+			})
 			first, second := dbtest.InOrder(t, s.pool, grant, reset, "SELECT 1 FROM membership WHERE user_id = $1 FOR UPDATE", s.fx.MemberID)
 			require.NoError(t, first, "control: it succeeds")
 			require.NoError(t, second)

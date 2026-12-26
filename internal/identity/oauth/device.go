@@ -16,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -96,16 +97,22 @@ func (s *storage) pollDevice(ctx context.Context, clientID, deviceCode string) (
 }
 
 // exchangeDevice consumes the approved code the poll found and opens its
-// cli_session: of concurrent polls exactly one wins, the others get invalid_grant.
+// cli_session: of concurrent polls exactly one wins, the others get invalid_grant. One that
+// others hold up answers slow_down, so the client goes on polling and the approval is not
+// lost; op gives a poll 4 s, less than the tries of orgstate.SignIn take together.
 func (s *storage) exchangeDevice(ctx context.Context) (string, string, time.Time, error) {
 	d := requestInfo(ctx).device
 	if d == nil {
 		return "", "", time.Time{}, oidc.ErrInvalidGrant()
 	}
-	return s.openSession(ctx, "device", d.orgID, d.userID, func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
+	id, refresh, expires, err := s.openSession(ctx, "device", d.orgID, d.userID, func(ctx context.Context, q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
 		r, err := q.ConsumeDeviceCode(ctx, d.id)
 		return dbq.ConsumeAuthRequestRow(r), err
 	})
+	if errors.Is(err, orgstate.ErrSignInBusy) || errors.Is(err, context.DeadlineExceeded) {
+		err = oidc.ErrSlowDown().WithParent(err)
+	}
+	return id, refresh, expires, err
 }
 
 // LookupDeviceCode returns the pending (live) code the person typed.
@@ -149,10 +156,7 @@ func (p *Provider) ApproveDeviceCode(ctx context.Context, pr principal.Principal
 	if err := p.limitApproval(ctx, pr.UserID); err != nil {
 		return err
 	}
-	return p.update(ctx, errNoDevice, func(tx pgx.Tx) (int64, error) {
-		if err := lockCaller(ctx, tx, pr); err != nil {
-			return 0, err
-		}
+	return p.approve(ctx, pr, errNoDevice, func(ctx context.Context, tx pgx.Tx) (int64, error) {
 		return dbq.New(tx).ApproveDeviceCode(ctx, dbq.ApproveDeviceCodeParams{UserCode: code, UserID: &pr.UserID, OrgID: &pr.OrgID,
 			IdpBound: pr.IdPBound, SessionID: &pr.SessionID})
 	})

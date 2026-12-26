@@ -13,13 +13,17 @@ import (
 // Login per client IP and email each minute, password reset requests per email
 // each hour, TOTP and recovery code attempts (successful ones too) per user in
 // MFAWindow, switches to another organization per user each minute: a switch
-// holds the user's account, for which the end of a support access waits.
+// holds the user's account, for which the end of a support access waits. So does a sign-in
+// through an identity provider, which its organization can send as often as it likes: they
+// count per user and organization each minute, so that one organization uses up no sign-in
+// to another one.
 const (
 	LoginPerIP      = 100
 	LoginPerIPEmail = 10
 	ResetPerEmail   = 3
 	MFAAttempts     = 5
 	SwitchPerUser   = 30
+	ExternalPerUser = 30
 	MFAWindow       = 5 * time.Minute
 )
 

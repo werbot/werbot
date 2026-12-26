@@ -10,7 +10,8 @@ A session works in one organization. A password login opens the organization the
 - `mfa required`, if the user has a second factor and the session has not passed one: confirm it, then switch;
 - `sign in again to open another organization`, if an identity provider opened the session and its organization has not verified the domain of the user's email: sign in another way, or have the domain verified and sign in again;
 - `membership disabled`, if the user's membership there is disabled: an owner or admin of that organization can reactivate it, an owner's only an owner;
-- `too many requests`, after 30 switches of the user within a minute: wait a minute.
+- `too many requests`, after 30 switches of the user within a minute: wait a minute;
+- `busy, try again later`, as any sign-in ([When the account is busy](sso.md#when-the-account-is-busy)).
 
 A switch into a [support access](support-access.md) always needs a second factor passed within the last 5 minutes, and starts only from an organization of one's own.
 
@@ -77,7 +78,7 @@ Over the API, `InstanceService/ListInstanceAdmins` lists the instance admins, th
 - A change of the installation that they have already sent and that still waits is refused with `you are no longer an instance admin`.
 - Their memberships and sign-ins stay.
 
-When others keep the account busy, the server tries again for up to 8 seconds in all. After that it answers `the right has not been taken away, try again later`, and nothing has changed.
+Sign-ins of that person that go on wait behind the call, so it waits only for those that came before it. When others keep the account busy, the server tries again for up to 8 seconds in all. After that it answers `the right has not been taken away, try again later`, and nothing has changed.
 
 ### Offboard a person of support
 

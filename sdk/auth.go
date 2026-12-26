@@ -75,7 +75,8 @@ type ExternalIdentity struct {
 
 // IdPRef is the identity provider of an external login. Lookup finds the
 // user linked to subject; Link records the link of userID to subject in the
-// login transaction tx on every successful login. Kind is "oidc", "saml",
+// login transaction tx on every successful login; while the database is busy the login
+// tries again in a new one, so Link keeps nothing of a call beside tx. Kind is "oidc", "saml",
 // "ldap" or a connector kind; Password marks a form login (login and
 // password), set by the core.
 type IdPRef struct { //nolint:revive // name fixed by contract

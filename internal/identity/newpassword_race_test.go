@@ -47,20 +47,21 @@ func newPasswordStand(t *testing.T) passwordStand {
 // left is the number of his sessions that stay.
 type accountChange struct {
 	prepare         func(*testing.T, passwordStand) func() error
+	conns           int64 // the connection of its transaction (dbtest.Ready)
 	email, password string
 	left            int
 }
 
 var accountChanges = map[string]accountChange{
-	"reset": {email: "bob@example.com", password: nextPassword, prepare: func(t *testing.T, s passwordStand) func() error {
+	"reset": {email: "bob@example.com", password: nextPassword, conns: 1, prepare: func(t *testing.T, s passwordStand) func() error {
 		require.NoError(t, s.svc.RequestPasswordReset(t.Context(), "bob@example.com"))
 		raw := strings.TrimPrefix(s.mails.Of("password_reset")[0].Data["url"], resetURLPrefix)
 		return func() error { return s.svc.ResetPassword(context.Background(), raw, nextPassword) }
 	}},
-	"new password": {email: "bob@example.com", password: nextPassword, left: 1, prepare: func(_ *testing.T, s passwordStand) func() error {
+	"new password": {email: "bob@example.com", password: nextPassword, conns: 2, left: 1, prepare: func(_ *testing.T, s passwordStand) func() error {
 		return func() error { return s.svc.ChangePassword(s.ctx, testPassword, nextPassword) }
 	}},
-	"new email": {email: nextEmail, password: testPassword, prepare: func(t *testing.T, s passwordStand) func() error {
+	"new email": {email: nextEmail, password: testPassword, conns: 1, prepare: func(t *testing.T, s passwordStand) func() error {
 		raw := requestEmailChange(s.ctx, t, s.svc, s.mails, nextEmail)
 		return func() error { return s.svc.ConfirmEmailChange(context.Background(), raw) }
 	}},
@@ -150,7 +151,13 @@ func TestSignInDuringAccountChange(t *testing.T) {
 		for name, in := range signIns {
 			t.Run(name+" before a "+by, func(t *testing.T) {
 				s := newPasswordStand(t)
-				signIn, change := in.prepare(t, s), c.prepare(t, s)
+				signIn := in.prepare(t, s)
+				change := dbtest.Ready(t, s.svc.pool, c.conns, func(own *pgxpool.Pool) func() error {
+					late := s
+					late.svc = New(own, s.mails, s.svc.cfg)
+					late.svc.SetDeprovisionDeps(s.svc.deprov)
+					return c.prepare(t, late)
+				})
 				first, second := dbtest.InOrder(t, s.pool, signIn, change, in.gate, in.arg(s))
 				require.NoError(t, first, "control: the sign-in succeeds")
 				require.NoError(t, second)

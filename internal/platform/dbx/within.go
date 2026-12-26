@@ -2,6 +2,7 @@ package dbx
 
 import (
 	"context"
+	"math"
 	"strconv"
 	"time"
 
@@ -37,7 +38,34 @@ func EndingSupport(ctx context.Context, tx pgx.Tx, org, user uuid.UUID) (pgx.Tx,
 // Within returns tx to go on with for whoever keeps others waiting: the statements from
 // now on take limit together, as those of EndingSupport.
 func Within(tx pgx.Tx, limit time.Duration) pgx.Tx {
-	return &within{Tx: tx, end: time.Now().Add(limit)}
+	now := time.Now()
+	return &within{Tx: tx, end: now.Add(limit), waits: limit, set: math.MaxInt64, last: now}
+}
+
+// Holding runs lock, one statement that takes what others wait for, and returns tx to go on
+// with. All statements, with lock, take limit together, as those of Within. What the ones
+// after lock wait for others takes waits together: the time from the start of a statement to
+// that of the next one, without a round trip to the database, counts as a wait when it is
+// limitStep or more. The round trip is measured first, on a statement that waits for nobody.
+func Holding(ctx context.Context, tx pgx.Tx, limit, waits time.Duration, lock string, args ...any) (pgx.Tx, error) {
+	now := time.Now()
+	w := &within{Tx: tx, end: now.Add(limit), waits: waits, set: waits}
+	if _, err := tx.Exec(ctx, timeoutIn(limit)); err != nil {
+		return nil, err
+	}
+	w.trip = time.Since(now)
+	b := &pgx.Batch{} // each statement in it has a time of its own
+	b.Queue(lock, args...)
+	b.Queue(timeoutIn(waits))
+	if err := tx.SendBatch(ctx, b).Close(); err != nil {
+		return nil, err
+	}
+	w.last = time.Now()
+	return w, nil
+}
+
+func timeoutIn(d time.Duration) string {
+	return "SET LOCAL statement_timeout = " + strconv.FormatInt(d.Milliseconds(), 10)
 }
 
 // overLimit fails as a statement does that statement_timeout ends: the transaction is
@@ -45,22 +73,32 @@ func Within(tx pgx.Tx, limit time.Duration) pgx.Tx {
 // savepoint only: whoever rolls one back and passes over the error commits the rest.
 const overLimit = "DO $$ BEGIN RAISE EXCEPTION 'no time is left for the transaction' USING ERRCODE = 'query_canceled'; END $$"
 
-// within gives each statement what is left until end, by the last limit that it has set.
+// within gives each statement what is left until end and of waits. It costs a round trip only
+// when that is limitStep less than the limit that is set.
 type within struct {
 	pgx.Tx
-	end, set time.Time
+	end              time.Time
+	waits, set, trip time.Duration
+	last             time.Time // the start of the last statement
 }
 
 func (w *within) limit(ctx context.Context) error {
-	if time.Since(w.set) < limitStep {
+	now := time.Now()
+	if took := now.Sub(w.last) - w.trip; took >= limitStep {
+		w.waits -= took
+	}
+	w.last = now
+	left := min(w.end.Sub(now), w.waits)
+	if left < time.Millisecond { // 0 would be no limit
+		_, err := w.Tx.Exec(ctx, overLimit)
+		return err
+	}
+	if left > w.set-limitStep {
 		return nil
 	}
-	w.set = time.Now()
-	sql := overLimit
-	if left := w.end.Sub(w.set).Milliseconds(); left > 0 { // 0 would be no limit
-		sql = "SET LOCAL statement_timeout = " + strconv.FormatInt(left, 10)
-	}
-	_, err := w.Tx.Exec(ctx, sql)
+	w.set = left
+	_, err := w.Tx.Exec(ctx, timeoutIn(left))
+	w.last = time.Now()
 	return err
 }
 
@@ -95,5 +133,5 @@ func (w *within) Begin(ctx context.Context) (pgx.Tx, error) {
 		return nil, err
 	}
 	sp, err := w.Tx.Begin(ctx)
-	return &within{Tx: sp, end: w.end}, err
+	return &within{Tx: sp, end: w.end, waits: w.waits, set: w.set, trip: w.trip, last: w.last}, err
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -69,7 +70,10 @@ func (p *Provider) CreateAgentProfile(ctx context.Context, pr principal.Principa
 	}
 	raw, hash := newRefreshToken()
 	out := AgentProfile{AgentID: agentID, SponsorID: pr.UserID, Label: cleanText(label, maxHostname)}
-	err := dbx.InOrg(ctx, p.pool, pr.OrgID, pr.UserID, func(tx pgx.Tx) error {
+	begin := func(ctx context.Context, fn func(pgx.Tx) error) error {
+		return dbx.InOrg(ctx, p.pool, pr.OrgID, pr.UserID, fn)
+	}
+	err := orgstate.SignIn(ctx, begin, pr.UserID, orgstate.ShareAccount, func(ctx context.Context, tx pgx.Tx) error {
 		if err := lockCaller(ctx, tx, pr); err != nil {
 			return err
 		}

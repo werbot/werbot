@@ -56,7 +56,9 @@ func AllowAsync(ctx context.Context, pool *pgxpool.Pool, key string, limit int, 
 	return n <= limit, nil
 }
 
-// Undo takes back one call of key that Allow has counted in its last window.
+// Undo takes back one call of key that Allow has counted and that had no effect, from the last
+// window of key. When that is a later one, the window of the call keeps the count instead: the
+// calls that had an effect stay within the limits of both together.
 func Undo(ctx context.Context, pool *pgxpool.Pool, key string) error {
 	return dbx.System(ctx, pool, dbx.ReasonRate, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE rate_limit SET count = count - 1

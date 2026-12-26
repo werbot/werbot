@@ -12,6 +12,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -121,7 +122,7 @@ func (s *Service) SwitchOrganization(ctx context.Context, orgID uuid.UUID, userA
 		return "", err
 	}
 	var token string
-	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
+	err = s.signIn(ctx, p.UserID, orgstate.ShareAccount, func(ctx context.Context, tx pgx.Tx) (err error) {
 		token, err = s.switchSession(ctx, tx, p, orgID, userAgent)
 		return err
 	})

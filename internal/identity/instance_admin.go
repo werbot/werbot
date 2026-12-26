@@ -13,8 +13,8 @@ import (
 )
 
 // adminWait bounds each wait for a lock in RemoveInstanceAdmin. It is longer than a decision
-// about support access takes (supportaccess.decideWait): those that came first are done by
-// then. The installation is locked no longer than this while others have the account.
+// about support access takes (supportaccess.decideWait) and than one try of a sign-in
+// (orgstate.SignIn): those that came first are done by then. The installation is locked no longer than this while others have the account.
 const adminWait = "2500ms"
 
 var errNoInstanceAdmin = fmt.Errorf("instance admin not found: %w", apperr.ErrNotFound)

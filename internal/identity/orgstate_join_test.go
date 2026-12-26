@@ -130,22 +130,29 @@ func TestInactiveOrgKeepsMembers(t *testing.T) {
 // TestJoinDuringSuspension: a suspension and a way in meet. Who comes first
 // ends first: a join that began before is there when the suspension commits, one
 // that began after it is refused. An invitation asks for the state last, so the
-// suspension may overtake it: then it is refused and leaves nothing, too.
+// suspension may overtake it: then it is refused and leaves nothing, too. For the same
+// reason the suspension has the organization already when the second way in begins: of two
+// that wait for one gate, an invitation can ask for the state before the suspension has it.
 func TestJoinDuringSuspension(t *testing.T) {
 	s := newLimitStand(t)
 	idp := seedProvider(t, s.pool, s.a, "corp", true)
 	ways := s.joins(s.a, idp, "before", "after")
-	suspend := func() error {
+	const lastGate = "SELECT pg_advisory_xact_lock(49)"
+	suspendAnd := func(last string) error {
 		return dbx.System(t.Context(), s.svc.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(t.Context(), setState, s.a, orgstate.Suspended); err != nil {
 				return err
 			}
-			return s.svc.RevokeOrgSessions(t.Context(), tx, s.a)
+			if err := s.svc.RevokeOrgSessions(t.Context(), tx, s.a); err != nil {
+				return err
+			}
+			_, err := tx.Exec(t.Context(), last)
+			return err
 		})
 	}
 	for way, enter := range ways {
 		before := count(t, s.pool, enabled, s.a)
-		joined, suspended := dbtest.InOrder(t, s.pool, func() error { return enter("before") }, suspend, orgGate, "acme")
+		joined, suspended := dbtest.InOrder(t, s.pool, func() error { return enter("before") }, func() error { return suspendAnd("SELECT 1") }, orgGate, "acme")
 		require.NoError(t, suspended, way)
 		there := before + 1
 		if way == "invitation" && joined != nil {
@@ -157,7 +164,7 @@ func TestJoinDuringSuspension(t *testing.T) {
 		assert.Equal(t, there, count(t, s.pool, enabled, s.a), way)
 		s.setState(s.a, orgstate.Active)
 
-		suspended, joined = dbtest.InOrder(t, s.pool, suspend, func() error { return enter("after") }, orgGate, "acme")
+		suspended, joined = dbtest.InOrder(t, s.pool, func() error { return suspendAnd(lastGate) }, func() error { return enter("after") }, lastGate)
 		require.NoError(t, suspended, way)
 		require.ErrorIs(t, joined, orgstate.ErrSuspended, way)
 		assert.Equal(t, there, count(t, s.pool, enabled, s.a), way)

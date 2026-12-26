@@ -51,6 +51,7 @@ type fakeAS struct {
 	refreshErr    string        // non-empty: refresh grants answer with this error
 	refreshDelay  time.Duration // widens the race window of concurrent refreshes
 	deviceReplies []string      // device grant answers in order; "" issues tokens
+	codeReplies   []string      // answers to the exchanges of a code before the one that issues tokens
 	certFail      bool          // IssueUserCert answers Unavailable
 	certSkew      time.Duration // server clock ahead of the client
 }
@@ -134,6 +135,12 @@ func (as *fakeAS) token(w http.ResponseWriter, r *http.Request) {
 		if r.PostForm.Get("code") != "code-1" || base64.RawURLEncoding.EncodeToString(sum[:]) != as.challenge ||
 			r.PostForm.Get("redirect_uri") != as.authorizeQuery.Get("redirect_uri") {
 			oauthErr(w, "invalid_grant")
+			return
+		}
+		if len(as.codeReplies) > 0 {
+			reply := as.codeReplies[0]
+			as.codeReplies = as.codeReplies[1:]
+			oauthErr(w, reply)
 			return
 		}
 		as.issue(w)

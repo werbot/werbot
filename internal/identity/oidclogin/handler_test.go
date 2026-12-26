@@ -182,6 +182,23 @@ func TestOIDCParityAuditData(t *testing.T) {
 	assert.JSONEq(t, `{"idp_id": "`+s.idp.ID.String()+`", "method": "oidc", "role": "admin"}`, lastData())
 }
 
+// TestOIDCBusySignIn: when others hold up the sign-in the login page says so, not that the
+// identity provider refused it.
+func TestOIDCBusySignIn(t *testing.T) {
+	s := newStand(t)
+	bob := s.bob()
+	s.op.SetUser("sub-bob", map[string]any{"email": "bob@example.com", "email_verified": true})
+	tx, err := s.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer tx.Rollback(context.Background()) //nolint:errcheck // a no-op after the one below
+	_, err = tx.Exec(t.Context(), "SELECT FROM membership WHERE user_id = $1 FOR UPDATE", bob)
+	require.NoError(t, err)
+	assert.Equal(t, "/login?error=busy", s.login("/", nil).Location)
+	require.NoError(t, tx.Rollback(t.Context()))
+	_, ok := s.session(s.login("/", nil))
+	assert.True(t, ok, "control: later")
+}
+
 // A refresh token Link cannot seal is logged as step seal.
 func TestFailStepSeal(t *testing.T) {
 	assert.Equal(t, "seal", failStep(fmt.Errorf("login: %w", fmt.Errorf("%w: %w", errSeal, errors.New("box")))))

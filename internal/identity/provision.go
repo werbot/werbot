@@ -17,6 +17,10 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
+// provisionLockWait is how long the transaction of Provision waits for each lock once it has the
+// account of an existing user, for which the sign-ins to other organizations wait.
+const provisionLockWait = "500ms"
+
 // ProvisionInput is a user an identity provider provisions (sdk).
 type ProvisionInput = sdk.ProvisionInput
 
@@ -79,6 +83,11 @@ func provisionTarget(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, emai
 	create = errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !create {
 		return uuid.Nil, false, err
+	}
+	if !create {
+		if _, err := st.SwapLockWait(ctx, provisionLockWait); err != nil {
+			return uuid.Nil, false, err
+		}
 	}
 	t, err := trustEmail(ctx, st, orgID, email)
 	if err != nil {

@@ -10,7 +10,6 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
-	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -63,19 +62,13 @@ func (p *Provider) approveCIMD(ctx context.Context, pr principal.Principal, id u
 	if err != nil {
 		return "", err
 	}
-	err = dbx.System(ctx, p.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
-		if err := lockCaller(ctx, tx, pr); err != nil {
-			return err
-		}
+	err = p.approve(ctx, pr, errNoRequest, func(ctx context.Context, tx pgx.Tx) (int64, error) {
 		n, err := dbq.New(tx).ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID,
 			AgentID: &agentID, IdpBound: pr.IdPBound, SessionID: &pr.SessionID})
-		if err == nil && n == 0 {
-			return errNoRequest
+		if err != nil || n == 0 {
+			return n, err
 		}
-		if err != nil {
-			return err
-		}
-		return auditlog.Write(ctx, tx, auditlog.Event{
+		return n, auditlog.Write(ctx, tx, auditlog.Event{
 			OrgID: &pr.OrgID, ActorUserID: &pr.UserID, ActorKind: "user", Action: "mcp.consent",
 			TargetType: "agent", TargetID: agentID.String(), IP: clientip.From(ctx),
 			Data: map[string]any{"client_id": r.ClientID, "agent_id": agentID.String()},

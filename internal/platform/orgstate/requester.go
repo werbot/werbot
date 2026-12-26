@@ -9,8 +9,9 @@ import (
 )
 
 // requesterQueue ("WSUP") and a person make the advisory lock in which whoever decides about
-// support access of that person stands before their account is locked: decisions and new
-// requests with others, the removal of the right of an instance admin alone. Nobody passes a
+// support access of that person, or signs them in, stands before their account is locked:
+// decisions, new requests and sign-ins (SignIn) with others, the removal of the right of an
+// instance admin alone. Nobody passes a
 // waiter there, as they can at the row of the account, so the removal waits for those only
 // that came before it. PostgreSQL keeps keys of two parts apart from those of one
 // (support_end_queue), and no other lock has this first part. Two people whose second part

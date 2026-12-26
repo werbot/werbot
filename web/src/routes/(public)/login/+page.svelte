@@ -10,7 +10,7 @@
 	import LoginMfaStep from '#lib/mfa/LoginMfaStep.svelte';
 	import { safeNext } from '#lib/next.js';
 	import { isolate } from '#lib/orgs/switch.js';
-	import { isSSOError } from '#lib/sso/login.js';
+	import { ssoErrorText } from '#lib/sso/login.js';
 	import { linkedFormProvider, loginChoice, passwordShown, type LoginChoice } from '#lib/sso/startLogin.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -69,7 +69,8 @@
 	}
 
 	onMount(() => {
-		if (isSSOError(page.url.searchParams.get('error'))) failToast(m.auth_oidc_failed());
+		const failed = ssoErrorText(page.url.searchParams.get('error'));
+		if (failed) failToast(failed);
 		// any other link opens nothing and says nothing (linkedFormProvider)
 		linkedFormProvider(page.url.searchParams.get('idp'), () => auth.listMyOrganizations({})).then((p) => p && (external = p));
 	});

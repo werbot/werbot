@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { isSSOError, ssoStartHref } from './login.js';
+import { m } from '#lib/paraglide/messages.js';
+import { ssoErrorText, ssoStartHref } from './login.js';
 
 test('ssoStartHref picks start route by kind', () => {
 	expect(ssoStartHref({ id: 'a1', kind: 'oidc' }, '/hosts?tab=1')).toBe('/api/oidc/a1/start?next=%2Fhosts%3Ftab%3D1');
@@ -9,10 +10,11 @@ test('ssoStartHref picks start route by kind', () => {
 	expect(ssoStartHref({ id: 'a1', kind: 'oidc' }, '//elsewhere.example')).toBe('/api/oidc/a1/start?next=%2F');
 });
 
-test('isSSOError', () => {
-	expect(isSSOError('sso')).toBe(true);
-	expect(isSSOError('oidc')).toBe(true);
-	expect(isSSOError('other')).toBe(false);
-	expect(isSSOError('')).toBe(false);
-	expect(isSSOError(null)).toBe(false);
+test('ssoErrorText', () => {
+	expect(ssoErrorText('sso')).toBe(m.auth_oidc_failed());
+	expect(ssoErrorText('oidc')).toBe(m.auth_oidc_failed());
+	expect(ssoErrorText('busy')).toBe(m.error_busy());
+	expect(ssoErrorText('other')).toBe('');
+	expect(ssoErrorText('')).toBe('');
+	expect(ssoErrorText(null)).toBe('');
 });

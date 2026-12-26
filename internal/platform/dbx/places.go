@@ -80,7 +80,7 @@ func ReadPlaces(pool *pgxpool.Pool) *Places {
 
 // DecisionPlaces are for new requests for support access and the decisions about them,
 // which hold the account of the requester while they wait for others: an organization has
-// one. All of them together have no other limit than pool: each is short (Within).
+// one. So has a person in an organization for sign-ins through its identity providers. All of them together have no other limit than pool: each is short (Within).
 func DecisionPlaces(pool *pgxpool.Pool) *Places { return NewPlaces(max(1, conns(pool)), 1) }
 
 // conns is the size of pool; 0 without one (unit tests).

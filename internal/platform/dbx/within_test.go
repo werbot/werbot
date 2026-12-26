@@ -2,15 +2,19 @@ package dbx_test
 
 import (
 	"context"
+	"net"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
@@ -85,4 +89,78 @@ func TestEndingSupportNoTimeLeft(t *testing.T) {
 	var name string
 	require.NoError(t, sys.QueryRow(t.Context(), "SELECT name FROM users WHERE id = $1", user).Scan(&name))
 	assert.NotEqual(t, "x", name)
+}
+
+// TestHolding: the first statement has the whole limit, the waits after it only waits,
+// however many there are; a statement that waits for nobody costs none of it. A first
+// statement that has used up the time leaves the rest only what is left.
+func TestHolding(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	run := func(first string, naps ...string) (after time.Duration, err error) {
+		err = dbx.System(t.Context(), pool, "test", func(tx pgx.Tx) error {
+			tx, err := dbx.Holding(t.Context(), tx, 2*time.Second, 500*time.Millisecond, "SELECT pg_sleep($1::float8)", first)
+			start := time.Now()
+			defer func() { after = time.Since(start) }()
+			for _, nap := range naps {
+				if err == nil {
+					_, err = tx.Exec(t.Context(), "SELECT pg_sleep($1::float8)", nap)
+				}
+			}
+			return err
+		})
+		return after, err
+	}
+	short := slices.Repeat([]string{"0.02"}, 40)
+	after, err := run("0.8", append(short, "0.3")...)
+	require.NoError(t, err)
+	assert.Greater(t, after, time.Second, "short statements are no waits")
+	for name, c := range map[string]struct {
+		first    string
+		naps     []string
+		from, to time.Duration
+	}{
+		"the first one":       {"3", nil, 0, 100 * time.Millisecond},
+		"one wait":            {"0", []string{"3"}, 450 * time.Millisecond, 800 * time.Millisecond},
+		"two waits":           {"0", []string{"0.3", "0.3"}, 450 * time.Millisecond, 800 * time.Millisecond},
+		"what the first left": {"1.8", []string{"0.4"}, 100 * time.Millisecond, 350 * time.Millisecond},
+	} {
+		after, err := run(c.first, c.naps...)
+		require.True(t, apperr.IsBusy(err), "%s: %v", name, err)
+		assert.Greater(t, after, c.from, name)
+		assert.Less(t, after, c.to, name)
+	}
+}
+
+// farConn is a connection to a database that is d away.
+type farConn struct {
+	net.Conn
+	d time.Duration
+}
+
+func (c farConn) Write(b []byte) (int, error) { time.Sleep(c.d); return c.Conn.Write(b) }
+
+// TestHoldingFar: the way to a database far away is no wait for others, a wait there still is one.
+func TestHoldingFar(t *testing.T) {
+	near, _ := dbtest.New(t)
+	cfg := near.Config()
+	cfg.ConnConfig.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := new(net.Dialer).DialContext(ctx, network, addr)
+		return farConn{c, 60 * time.Millisecond}, err
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	run := func(naps ...string) error {
+		return dbx.System(t.Context(), pool, "test", func(tx pgx.Tx) error {
+			tx, err := dbx.Holding(t.Context(), tx, 2*time.Second, 500*time.Millisecond, "SELECT 1")
+			for _, nap := range naps {
+				if err == nil {
+					_, err = tx.Exec(t.Context(), "SELECT pg_sleep($1::float8)", nap)
+				}
+			}
+			return err
+		})
+	}
+	require.NoError(t, run(slices.Repeat([]string{"0"}, 12)...))
+	require.True(t, apperr.IsBusy(run("0.3", "0.3")))
 }

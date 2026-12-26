@@ -154,7 +154,7 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, idp IdP, step str
 	for _, name := range []string{"state", "pkce", nonceCookie, nextCookie} {
 		h.cookies.DeleteCookie(w, name)
 	}
-	http.Redirect(w, r, loginFailed, http.StatusFound)
+	http.Redirect(w, r, identity.LoginPage(loginFailed, err), http.StatusFound) //nolint:gosec // LoginPage is one of two fixed pages of this origin
 }
 
 func badRequest(w http.ResponseWriter) { http.Error(w, "oidc login refused", http.StatusBadRequest) }

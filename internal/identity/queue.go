@@ -14,8 +14,11 @@ import (
 // alone, and nobody passes a waiter there. Lock order of everybody:
 //
 //  0. the queue of the requester (orgstate.QueueDecision, QueueRemoval): a decision about
-//     support access or a new request with others, the removal of the right of an instance
-//     admin alone. It is the first lock of its transaction: whoever waits there holds nothing;
+//     support access, a new request or a sign-in (orgstate.SignIn) with others, the removal
+//     of the right of an instance admin alone. It is the first lock of its transaction:
+//     whoever waits there holds nothing. Somebody who accepts an invitation, sets a new
+//     password or confirms an email address stands in no queue: each has a token that works
+//     once, and has the account alone, where nobody passes a waiter;
 //  1. the installation;
 //  2. the queue of the account (QueueForDeletion), of several by id: a start, the deletion of
 //     the account, or the purge of an organization;

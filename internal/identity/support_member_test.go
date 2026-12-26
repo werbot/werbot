@@ -165,7 +165,7 @@ var membershipReads = map[string]string{
 	"LookupLoginUser": "expiry", "CreateSession": "expiry", "LockLoginMember": "expiry",
 	"GetMemberRole": "expiry", "ListUserOrganizations": "expiry", "UserByVerifiedEmail": "expiry", "DisabledMembers": "expiry",
 
-	"GetLoginUser": "regular", "GetResetUser": "regular", "GetUserOrg": "regular", "GetMemberByEmail": "regular", "SetExternalRole": "regular", "UpdateMemberRole": "regular",
+	"GetLoginUser": "regular", "GetResetUser": "regular", "GetUserOrg": "regular", "GetMemberByEmail": "regular", "FindMemberByEmail": "regular", "SetExternalRole": "regular", "UpdateMemberRole": "regular",
 	"IsOrphaned": "regular", "LockUserMemberships": "regular", "LockUserOrgOwners": "regular", "ShareOwnMemberships": "regular",
 
 	"GetEmailTrust":    "column support: a temporary member is never linked",

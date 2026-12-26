@@ -47,7 +47,8 @@ var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenie
 // form login (ref.Password) of a user with a second factor commits the link
 // and the mapping with an mfa_token instead of the session: CompleteMFA opens
 // the session and writes auth.login. A redirect login asks no Werbot second
-// factor (owner decision O1).
+// factor (owner decision O1). A person makes ExternalPerUser sign-ins a minute through the
+// providers of one organization. ref.Link can run again in a new transaction (signIn).
 func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error) {
 	userID, ok, err := ref.Lookup(ctx, id.Subject)
 	if err != nil {
@@ -57,8 +58,12 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 		res LoginResult
 		f   dbq.GetLoginFactorsRow
 	)
+	who, err := s.admitExternal(ctx, ref, userID, id)
+	if err != nil {
+		return LoginResult{}, err
+	}
 	org := s.signupLimits(ctx, ref, ok)
-	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
+	err = s.signInExternal(ctx, ref.OrgID, who, func(ctx context.Context, tx pgx.Tx) (err error) {
 		st := newStore(tx)
 		if !ok {
 			if userID, err = externalUser(ctx, tx, org, ref, id); err != nil {
