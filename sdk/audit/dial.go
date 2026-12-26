@@ -77,6 +77,8 @@ func HTTPClient(caPEM string, timeout time.Duration) (*http.Client, error) {
 			TLSClientConfig:     tc,
 			TLSHandshakeTimeout: timeout,
 			DisableKeepAlives:   true,
+			// The default, 10 MiB, takes up to 170 MiB of memory.
+			MaxResponseHeaderBytes: 64 << 10,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Timeout:       timeout,

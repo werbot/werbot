@@ -2,6 +2,7 @@ package session_test
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -156,4 +157,71 @@ func TestReplayInstallationPlaces(t *testing.T) {
 		served(t, answer, "one of the four")
 	}
 	served(t, route.open(t, b), "the places are free again")
+}
+
+// panicking is a bucket whose Get panics while on.
+type panicking struct {
+	recstore.Bucket
+	on *bool
+}
+
+func (p panicking) Get(ctx context.Context, org, sid uuid.UUID, seq int, version string) (io.ReadCloser, error) {
+	if *p.on {
+		panic("broken")
+	}
+	return p.Bucket.Get(ctx, org, sid, seq, version)
+}
+
+// TestReplayPlaceAfterPanic: a replay that panics gives its place back, in the storage of
+// the installation and in an own bucket.
+func TestReplayPlaceAfterPanic(t *testing.T) {
+	for name, own := range map[string]bool{"installation": false, "own bucket": true} {
+		t.Run(name, func(t *testing.T) {
+			e, _, p, install := twoOrgs(t)
+			broken := false
+			bucket := panicking{install, &broken}
+			e.rec = session.NewRecordings(e.pool, session.StaticStores(bucket, "fs"), e.keys, e.signer, nil, nil)
+			if own {
+				p.own[e.f.OrgID] = ownBucket{bucket, bucketA}
+				e.rec = session.NewRecordings(e.pool, p, e.keys, e.signer, nil, nil)
+			}
+			e.oneChunk(t)
+			route := newReplayRoute(t, e)
+			replay := func() int {
+				w := httptest.NewRecorder()
+				route.h.ServeHTTP(w, request(t.Context(), e.as(e.f.OwnerID), castPath(e.sid)))
+				return w.Code
+			}
+			broken = true
+			for range 5 { // more than there are places
+				assert.PanicsWithValue(t, "broken", func() { replay() })
+			}
+			broken = false
+			assert.Equal(t, http.StatusOK, replay())
+		})
+	}
+}
+
+// TestReplayWaitEndsWithRequest: a client that leaves while it waits for the place of
+// its organization does not wait on, and the bucket is not asked.
+func TestReplayWaitEndsWithRequest(t *testing.T) {
+	a, _, p, _ := twoOrgs(t)
+	slow := hangingBucket{recstore.NewFS(t.TempDir()), make(chan struct{}, 8), make(chan struct{})}
+	p.own[a.f.OrgID] = ownBucket{slow, bucketA}
+	a.oneChunk(t)
+	route := newReplayRoute(t, a)
+	release := sync.OnceFunc(func() { close(slow.release) })
+	t.Cleanup(release)
+	first := route.open(t, a)
+	<-slow.asked
+
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	begin := time.Now()
+	route.h.ServeHTTP(httptest.NewRecorder(), request(ctx, a.as(a.f.OwnerID), castPath(a.sid)))
+	assert.Less(t, time.Since(begin), 3*time.Second)
+	assert.Empty(t, slow.asked)
+	release()
+	served(t, first, "the first replay")
+	served(t, route.open(t, a), "its place is free again")
 }

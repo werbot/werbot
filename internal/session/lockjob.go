@@ -50,6 +50,7 @@ type recordingLockWorker struct {
 	pool  *pgxpool.Pool
 	locks *Locks
 	waits quietLog // of the recordings whose store cannot be used
+	own   ownLocks
 }
 
 // lockAgain is when a recording is tried again whose store cannot be used.
@@ -106,15 +107,25 @@ func lockCode(err error) string {
 	return "failed"
 }
 
+// lockNext is when a lock is tried again whose organization has all its ownLocks.
+const lockNext = 5 * time.Second
+
 // lock asks the enforced hooks to lock the recording and keeps it at least
 // until the latest time they return. A hook error fails the job, which River
 // retries. While the own bucket of the recording is removed or cannot be opened,
 // no hook is asked and nothing is marked: the job waits, without using up its
-// attempts, until the bucket is back or the recording is gone.
+// attempts, until the bucket is back or the recording is gone. So it does while
+// ownLocksEach locks in the own bucket of the organization run on this server.
 func (w *recordingLockWorker) lock(ctx context.Context, a RecordingLockArgs) error {
 	found, err := findRecordings(ctx, w.pool, a.OrgID, recordings.Filter{SessionIDs: []uuid.UUID{a.SessionID}})
 	if err != nil || len(found) == 0 {
 		return err // a deleted recording needs no lock
+	}
+	if isOwn(found[0].Store) {
+		if !w.own.begin(a.OrgID) {
+			return river.JobSnooze(lockNext)
+		}
+		defer w.own.end(a.OrgID)
 	}
 	store, err := w.storeOf(ctx, a.OrgID, found[0].Store, found[0].EncVersion)
 	switch {

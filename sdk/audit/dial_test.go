@@ -182,3 +182,24 @@ func TestHTTPClientPolicy(t *testing.T) {
 		t.Fatalf("HTTPClient(junk) = %v", err)
 	}
 }
+
+// TestHTTPClientHeaderLimit: a sink that answers with headers without an end costs
+// 64 KiB, not the 10 MiB that net/http reads by default.
+func TestHTTPClientHeaderLimit(t *testing.T) {
+	ca := testca.New(t)
+	leaf, _ := ca.Issue(t, x509.ExtKeyUsageServerAuth)
+	size := 60 << 10
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Filler", strings.Repeat("a", size))
+	}))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{leaf}}
+	srv.StartTLS()
+	defer srv.Close()
+	if err := post(t, ca.PEM, srv.URL); err != nil {
+		t.Fatalf("60 KiB: %v", err)
+	}
+	size = 65 << 10
+	if err := post(t, ca.PEM, srv.URL); err == nil || !strings.Contains(err.Error(), "exceeded 65536 bytes") {
+		t.Fatalf("65 KiB: %v, want the limit", err)
+	}
+}

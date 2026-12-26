@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -48,9 +49,12 @@ type S3 struct {
 
 // triedOnce ends the attempts at an address that safehttp refuses, and at an
 // answer that ownClient refuses: the next one fails too, and the pauses between
-// them would use up the time of the caller, who would read a timeout.
+// them would use up the time of the caller, who would read a timeout. A name that
+// does not resolve is tried once too, also when the resolver only failed: more
+// attempts would tell it from a refused address by the time they take.
 var triedOnce = retry.IsErrorRetryableFunc(func(err error) aws.Ternary {
-	if _, long := errors.AsType[*http.MaxBytesError](err); long || errors.Is(err, errNotS3) || errors.Is(err, safehttp.ErrAddressNotAllowed) {
+	_, long := errors.AsType[*http.MaxBytesError](err)
+	if _, dns := errors.AsType[*net.DNSError](err); long || dns || errors.Is(err, errNotS3) || errors.Is(err, safehttp.ErrAddressNotAllowed) {
 		return aws.FalseTernary
 	}
 	return aws.UnknownTernary

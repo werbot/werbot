@@ -37,6 +37,7 @@ func (h *slowLock) OnFinish(_ context.Context, r recordings.Recording) (time.Tim
 // installation, on one server whose client is not started.
 type lockRig struct {
 	a, b    recEnv
+	places  *places
 	client  *ingestEnv
 	hook    *slowLock
 	release func()
@@ -53,7 +54,7 @@ func newLockRig(t *testing.T) *lockRig {
 	require.NoError(t, err)
 	a.rec = session.NewRecordings(a.pool, p, a.keys, a.signer, client, locks)
 	b.rec = a.rec
-	return &lockRig{a: a, b: b, client: &ingestEnv{recEnv: a, client: client}, hook: hook, release: sync.OnceFunc(func() { close(hook.release) })}
+	return &lockRig{a: a, b: b, places: p, client: &ingestEnv{recEnv: a, client: client}, hook: hook, release: sync.OnceFunc(func() { close(hook.release) })}
 }
 
 // lockQueue is the queue of the one recording.lock job of the recording of e.
@@ -123,4 +124,27 @@ func TestSlowOwnBucketLeavesLocks(t *testing.T) {
 	r.release()
 	r.a.waitLocked(t, "the first lock of A")
 	second.waitLocked(t, "the second lock of A")
+}
+
+// TestSlowOwnBucketLeavesOtherOwn: an organization has two of the four workers for own
+// buckets. Its third lock waits, that of B in its own bucket is done meanwhile.
+func TestSlowOwnBucketLeavesOtherOwn(t *testing.T) {
+	r := newLockRig(t)
+	r.places.own[r.b.f.OrgID] = ownBucket{recstore.NewFS(t.TempDir()), bucketB}
+	slow := []recEnv{r.a, r.a.another(t), r.a.another(t)}
+	for _, e := range slow {
+		e.oneChunk(t)
+	}
+	r.client.start(t)
+	t.Cleanup(r.release) // before the client stops
+	<-r.hook.asked
+	<-r.hook.asked
+	r.b.oneChunk(t)
+	assert.Equal(t, "recordings_own", r.b.lockQueue(t))
+	r.b.waitLocked(t, "the bucket of A holds up the lock of B in its own bucket")
+	assert.Empty(t, r.hook.asked, "a third lock of A runs")
+	r.release()
+	for _, e := range slow {
+		e.waitLocked(t, "a lock of A")
+	}
 }

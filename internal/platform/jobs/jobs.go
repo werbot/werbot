@@ -40,7 +40,8 @@ const (
 	QueueRecordings = "recordings"
 	// QueueRecordingsOwn runs recording.lock of recordings in the own buckets of
 	// organizations, up to 9 minutes each when a bucket is slow; it cannot hold up the
-	// locks and the retention of the others.
+	// locks and the retention of the others. An organization has half of its workers
+	// (session.ownLocksEach).
 	QueueRecordingsOwn = "recordings_own"
 	// QueueOrgExport runs orglife.export, for up to 6 hours, of organizations
 	// without an own bucket.
@@ -81,7 +82,7 @@ var queues = map[string]river.QueueConfig{
 	QueueExport:        {MaxWorkers: 4},
 	QueueQuerylogOwn:   {MaxWorkers: 2},
 	QueueRecordings:    {MaxWorkers: 2},
-	QueueRecordingsOwn: {MaxWorkers: 2},
+	QueueRecordingsOwn: {MaxWorkers: 4},
 
 	QueueOrgExport:    {MaxWorkers: 1},
 	QueueOrgExportOwn: {MaxWorkers: 2},

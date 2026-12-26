@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -28,12 +29,13 @@ func (u *unreachable) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 // TestTransportWordHidesNetwork: the owner of a bucket does not learn whether a name is
-// missing or stands for an address inside the network: both have the same error after the
-// same number of attempts. The log of the installation's bucket keeps the cause.
+// missing, cannot be looked up or stands for an address inside the network: all have the
+// same error after the same number of attempts. The log of the installation's bucket keeps the cause.
 func TestTransportWordHidesNetwork(t *testing.T) {
 	org, sess := uuid.New(), uuid.New()
 	var texts []string
 	for cause, err := range map[string]error{
+		"server misbehaving":        &net.DNSError{Err: "server misbehaving", Name: "db.internal.example.test", IsTemporary: true},
 		"no such host":              &net.DNSError{Err: "no such host", Name: "db.internal.example.test", IsNotFound: true},
 		"address 10.0.0.1 is not a": fmt.Errorf("address 10.0.0.1 %w", safehttp.ErrAddressNotAllowed),
 	} {
@@ -52,5 +54,5 @@ func TestTransportWordHidesNetwork(t *testing.T) {
 		assert.Equal(t, "address not usable", installation.codeOnly(err).Error())
 		assert.Contains(t, logs.String(), cause)
 	}
-	assert.Equal(t, texts[0], texts[1])
+	assert.Len(t, slices.Compact(texts), 1)
 }
