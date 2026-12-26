@@ -67,6 +67,21 @@ Disabling a membership ([details](/sso/#disabling-a-member)) starts with a short
 - Renaming the group renames the team; deleting the group deletes the team.
 - Roles follow the role rules of the provider's claims mapping on its group claim (`groups` for OpenID Connect, the groups attribute for SAML), applied to the user's SCIM groups whenever the groups change. When any role rule of the provider uses another claim, SCIM sets no roles and the roles come from sign-in only. The role `owner` is never set or taken away by SCIM.
 
+### Large groups
+
+Werbot stores a request that changes a group as a whole or not at all, and gives it up to 60 seconds. After that the answer is `503` `busy: nothing has changed, send the request again`, and the group is as it was before.
+
+Times measured for a group with all its people in one request, with the database on the same machine as the server and no other work on these people:
+
+| People | The group gives no role | The group gives a role |
+| --- | --- | --- |
+| 1000 | 0.7 s | 1.9 s |
+| 5000 | 3.9 s | 9 to 16 s (three runs) |
+
+It takes longer when the database is on another machine: one person needs about 12 round trips when the group gives a role and about 6 when it does not, so each millisecond of a round trip adds about 12 or 6 seconds for 1000 people (calculated, not measured). It also takes longer while other work holds the same people.
+
+When 60 seconds are not enough, the server log has a warning `scim: request given up` with `cut at the limit`, the time, the number of people in the request and the number in the group before. Sending the same request again helps only when other work was the cause. Otherwise assign smaller groups at the identity provider: split the large group into several. Each becomes a team of its own and needs the access that the team of the large group had; the claims mapping can give all of them the same role.
+
 ## What is supported
 
 | Supported | Not supported |
@@ -91,7 +106,7 @@ Limits: 600 requests a minute per organization (`429` with `Retry-After` above i
 | `409` `uniqueness` | The `userName`, the group name or the `externalId` is taken. A request that also deactivates the user has done that part. |
 | `409` `the user is being removed from the organization, finish the removal in Werbot first` | An owner or admin removed the member, and the removal is not finished, so the user cannot be created or activated. Press **Remove** again on the Members page. After that the user is unknown to SCIM (`404`), and the provider can create it again with `POST /Users`. |
 | `429` `too many requests` | Over the rate limit; retry after `Retry-After` seconds. |
-| `503` `busy` | Other work held the locks of the user for up to 10 seconds, during three tries of Werbot. Nothing has changed: a user to disable is still active. Send the request again after `Retry-After` seconds. |
+| `503` `busy` | Other work held the locks of the user for up to 10 seconds, during three tries of Werbot. Nothing has changed: a user to disable is still active. Send the request again after `Retry-After` seconds. A change of a group may also have taken longer than 60 seconds ([large groups](#large-groups)). |
 | `503` `busy: the access of the user is closed, but the request is not finished` | The user is disabled and has no access any more; the rest waits for other work. The same request sent again finishes it. |
 
 Werbot logs a failed request with its method, route, status and error: never the token or the body.
