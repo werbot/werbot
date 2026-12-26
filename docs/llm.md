@@ -50,7 +50,7 @@ The answer is cut at 4096 characters and stored as plain text. The web UI shows 
 
 ## Network
 
-- The request times out after 20 seconds. The server reads at most 1 MiB of the answer.
+- The request times out after 20 seconds. The server reads at most 64 KiB of the headers and 1 MiB of the body of the answer.
 - Redirects are not followed, and no proxy is used (`HTTPS_PROXY` does not apply).
 - An answer other than `2xx` is `llm unavailable`; its body is not read.
 - The base URL may point to a private network or to loopback, for a model you run yourself. Only owners and admins can set it.
@@ -73,7 +73,7 @@ The AI assistant of the Enterprise edition ([enterprise.md](enterprise.md)) uses
 
 - **Same masking.** Text a module sends is masked the way explanations are: the credential values of the resources involved, the known secret patterns and the modules' text maskers (`internal/access/llmtext.go:45`). The text of a command or plan approval is built exactly as for **Explain**: tags, escaping and the 8 KiB cut (`internal/access/llmtext.go:56`). If masking fails, nothing is sent.
 - **Same network rules.** One `POST <base URL>/chat/completions` per call, the timeout, the 1 MiB answer limit and the refused addresses above apply unchanged.
-- **Token accounting.** The answer's `usage.prompt_tokens` and `usage.completion_tokens` are counted; an answer without `usage` counts 0, and the model is the one the answer names, otherwise the configured one (`internal/platform/llm/llm.go:86`).
+- **Token accounting.** The answer's `usage.prompt_tokens` and `usage.completion_tokens` are counted; an answer without `usage` counts 0, and the model is the one the answer names, otherwise the configured one (`internal/platform/llm/llm.go:90`).
 - **Errors.** No endpoint configured is `sdk: llm not configured`; any failure of the call is `sdk: llm unavailable: <cause>` (for example `sdk: llm unavailable: status 503`) and never carries the answer's body (`internal/modules/llm.go:54`).
 
 A local model works the same way. Ollama serves the OpenAI-compatible API at `http://<host>:11434/v1`, vLLM at `http://<host>:8000/v1`; enter any non-empty key when the server needs none.
