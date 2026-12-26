@@ -233,7 +233,7 @@ func TestOwnStorageBlocksPrivateAddresses(t *testing.T) {
 		in := r.fake.settings()
 		in.Endpoint = url
 		_, err := r.storage.Set(owner(t, r.a), in, testSecret)
-		require.EqualError(t, err, "storage check failed: put: address not allowed", url)
+		require.EqualError(t, err, "storage check failed: put: address not usable", url)
 	}
 	assert.Len(t, r.fake.lines(), seen)
 	assert.Empty(t, r.row(t, r.a.ID))
@@ -243,6 +243,6 @@ func TestOwnStorageBlocksPrivateAddresses(t *testing.T) {
 	s, err := r.stores.For(t.Context(), r.b.ID, r.fake.settings().place(), 1)
 	require.NoError(t, err)
 	_, err = s.Put(t.Context(), r.b.ID, uuid.New(), 0, []byte("x"))
-	require.ErrorContains(t, err, "address not allowed")
+	require.ErrorContains(t, err, "address not usable")
 	assert.Len(t, r.fake.lines(), seen)
 }

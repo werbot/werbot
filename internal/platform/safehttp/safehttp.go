@@ -18,6 +18,10 @@ import (
 	"time"
 )
 
+// MaxHeaderBytes is the most that a client of this package reads of the headers of an
+// answer: the default of net/http, 10 MiB, takes up to 170 MiB of memory.
+const MaxHeaderBytes = 64 << 10
+
 // NewClient returns a client whose dialer refuses SpecialAddr on the address
 // it actually connects to (after DNS, so a name that resolves differently
 // between calls is checked each time), with no proxy (the check would see
@@ -30,16 +34,13 @@ func NewClient(timeout time.Duration) *http.Client {
 
 // NewStreamClient is NewClient without a total limit, for bodies of any size:
 // connect bounds the dial, the TLS handshake and the wait for the response
-// headers once the request is sent. The headers have at most 64 KiB, since the
-// default of net/http, 10 MiB, takes up to 170 MiB of memory. The caller bounds
-// the rest with its context.
+// headers once the request is sent. The caller bounds the rest with its context.
 func NewStreamClient(connect time.Duration) *http.Client {
 	c := newClient(0, (&net.Dialer{Timeout: connect, Control: refuse}).DialContext)
 	t := c.Transport.(*http.Transport)
 	t.TLSHandshakeTimeout, t.ResponseHeaderTimeout = connect, connect
 	t.IdleConnTimeout = 90 * time.Second // a host that keeps the connection open
 	t.MaxIdleConnsPerHost = 10           // as the client of the AWS SDK: an export reads 8 chunks at once, the default keeps 2
-	t.MaxResponseHeaderBytes = 64 << 10
 	return c
 }
 
@@ -49,11 +50,12 @@ func newClient(timeout time.Duration, dial func(ctx context.Context, network, ad
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
-			Proxy:               nil,
-			DialContext:         dial,
-			TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
-			TLSHandshakeTimeout: timeout,
-			ForceAttemptHTTP2:   true,
+			Proxy:                  nil,
+			DialContext:            dial,
+			TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
+			TLSHandshakeTimeout:    timeout,
+			ForceAttemptHTTP2:      true,
+			MaxResponseHeaderBytes: MaxHeaderBytes,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}

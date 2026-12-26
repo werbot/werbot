@@ -49,6 +49,7 @@ type recordingLockWorker struct {
 	chunkAccess
 	pool  *pgxpool.Pool
 	locks *Locks
+	waits quietLog // of the recordings whose store cannot be used
 }
 
 // lockAgain is when a recording is tried again whose store cannot be used.
@@ -120,8 +121,8 @@ func (w *recordingLockWorker) lock(ctx context.Context, a RecordingLockArgs) err
 	case err != nil && orgkey.Unavailable(err): // the same call may work later
 		return err
 	case err != nil:
-		slog.WarnContext(ctx, "recording lock: the store of the recording cannot be used, it is not locked yet",
-			"org_id", a.OrgID, "session_id", a.SessionID, "err", err)
+		w.waits.log(ctx, slog.LevelWarn, a.OrgID, "recording lock: the store of the recording cannot be used, it is not locked yet",
+			"session_id", a.SessionID, "err", err)
 		return river.JobSnooze(lockAgain)
 	}
 	r, err := toRecording(found[0], store)

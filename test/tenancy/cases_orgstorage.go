@@ -60,7 +60,7 @@ func setStorage(t *testing.T, e Env, m protoreflect.MethodDescriptor) {
 		return call(t, e.Srv, probe{caller: e.A, user: e.A.Owner}, m, request(t, m, `{"endpoint": "`+endpoint+`", "bucket": "`+bucketOf(e.B)+
 			`", "accessKey": "AK", "secretAccessKey": "`+secret+`"}`, nil)).err
 	}
-	assert.EqualError(t, set("https://127.0.0.1:1", "secret"), "invalid_argument: storage check failed: put: address not allowed", "control: the request is valid")
+	assert.EqualError(t, set("https://127.0.0.1:1", "secret"), "invalid_argument: storage check failed: put: address not usable", "control: the request is valid")
 	err := set("https://s3.example.test", "")
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 	assert.ErrorContains(t, err, "secret_access_key: required")

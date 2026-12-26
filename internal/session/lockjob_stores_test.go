@@ -126,3 +126,24 @@ func TestLockJobUsesRecordingStore(t *testing.T) {
 	own.exec(t, "DELETE FROM recording WHERE session_id = $1", own.sid)
 	require.NoError(t, run(own), "a deleted recording needs no lock")
 }
+
+// TestWaitingLocksLogOnce: recordings whose bucket is away wait one by one, and the log
+// has one line for each organization, not for each recording.
+func TestWaitingLocksLogOnce(t *testing.T) {
+	a, b, p, _, _ := twoBuckets(t)
+	warned := warnLines(t)
+	locks := session.NewLocks()
+	locks.Add(&fakeHook{until: time.Now().Add(time.Hour)}, on)
+	run := session.RecordingLockWork(a.pool, p, locks)
+	waiting := []recEnv{a.old(t, p, bucketA, 1, "1 day"), a.old(t, p, bucketA, 1, "1 day"), a.old(t, p, bucketA, 1, "1 day"), b.old(t, p, bucketB, 1, "1 day")}
+	delete(p.own, a.f.OrgID)
+	delete(p.own, b.f.OrgID)
+	for _, e := range waiting {
+		_, waits := errors.AsType[*river.JobSnoozeError](run(t.Context(), e.f.OrgID, e.sid))
+		require.True(t, waits)
+	}
+	lines := warned()
+	require.Len(t, lines, 2)
+	assert.Contains(t, lines[0], a.f.OrgID.String())
+	assert.Contains(t, lines[1], b.f.OrgID.String())
+}

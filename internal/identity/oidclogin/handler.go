@@ -1,6 +1,7 @@
 package oidclogin
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -15,6 +16,7 @@ import (
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/platform/safehttp"
 )
 
 // Login cookies besides rp's "state" and "pkce"; all live 10 minutes on /api/oidc/.
@@ -133,14 +135,18 @@ func (h *handler) party(ctx context.Context, idp IdP, opts ...rp.Option) (_ rp.R
 	return relyingParty(ctx, h.cfg, idp, append(opts, rp.WithPKCE(h.cookies))...)
 }
 
+// defaultClient is the client of a Config without one. An identity provider may be at a
+// private address, so nothing but the size of its headers is as in safehttp.
+var defaultClient = func() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxResponseHeaderBytes = safehttp.MaxHeaderBytes
+	return &http.Client{Timeout: 10 * time.Second, Transport: t}
+}()
+
 // relyingParty runs discovery of idp over the client of cfg, its ID tokens
 // guarded by idTokenGuard. issRequired: discovery advertises the iss parameter.
 func relyingParty(ctx context.Context, cfg Config, idp IdP, opts ...rp.Option) (_ rp.RelyingParty, issRequired bool, _ error) {
-	client := cfg.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
-	}
-	client, guard := guardIDTokens(client)
+	client, guard := guardIDTokens(cmp.Or(cfg.HTTPClient, defaultClient))
 	opts = append(opts, rp.WithHTTPClient(client))
 	party, err := rp.NewRelyingPartyOIDC(ctx, idp.Issuer, idp.ClientID, idp.ClientSecret, cfg.redirectURI(), idp.Scopes, opts...)
 	return party, guard.issRequired.Load(), err
