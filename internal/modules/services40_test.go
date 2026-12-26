@@ -102,6 +102,8 @@ func auditAt(t *testing.T, sys *pgxpool.Pool, orgID uuid.UUID, actor *uuid.UUID,
 	if actor != nil {
 		kind = "user"
 	}
+	_, err := sys.Exec(t.Context(), "SELECT werbot_month_partitions('audit_event', $1, $1)", at)
+	require.NoError(t, err)
 	var id uuid.UUID
 	require.NoError(t, sys.QueryRow(t.Context(), `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type,
 		target_id, data, created_at) VALUES ($1, $2, $3, $4, 'resource', 'r1', '{"secret": "kept out"}', $5) RETURNING id`,

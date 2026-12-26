@@ -25,7 +25,7 @@ import (
 
 // leftRig is a server whose build has no module with holds, a year of audit retention
 // for the installation and a day of both retentions for each organization by plan. A
-// and B have the same data: events in two months of long ago and two days ago, and two
+// and B have the same data: events in two months of long ago and three days ago, and two
 // recordings, both due, that ended two days and 100 days ago.
 type leftRig struct {
 	retentionRig
@@ -41,7 +41,7 @@ func newLeftRig(t *testing.T) leftRig {
 		src: &downPlans{planSource: newPlanSource()}}, reg: metrics.NewRegistry(), held: month, next: month.AddDate(0, -1, 0)}
 	r.a, r.b = dbtest.Seed(t, r.pool), dbtest.Seed(t, r.pool)
 	require.NoError(t, r.d.Plans.SetSource(r.src))
-	for _, at := range []time.Time{r.held, r.next, time.Now().AddDate(0, 0, -2)} {
+	for _, at := range []time.Time{r.held, r.next, time.Now().AddDate(0, 0, -3)} {
 		r.exec(t, "SELECT werbot_month_partitions(p, $1::timestamptz, $1::timestamptz) FROM unnest('{audit_event,query_event}'::text[]) p", at)
 		for _, f := range []dbtest.Fixture{r.a, r.b} {
 			r.exec(t, "INSERT INTO audit_event (org_id, actor_kind, action, created_at) VALUES ($1, 'system', 'member.invite', $2)", f.OrgID, at.Add(time.Hour))
