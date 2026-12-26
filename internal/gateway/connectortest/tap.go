@@ -96,7 +96,6 @@ type tapWriter struct {
 }
 
 func (w tapWriter) Write(b []byte) (int, error) {
-	n, err := w.Writer.Write(b)
-	w.p.count(func(s *TapState) { s.Down += int64(n) })
-	return n, err
+	w.p.count(func(s *TapState) { s.Down += int64(len(b)) }) // before the gateway gets it
+	return w.Writer.Write(b)
 }
