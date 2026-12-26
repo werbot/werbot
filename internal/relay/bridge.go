@@ -48,15 +48,14 @@ func (r *Relay) Bridge(ctx context.Context, ticketID uuid.UUID, gw Pipe) error {
 		r.handOff(ctx, ticketID, gw)
 		return nil
 	}
-	kind := slotWeb
+	sl := slot{slotWeb, t.UserID}
 	if t.Mode == "relay" {
-		kind = slotSSH
+		sl.kind = slotSSH
 	}
-	if !r.acquire(kind) {
-		r.reject("limit")
-		return ErrLimit
+	if err := r.acquire(sl); err != nil {
+		return err
 	}
-	defer r.release(kind)
+	defer r.release(sl)
 	u, err := r.onlineURL(ctx, t.TargetServerID)
 	if err != nil {
 		r.reject("unavailable")

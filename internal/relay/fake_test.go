@@ -57,8 +57,16 @@ func (f *fakeTickets) CreateObserve(_ context.Context, _ principal.Principal, _,
 	return f.add(target)
 }
 
-func (f *fakeTickets) CreateTerminal(_ context.Context, _ principal.Principal, _ string, _, _ int, target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
-	return f.add(target)
+func (f *fakeTickets) CreateTerminal(_ context.Context, p principal.Principal, _ string, _, _ int, target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	id, inst, err := f.add(target)
+	if err == nil {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		t := f.m[id]
+		t.UserID = p.UserID
+		f.m[id] = t
+	}
+	return id, inst, err
 }
 
 func (f *fakeTickets) Consume(_ context.Context, id uuid.UUID) (Ticket, error) {

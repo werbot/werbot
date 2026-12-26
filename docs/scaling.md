@@ -48,7 +48,7 @@ When a browser or a relayed SSH client lands on replica A and the gateway holds 
 - `WERBOT_INTERNAL_ADDR` (default `:8444`) is an mTLS-only listener (TLS 1.3, HTTP/2). It accepts only client certificates that the internal CA issued to a registered replica. Keep it on the private network; it needs no balancer.
 - `WERBOT_INTERNAL_URL` is the address the other replicas dial. Its host is in the certificate of the listener, and it must resolve and be reachable from every replica. The default is `https://<os hostname>:<port>`. Replicas started by compose `deploy.replicas` report the container id as hostname; it resolves on a user-defined network, so the example works as is. Set the variable explicitly when the hostname does not resolve from the other replicas, and always on Kubernetes: use the pod IP, for example `https://$(POD_IP):8444`.
 - With one replica nothing crosses the network, and no replica-to-replica connectivity is needed.
-- Each replica holds at most 1000 streams (browser WebSockets, relayed SSH connections and bridges for other replicas). A browser whose own replica is full gets close code `4008`; when only the replica bridging the stream is full, the browser waits and gets `1011` (`error`) after 10 s.
+- Each replica holds at most 1000 streams (browser WebSockets, relayed SSH connections and bridges for other replicas), at most 250 of them for one person. Agents use the limit of their sponsor, and a bridge counts for its person too. Each replica counts on its own, so with a balancer that spreads connections one person can hold 250 on each, but no more than 250 through the gateways of one replica. A browser whose own replica is full or holds 250 of its person gets close code `4008`; when only the replica bridging the stream refuses, the browser waits and gets `1011` (`error`) after 10 s.
 - PostgreSQL connections do not change: the signals use the existing `LISTEN` connection.
 
 ### MCP affinity
@@ -183,7 +183,7 @@ Prometheus text format. The listeners are not published outside:
 | --- | --- | --- |
 | `werbot_tunnel_streams` | server | Open gateway tunnel streams on this replica (gauge). |
 | `werbot_relay_streams{kind}` | server | Streams and bridges for other replicas held by this replica (gauge; both kinds together at most 1000); `kind` is `web` for browser and agent streams, `ssh` for relayed SSH connections. |
-| `werbot_relay_rejected_total{reason}` | server | Streams refused by this replica; `reason` is `origin`, `limit`, `timeout`, `ticket` or `unavailable`, for an SSH relay also `rate`, `auth`, `not_found` or `plan_limit`. |
+| `werbot_relay_rejected_total{reason}` | server | Streams refused by this replica; `reason` is `origin`, `limit` (the replica is full), `user_limit` (one person holds 250), `timeout`, `ticket` or `unavailable`, for an SSH relay also `rate`, `auth`, `not_found` or `plan_limit`. |
 | `werbot_snapshot_pushes_total` | server | Policy snapshots sent to gateways. |
 | `werbot_db_pool_acquired_conns` | server | Database pool connections in use (gauge). |
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |

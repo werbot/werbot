@@ -17,7 +17,10 @@ const (
 	ReasonDenied   = "denied"
 	ReasonNotFound = "not_found"
 	ReasonLimit    = "limit"
-	ReasonError    = "error"
+	// ReasonUserLimit is a stream refused because its user holds MaxUserStreams;
+	// the replica of the client sets it.
+	ReasonUserLimit = "user_limit"
+	ReasonError     = "error"
 	// ReasonNotConnected is an mcp stream refused because its user has not
 	// connected the upstream account.
 	ReasonNotConnected = "not_connected"
@@ -42,6 +45,8 @@ func inWindow(cols, rows int) bool {
 var (
 	// ErrLimit is a stream refused because the replica holds MaxStreams.
 	ErrLimit = fmt.Errorf("relay: stream limit reached: %w", apperr.ErrUnavailable)
+	// ErrUserLimit is a stream refused because its user holds MaxUserStreams.
+	ErrUserLimit = fmt.Errorf("relay: you and your agents have too many open streams, close some: %w", apperr.ErrUnavailable)
 	// ErrAwaitTimeout is a browser stream no gateway opened within AwaitTimeout.
 	ErrAwaitTimeout = fmt.Errorf("relay: gateway did not open the stream: %w", apperr.ErrUnavailable)
 	// errNotRunning is a stream asked for before the replica registered or

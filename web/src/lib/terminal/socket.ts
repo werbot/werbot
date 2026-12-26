@@ -41,7 +41,7 @@ export function closeMessage(code: number, reason = ''): string {
 		case 4004:
 			return m.terminal_not_found();
 		case 4008:
-			return m.terminal_limit();
+			return reason === 'user_limit' ? m.terminal_user_limit() : m.terminal_limit();
 		case 1011:
 			return reason === GATEWAY_DOWN ? m.terminal_unavailable() : m.terminal_error();
 		default:

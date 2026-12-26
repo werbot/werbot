@@ -781,6 +781,7 @@
 	"terminal_denied": "Access denied.",
 	"terminal_not_found": "The session is not available. It may have ended.",
 	"terminal_limit": "Too many connections. Try again later.",
+	"terminal_user_limit": "You have too many connections open. Close some and connect again.",
 	"terminal_unavailable": "Gateway is unavailable, try again later.",
 	"terminal_error": "The connection was lost.",
 	"terminal_reconnect": "Reconnect",

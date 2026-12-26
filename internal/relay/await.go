@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
@@ -21,7 +22,7 @@ import (
 // browser of p: the gateway running it opens the stream within the await
 // timeout or ErrAwaitTimeout.
 func (r *Relay) Observe(ctx context.Context, p principal.Principal, sessionID uuid.UUID) (Pipe, error) {
-	return r.open(ctx, slotWeb, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	return r.open(ctx, slot{slotWeb, p.UserID}, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
 		return r.tickets.CreateObserve(ctx, p, sessionID, target)
 	})
 }
@@ -29,35 +30,34 @@ func (r *Relay) Observe(ctx context.Context, p principal.Principal, sessionID uu
 // Terminal opens a web terminal on resource with a cols×rows window for the
 // browser of p, like Observe.
 func (r *Relay) Terminal(ctx context.Context, p principal.Principal, resource string, cols, rows int) (Pipe, error) {
-	return r.open(ctx, slotWeb, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	return r.open(ctx, slot{slotWeb, p.UserID}, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
 		return r.tickets.CreateTerminal(ctx, p, resource, cols, rows, target)
 	})
 }
 
-// clientWait is a client waiting for its ticket's stream; it holds a slot of kind.
+// clientWait is a client waiting for its ticket's stream; it holds the slot.
 type clientWait struct {
-	ch   chan *stream
-	kind string
+	ch chan *stream
+	slot
 }
 
-// open takes a slot of kind, issues a ticket addressed to this replica and
+// open takes sl, issues a ticket addressed to this replica and
 // waits for its gateway stream; the returned Pipe holds the slot until it ends.
-func (r *Relay) open(ctx context.Context, kind string, create func(target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)) (Pipe, error) {
+func (r *Relay) open(ctx context.Context, sl slot, create func(target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)) (Pipe, error) {
 	if !r.registered.Load() {
 		return nil, errNotRunning
 	}
-	if !r.acquire(kind) {
-		r.reject("limit")
-		return nil, ErrLimit
+	if err := r.acquire(sl); err != nil {
+		return nil, err
 	}
 	ticketID, instanceID, err := create(r.cfg.InstanceID)
 	if err != nil {
-		r.release(kind)
+		r.release(sl)
 		return nil, err
 	}
-	s, err := r.await(ctx, kind, ticketID, instanceID)
+	s, err := r.await(ctx, sl, ticketID, instanceID)
 	if err != nil {
-		r.release(kind)
+		r.release(sl)
 		return nil, err
 	}
 	return s, nil
@@ -65,11 +65,17 @@ func (r *Relay) open(ctx context.Context, kind string, create func(target uuid.U
 
 // await registers the wait for ticketID, only then announces the ticket to
 // its gateway instance, and waits for the stream.
-func (r *Relay) await(ctx context.Context, kind string, ticketID, instanceID uuid.UUID) (*stream, error) {
+func (r *Relay) await(ctx context.Context, sl slot, ticketID, instanceID uuid.UUID) (*stream, error) {
 	ch := make(chan *stream, 1)
 	r.mu.Lock()
-	r.waits[ticketID] = clientWait{ch, kind}
+	_, taken := r.waits[ticketID]
+	if !taken {
+		r.waits[ticketID] = clientWait{ch, sl}
+	}
 	r.mu.Unlock()
+	if taken { // a moderate ticket opened twice: the first client gets the stream
+		return nil, apperr.ErrNotFound
+	}
 	err := r.notify(ctx, instanceID, ticketID)
 	if err == nil {
 		t := time.NewTimer(r.awaitTimeout)
@@ -118,7 +124,7 @@ func (r *Relay) handOff(ctx context.Context, ticketID uuid.UUID, p Pipe) {
 	delete(r.waits, ticketID)
 	var s *stream
 	if ok {
-		s = &stream{Pipe: p, r: r, kind: wt.kind, done: make(chan struct{})}
+		s = &stream{Pipe: p, r: r, slot: wt.slot, done: make(chan struct{})}
 		r.live[s] = struct{}{}
 		wt.ch <- s // buffered: never blocks
 	}
@@ -132,27 +138,6 @@ func (r *Relay) handOff(ctx context.Context, ticketID uuid.UUID, p Pipe) {
 	case <-ctx.Done():
 	}
 	s.detach()
-}
-
-// acquire takes a stream slot of kind unless the replica holds maxStreams.
-func (r *Relay) acquire(kind string) bool {
-	if r.active.Add(1) > int64(r.maxStreams) {
-		r.active.Add(-1)
-		return false
-	}
-	r.slots[kind].Add(1)
-	return true
-}
-
-func (r *Relay) release(kind string) {
-	r.active.Add(-1)
-	r.slots[kind].Add(-1)
-}
-
-// reject counts a refused stream: limit, origin, ticket, timeout or
-// unavailable, and for an SSH relay rate, auth, not_found or plan_limit.
-func (r *Relay) reject(reason string) {
-	r.reg.Counter("werbot_relay_rejected_total", "SSH and browser streams refused by this replica.", "reason", reason).Inc()
 }
 
 // track adds c to the streams closed on shutdown; false once closeAll ran.
@@ -201,7 +186,7 @@ func (r *Relay) closeAll() {
 type stream struct {
 	Pipe
 	r      *Relay
-	kind   string // of its slot
+	slot   // the browser's
 	done   chan struct{}
 	once   sync.Once
 	reason atomic.Pointer[string] // set by Close
@@ -279,7 +264,7 @@ func (s *stream) detach() {
 func (s *stream) finish() {
 	s.once.Do(func() {
 		s.r.untrack(s)
-		s.r.release(s.kind)
+		s.r.release(s.slot)
 		close(s.done)
 	})
 }

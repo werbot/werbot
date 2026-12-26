@@ -24,12 +24,12 @@ const wsReadLimit = 64 << 10
 
 // Close codes of browser WebSockets by stream close reason.
 var closeCodes = map[string]websocket.StatusCode{
-	ReasonClosed:   websocket.StatusNormalClosure,
-	ReasonDenied:   4003,
-	ReasonNotFound: 4004,
-	ReasonLimit:    4008,
-	"mfa_required": 4001,
-
+	ReasonClosed:       websocket.StatusNormalClosure,
+	ReasonDenied:       4003,
+	ReasonNotFound:     4004,
+	ReasonLimit:        4008,
+	"mfa_required":     4001,
+	ReasonUserLimit:    4008,
 	ReasonSupportEnded: 4003,
 }
 
@@ -48,6 +48,8 @@ func errorCode(err error, terminal bool) (websocket.StatusCode, string) {
 	switch {
 	case errors.Is(err, ErrLimit): // wraps ErrUnavailable
 		return CloseCode(ReasonLimit), ReasonLimit
+	case errors.Is(err, ErrUserLimit):
+		return CloseCode(ReasonUserLimit), ReasonUserLimit
 	case errors.Is(err, ErrAwaitTimeout), errors.Is(err, errNotRunning): // wrap ErrUnavailable
 		return websocket.StatusInternalError, ReasonError
 	case errors.Is(err, apperr.ErrUnavailable):

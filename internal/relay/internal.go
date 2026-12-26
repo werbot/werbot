@@ -72,7 +72,7 @@ func (c *streamConn) Read(b []byte) (int, error) {
 }
 
 func (r *Relay) internal(ctx context.Context, p principal.Principal, in InternalTicket) (Pipe, error) {
-	return r.open(ctx, slotWeb, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	return r.open(ctx, slot{slotWeb, p.UserID}, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
 		return r.tickets.CreateInternal(ctx, p, in, target)
 	})
 }

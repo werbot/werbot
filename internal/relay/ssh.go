@@ -29,7 +29,7 @@ var errNoClientIP = errors.New("no client address")
 // Terminal; the gateway authenticates the SSH client. The ticket carries the
 // client address of ctx.
 func (r *Relay) Open(ctx context.Context, p principal.Principal, poolID uuid.UUID) (Pipe, error) {
-	return r.open(ctx, slotSSH, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	return r.open(ctx, slot{slotSSH, p.UserID}, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
 		return r.tickets.CreateRelay(ctx, p, poolID, target)
 	})
 }

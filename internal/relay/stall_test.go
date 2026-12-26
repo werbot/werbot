@@ -137,7 +137,7 @@ func TestDetachSendsCloseReason(t *testing.T) {
 	t.Parallel()
 	r, _ := idleRelay(t, nil)
 	for want, reason := range map[string]*string{ReasonError: new(ReasonError), ReasonClosed: nil} {
-		require.True(t, r.acquire(slotWeb))
+		require.NoError(t, r.acquire(slot{kind: slotWeb}))
 		gw, peer := memPair()
 		s := &stream{Pipe: gw, r: r, kind: slotWeb, done: make(chan struct{})}
 		s.reason.Store(reason) // Close set it and has not sent it yet

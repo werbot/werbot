@@ -62,6 +62,10 @@ describe('closeMessage', () => {
 		expect(closeMessage(4003, 'support_access')).toBe(m.terminal_support_ended());
 		expect(closeMessage(4003, 'denied')).toBe(m.terminal_denied());
 	});
+	it('tells the limit of one person from a full server', () => {
+		expect(closeMessage(4008, 'user_limit')).toBe(m.terminal_user_limit());
+		expect(closeMessage(4008, 'limit')).toBe(m.terminal_limit());
+	});
 	it('falls back to a generic error', () => {
 		expect(closeMessage(1006)).toBe(m.terminal_error());
 	});

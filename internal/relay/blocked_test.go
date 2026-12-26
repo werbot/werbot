@@ -113,7 +113,7 @@ func TestFlowingInputIsNotProbed(t *testing.T) {
 func TestSlotOutlivesGatewayStream(t *testing.T) {
 	t.Parallel()
 	r, _ := idleRelay(t, nil)
-	require.True(t, r.acquire(slotWeb))
+	require.NoError(t, r.acquire(slot{kind: slotWeb}))
 	gw := &slowClose{closing: make(chan struct{}), closed: make(chan struct{})}
 	s := &stream{Pipe: gw, r: r, kind: slotWeb, done: make(chan struct{})}
 	first := make(chan error, 1)

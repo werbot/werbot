@@ -71,6 +71,7 @@ The WebSocket closes with one of these codes and a short reason:
 | `4003` | `support_access` | Live view: your [support access](support-access.md) ended. A web terminal whose access ran out prints `Session closed: support access ended` and closes with `1000`. |
 | `4004` | `not_found` | Live view: the session is unknown, ended, not a terminal or not visible to you. Moderation: the ticket is unknown, spent, expired or not yours. |
 | `4008` | `limit` | A replica holds 1000 streams, or the session has 16 observers (16 moderators for moderation). |
+| `4008` | `user_limit` | You hold 250 streams on this replica. Close some of them and connect again. |
 | `1011` | `error` | The stream failed: the gateway did not open it within 10 seconds, a replica died or is starting or stopping, or the connection was lost. |
 | `1011` | `Gateway is unavailable` | The resource exists but its pool has no online instance. |
 | `1009` | | A browser message was larger than 64 KiB. |
@@ -79,7 +80,7 @@ Before the upgrade the server answers plain HTTP: `403` when `Origin` is not the
 
 ## Limits
 
-- 1000 streams per server replica, counting browser connections and bridges to other replicas. The limit is per replica, not per user: one member can fill it.
+- 1000 streams per server replica, counting browser connections and bridges to other replicas. One person holds at most 250 of them on a replica, in all their organizations together: terminals, live views, moderation and relayed SSH connections. Agents use the limit of their sponsor. A stream that two replicas join takes a place on each.
 - The gauge `werbot_relay_streams{kind="web"}` shows the browser streams and their bridges a replica holds now, `kind="ssh"` the relayed SSH connections that share the limit; `werbot_relay_rejected_total{reason}` counts refused ones ([scaling.md](scaling.md#metrics)).
 - Replicas reach each other on `WERBOT_INTERNAL_ADDR` (mTLS, default `:8444`). Each replica publishes `WERBOT_INTERNAL_URL` for the others to dial. The network between replicas must allow it ([scaling.md](scaling.md#internal-listener)).
 - A ticket is single use, valid for 30 seconds, and tied to the organization and the gateway instance.
