@@ -24,15 +24,37 @@ const moduleHolds = "ee_legal_hold"
 // database and not of the module. Without the table there was never a module with holds,
 // and nothing is held. A table that cannot be read as expected is an error.
 func HeldByModule(ctx context.Context, tx pgx.Tx, org uuid.UUID) (held bool, err error) {
+	err = readHolds(ctx, tx, func() error {
+		return tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM public."+moduleHolds+" WHERE org_id = $1 AND released_at IS NULL)", org).Scan(&held)
+	})
+	return held, err
+}
+
+// HoldWindows returns the ranges of the active legal holds in moduleHolds, of every
+// organization; none without the table. The errors are those of HeldByModule.
+func HoldWindows(ctx context.Context, tx pgx.Tx) (windows []recordings.Window, err error) {
+	err = readHolds(ctx, tx, func() error {
+		rows, err := tx.Query(ctx, "SELECT org_id, from_ts, to_ts FROM public."+moduleHolds+" WHERE released_at IS NULL")
+		if err != nil {
+			return err
+		}
+		windows, err = pgx.CollectRows(rows, pgx.RowToStructByPos[recordings.Window])
+		return err
+	})
+	return windows, err
+}
+
+// readHolds runs read when there is a table moduleHolds.
+func readHolds(ctx context.Context, tx pgx.Tx, read func() error) error {
 	var exists bool
-	err = tx.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", "public."+moduleHolds).Scan(&exists)
+	err := tx.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", "public."+moduleHolds).Scan(&exists)
 	if err == nil && exists {
-		err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM public."+moduleHolds+" WHERE org_id = $1 AND released_at IS NULL)", org).Scan(&held)
+		err = read()
 	}
 	if err != nil {
-		return false, fmt.Errorf("orglife: legal holds in the table public.%s: %w", moduleHolds, err)
+		return fmt.Errorf("orglife: legal holds in the table public.%s: %w", moduleHolds, err)
 	}
-	return held, nil
+	return nil
 }
 
 // inSystem runs fn in a transaction of the system.

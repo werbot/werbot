@@ -208,7 +208,13 @@ A deletion, by an owner or by an instance admin, is refused with:
 
 ### Legal holds after a move back to Community
 
-A legal hold of Werbot Enterprise stays in the database when you move back to Community. While it is active, the deletion of its organization is refused and a purge waits. For this alone the core reads the table `ee_legal_hold`. If the table cannot be read, the deletion is refused with `the legal holds cannot be read, try again later`, and the server log names the table. A table that was dropped or moved to another schema counts as no table, and then nothing is held. Recording retention and audit retention in Community do not see these holds.
+A legal hold of Werbot Enterprise stays in the database when you move back to Community. While it is active:
+
+- The deletion of its organization is refused and a purge waits.
+- `recording.retention` deletes no recording of the organization. Which recordings the hold names only Enterprise knows, so Community keeps all of them.
+- `audit.retention` keeps the months that overlap the window of the hold, for all organizations. The retention of a plan also keeps the events of the organization from the start of the window on ([audit-export.md](audit-export.md#retention)).
+
+For this alone the core reads the table `ee_legal_hold`. If the table cannot be read, the deletion is refused with `the legal holds cannot be read, try again later`, both retentions delete nothing, and the server log names the table. The job `recording.retention` fails then, and `audit.retention` too when `WERBOT_AUDIT_RETENTION` is set. A table that was dropped or moved to another schema counts as no table, and then nothing is held.
 
 Whoever placed the hold decides whether it may end. Ask that person first. Then release it in one of two ways.
 
@@ -223,7 +229,7 @@ UPDATE ee_legal_hold SET released_at = now() WHERE org_id = '<organization id>' 
 COMMIT;
 ```
 
-The script ends every active hold of that organization and changes nothing else. `released_by` stays empty and no event is written, so write down who decided it, when and why. The S3 legal holds stay on the objects. The purge cannot delete those objects and counts them in `objects_locked`. The owner of the bucket removes their legal holds ([Legal holds that stay](https://docs.werbot.com/enterprise/worm/#legal-holds-that-stay)). A purge that waited goes on at its next date, at most a day later.
+The script ends every active hold of that organization and changes nothing else. `released_by` stays empty and no event is written, so write down who decided it, when and why. The S3 legal holds stay on the objects. The purge cannot delete those objects and counts them in `objects_locked`. The owner of the bucket removes their legal holds ([Legal holds that stay](https://docs.werbot.com/enterprise/worm/#legal-holds-that-stay)). A purge that waited goes on at its next date, at most a day later. The daily retention then deletes what is due.
 
 ## Delete a user account
 

@@ -71,7 +71,9 @@ func (w *recordingRetentionWorker) Work(ctx context.Context, _ *river.Job[Record
 // recording lies in, then the page's rows with one recording.retention event in
 // a short transaction, so a canceled pass keeps the pages it finished. A
 // recording any lock hook holds, or whose hold cannot be read, is skipped
-// (held, failed) without failing the pass. A store
+// (held, failed) without failing the pass. When there is no hook and nobody can say
+// whether a former module left holds (ErrLeftHolds), the organization keeps
+// everything and the pass fails. A store
 // error keeps that recording's row, the walk goes on and the pass fails at the
 // end, so the job is retried (Ruling C17); so it does when the plan of an
 // organization is not known, and nothing goes that only the plan would delete
@@ -161,9 +163,10 @@ func (p *retentionPass) turn(ctx context.Context, o *orgRecordings) (n int, more
 	return n, more, errors.Join(planErr, errs, err)
 }
 
-// page expires rows until ctx ends, the plan of term is out of date, a store or
-// data key was left out or the own bucket is down, and returns how many it got
-// done with. The row of a changed plan is not among them.
+// page expires rows until ctx ends, the plan of term is out of date, the holds of a
+// former module cannot be read, a store or data key was left out or the own bucket is
+// down, and returns how many it got done with. The row of a changed plan or of such
+// holds is not among them.
 func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dbq.FindRecordingsRow, term planTerm, t *tally) (done int, errs error) {
 	left := len(o.leftOut)
 	for _, row := range rows {
@@ -178,6 +181,9 @@ func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dbq.F
 			break // the next turn asks for the new plan
 		}
 		errs = errors.Join(errs, err)
+		if errors.Is(err, ErrLeftHolds) {
+			break // the answer for the next one would be the same
+		}
 		done++
 		if len(o.leftOut) > left {
 			break // the cursor stays before row, so that due counts it
@@ -204,6 +210,8 @@ func (p *retentionPass) expire(ctx context.Context, o *orgRecordings, row dbq.Fi
 		return fmt.Errorf("recording %s: %w", row.SessionID, err)
 	}
 	switch held, err := p.locks.Held(ctx, r); {
+	case errors.Is(err, ErrLeftHolds):
+		return err
 	case err != nil:
 		p.skip("failed", &t.failed) // kept; the hold is asked again next pass
 		return nil

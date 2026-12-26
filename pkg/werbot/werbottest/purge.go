@@ -11,6 +11,7 @@ import (
 
 	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // NewFullTenant inserts a Tenant with a row in every table of the core that names
@@ -29,6 +30,17 @@ func LegalHold(t testing.TB, pool *pgxpool.Pool, org uuid.UUID) (held bool, err 
 		return err
 	})
 	return held, err
+}
+
+// LegalHoldWindows is LegalHold for the time ranges of the holds of every organization,
+// by which the core keeps events and recordings.
+func LegalHoldWindows(t testing.TB, pool *pgxpool.Pool) (windows []recordings.Window, err error) {
+	t.Helper()
+	err = System(context.Background(), pool, func(tx pgx.Tx) (err error) {
+		windows, err = orglife.HoldWindows(context.Background(), tx)
+		return err
+	})
+	return windows, err
 }
 
 // PurgeTables deletes the rows of the organization org as its purge does, those of
