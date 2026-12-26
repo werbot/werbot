@@ -109,7 +109,7 @@ Enterprise modules (`werbot-ee`) use these core services on the server and the g
 
 **Output filters.** A module can filter what a session shows before the client, the recording and its watchers see it (`OutputFilter`, used by PII masking); see [Output filters](#output-filters).
 
-**Columns modules read.** Modules read these core columns directly and the core keeps them: `resource(id, org_id, name, type, gateway_id)`, `resource_label(resource_id, org_id, key, value)`, `session(id, org_id, resource_id, gateway_id, gateway_instance_id, user_id, kind, started_at, ended_at)`, `users(id, login)`, `credential(id, org_id, resource_id, slot, ref)`, `secret_store(org_id, name, kind)` and `organization(id, state)`.
+**Columns modules read.** Modules read these core columns directly and the core keeps them: `resource(id, org_id, name, type, gateway_id)`, `resource_label(resource_id, org_id, key, value)`, `session(id, org_id, resource_id, gateway_id, gateway_instance_id, user_id, kind, started_at, ended_at)`, `users(id, login)`, `credential(id, org_id, resource_id, slot, ref)`, `secret_store(org_id, name, kind)`, `organization(id, state)` and `gateway_instance(org_id, version, last_seen_at)`.
 
 ## Session gates
 

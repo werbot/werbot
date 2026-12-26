@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/internal/tenancy"
@@ -189,7 +191,7 @@ func (m *module) Allow(ctx context.Context, key string, limit int, window time.D
 
 func (m *module) Metrics() sdk.Metrics { return registry{r: m.host.cfg.Metrics} }
 
-// auth implements sdk.Auth with the core principal and MFA rules.
+// auth implements sdk.Auth with the rules of the core.
 type auth struct{ sdk.Implemented }
 
 func (auth) Principal(ctx context.Context) (sdk.Principal, error) {
@@ -203,6 +205,25 @@ func (auth) RequireRole(ctx context.Context, roles ...string) (sdk.Principal, er
 }
 
 func (auth) RequireFreshMFA(ctx context.Context) error { return identity.CheckFreshMFA(ctx) }
+
+func (auth) RequireInstanceAdmin(ctx context.Context) error {
+	return apperr.ToConnect(principal.RequireInstanceAdmin(ctx))
+}
+
+// StillInstanceAdmin reads the right under the lock of the installation, which the
+// removal of an instance admin takes too.
+func (a auth) StillInstanceAdmin(ctx context.Context, tx pgx.Tx) error {
+	if err := a.RequireInstanceAdmin(ctx); err != nil {
+		return err
+	}
+	if err := orgstate.LockInstallation(ctx, tx); err != nil {
+		return apperr.Busy(err)
+	}
+	p, _ := principal.From(ctx)
+	return apperr.Busy(orgstate.RequireAdmin(ctx, tx, p.UserID))
+}
+
+func (auth) ClientIP(ctx context.Context) netip.Addr { return clientip.From(ctx) }
 
 func toSDK(p principal.Principal) sdk.Principal {
 	return sdk.Principal{UserID: p.UserID, OrgID: p.OrgID, Role: p.Role, AgentID: p.AgentID, MFAAt: p.MFAAt}
