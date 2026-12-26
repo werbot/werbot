@@ -225,7 +225,7 @@ jobs:
   pkg-repo:
     needs: [release, smoke]
     if: ${{ !contains(github.ref_name, '-') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # not latest: ci.yml checks the repository with the tools of this version (PKG_BASE), change both together
     timeout-minutes: 30
     environment: release
     concurrency:

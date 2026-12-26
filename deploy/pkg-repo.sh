@@ -222,7 +222,8 @@ for f in "$pkgs"/*.rpm; do
 		rm -f "$dst" # not in place: the file may share its inode with a copy of the repository
 	fi
 	cp "$f" "$dst"
-	rpmsign --dbpath "$tmp/rpmdb" --define "_gpg_name $key!" --addsign "$dst"
+	# __gpg: the path that rpm was built with may not exist (Ubuntu 24.04), the gpg of $PATH does
+	rpmsign --dbpath "$tmp/rpmdb" --define "__gpg $(command -v gpg)" --define "_gpg_name $key!" --addsign "$dst"
 done
 check_rpms
 check_tree "$repo"
@@ -254,10 +255,11 @@ mv "$tmp/Release" "$dist/Release"
 gpg_sign "$dist/InRelease" --clearsign "$dist/Release"
 gpg_sign "$dist/Release.gpg" --armor --detach-sign "$dist/Release"
 
-# YUM: repodata per architecture (gzip: the format does not depend on the createrepo_c version), repomd.xml signed (repo_gpgcheck=1)
+# YUM: repodata per architecture, repomd.xml signed (repo_gpgcheck=1). gzip and no sqlite databases: the defaults of createrepo_c
+# for both depend on its version
 for arch in x86_64 aarch64; do
 	d="$repo/rpm/$arch"
-	createrepo_c --quiet --general-compress-type=gz "$d"
+	createrepo_c --quiet --no-database --general-compress-type=gz "$d"
 	gpg_sign "$d/repodata/repomd.xml.asc" --armor --detach-sign "$d/repodata/repomd.xml"
 done
 

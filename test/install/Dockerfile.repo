@@ -1,7 +1,8 @@
 # Tool image of the package repositories (deploy/pkg-repo.sh): apt-ftparchive, createrepo_c, rpmsign and
 # gpg are not on a developer machine. `make pkg-check` and `make pkg-repo-local` run in it; the release
-# job installs the same packages on the runner.
-FROM debian:13
+# job installs the same packages on the runner, which is Ubuntu: BASE=ubuntu:24.04 has its versions of them.
+ARG BASE=debian:13
+FROM ${BASE}
 RUN apt-get update \
  && apt-get install -y --no-install-recommends apt-utils createrepo-c rpm gnupg \
  && rm -rf /var/lib/apt/lists/*

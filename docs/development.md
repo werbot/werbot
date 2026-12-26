@@ -161,7 +161,7 @@ Start the local database first: `make dev-db`. It allows 200 connections, since 
 | `make helm-check` | lint, render and refusals of the gateway chart | Helm |
 | `make packages` | the deb and rpm packages of a snapshot build, into `dist/` | Go, bun |
 | `make pkg-check` | the scripts of the packages and the content of the four packages in `dist/` (run `make packages` first), in throwaway containers | Docker |
-| `make pkg-repo-local` | builds the repository from `dist/` with a throwaway key and checks it the way `apt` and `rpm` do, tampered copies included (run `make packages` first) | Docker |
+| `make pkg-repo-local` | builds the repository from `dist/` with a throwaway key and checks it the way `apt` and `rpm` do, tampered copies included (run `make packages` first); `PKG_BASE=ubuntu:24.04` uses the tools of the release runner | Docker |
 | `make redteam` | red-team scenarios (Go and browser SSO) | `make dev-db`, Docker |
 | `make load` | load tests L1–L6 (manual) | Linux, Docker, Go |
 | `make bench-hot` | hot-path budgets of the database connectors and of `dbx.InOrg` | `make dev-db` |

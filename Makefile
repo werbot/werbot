@@ -315,13 +315,15 @@ packages:
 # The checks of the packages and of the repository build run in a tool image (apt-ftparchive, createrepo_c,
 # rpmsign and gpg are not on a developer machine) and, with the package scripts, only in throwaway containers.
 # PKG_SRC is the directory of the package scripts and checks, PKG_REPO_SH and PKG_PUBLISH_SH the scripts under test;
-# a mutation check points them at a changed copy.
+# a mutation check points them at a changed copy. PKG_BASE=ubuntu:24.04 takes the tools of the runner that builds the
+# published repository; the versions differ from those of Debian.
 PKG_TOOLS ?= werbot-pkg-tools
+PKG_BASE ?= debian:13
 PKG_SRC ?= deploy/pkg
 PKG_REPO_SH ?= deploy/pkg-repo.sh
 PKG_PUBLISH_SH ?= deploy/pkg-publish.sh
 pkg-tools:
-	docker build -q -t $(PKG_TOOLS) - < test/install/Dockerfile.repo
+	docker build -q --build-arg BASE=$(PKG_BASE) -t $(PKG_TOOLS) - < test/install/Dockerfile.repo
 
 # Behaviour of the package scripts, the order of the upload script, then (make packages first) the content of the
 # four packages in dist/.

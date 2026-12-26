@@ -689,6 +689,8 @@ jobs:
           retention-days: 7
       - name: Repository builds, is verified like a client and refuses tampered copies
         run: make pkg-repo-local
+      - name: The same with the tools of the release runner
+        run: make pkg-repo-local PKG_BASE=ubuntu:24.04
       - name: Compose files are valid
         working-directory: deploy
         run: |
