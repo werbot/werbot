@@ -61,6 +61,9 @@ func ensureDeletable(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	if err := st.LockOrgsDeletedBy(ctx, userID); err != nil {
+		return err
+	}
 	return ensureNotSoleOwner(ctx, st, userID)
 }
 

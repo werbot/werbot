@@ -22,9 +22,11 @@ var errBucketWent = errors.New("orglife: export: the own bucket is not the one t
 // mean that it is, so nothing is deleted after one but errExportGone and
 // errBucketWent.
 //
-// The deletion of a user takes the exports that the user asked for in an order of
-// its own. When the database ends this transaction because of that, the whole of it
-// is undone, and it is made once more: a new attempt would write the archive again.
+// It takes the exports in the order of the deletion of a user (lockReplaced). That order
+// can still differ: an export is written while such a deletion runs, or the table is so
+// large that the database begins to read it in the middle. When the database ends this
+// transaction because of that, the whole of it is undone, and it is made once more: a
+// new attempt would write the archive again.
 func (e *Exports) finish(ctx context.Context, a ExportArgs, t *exportTarget, size int64, skipped int) error {
 	err := e.makeReady(ctx, a, t, size, skipped)
 	if refused, ok := errors.AsType[*pgconn.PgError](err); ok && refused.Code == "40P01" { // deadlock
@@ -39,6 +41,14 @@ func (e *Exports) makeReady(ctx context.Context, a ExportArgs, t *exportTarget, 
 		if _, err := tx.Exec(ctx, "SELECT FROM organization WHERE id = $1 FOR NO KEY UPDATE", a.Org); err != nil {
 			return fmt.Errorf("orglife: lock organization: %w", err)
 		}
+		own, err := ownPlace(ctx, tx, a.Org)
+		if err != nil {
+			return err
+		}
+		locked, err := lockReplaced(ctx, tx, a, skipped, own, t.keyID)
+		if err != nil {
+			return err
+		}
 		n, err := updateExport(ctx, tx, a, `status = 'ready', store = $3, enc_key = $4, object_key = $5, bytes = $6,
 			skipped_recordings = $7, expires_at = now() + $8::interval`,
 			t.kind, t.keyID, exportKey(a), size, skipped, ExportTTL)
@@ -48,8 +58,7 @@ func (e *Exports) makeReady(ctx context.Context, a ExportArgs, t *exportTarget, 
 		if n == 0 {
 			return e.overAlready(ctx, tx, a)
 		}
-		own, err := ownPlace(ctx, tx, a.Org)
-		if err != nil {
+		if own, err = ownPlace(ctx, tx, a.Org); err != nil { // again: the locks can have taken a while
 			return err
 		}
 		if strings.HasPrefix(t.kind, kindOwn) && t.kind != own {
@@ -58,7 +67,7 @@ func (e *Exports) makeReady(ctx context.Context, a ExportArgs, t *exportTarget, 
 		if err := auditExport(ctx, tx, a, "org_export.ready", map[string]any{"bytes": size, "skipped_recordings": skipped, "complete": skipped == 0}); err != nil {
 			return err
 		}
-		return replaceOlder(ctx, tx, a, skipped, own, t.keyID)
+		return replaceOlder(ctx, tx, a, skipped, locked)
 	})
 }
 
@@ -80,11 +89,11 @@ type replacedExport struct {
 	Skipped int
 }
 
-// replaceOlder expires the ready exports of the organization before their time but
-// for two: a, which became ready in tx, and the one that skipped the fewest
-// recordings, when a skipped more. So an export that misses recordings never takes
-// the place of a more complete one, and an organization keeps two archives of a key
-// at most.
+// lockReplaced locks a and the exports that it replaces once it is ready, and returns
+// their ids. Those are the ready exports of the organization before their time but for
+// the one that skipped the fewest recordings, when a skipped more. So an export that
+// misses recordings never takes the place of a more complete one, and an organization
+// keeps two archives of a key at most.
 //
 // One that is sealed with another key than keyID, that of a, is neither counted nor
 // expired, wherever it lies: a lost key can come back, and a deletion cannot be
@@ -93,13 +102,33 @@ type replacedExport struct {
 // The most complete one has no such place in an own bucket that is not own, the one
 // that is set: nobody can open it any more. The storage of the installation counts
 // always, as for the purge: its setting can come back. The caller holds the lock of
-// the organization and has seen that a can be opened.
-func replaceOlder(ctx context.Context, tx pgx.Tx, a ExportArgs, skipped int, own, keyID string) error {
+// the organization.
+//
+// The order is that of the rows in the table. The foreign key of requested_by has no
+// index, so the deletion of a user reads the whole table, row by row, and takes the exports
+// of the user in that order too: one of the two waits, and holds nothing that the other
+// one needs.
+func lockReplaced(ctx context.Context, tx pgx.Tx, a ExportArgs, skipped int, own, keyID string) ([]uuid.UUID, error) {
 	const ready = "org_id = $1 AND status = 'ready' AND expires_at > now() AND enc_key = $4"
-	rows, err := tx.Query(ctx, "UPDATE org_export SET status = 'expired', replaced_by = $2 WHERE "+ready+` AND id <> $2
-		AND id <> (SELECT id FROM org_export WHERE `+ready+` AND (store IN ('fs', 's3') OR store = $3)
-			ORDER BY skipped_recordings, id = $2 DESC, expires_at DESC, id DESC LIMIT 1)
-		RETURNING id, store, skipped_recordings`, a.Org, a.ExportID, own, keyID)
+	rows, err := tx.Query(ctx, "SELECT id FROM org_export WHERE org_id = $1 AND (id = $2 OR "+ready+`
+		AND id IS DISTINCT FROM (SELECT id FROM org_export WHERE `+ready+` AND (store IN ('fs', 's3') OR store = $3) AND skipped_recordings < $5
+			ORDER BY skipped_recordings, expires_at DESC, id DESC LIMIT 1))
+		ORDER BY ctid FOR NO KEY UPDATE`, a.Org, a.ExportID, own, keyID, skipped)
+	if err != nil {
+		return nil, fmt.Errorf("orglife: export: lock older: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("orglife: export: lock older: %w", err)
+	}
+	return ids, nil
+}
+
+// replaceOlder expires the exports of locked but for a, which became ready in tx. The
+// caller has seen that a can be opened.
+func replaceOlder(ctx context.Context, tx pgx.Tx, a ExportArgs, skipped int, locked []uuid.UUID) error {
+	rows, err := tx.Query(ctx, `UPDATE org_export SET status = 'expired', replaced_by = $2 WHERE org_id = $1 AND id = ANY($3) AND id <> $2
+		RETURNING id, store, skipped_recordings`, a.Org, a.ExportID, locked)
 	if err != nil {
 		return fmt.Errorf("orglife: export: replace older: %w", err)
 	}
