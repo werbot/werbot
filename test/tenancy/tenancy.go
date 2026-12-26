@@ -153,16 +153,13 @@ func Run(t *testing.T, srv *werbottest.Server, seeds ...Seed) {
 // quiet stops the background jobs that would write B's rows during a run on
 // their own, so B's digest changes only by a call: the gateway instance looks
 // alive for a day (session.end_lost ends the sessions of an instance silent
-// for 2 minutes), the audit sink is disabled (audit.export records the
-// error of its empty config every 5 s) and the hosts count as noticed of
-// their expiry (host_cert.expiry, run on start too, marks every host whose
-// certificate expires within its window).
+// for 2 minutes) and the hosts count as noticed of their expiry
+// (host_cert.expiry, run on start too, marks every host whose certificate
+// expires within its window). The audit sink of a Tenant is off from the start.
 func quiet(t testing.TB, sys *pgxpool.Pool, tn werbottest.Tenant) {
 	t.Helper()
 	ctx := t.Context()
 	_, err := sys.Exec(ctx, "UPDATE gateway_instance SET last_seen_at = now() + interval '1 day' WHERE org_id = $1", tn.ID)
-	require.NoError(t, err)
-	_, err = sys.Exec(ctx, "UPDATE audit_sink SET enabled = false WHERE org_id = $1", tn.ID)
 	require.NoError(t, err)
 	_, err = sys.Exec(ctx, "UPDATE ssh_host SET expiry_notice_for = cert_expires_at WHERE org_id = $1", tn.ID)
 	require.NoError(t, err)

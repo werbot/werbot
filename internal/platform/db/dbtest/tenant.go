@@ -170,8 +170,9 @@ func (b *builder) access(tn *Tenant) {
 		tn.ID, tn.Member, b.name)
 	b.id(&tn.IDP, `INSERT INTO idp_oidc (org_id, name, issuer, client_id, client_secret_ciphertext, key_id)
 		VALUES ($1, $2, 'https://idp.example.test', $2, '\x00', 'test') RETURNING id`, tn.ID, b.name)
-	b.id(&tn.AuditSink, `INSERT INTO audit_sink (org_id, name, kind, format, categories)
-		VALUES ($1, $2, 'webhook', 'native', '{audit}') RETURNING id`, tn.ID, b.name)
+	// Off: a running server tries every enabled sink every 5 s, and this one has no URL.
+	b.id(&tn.AuditSink, `INSERT INTO audit_sink (org_id, name, kind, format, categories, enabled)
+		VALUES ($1, $2, 'webhook', 'native', '{audit}', false) RETURNING id`, tn.ID, b.name)
 	b.id(&tn.AuditEvent, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id)
 		VALUES ($1, $2, 'user', 'resource.update', 'resource', $3) RETURNING id`, tn.ID, tn.Member, tn.Resource.String())
 }
