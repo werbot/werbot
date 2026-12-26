@@ -8,7 +8,7 @@ import (
 )
 
 // errNotS3 is a success that S3 does not give to the request, such as the page of
-// a proxy or of a parked domain in front of an own bucket.
+// a proxy or of a parked domain in front of the bucket.
 var errNotS3 = errors.New("the answer is not one of S3")
 
 // mark is what each success of an operation carries. The SDK does not ask for it:

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
@@ -67,7 +68,7 @@ func (s *S3) Retain(ctx context.Context, o recordings.Object, mode string, until
 		Key:       aws.String(o.Key),
 		VersionId: versionID(o.Version),
 		Retention: &types.ObjectLockRetention{Mode: types.ObjectLockRetentionMode(mode), RetainUntilDate: aws.Time(until.UTC())},
-	})
+	}, func(o *s3.Options) { o.HTTPClient = &sends{HTTPClient: o.HTTPClient} })
 	if err != nil {
 		return fmt.Errorf("recstore: retain %s: %w", o.Key, s.codeOnly(err))
 	}
@@ -116,7 +117,9 @@ func changedNothing(err error) bool {
 	return status >= 300 && status < 500 && status != http.StatusRequestTimeout && code != "RequestTimeout"
 }
 
-// sends counts the requests of one call, with its repetitions.
+// sends sends the requests of one call that sets a lock, and counts them with its
+// repetitions. In the installation's bucket too, a success of such a call has the mark of
+// its operation: the page of a proxy says nothing of the lock.
 type sends struct {
 	s3.HTTPClient
 	n int
@@ -124,7 +127,11 @@ type sends struct {
 
 func (c *sends) Do(r *http.Request) (*http.Response, error) {
 	c.n++
-	return c.HTTPClient.Do(r)
+	res, err := c.HTTPClient.Do(r)
+	if err != nil || res.StatusCode/100 != 2 {
+		return res, err
+	}
+	return wholeAnswer(res, awsmiddleware.GetOperationName(r.Context()), maxAnswer)
 }
 
 // LegalHoldOf reports whether the object version has a legal hold.

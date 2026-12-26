@@ -66,16 +66,22 @@ func (c ownClient) Do(r *http.Request) (*http.Response, error) {
 	if success && operation == "GetObject" && res.Header.Get("ETag") != "" {
 		return res, nil
 	}
-	defer res.Body.Close()
 	limit := int64(maxAnswer)
 	if success {
 		limit = successLimit(operation, r.URL.Query(), r.ContentLength)
 	}
+	return wholeAnswer(res, operation, limit)
+}
+
+// wholeAnswer is res, the answer to operation, with its body read. A body longer than
+// limit is an error, and so is a success without the mark of the operation.
+func wholeAnswer(res *http.Response, operation string, limit int64) (*http.Response, error) {
+	defer res.Body.Close()
 	body, err := io.ReadAll(http.MaxBytesReader(nil, res.Body, limit))
 	if err != nil {
 		return nil, err
 	}
-	if success && !marks[operation].on(res.Header, body) {
+	if res.StatusCode/100 == 2 && !marks[operation].on(res.Header, body) {
 		return nil, errNotS3
 	}
 	res.Body = io.NopCloser(bytes.NewReader(body))
