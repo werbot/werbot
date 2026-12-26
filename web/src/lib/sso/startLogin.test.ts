@@ -31,12 +31,12 @@ test('ldap opens the form', () => {
 	expect(c.redirects.map((r) => r.name)).toEqual(['Okta']);
 });
 
-test('sso enforced hides password until owner link', () => {
+test('sso enforced hides password until the password link', () => {
 	// with sso_enforced the answer has no password method
 	const c = loginChoice([oidc, ldap], '/');
 	expect(c.password).toBe(false);
 	expect(passwordShown(c, false)).toBe(false);
-	// an owner opens the password field through the link
+	// the link opens the password field
 	expect(passwordShown(c, true)).toBe(true);
 });
 

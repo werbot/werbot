@@ -22,8 +22,8 @@
 	let password = $state('');
 	// step 2: the ways StartLogin offers for the email; null on step 1
 	let choice = $state<LoginChoice | null>(null);
-	// an owner asked for the password field that sso_enforced leaves out
-	let ownerLink = $state(false);
+	// the link was clicked: it opens the password field that sso_enforced leaves out
+	let passwordLink = $state(false);
 	// "Use another email" was clicked: step 1 takes the focus back
 	let returned = $state(false);
 	// set once the password was right and a second factor is due
@@ -34,7 +34,7 @@
 	let external = $state<{ id: string; name: string; org?: string } | null>(null);
 
 	const next = $derived(safeNext(page.url.searchParams.get('next')));
-	const withPassword = $derived(choice !== null && passwordShown(choice, ownerLink));
+	const withPassword = $derived(choice !== null && passwordShown(choice, passwordLink));
 
 	// a step change removes the focused button: the new step's first control takes the focus
 	const focus: Attachment<HTMLElement> = (el) => el.focus();
@@ -58,7 +58,7 @@
 	// back to step 1: another email may offer other ways
 	function otherEmail() {
 		choice = null;
-		ownerLink = false;
+		passwordLink = false;
 		password = '';
 		returned = true;
 	}
@@ -125,7 +125,7 @@
 				>{m.auth_sso_with({ name: f.name })}</Button>
 			{/each}
 			{#if !withPassword}
-				<button type="button" class="forgot" onclick={() => (ownerLink = true)}>{m.auth_owner_password()}</button>
+				<button type="button" class="forgot" onclick={() => (passwordLink = true)}>{m.auth_with_password()}</button>
 			{/if}
 			<button type="button" class="forgot" onclick={otherEmail}>{m.auth_other_email()}</button>
 		{/if}

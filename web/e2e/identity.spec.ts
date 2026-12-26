@@ -64,6 +64,10 @@ test.describe.serial('identity', () => {
 		await expect(email).toHaveValue(bob.email);
 		await expect(email).toHaveAttribute('readonly', '');
 		await expect(email).toHaveAttribute('autocomplete', 'username');
+		// no provider is on the page, so the refusal names none
+		await password.fill(`${bob.password}x`);
+		await page.getByRole('button', { name: en.auth_login_submit, exact: true }).click();
+		await expect(page.locator('.miso-toast').filter({ hasText: en.error_unauthenticated })).toBeVisible();
 		await page.getByRole('button', { name: en.auth_other_email, exact: true }).click();
 		await expect(password).toHaveCount(0);
 		await expect(email).toBeEditable();

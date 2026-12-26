@@ -9,9 +9,9 @@ export default defineConfig({
 	projects: [
 		{ name: 'identity', testMatch: 'identity.spec.ts', use: { ...devices['Desktop Chrome'] } },
 		// ee/** holds the enterprise overlay specs; werbot-ee runs them with its own config.
-		{ name: 'chromium', testIgnore: ['identity.spec.ts', 'instance.spec.ts', 'multi-org.spec.ts', 'organization-data.spec.ts', 'support-access*.spec.ts', 'ee/**'], dependencies: ['identity'], use: { ...devices['Desktop Chrome'] } },
+		{ name: 'chromium', testIgnore: ['identity.spec.ts', 'instance.spec.ts', 'login-password.spec.ts', 'multi-org.spec.ts', 'organization-data.spec.ts', 'support-access*.spec.ts', 'ee/**'], dependencies: ['identity'], use: { ...devices['Desktop Chrome'] } },
 		// last: these specs leave a second organization (a deleted one stays until its purge), and specs before them expect a single-organization installation
-		{ name: 'multi-org', testMatch: ['instance.spec.ts', 'multi-org.spec.ts', 'organization-data.spec.ts', 'support-access*.spec.ts'], dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } }
+		{ name: 'multi-org', testMatch: ['instance.spec.ts', 'login-password.spec.ts', 'multi-org.spec.ts', 'organization-data.spec.ts', 'support-access*.spec.ts'], dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } }
 	],
 	webServer: [
 		{
