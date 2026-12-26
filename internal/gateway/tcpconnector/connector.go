@@ -50,9 +50,12 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	closeBoth := func() { _ = s.Stream.Close(); _ = target.Close() }
 	defer context.AfterFunc(sctx, closeBoth)()
 	g := gateway.NewGuard(stop, s.Secret)
-	g.Go(func() error { return relay(target, s.Stream, stop) })
+	var lost error // input that a target which has ended did not take: the client still gets all its output
+	g.Go(func() error { lost = relay(target, s.Stream, func() {}); return nil })
 	g.Go(func() error { return relay(s.Stream, target, stop) })
-	err = g.Wait()
+	if err = g.Wait(); err == nil {
+		err = lost // read only after Wait
+	}
 	closeBoth()
 	if ctx.Err() != nil {
 		return nil

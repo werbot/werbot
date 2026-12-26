@@ -1,6 +1,7 @@
 package tcpconnector_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -8,7 +9,9 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -169,6 +172,32 @@ func TestTCPInputAfterLeaving(t *testing.T) {
 	s.Stream = &goneClient{in: io.LimitReader(zeros{}, size), closed: make(chan struct{})}
 	require.NoError(t, tcpconnector.Connector{}.Serve(t.Context(), s))
 	require.Equal(t, int64(size), <-got)
+}
+
+// endedConn is the connection to a target that has closed after its answer: input
+// brings a reset.
+type endedConn struct {
+	net.Conn
+	answer io.Reader
+}
+
+func (c endedConn) Read(p []byte) (int, error) { return c.answer.Read(p) }
+func (endedConn) Write([]byte) (int, error)    { return 0, syscall.EPIPE }
+func (endedConn) Close() error                 { return nil }
+
+// A client that is there gets the whole answer of a target that has closed,
+// however long it takes, also when it still sends. The input that was lost is an error.
+func TestTCPTargetEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, answer := connectortest.NewSlowClient(), connectortest.LongAnswer()
+		addr := "127.0.0.1:1"
+		s := &gateway.Session{Kind: gateway.KindStream, Resource: resource(addr), Stream: client, Target: addr,
+			Dial: func(context.Context, string, string) (net.Conn, error) {
+				return endedConn{answer: bytes.NewReader(answer)}, nil
+			}}
+		require.ErrorIs(t, tcpconnector.Connector{}.Serve(t.Context(), s), syscall.EPIPE)
+		require.True(t, bytes.Equal(answer, client.Got.Bytes()), "%d bytes of %d", client.Got.Len(), len(answer))
+	})
 }
 
 // A client that has finished its input gets the whole answer, however late it starts.

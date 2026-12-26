@@ -7,7 +7,9 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -93,6 +95,64 @@ func TestTargetConnectionEndsAfterTheClientLeft(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 			assert.Equal(t, sent, conn.sent.Load(), "input after the end")
 			assert.Equal(t, 1, tap.State().Used, "a new connection after the end")
+		})
+	}
+}
+
+// resetConn is a connection whose input brings a reset once the target has closed it.
+type resetConn struct {
+	net.Conn
+	reset atomic.Bool
+}
+
+func (c *resetConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	if err != nil {
+		c.reset.Store(true)
+		return n, syscall.EPIPE
+	}
+	return n, nil
+}
+
+// TestUnreadAnswerEndsWithTheAccess: the target has closed, and its answer waits for a client
+// that is there, has sent a byte and does not read. The session goes on, and whatever ends
+// it closes the client's stream at once.
+func TestUnreadAnswerEndsWithTheAccess(t *testing.T) {
+	for _, cause := range gateway.EndCauses() {
+		t.Run(cause.Name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var conn *resetConn
+				g := gateway.NewEndGateway(t, true, func(context.Context, string, string) (net.Conn, error) {
+					near, far := net.Pipe()
+					go func() { _, _ = io.WriteString(far, "answer"); _ = far.Close() }()
+					conn = &resetConn{Conn: near}
+					return conn, nil
+				})
+				if cause.Before != nil {
+					cause.Before(t, g)
+				}
+				f := newFront(t)
+				done := g.Run(t.Context(), t, realConnectors["tcp"], func(s *gateway.Session) {
+					f.as(s, gateway.KindStream)
+					tcpSession(s, "10.0.0.5", 5432)
+				})
+				synctest.Wait()
+				send(t, f, []byte("x"))
+				time.Sleep(10 * time.Second) // longer than input has after a client left
+				synctest.Wait()
+				require.True(t, conn.reset.Load(), "the byte met a target that has closed")
+				require.Empty(t, done, "positive control: the session goes on")
+
+				if cause.Now != nil {
+					cause.Now(t, g)
+				}
+				time.Sleep(cause.After)
+				synctest.Wait()
+				require.Len(t, done, 1, "the session goes on after its end")
+				assert.Equal(t, []string{cause.Reason}, g.Ended())
+				got, _ := io.ReadAll(f.user)
+				assert.Empty(t, got, "output after the end")
+			})
 		})
 	}
 }
