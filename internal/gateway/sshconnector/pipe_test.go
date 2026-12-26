@@ -15,7 +15,7 @@ func TestPipeNoEcho(t *testing.T) {
 	clientUser, client := net.Pipe()
 	targetUser, target := net.Pipe()
 	piped := make(chan error, 1)
-	go func() { piped <- pipe(client, target, gateway.Secret{}) }()
+	go func() { piped <- pipe(client, target, func() {}, gateway.Secret{}) }()
 	echoed := &lockedBuffer{}
 	clientDone := make(chan struct{})
 	go func() { _, _ = io.Copy(echoed, clientUser); close(clientDone) }()
@@ -36,7 +36,7 @@ func TestPipeNoEcho(t *testing.T) {
 // A panic in a relay closes both sides and re-panics on the pipe caller.
 func TestPipeRelayPanic(t *testing.T) {
 	targetUser, target := net.Pipe()
-	p := recovered(func() { _ = pipe(panicConn{}, target, gateway.Secret{}) })
+	p := recovered(func() { _ = pipe(panicConn{}, target, func() {}, gateway.Secret{}) })
 	require.Contains(t, fmt.Sprint(p), "fault injected")
 	_, err := targetUser.Read(make([]byte, 1))
 	require.ErrorIs(t, err, io.EOF, "the target side is not closed")

@@ -115,7 +115,18 @@ A resource of type `ssh` with `remote_forwarding` on accepts remote forwards on 
 - Session: one `stream` session per forward, target `<bind_host>:<bind_port>` (an empty host is `localhost`), not recorded; only bytes are counted. Port-bound bindings limit the bind port.
 - End: `cancel-tcpip-forward` or closing the connection ends the session as `closed`. When the gateway ends it (`access_revoked`, `terminated`, `idle_timeout`, `max_duration`, a target failure), it closes the whole SSH connection, its other channels included, so the client learns that the forward is gone.
 - Idle timeout: a forward without traffic idles out like any `stream`. Raise the resource `idle_timeout` (up to 24 h) for long-lived forwards.
+- A connection that reaches the port in the first moment after it was opened can be refused; connect again.
 - Run `ssh -R` as a separate `ssh` with `-N -o ExitOnForwardFailure=yes`: a refused forward then fails the command, and a gateway-ended forward does not take other sessions with it.
+
+## When the local program leaves a forward
+
+For `ssh -L`, `ssh -R` and `werbot connect` to an `ssh` resource:
+
+- A half-close is passed on in both directions, and the other direction goes on.
+- When the client closes the channel while the target still sends, input on its way has about 5 seconds to reach the target. Then the session of `ssh -L` or `werbot connect` ends. The session of `ssh -R` is the forward and goes on; the connection at the target can stay open until its input is taken or the forward ends.
+- With `ssh -L` and `ssh -R`, the OpenSSH client passes the end of a program on only when its waiting input has been taken. Until then the session goes on.
+- While the target sends nothing, such a session ends at its idle timeout.
+- When the access ends, the gateway closes the connection to the target at once, also while input waits.
 
 ## SSH certificates
 
