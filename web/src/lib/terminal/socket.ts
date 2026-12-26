@@ -3,6 +3,9 @@ import { m } from '#lib/paraglide/messages.js';
 /** Close reason the server sends with 1011 when no gateway instance is online. */
 const GATEWAY_DOWN = 'Gateway is unavailable';
 
+/** Largest binary message: the server closes the connection on one over 64 KiB. */
+const MESSAGE_BYTES = 32 << 10;
+
 /** WebSocket URL on the page's own origin: ws for http, wss for https. */
 export function wsURL(path: string, params: Record<string, string | number> = {}, loc: Pick<Location, 'protocol' | 'host'> = location): string {
 	const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
@@ -76,7 +79,9 @@ export function connect(url: string, h: SocketHandlers, WS: typeof WebSocket = W
 	ws.onclose = (e) => h.onclose(e.code, e.reason);
 	const open = () => ws.readyState === WS.OPEN;
 	return {
-		send: (d) => open() && ws.send(d),
+		send: (d) => {
+			for (let i = 0; i < d.length && open(); i += MESSAGE_BYTES) ws.send(d.subarray(i, i + MESSAGE_BYTES));
+		},
 		resize: (cols, rows) => open() && ws.send(resizeFrame(cols, rows)),
 		close: () => ws.close()
 	};

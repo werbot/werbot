@@ -107,6 +107,32 @@ test('web terminal to ssh and telnet is recorded', async ({ page }) => {
 	expect(telnetCast).not.toContain('e2e-telnet');
 });
 
+// the event the browser sends to the terminal on Ctrl+V; the system clipboard stays untouched
+const paste = (page: Page, text: string) =>
+	page.getByTestId('xterm').locator('textarea').evaluate((el, text) => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData('text/plain', text);
+		el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+	}, text);
+
+test('a long paste reaches the program whole and as one paste', async ({ page }) => {
+	test.setTimeout(150_000);
+	await loginAsOwner(page);
+	await addResource(page, 'e2e-web-paste', 'ssh', { port: 2022, login: 'e2e' }, 'e2e-secret');
+	await typeInTerminal(page, 'e2e-web-paste', 'echo werbot-paste-ready', 'werbot-paste-ready');
+	await paste(page, '\x1b[?2004h'); // the target echoes it, which turns the bracketed paste of the terminal on
+	await paste(page, '[mode]');
+	await expect(page.getByTestId('xterm')).toContainText('[mode]');
+
+	// three bytes each: a message of 32 KiB ends inside a character
+	const text = '€'.repeat(40_000) + 'werbot-paste-end';
+	await paste(page, text);
+	await expect(page.getByTestId('xterm')).toContainText('werbot-paste-end', { timeout: 20_000 });
+	await expect(page.getByText(en.terminal_error)).toBeHidden();
+	await page.goto('/');
+	expect(await recording(page, await webSession(page, 'e2e-web-paste'))).toContain(`\x1b[200~${text}\x1b[201~`);
+});
+
 test('live view follows an ssh session and terminate ends it', async ({ page }) => {
 	test.setTimeout(120_000);
 	await loginAsOwner(page);

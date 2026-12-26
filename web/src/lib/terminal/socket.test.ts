@@ -123,6 +123,16 @@ describe('connect', () => {
 		sock.resize(80, 24);
 		expect(ws.sent).toEqual([d, resizeFrame(80, 24)]);
 	});
+	it('splits long input into messages of 32 KiB, in order', () => {
+		for (const [size, messages] of [[0, []], [32768, [32768]], [32769, [32768, 1]], [100000, [32768, 32768, 32768, 1696]]] as [number, number[]][]) {
+			const { sock, ws } = setup();
+			const d = Uint8Array.from({ length: size }, (_, i) => 97 + (i % 26));
+			sock.send(d);
+			const sent = ws.sent as Uint8Array[];
+			expect(sent.map((s) => s.length), `${size} bytes`).toEqual(messages);
+			expect(sent.flatMap((s) => Array.from(s))).toEqual(Array.from(d));
+		}
+	});
 	it('does not send when the socket is not open', () => {
 		const { sock, ws } = setup();
 		ws.readyState = 3;
