@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"encoding/pem"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -48,8 +47,9 @@ type fakeGateway struct {
 	conns  []net.Conn
 	users  []string
 	opens  []sshdgram.OpenData
-	refuse string // channel opens are refused with this text
-	denial string // payload of a refused resource request (info nil)
+	refuse string              // channel opens are refused with this text
+	target func(gossh.Channel) // serves the direct-tcpip streams; nil: an echo
+	denial string              // payload of a refused resource request (info nil)
 }
 
 func startFake(t *testing.T, client gossh.PublicKey, info *sshdgram.ResourceInfo) *fakeGateway {
@@ -135,17 +135,6 @@ func (f *fakeGateway) accept(nc gossh.NewChannel) gossh.Channel {
 	}
 	go gossh.DiscardRequests(reqs)
 	return ch
-}
-
-func (f *fakeGateway) stream(_ *ssh.Server, _ *gossh.ServerConn, nc gossh.NewChannel, _ ssh.Context) {
-	ch := f.accept(nc)
-	if ch == nil {
-		return
-	}
-	f.streams.Add(1)
-	defer ch.Close() //nolint:errcheck // test server
-	_, _ = io.Copy(ch, ch)
-	_ = ch.CloseWrite()
 }
 
 func (f *fakeGateway) datagram(_ *ssh.Server, _ *gossh.ServerConn, nc gossh.NewChannel, _ ssh.Context) {
