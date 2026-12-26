@@ -2,7 +2,7 @@
 
 Werbot records which people and agents are active in each organization. Where an organization has a plan with limits, Werbot also refuses new members, agents, gateway pools and relayed SSH connections once a limit is full, and can shorten how long it keeps the organization's data. Owners and admins see the numbers in **Organization, Usage** (`/settings/usage`).
 
-Plans come from a module ([sdk.md](sdk.md#organizations-grants-plans-limits)). Neither `werbot-server` nor `werbot-ee` includes a source of plans, so a self-hosted installation has [no limits](#without-plans).
+Plans come from a module ([sdk.md](sdk.md#organizations-grants-plans-limits)). `werbot-server` includes no source of plans. `werbot-ee` includes one for [Werbot Cloud](https://docs.werbot.com/cloud/plans/), which acts only with the feature `cloud` in the license. The license of a self-hosted installation does not have it, so there are [no limits](#without-plans).
 
 ## Who is active
 
@@ -82,10 +82,10 @@ A plan that shortens retention makes the next daily run delete the organization'
 - Recordings: `recording.retention` counts from the end of the session. A recording with a later `retain_until`, set by a WORM rule, stays until then.
 - Legal holds always win. A held recording stays, and events from the start of a hold's window on stay until the hold is released, also events after the window ends, as long as the organization still has events from the window.
 - Nothing is deleted because of a plan unless the source of plans answers at that moment ([failure-modes.md](failure-modes.md#plans-of-organizations)).
-- AI summaries, risk texts and policy drafts (Enterprise) follow only `WERBOT_AUDIT_RETENTION`, so they can stay after the events they describe are gone. The compliance report shows the installation's retention.
+- AI summaries, risk texts, policy drafts and the daily token usage (Enterprise) follow the same value as audit events: `ai.retention` deletes older ones once a day. It does not look at legal holds, and it waits while the organization is pending deletion. The compliance report shows that value, not the setting of the installation.
 
 ## Without plans
 
-Without a source of plans every organization has every licensed feature and no limits. The usage page shows who was active, and the plan limits table reads **Unlimited** in every row, or **Included** for the own recording bucket. Retention follows the settings alone.
+Without plans every organization has every licensed feature and no limits. The usage page shows who was active, and the plan limits table reads **Unlimited** in every row, or **Included** for the own recording bucket. Retention follows the settings alone.
 
 The user and agent limits of a license are a different thing: they never refuse anything ([enterprise.md](enterprise.md#usage-and-limits)). The purge of a deleted organization deletes its activity marks with the rest ([organization-data.md](organization-data.md#delete-the-organization)), so the count of the license can fall then. A person who is also active elsewhere still counts once.

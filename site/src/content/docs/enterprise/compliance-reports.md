@@ -62,7 +62,7 @@ A check is `pass`, `attention` or `info`. `info` lists facts and has no rule.
 | Just-in-time approvals | Approvals created in the period; a self-approval is one the requester decided or voted for | `attention` when there is a self-approval |
 | Break-glass access | Break-glass grants created in the period | `attention` when one is not reviewed |
 | Interactive sessions | Terminal sessions started in the period and what allowed each: agent run, break-glass, approval, grant or binding | `info` |
-| Audit log retention and export | `WERBOT_AUDIT_RETENTION`, the [audit sinks](/audit-export/) and `export.gap` events of the period | `pass` when audit is kept 365 days or forever, or 90 days with an enabled audit sink of the `audit` category that is not failing, and there is no export gap; else `attention` |
+| Audit log retention and export | `WERBOT_AUDIT_RETENTION` or the shorter [retention of the plan](/usage/#retention-by-plan), the [audit sinks](/audit-export/) and `export.gap` events of the period | `pass` when audit is kept 365 days or forever, or 90 days with an enabled audit sink of the `audit` category that is not failing, and there is no export gap; else `attention` |
 | Credential rotation | The last `credential.rotate` result of each resource in the period | `attention` when a last result is not `done`, or when the audit history starts after **From** |
 | Access at a point in time | Grants active at the end of the period, bindings that existed then (to the user, or to a team and its members then), and sessions open then | `info` |
 
@@ -113,4 +113,4 @@ Owners are never disabled: they stay in the report as `skipped: owner`, for a pe
 
 A member who could not sign in counts as inactive too, for example a member who only uses SAML or LDAP while the license or the [plan of the organization](/enterprise/#organizations-and-plans) lacked that feature for 90 days. The next run that is not more than 24 hours late disables them: with a daily schedule that can be a day after the features return, or within an hour when no report was missed. Delete the schedule before such a change; it can also be deleted while the plan lacks `compliance_reports`. Create it again once the members have signed in.
 
-With plans of organizations, a schedule waits while the server does not know the plan, for example when the source of plans fails after a restart. It runs at the next hourly check that knows it.
+With plans of organizations, a schedule waits while the server cannot read the plan, for example when the source of plans fails. It runs at the next hourly check that can. A report made by hand answers `the plan of the organization cannot be read now, try again later`.
