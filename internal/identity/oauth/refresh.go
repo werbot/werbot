@@ -12,6 +12,7 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/op"
 
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
@@ -23,7 +24,11 @@ import (
 var (
 	errRefreshUnknown = errors.New("refresh token unknown or ended") // op answers invalid_grant
 	errRefreshReuse   = errors.New("refresh token reused: cli_session revoked")
+	errNotRotated     = fmt.Errorf("refresh token not rotated: %w", apperr.ErrUnavailable)
 )
+
+// rotateTry is how long one try of a rotation may take, its COMMIT included.
+const rotateTry = 4 * time.Second
 
 // refreshRequest is a live cli_session found by its refresh token;
 // mcpResource is the audience of a URL client's tokens.
@@ -76,8 +81,8 @@ func refreshScopes(clientID string) []string {
 // token (not revoked, before expires_at, absolute_expires_at and created_at
 // + cli_session_max of the current settings). The previous token of a session
 // revokes it (refresh_reuse, audited as cli_session.revoke by the system).
-// Before the rotation the user's IdPs are asked (idpRecheck). Every error is
-// invalid_grant.
+// Before the rotation the user's IdPs are asked (idpRecheck). Every refusal is
+// invalid_grant; a token that could not be looked up is none (notRead).
 func (s *storage) TokenRequestByRefreshToken(ctx context.Context, token string) (op.RefreshTokenRequest, error) {
 	hash := hashSecret(token)
 	var (
@@ -112,8 +117,10 @@ func (s *storage) TokenRequestByRefreshToken(ctx context.Context, token string) 
 		return s.endSessionRuns(ctx, tx, r.ID, "refresh_reuse")
 	})
 	switch {
-	case err != nil:
+	case errors.Is(err, errRefreshUnknown):
 		return nil, err
+	case err != nil:
+		return nil, notRead(ctx, err)
 	case reused:
 		return nil, errRefreshReuse
 	}
@@ -136,19 +143,30 @@ func (s *storage) idpRecheck(ctx context.Context, req *refreshRequest) error {
 // slides expires_at to least(now + cli_session_ttl, absolute_expires_at,
 // created_at + cli_session_max). Of concurrent rotations of one token only
 // one matches; the others get invalid_grant and the session stays live.
+// While the database is busy or away it tries again with the same new token, so a rotation
+// whose COMMIT was not answered is found by the next try, which gives out its token. When no try
+// gets an answer, the client does not get the new token, though it may be in force.
 func (s *storage) rotate(ctx context.Context, req *refreshRequest, current string) (string, string, time.Time, error) {
 	raw, hash := newRefreshToken()
-	var n int64
-	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
-		var err error
-		n, err = dbq.New(tx).RotateCLISession(ctx, dbq.RotateCLISessionParams{NewHash: hash, ID: req.ID, RefreshHash: hashSecret(current)})
+	err := dbx.Again(ctx, errNotRotated, dbx.Repeatable(func(ctx context.Context, fn func(pgx.Tx) error) error {
+		ctx, cancel := context.WithTimeout(ctx, rotateTry) // of the COMMIT too: the next try sees what became of it
+		defer cancel()
+		return dbx.System(ctx, s.pool, dbx.ReasonLogin, fn)
+	}), func(ctx context.Context, tx pgx.Tx) error {
+		ctx, cancel := context.WithTimeout(ctx, rotateTry)
+		defer cancel()
+		q := dbq.New(tx)
+		n, err := q.RotateCLISession(ctx, dbq.RotateCLISessionParams{NewHash: hash, ID: req.ID, RefreshHash: hashSecret(current)})
+		if err == nil && n == 0 { // another request was first, or an earlier try of this one
+			_, err = q.GetLiveCLISession(ctx, hash)
+		}
 		return err
 	})
-	if err != nil {
-		return "", "", time.Time{}, err
-	}
-	if n == 0 {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", time.Time{}, oidc.ErrInvalidGrant().WithDescription("refresh token already used")
+	}
+	if err != nil {
+		return "", "", time.Time{}, notDone(ctx, err)
 	}
 	return req.ID.String(), raw, time.Now().Add(AccessTokenTTL), nil
 }

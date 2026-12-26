@@ -75,11 +75,11 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 func (h *Handler) authenticate(ctx context.Context, g Gateway, m *gatewayv1.AuthenticateUserRequest, ip netip.Addr, key uuid.UUID) (*gatewayv1.AuthenticateUserResponse, error) {
 	at, err := h.d.Sessions.Now(ctx) // read first: an authentication is never stamped later than its lookup
 	if err != nil {
-		return nil, h.fail(ctx, "authentication time", err)
+		return nil, h.failSignIn(ctx, "authentication time", err)
 	}
 	u, wt, err := h.userBy(ctx, g, m)
 	if err != nil {
-		return nil, h.fail(ctx, "authenticate user", err)
+		return nil, h.failSignIn(ctx, "authenticate user", err)
 	}
 	h.reads.remember(g.OrgID, key, u.ID)
 	if wt != nil {
@@ -92,7 +92,7 @@ func (h *Handler) authenticate(ctx context.Context, g Gateway, m *gatewayv1.Auth
 	res := &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
 		Country: h.d.Country(ip), Agent: agentInfo(u), Web: webTicketOf(wt), AuthenticatedAt: timestamppb.New(at)}
 	if err := h.setMFAAge(ctx, g, m, u, wt, res); err != nil {
-		return nil, h.fail(ctx, "mfa age", err)
+		return nil, h.failSignIn(ctx, "mfa age", err)
 	}
 	return res, nil
 }

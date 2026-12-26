@@ -49,6 +49,7 @@ type fakeAS struct {
 	revokes       []string      // every revoked token, in order
 	authorizeErr  string        // non-empty: /oauth/authorize answers with this error
 	refreshErr    string        // non-empty: refresh grants answer with this error
+	refreshErrs   []string      // answers to refresh grants before refreshErr
 	refreshDelay  time.Duration // widens the race window of concurrent refreshes
 	deviceReplies []string      // device grant answers in order; "" issues tokens
 	codeReplies   []string      // answers to the exchanges of a code before the one that issues tokens
@@ -118,7 +119,11 @@ func (as *fakeAS) issue(w http.ResponseWriter) {
 }
 
 func oauthErr(w http.ResponseWriter, code string) {
-	writeJSON(w, http.StatusBadRequest, map[string]string{"error": code})
+	status := http.StatusBadRequest
+	if code == codeBusy {
+		status = http.StatusServiceUnavailable
+	}
+	writeJSON(w, status, map[string]string{"error": code})
 }
 
 func (as *fakeAS) token(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +152,12 @@ func (as *fakeAS) token(w http.ResponseWriter, r *http.Request) {
 	case "refresh_token":
 		as.calls["refresh"]++
 		time.Sleep(as.refreshDelay)
+		if len(as.refreshErrs) > 0 {
+			reply := as.refreshErrs[0]
+			as.refreshErrs = as.refreshErrs[1:]
+			oauthErr(w, reply)
+			return
+		}
 		if as.refreshErr != "" || r.PostForm.Get("refresh_token") != as.refresh {
 			oauthErr(w, cmp.Or(as.refreshErr, "invalid_grant"))
 			return

@@ -55,10 +55,7 @@ func (s *storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 		id, refresh, expires, err := s.openSession(ctx, "loopback", req.orgID(), req.UserID, func(ctx context.Context, q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
 			return q.ConsumeAuthRequest(ctx, dbq.ConsumeAuthRequestParams{ID: req.ID, CodeHash: req.codeHash})
 		})
-		if errors.Is(err, orgstate.ErrSignInBusy) {
-			err = errBusy().WithParent(err)
-		}
-		return id, refresh, expires, err
+		return id, refresh, expires, notDone(ctx, err)
 	case *op.DeviceAuthorizationState:
 		return s.exchangeDevice(ctx)
 	case *refreshRequest:
@@ -125,12 +122,6 @@ func (s *storage) openSession(ctx context.Context, flow string, orgID uuid.UUID,
 		return "", "", time.Time{}, err
 	}
 	return id.String(), raw, time.Now().Add(AccessTokenTTL), nil
-}
-
-// errBusy tells a client that its code is good for another try. OAuth names the error for the
-// authorization endpoint only; server_error would say that nothing helps.
-func errBusy() *oidc.Error {
-	return &oidc.Error{ErrorType: "temporarily_unavailable", Description: "the server is busy, send the same request again"}
 }
 
 // inactiveOrg reports whether err is the refusal of an organization that is not active.

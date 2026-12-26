@@ -50,8 +50,8 @@ var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 // apperr.ErrUnauthenticated (the session revoked meanwhile),
 // the refusals of orgstate (the organization is not active) and
 // sdk.ErrLimitReached (no room for a new agent; the client reads its text)
-// answer invalid_grant, any other error is a server error; either way no
-// token is issued.
+// answer invalid_grant, apperr.ErrUnavailable (the database is busy or away) asks for
+// another try, any other error is a server error; in no case a token is issued.
 // EnsureAgent returns the sponsor's agent of an MCP client's name, creating
 // it on first use, unless a lock holds the sponsor or all agents
 // (apperr.ErrPermissionDenied); PreviewAgent the name and limits it would
@@ -131,7 +131,7 @@ func (s *storage) CreateTokenExchangeRequest(ctx context.Context, _ op.TokenExch
 		return oidc.ErrInvalidGrant().WithDescription("%s", err)
 	}
 	if err != nil {
-		return err
+		return notDone(ctx, err)
 	}
 	g.agentID, g.runID, g.expiresAt = agentID, runID, expiresAt
 	return nil
@@ -267,7 +267,7 @@ func (s *storage) liveSubject(ctx context.Context, g *agentGrant) error {
 	case errors.Is(err, pgx.ErrNoRows):
 		return oidc.ErrInvalidGrant().WithDescription("cli session ended")
 	case err != nil:
-		return err
+		return notRead(ctx, err)
 	case (row.AgentID != nil) != g.profile:
 		return oidc.ErrInvalidGrant().WithDescription("subject token does not match its cli session")
 	case g.profile && (row.AgentName == nil || *row.AgentName != g.name):

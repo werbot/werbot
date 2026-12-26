@@ -203,7 +203,7 @@ func (s *storage) findAuthRequest(ctx context.Context, codeHash []byte, get func
 		return nil, errAuthRequestNotFound
 	}
 	if err != nil {
-		return nil, err
+		return nil, notRead(ctx, err)
 	}
 	return a, nil
 }
@@ -224,14 +224,6 @@ func (s *storage) SaveAuthCode(ctx context.Context, id, code string) error {
 	})
 }
 
-// DeleteAuthRequest implements op.Storage. op calls it after the exchange,
-// which already consumed the row: a missing row is not an error.
-func (s *storage) DeleteAuthRequest(ctx context.Context, id string) error {
-	uid, err := uuid.Parse(id)
-	if err != nil {
-		return nil
-	}
-	return dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
-		return dbq.New(tx).DeleteAuthRequest(ctx, uid)
-	})
-}
+// DeleteAuthRequest implements op.Storage. op calls it after the exchange, which has
+// already deleted the row (ConsumeAuthRequest).
+func (*storage) DeleteAuthRequest(context.Context, string) error { return nil }

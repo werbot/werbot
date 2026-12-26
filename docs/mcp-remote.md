@@ -36,7 +36,7 @@ Owners and admins set `mcp_allowed_client_domains` in **Settings**: a list of ho
 | PKCE | Only `S256`. |
 | Client ID Metadata Document | `client_id` is the HTTPS URL of the client's metadata document. There is no dynamic client registration and no `registration_endpoint`. |
 
-A URL client is a public client: it gets an authorization code and a refresh token only. Access tokens last 10 minutes. A refresh token is single-use, and a reused one revokes the client session ([security.md](security.md#cli-sessions-and-user-certificates)). A client session ends after `cli_session_ttl` without a refresh (default 7 days) or at `cli_session_max` (default 30 days), both set in Settings; the client then logs in again.
+A URL client is a public client: it gets an authorization code and a refresh token only. Access tokens last 10 minutes. A refresh token is single-use, and a reused one revokes the client session, so a client that lost the answer to a refresh may have to log in again ([security.md](security.md#cli-sessions-and-user-certificates)). While the server cannot reach its database, a refresh answers 503 `temporarily_unavailable` with `Retry-After`, and the refresh token stays valid. A client session ends after `cli_session_ttl` without a refresh (default 7 days) or at `cli_session_max` (default 30 days), both set in Settings; the client then logs in again.
 
 ### Client metadata fetch
 

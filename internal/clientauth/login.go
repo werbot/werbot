@@ -226,7 +226,7 @@ func loginLoopback(ctx context.Context, server string, opts LoginOptions) (token
 		tok, err := tokenRequest(ctx, server, url.Values{
 			"grant_type": {"authorization_code"}, "code": {q.Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier},
 		})
-		if oauthCode(err) != "temporarily_unavailable" { // else the code is unspent, and the person has approved it
+		if oauthCode(err) != codeBusy { // else the code is unspent, and the person has approved it
 			return tok, err
 		}
 		if err := wait(ctx, defaultPollPeriod); err != nil {
@@ -290,7 +290,7 @@ func loginDevice(ctx context.Context, server string, opts LoginOptions) (tokenRe
 		case "":
 			return tok, err
 		case "authorization_pending":
-		case "slow_down":
+		case "slow_down", codeBusy:
 			interval += slowDownStep
 		case "access_denied":
 			return tokenResponse{}, errors.New("login denied")

@@ -325,15 +325,6 @@ func (q *Queries) CreateDeviceCode(ctx context.Context, arg CreateDeviceCodePara
 	return err
 }
 
-const deleteAuthRequest = `-- name: DeleteAuthRequest :exec
-DELETE FROM oauth_auth_request WHERE id = $1
-`
-
-func (q *Queries) DeleteAuthRequest(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteAuthRequest, id)
-	return err
-}
-
 const denyAuthRequest = `-- name: DenyAuthRequest :execrows
 UPDATE oauth_auth_request SET expires_at = now()
 WHERE id = $1 AND user_id IS NULL AND expires_at > now()

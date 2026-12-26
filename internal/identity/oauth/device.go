@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode"
@@ -16,7 +17,6 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
-	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -53,8 +53,8 @@ func (s *storage) StoreDeviceAuthorization(ctx context.Context, clientID, device
 
 // GetDeviceAuthorizatonState implements op.DeviceAuthorizationStorage (op's
 // spelling). A used or ended code reads as expired (expired_token); only an
-// unknown code or a store failure is an error (access_denied, R11), and a
-// pending code polled too fast is errSlowDown (slow_down).
+// unknown code is an error (access_denied, R11); a pending code polled too fast,
+// and one that the database does not tell, are errSlowDown (slow_down).
 func (s *storage) GetDeviceAuthorizatonState(ctx context.Context, clientID, deviceCode string) (*op.DeviceAuthorizationState, error) {
 	r, err := s.pollDevice(ctx, clientID, deviceCode)
 	if err != nil {
@@ -88,8 +88,9 @@ func (s *storage) pollDevice(ctx context.Context, clientID, deviceCode string) (
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return r, errUnknownDevice
-	case err != nil:
-		return r, err
+	case err != nil: // any answer but slow_down ends the polling (RFC 8628 §3.5)
+		slog.WarnContext(ctx, "oauth: device code not read, the client goes on polling", "err", err)
+		return r, fmt.Errorf("%w: %w", errSlowDown, err)
 	case r.Status == "pending" && r.Live && r.PrevPollAt != nil && r.LastPollAt.Sub(*r.PrevPollAt) < DevicePollInterval:
 		return r, errSlowDown
 	}
@@ -98,8 +99,9 @@ func (s *storage) pollDevice(ctx context.Context, clientID, deviceCode string) (
 
 // exchangeDevice consumes the approved code the poll found and opens its
 // cli_session: of concurrent polls exactly one wins, the others get invalid_grant. One that
-// others hold up answers slow_down, so the client goes on polling and the approval is not
-// lost; op gives a poll 4 s, less than the tries of orgstate.SignIn take together.
+// others hold up, or that has no database, answers slow_down, so the client goes on polling and
+// the approval is not lost; op gives a poll 4 s, less than the tries of orgstate.SignIn take
+// together.
 func (s *storage) exchangeDevice(ctx context.Context) (string, string, time.Time, error) {
 	d := requestInfo(ctx).device
 	if d == nil {
@@ -109,7 +111,7 @@ func (s *storage) exchangeDevice(ctx context.Context) (string, string, time.Time
 		r, err := q.ConsumeDeviceCode(ctx, d.id)
 		return dbq.ConsumeAuthRequestRow(r), err
 	})
-	if errors.Is(err, orgstate.ErrSignInBusy) || errors.Is(err, context.DeadlineExceeded) {
+	if databaseAway(err) {
 		err = oidc.ErrSlowDown().WithParent(err)
 	}
 	return id, refresh, expires, err

@@ -59,9 +59,6 @@ FROM oauth_auth_request WHERE code_hash = @code_hash AND expires_at > now();
 UPDATE oauth_auth_request SET code_hash = @code_hash
 WHERE id = @id AND user_id IS NOT NULL AND expires_at > now();
 
--- name: DeleteAuthRequest :exec
-DELETE FROM oauth_auth_request WHERE id = @id;
-
 -- name: GetPendingAuthRequest :one
 -- client_hostname of a URL client is its client_name (CreateAuthRequest).
 -- org_name: the caller's organization, for matchOrgHint.

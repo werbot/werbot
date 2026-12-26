@@ -18,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/mcpserver"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/policy"
 )
@@ -41,7 +42,7 @@ type oauthAgents struct {
 // run linked to cliSessionID. A frozen or locked agent stays apperr.ErrPermissionDenied, a
 // session revoked meanwhile apperr.ErrUnauthenticated, a new agent the plan has no room for
 // *limits.LimitError without what wraps it (all three OAuth invalid_grant); any other
-// error is logged and answered without details.
+// error is logged and answered without details, a busy or lost database as apperr.ErrUnavailable.
 func (a oauthAgents) StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string, cliSessionID *uuid.UUID) (agentID, runID uuid.UUID, expiresAt time.Time, err error) {
 	agent, err := a.agents.EnsureAgent(ctx, orgID, userID, name)
 	var run agentic.Run
@@ -58,6 +59,9 @@ func (a oauthAgents) StartAgentRun(ctx context.Context, orgID, userID uuid.UUID,
 		return uuid.Nil, uuid.Nil, time.Time{}, apperr.ErrUnauthenticated
 	case err != nil:
 		a.logger.WarnContext(ctx, "agent run start failed", "org_id", orgID, "err", err)
+		if apperr.IsBusy(err) || dbx.Lost(err) {
+			return uuid.Nil, uuid.Nil, time.Time{}, apperr.ErrUnavailable
+		}
 		return uuid.Nil, uuid.Nil, time.Time{}, errRunNotStarted
 	}
 	return agent.ID, run.ID, run.ExpiresAt, nil
