@@ -67,7 +67,7 @@ func targetConnectionEnds(t *testing.T, revoke bool, r reader) {
 	for _, k := range kinds {
 		stalled(t, k.tap, r == connectionSlow, k.name)
 		require.Positive(t, k.tap.State().Open, k.name)
-		k.before = k.tap.State().Used()
+		k.before = k.tap.State().Used
 	}
 	if revoke {
 		s.revoke(t, p)
@@ -149,7 +149,7 @@ func nothingAfter(t *testing.T, kinds []*kindOfAccess, r reader) {
 	for _, k := range kinds {
 		state := k.tap.State()
 		t.Logf("%s: %+v", k.name, state)
-		assert.Equal(t, k.before, state.Used(), "%s: a new connection to the target", k.name)
+		assert.Equal(t, k.before, state.Used, "%s: a new connection to the target", k.name)
 		assert.Zero(t, state.Open, k.name)
 		assert.Equal(t, k.received, k.got(), k.name)
 		assert.NotContains(t, k.got(), "after", k.name)

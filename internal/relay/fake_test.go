@@ -179,8 +179,9 @@ func startGateway(t testing.TB, c *cluster, via *Relay) *fakeGateway {
 				t.Errorf("stream open payload of another instance or malformed")
 				return
 			}
+			via := g.via.Load() // before the id: a test that takes it may set via for the next ticket
 			g.ids <- id
-			if via := g.via.Load(); via != nil {
+			if via != nil {
 				g.bridge(via, id)
 			}
 		}}, sync.OnceFunc(func() { close(ready) }), func() {})

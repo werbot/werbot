@@ -132,8 +132,12 @@ func TestUserLimitReleased(t *testing.T) {
 			peer(t, g)
 		},
 		"gateway does not answer": func(t *testing.T) {
+			for len(g.ids) > 0 {
+				<-g.ids
+			}
 			g.via.Store(nil)
 			closed(t, mustDial(t, srv, terminal))
+			take(t, g.ids)
 			g.via.Store(r)
 		},
 		"no ticket": func(t *testing.T) {

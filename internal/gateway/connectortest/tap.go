@@ -1,6 +1,7 @@
 package connectortest
 
 import (
+	"bufio"
 	"io"
 	"net"
 	"sync"
@@ -19,16 +20,14 @@ type Tap struct {
 	s  TapState
 }
 
-// TapState is what a Tap counted: Accepted connections, Open ones, those that closed
-// Silent, the bytes Down to the gateway, and when the last connection closed.
+// TapState is what a Tap counted: Accepted connections, those that the gateway Used, so
+// sent something over (the health probe sends nothing), Open ones, the bytes Down to the
+// gateway, and when the last connection closed.
 type TapState struct {
-	Accepted, Open, Silent int
-	Down                   int64
-	ClosedAt               time.Time
+	Accepted, Used, Open int
+	Down                 int64
+	ClosedAt             time.Time
 }
-
-// Used counts the connections without those of the health probe, which sends nothing.
-func (s TapState) Used() int { return s.Accepted - s.Silent }
 
 // NewTap serves each connection of the gateway with a new connection to target.
 func NewTap(t testing.TB, target string) *Tap {
@@ -65,15 +64,7 @@ func (p *Tap) count(f func(s *TapState)) {
 
 func (p *Tap) relay(c net.Conn, target string) {
 	defer c.Close()
-	var sent int64
-	defer func() {
-		p.count(func(s *TapState) {
-			if s.Open--; sent == 0 {
-				s.Silent++
-			}
-			s.ClosedAt = time.Now()
-		})
-	}()
+	defer p.count(func(s *TapState) { s.Open--; s.ClosedAt = time.Now() })
 	up, err := net.Dial("tcp", target)
 	if err != nil {
 		return
@@ -85,7 +76,11 @@ func (p *Tap) relay(c net.Conn, target string) {
 		_, _ = io.Copy(tapWriter{c, p}, up)
 		_ = c.(*net.TCPConn).CloseWrite() // the target ended first
 	}()
-	sent, _ = io.Copy(up, c)           // until the gateway closes its side
+	in := bufio.NewReader(c)
+	if _, err := in.Peek(1); err == nil {
+		p.count(func(s *TapState) { s.Used++ }) // before the target gets it
+	}
+	_, _ = io.Copy(up, in)             // until the gateway closes its side
 	_ = up.(*net.TCPConn).CloseWrite() // the target ends too
 	<-down                             // not while the gateway keeps the other half
 }
