@@ -17,6 +17,7 @@ The customer guides are on the documentation site: [Install](https://docs.werbot
 | --- | --- | --- | --- |
 | `ai` | `ee/ai` | `ai_assistant` | [AI assistant](https://docs.werbot.com/enterprise/ai/) |
 | `approvals` | `ee/approvals` | `approval_chains` | [Approval chains](https://docs.werbot.com/enterprise/approval-chains/) |
+| `cloud` | `ee/cloud` | `cloud` | [Plans](https://docs.werbot.com/cloud/plans/) of Werbot Cloud, which is not open yet |
 | `dyncreds` | `ee/dyncreds` | `dynamic_db_users` | [Dynamic database users](https://docs.werbot.com/enterprise/dynamic-db-users/) |
 | `itsm` | `ee/itsm` | `itsm` | [Ticket systems](https://docs.werbot.com/enterprise/itsm/) |
 | `kms` | `ee/kms` | `kms` | [Key stores](https://docs.werbot.com/enterprise/kms/) |
@@ -202,7 +203,7 @@ What each area does while a function is missing, and what is caught up when it r
 
 ### Suspended and deleted organizations
 
-An organization that is suspended or waits for its deletion can only be read, and this holds for the modules too: a module method whose name starts with `Get` or `List` works, any other answers `organization suspended` or `organization pending deletion`, also `SearchAudit`, a simulation, a test of settings or a decision in an access review. The addresses of modules under `/api/ee/` are closed to a signed-in user as a whole, so a stored compliance report cannot be downloaded there; an export of the organization has its data. What each state allows: [failure-modes.md](failure-modes.md#an-organization-that-is-not-active).
+An organization that is suspended or waits for its deletion can only be read, and this holds for the modules too: a module method whose name starts with `Get` or `List` works, any other answers `organization suspended` or `organization pending deletion`, also `SearchAudit`, a simulation, a test of settings or a decision in an access review. The addresses of modules under `/api/ee/` are closed to a signed-in user as a whole, so a stored compliance report cannot be downloaded there; an export of the organization has its data. The state and the plan of the caller's organization do not close two services of the module `cloud`: `SignupService`, for the sign-up to Werbot Cloud, and `CloudOperatorService`, for its instance admins. What each state allows: [failure-modes.md](failure-modes.md#an-organization-that-is-not-active).
 
 ## Mixed gateway pools
 

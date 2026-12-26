@@ -5,10 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+
+	"github.com/werbot/werbot/internal/platform/orgstate"
+	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // gateDecisions says for each method of werbot.v1 where it is served:
@@ -138,9 +142,24 @@ func decided(t *testing.T) map[string]served {
 	return out
 }
 
+// eePrefix is the start of the procedures of werbot-ee. This repository does not
+// have their methods.
+const eePrefix = "/werbot.ee.v1."
+
+// withoutMethod are the core procedures of decisions that are not in seen.
+func withoutMethod(decisions map[string]served, seen map[string]bool) (out []string) {
+	for procedure := range decisions {
+		if !seen[procedure] && !strings.HasPrefix(procedure, eePrefix) {
+			out = append(out, procedure)
+		}
+	}
+	return out
+}
+
 // TestGateClassifiesEveryProcedure: each method of werbot.v1 has its decision, and
 // the gate follows it. A method that nobody decided about fails here, and the gate
-// refuses it. werbot-ee has the same test for werbot.ee.v1.
+// refuses it. werbot-ee has the same test for werbot.ee.v1; TestGateCloud has the
+// entries of procedures for it.
 func TestGateClassifiesEveryProcedure(t *testing.T) {
 	want, seen := decided(t), map[string]bool{}
 	protoregistry.GlobalFiles.RangeFilesByPackage("werbot.v1", func(fd protoreflect.FileDescriptor) bool {
@@ -160,9 +179,49 @@ func TestGateClassifiesEveryProcedure(t *testing.T) {
 	for procedure := range want {
 		assert.True(t, seen[procedure], "%s has a decision but does not exist", procedure)
 	}
-	for procedure := range procedures {
-		assert.True(t, seen[procedure], "%s is in procedures but does not exist", procedure)
-	}
+	assert.Empty(t, withoutMethod(procedures, seen), "in procedures, but no methods")
+	const gone, module = "/werbot.v1.AuthService/Gone", "/werbot.ee.v1.AuthService/Gone"
+	assert.Equal(t, []string{gone}, withoutMethod(map[string]served{gone: always, module: always}, seen), "control")
 	assert.Zero(t, classify(http.MethodPost, "/werbot.v1.OrgExportService/PurgeExports", nil), "a new change of a service that is open in part")
 	assert.Zero(t, classify(http.MethodPost, "/werbot.v1.AuthService/NewChange", nil), "a new change of a service outside the gate")
+}
+
+// cloudOutside are all methods of werbot-ee that are outside the gate.
+var cloudOutside = []string{
+	"SignupService/GetSignupConfig", "SignupService/StartSignup", "SignupService/CompleteSignup",
+	"CloudOperatorService/ListOrganizations", "CloudOperatorService/SetOrganizationPlan", "CloudOperatorService/UpdatePlan",
+	"CloudOperatorService/ListAbuse", "CloudOperatorService/ResolveAbuse", "CloudOperatorService/ListGatewayVersions",
+	"CloudOperatorService/GetCloudSettings", "CloudOperatorService/UpdateCloudSettings",
+}
+
+// TestGateCloud: the sign-up and the operator of the cloud are served whatever the
+// state of the caller's organization is, by their exact names. No other method of a
+// module is, also not a new one of the same services.
+func TestGateCloud(t *testing.T) {
+	var entries []string
+	for procedure := range procedures {
+		if method, ok := strings.CutPrefix(procedure, eePrefix); ok {
+			entries = append(entries, method)
+		}
+	}
+	assert.ElementsMatch(t, cloudOutside, entries, "a new entry needs its own decision")
+
+	r := newGateRig()
+	member := principal.Principal{UserID: uuid.New(), OrgID: r.b, Role: principal.RoleMember, OrgState: orgstate.Suspended}
+	for _, method := range cloudOutside {
+		assert.Equal(t, always, classify(http.MethodPost, eePrefix+method, nil), method)
+		_, refusal := r.ask(t, eePrefix+method, &member)
+		assert.Empty(t, refusal, method)
+	}
+	for _, method := range []string{
+		"CloudOperatorService/Other", "CloudOperatorService/UpdatePlans", "CloudOperatorService/UpdatePlan/", "CloudOperatorService/",
+		"SignupService/Other", "SignupService/StartSignup2", "CloudService/UpdatePlan", "OtherService/StartSignup",
+	} {
+		assert.Equal(t, inFrozen, classify(http.MethodPost, eePrefix+method, nil), method)
+		assert.Zero(t, classify(http.MethodPost, eePrefix+method, map[string]bool{eePrefix + method: true}), method)
+		_, refusal := r.ask(t, eePrefix+method, &member)
+		assert.Contains(t, refusal, "organization suspended", method)
+	}
+	assert.Equal(t, reading|inFrozen, classify(http.MethodPost, eePrefix+"CloudService/GetPlan", nil), "a member reads the plan by its name")
+	assert.Zero(t, classify(http.MethodPost, "/werbot.v1.CloudOperatorService/UpdatePlan", nil), "of the core")
 }

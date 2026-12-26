@@ -21,9 +21,10 @@ const (
 )
 
 // procedures has the core procedures that are served elsewhere than their name
-// says (readsByName), and all that are outside the gate. A procedure that changes
-// something and is missing here works only in an active organization whose plan is
-// not frozen. TestGateClassifiesEveryProcedure asks for a decision about a new one.
+// says (readsByName), and all that are outside the gate, those of modules too. A
+// procedure of the core that changes something and is missing here works only in an
+// active organization whose plan is not frozen. TestGateClassifiesEveryProcedure asks
+// for a decision about a new one.
 var procedures = map[string]served{
 	werbotv1connect.SessionServiceVerifyRecordingProcedure: reading,
 
@@ -150,6 +151,22 @@ var procedures = map[string]served{
 	// The state is that of the own organization, not of the one that gets help.
 	werbotv1connect.SupportAccessServiceRequestAccessProcedure: always,
 	werbotv1connect.SupportAccessServiceEndAccessProcedure:     always,
+
+	// The module cloud of werbot-ee, whose generated names the core does not import.
+	// Each method decides alone who may call it. Signing up makes another account and
+	// organization, and nobody has to be signed in for it.
+	"/werbot.ee.v1.SignupService/GetSignupConfig": always,
+	"/werbot.ee.v1.SignupService/StartSignup":     always,
+	"/werbot.ee.v1.SignupService/CompleteSignup":  always,
+	// Of the installation, only for instance admins, as InstanceService.
+	"/werbot.ee.v1.CloudOperatorService/ListOrganizations":   always,
+	"/werbot.ee.v1.CloudOperatorService/SetOrganizationPlan": always,
+	"/werbot.ee.v1.CloudOperatorService/UpdatePlan":          always,
+	"/werbot.ee.v1.CloudOperatorService/ListAbuse":           always,
+	"/werbot.ee.v1.CloudOperatorService/ResolveAbuse":        always,
+	"/werbot.ee.v1.CloudOperatorService/ListGatewayVersions": always,
+	"/werbot.ee.v1.CloudOperatorService/GetCloudSettings":    always,
+	"/werbot.ee.v1.CloudOperatorService/UpdateCloudSettings": always,
 }
 
 // readsByName reports whether the procedure "/<service>/<method>", of the core or
