@@ -6,6 +6,12 @@ package orglife
 // new column of them and finds the ones that are out of date.
 
 var eeUnexportedColumns = map[string]string{
+	"ee_cloud_abuse.email":                  "of a person who tried to sign up, not of the organization",
+	"ee_cloud_abuse.ip":                     "of a person who tried to sign up, not of the organization",
+	"ee_cloud_abuse.resolved_by":            "an instance admin",
+	"ee_cloud_org_plan.stripe_customer":     "id at the payment provider",
+	"ee_cloud_org_plan.stripe_subscription": "id at the payment provider",
+
 	"ee_idp_saml.metadata_xml":   "the document as it was pasted, with the addresses that are shortened elsewhere",
 	"ee_legal_hold.waits":        "state of a job",
 	"ee_ssf_stream.verify_state": "challenge that the transmitter has to send back",

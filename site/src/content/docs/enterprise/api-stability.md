@@ -18,6 +18,8 @@ The services of the Enterprise modules, package `werbot.ee.v1`, served by `werbo
 | `AIService` | `ai.proto` | `ai` |
 | `ApprovalChainService` | `approvals.proto` | `approvals` |
 | `ChannelService` | `channel.proto` | `links` |
+| `CloudOperatorService` | `cloud.proto` | `cloud` |
+| `CloudService` | `cloud.proto` | `cloud` |
 | `ComplianceReportService` | `reports.proto` | `reports` |
 | `DynamicUsersService` | `dyncreds.proto` | `dyncreds` |
 | `EnterpriseIdPService` | `idp.proto` | `sso` |
@@ -31,7 +33,10 @@ The services of the Enterprise modules, package `werbot.ee.v1`, served by `werbo
 | `RetentionService` | `worm.proto` | `worm` |
 | `RotationService` | `rotation.proto` | `rotation` |
 | `ScimService` | `scim.proto` | `scim` |
+| `SignupService` | `cloud.proto` | `cloud` |
 | `SSFService` | `ssf.proto` | `ssf` |
+
+The services of the module `cloud` are for Werbot Cloud, which is not open yet: they can still change.
 
 The license and the edition are core services: `LicenseService` (instance admins only) and `SystemService.GetFeatures` of `werbot.v1`.
 
