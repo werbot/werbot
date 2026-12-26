@@ -29,9 +29,19 @@ type RecordingLockArgs struct {
 // Kind is the River job kind.
 func (RecordingLockArgs) Kind() string { return "recording.lock" }
 
-// InsertOpts runs the job in the queue of recordings, once per recording.
+// InsertOpts runs the job in the queue of recordings, unless lockQueue says
+// otherwise, once per recording.
 func (RecordingLockArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueRecordings, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+}
+
+// lockQueue is the queue of recording.lock for a recording in the store kind. A lock
+// takes a request for each object, and an own bucket can be slow with each.
+func lockQueue(kind string) string {
+	if isOwn(kind) {
+		return jobs.QueueRecordingsOwn
+	}
+	return jobs.QueueRecordings
 }
 
 type recordingLockWorker struct {

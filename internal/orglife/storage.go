@@ -19,6 +19,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rate"
 )
 
 // errNoStorage means that the organization has no own bucket.
@@ -27,6 +28,10 @@ var errNoStorage = fmt.Errorf("the organization has no own recording bucket: %w"
 // settingsWait bounds one read of the settings, the wait for a connection
 // included.
 const settingsWait = 5 * time.Second
+
+// StorageChecks is how many checks of its bucket an organization can make an hour:
+// each one sends requests from the server to an address that the owner chooses.
+const StorageChecks = 30
 
 // StorageSettings is the own bucket of an organization, without its secret.
 type StorageSettings struct {
@@ -139,6 +144,9 @@ func (s *Storage) Set(ctx context.Context, in StorageSettings, secret string) (S
 			return StorageChange{}, err
 		}
 	}
+	if err := s.limitChecks(ctx, p.OrgID); err != nil {
+		return StorageChange{}, err
+	}
 	out := StorageChange{Settings: in}
 	if out.TestObjectLeft, err = s.stores.check(ctx, p.OrgID, in, secret); err != nil {
 		return StorageChange{}, err
@@ -155,6 +163,17 @@ func (s *Storage) Set(ctx context.Context, in StorageSettings, secret string) (S
 		return StorageChange{}, err
 	}
 	return out, nil
+}
+
+// limitChecks counts one check of the bucket of orgID; a counter that fails refuses too.
+func (s *Storage) limitChecks(ctx context.Context, orgID uuid.UUID) error {
+	switch ok, err := rate.Allow(ctx, s.pool, "org_storage:"+orgID.String(), StorageChecks, time.Hour); {
+	case err != nil:
+		return fmt.Errorf("orglife: count the checks of the own bucket: %w", err)
+	case !ok:
+		return fmt.Errorf("too many checks of the bucket, try again later: %w", apperr.ErrResourceExhausted)
+	}
+	return nil
 }
 
 // storedSecret is the secret of the own bucket of orgID, for in.

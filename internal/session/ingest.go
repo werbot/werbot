@@ -233,7 +233,8 @@ func (r *Recordings) seal(ctx context.Context, tx pgx.Tx, orgID, instanceID, ses
 	}); err != nil || !r.locks.Any() {
 		return err
 	}
-	_, err = r.jobs.InsertTx(ctx, tx, RecordingLockArgs{OrgID: orgID, SessionID: sessionID}, nil)
+	_, err = r.jobs.InsertTx(ctx, tx, RecordingLockArgs{OrgID: orgID, SessionID: sessionID},
+		&river.InsertOpts{Queue: lockQueue(rec.Store)})
 	return err
 }
 

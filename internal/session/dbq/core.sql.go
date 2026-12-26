@@ -537,7 +537,7 @@ SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.cli
        coalesce(rec.chunks, 0)::int AS chunks,
        coalesce(rec.bytes, 0)::bigint AS bytes,
        (rec.manifest_signature IS NOT NULL)::bool AS finished,
-       s.queries, coalesce(rec.format, '')::text AS record_format,
+       s.queries, coalesce(rec.format, '')::text AS record_format, coalesce(rec.store, '')::text AS record_store,
        -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
        (count(*) OVER ())::int AS total
 FROM session s
@@ -595,6 +595,7 @@ type ListSessionsRow struct {
 	Finished         bool
 	Queries          int64
 	RecordFormat     string
+	RecordStore      string
 	Total            int32
 }
 
@@ -648,6 +649,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.Finished,
 			&i.Queries,
 			&i.RecordFormat,
+			&i.RecordStore,
 			&i.Total,
 		); err != nil {
 			return nil, err
