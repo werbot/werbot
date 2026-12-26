@@ -57,8 +57,9 @@ test('a password opens the own organization although a company requires single s
 	await test.step('an owner of another organization signs in', signsIn);
 
 	await test.step('the same as a member of the company too', async () => {
+		const older = await latestEmailLink(own.owner.email, 'invite'); // of the own organization
 		await rpc(company.owner.page, 'werbot.v1.MemberService/InviteMember', { email: own.owner.email, role: 'ROLE_MEMBER' });
-		const token = (await latestEmailLink(own.owner.email, 'invite')).split('/').pop();
+		const token = (await latestEmailLink(own.owner.email, 'invite', older)).split('/').pop();
 		await rpc(own.owner.page, 'werbot.v1.MemberService/AcceptInvite', { token });
 		await signsIn();
 	});
