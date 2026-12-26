@@ -56,7 +56,7 @@ In the Okta admin console, open the application of Werbot:
 - **Deactivate**: `active` false (`PUT` or `PATCH`) or `DELETE /Users/{id}` disables the membership with the reason `scim`. A `PUT` without `active` keeps the state. The member stays, shown as **Disabled** on the Members page.
 - **Reactivate**: `active` true enables the membership again, in `PUT`, `PATCH` or `POST /Users`.
 
-Disabling a membership ([details](/sso/#disabling-a-member)), in one transaction: the cookie sessions end, the CLI sessions are revoked, grants and pending requests are revoked, agent runs the member sponsors end, the gateways end the member's open SSH sessions, and the audit gets `member.deprovision` with the source `scim:<idp_id>`. A disabled member cannot sign in, and SSH keys, CLI certificates and refresh tokens stop working.
+Disabling a membership ([details](/sso/#disabling-a-member)) starts with a short step of its own that closes the access: from then on nothing lets the person in, and the open SSH sessions end. The rest follows in a second step: the cookie sessions end, the CLI sessions are revoked, grants and pending requests are revoked, agent runs the member sponsors end, and the audit has `member.deprovision` with the source `scim:<idp_id>`. A disabled member cannot sign in, and SSH keys, CLI certificates and refresh tokens stop working.
 
 **Last owner.** The last enabled owner is never disabled: SCIM answers `400` `last owner cannot be disabled`. Keep a second owner who signs in with a password, outside the IdP.
 
@@ -88,9 +88,11 @@ Limits: 600 requests a minute per organization (`429` with `Retry-After` above i
 | `400` with `invalidFilter`, `invalidPath`, `invalidSyntax` or `invalidValue` | A request Werbot cannot read; the detail names what. |
 | `403` `organization is not active` | The organization is suspended or waits for its deletion: nobody is added, enabled or put into a group. A group request that also removes members is refused as a whole. After the organization is active again, run a full synchronization at the provider. |
 | `403` `plan limit reached: active_humans` | The plan of the organization has no room to add or enable a member ([limits](/usage/#limits)). |
-| `409` `uniqueness` | The `userName`, the group name or the `externalId` is taken. |
+| `409` `uniqueness` | The `userName`, the group name or the `externalId` is taken. A request that also deactivates the user has done that part. |
+| `409` `the user is being removed from the organization, finish the removal in Werbot first` | An owner or admin removed the member, and the removal is not finished, so the user cannot be created or activated. Press **Remove** again on the Members page. After that the user is unknown to SCIM (`404`), and the provider can create it again with `POST /Users`. |
 | `429` `too many requests` | Over the rate limit; retry after `Retry-After` seconds. |
 | `503` `busy` | Other work held the locks of the user for up to 10 seconds, during three tries of Werbot. Nothing has changed: a user to disable is still active. Send the request again after `Retry-After` seconds. |
+| `503` `busy: the access of the user is closed, but the request is not finished` | The user is disabled and has no access any more; the rest waits for other work. The same request sent again finishes it. |
 
 Werbot logs a failed request with its method, route, status and error: never the token or the body.
 

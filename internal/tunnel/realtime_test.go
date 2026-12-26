@@ -72,32 +72,6 @@ func TestHubSessionTerminate(t *testing.T) {
 	}
 }
 
-// A terminate that does not fit the control queue closes the stream, so the
-// reconnected gateway gets it resent; the listener never blocks.
-func TestHubTerminateOverflowClosesStream(t *testing.T) {
-	b, rt := newRealtimeBench(t, nil)
-	g := b.instance(t, b.org, uuid.New())
-	hold := make(chan struct{})
-	rt.set(func(r *realtimeFake) { r.pendHold = hold }) // the stream stops at its first resend
-	msgs, errc := rawConn(t, g)
-	firstSnapshot(t, msgs)
-
-	start := time.Now()
-	for range ControlQueueSize + 1 {
-		b.hub.SessionTerminate(g.InstanceID.String() + ":" + uuid.NewString())
-	}
-	if d := time.Since(start); d >= 100*time.Millisecond {
-		t.Fatalf("%d SessionTerminate took %v with the stream stuck", ControlQueueSize+1, d)
-	}
-	close(hold)
-	select {
-	case err := <-errc:
-		wantCode(t, err, connect.CodeUnavailable, "overflow")
-	case <-time.After(2 * time.Second):
-		t.Fatal("stream not closed after the control queue overflowed")
-	}
-}
-
 // A full queue drops open_stream (the browser times out) and keeps the stream.
 func TestHubOpenStreamOverflowDrops(t *testing.T) {
 	var logs syncBuffer

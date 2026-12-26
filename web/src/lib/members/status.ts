@@ -6,12 +6,17 @@ const sources: Record<string, () => string> = { scim: m.members_source_scim, ssf
 
 /**
  * memberStatus tells whether a membership is disabled and, for a disabled one, the source that disabled it as a
- * label ("SCIM", "SSF", "identity provider"); an unknown source shows as is.
+ * label ("SCIM", "SSF", "identity provider"); an unknown source shows as is. removing: an owner or admin is
+ * removing the member, and the removal is not finished; another one finishes it, and nobody can reactivate the member.
  */
-export const memberStatus = (member: Member): { disabled: boolean; reason: string } =>
+export const memberStatus = (member: Member): { disabled: boolean; removing: boolean; reason: string } =>
 	member.disabledAt
-		? { disabled: true, reason: sources[member.disabledReason]?.() ?? member.disabledReason }
-		: { disabled: false, reason: '' };
+		? {
+				disabled: true,
+				removing: member.disabledReason === 'removed',
+				reason: sources[member.disabledReason]?.() ?? member.disabledReason
+			}
+		: { disabled: false, removing: false, reason: '' };
 
 /** "Support until …" of the temporary membership that a support access gives; '' for a regular member. */
 export const supportUntil = (member: Member): string =>

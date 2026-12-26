@@ -84,6 +84,7 @@ test('an answer that a retry may not cure says what is wrong, a network error st
 		['the organization has not been changed, try again later', m.error_org_not_changed()],
 		['the organization has not been deleted, try again later', m.error_org_not_deleted()],
 		['the member has not been removed, try again later', m.error_member_not_removed()],
+		['the access of the member is closed, but the removal is not finished, try again', m.error_member_removal_unfinished()],
 		['the account has not been deleted, try again later', m.error_account_not_deleted()]
 	];
 	for (const [text] of texts) failToast(refusal(new ConnectError(`${text}: unavailable`, Code.Unavailable)));
@@ -123,6 +124,12 @@ test('the refusals of support access have their own words', () => {
 	// the same words under another code are not these refusals
 	expect(errorMessage(new ConnectError('not allowed for support access', Code.FailedPrecondition))).toBe(m.error_failed_precondition());
 	expect(errorMessage(new ConnectError('owner role required: permission denied', Code.PermissionDenied))).toBe(m.error_permission_denied());
+});
+
+test('a member who is being removed is not reactivated, and the answer says what to do', () => {
+	const refused = 'the removal of the member is not finished: finish it first: failed precondition';
+	expect(errorMessage(new ConnectError(refused, Code.FailedPrecondition))).toBe(m.error_member_removing());
+	expect(errorMessage(new ConnectError(refused, Code.Unavailable))).toBe(m.error_unavailable());
 });
 
 test('a recording that does not load says why, where the server refused it to support', async () => {

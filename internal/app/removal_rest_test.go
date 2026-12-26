@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/internal/tunnel"
 )
 
 // restStand is the real services and bob, a member of a who has what a disabling ends:
@@ -103,6 +104,35 @@ func TestDeprovisionTwice(t *testing.T) {
 	}
 	require.Zero(t, s.notified(t, func() { s.deprovision(t) }))
 	assert.Equal(t, after, s.state(t))
+}
+
+// TestRemovalEndsSessions: a removal asks the gateway to end every open session of bob and of
+// his agent, more than fit into the queue of its stream, with an event for each. The sessions
+// of the owner and of organization B go on, and there is nothing to end a second time.
+func TestRemovalEndsSessions(t *testing.T) {
+	s := newRestStand(t)
+	const more = tunnel.ControlQueueSize
+	_, err := s.sys.Exec(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, kind)
+		SELECT $1, $2, $3, $4, $5, '10.0.0.1', 'terminal' FROM generate_series(1, $6)`, s.a.ID, s.bob, s.a.Resource, s.a.Pool, s.a.Instance, more)
+	require.NoError(t, err)
+	_, err = s.sys.Exec(t.Context(), `INSERT INTO session (org_id, user_id, agent_run_id, resource_id, gateway_id, gateway_instance_id, client_ip, kind)
+		VALUES ($1, NULL, $2, $4, $5, $6, '10.0.0.1', 'exec'), ($1, $3, NULL, $4, $5, $6, '10.0.0.1', 'terminal')`,
+		s.a.ID, s.a.AgentRun, s.a.Owner, s.a.Resource, s.a.Pool, s.a.Instance)
+	require.NoError(t, err)
+	const ends = "SELECT count(*) FROM session WHERE terminate_requested_at IS NOT NULL AND terminate_reason = 'removed'"
+	require.Zero(t, countRows(t, s.sys, ends), "control")
+	sessions := countRows(t, s.sys, "SELECT count(*) FROM session")
+
+	owner := principal.With(t.Context(), principal.Principal{UserID: s.a.Owner, OrgID: s.a.ID, Role: principal.RoleOwner})
+	told := s.notified(t, func() { require.NoError(t, s.d.Identity.RemoveMember(owner, s.bob)) })
+	assert.Greater(t, told, more+2)
+	assert.Equal(t, more+2, countRows(t, s.sys, ends))
+	assert.Equal(t, sessions, countRows(t, s.sys, "SELECT count(*) FROM session"))
+	assert.Equal(t, 1, countRows(t, s.sys, "SELECT count(*) FROM session WHERE org_id = $1 AND terminate_requested_at IS NULL", s.a.ID), "the owner")
+	assert.Equal(t, more+2, countRows(t, s.sys, "SELECT count(*) FROM audit_event WHERE org_id = $1 AND action = 'session.terminate' AND data->>'reason' = 'removed'", s.a.ID))
+	pending, err := s.d.Sessions.PendingTerminations(t.Context(), s.a.ID, s.a.Instance)
+	require.NoError(t, err)
+	assert.Len(t, pending, more+2)
 }
 
 // TestTicketOfClosedMember: bob opened a web terminal and his agent a command, and their

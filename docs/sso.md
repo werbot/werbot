@@ -237,7 +237,9 @@ A membership can be disabled without removing the member (`membership.disabled_a
 - An SSF event `account-disabled` or `account-purged` (Enterprise, reason `ssf`).
 - The `idp.recheck` job, when a connector reports the user inactive (reason `idp`, [Recheck of connector links](#recheck-of-connector-links)).
 
-`identity.Deprovision` (`internal/identity/deprovision.go:138`) runs in one transaction of the caller, and a failed step rolls back all of it. For a member who is disabled already it ends what is left, and where nothing is left it writes nothing. The steps:
+A removal passes through the same state for a moment (reason `removed`, [Removing a member](#removing-a-member)).
+
+`identity.Deprovision` (`internal/identity/deprovision.go:138`) runs in one transaction of the caller, and a failed step rolls back all of it. SCIM closes the access first, in a short transaction of its own (`identity.CloseAccess`: the membership, `sessions_revoked_at` and the event), so the person is out even while the rest waits for others. For a member who is disabled already it ends what is left, and where nothing is left it writes nothing. The steps:
 
 - It sets `disabled_at` and the reason.
 - It deletes the member's cookie sessions and revokes the CLI sessions, agent profiles and MCP clients included, with the reason `deprovision`. Approved CLI logins that have not fetched their tokens yet and logins waiting for the second factor end too.
@@ -255,11 +257,24 @@ Open SSH sessions end within 2 seconds of the commit, with `terminated`, or with
 
 - SCIM `active` true, a `POST /Users` with `active` true included. A `POST /Users` without `active` keeps the state of an existing membership.
 - An SSF event `account-enabled`.
-- **Reactivate** on the Members page (`MemberService.ReactivateMember`, `internal/identity/reactivate.go:43`): an owner or admin with a fresh second factor; only an owner reactivates an owner.
+- **Reactivate** on the Members page (`MemberService.ReactivateMember`, `internal/identity/reactivate.go:46`): an owner or admin with a fresh second factor; only an owner reactivates an owner.
+
+Before the membership is enabled, everything that is left of the earlier access ends. An access request of the member that is still being created is waited for; when it takes too long, the answer is `busy, try again later` (SCIM: `503`), and the member stays disabled. A member who is being removed is not enabled: finish the removal first.
 
 The role and the teams stay as they were. Nothing that ended comes back: the member signs in again, and grants, requests and agent runs are made again. `idp.recheck` never reactivates.
 
 A reactivation on the Members page does not reach the IdP: SCIM still holds the user as inactive, and the IdP sends nothing new until the user changes there. Enable the user at the IdP too.
+
+## Removing a member
+
+**Remove** on the Members page (`MemberService.RemoveMember`) has two steps:
+
+1. A short transaction disables the membership with the reason `removed` and writes `member.deprovision`. From then on every way in is closed. The next policy snapshot also ends the open sessions.
+2. The gateways are asked to end the open sessions, with a `session.terminate` event for each. The membership is deleted, with the sign-ins, agents, grants and requests that belong to it, and `member.remove` is written.
+
+The open sessions usually end within 2 seconds, later when the server is overloaded.
+
+Each step tries three times when others hold the rows. When the first one gives up, nothing has changed, and the answer is `the member has not been removed, try again later`. When the second one gives up, the answer is `the access of the member is closed, but the removal is not finished, try again`. The Members page then shows the member as **Removal not finished**, and **Remove** finishes it. Until then nothing lets the member in or enables the membership: not **Reactivate**, an invitation, SCIM, Shared Signals or a sign-in at an identity provider. Afterwards the person can be invited or provisioned again.
 
 ## Audit
 
@@ -267,7 +282,8 @@ A reactivation on the Members page does not reach the IdP: SCIM still holds the 
 | --- | --- |
 | `auth.login` | Sign-in; data has `method` (`oidc`, `saml`, `ldap`; `switch` for a [switch](organizations.md) into the organization), `idp_id`, `role` when the role changed and `mfa` after a second factor. |
 | `idp.recheck.revoke` | The IdP refused a user's refresh token, or a connector reported the last enabled owner inactive, and the sessions were revoked. |
-| `member.deprovision` | SCIM, SSF or `idp.recheck` disabled a member; data has `reason` and `source`. The actor is the system. |
+| `member.deprovision` | SCIM, SSF or `idp.recheck` disabled a member; data has `reason` and `source`. The actor is the system. With the reason `removed` it is the first step of a removal, and the actor is who removes the member. |
+| `member.remove` | A member was removed. |
 | `member.reactivate` | A disabled member was enabled again; data has `source` (`ui` for the Members page). |
 | `member.sessions.revoke` | An SSF event ended a member's sessions without disabling the member; data has `reason`. |
 | `idp.recheck.sync` | A connector recheck changed the teams or the role of a user. |

@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -66,7 +67,7 @@ func checkNewEmail(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email 
 // token's user, who is locked before the token is spent (consumeToken); the
 // address is checked again under that lock, and a refusal writes nothing and
 // leaves the link unspent. The audit event goes to the organization the
-// change was asked in.
+// change was asked in; the link ends when the membership there is disabled.
 func (s *Service) ConfirmEmailChange(ctx context.Context, token string) error {
 	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		st := newStore(tx)
@@ -76,6 +77,13 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, token string) error {
 		}
 		if c.UserID == nil || c.OrgID == nil {
 			return errInvalidToken
+		}
+		m, err := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: *c.OrgID, UserID: *c.UserID})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && m.Disabled {
+			return errInvalidToken
+		}
+		if err != nil {
+			return err
 		}
 		if err := checkNewEmail(ctx, st, *c.OrgID, c.Email); err != nil {
 			return err

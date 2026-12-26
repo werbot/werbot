@@ -44,14 +44,16 @@ const unavailable: Partial<Record<string, () => string>> = {
 	'the organization has not been changed, try again later': m.error_org_not_changed,
 	'the organization has not been deleted, try again later': m.error_org_not_deleted,
 	'the member has not been removed, try again later': m.error_member_not_removed,
+	'the access of the member is closed, but the removal is not finished, try again': m.error_member_removal_unfinished,
 	'the account has not been deleted, try again later': m.error_account_not_deleted,
 	'the account of a support requester is in use, try again later': m.error_support_requester_busy,
 	'busy, try again later': m.error_busy,
 	'the right has not been taken away, try again later': m.error_admin_not_removed
 };
 
-// refusals of support access and of what a person of support does: the general text of their code says too little
+// refusals of support access, of what a person of support does and of a member who is being removed: the general text of their code says too little
 const refusedState: Partial<Record<string, () => string>> = {
+	'the removal of the member is not finished: finish it first': m.error_member_removing,
 	'request is not pending': m.error_request_not_pending,
 	'access is not active': m.error_support_not_active,
 	'requester is no longer an instance admin': m.error_support_requester_not_admin,

@@ -28,6 +28,7 @@ var _ sdk.Identity = hostIdentity{}
 // sdkErrs are the core errors a module can tell apart, most specific first.
 var sdkErrs = []struct{ core, sdk error }{
 	{identity.ErrLastOwner, sdk.ErrLastOwner},
+	{identity.ErrRemoving, sdk.ErrRemoving},
 	{orgstate.ErrSuspended, sdk.ErrOrgInactive},
 	{orgstate.ErrPendingDeletion, sdk.ErrOrgInactive},
 	{orgstate.ErrPurging, sdk.ErrOrgInactive},
@@ -52,7 +53,7 @@ func (h hostIdentity) ExternalLogin(ctx context.Context, ref sdk.IdPRef, id sdk.
 	return res, sdkErr(err)
 }
 
-func (h hostIdentity) ChangingMembers(ctx context.Context, orgID uuid.UUID, fn func() error) error {
+func (h hostIdentity) ChangingMembers(ctx context.Context, orgID uuid.UUID, fn func(ctx context.Context) error) error {
 	return h.svc.ChangingMembers(ctx, orgID, fn)
 }
 

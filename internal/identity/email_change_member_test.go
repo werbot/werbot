@@ -22,6 +22,16 @@ func TestEmailChangeLinkEndsWithMembership(t *testing.T) {
 			ctx, _ := loginCtx(t, s.svc, owner)
 			require.NoError(t, s.svc.RemoveMember(ctx, s.bob))
 		},
+		"first step of a removal": func(t *testing.T, s passwordStand, _ uuid.UUID, owner string) {
+			ctx, _ := loginCtx(t, s.svc, owner)
+			p, _ := principal.From(ctx)
+			require.NoError(t, dbx.InOrg(ctx, s.svc.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error { return beginRemoval(ctx, tx, p, s.bob) }))
+		},
+		"first step of a directory": func(t *testing.T, s passwordStand, org uuid.UUID, _ string) {
+			require.NoError(t, dbx.InOrg(t.Context(), s.svc.pool, org, uuid.Nil, func(tx pgx.Tx) error {
+				return s.svc.CloseAccess(t.Context(), tx, org, s.bob, ReasonSCIM, "scim:1")
+			}))
+		},
 		"revoke": func(t *testing.T, s passwordStand, org uuid.UUID, _ string) {
 			require.NoError(t, dbx.InOrg(context.Background(), s.svc.pool, org, uuid.Nil, func(tx pgx.Tx) error {
 				return s.svc.RevokeSessions(context.Background(), tx, org, s.bob, ReasonSSF)

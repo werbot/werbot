@@ -146,11 +146,12 @@ func TestApprovalDecidedDoesNotBlockListen(t *testing.T) {
 		t.Fatalf("1000 ApprovalDecided took %v with Get hanging", d)
 	}
 	close(hold)
-	select {
-	case err := <-errc:
-		wantCode(t, err, connect.CodeUnavailable, "overflow")
-	case <-time.After(2 * time.Second):
-		t.Fatal("stream not closed after the control queue overflowed")
+	eventually(t, func() (ok bool) {
+		b.f.approvals.with(func(a *fakeApprovals) { ok = len(a.since) == 2 })
+		return ok
+	}, "the decisions read again after the overflow")
+	if extra := nextDecided(t, msgs, errc, 100*time.Millisecond); extra != nil {
+		t.Fatalf("got %v, want no decision and the stream open", extra)
 	}
 	b.f.approvals.with(func(a *fakeApprovals) {
 		if n := len(a.gets); n > ControlQueueSize+1 {

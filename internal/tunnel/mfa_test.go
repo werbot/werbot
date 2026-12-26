@@ -256,33 +256,6 @@ func TestMFAConfirmedDelivered(t *testing.T) {
 	}
 }
 
-// The listener never blocks on a busy stream; a full queue closes the
-// stream with overflow, and the reconnected gateway gets the resend.
-func TestMFAConfirmedOverflowClosesStream(t *testing.T) {
-	b, rt, _ := newMFABench(t, nil)
-	g := b.instance(t, b.org, uuid.New())
-	hold := make(chan struct{})
-	rt.set(func(r *realtimeFake) { r.pendHold = hold }) // the stream stops at its first resend
-	msgs, errc := rawConn(t, g)
-	firstSnapshot(t, msgs)
-
-	payload := g.InstanceID.String() + ":" + uuid.NewString()
-	start := time.Now()
-	for range 1000 {
-		b.hub.MFAConfirmed(payload)
-	}
-	if d := time.Since(start); d >= 100*time.Millisecond {
-		t.Fatalf("1000 MFAConfirmed took %v with the stream stuck", d)
-	}
-	close(hold)
-	select {
-	case err := <-errc:
-		wantCode(t, err, connect.CodeUnavailable, "overflow")
-	case <-time.After(2 * time.Second):
-		t.Fatal("stream not closed after the control queue overflowed")
-	}
-}
-
 // Confirmed challenges of the instance are resent after the first snapshot.
 func TestResendConfirmedOnConnect(t *testing.T) {
 	b, _, fm := newMFABench(t, nil)

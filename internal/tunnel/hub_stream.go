@@ -65,9 +65,12 @@ func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1
 				hd.pushes.Inc()
 				if ctl == nil {
 					ctl = s.ctl
-					if err := hd.resend(ctx, st, g); err != nil {
-						return err
-					}
+					s.missed.Store(true) // a new stream: what came before it
+				}
+			}
+			if s.missed.Swap(false) {
+				if err := hd.resend(ctx, st, s); err != nil {
+					return err
 				}
 			}
 			if pool != nil {

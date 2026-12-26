@@ -26,7 +26,9 @@ func TestLeaveIsNotSupport(t *testing.T) {
 		require.NoError(t, err)
 	}
 	ctx := principal.With(t.Context(), principal.Principal{UserID: a.Admin, OrgID: a.ID, Role: principal.RoleAdmin})
-	require.NoError(t, New(pool, nil, Config{}).RemoveMember(ctx, a.Admin))
+	svc := New(pool, nil, Config{})
+	svc.SetDeprovisionDeps((&fakeDeps{}).deps())
+	require.NoError(t, svc.RemoveMember(ctx, a.Admin))
 	var events, marked int
 	require.NoError(t, sys.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE org_id = $1), count(*) FILTER (WHERE data ? 'support_request_id' OR org_id <> $1)
 		FROM audit_event WHERE action = 'member.remove'`, a.ID).Scan(&events, &marked))

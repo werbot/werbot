@@ -277,7 +277,7 @@ type fullOrgs struct {
 	who uuid.UUID
 }
 
-func (o *fullOrgs) ChangingMembers(_ context.Context, who uuid.UUID, _ func() error) error {
+func (o *fullOrgs) ChangingMembers(_ context.Context, who uuid.UUID, _ func(context.Context) error) error {
 	o.who = who
 	return dbx.ErrNoPlace
 }

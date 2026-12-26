@@ -31,6 +31,10 @@ var (
 	// suspended, waits for its deletion or is being purged. Taking access away
 	// still works there, and so does a call that changes nothing.
 	ErrOrgInactive = errors.New("sdk: organization is not active")
+	// ErrRemoving refuses to enable or provision a member whom an owner or admin is
+	// removing from the organization: the access is closed, the rest of the removal is not
+	// done. After the removal the user is no member and may be provisioned again.
+	ErrRemoving = errors.New("sdk: the member is being removed")
 )
 
 // The reasons Identity.Deprovision and Identity.RevokeSessions accept.
@@ -138,14 +142,15 @@ type Identity interface {
 	// others with a connection of the pool, so only a few such transactions run at once, one
 	// for each organization, and the next ones wait before they take a connection. After 5 s
 	// fn does not run, and the error has the SQLSTATE 55P03 (method SQLState), as a wait for
-	// a lock that the database gave up: nothing has changed, try again later. Never call it
-	// in a transaction or in another ChangingMembers.
-	ChangingMembers(ctx context.Context, orgID uuid.UUID, fn func() error) error
+	// a lock that the database gave up: nothing has changed, try again later. Open the
+	// transaction with the ctx that fn gets: it gives up a wait for a lock after 4 s, with
+	// the same SQLSTATE. Never call it in a transaction or in another ChangingMembers.
+	ChangingMembers(ctx context.Context, orgID uuid.UUID, fn func(ctx context.Context) error) error
 	// CloseAccess is the short first part of Deprovision, with the same arguments, refusals
-	// and event: it takes the locks and disables the membership. Under these locks the caller
-	// can look at the member again and roll back. Call Deprovision after it in the same tx:
-	// it ends the rest. As for Deprovision, tx must not have locked a membership of orgID
-	// before.
+	// and event: it disables the membership, so the user is out as soon as tx commits. Call
+	// it in a transaction of its own before the one with Deprovision, which then ends the
+	// rest: when that one has to be tried again, the user is out already. As for
+	// Deprovision, tx must not have locked a membership of orgID before.
 	CloseAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error
 	// Deprovision disables the membership of userID in orgID for reason
 	// (ReasonSCIM, ReasonSSF, ReasonIdP or ReasonInactive; source, 1-128 bytes, names the
@@ -158,10 +163,12 @@ type Identity interface {
 	// have locked a membership of orgID itself before, or the two can deadlock.
 	Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error
 	// Reactivate enables a disabled membership; role and teams stay, no
-	// session is restored. An enabled member is left as is. A source outside
+	// session is restored, and what is left of an earlier access ends first.
+	// An enabled member is left as is. A source outside
 	// 1-128 bytes is ErrInvalidArgument, a user outside orgID ErrNotFound. It
-	// is ErrOrgInactive when orgID is not active, and ErrLimitReached without
-	// a place left in its plan; both keep tx usable. Call Host.Grant for orgID
+	// is ErrRemoving while the member is being removed, ErrOrgInactive when orgID
+	// is not active, and ErrLimitReached without
+	// a place left in its plan; all three keep tx usable. Call Host.Grant for orgID
 	// before you open tx, as for Provision. Call it before Deprovision and
 	// RevokeSessions, or in a transaction of its own: after them it can
 	// deadlock with another change of the members. As for Deprovision, tx must
@@ -174,7 +181,8 @@ type Identity interface {
 	RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error
 	// Provision returns the user with in.Email and makes it a member of
 	// orgID; an existing membership keeps its role and stays disabled when
-	// it is (Reactivate enables it). Unless orgID verified the domain of the
+	// it is (Reactivate enables it), and is ErrRemoving while it is being
+	// removed. Unless orgID verified the domain of the
 	// email, a user who belongs only to other organizations, an instance admin
 	// outside orgID, and a user without an organization or a new one whose
 	// email domain another organization verified are ErrAlreadyExists. A user

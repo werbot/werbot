@@ -90,14 +90,20 @@ func (h *Hub) OrgChanged(payload string) {
 	h.arm(org, false)
 }
 
-// Resync flushes the instance check cache, refreshes every stream and queues
-// a resend of pending terminations on each; call it after each LISTEN, the
-// first included: notifications may have been lost. It never reads the
+// Resync flushes the instance check cache, refreshes every stream and lets
+// each send again what its gateway may have missed; call it after each LISTEN,
+// the first included: notifications may have been lost. It never reads the
 // database: each stream reads on its own goroutine.
 func (h *Hub) Resync() {
 	h.auth.reset(true)
 	h.OrgChanged("*")
-	h.enqueue(uuid.Nil, ctlMsg{kind: resendTerminations}, true)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, set := range h.streams {
+		for s := range set {
+			s.miss()
+		}
+	}
 }
 
 // Shutdown closes every stream with CodeUnavailable "shutdown" and refuses new ones.

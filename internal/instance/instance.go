@@ -44,7 +44,7 @@ type Orgs interface {
 	DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid.UUID, error)
 	// ChangingMembers runs fn, the transaction of DeleteUser, in one of the few places for
 	// such changes; who is the caller.
-	ChangingMembers(ctx context.Context, who uuid.UUID, fn func() error) error
+	ChangingMembers(ctx context.Context, who uuid.UUID, fn func(ctx context.Context) error) error
 	// RemoveInstanceAdmin reads the right of by again, under its locks.
 	RemoveInstanceAdmin(ctx context.Context, tx pgx.Tx, by, userID uuid.UUID) (email string, err error)
 }

@@ -2,18 +2,23 @@ package tunnel
 
 import (
 	"sync"
+	"sync/atomic"
+	"time"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
 // stream is one open Connect stream: a one-snapshot and a one-pool-list
-// mailbox (a newer value replaces an unsent one) and a close signal from the hub.
+// mailbox (a newer value replaces an unsent one), a queue of control messages, a mark for
+// those that it missed and a close signal from the hub.
 type stream struct {
 	gw     Gateway
 	serial string
 	wake   chan struct{} // capacity 1
 	done   chan struct{}
 	ctl    chan ctlMsg // control messages, capacity ControlQueueSize
+	missed atomic.Bool // a notification did not reach ctl: read them all from the database
+	again  *time.Timer // the next read after a failed one; only the Connect loop uses it
 
 	mu      sync.Mutex
 	pending *gatewayv1.Snapshot
@@ -39,6 +44,12 @@ func (s *stream) offerPool(p *gatewayv1.PoolInstances) {
 	s.mu.Lock()
 	s.pool = p
 	s.mu.Unlock()
+	s.signal()
+}
+
+// miss makes the Connect loop send everything that the gateway may have missed (resend).
+func (s *stream) miss() {
+	s.missed.Store(true)
 	s.signal()
 }
 

@@ -29,9 +29,12 @@ import (
 
 // checkJoin refuses userID (uuid.Nil: a user not created yet) as a new member
 // of orgID when the plan has no place left. A member, also a disabled one,
-// takes no new place and passes.
+// takes no new place and passes, but for one whose removal is not finished (ErrRemoving).
 func checkJoin(ctx context.Context, tx pgx.Tx, org limits.Org, orgID, userID uuid.UUID) error {
-	_, err := newStore(tx).GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID})
+	m, err := newStore(tx).GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID})
+	if err == nil {
+		return removing(m)
+	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}

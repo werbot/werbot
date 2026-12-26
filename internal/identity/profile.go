@@ -214,7 +214,7 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 // accountTx runs fn, which deletes the account of p or asks whether it may go, as
 // werbot_system in a place of p (ChangingMembers).
 func (s *Service) accountTx(ctx context.Context, p principal.Principal, fn func(pgx.Tx) error) error {
-	return s.ChangingMembers(ctx, p.UserID, func() error { return dbx.System(ctx, s.pool, dbx.ReasonSession, fn) })
+	return s.ChangingMembers(ctx, p.UserID, func(ctx context.Context) error { return dbx.System(ctx, s.pool, dbx.ReasonSession, fn) })
 }
 
 // errNotDeleted: others hold the locks of the account.

@@ -143,9 +143,10 @@ func (s *Service) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid
 	return s.endRest(ctx, tx, orgID, userID)
 }
 
-// CloseAccess is the short first part of Deprovision: it disables the membership and writes
-// the event. Deprovision then does the rest in the same tx and writes no second event. A
-// caller that has to look at the member under the locks of this change does it between the two.
+// CloseAccess is the short first part of Deprovision, for a transaction of its own before
+// that of the rest: it disables the membership and writes the event. From its commit on the
+// user is out, as every way in asks whether the membership is enabled, and the open sessions
+// end with the next policy snapshot. Deprovision then does the rest and writes no second event.
 func (s *Service) CloseAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {
 	_, _, err := s.closeAccess(ctx, tx, orgID, userID, reason, source)
 	return err
@@ -189,6 +190,9 @@ func (s *Service) closeAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid
 // sessions are revoked first, keeping the cli_session-then-agent_run lock
 // order of every revoke.
 func (s *Service) endRest(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error {
+	if !s.deprov.set() {
+		return errDepsNotSet
+	}
 	_, cli, err := revokeSessions(ctx, newStore(tx), orgID, userID, "deprovision")
 	if err != nil {
 		return err

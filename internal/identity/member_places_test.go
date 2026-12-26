@@ -7,10 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -20,7 +23,7 @@ func (s commonStand) takePlace(t *testing.T, who uuid.UUID) (free func()) {
 	t.Helper()
 	taken, end, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		done <- s.svc.ChangingMembers(context.Background(), who, func() error { close(taken); <-end; return nil })
+		done <- s.svc.ChangingMembers(context.Background(), who, func(context.Context) error { close(taken); <-end; return nil })
 	}()
 	select {
 	case <-taken:
@@ -93,4 +96,42 @@ func TestChangesTakePlaces(t *testing.T) {
 	}
 	_, err := s.svc.Membership(t.Context(), s.a.ID, s.bob)
 	require.Error(t, err)
+}
+
+// TestPlaceIsNotHeldForLong: somebody keeps the row of bob, whatever the connection has as
+// its own limit. A change of bob gives up after changeLockWait with nothing changed, and a
+// removal gives its place back between its tries, so a change of another member gets through.
+func TestPlaceIsNotHeldForLong(t *testing.T) {
+	s := newCommonStand(t, 0)
+	s.hold(t)
+	other := dbtest.User(t, s.sys, s.a.ID, principal.RoleMember)
+	begin := time.Now()
+	_, err := NewHandler(s.svc).UpdateMemberRole(s.owner, connect.NewRequest(&werbotv1.UpdateMemberRoleRequest{UserId: s.bob.String(), Role: werbotv1.Role_ROLE_ADMIN}))
+	require.EqualError(t, err, "unavailable: busy, try again later")
+	assert.InDelta(t, changeLockWait.Seconds(), time.Since(begin).Seconds(), 1)
+	assert.Equal(t, principal.RoleMember, roleOf(t, s.sys, s.a.ID, s.bob))
+
+	removed := make(chan error, 1)
+	go func() { removed <- s.svc.RemoveMember(s.owner, s.bob) }()
+	lockWaits(t, s.sys, true)
+	begin = time.Now()
+	require.NoError(t, s.svc.UpdateMemberRole(s.owner, other, principal.RoleAdmin))
+	assert.Less(t, time.Since(begin), 5*time.Second)
+	assert.Empty(t, removed, "between two tries of the removal")
+	require.ErrorIs(t, <-removed, errNotRemoved)
+}
+
+// TestLockAloneKeepsTheLimit: the short wait for whoever refers to a membership is over with
+// it: what the transaction locks next waits as long as before.
+func TestLockAloneKeepsTheLimit(t *testing.T) {
+	s := newBusyStand(t)
+	require.NoError(t, dbx.InOrg(t.Context(), s.app, s.a.ID, uuid.Nil, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), "SET LOCAL lock_timeout = '3s'")
+		require.NoError(t, err)
+		require.NoError(t, lockAlone(t.Context(), newStore(tx), s.a.ID, s.bob))
+		var limit string
+		require.NoError(t, tx.QueryRow(t.Context(), "SHOW lock_timeout").Scan(&limit))
+		assert.Equal(t, "3s", limit)
+		return nil
+	}))
 }

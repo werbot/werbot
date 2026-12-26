@@ -230,7 +230,7 @@ func (s *Service) DeleteUser(ctx context.Context, email string) error {
 	if err != nil {
 		return err
 	}
-	err = s.orgs.ChangingMembers(ctx, p.UserID, func() error {
+	err = s.orgs.ChangingMembers(ctx, p.UserID, func(ctx context.Context) error {
 		return s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) error {
 			id, err := s.orgs.DeleteUser(ctx, tx, email)
 			if err != nil {

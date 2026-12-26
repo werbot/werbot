@@ -9,13 +9,14 @@ import { memberStatus, supportUntil } from './status';
 const disabled = (disabledReason: string) => memberStatus(create(MemberSchema, { disabledAt: timestampNow(), disabledReason }));
 
 test('memberStatus', () => {
-	expect(disabled('scim')).toEqual({ disabled: true, reason: 'SCIM' });
-	expect(disabled('ssf')).toEqual({ disabled: true, reason: 'SSF' });
-	expect(disabled('idp')).toEqual({ disabled: true, reason: 'identity provider' });
-	expect(disabled('other')).toEqual({ disabled: true, reason: 'other' });
-	expect(memberStatus(create(MemberSchema, {}))).toEqual({ disabled: false, reason: '' });
+	expect(disabled('scim')).toEqual({ disabled: true, removing: false, reason: 'SCIM' });
+	expect(disabled('ssf')).toEqual({ disabled: true, removing: false, reason: 'SSF' });
+	expect(disabled('idp')).toEqual({ disabled: true, removing: false, reason: 'identity provider' });
+	expect(disabled('other')).toEqual({ disabled: true, removing: false, reason: 'other' });
+	expect(disabled('removed')).toMatchObject({ disabled: true, removing: true });
+	expect(memberStatus(create(MemberSchema, {}))).toEqual({ disabled: false, removing: false, reason: '' });
 	// a reason without disabled_at never marks the member disabled
-	expect(memberStatus(create(MemberSchema, { disabledReason: 'scim' }))).toEqual({ disabled: false, reason: '' });
+	expect(memberStatus(create(MemberSchema, { disabledReason: 'removed' }))).toEqual({ disabled: false, removing: false, reason: '' });
 });
 
 test('a temporary membership of support says until when it lasts', () => {

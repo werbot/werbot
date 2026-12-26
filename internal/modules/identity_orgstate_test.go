@@ -26,6 +26,9 @@ func TestHostIdentityOrgInactive(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	sys := dbtest.SystemPool(t, pool)
 	svc := identity.New(pool, nil, identity.Config{Logger: slog.New(slog.DiscardHandler)})
+	noop := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
+	svc.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: noop, EndAgentRuns: noop,
+		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) error { return nil }})
 	id := keepHost(t, Config{Pool: pool, Identity: svc}, sdk.Module{Name: "t"}).Identity()
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
 	inOrg := func(org uuid.UUID, fn func(tx pgx.Tx) error) error {

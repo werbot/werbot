@@ -167,8 +167,12 @@ END $$;
 -- +goose StatementEnd
 REVOKE EXECUTE ON FUNCTION support_access_over() FROM PUBLIC;
 CREATE CONSTRAINT TRIGGER membership_support_disabled AFTER UPDATE ON membership DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW WHEN (NEW.support_request_id IS NULL AND OLD.disabled_at IS NULL AND NEW.disabled_at IS NOT NULL)
+    FOR EACH ROW WHEN (NEW.support_request_id IS NULL AND OLD.disabled_at IS NULL AND NEW.disabled_reason <> 'removed')
     EXECUTE FUNCTION support_access_over('requester_disabled');
+-- The first step of a removal disables the membership with the reason 'removed'.
+CREATE CONSTRAINT TRIGGER membership_support_removing AFTER UPDATE ON membership DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW WHEN (NEW.support_request_id IS NULL AND OLD.disabled_at IS NULL AND NEW.disabled_reason = 'removed')
+    EXECUTE FUNCTION support_access_over('requester_removed');
 CREATE CONSTRAINT TRIGGER membership_support_removed AFTER DELETE ON membership DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW WHEN (OLD.support_request_id IS NULL) EXECUTE FUNCTION support_access_over('requester_removed');
 CREATE CONSTRAINT TRIGGER membership_support_signed_out AFTER UPDATE ON membership DEFERRABLE INITIALLY DEFERRED
@@ -193,6 +197,7 @@ SET LOCAL ROLE werbot_owner;
 DROP TRIGGER users_support_admin ON users;
 DROP TRIGGER membership_support_signed_out ON membership;
 DROP TRIGGER membership_support_removed ON membership;
+DROP TRIGGER membership_support_removing ON membership;
 DROP TRIGGER membership_support_disabled ON membership;
 DROP FUNCTION support_access_over();
 DROP FUNCTION support_end_all(uuid, text);

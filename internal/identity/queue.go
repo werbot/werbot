@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -43,4 +44,30 @@ func lockOwners(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (
 		return nil, err
 	}
 	return st.LockOrgOwners(ctx, orgID)
+}
+
+// How long a change of members waits for a lock before it gives up the wait and its place
+// (ChangingMembers).
+const (
+	// changeLockWait lets a change through the queue behind the session starts of a person,
+	// or of an owner, on several servers.
+	changeLockWait = 4 * time.Second
+	// aloneLockWait is for what refers to the membership: an access request that asks a
+	// vendor takes seconds, and any other one a moment.
+	aloneLockWait = "500ms"
+)
+
+// lockAlone keeps everybody from the membership of userID, which the caller has locked
+// (lockTarget, lockMember), also those who only refer to it: before it is deleted, or
+// enabled, when nothing of an earlier time may appear any more. It waits aloneLockWait.
+func lockAlone(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
+	limit, err := st.SwapLockWait(ctx, aloneLockWait)
+	if err != nil {
+		return err
+	}
+	if err := st.LockMemberAlone(ctx, dbq.LockMemberAloneParams{OrgID: orgID, UserID: userID}); err != nil {
+		return err
+	}
+	_, err = st.SwapLockWait(ctx, limit.Was)
+	return err
 }

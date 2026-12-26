@@ -141,3 +141,50 @@ func TestPlacesDoNotDeadlock(t *testing.T) {
 		assert.Zero(t, o.pool.Stat().AcquiredConns())
 	}
 }
+
+// TestRemovalBesideOtherOrganizations: owners of eight organizations repeat a removal and a
+// change of a role, each of a member with an open request whose vendor does not answer.
+// Another organization of the same replica removes a member meanwhile, every time and
+// without waiting for long, though the replica has two places for such changes.
+func TestRemovalBesideOtherOrganizations(t *testing.T) {
+	o := newOnePool(t, 10)
+	o.release()
+	close(o.answers)
+	held, err := dbtest.SystemPool(t, o.elsewhere.pool).Begin(t.Context())
+	require.NoError(t, err)
+	ctx, stop := context.WithCancel(context.Background())
+	var others sync.WaitGroup
+	defer func() { stop(); _ = held.Rollback(context.Background()); others.Wait() }()
+	var closed []uuid.UUID
+	for range 8 {
+		org := dbtest.Org(t, o.elsewhere.pool)
+		boss := principal.With(ctx, owner(org, dbtest.User(t, o.elsewhere.pool, org, principal.RoleOwner)))
+		role, leaver := dbtest.User(t, o.elsewhere.pool, org, principal.RoleMember), dbtest.User(t, o.elsewhere.pool, org, principal.RoleMember)
+		_, err := held.Exec(t.Context(), "SELECT FROM membership WHERE org_id = $1 AND user_id IN ($2, $3) FOR KEY SHARE", org, role, leaver)
+		require.NoError(t, err)
+		closed = append(closed, leaver)
+		for _, change := range []func() error{
+			func() error { return o.ids.UpdateMemberRole(boss, role, principal.RoleAdmin) },
+			func() error { return o.ids.RemoveMember(boss, leaver) },
+		} {
+			others.Go(func() {
+				for ctx.Err() == nil {
+					_ = change()
+				}
+			})
+		}
+	}
+	const out = "SELECT count(*) FROM membership WHERE user_id = ANY($1) AND disabled_reason = 'removed'"
+	require.Eventually(t, func() bool {
+		var n int
+		return o.sys.QueryRow(t.Context(), out, closed).Scan(&n) == nil && n == len(closed)
+	}, 30*time.Second, 20*time.Millisecond, "each of them is out, though the removals do not end")
+
+	third := dbtest.Org(t, o.elsewhere.pool)
+	boss := owner(third, dbtest.User(t, o.elsewhere.pool, third, principal.RoleOwner))
+	for range 3 {
+		leaver, begin := dbtest.User(t, o.elsewhere.pool, third, principal.RoleMember), time.Now()
+		require.NoError(t, o.ids.RemoveMember(principal.With(t.Context(), boss), leaver))
+		assert.Less(t, time.Since(begin), 5*time.Second)
+	}
+}

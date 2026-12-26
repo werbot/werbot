@@ -105,11 +105,11 @@ While an organization is suspended or waits for its deletion, no report is deliv
 A schedule of **Inactive accounts** can also disable the members it finds (PCI DSS 8.2.6). Only owners see **Disable inactive members** and can turn it on. Each run then:
 
 1. Disables every enabled member inactive for 90 days, each in their own transaction ([Disabling a member](/sso/#disabling-a-member)): sessions, grants and agent runs end, and the audit event is `member.deprovision` with reason `inactive` and source `ee_reports:<schedule id>`.
-2. Builds and sends the report. Its evidence gets an `action` column (`disabled` or `skipped: owner`), and its summary counts both.
+2. Builds and sends the report. Its evidence gets an `action` column (`disabled`, `skipped: owner` or `skipped: busy`), and its summary counts the disabled and the skipped ones.
 
 Auto-disable runs before the report is built and sent. If the report then fails, the members stay disabled, and the next report no longer lists them as inactive: they are disabled.
 
-Owners are never disabled: they stay in the report as `skipped: owner`, for a person to act on. Nobody is disabled, and the summary says why, while audit events are kept less than 90 days (`audit retention shorter than 90 days`) or the audit history of the organization is shorter than 90 days (`audit history shorter than 90 days`). Each run with this option is audited as `report.inactive.disable` with the number of members disabled and skipped. A disabled member can be enabled again on the **Members** page.
+Owners are never disabled: they stay in the report as `skipped: owner`, for a person to act on. `skipped: busy` is a member whose data another change held at that moment: the next run tries again. Nobody is disabled, and the summary says why, while audit events are kept less than 90 days (`audit retention shorter than 90 days`) or the audit history of the organization is shorter than 90 days (`audit history shorter than 90 days`). Each run with this option is audited as `report.inactive.disable` with the number of members disabled and skipped. A disabled member can be enabled again on the **Members** page.
 
 A member who could not sign in counts as inactive too, for example a member who only uses SAML or LDAP while the license or the [plan of the organization](/enterprise/#organizations-and-plans) lacked that feature for 90 days. The next run disables them, also the first run after the features return, within an hour. Delete the schedule before such a change; it can also be deleted while the plan lacks `compliance_reports`. Create it again once the members have signed in.
 

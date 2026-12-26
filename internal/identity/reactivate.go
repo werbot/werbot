@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,7 +19,9 @@ import (
 
 // Reactivate enables userID's disabled membership in orgID in the caller's
 // tx and audits member.reactivate by the system. Role and teams stay as
-// they were; no session is restored. An enabled member is left as is. An
+// they were; no session is restored, and what is left of an earlier access ends first
+// (endRest). An enabled member is left as is, and one whose removal is not finished is
+// refused (ErrRemoving). An
 // organization that is not active refuses (orgstate.RequireActive), and one
 // without a place left in the plan with a limits.LimitError; as to the plan, see
 // Provision. A temporary member is errSupportMember.
@@ -33,7 +36,7 @@ func (s *Service) Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.
 		}
 		return err
 	}
-	return enableMember(ctx, tx, s.cfg.PlanLimits.For(ctx, orgID), orgID, userID, lock, func() error {
+	return s.enableMember(ctx, tx, s.cfg.PlanLimits.For(ctx, orgID), orgID, userID, lock, func() error {
 		return systemMemberAudit(ctx, tx, "member.reactivate", orgID, userID, map[string]any{"source": source})
 	})
 }
@@ -50,7 +53,7 @@ func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, u
 			_, err := lockTarget(ctx, st, p, userID)
 			return err
 		}
-		return enableMember(ctx, tx, org, p.OrgID, userID, lock, func() error {
+		return s.enableMember(ctx, tx, org, p.OrgID, userID, lock, func() error {
 			return writeMemberAudit(ctx, tx, "member.reactivate", p.OrgID, p.UserID, userID, map[string]any{"source": "ui"})
 		})
 	})
@@ -62,8 +65,9 @@ func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, u
 // because of the lock order (limit, organization, owners, member), but a refusal
 // counts only once lock let the caller in and the member is disabled, that of the
 // state before that of the plan. A savepoint undoes a refused look at the state:
-// the organization is not locked while lock waits, and tx stays usable.
-func enableMember(ctx context.Context, tx pgx.Tx, org limits.Org, orgID, userID uuid.UUID, lock func(*dbq.Queries) error, audit func() error) error {
+// the organization is not locked while lock waits, and tx stays usable. An access request that
+// is open since before the disabling is waited for (lockAlone): what it leaves behind ends too.
+func (s *Service) enableMember(ctx context.Context, tx pgx.Tx, org limits.Org, orgID, userID uuid.UUID, lock func(*dbq.Queries) error, audit func() error) error {
 	full := org.CheckSubject(ctx, tx, sdk.LimitActiveHumans, userID)
 	if full != nil && !errors.Is(full, sdk.ErrLimitReached) {
 		return full
@@ -79,14 +83,25 @@ func enableMember(ctx context.Context, tx pgx.Tx, org limits.Org, orgID, userID 
 	if err != nil || !m.Disabled {
 		return err
 	}
-	if inactive != nil {
-		return inactive
+	if refused := cmp.Or(removing(m), inactive, full); refused != nil {
+		return refused
 	}
-	if full != nil {
-		return full
+	if err := lockAlone(ctx, st, orgID, userID); err != nil {
+		return err
+	}
+	if err := s.endRest(ctx, tx, orgID, userID); err != nil {
+		return err
 	}
 	if _, err := st.EnableMembership(ctx, dbq.EnableMembershipParams{OrgID: orgID, UserID: userID}); err != nil {
 		return err
 	}
 	return audit()
+}
+
+// removing is ErrRemoving for a member between the two steps of a removal, else nil.
+func removing(m dbq.GetMemberRoleRow) error {
+	if m.Removed {
+		return ErrRemoving
+	}
+	return nil
 }
