@@ -203,10 +203,10 @@ func TestRequestMailSummaryNoneOpen(t *testing.T) {
 	made := e.asks(t, e.f.Principal(e.f.MemberID), access.MailsAtOnce+1)
 	e.done(t, "approval.mail")
 	require.Equal(t, 2, e.waits(t, "approval.mail_summary"))
-	var together int
-	require.NoError(t, e.pool.QueryRow(bg, `SELECT count(*) FROM river_job WHERE kind = 'approval.mail' AND state = 'completed'
-		AND xmin IN (SELECT xmin FROM river_job WHERE kind = 'approval.mail_summary')`).Scan(&together))
-	assert.Equal(t, 1, together)
+	var together int // two jobs at once can each queue the summary of one approver
+	require.NoError(t, e.pool.QueryRow(bg, `SELECT count(*) FROM river_job WHERE kind = 'approval.mail_summary'
+		AND xmin IN (SELECT xmin FROM river_job WHERE kind = 'approval.mail' AND state = 'completed')`).Scan(&together))
+	assert.Equal(t, 2, together)
 	for _, a := range made {
 		_, err := e.svc.Decide(bg, e.f.Principal(e.f.OwnerID), a.ID, true, "")
 		require.NoError(t, err)
