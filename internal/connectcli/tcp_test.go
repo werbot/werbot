@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -104,16 +103,6 @@ func fill(t *testing.T, c net.Conn) {
 	}
 }
 
-// noneLeft waits until no more than base goroutines run. It polls by itself:
-// assert.Eventually has goroutines of its own.
-func noneLeft(t *testing.T, base int) {
-	t.Helper()
-	for end := time.Now().Add(5 * time.Second); runtime.NumGoroutine() > base && time.Now().Before(end); {
-		time.Sleep(10 * time.Millisecond)
-	}
-	assert.LessOrEqual(t, runtime.NumGoroutine(), base, "goroutines are left")
-}
-
 func within(t *testing.T, d time.Duration, done <-chan struct{}, what string) {
 	t.Helper()
 	select {
@@ -129,7 +118,7 @@ func within(t *testing.T, d time.Duration, done <-chan struct{}, what string) {
 func TestConnectProgramLeaves(t *testing.T) {
 	ended := make(chan struct{})
 	f, _, addr := startTarget(t, nil)
-	base := runtime.NumGoroutine()
+	base := serving(t)
 	f.serve(deaf(ended))
 	c, err := net.Dial("tcp", addr)
 	require.NoError(t, err)
@@ -255,7 +244,7 @@ func TestConnectTargetEnds(t *testing.T) {
 				<-stop
 				_, _ = ch.Write(answer)
 			})
-			base := runtime.NumGoroutine()
+			base := serving(t)
 			c, err := net.Dial("tcp", addr)
 			require.NoError(t, err)
 			defer c.Close() //nolint:errcheck // test client
