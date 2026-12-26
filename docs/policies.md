@@ -92,7 +92,7 @@ Owners and admins manage command rules on **Policies**, **Command rules** (`Crea
 - When several rules or policies refuse a command, the user sees the message of the first one by policy id.
 - There is no built-in rule. A new organization runs every command its bindings allow; the empty rule list offers a preset `opaque` → `approval`.
 
-Rules reach the gateways with the next policy snapshot (within about 2 seconds). A running command is checked again on every new snapshot: a new `deny` rule ends it with `access_revoked`, a new `approval` rule does not. Audit: `command_rule.create`, `command_rule.update`, `command_rule.delete` with the name, effect and classes.
+Rules reach the gateways with the next policy snapshot, usually within about 2 seconds; in a very large organization it can take more than 10 seconds ([scaling.md](scaling.md#postgresql)). A running command is checked again on every new snapshot: a new `deny` rule ends it with `access_revoked`, a new `approval` rule does not. Audit: `command_rule.create`, `command_rule.update`, `command_rule.delete` with the name, effect and classes.
 
 ## Queries
 
@@ -278,7 +278,7 @@ The gateway can hide secrets in the output of exec sessions. The organization se
 | `all` | Every exec session. |
 | `none` | Nothing. |
 
-A change of the masking mode reaches the gateways within 2 seconds; output an agent got before that stays as it was.
+A change of the masking mode reaches the gateways with the next policy snapshot, usually within about 2 seconds; in a very large organization it can take more than 10 seconds ([scaling.md](scaling.md#postgresql)). Output an agent got before that stays as it was.
 
 What is masked, each match replaced by `[masked]`:
 

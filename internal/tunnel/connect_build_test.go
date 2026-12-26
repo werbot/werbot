@@ -186,7 +186,7 @@ func TestSharedBuildTimesOut(t *testing.T) {
 		start := time.Now()
 		errs := make(chan error, 4)
 		ask := func() {
-			_, err := hd.newSnapshot(t.Context(), org, pool)
+			_, _, err := hd.newSnapshot(t.Context(), org, pool)
 			errs <- err
 		}
 		go ask()
@@ -203,7 +203,7 @@ func TestSharedBuildTimesOut(t *testing.T) {
 			t.Fatalf("the two hung builds took %v, want %v", took, 2*refreshTimeout)
 		}
 		f.hold.Store(nil)
-		if _, err := hd.newSnapshot(t.Context(), org, pool); err != nil {
+		if _, _, err := hd.newSnapshot(t.Context(), org, pool); err != nil {
 			t.Fatalf("the next Connect: %v", err)
 		}
 		if n := f.buildCount(org, pool); n != 3 {

@@ -3,6 +3,7 @@ package tunnel
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -24,17 +25,18 @@ type poolBuilds struct {
 }
 
 type buildResult struct {
-	done chan struct{} // closed when snap and err are set
+	done chan struct{} // closed when the fields below are set
+	gen  uint64        // Hub.gen when the build began: a refresh that began later has newer data
 	snap *gatewayv1.Snapshot
 	err  error
 }
 
-// newSnapshot returns a pool snapshot read after this call began, for the
-// stream of a new Connect. The build runs on the hub's context, as other
+// newSnapshot returns a pool snapshot read after this call began and its
+// generation, for the stream of a new Connect. The build runs on the hub's context, as other
 // streams may wait for it (Shutdown cancels it), and ends after
 // refreshTimeout, as a refresh does, so a hung build does not hold the
 // pool's next one; the caller stops waiting when ctx ends.
-func (hd *Handler) newSnapshot(ctx context.Context, org, pool uuid.UUID) (*gatewayv1.Snapshot, error) {
+func (hd *Handler) newSnapshot(ctx context.Context, org, pool uuid.UUID) (*gatewayv1.Snapshot, uint64, error) {
 	b := &hd.newBuilds
 	key := [2]uuid.UUID{org, pool}
 	b.mu.Lock()
@@ -52,25 +54,28 @@ func (hd *Handler) newSnapshot(ctx context.Context, org, pool uuid.UUID) (*gatew
 	r := p.next
 	if !running {
 		p.next = nil
-		go b.run(key, p, r, func() (*gatewayv1.Snapshot, error) {
+		go b.run(key, p, r, func(r *buildResult) {
 			bctx, cancel := context.WithTimeout(hd.hub.ctx, refreshTimeout)
 			defer cancel()
-			return hd.build(bctx, org, pool)
+			r.gen = hd.hub.gen.Add(1)
+			began := time.Now()
+			r.snap, r.err = hd.build(bctx, org, pool)
+			r.err = hd.cut(bctx, began, r.err, "org_id", org, "gateway_id", pool)
 		})
 	}
 	b.mu.Unlock()
 	select {
 	case <-r.done:
-		return r.snap, r.err
+		return r.snap, r.gen, r.err
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, 0, ctx.Err()
 	}
 }
 
 // run builds r, then each next build streams asked for meanwhile, until none did.
-func (b *newBuilds) run(key [2]uuid.UUID, p *poolBuilds, r *buildResult, build func() (*gatewayv1.Snapshot, error)) {
+func (b *newBuilds) run(key [2]uuid.UUID, p *poolBuilds, r *buildResult, build func(*buildResult)) {
 	for r != nil {
-		r.snap, r.err = build()
+		build(r)
 		close(r.done)
 		b.mu.Lock()
 		r, p.next = p.next, nil

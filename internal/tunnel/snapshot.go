@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
@@ -13,19 +16,41 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
+// errBuildCut is the end of a build that ran into refreshTimeout; cut has logged it.
+var errBuildCut = errors.New("snapshot build cut at the time limit")
+
+// timedOut reports whether the time limit of a build ended ctx, and not Shutdown.
+func timedOut(ctx context.Context) bool { return errors.Is(ctx.Err(), context.DeadlineExceeded) }
+
+// cut logs and counts a build that has run into its time limit since began, once for all
+// its pools, and marks its error; the error of any other build stays as it is.
+func (hd *Handler) cut(ctx context.Context, began time.Time, err error, attrs ...any) error {
+	if err == nil || !timedOut(ctx) {
+		return err
+	}
+	hd.cuts.Inc()
+	hd.log.Error("tunnel: build snapshot, cut at the time limit",
+		append(attrs, "ran", time.Since(began).Round(time.Millisecond), "error", err)...)
+	return fmt.Errorf("%w: %w", errBuildCut, err)
+}
+
 // refreshOrg drops streams whose instance no longer authenticates, then reads
 // the organization-wide part once, completes it per pool (up to poolParallel
 // pools at once) and offers each snapshot to that pool's streams. It reports
 // false when a build failed.
 func (hd *Handler) refreshOrg(ctx context.Context, org uuid.UUID, ss []*stream, gen uint64) bool {
+	began := time.Now()
 	pools := hd.authenticated(ctx, ss)
 	if len(pools) == 0 {
+		_ = hd.cut(ctx, began, ctx.Err(), "org_id", org) // the limit may have ended the authentication
 		return true
 	}
 	base, err := hd.d.Snapshots.Org(ctx, org)
 	if err != nil {
-		hd.log.Error("tunnel: build snapshot, retrying", "org_id", org, "error", err)
-		return false
+		if !timedOut(ctx) {
+			hd.log.Error("tunnel: build snapshot, retrying", "org_id", org, "error", err)
+		}
+		return hd.cut(ctx, began, err, "org_id", org) == nil
 	}
 	var g errgroup.Group
 	g.SetLimit(poolParallel)
@@ -33,7 +58,9 @@ func (hd *Handler) refreshOrg(ctx context.Context, org uuid.UUID, ss []*stream, 
 		g.Go(func() error {
 			snap, err := hd.poolSnapshot(ctx, base, org, pool)
 			if err != nil {
-				hd.log.Error("tunnel: build snapshot, retrying", "org_id", org, "gateway_id", pool, "error", err)
+				if !timedOut(ctx) {
+					hd.log.Error("tunnel: build snapshot, retrying", "org_id", org, "gateway_id", pool, "error", err)
+				}
 				return err
 			}
 			for _, s := range ps {
@@ -42,7 +69,8 @@ func (hd *Handler) refreshOrg(ctx context.Context, org uuid.UUID, ss []*stream, 
 			return nil
 		})
 	}
-	return g.Wait() == nil // a plain Group cancels nothing: every pool still builds
+	// a plain Group cancels nothing: every pool still builds
+	return hd.cut(ctx, began, g.Wait(), "org_id", org) == nil
 }
 
 // authenticated re-authenticates ss, up to authParallel at once, closes the

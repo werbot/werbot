@@ -213,7 +213,7 @@ Owners and admins stop agents with a [lock](jit.md#locks):
 | `agents_of_user` | Every agent of one sponsor. |
 | `all_agents` | Every agent of the organization. |
 
-A lock ends the open sessions of the matched runs within about 2 seconds (`access_revoked`; a command cut short this way has no exit status), and refuses their next tool call (`agent is locked`); a locked agent gets no new run. Only a lock is the owner and admin kill switch: the sponsor cannot remove it.
+A lock ends the open sessions of the matched runs, usually within about 2 seconds (`access_revoked`; a command cut short this way has no exit status), and refuses their next tool call (`agent is locked`); a locked agent gets no new run. Only a lock is the owner and admin kill switch: the sponsor cannot remove it.
 
 **Freeze** on **AI agents** (`UpdateAgent` with status `frozen`) stops one agent in the same way and also revokes its profiles, but the sponsor can unfreeze their own agent. Right after an unfreeze, as after a resume, the gateway may refuse the agent for about a second more, until its next policy snapshot. **Delete agent** removes the agent with its runs and tool calls and ends its open sessions; the sessions and approvals stay in the history.
 

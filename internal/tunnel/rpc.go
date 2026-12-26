@@ -17,10 +17,11 @@ import (
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
-// fail maps err to a Connect error and logs causes the client cannot see.
+// fail maps err to a Connect error and logs causes the client cannot see, but for a
+// build that was cut: it has its line.
 func (h *Handler) fail(ctx context.Context, op string, err error) error {
 	ce := apperr.ToConnect(err)
-	if code := connect.CodeOf(ce); code == connect.CodeInternal || code == connect.CodeUnavailable {
+	if code := connect.CodeOf(ce); (code == connect.CodeInternal || code == connect.CodeUnavailable) && !errors.Is(err, errBuildCut) {
 		h.log.ErrorContext(ctx, "tunnel: "+op, "error", err)
 	}
 	return ce

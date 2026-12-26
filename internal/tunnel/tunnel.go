@@ -69,7 +69,8 @@ type Handler struct {
 	log     *slog.Logger
 	streams *metrics.Gauge
 	pushes  *metrics.Counter
-	gz      gzipCache // Connect messages, gzipped once for all streams
+	cuts    *metrics.Counter // builds that ran into refreshTimeout
+	gz      gzipCache        // Connect messages, gzipped once for all streams
 
 	reads     *reads    // the places of the reads before a session
 	newBuilds newBuilds // snapshot builds shared by new streams
@@ -88,7 +89,8 @@ func New(d Deps, hub *Hub) *Handler {
 	}
 	h := &Handler{d: d, hub: hub, log: d.Logger, reads: newReads(d.Reads),
 		streams: d.Metrics.Gauge("werbot_tunnel_streams", "Open gateway tunnel streams on this replica."),
-		pushes:  d.Metrics.Counter("werbot_snapshot_pushes_total", "Policy snapshots sent to gateways.")}
+		pushes:  d.Metrics.Counter("werbot_snapshot_pushes_total", "Policy snapshots sent to gateways."),
+		cuts:    d.Metrics.Counter("werbot_snapshot_builds_cut_total", "Policy snapshot builds cut at their time limit.")}
 	hub.attach(h)
 	return h
 }

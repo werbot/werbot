@@ -34,7 +34,7 @@
 - **One gateway for people and agents.** Engineers use `ssh`, `psql` or the web terminal; Claude Code, Codex and Cursor connect through MCP. Both go through the same rules.
 - **No shared secrets.** Credentials stay sealed on the server and never reach the user. With the `ssh_ca` credential an SSH target gets a 5-minute certificate per session instead of a password.
 - **A decision on every command.** The gateway sorts each shell command and SQL query into risk classes. Then it allows the command, denies it or waits for an approver.
-- **Just-in-time access.** Request a resource for 2 hours with a reason; approvers decide, break-glass is audited, locks end sessions within 2 seconds.
+- **Just-in-time access.** Request a resource for 2 hours with a reason; approvers decide, break-glass is audited, a lock ends sessions, usually within 2 seconds.
 - **Proof of what happened.** Sessions are recorded with a signed hash chain, queries go to a query log, and audit events stream to your SIEM.
 - **Self-hosted and open.** One binary or Docker Compose with PostgreSQL. AGPL-3.0 core, Apache-2.0 SDK, API and web UI.
 - **Organizations kept apart in the database.** PostgreSQL row-level security in every edition shows each transaction only the rows of its organization; it needs PostgreSQL 18.7 or newer ([docs/database-roles.md](docs/database-roles.md)).
