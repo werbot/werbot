@@ -31,10 +31,25 @@ test('the next export is possible a day after the newest one that did not fail',
 	expect(next(['ready', '2026-12-21T11:59:59Z'])).toBeUndefined();
 });
 
+test('after an export that filled the disk the next one is possible in an hour', () => {
+	const now = Date.parse('2026-12-22T12:00:00Z');
+	const failed = (created: string, failureCode = 'disk_full') => make({ status: 'failed', failureCode, createdAt: at(created) });
+	const next = (...list: ReturnType<typeof make>[]) => {
+		const t = nextExport(list, now);
+		return t && timestampDate(t).toISOString();
+	};
+	expect(next(failed('2026-12-22T11:30:00.400Z'))).toBe('2026-12-22T12:30:01.000Z');
+	expect(next(failed('2026-12-22T11:50:00Z', 'AccessDenied'), failed('2026-12-22T11:30:00Z'))).toBe('2026-12-22T12:30:01.000Z');
+	expect(next(failed('2026-12-22T10:59:59Z'))).toBeUndefined();
+	const ready = make({ status: 'ready', createdAt: at('2026-12-21T12:10:00Z') });
+	expect(next(failed('2026-12-22T11:30:00Z'), ready), 'the later of the two').toBe('2026-12-22T12:30:01.000Z');
+	expect(next(failed('2026-12-22T11:01:00Z'), ready)).toBe('2026-12-22T12:10:01.000Z');
+});
+
 test('the refusal of a second start says why, and no other error counts as one', () => {
 	const day = 'next export possible at 2026-12-23T10:00:00Z: too many requests';
 	const running = 'an export of the organization is not finished yet: failed precondition';
-	expect(startRefused(new ConnectError(day, Code.ResourceExhausted))).toBe(`One export a day is possible, the next one at ${fmt(at('2026-12-23T10:00:00Z'))}.`);
+	expect(startRefused(new ConnectError(day, Code.ResourceExhausted))).toBe(`The next export is possible at ${fmt(at('2026-12-23T10:00:00Z'))}.`);
 	expect(startRefused(new ConnectError(running, Code.FailedPrecondition))).toMatch(/^An export is not finished yet/);
 	for (const [text, code] of [[day, Code.Unavailable], [running, Code.Unavailable], ['too many requests', Code.ResourceExhausted], ['next export possible at noon: too many requests', Code.ResourceExhausted], ['organization suspended: failed precondition', Code.FailedPrecondition]] as const) {
 		expect(startRefused(new ConnectError(text, code)), text).toBe('');

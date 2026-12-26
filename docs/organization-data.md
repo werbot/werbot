@@ -218,7 +218,7 @@ One recording that cannot be read does not stop the export. Werbot leaves it out
 
 ### Start and download
 
-Starting an export needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). Werbot makes the export in the background, which can take hours; you can leave the page. An organization makes one export at a time: while one is waiting or running, however long, the button is closed and the API answers `an export of the organization is not finished yet`. After that one export is possible in 24 hours, counted from the start of the last one. An export that failed does not count. The page shows the time of the next possible start, and the API answers `next export possible at <time>: too many requests`. Export works while the plan is frozen. In a suspended organization, and in one that waits for its deletion, the owner can still start and download it ([organizations.md](organizations.md#suspend-delete-and-restore-an-organization)). After the purge begins, nothing can be started or downloaded.
+Starting an export needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). Werbot makes the export in the background, which can take hours; you can leave the page. An organization makes one export at a time: while one is waiting or running, however long, the button is closed and the API answers `an export of the organization is not finished yet`. After that one export is possible in 24 hours, counted from the start of the last one. An export that failed does not count, except one that filled the disk of the server (`disk_full`): after it the next one is possible an hour after its start. The page shows the time of the next possible start, and the API answers `next export possible at <time>: too many requests`. Export works while the plan is frozen. In a suspended organization, and in one that waits for its deletion, the owner can still start and download it ([organizations.md](organizations.md#suspend-delete-and-restore-an-organization)). After the purge begins, nothing can be started or downloaded.
 
 A ready export can be downloaded for 7 days or until a newer one [replaces](#a-new-export-replaces-the-earlier-one) it, by any owner, as often as needed. Each download needs a fresh second factor too:
 
@@ -259,7 +259,7 @@ A server that is killed during the upload can leave parts of it in an S3 bucket,
 
 ### Limits and failures
 
-- An attempt may take 6 hours.
+- An attempt may take 6 hours. While it reads the recordings and stores them, it must get 6 MiB, 100 recordings or 1,000 chunks done in every 10 minutes, else it ends. So a bucket that hardly answers does not hold up the exports of other organizations. The time that the tables and events need before the first recording does not count for this.
 - `manifest.json` may have 64 MiB, which is enough for about 400,000 recordings.
 - Recordings are read one after another, and only the chunks of one recording are read at the same time. So for many recordings of a single chunk, such as those of short commands and agents, the speed of the storage decides which limit comes first. From an S3 storage that needs 50 ms for each answer, about 300,000 of them are read in 6 hours, and the time ends first. With 20 ms the time would be enough for more than 400,000, and `manifest.json` is full first.
 - In an S3 storage the encrypted file may have 312 GiB (10,000 parts of 32 MiB).
@@ -270,10 +270,10 @@ An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hou
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
-| `too_slow` | An attempt took more than 6 hours | A new export would most likely take as long. A shorter retention of recordings makes it smaller |
+| `too_slow` | An attempt took more than 6 hours, or its storage hardly answered: neither 6 MiB nor 100 recordings nor 1,000 chunks in 10 minutes. The server log says which | Check the speed of the storage. After 6 hours a new export would most likely take as long; a shorter retention of recordings makes it smaller |
 | `timeout` | The storage did not answer in time | Check the storage, then start a new export |
 | `too_large` | The archive is over one of the limits above | A shorter retention of recordings makes the next export smaller |
-| `disk_full` | The disk of the server is full. What was written of this export is deleted | Ask the operator to free space or to set up S3 for the recordings, then start a new export |
+| `disk_full` | The disk of the server is full. What was written of this export is deleted | Ask the operator to free space or to set up S3 for the recordings, then start a new export. It is possible an hour after the start of this one |
 | `key_lost` | The data key of the organization is lost or was replaced. An export makes no new key in place of a lost one that a recording, a secret or a ready export still needs | [Restore the key](#restore-a-lost-key). When it is lost for good and only exports were encrypted with it, a new export works after the 7 days of those that are ready: the page names that time, and so does `refused_until` in the server log line `organization export failed` and in the audit event. Only exports are refused. When the organization gets a new key before, because someone stores a secret for example, a new export works with that one, and the older ones stay until their time is over. The lost key can then no longer simply be put back, so do this only when it is lost for good |
 | `interrupted` | The server crashed in the last attempt, or the job was cancelled | Start a new export |
 | `failed` | Anything else | Look for `organization export failed` in the server log |

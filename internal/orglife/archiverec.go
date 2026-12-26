@@ -67,6 +67,7 @@ func (a *archive) spool(sessionID uuid.UUID, tmp io.Writer, chunks func(add func
 			a.err = fmt.Errorf("orglife: archive: %w", err)
 		}
 		sizes = append(sizes, int64(len(gz)))
+		a.progress.add(0, len(gz), 0, 1)
 		return a.err
 	})
 	return sizes, err

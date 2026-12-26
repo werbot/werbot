@@ -27,6 +27,10 @@ const (
 	// exportEvery is the time from the start of an export that did not fail to
 	// the next one.
 	exportEvery = 24 * time.Hour
+	// afterDiskFull is the time from the start of an export that filled the disk of
+	// the server to the next one: it would take the space from the recordings of all
+	// again. The row does not say when the export ended.
+	afterDiskFull = time.Hour
 	// maxListed is the most exports ListExports returns.
 	maxListed = 100
 )
@@ -96,7 +100,8 @@ func (h *ExportHandler) start(ctx context.Context, p principal.Principal) (x *we
 // orgstate.ErrPurging once its purge has begun, apperr.ErrFailedPrecondition while
 // an export is not finished, however old it is, and apperr.ErrResourceExhausted,
 // with the time of the next export, while there is one that is younger than
-// exportEvery and did not fail. It locks the organization until tx ends, so two
+// exportEvery and did not fail, or younger than afterDiskFull and met a full disk. It
+// locks the organization until tx ends, so two
 // starts see each other, and a purge waits for a start or refuses it; keys and other
 // rows of it can still be added.
 func exportDue(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (state string, err error) {
@@ -110,8 +115,9 @@ func exportDue(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (state string, e
 	var unfinished bool
 	var next *time.Time
 	err = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status IN ('pending', 'running')) > 0,
-		max(created_at + $2::interval) FILTER (WHERE status <> 'failed' AND created_at > now() - $2::interval)
-		FROM org_export WHERE org_id = $1`, orgID, exportEvery).Scan(&unfinished, &next)
+		greatest(max(created_at + $2::interval) FILTER (WHERE status <> 'failed' AND created_at > now() - $2::interval),
+			max(created_at + $3::interval) FILTER (WHERE failure_code = $4 AND created_at > now() - $3::interval))
+		FROM org_export WHERE org_id = $1`, orgID, exportEvery, afterDiskFull, failDiskFull).Scan(&unfinished, &next)
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("orglife: last export: %w", err)

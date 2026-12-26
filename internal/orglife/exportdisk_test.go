@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
@@ -229,4 +231,37 @@ func TestDiskFullCode(t *testing.T) {
 		assert.NotEqual(t, "disk_full", failureCode(err))
 		assert.False(t, endsExport(err))
 	}
+}
+
+// TestExportPauseAfterDiskFull: after an export that filled the disk of the server the
+// organization waits for an hour from its start, and only that one. Any other
+// failure, and one of another organization, lets the next export start at once.
+func TestExportPauseAfterDiskFull(t *testing.T) {
+	t.Parallel()
+	r, h := newStartRig(t)
+	x, err := start(owner(t, r.a), h)
+	require.NoError(t, err)
+	full := ExportArgs{Org: r.a.ID, ExportID: uuid.MustParse(x.GetId())}
+	r.stores.install = fullStore{installBucket: r.install, err: syscall.ENOSPC}
+	require.ErrorAs(t, r.work(t.Context(), r.worker, full, jobs.QueueOrgExport, 1), new(*rivertype.JobCancelError))
+	require.Equal(t, "failed - - disk_full 0 -", r.columns(t, full))
+
+	next := x.GetCreatedAt().AsTime().Add(time.Hour + time.Second).Truncate(time.Second).Format(time.RFC3339)
+	_, err = start(owner(t, r.a), h)
+	require.EqualError(t, err, "resource_exhausted: next export possible at "+next+": too many requests")
+	assert.Equal(t, "1 1 1", r.started(t))
+	r.requireBUntouched(t)
+	r.exec(t, "UPDATE org_export SET status = 'failed', failure_code = 'AccessDenied' WHERE id = $1", r.ofB.ExportID)
+	_, err = start(owner(t, r.b), h)
+	require.NoError(t, err, "B does not wait")
+
+	r.exec(t, "UPDATE org_export SET created_at = now() - interval '59 minutes' WHERE id = $1", full.ExportID)
+	_, err = start(owner(t, r.a), h)
+	assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err))
+	r.exec(t, "UPDATE org_export SET created_at = now() - interval '1 hour' WHERE id = $1", full.ExportID)
+	x, err = start(owner(t, r.a), h)
+	require.NoError(t, err, "an hour later")
+	r.exec(t, "UPDATE org_export SET status = 'failed', failure_code = 'AccessDenied' WHERE id = $1", x.GetId())
+	_, err = start(owner(t, r.a), h)
+	require.NoError(t, err, "another failure")
 }

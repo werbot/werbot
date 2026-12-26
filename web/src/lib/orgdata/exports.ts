@@ -10,6 +10,8 @@ import { m } from '#lib/paraglide/messages.js';
 
 /** The time from the start of an export that did not fail to the next one, as the server has it. */
 const EVERY_MS = 24 * 3_600_000;
+/** The same after one that filled the disk of the server. */
+const AFTER_DISK_FULL_MS = 3_600_000;
 
 /** The address of the archive; '' unless the export is ready. */
 export const exportLink = (x: OrgExport) => (x.status === 'ready' ? x.downloadUrl : '');
@@ -18,9 +20,9 @@ export const isRunning = (x: OrgExport) => x.status === 'pending' || x.status ==
 
 /** When the next export is possible, to the second as the server says it; undefined: at now. The newest export is the first of list. */
 export function nextExport(list: OrgExport[], now: number): Timestamp | undefined {
-	const last = list.find((x) => x.status !== 'failed');
-	if (!last?.createdAt) return undefined;
-	const next = (Math.floor((timestampMs(last.createdAt) + EVERY_MS) / 1000) + 1) * 1000;
+	const after = (x: OrgExport | undefined, pause: number) => (x?.createdAt ? timestampMs(x.createdAt) + pause : 0);
+	const last = Math.max(after(list.find((x) => x.status !== 'failed'), EVERY_MS), after(list.find((x) => x.failureCode === 'disk_full'), AFTER_DISK_FULL_MS));
+	const next = (Math.floor(last / 1000) + 1) * 1000;
 	return next > now ? timestampFromMs(next) : undefined;
 }
 

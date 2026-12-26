@@ -477,7 +477,8 @@ func (UnimplementedOrgStorageServiceHandler) DeleteStorage(context.Context, *con
 // OrgExportServiceClient is a client for the werbot.v1.OrgExportService service.
 type OrgExportServiceClient interface {
 	// Queues an export. Needs a fresh second factor. One export in 24 hours,
-	// failed ones do not count: ResourceExhausted "next export possible at
+	// failed ones do not count, but after one with the code disk_full the next is
+	// possible in an hour: ResourceExhausted "next export possible at
 	// <RFC 3339 time in UTC>: too many requests". While one is pending or running:
 	// FailedPrecondition "an export of the organization is not finished yet: failed
 	// precondition".
@@ -544,7 +545,8 @@ func (c *orgExportServiceClient) ListExports(ctx context.Context, req *connect.R
 // OrgExportServiceHandler is an implementation of the werbot.v1.OrgExportService service.
 type OrgExportServiceHandler interface {
 	// Queues an export. Needs a fresh second factor. One export in 24 hours,
-	// failed ones do not count: ResourceExhausted "next export possible at
+	// failed ones do not count, but after one with the code disk_full the next is
+	// possible in an hour: ResourceExhausted "next export possible at
 	// <RFC 3339 time in UTC>: too many requests". While one is pending or running:
 	// FailedPrecondition "an export of the organization is not finished yet: failed
 	// precondition".
