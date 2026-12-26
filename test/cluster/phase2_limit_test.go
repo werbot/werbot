@@ -22,14 +22,19 @@ import (
 
 const (
 	maxActions = 10              // #19: max_actions of the run; twice as many calls
+	raceStarts = 2               // starts of one person in an organization that a replica records at once (docs/scaling.md)
 	raceWindow = 5 * time.Second // the calls reach both servers; a gateway gives the start of a session 10 s
 )
 
 // TestScenario19AgentActionLimitAcrossReplicas: 20 calls of one run with
 // max_actions = 10, half of them through each gateway and its replica;
 // Postgres counts them, so exactly 10 run and the others get Agent limit
-// exceeded (12 §12 #19, Ruling G17). werbot mcp keeps one connection per
-// resource, so the test dials gw1 and gw2 itself with the run's certificate.
+// exceeded (12 §12 #19, Ruling G17). All but the last action are used up
+// before the race: the starts that meet at the run, 2 on each replica, compete
+// for one, so any two of them that count without each other pass the limit.
+// The calls behind them wait for their turn and are answered the same way.
+// werbot mcp keeps one connection per resource, so the test dials gw1 and gw2
+// itself with the run's certificate.
 func TestScenario19AgentActionLimitAcrossReplicas(t *testing.T) {
 	st.Healthy(t)
 	ctx := context.Background()
@@ -50,11 +55,12 @@ func TestScenario19AgentActionLimitAcrossReplicas(t *testing.T) {
 		err  error
 	}, 2*maxActions)
 	call := func(i int) { res[i].out, res[i].code, res[i].err = run(conns[i%2], "id") }
-	call(0) // the first call of each side runs before the race, so both instances
-	call(1) // have a session of the run whichever side wins the actions left
+	for i := range maxActions - 1 { // through both sides: whichever wins the last action, both instances have a session of the run
+		call(i)
+	}
 	var wg sync.WaitGroup
-	raceForRun(t, runID, (len(res)-len(conns))/len(conns), func() {
-		for i := len(conns); i < len(res); i++ {
+	raceForRun(t, runID, func() {
+		for i := maxActions - 1; i < len(res); i++ {
 			wg.Go(func() { call(i) })
 		}
 	})
@@ -110,12 +116,12 @@ func dialRun(t *testing.T, home, agent string) (id uuid.UUID, conns [2]*gossh.Cl
 }
 
 // raceForRun holds the row of run runID, which the start of each of its sessions
-// locks to count the action, calls start and lets the row go once perServer
+// locks to count the action, calls start and lets the row go once raceStarts
 // session starts wait for it on each server replica: they compete for the
-// actions left all at once. It relies on the row lock of the session start
-// (ActionGate of internal/agentic): if the product counts another way, this
-// helper has to change.
-func raceForRun(t *testing.T, runID uuid.UUID, perServer int, start func()) {
+// action left all at once. They wait in ActionGate of internal/agentic, or in
+// CountAction if ActionGate no longer locks the row, so that the count shows
+// the mistake. If the product counts another way, this helper has to change.
+func raceForRun(t *testing.T, runID uuid.UUID, start func()) {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := st.DB.Begin(ctx)
@@ -124,13 +130,12 @@ func raceForRun(t *testing.T, runID uuid.UUID, perServer int, start func()) {
 	_, err = tx.Exec(ctx, "SELECT FROM agent_run WHERE id = $1 FOR UPDATE", runID)
 	require.NoError(t, err)
 	start()
-	want := [2]int{perServer, perServer}
 	require.NoError(t, poll(ctx, raceWindow, func(ctx context.Context) error {
 		var got [2]int
 		err := st.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE client_addr = $1::text::inet), count(*) FILTER (WHERE client_addr = $2::text::inet)
-			FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '-- name: ActionGate %'`, IPServer1, IPServer2).Scan(&got[0], &got[1])
-		if err == nil && got != want {
-			err = fmt.Errorf("session starts that wait on server1 and server2: %v, want %v", got, want)
+			FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ~ '^-- name: (ActionGate|CountAction) '`, IPServer1, IPServer2).Scan(&got[0], &got[1])
+		if err == nil && min(got[0], got[1]) < raceStarts {
+			err = fmt.Errorf("session starts that wait on server1 and server2: %v, want at least %d on each", got, raceStarts)
 		}
 		return err
 	}), "the calls of the run do not meet")

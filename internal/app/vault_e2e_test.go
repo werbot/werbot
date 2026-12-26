@@ -25,20 +25,18 @@ import (
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
-// The gateway logs in to OpenBao with a workload JWT the server signs and
-// OpenBao verifies with the server's /oauth/keys, reads the target password
-// at the reference once and opens the session; secret.fetch records the
-// fetch, and the health pass checks the store without reading a value.
+// The gateway logs in to OpenBao with a workload JWT the server signs, reads
+// the target password at the reference once and opens the session;
+// secret.fetch records the fetch, and the health pass checks the store
+// without reading a value.
 func TestE2EVaultJWTPasswordSSH(t *testing.T) {
 	v := startVaultStack(t)
 	v.addStore(t, v.bao)
 	res := v.sshResource(t, "srv", "password")
-	keys := v.jwks.Load() // OpenBao may read the keys when the auth config is written
 
 	out, code := v.exec(t, v.gwSSH, "alice+srv", "echo ok")
 	require.Equal(t, 0, code, out)
 	assert.Equal(t, "ok\n", out)
-	assert.Greater(t, v.jwks.Load(), keys, "OpenBao verified the JWT with the server's keys")
 
 	sid := endedSession(t, v.stack, res)
 	assert.Equal(t, map[string]any{"store": "main", "mount": "secret", "path": v.path, "version": float64(0), "session_id": sid.String()},
@@ -47,6 +45,30 @@ func TestE2EVaultJWTPasswordSSH(t *testing.T) {
 
 	v.probeNow(t)
 	v.health(t, res, werbotv1.ResourceHealth_STATE_HEALTHY, "")
+}
+
+// OpenBao verifies the workload JWT with the keys at the server's
+// /oauth/keys: while it finds other keys under the same key IDs there, it
+// refuses the login and with it the session; with the server's own keys, and
+// nothing else changed, the same session opens. When OpenBao reads the keys
+// does not matter: the health pass may log in before the session does.
+func TestE2EVaultJWTKeys(t *testing.T) {
+	v := startVaultStack(t)
+	foreign := foreignKeys(t, v.url+"/oauth/keys")
+	v.keys.Store(&foreign) // before the store exists: no login came earlier
+	v.addStore(t, v.bao)
+	res := v.sshResource(t, "srv", "password")
+
+	out, code := v.exec(t, v.gwSSH, "alice+srv", "echo ok")
+	assert.Equal(t, 1, code, out)
+	assert.Contains(t, out, "credential store unavailable")
+	sid := endedSession(t, v.stack, res)
+	assert.Equal(t, "credential store unavailable", v.fetchAudit(t, sid, res)["error"])
+
+	v.keys.Store(nil)
+	out, code = v.exec(t, v.gwSSH, "alice+srv", "echo ok")
+	assert.Equal(t, 0, code, out)
+	assert.Equal(t, "ok\n", out)
 }
 
 // With the store down a new session is refused after its start (reason
