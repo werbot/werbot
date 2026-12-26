@@ -35,7 +35,8 @@ func idpStand(t *testing.T) (stand, *oidctest.OP) {
 	orgKeys, err := orgkey.New(ctx, app, box)
 	require.NoError(t, err)
 	t.Cleanup(orgKeys.Close)
-	store := oidclogin.NewStore(app, orgKeys)
+	svc := identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: testWebURL, Box: box, Keys: orgKeys})
+	store := oidclogin.NewStore(app, orgKeys, svc)
 	idp, err := store.Create(ctx, fx.Principal(fx.OwnerID), oidclogin.IdP{Name: "corp", Issuer: op.URL,
 		ClientID: oidctest.ClientID, ClientSecret: oidctest.ClientSecret, Scopes: oidclogin.DefaultScopes, Enabled: true})
 	require.NoError(t, err)
@@ -45,7 +46,6 @@ func idpStand(t *testing.T) (stand, *oidctest.OP) {
 		VALUES ($1, $2, $3, 'sub-m', $4, $5)`, fx.MemberID, idp.ID, fx.OrgID, sealed, keyID)
 	require.NoError(t, err)
 
-	svc := identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: testWebURL, Box: box, Keys: orgKeys})
 	cfg := oidclogin.Config{WebURL: testWebURL, HTTPClient: op.Client()}
 	check := func(ctx context.Context, orgID, userID uuid.UUID) error {
 		return oidclogin.RecheckUser(ctx, store, svc, cfg, orgID, userID)

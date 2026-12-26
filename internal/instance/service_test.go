@@ -274,7 +274,13 @@ func TestInstanceDeleteUserBusy(t *testing.T) {
 // fullOrgs has no place for a change of an account.
 type fullOrgs struct {
 	instance.Orgs
-	who uuid.UUID
+	who     uuid.UUID
+	learned []string // whose plans were asked for before that
+}
+
+func (o *fullOrgs) LearnAccountPlans(_ context.Context, email string) error {
+	o.learned = append(o.learned, email)
+	return nil
 }
 
 func (o *fullOrgs) ChangingMembers(_ context.Context, who uuid.UUID, _ func(context.Context) error) error {
@@ -282,11 +288,12 @@ func (o *fullOrgs) ChangingMembers(_ context.Context, who uuid.UUID, _ func(cont
 	return dbx.ErrNoPlace
 }
 
-// TestInstanceDeleteUserTakesAPlace: a deletion without a place of its caller opens no
-// transaction and says that the account is still there.
+// TestInstanceDeleteUserTakesAPlace: a deletion without a place of its caller does not begin and
+// says that the account is still there.
 func TestInstanceDeleteUserTakesAPlace(t *testing.T) {
 	orgs, me := &fullOrgs{}, principal.Principal{UserID: uuid.New(), InstanceAdmin: true}
 	err := instance.New(nil, orgs, nil, nil, nil).DeleteUser(principal.With(t.Context(), me), "mia@example.test")
 	require.ErrorContains(t, err, "the account has not been deleted, try again later")
 	assert.Equal(t, me.UserID, orgs.who)
+	assert.Equal(t, []string{"mia@example.test"}, orgs.learned, "the plans are asked for outside the place")
 }

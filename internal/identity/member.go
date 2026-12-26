@@ -161,14 +161,17 @@ func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role s
 	if err := checkRole(p, role); err != nil {
 		return err
 	}
+	if err := s.learnPlans(ctx, p.OrgID, userID); err != nil {
+		return err
+	}
 	return s.changeMembers(ctx, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		from, err := lockTarget(ctx, st, p, userID)
 		if err != nil {
 			return err
 		}
-		if role != principal.RoleOwner {
-			if err := ensureNotLastOwner(ctx, st, p.OrgID, userID); err != nil {
+		if from == principal.RoleOwner && role != principal.RoleOwner {
+			if err := s.ensureOwnerMayGo(ctx, tx, p.OrgID, userID); err != nil {
 				return err
 			}
 		}

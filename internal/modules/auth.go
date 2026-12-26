@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -32,7 +33,7 @@ func (m *module) WebURL() string { return m.host.cfg.WebURL }
 // connector's feature, and passes on only what is of an organization whose
 // grant does; both are read on every call. Begin, Finish, Password and Recheck
 // name no organization, so the connector is called before the grant is known;
-// Finish and Password then drop the identity. No call holds a transaction.
+// Finish and Password then drop the identity. No call but ListProviders holds a transaction.
 //
 // Begin, Finish and Password get no principal: a sign-in does not depend on who
 // the browser is signed in as, so the connector may open the secrets of another
@@ -78,6 +79,28 @@ func (c licensedConnector) List(ctx context.Context, orgID uuid.UUID) ([]sdk.IdP
 		return nil, nil
 	}
 	return c.AuthConnector.List(ctx, orgID)
+}
+
+// ListProviders implements sdk.ProviderLister, in a transaction of the caller. A connector
+// without it is sdk.ErrNotSupported. The plan comes last, for its source may take 2 s: it
+// is asked only where it decides.
+func (c licensedConnector) ListProviders(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (infos []sdk.IdPInfo, err error) {
+	if !c.licensed() {
+		return nil, nil
+	}
+	l, ok := c.AuthConnector.(sdk.ProviderLister)
+	if ok {
+		if infos, err = l.ListProviders(ctx, tx, orgID); err != nil || len(infos) == 0 {
+			return nil, err
+		}
+	}
+	if !c.granted(ctx, orgID) {
+		return nil, nil
+	}
+	if !ok {
+		return nil, sdk.ErrNotSupported
+	}
+	return infos, nil
 }
 
 func (c licensedConnector) Begin(ctx context.Context, idpID uuid.UUID, w http.ResponseWriter, r *http.Request) error {

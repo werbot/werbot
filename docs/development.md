@@ -51,7 +51,7 @@ The test data is one organization with 20 users and pending invites, teams, 21 r
 
 ## Binaries and commands
 
-Two binaries. `./bin/werbot-server <server|gateway|web|migrate|setup|healthcheck|version>` runs the server side. `./bin/werbot <login|logout|status|ls|ssh|ssh-config|proxy|connect|request|requests|approve|deny|agents|agent|mcp|host|version>` is the client. `werbot-server` runs on Linux and macOS only; `werbot` runs on Linux, macOS and Windows. The sections below name the server commands without the binary.
+Two binaries. `./bin/werbot-server <server|gateway|web|migrate|setup|invite-owner|healthcheck|version>` runs the server side. `./bin/werbot <login|logout|status|ls|ssh|ssh-config|proxy|connect|request|requests|approve|deny|agents|agent|mcp|host|version>` is the client. `werbot-server` runs on Linux and macOS only; `werbot` runs on Linux, macOS and Windows. The sections below name the server commands without the binary.
 
 Server commands:
 

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oidclogin/dbq"
 	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -22,13 +23,16 @@ import (
 type Store struct {
 	pool *pgxpool.Pool
 	keys *orgkey.Keys
+	svc  *identity.Service
 }
 
 var _ IdPStore = (*Store)(nil)
 
 // NewStore returns the store; keys seals client secrets and refresh tokens with
-// the key of their organization.
-func NewStore(pool *pgxpool.Pool, keys *orgkey.Keys) *Store { return &Store{pool: pool, keys: keys} }
+// the key of their organization, svc keeps an owner who can sign in.
+func NewStore(pool *pgxpool.Pool, keys *orgkey.Keys, svc *identity.Service) *Store {
+	return &Store{pool: pool, keys: keys, svc: svc}
+}
 
 // errSeal marks a refresh token Link could not seal.
 var errSeal = errors.New("seal refresh token")

@@ -68,7 +68,8 @@ const refusedState: Partial<Record<string, () => string>> = {
 	'email delivery is not configured': m.error_no_mail_delivery,
 	'no enabled owner to notify': m.error_support_no_owner,
 	'last instance admin: another one must be able to manage the installation; that takes an enabled membership in an organization that is not being deleted, and there a sign-in with a password or a verified email domain':
-		m.error_last_admin
+		m.error_last_admin,
+	'no active owner could sign in after this: an owner needs a password or an enabled identity provider': m.error_no_owner_sign_in
 };
 const denied: Partial<Record<string, () => string>> = {
 	'not allowed for support access': m.error_support_not_allowed,

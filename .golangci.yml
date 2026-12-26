@@ -17,7 +17,7 @@ linters:
         - pattern: ^stdlib\.OpenDBFromPool$
           pkg: ^github\.com/jackc/pgx/v5/stdlib$
           msg: "werbot-db-direct: use dbx.InOrg or dbx.System"
-        - pattern: ^dbx\.(System|SystemAsync)$
+        - pattern: ^dbx\.(System|SystemAsync|AsSystem)$
           pkg: ^github\.com/werbot/werbot/internal/platform/dbx$
           msg: "werbot-system-callers: package is not in system_callers"
     depguard:

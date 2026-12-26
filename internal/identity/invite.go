@@ -81,9 +81,17 @@ type invitation struct {
 	orgName, inviter, email, role string
 }
 
-// sendInvite issues the invite token of in, emails it and audits member.invite
-// in the organization; a member's email is ErrAlreadyExists.
+// sendInvite is emailInvite that audits member.invite by the inviter in the organization.
 func (s *Service) sendInvite(ctx context.Context, tx pgx.Tx, in invitation) error {
+	if err := s.emailInvite(ctx, tx, in); err != nil {
+		return err
+	}
+	return writeMemberAudit(ctx, tx, "member.invite", in.orgID, in.inviterID, uuid.Nil, map[string]any{"email": in.email, "role": in.role})
+}
+
+// emailInvite issues the invite token of in and emails it; a member's email is
+// ErrAlreadyExists.
+func (s *Service) emailInvite(ctx context.Context, tx pgx.Tx, in invitation) error {
 	st := newStore(tx)
 	switch member, err := st.IsMemberEmail(ctx, dbq.IsMemberEmailParams{OrgID: in.orgID, Email: in.email}); {
 	case err != nil:
@@ -96,10 +104,7 @@ func (s *Service) sendInvite(ctx context.Context, tx pgx.Tx, in invitation) erro
 		return err
 	}
 	data := map[string]string{"url": s.cfg.WebURL + "/invite/" + raw, "org": in.orgName, "inviter": in.inviter}
-	if err := s.emails.EnqueueTx(ctx, tx, in.email, "invite", data); err != nil {
-		return err
-	}
-	return writeMemberAudit(ctx, tx, "member.invite", in.orgID, in.inviterID, uuid.Nil, map[string]any{"email": in.email, "role": in.role})
+	return s.emails.EnqueueTx(ctx, tx, in.email, "invite", data)
 }
 
 // AcceptInvite joins the invited organization. A signed-in user must own the
@@ -116,6 +121,9 @@ func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent st
 	if err != nil {
 		return "", err
 	}
+	if err := s.learnPlans(ctx, orgID, uuid.Nil); err != nil { // for checkPlace
+		return "", err
+	}
 	org := s.cfg.PlanLimits.For(ctx, orgID)
 	var token string
 	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
@@ -127,7 +135,7 @@ func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent st
 		if c.OrgID == nil || *c.OrgID != orgID { // org has the limits of orgID
 			return errInvalidToken
 		}
-		userID, err := joinInvitee(ctx, tx, org, c, in)
+		userID, err := s.joinInvitee(ctx, tx, org, c, in)
 		if err != nil {
 			return err
 		}
@@ -161,13 +169,13 @@ func (s *Service) inviteOrg(ctx context.Context, raw string) (uuid.UUID, error) 
 // joinInvitee makes the invitee of c a member and returns the user, who is
 // created only after the limit check. The organization, which must be active, is
 // asked last: user, limit, membership, organization. A refusal undoes the rest.
-func joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, in AcceptInput) (uuid.UUID, error) {
+func (s *Service) joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, in AcceptInput) (uuid.UUID, error) {
 	st := newStore(tx)
 	userID, create, err := invitee(ctx, st, c.Email, in)
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := checkInvited(ctx, tx, org, userID, c); err != nil {
+	if err := s.checkPlace(ctx, tx, org, userID, c); err != nil {
 		return uuid.Nil, err
 	}
 	if create != nil {
@@ -181,6 +189,20 @@ func joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, 
 		return uuid.Nil, err
 	}
 	return userID, orgstate.RequireActive(ctx, tx, *c.OrgID)
+}
+
+// checkPlace is checkInvited that also lets an owner in when no owner can sign in
+// (InviteOwnerByOperator), as it lets the first one in: the locks of the refused check are
+// held, so of two of them only one passes.
+func (s *Service) checkPlace(ctx context.Context, tx pgx.Tx, org limits.Org, userID uuid.UUID, c tokenClaims) error {
+	full := checkInvited(ctx, tx, org, userID, c)
+	if !errors.Is(full, sdk.ErrLimitReached) || c.Role != principal.RoleOwner {
+		return full
+	}
+	if signsIn, err := s.ownerSignsIn(ctx, tx, *c.OrgID, lostSignIn{}); err != nil || !signsIn {
+		return err
+	}
+	return full
 }
 
 // inviteSession opens the session of an invitee who is not signed in; a user

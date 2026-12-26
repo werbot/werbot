@@ -86,7 +86,22 @@ With several organizations, a member whose address is outside the verified domai
 
 ### The last provider
 
-An owner can switch off or delete the last identity provider, and the web UI warns first. People without a Werbot password then cannot sign in once their sessions end. So before the last provider goes, an owner needs a Werbot password. An owner whose account came from a provider cannot set one ([No password for IdP users](#no-password-for-idp-users)). Invite somebody who has no account yet as owner: they set a password when they accept. Or make a member who has a password an owner. Do this before you remove the provider, while the plan is active. A [frozen plan](failure-modes.md#a-frozen-plan) refuses new invitations and role changes, but SAML and LDAP providers can still be switched off or removed.
+People without a Werbot password cannot sign in once the last identity provider is gone and their sessions end. The web UI warns before you switch off or delete it.
+
+An active owner must always be able to sign in. The server refuses a change that would take away the last way in (`no active owner could sign in after this`), and nothing changes:
+
+- to switch off or delete an OIDC, SAML or LDAP provider;
+- to change the role of an owner, to remove an owner, or to delete the account of an owner.
+
+An owner can sign in with a password, also while SSO is required, or through an enabled provider of the organization that its plan has. A provider of another organization of that owner counts too when that organization verified the domain of the owner's email, because such a session can switch ([Several organizations](#several-organizations)); what changes later in that other organization, such as its provider, its domain or the membership there, is not checked. Disabled owners, [support access](support-access.md) and another organization that is being deleted do not count.
+
+An LDAP provider counts only where the login page shows its form ([Requiring SSO](#requiring-sso)): while the organization is the only one of the installation, or has verified the domain of the email of an active owner. The server does not refuse to delete such a domain, to end its verification when the DNS record is gone, or to create a second organization. When that takes the last way in, whoever runs the server [invites a new owner](organizations.md#invite-an-owner-on-the-server).
+
+The server does not ask whether a provider works. A new issuer, address or certificate is saved as you enter it: sign in through a changed or a new provider before you remove another one. Disabling an owner through SCIM, Shared Signals or a [recheck](#disabling-a-member) is not refused for this reason, because it ends the access of somebody who has left; only the last enabled owner stays enabled.
+
+An owner whose account came from a provider cannot set a password ([No password for IdP users](#no-password-for-idp-users)). Invite somebody who has no account yet as owner: they set a password when they accept. Or make a member who has a password an owner. Do this while the plan is active: a [frozen plan](failure-modes.md#a-frozen-plan) refuses new invitations and role changes, but SAML and LDAP providers can still be switched off or removed, except the last way in.
+
+When no owner can sign in all the same, for example after a change of the plan or because the directory disabled every owner, whoever runs the server [invites a new owner](organizations.md#invite-an-owner-on-the-server).
 
 ## Claims mapping
 

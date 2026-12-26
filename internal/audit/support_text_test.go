@@ -45,7 +45,7 @@ var plainNames = map[string]string{
 		"username werbot_instance werbot_org werbot_pool", // address: eventFor cuts it
 	"internal/identity": "challenge_id email email_change_requested email_changed fields fingerprint force from generation groups " +
 		"hosts_pending idp_id key_store kind llm_api_key method mfa name org_id purpose reason role source subject " +
-		"support_emergency_access team_id teams_added teams_removed to user_id", // llm_api_key: what happened to it
+		"support_emergency_access team_id teams_added teams_removed to user_id via", // llm_api_key: what happened to it
 	"internal/identity/oauth":     "[claimOrg] [claimRun] act agent_id client_id expires_at flow hostname label reason scope sub",
 	"internal/identity/oidclogin": "allow_signup enabled idp_id issuer name subject",
 	"internal/instance":           "email name org_creation org_id",

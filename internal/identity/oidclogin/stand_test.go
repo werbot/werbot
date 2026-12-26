@@ -47,12 +47,13 @@ func newStand(t *testing.T) *stand {
 	keys, err := orgkey.New(context.Background(), app, box)
 	require.NoError(t, err)
 	t.Cleanup(keys.Close)
-	s := &stand{t: t, app: app, pool: pool, box: box, keys: keys, op: oidctest.NewOP(t), store: NewStore(app, keys), org: dbtest.Org(t, pool)}
+	s := &stand{t: t, app: app, pool: pool, box: box, keys: keys, op: oidctest.NewOP(t), org: dbtest.Org(t, pool)}
 	s.admin = principal.Principal{OrgID: s.org, UserID: dbtest.User(t, pool, s.org, principal.RoleAdmin), Role: principal.RoleAdmin}
 	var h http.Handler
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
 	t.Cleanup(s.srv.Close)
 	s.svc = identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: box, Keys: keys})
+	s.store = NewStore(app, keys, s.svc)
 	s.cfg = Config{WebURL: s.srv.URL, HashKey: bytes.Repeat([]byte{1}, 32), BlockKey: bytes.Repeat([]byte{2}, 32), HTTPClient: s.op.Client()}
 	h = Handler(s.svc, s.store, s.cfg)
 	s.idp, err = s.store.Create(context.Background(), s.admin, IdP{Name: "corp", Issuer: s.op.URL, ClientID: oidctest.ClientID,

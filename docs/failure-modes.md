@@ -194,6 +194,17 @@ What an identity provider sends goes on, as far as it takes access away: disabli
 - **SCIM** (Enterprise) answers `403` `organization is not active` to a new member, to enabling a member, to adding somebody to a team and to making somebody an admin. A request that adds and removes members of a group is refused as a whole, so its removals are not applied either until the provider sends them again. After the organization is resumed or restored, run a full synchronization at the provider.
 - **Shared Signals** (Enterprise): an `account-enabled` is recorded as `rejected` for good, also when the provider sends the same event again. After the organization is resumed or restored, an admin enables that person on the Members page.
 
+## An organization without an owner who can sign in
+
+The server refuses changes of the members and of the identity providers that would leave no owner who can sign in ([sso.md](sso.md#the-last-provider)). It can still happen: the plan or the license loses the only provider, the provider is gone for good, or a directory disables the owners. Sessions that are open go on, and the settings stay as they are.
+
+| Situation | Way back |
+| --- | --- |
+| An owner has an open session | That owner invites somebody as owner while the session lasts. |
+| The provider does not answer | Wait for it, or repair it. It counts as a way to sign in, so `invite-owner` is refused. |
+| The provider is gone for good, but still enabled in Werbot | An owner with a password or an open session switches it off or replaces it. Without one, only a change in the database by the operator does. |
+| No password, no enabled provider that [counts](sso.md#the-last-provider), or every owner disabled | The operator runs [`invite-owner`](organizations.md#invite-an-owner-on-the-server) on the server. |
+
 ## A purge that waits
 
 The hourly job `orglife.purge` [removes deleted organizations](organization-data.md#delete-the-organization) whose date has come, at most 5 minutes on one organization in a run. Something that forbids it before the first deletion leaves everything in place. Later it stops where it is, and the steps already done stay done. The server logs `the purge of an organization waits; this reason is logged once a day` with `org_id` and `reason`. The audit log of the installation has `organization.purge_blocked` with the same reason. Instance admins read it on **Instance, Audit log**. Without an instance admin who can sign in, look in the server log.

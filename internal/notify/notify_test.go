@@ -173,7 +173,7 @@ func TestWorkerCancelsOnUnknownKey(t *testing.T) {
 
 // TestEmailPriority: what somebody waits for goes before all other emails, those of modules too.
 func TestEmailPriority(t *testing.T) {
-	for template, want := range map[string]int{"password_reset": 1, "invite": 1, "email_change": 1, "account_deletion": 1, "break_glass": 1, "support_access_emergency": 1,
+	for template, want := range map[string]int{"password_reset": 1, "invite": 1, "owner_invited": 1, "email_change": 1, "account_deletion": 1, "break_glass": 1, "support_access_emergency": 1,
 		"access_request": 2, "access_requests_waiting": 2, "agent_alert": 2, "module_report": 2} {
 		assert.Equal(t, want, SendEmailArgs{Template: template}.InsertOpts().Priority, template)
 	}

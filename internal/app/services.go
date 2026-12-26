@@ -218,7 +218,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)
 	inventory.RegisterVersionNotice(workers, inventory.NewVersionNotices(pool, emailQueue{s, box}, cfg.WebURL))
 	periodic = append(periodic, registerVersionFanout(workers, pool)...)
-	s.IdPs, s.OIDC = oidclogin.NewStore(pool, keys), oidcConfig(cfg)
+	s.IdPs, s.OIDC = oidclogin.NewStore(pool, keys, s.Identity), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Keys: keys, Formats: formats,
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},

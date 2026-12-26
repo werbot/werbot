@@ -27,6 +27,9 @@ var (
 	// ErrLastOwner refuses to disable the last enabled owner of an
 	// organization.
 	ErrLastOwner = errors.New("sdk: last owner cannot be disabled")
+	// ErrNoOwnerSignIn refuses to take away the last way in which an active
+	// owner of an organization signs in to it.
+	ErrNoOwnerSignIn = errors.New("sdk: no owner could sign in")
 	// ErrOrgInactive refuses to give access in an organization that is
 	// suspended, waits for its deletion or is being purged. Taking access away
 	// still works there, and so does a call that changes nothing.
@@ -177,6 +180,10 @@ type Identity interface {
 	// limit that cannot be read in time does not apply. In one transaction it
 	// comes before Deprovision and RevokeSessions, as Reactivate does.
 	Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error)
+	// WithdrawProvider runs fn, which disables or deletes the identity provider idpID of
+	// orgID, in a transaction like Host.InOrg, unless no active owner could sign in after it
+	// (ErrNoOwnerSignIn; ProviderLister). It waits and fails as ChangingMembers does.
+	WithdrawProvider(ctx context.Context, orgID, idpID uuid.UUID, fn func(tx pgx.Tx) error) error
 	// ApplyRoleMapping sets the role of userID in ref.OrgID from the role
 	// rules of ref.Mapping over groups: the highest match, "member" when no
 	// rule matches, unchanged without role rules. Team rules are ignored;

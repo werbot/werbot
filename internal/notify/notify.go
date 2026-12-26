@@ -22,7 +22,7 @@ type Mailer interface {
 	Send(ctx context.Context, to, subject, htmlBody string) error
 }
 
-// SendEmailArgs is the send_email job. Template is "invite", "password_reset",
+// SendEmailArgs is the send_email job. Template is "invite", "owner_invited", "password_reset",
 // "email_change", "account_deletion", "access_request", "access_requests_waiting", "access_decision", "break_glass",
 // "agent_alert", "host_cert_expiring", "gateway_version_notice", "audit_sink_failing", "license_expiring",
 // "license_over_limit", "support_access_requested" or "support_access_emergency" (or a module template
@@ -41,8 +41,9 @@ type SendEmailArgs struct {
 // Kind implements river.JobArgs.
 func (SendEmailArgs) Kind() string { return "send_email" }
 
-// urgent are the templates that go before all others: somebody waits for the link, or for help.
-var urgent = map[string]bool{"password_reset": true, "invite": true, "email_change": true, "account_deletion": true, "break_glass": true, "support_access_emergency": true}
+// urgent are the templates that go before all others: somebody waits for the link or for help,
+// or hears that somebody else was let in.
+var urgent = map[string]bool{"password_reset": true, "invite": true, "owner_invited": true, "email_change": true, "account_deletion": true, "break_glass": true, "support_access_emergency": true}
 
 // InsertOpts routes every email job to the email queue, the urgent ones to its front.
 func (a SendEmailArgs) InsertOpts() river.InsertOpts {
@@ -58,6 +59,7 @@ var templateFS embed.FS
 
 var subjects = map[string]func(d map[string]string) string{
 	"invite":           func(d map[string]string) string { return d["inviter"] + " invited you to " + d["org"] + " on Werbot" },
+	"owner_invited":    func(d map[string]string) string { return "The operator invited a new owner to " + d["org"] },
 	"password_reset":   func(map[string]string) string { return "Reset your Werbot password" },
 	"email_change":     func(map[string]string) string { return "Confirm your new Werbot email" },
 	"account_deletion": func(map[string]string) string { return "Confirm deletion of your Werbot account" },

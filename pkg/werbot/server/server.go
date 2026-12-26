@@ -13,7 +13,7 @@ import (
 )
 
 // Run runs the werbot-server command line in args (the roles server,
-// gateway, web, migrate, setup, version and healthcheck) with the modules
+// gateway, web, migrate, setup, invite-owner, version and healthcheck) with the modules
 // registered in sdk, until it is done or ctx ends.
 func Run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	return app.Run(ctx, args, getenv, stdout)

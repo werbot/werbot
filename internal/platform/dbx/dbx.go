@@ -93,6 +93,23 @@ func System(ctx context.Context, pool *pgxpool.Pool, reason Reason, fn func(pgx.
 	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{BeginQuery: beginSystem + setLockWait(ctx)}, fn)
 }
 
+// AsSystem runs fn as werbot_system within tx of InOrg: for a question about more than the
+// organization of tx that must be asked under its locks. Then tx runs as werbot_app in its
+// organization again, also after an error of fn that keeps tx usable.
+func AsSystem(ctx context.Context, tx pgx.Tx, reason Reason, fn func() error) error {
+	if err := systemTx(reason); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL ROLE werbot_system"); err != nil {
+		return err
+	}
+	err := fn()
+	if _, back := tx.Exec(ctx, "SET LOCAL ROLE werbot_app"); err == nil {
+		err = back
+	}
+	return err
+}
+
 // systemTx checks reason, then logs and counts the system transaction.
 func systemTx(reason Reason) error {
 	if reason == "" {

@@ -237,3 +237,29 @@ func TestPlansCachedNoAlloc(t *testing.T) {
 		assert.Zero(t, testing.AllocsPerRun(100, func() { _, _ = p.Get(t.Context(), a) }), desc)
 	}
 }
+
+// TestPlansKnownOnly: under KnownOnly the source is never asked; the last known plan
+// applies, also an outdated one, and none is known before somebody has asked.
+func TestPlansKnownOnly(t *testing.T) {
+	a, src := uuid.New(), newSource()
+	src.set(a, sdk.Plan{Name: "one"})
+	p, _ := newPlans(t, src)
+	held := KnownOnly(t.Context())
+	_, known := p.Get(held, a)
+	assert.False(t, known)
+	assert.Zero(t, src.count(a))
+
+	assert.Equal(t, "one", name(t, p, a))
+	src.set(a, sdk.Plan{Name: "two"})
+	p.Invalidate(a)
+	plan, known := p.Get(held, a)
+	assert.True(t, known)
+	assert.Equal(t, "one", plan.Name)
+	assert.Equal(t, 1, src.count(a))
+	assert.Equal(t, "two", name(t, p, a), "control: without it the source is asked")
+
+	open, _ := newPlans(t, nil)
+	plan, known = open.Get(held, a)
+	assert.True(t, known)
+	assert.Equal(t, defaultPlan(), plan)
+}

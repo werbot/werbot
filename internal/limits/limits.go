@@ -46,6 +46,9 @@ type ignoredKey struct {
 // New returns the limits set by plans and by org_limit.
 func New(plans *Plans) *Service { return &Service{plans: plans} }
 
+// HasSource reports whether plans come from a source, for which For can wait.
+func (s *Service) HasSource() bool { return s != nil && s.plans.HasSource() }
+
 // Org is an organization with the limits of its plan, as For found them. The
 // zero Org has no limits, whatever org_limit says; a nil Service and an
 // unknown plan give one.

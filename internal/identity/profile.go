@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
@@ -190,9 +191,12 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := s.learnPlans(ctx, uuid.Nil, p.UserID); err != nil {
+		return err
+	}
 	return s.accountTx(ctx, p, func(tx pgx.Tx) error {
 		st := newStore(tx)
-		if err := ensureDeletable(ctx, tx, p.UserID); err != nil {
+		if err := s.ensureAccountMayGo(ctx, tx, p.UserID); err != nil {
 			return err
 		}
 		u, err := readProfile(ctx, st, p)
@@ -234,6 +238,9 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 	if err != nil {
 		return err
 	}
+	if err := s.learnPlans(ctx, uuid.Nil, p.UserID); err != nil {
+		return err
+	}
 	err = s.accountTx(ctx, p, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		owner, err := tokenUser(ctx, st, tokenAccountDeletion, token)
@@ -243,7 +250,7 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 		if owner == nil || *owner != p.UserID {
 			return errInvalidToken
 		}
-		if err := ensureDeletable(ctx, tx, p.UserID); err != nil {
+		if err := s.ensureAccountMayGo(ctx, tx, p.UserID); err != nil {
 			return err
 		}
 		if _, err := consumeToken(ctx, st, tokenAccountDeletion, token); err != nil {

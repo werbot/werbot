@@ -70,6 +70,11 @@ test('the state of the organization has its own text, also through refusal', () 
 	expect(toasts.at(-1)?.text).toBe(m.error_permission_denied());
 });
 
+test('the last sign-in of the owners has its own text, from the core and from a module', () => {
+	const text = 'no active owner could sign in after this: an owner needs a password or an enabled identity provider';
+	for (const said of [`${text}: failed precondition`, text]) expect(errorMessage(new ConnectError(said, Code.FailedPrecondition))).toBe(m.error_no_owner_sign_in());
+});
+
 test('a refused restore says who can restore, whatever the reason', () => {
 	const refused = new ConnectError('only an instance admin can restore this organization: failed precondition', Code.FailedPrecondition);
 	failToast(refusal(refused));

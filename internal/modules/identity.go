@@ -29,6 +29,7 @@ var _ sdk.Identity = hostIdentity{}
 var sdkErrs = []struct{ core, sdk error }{
 	{identity.ErrLastOwner, sdk.ErrLastOwner},
 	{identity.ErrRemoving, sdk.ErrRemoving},
+	{identity.ErrNoOwnerSignIn, sdk.ErrNoOwnerSignIn},
 	{orgstate.ErrSuspended, sdk.ErrOrgInactive},
 	{orgstate.ErrPendingDeletion, sdk.ErrOrgInactive},
 	{orgstate.ErrPurging, sdk.ErrOrgInactive},
@@ -55,6 +56,10 @@ func (h hostIdentity) ExternalLogin(ctx context.Context, ref sdk.IdPRef, id sdk.
 
 func (h hostIdentity) ChangingMembers(ctx context.Context, orgID uuid.UUID, fn func(ctx context.Context) error) error {
 	return h.svc.ChangingMembers(ctx, orgID, fn)
+}
+
+func (h hostIdentity) WithdrawProvider(ctx context.Context, orgID, idpID uuid.UUID, fn func(tx pgx.Tx) error) error {
+	return sdkErr(h.svc.WithdrawProvider(ctx, orgID, idpID, fn))
 }
 
 func (h hostIdentity) CloseAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {

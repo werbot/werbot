@@ -233,6 +233,9 @@ func (s *Service) DeleteUser(ctx context.Context, email string) error {
 	if err != nil {
 		return err
 	}
+	if err := s.orgs.LearnAccountPlans(ctx, email); err != nil {
+		return err
+	}
 	err = s.orgs.ChangingMembers(ctx, p.UserID, func(ctx context.Context) error {
 		return s.system(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 			own, err := lockOwn(ctx, tx, q, p, email)

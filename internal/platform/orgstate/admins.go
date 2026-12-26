@@ -45,18 +45,26 @@ func RequireAdmin(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
 	return nil
 }
 
-// activeMembers are the people who can sign in to an organization other than $1 that
-// is not being deleted: they have accepted the invitation, which makes the membership,
-// and it is not disabled. A temporary membership of support does not count: it ends
-// by itself. An account has no state of its own. One with a password
-// signs in with it, one without came through a provider or SCIM and signs in through
-// the provider. Whether that one still works is not asked: those of modules cannot be
-// seen here. A passkey or an SSH key alone opens no session.
+// activeMembers are the people whose account works in an organization: they have accepted
+// the invitation, which makes the membership, and it is not disabled. A temporary
+// membership of support does not count: it ends by itself. An account has no state of its
+// own. One with a password signs in with it (byPassword), one without came through a
+// provider or SCIM and signs in through the provider. A passkey or an SSH key alone opens
+// no session.
 const activeMembers = ` membership m JOIN users u ON u.id = m.user_id JOIN organization o ON o.id = m.org_id
-	WHERE m.disabled_at IS NULL AND m.support_request_id IS NULL AND o.state <> 'pending_deletion' AND o.id <> $1`
+	WHERE m.disabled_at IS NULL AND m.support_request_id IS NULL`
+
+// byPassword: a member m with the account u signs in to the organization with a password,
+// which sso_enforced leaves to owners only.
+const byPassword = `u.password_hash <> ''
+	AND (m.role = 'owner' OR NOT EXISTS (SELECT 1 FROM org_setting s WHERE s.org_id = m.org_id AND s.sso_enforced))`
+
+// elsewhere: in an organization other than $1 that is not being deleted.
+const elsewhere = " AND o.state <> 'pending_deletion' AND o.id <> $1"
 
 // OwnerRemains reports whether an organization other than exceptOrg that is not being
-// deleted has an owner who can sign in (activeMembers). Unlike AdminRemains it takes a
+// deleted has an active owner (activeMembers). Unlike OwnerSignsIn, which looks at one
+// organization, it does not ask for a password or a provider. Unlike AdminRemains it takes a
 // session that is bound to the organization too: it is enough to work there, though
 // not to manage the installation. tx runs as werbot_system and has LockInstallation;
 // the last enabled owner of an organization keeps the role, the membership and the
@@ -64,7 +72,7 @@ const activeMembers = ` membership m JOIN users u ON u.id = m.user_id JOIN organ
 // (ensureNotLastOwner), the disabling (lockMember) and the deletion of the account
 // (ensureNotSoleOwner).
 func OwnerRemains(ctx context.Context, tx pgx.Tx, exceptOrg uuid.UUID) (remains bool, err error) {
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM"+activeMembers+" AND m.role = 'owner')", exceptOrg).Scan(&remains); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM"+activeMembers+elsewhere+" AND m.role = 'owner')", exceptOrg).Scan(&remains); err != nil {
 		return false, fmt.Errorf("orgstate: look for an owner: %w", err)
 	}
 	return remains, nil
@@ -89,29 +97,53 @@ func AdminRemains(ctx context.Context, tx pgx.Tx, exceptUser, exceptOrg uuid.UUI
 // or this one verified the domain of the email. tx runs as werbot_system.
 func Managers(ctx context.Context, tx pgx.Tx, exceptOrg uuid.UUID) (map[uuid.UUID]bool, error) {
 	managers := map[uuid.UUID]bool{}
-	var users, orgs []uuid.UUID // who may manage by a verified domain, and where
-	var domains []string
-	rows, _ := tx.Query(ctx, `SELECT m.user_id, m.org_id, u.email, u.password_hash <> ''
-				AND (m.role = 'owner' OR NOT EXISTS (SELECT 1 FROM org_setting s WHERE s.org_id = m.org_id AND s.sso_enforced))
+	var others []member // who may manage by a verified domain
+	rows, _ := tx.Query(ctx, `SELECT m.user_id, m.org_id, u.email, `+byPassword+`
 			OR NOT EXISTS (SELECT 1 FROM organization x WHERE x.id <> m.org_id)
-		FROM`+activeMembers+" AND u.instance_admin", exceptOrg)
-	var user, org uuid.UUID
-	var email string
+		FROM`+activeMembers+elsewhere+" AND u.instance_admin", exceptOrg)
+	var m member
 	var manages bool
-	if _, err := pgx.ForEachRow(rows, []any{&user, &org, &email, &manages}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&m.user, &m.org, &m.email, &manages}, func() error {
 		if manages {
-			managers[user] = true
+			managers[m.user] = true
 			return nil
 		}
-		users, orgs, domains = append(users, user), append(orgs, org), append(domains, domainname.OfEmail(email))
+		others = append(others, m)
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("orgstate: look for an instance admin: %w", err)
 	}
-	rows, _ = tx.Query(ctx, `SELECT a.user_id FROM org_domain d JOIN unnest($1::uuid[], $2::uuid[], $3::text[]) AS a (user_id, org_id, domain)
-		ON a.org_id = d.org_id AND a.domain = d.domain WHERE d.verified_at IS NOT NULL`, users, orgs, domains)
-	if _, err := pgx.ForEachRow(rows, []any{&user}, func() error { managers[user] = true; return nil }); err != nil {
-		return nil, fmt.Errorf("orgstate: look for a verified domain: %w", err)
+	vouched, err := vouchedFor(ctx, tx, others)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range vouched {
+		managers[m.user] = true
 	}
 	return managers, nil
+}
+
+// member is an account in an organization.
+type member struct {
+	user, org uuid.UUID
+	email     string
+}
+
+// vouchedFor returns those of ms whose organization verified the domain of the email. The
+// session that a provider of that organization opens for them is not bound to it
+// (CreateSession of internal/identity).
+func vouchedFor(ctx context.Context, tx pgx.Tx, ms []member) ([]member, error) {
+	var users, orgs []uuid.UUID
+	var emails, domains []string
+	for _, m := range ms {
+		users, orgs = append(users, m.user), append(orgs, m.org)
+		emails, domains = append(emails, m.email), append(domains, domainname.OfEmail(m.email))
+	}
+	rows, _ := tx.Query(ctx, `SELECT a.user_id, a.org_id, a.email FROM org_domain d JOIN unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[]) AS a (user_id, org_id, email, domain)
+		ON a.org_id = d.org_id AND a.domain = d.domain WHERE d.verified_at IS NOT NULL`, users, orgs, emails, domains)
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (m member, err error) { return m, r.Scan(&m.user, &m.org, &m.email) })
+	if err != nil {
+		return nil, fmt.Errorf("orgstate: look for a verified domain: %w", err)
+	}
+	return out, nil
 }

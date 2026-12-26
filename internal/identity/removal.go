@@ -39,10 +39,13 @@ func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	if err := s.learnPlans(ctx, p.OrgID, userID); err != nil {
+		return err
+	}
 	for _, step := range []struct {
 		busy error
 		run  func(context.Context, pgx.Tx, principal.Principal, uuid.UUID) error
-	}{{errNotRemoved, beginRemoval}, {errRemovalUnfinished, s.finishRemoval}} {
+	}{{errNotRemoved, s.beginRemoval}, {errRemovalUnfinished, s.finishRemoval}} {
 		err := dbx.Again(ctx, step.busy, func(ctx context.Context, fn func(pgx.Tx) error) error {
 			return s.changeMembers(ctx, p.OrgID, p.UserID, fn)
 		}, func(ctx context.Context, tx pgx.Tx) error { return step.run(ctx, tx, p, userID) })
@@ -54,13 +57,16 @@ func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
 }
 
 // beginRemoval is the first step. It writes its event once: a member on the way out is left as is.
-func beginRemoval(ctx context.Context, tx pgx.Tx, p principal.Principal, userID uuid.UUID) error {
+func (s *Service) beginRemoval(ctx context.Context, tx pgx.Tx, p principal.Principal, userID uuid.UUID) error {
 	st := newStore(tx)
-	if _, err := lockTarget(ctx, st, p, userID); err != nil {
+	role, err := lockTarget(ctx, st, p, userID)
+	if err != nil {
 		return err
 	}
-	if err := ensureNotLastOwner(ctx, st, p.OrgID, userID); err != nil {
-		return err
+	if role == principal.RoleOwner {
+		if err := s.ensureOwnerMayGo(ctx, tx, p.OrgID, userID); err != nil {
+			return err
+		}
 	}
 	n, err := st.BeginRemoval(ctx, dbq.BeginRemovalParams{OrgID: p.OrgID, UserID: userID})
 	if err != nil || n == 0 {

@@ -1,0 +1,5 @@
+{{define "content"}}<p>The operator of the server invited <strong>{{.email}}</strong> to own <strong>{{.org}}</strong> on Werbot, at {{.at}}.</p>
+<p>{{if eq .reason "owners_disabled"}}Every owner of the organization is disabled{{else}}No owner of the organization can sign in{{end}}, so nobody could invite a new one. Your account and your role have not changed.</p>
+<p>If you did not expect this, ask the operator of the server.</p>
+{{end}}
+{{define "footer"}}You get this email because you are an owner of {{.org}}.{{end}}

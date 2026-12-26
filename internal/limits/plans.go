@@ -99,7 +99,8 @@ func (p *Plans) HasSource() bool {
 // Get returns the plan of orgID; do not change its slice and map. Without a
 // source it is defaultPlan. When the source fails, Get returns the last known
 // plan; false means that none is known. A cached plan costs no allocation;
-// asking the source takes at most 2 s and ends for the caller with ctx.
+// asking the source takes at most 2 s and ends for the caller with ctx. Under
+// KnownOnly it is not asked.
 func (p *Plans) Get(ctx context.Context, orgID uuid.UUID) (sdk.Plan, bool) {
 	p.mu.RLock()
 	src, e := p.source, p.entries[orgID]
@@ -111,8 +112,23 @@ func (p *Plans) Get(ctx context.Context, orgID uuid.UUID) (sdk.Plan, bool) {
 		defer p.mu.RUnlock()
 		return e.plan, e.known
 	}
+	if ctx.Value(knownOnly{}) != nil {
+		defer p.mu.RUnlock()
+		if e == nil {
+			return sdk.Plan{}, false
+		}
+		return e.plan, e.known
+	}
 	p.mu.RUnlock()
 	return p.refresh(ctx, src, orgID)
+}
+
+type knownOnly struct{}
+
+// KnownOnly is ctx for who holds locks: Get answers with the last known plan and never
+// asks the source. Ask for the plan before the first lock, so that it is known.
+func KnownOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, knownOnly{}, true)
 }
 
 // refresh loads the plan of orgID and returns what is known then. A caller

@@ -106,14 +106,41 @@ With the compose files: `docker compose exec werbot /werbot-server setup …`. T
 It creates a new organization and does not bring back those that remain. The new instance admin sees them under **Instance, Organizations** and can suspend, resume or delete them, but is no member of them: their resources, sessions, recordings and audit log stay closed. People get into an active organization that remains in these ways only, also while nobody has an account:
 
 - an invitation that was sent before, until it expires;
+- the command [`invite-owner`](#invite-an-owner-on-the-server) on the server, while no owner can sign in;
 - an identity provider of that organization with [**Create a member on first sign-in**](sso.md#provisioning-and-linking): somebody whose email has no account yet becomes a member;
 - SCIM (Enterprise), when the directory adds the person.
 
 Through a provider or SCIM a person gets the role `member`, or `admin` when the [mapping](sso.md#claims-mapping) says so, never `owner`. An admin can invite more people, also the new instance admin. To get back in with the data of an organization, restore a backup from the time when it had an owner ([upgrading.md](upgrading.md#backup)).
 
+## Invite an owner on the server
+
+When no owner of an organization can sign in any more, for example because the plan lost the only identity provider or the directory disabled every owner, whoever runs the server invites a new one:
+
+```sh
+werbot-server invite-owner --organization <id> --email nina@example.com
+```
+
+With the compose files: `docker compose exec werbot /werbot-server invite-owner …`. The Enterprise binary is `werbot-ee`; use the one that runs the server, because its modules, license and plans decide which providers count. An instance admin finds the id under **Instance, Organizations**.
+
+The command opens an organization of somebody else, so it has conditions. There is no flag to pass them, no API and no button. It is refused
+
+- while an active owner can sign in: with a password, or through an enabled identity provider that counts ([The last provider](sso.md#the-last-provider)). An outage of the provider changes nothing, and when the server cannot tell, the command is refused too;
+- while an active owner has an open session in the browser or the CLI: that owner can invite somebody;
+- while the organization is suspended or being deleted. A frozen plan does not matter;
+- when the server sends no emails (`email delivery is not configured`);
+- for a member of the organization, and for the address of an account without a password, which could not accept.
+
+What happens:
+
+- The address gets an ordinary [invitation](#create-an-organization) as owner, valid for 7 days. A new person sets a password when they accept and signs in with it, also while the organization [requires SSO](sso.md#requiring-sso), which stays on. The invitation does not need a free place in the plan as long as no owner can sign in. It stays valid for its 7 days also when an owner can sign in again before that.
+- Everybody who is an owner, also a disabled one, gets an email at once: who was invited, when and why. They stay owners, and nobody who was disabled is enabled.
+- The audit log of the organization has `member.invite` by the system with `email`, `role`, `via` `werbot-server` and the `reason`: `owners_disabled`, `no_sign_in` (an owner is active but has no way to sign in) or `no_owner`.
+
+The new owner sees the event in the audit log, and enables the others again or invites them.
+
 ## Create an organization
 
-An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization: create the organization again and [delete](#suspend-delete-and-restore-an-organization) the empty one.
+An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization: whoever runs the server [invites one there](#invite-an-owner-on-the-server), or you create the organization again and [delete](#suspend-delete-and-restore-an-organization) the empty one.
 
 `OrganizationService/CreateOrganization` (`{"name": "Globex"}`) creates an organization owned by the caller. The setting `org_creation` decides who may call it:
 
@@ -207,6 +234,7 @@ If the person is an instance admin, first take that right away: this ends the [s
 The call is refused with
 
 - `sole owner of an organization`, if the user is the only enabled owner of one: make somebody else an owner first;
+- `no active owner could sign in after this`, if no other owner of an organization has a password or an enabled identity provider ([sso.md](sso.md#the-last-provider));
 - `last instance admin`, if no other instance admin can sign in with those rights: a restricted session has none.
 
 Two things outlast the account:
@@ -238,4 +266,4 @@ Events of the installation belong to no organization. Only instance admins read 
 | `license.set`, `license.delete` | The license was uploaded or removed. |
 | `auth.password_reset_request`, `auth.password_reset` | A user without any membership reset the password. |
 
-The organizations see their side in their own audit log: `organization.create` when a user created it for themselves, `member.invite` for the invited owner, and `member.remove` with the reason `account_deleted` when an account was deleted. The actor of that `member.remove` is the system; the instance admin is named only in the event of the installation. Suspending, resuming, deleting and restoring write `organization.suspend`, `.resume`, `.delete` and `.restore` there; the actor is the system when an instance admin did it. These events go with the organization when it is purged. An organization also records `auth.login` with the method `switch` when a user switches into it, and `org_domain.add`, `org_domain.verify`, `org_domain.delete` and `org_domain.unverify` with the `domain`. The system writes `org_domain.unverify` with the `reason` `txt_missing` (no record) or `dns_unavailable` (no answer from DNS).
+The organizations see their side in their own audit log: `organization.create` when a user created it for themselves, `member.invite` for the invited owner (by the system when [the operator invited](#invite-an-owner-on-the-server) one), and `member.remove` with the reason `account_deleted` when an account was deleted. The actor of that `member.remove` is the system; the instance admin is named only in the event of the installation. Suspending, resuming, deleting and restoring write `organization.suspend`, `.resume`, `.delete` and `.restore` there; the actor is the system when an instance admin did it. These events go with the organization when it is purged. An organization also records `auth.login` with the method `switch` when a user switches into it, and `org_domain.add`, `org_domain.verify`, `org_domain.delete` and `org_domain.unverify` with the `domain`. The system writes `org_domain.unverify` with the `reason` `txt_missing` (no record) or `dns_unavailable` (no answer from DNS).

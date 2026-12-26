@@ -43,7 +43,7 @@ func (s *Service) CreateOrganization(ctx context.Context, tx pgx.Tx, name string
 // its id. An unknown email is ErrNotFound; the sole owner of an organization
 // and the last instance admin are ErrFailedPrecondition. Each organization of
 // the user gets a member.remove by the system: its audit log shows that the
-// member is gone, not which instance admin did it.
+// member is gone, not which instance admin did it. LearnAccountPlans comes before tx.
 func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid.UUID, error) {
 	st := newStore(tx)
 	userID, err := st.UserIDByEmail(ctx, normalizeEmail(email))
@@ -53,7 +53,7 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := ensureDeletable(ctx, tx, userID); err != nil {
+	if err := s.ensureAccountMayGo(ctx, tx, userID); err != nil {
 		return uuid.Nil, err
 	}
 	orgs, err := s.deleteAccount(ctx, tx, userID)

@@ -199,3 +199,25 @@ func TestReadHelpersSetRole(t *testing.T) {
 	assert.Equal(t, "batch:SET LOCAL ROLE werbot_system", log.reset()[1])
 	assert.Contains(t, metricsText(t, reg), `werbot_db_system_tx_total{reason="rate"} 1`)
 }
+
+// TestAsSystem: fn sees every organization, and what comes after it only its own again, also
+// after an error that keeps the transaction.
+func TestAsSystem(t *testing.T) {
+	pool, _ := tracedPool(t)
+	ctx := t.Context()
+	org, user := uuid.New(), uuid.New()
+	app := txState{"werbot_app", org.String(), user.String()}
+	stop := errors.New("stop")
+	require.NoError(t, dbx.InOrg(ctx, pool, org, user, func(tx pgx.Tx) error {
+		for _, want := range []error{nil, stop} {
+			require.ErrorIs(t, dbx.AsSystem(ctx, tx, dbx.ReasonMaintenance, func() error {
+				assert.Equal(t, "werbot_system", state(t, tx).role)
+				return want
+			}), want)
+			assert.Equal(t, app, state(t, tx))
+		}
+		require.Error(t, dbx.AsSystem(ctx, tx, "", func() error { t.Error("fn ran without a reason"); return nil }))
+		assert.Equal(t, app, state(t, tx))
+		return nil
+	}))
+}
