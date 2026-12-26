@@ -2,6 +2,7 @@ package supportaccess
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"log/slog"
 	"math/rand/v2"
@@ -42,19 +43,33 @@ type crowd struct {
 	purger   *orglife.Purger
 }
 
-// scim is a request of the identity provider of org: it provisions staff by the email,
-// which keeps the account locked where staff is a regular member and is refused elsewhere,
-// and then does what in the same transaction.
-func (c *crowd) scim(ctx context.Context, org uuid.UUID, email string, what func(tx pgx.Tx) error) error {
-	return dbx.System(ctx, c.pool, dbx.ReasonSupport, func(tx pgx.Tx) error {
-		if err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-			_, _, err := c.ids.Provision(ctx, sp, org, identity.ProvisionInput{Email: email})
-			return err
-		}); err != nil && strings.Contains(err.Error(), "SQLSTATE") {
-			return err
-		}
-		return what(tx)
+// errBusy: a transaction of disable has given up all its tries.
+var errBusy = errors.New("busy in every try")
+
+// disable is POST /Users of the directory of org with active false, in the two steps of the
+// module: it closes the access without the account, and then provisions staff by the email,
+// which keeps the account locked where staff is a regular member and is refused elsewhere, and
+// ends the rest in the same transaction. That one gives up a wait after half a second, and when
+// it has given up all its tries the directory sends the request again.
+func (c *crowd) disable(ctx context.Context, org uuid.UUID, email string) error {
+	begin := func(ctx context.Context, fn func(pgx.Tx) error) error {
+		return dbx.System(ctx, c.pool, dbx.ReasonSupport, fn)
+	}
+	err := dbx.Again(ctx, errBusy, begin, func(ctx context.Context, tx pgx.Tx) error {
+		return c.ids.CloseAccess(ctx, tx, org, c.staff, identity.ReasonSCIM, "scim:1")
 	})
+	for again := err == nil; again; again = errors.Is(err, errBusy) {
+		err = dbx.Again(ctx, errBusy, begin, func(ctx context.Context, tx pgx.Tx) error {
+			if err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+				_, _, err := c.ids.Provision(ctx, sp, org, identity.ProvisionInput{Email: email})
+				return err
+			}); err != nil && strings.Contains(err.Error(), "SQLSTATE") {
+				return err
+			}
+			return c.ids.Deprovision(ctx, tx, org, c.staff, identity.ReasonSCIM, "scim:1")
+		})
+	}
+	return err
 }
 
 // everything is a flood of session starts by staff and by an agent of it, of switches
@@ -107,11 +122,7 @@ func (c *crowd) closers(t *testing.T, email string) map[string]func(ctx context.
 	t.Helper()
 	olaf := c.olaf(t)
 	deprovision := func(org uuid.UUID) func(context.Context) error {
-		return func(ctx context.Context) error {
-			return c.scim(ctx, org, email, func(tx pgx.Tx) error {
-				return c.ids.Deprovision(ctx, tx, org, c.staff, identity.ReasonSCIM, "scim:1")
-			})
-		}
+		return func(ctx context.Context) error { return c.disable(ctx, org, email) }
 	}
 	revoke := func(svc *Service, r Request, by uuid.UUID) func(context.Context) error {
 		return func(ctx context.Context) error {
@@ -148,7 +159,7 @@ func (c *crowd) closers(t *testing.T, email string) map[string]func(ctx context.
 			return nil
 		},
 		"signed out at home": func(ctx context.Context) error {
-			return c.scim(ctx, c.home, email, func(tx pgx.Tx) error { return c.ids.RevokeSessions(ctx, tx, c.home, c.staff, identity.ReasonIdP) })
+			return c.system(func(tx pgx.Tx) error { return c.ids.RevokeSessions(ctx, tx, c.home, c.staff, identity.ReasonIdP) })
 		},
 		"removed at home": func(ctx context.Context) error {
 			return c.ids.RemoveMember(principal.With(ctx, principal.Principal{UserID: olaf.UserID, OrgID: c.home, Role: principal.RoleOwner}), c.staff)

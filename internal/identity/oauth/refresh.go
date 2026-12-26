@@ -175,14 +175,18 @@ func (s *storage) GetRefreshTokenInfo(ctx context.Context, clientID, token strin
 // RevokeToken implements op.AuthStorage: tokenOrID is a cli_session id and
 // userID its user when op matched the token (refresh token or access token
 // jti); the session ends as logout, audited as cli.logout. Anything else,
-// the raw token included, is not an error (RFC 7009 §2.2).
+// the raw token included, is not an error (RFC 7009 §2.2). While others hold the session it
+// tries again (dbx.Again), as the client forgets its token after one request; when all tries
+// are used up the session is live and the answer is that of busyAnswer.
 func (s *storage) RevokeToken(ctx context.Context, tokenOrID, userID, _ string) *oidc.Error {
 	id, err1 := parseID(tokenOrID)
 	user, err2 := parseID(userID)
 	if err1 != nil || err2 != nil {
 		return nil
 	}
-	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
+	err := dbx.Again(ctx, errNotRevoked, func(ctx context.Context, fn func(pgx.Tx) error) error {
+		return dbx.System(ctx, s.pool, dbx.ReasonLogin, fn)
+	}, func(ctx context.Context, tx pgx.Tx) error {
 		org, err := dbq.New(tx).LogoutCLISession(ctx, dbq.LogoutCLISessionParams{ID: id, UserID: user})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // already ended
@@ -198,6 +202,10 @@ func (s *storage) RevokeToken(ctx context.Context, tokenOrID, userID, _ string) 
 		}
 		return s.endSessionRuns(ctx, tx, id, "logout")
 	})
+	if errors.Is(err, errNotRevoked) {
+		requestInfo(ctx).busy = true
+		return errBusy().WithParent(err)
+	}
 	if err != nil {
 		return oidc.ErrServerError().WithParent(err)
 	}

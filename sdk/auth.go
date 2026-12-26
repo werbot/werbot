@@ -184,7 +184,10 @@ type Identity interface {
 	// Call Host.Grant for orgID before you open tx: a plan
 	// that is not cached is asked for while tx holds a connection, and a
 	// limit that cannot be read in time does not apply. In one transaction it
-	// comes before Deprovision and RevokeSessions, as Reactivate does.
+	// comes before Deprovision and RevokeSessions, as Reactivate does. tx has the
+	// account of an existing user from then on, for which sign-ins to other organizations
+	// wait, so it gives up every wait for a lock after half a second: whoever disables
+	// a member calls CloseAccess before, in a transaction of its own.
 	Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error)
 	// WithdrawProvider runs fn, which disables or deletes the identity provider idpID of
 	// orgID, in a transaction like Host.InOrg, unless no active owner could sign in after it

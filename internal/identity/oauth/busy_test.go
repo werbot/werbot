@@ -2,6 +2,9 @@ package oauth_test
 
 import (
 	"context"
+	"net/http"
+	"net/url"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
@@ -19,7 +23,7 @@ func held(t *testing.T, pool *pgxpool.Pool, query string, args ...any) (free fun
 	t.Helper()
 	tx, err := pool.Begin(t.Context())
 	require.NoError(t, err)
-	free = func() { _ = tx.Rollback(context.Background()) }
+	free = sync.OnceFunc(func() { _ = tx.Rollback(context.Background()) }) // a timer can call it beside the end of the test
 	t.Cleanup(free)
 	_, err = tx.Exec(t.Context(), query, args...)
 	require.NoError(t, err)
@@ -109,4 +113,36 @@ func TestBusyGrantStaysUnspent(t *testing.T) {
 			assert.Equal(t, rows, dbtest.Rows(t, s.pool, b.ID))
 		})
 	}
+}
+
+// TestRevokeBusy: others hold the CLI session that its client ends. For 1.2 s: the request
+// ends it. During all tries: 503 with Retry-After, the session is live, and the same request
+// ends it later.
+func TestRevokeBusy(t *testing.T) {
+	s := newStand(t)
+	tr := newSession(t, s)
+	const row = "SELECT FROM cli_session FOR UPDATE"
+	ask := func() (status int, retry string) {
+		res, err := http.PostForm(s.srv.URL+"/oauth/revoke", url.Values{"client_id": {oauth.ClientCLI}, "token": {tr.RefreshToken}})
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		return res.StatusCode, res.Header.Get("Retry-After")
+	}
+	free := held(t, s.pool, row)
+	status, retry := ask()
+	assert.Equal(t, http.StatusServiceUnavailable, status)
+	assert.Equal(t, "5", retry)
+	reason, _ := session(t, s)
+	assert.Empty(t, reason, "the session is live")
+	free()
+
+	free = held(t, s.pool, row)
+	time.AfterFunc(1200*time.Millisecond, free)
+	begin := time.Now()
+	status, retry = ask()
+	assert.Equal(t, http.StatusOK, status)
+	assert.Empty(t, retry)
+	assert.Greater(t, time.Since(begin), time.Second, "control: it has waited")
+	reason, _ = session(t, s)
+	assert.Equal(t, "logout", reason)
 }

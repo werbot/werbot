@@ -4,13 +4,11 @@ package app
 import (
 	"context"
 	"crypto/ed25519"
-	"errors"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 
-	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/platform/config"
@@ -119,23 +117,5 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 func closeAll(lns []net.Listener) {
 	for _, ln := range lns {
 		_ = ln.Close()
-	}
-}
-
-// logInternalErrors logs the masked cause of every CodeInternal response.
-func logInternalErrors(logger *slog.Logger) connect.UnaryInterceptorFunc {
-	return func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			res, err := next(ctx, req)
-			logInternal(logger, req.Spec().Procedure, err)
-			return res, err
-		}
-	}
-}
-
-// logInternal logs the masked cause of err when it is CodeInternal.
-func logInternal(logger *slog.Logger, procedure string, err error) {
-	if ce := (*connect.Error)(nil); errors.As(err, &ce) && ce.Code() == connect.CodeInternal {
-		logger.Error("rpc failed", "procedure", procedure, "err", errors.Unwrap(ce.Unwrap()))
 	}
 }

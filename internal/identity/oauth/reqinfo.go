@@ -27,7 +27,8 @@ const (
 // token step only a *op.DeviceAuthorizationState). A token exchange also
 // carries werbot_client and werbot_reason, and its grant from the validate
 // step to the token step. resources are the resource parameters (RFC 8707);
-// cimd is the document of a URL client on /oauth/authorize.
+// cimd is the document of a URL client on /oauth/authorize. busy is set by the storage for
+// busyAnswer.
 type reqInfo struct {
 	hostname       string
 	orgHint        string
@@ -38,6 +39,7 @@ type reqInfo struct {
 	grant          *agentGrant
 	resources      []string
 	cimd           *ClientMetadata
+	busy           bool
 }
 
 type reqInfoKey struct{}

@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
@@ -26,7 +25,6 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
-	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -167,21 +165,6 @@ func TestServeRejectsOversizedRequest(t *testing.T) {
 	big := &werbotv1.LoginRequest{Email: "a@example.com", Password: strings.Repeat("a", 2<<20)}
 	_, err := auth.Login(context.Background(), connect.NewRequest(big))
 	assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err), "read limit, before protovalidate")
-}
-
-func TestLogInternalErrors(t *testing.T) {
-	var logs bytes.Buffer
-	ic := logInternalErrors(slog.New(slog.NewTextHandler(&logs, nil)))
-	call := func(err error) {
-		_, _ = ic(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) { return nil, err })(
-			context.Background(), connect.NewRequest(&werbotv1.GetSessionRequest{}))
-	}
-
-	call(apperr.ToConnect(apperr.ErrNotFound))
-	assert.Empty(t, logs.String(), "only CodeInternal is logged")
-	call(apperr.ToConnect(errors.New("db exploded")))
-	assert.Contains(t, logs.String(), "rpc failed")
-	assert.Contains(t, logs.String(), "db exploded")
 }
 
 // syncBuffer is a log sink safe for serve's goroutines and the test.
