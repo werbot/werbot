@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade tenancy
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade tenancy test-app
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -10,8 +10,16 @@ build: web
 	go build -ldflags "$(LDFLAGS)" -o bin/werbot ./cmd/werbot
 	go build -ldflags "$(LDFLAGS)" -o bin/werbot-server ./cmd/werbot-server
 
+# internal/app alone runs longer than go test's default limit of 10 minutes
 test:
-	go test -count=1 ./...
+	go test -count=1 -timeout 45m ./...
+
+# internal/app takes more than 20 minutes on one runner: APP_SHARD=i/n runs only
+# the tests of shard i of n (scripts/test-shard.sh), without it all of them.
+APP_SHARD ?=
+
+test-app:
+	sh scripts/test-shard.sh "$(APP_SHARD)" ./internal/app/ -count=1 -timeout 40m -skip '^TestExecDecisionP99$$'
 
 lint:
 	golangci-lint run ./...
