@@ -39,7 +39,8 @@ describe('resize framing', () => {
 	});
 	it('parses only resize with positive integers', () => {
 		expect(parseServerText('{"type":"resize","cols":120,"rows":40}')).toEqual({ cols: 120, rows: 40 });
-		for (const bad of ['', 'x', '{}', '{"type":"data"}', '{"type":"resize","cols":0,"rows":4}', '{"type":"resize","cols":1.5,"rows":4}', '{"type":"resize","cols":"9","rows":4}', '{"type":"resize","cols":9}', 'null']) {
+		expect(parseServerText('{"type":"taken","bytes":0}')).toEqual({ taken: 0 });
+		for (const bad of ['{"type":"taken"}', '{"type":"taken","bytes":-1}', '{"type":"taken","bytes":"5"}', '', 'x', '{}', '{"type":"data"}', '{"type":"resize","cols":0,"rows":4}', '{"type":"resize","cols":1.5,"rows":4}', '{"type":"resize","cols":"9","rows":4}', '{"type":"resize","cols":9}', 'null']) {
 			expect(parseServerText(bad), bad).toBeNull();
 		}
 	});
@@ -135,6 +136,17 @@ describe('connect', () => {
 			expect(sent.map((s) => s.length), `${size} bytes`).toEqual(messages);
 			expect(sent.flatMap((s) => Array.from(s))).toEqual(Array.from(d));
 		}
+	});
+	it('holds input back until the program took some, and lets Ctrl+C past it', () => {
+		const { sock, ws } = setup();
+		ws.onmessage?.({ data: '{"type":"taken","bytes":0}' });
+		sock.send(new Uint8Array(300 << 10).fill(97));
+		expect(ws.sent).toHaveLength(8);
+		ws.onmessage?.({ data: '{"type":"taken","bytes":32768}' });
+		expect(ws.sent).toHaveLength(9);
+		sock.send(new Uint8Array(32 << 10).fill(98));
+		expect(sock.interrupt()).toBe(true);
+		expect(ws.sent.at(-1)).toEqual(Uint8Array.of(3));
 	});
 	it('does not send when the socket is not open', () => {
 		const { sock, ws } = setup();

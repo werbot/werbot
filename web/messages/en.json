@@ -785,6 +785,8 @@
 	"terminal_user_limit": "You have too many connections open. Close some and connect again.",
 	"terminal_unavailable": "Gateway is unavailable, try again later.",
 	"terminal_error": "The connection was lost.",
+	"terminal_input_waiting": "Your input is waiting, nothing reads it now. Ctrl+C may not reach the program.",
+	"terminal_input_cut": "Part of the input was not sent. Lines that were sent may have run or may still run.",
 	"terminal_input_blocked": "The connection was closed because the program does not read its input.",
 	"terminal_reconnect": "Reconnect",
 	"terminal_connecting": "Connecting",

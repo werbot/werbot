@@ -95,6 +95,7 @@ func (r *Relay) link(ctx context.Context, url string, ticketID uuid.UUID, gw Pip
 		_ = l.Close(ReasonError)
 		return
 	}
+	gw.OnTaken(remote.sendTaken)
 	go pump(gw, remote, l)
 	pump(remote, gw, l)
 }

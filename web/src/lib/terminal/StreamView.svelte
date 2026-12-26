@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { Banner, Button } from '#lib/ui/index.js';
+	import { Banner, Button, toast } from '#lib/ui/index.js';
 	import { requestStepUp } from '#lib/stepup.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import XTerm from './XTerm.svelte';
@@ -19,6 +19,7 @@
 	let xterm: XTerm | undefined = $state();
 	let sock: Socket | undefined;
 	let size = { cols: 0, rows: 0 };
+	let waiting = $state(false);
 	let closed = $state<{ code: number; reason: string } | null>(null);
 	let destroyed = false;
 
@@ -28,6 +29,7 @@
 		sock = connect(wsURL(path, query), {
 			ondata: (d) => xterm?.write(d),
 			onresize: (cols, rows) => xterm?.resize(cols, rows),
+			onwaiting: (w) => (waiting = w),
 			onclose: (code, reason) => {
 				sock = undefined;
 				closed = { code, reason };
@@ -40,6 +42,10 @@
 	function reconnect() {
 		xterm?.reset();
 		open();
+	}
+
+	function oninterrupt() {
+		if (sock?.interrupt()) toast({ tone: 'warning', text: m.terminal_input_cut() });
 	}
 
 	// the web terminal opens with the measured window; a live view opens at once and follows the server's size
@@ -68,7 +74,10 @@
 		</Banner>
 	{/if}
 	<div class="stream__screen">
-		<XTerm bind:this={xterm} readonly={!interactive} fit={interactive} ondata={(d) => sock?.send(d)} {onresize} />
+		<XTerm bind:this={xterm} readonly={!interactive} fit={interactive} ondata={(d) => sock?.send(d)} {oninterrupt} {onresize} />
+		{#if waiting}
+			<div class="stream__waiting"><Banner tone="warning" pill>{m.terminal_input_waiting()}</Banner></div>
+		{/if}
 	</div>
 </div>
 
@@ -82,8 +91,18 @@
 	}
 
 	.stream__screen {
+		position: relative;
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
+	}
+
+	/* over the terminal: a banner beside it would change the size of the window */
+	.stream__waiting {
+		position: absolute;
+		inset: auto 0 var(--miso-sp-12);
+		display: flex;
+		justify-content: center;
+		pointer-events: none;
 	}
 </style>

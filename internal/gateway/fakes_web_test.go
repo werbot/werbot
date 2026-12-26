@@ -86,6 +86,7 @@ type fakeStream struct {
 	out    bytes.Buffer
 	sizes  []Window
 	cmds   []*gatewayv1.ModeratorCommand
+	taken  []int // reports of input the session took
 	reason string
 }
 

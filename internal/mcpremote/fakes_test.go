@@ -200,6 +200,7 @@ func (p *testPipe) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error)
 func (p *testPipe) Write([]byte) error                        { return nil }
 func (p *testPipe) Resize(_, _ int) error                     { return nil }
 func (p *testPipe) Command(*gatewayv1.ModeratorCommand) error { return nil }
+func (p *testPipe) OnTaken(func(uint32))                      {}
 
 func (p *testPipe) Close(reason string) error {
 	p.mu.Lock()

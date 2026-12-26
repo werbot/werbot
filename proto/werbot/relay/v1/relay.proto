@@ -33,6 +33,8 @@ message PipeFrame {
     // "input_blocked" or "error"
     string close = 4 [(buf.validate.field).string.max_len = 32];
     gateway.v1.ModeratorCommand moderator = 5;
+    // As in StreamFrame of the gateway; only the bridging replica sends it.
+    uint32 input_taken = 6;
   }
 }
 

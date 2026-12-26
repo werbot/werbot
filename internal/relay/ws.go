@@ -187,6 +187,9 @@ func (r *Relay) serveWS(w http.ResponseWriter, req *http.Request, kind wsKind, o
 		}
 		wg.Go(func() { r.endWithAccess(ctx, p, pipe, left) })
 	}
+	if kind == kindTerminal {
+		pipe = limitInput(ctx, pipe, conn)
+	}
 	wg.Go(func() { toBrowser(ctx, conn, pipe, kind) })
 	var blocked atomic.Bool
 	wg.Go(func() { r.pingBrowser(ctx, conn, pipe, &blocked) })

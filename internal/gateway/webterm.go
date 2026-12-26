@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sync/atomic"
 )
 
 // causeLost ends a web session whose stream broke without a close frame
@@ -15,11 +16,13 @@ const causeLost endCause = "error"
 // its kind; a connector error or panic, or a failed output filter, after Run
 // closes it with "error"; any other end, a gateway cut included, "closed".
 func serveTerminal(ctx context.Context, p *Pipeline, st relayStream, r OpenRequest) {
+	_ = st.Taken(0) // before any output: the browser waits for the reports from now on
 	term := newWebTerminal(st)
 	r.Notice = term
 	sctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	go term.pump(cancel)
+	go term.report()
 	defer term.Close()
 	s, c, err := openWeb(sctx, p, r)
 	if err != nil {
@@ -63,11 +66,13 @@ type webTerminal struct {
 	st     relayStream
 	inW    *io.PipeWriter
 	resize chan Window
+	taken  atomic.Int64  // bytes the session took and report has not sent
+	more   chan struct{} // taken grew; closed with pump
 }
 
 func newWebTerminal(st relayStream) *webTerminal {
 	r, w := io.Pipe()
-	return &webTerminal{PipeReader: r, st: st, inW: w, resize: make(chan Window, 1)}
+	return &webTerminal{PipeReader: r, st: st, inW: w, resize: make(chan Window, 1), more: make(chan struct{}, 1)}
 }
 
 func (t *webTerminal) Write(p []byte) (int, error) {
@@ -82,6 +87,7 @@ func (t *webTerminal) Write(p []byte) (int, error) {
 // closed, a broken stream with causeLost.
 func (t *webTerminal) pump(cancel context.CancelCauseFunc) {
 	defer close(t.resize)
+	defer close(t.more)
 	for {
 		data, cols, rows, _, err := t.st.Read() // no command reaches a user's own session
 		switch {
@@ -102,6 +108,22 @@ func (t *webTerminal) pump(cancel context.CancelCauseFunc) {
 			if _, err := t.inW.Write(data); err != nil {
 				return // the session is over
 			}
+			t.taken.Add(int64(len(data)))
+			select {
+			case t.more <- struct{}{}:
+			default: // report has not run since the last one
+			}
+		}
+	}
+}
+
+// report tells the server how much of the input the session took, until pump
+// ends. It is not part of pump: output that the browser does not take holds up
+// a report and must not hold up the input.
+func (t *webTerminal) report() {
+	for range t.more {
+		if t.st.Taken(int(t.taken.Swap(0))) != nil {
+			return
 		}
 	}
 }

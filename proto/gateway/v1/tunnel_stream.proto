@@ -23,6 +23,9 @@ message StreamFrame {
     Resize resize = 3;
     StreamClose close = 4;
     ModeratorCommand moderator = 5;
+    // From the gateway of a web terminal only: how many more bytes of its input
+    // the session took. A first one of 0 says that the gateway reports them.
+    uint32 input_taken = 6;
   }
 }
 

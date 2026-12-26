@@ -146,6 +146,7 @@ func (p *memPipe) Resize(cols, rows int) error { return p.put(frame{cols: cols, 
 func (p *memPipe) Command(c *gatewayv1.ModeratorCommand) error {
 	return p.put(frame{cmd: c})
 }
+func (p *memPipe) OnTaken(func(uint32)) {} // no test of the reports runs over it
 func (p *memPipe) Close(reason string) error {
 	if err := p.put(frame{close: &reason}); err != nil && !errors.Is(err, errPipeClosed) {
 		return err
@@ -225,8 +226,10 @@ func newCluster(t testing.TB, n int, tune func(i int, r *Relay)) *cluster {
 			tune(i, r)
 		}
 		c.rs = append(c.rs, r)
+		r.cfg.InternalAddr = "127.0.0.1:0" // chosen at the bind: a port that was only looked up can be taken by then
 		ln, err := r.Listen()
 		require.NoError(t, err)
+		r.cfg.InternalAddr, r.cfg.InternalURL = ln.Addr().String(), "https://"+ln.Addr().String()
 		c.lns = append(c.lns, &countedListener{Listener: ln})
 		c.stops = append(c.stops, startOn(t, r, c.lns[i]))
 	}

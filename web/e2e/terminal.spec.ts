@@ -133,6 +133,58 @@ test('a long paste reaches the program whole and as one paste', async ({ page })
 	expect(await recording(page, await webSession(page, 'e2e-web-paste'))).toContain(`\x1b[200~${text}\x1b[201~`);
 });
 
+// opens the terminal of a target that prints ticks and reads no input at first (deafShell of sshtarget)
+async function openDeaf(page: Page, name: string, time: string) {
+	await loginAsOwner(page);
+	await addResource(page, name, 'ssh', { port: 2022, login: `deaf-${time}` }, 'e2e-secret');
+	await expect(async () => {
+		await page.goto(`/terminal/${name}`);
+		await expect(page.getByTestId('xterm')).toContainText('tick', { timeout: 8_000 });
+	}).toPass({ timeout: 40_000 });
+	await page.getByTestId('xterm').click();
+}
+
+// more than the 2 MiB that the target takes before its program reads
+const longText = Array.from({ length: 350_000 }, (_, i) => String(i).padStart(7, '0')).join(' ');
+
+test('output goes on while the program does not read a long paste, which then arrives whole', async ({ page }) => {
+	test.setTimeout(240_000);
+	await openDeaf(page, 'e2e-web-deaf', '80s');
+	const text = `${longText.slice(0, 1_000_000)}\x03${longText.slice(1_000_000)}paste-end`; // the byte of Ctrl+C in a pasted text drops nothing
+	await paste(page, text);
+	await expect(page.getByText(en.terminal_input_waiting)).toBeVisible({ timeout: 15_000 });
+	const tick = async () => Number((await page.getByTestId('xterm').textContent())?.match(/tick (\d+)/g)?.at(-1)?.slice(5));
+	for (let i = 0; i < 12; i++) {
+		const before = await tick();
+		await page.waitForTimeout(5_000);
+		expect(await tick()).toBeGreaterThan(before);
+	}
+	await expect(page.getByTestId('xterm')).toContainText('paste-end', { timeout: 90_000 });
+	await expect(page.getByText(en.terminal_input_waiting)).toBeHidden();
+	await page.goto('/');
+	const cast = await recording(page, await webSession(page, 'e2e-web-deaf'));
+	expect(cast.includes(`\x1b[200~${text}\x1b[201~`)).toBe(true);
+});
+
+test('Ctrl+C goes past a paste that waits', async ({ page }) => {
+	test.setTimeout(150_000);
+	await openDeaf(page, 'e2e-web-ctrlc', '25s');
+	await paste(page, longText);
+	await expect(page.getByText(en.terminal_input_waiting)).toBeVisible({ timeout: 15_000 });
+	await page.keyboard.press('Control+C');
+	await expect(page.getByText(en.terminal_input_cut)).toBeVisible();
+	await page.keyboard.press('Control+C');
+	await page.keyboard.type('typed-later');
+	await expect(page.getByTestId('xterm')).toContainText('typed-later', { timeout: 60_000 });
+	await page.goto('/');
+	const cast = await recording(page, await webSession(page, 'e2e-web-ctrlc'));
+	const got = cast.slice(cast.indexOf('reading now\r\n') + 'reading now\r\n'.length);
+	const end = got.indexOf('\x1b[201~');
+	expect(got.slice(end)).toBe('\x1b[201~\x03\x03typed-later');
+	expect(end).toBeLessThan(longText.length);
+	expect(got.slice(0, end) === '\x1b[200~' + longText.slice(0, end - 6)).toBe(true);
+});
+
 test('live view follows an ssh session and terminate ends it', async ({ page }) => {
 	test.setTimeout(120_000);
 	await loginAsOwner(page);
