@@ -198,13 +198,11 @@ ORDER BY m.expires_at, r.id;
 -- The open requests whose time is over, and the accesses whose membership is disabled:
 -- the person has lost the right to support others (support_access_over), or the
 -- organization has done it itself (SCIM). reason: expired, or why it is disabled. With
--- id only that one. The order is another one each time: requests that cannot be closed
--- and take the time of a run do not keep it from the same others for good.
-SELECT r.id, (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
+-- id only that one.
+SELECT r.id, r.org_id, (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
 FROM support_access_request r LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id
 WHERE r.status IN ('pending', 'active') AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id))
-  AND (r.expires_at <= now() OR m.disabled_at IS NOT NULL)
-ORDER BY random();
+  AND (r.expires_at <= now() OR m.disabled_at IS NOT NULL);
 
 -- name: LockRequesterOf :one
 -- LockRequester of a request, but without waiting. No row: somebody has the account,
@@ -219,4 +217,4 @@ FOR NO KEY UPDATE SKIP LOCKED;
 SELECT r.id, r.org_id FROM session s JOIN support_access_request r ON r.id = s.support_request_id AND r.org_id = s.org_id
 WHERE s.ended_at IS NULL AND s.terminate_requested_at IS NULL AND (r.status <> 'active'
     OR EXISTS (SELECT 1 FROM membership m WHERE m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_at IS NOT NULL))
-GROUP BY r.id ORDER BY random();
+GROUP BY r.id;

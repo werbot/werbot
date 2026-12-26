@@ -188,6 +188,9 @@ WHERE id = @id AND org_id = @org_id;
 -- name: NotifySessionTerminate :exec
 SELECT pg_notify('werbot_session_terminate', @payload::text);
 
+-- name: NotifySessionsTerminate :exec
+SELECT pg_notify('werbot_session_terminate', payload) FROM unnest(@payloads::text[]) AS payload;
+
 -- name: PendingTerminations :one
 -- One row for dbx.ReadInOrg; the partial index session_terminate_pending_idx serves it.
 SELECT coalesce(array_agg(id ORDER BY id), '{}')::uuid[] AS ids
@@ -306,7 +309,12 @@ WHERE s.org_id = @org_id AND s.ended_at IS NULL AND s.terminate_requested_at IS 
 RETURNING s.id, s.gateway_instance_id;
 
 -- name: TerminateSupportSessions :many
--- TerminateUserSessions of the sessions that a support access started.
-UPDATE session SET terminate_requested_at = now(), terminate_reason = @reason::text
-WHERE org_id = @org_id AND support_request_id = @support_request_id::uuid AND ended_at IS NULL AND terminate_requested_at IS NULL
-RETURNING id, gateway_instance_id;
+-- TerminateUserSessions of at most portion sessions that a support access started. One
+-- that somebody else is changing, as another server that asks it to end, is passed over.
+WITH asked AS (
+    SELECT o.id FROM session o
+    WHERE o.org_id = @org_id AND o.support_request_id = @support_request_id::uuid AND o.ended_at IS NULL AND o.terminate_requested_at IS NULL
+    LIMIT @portion::int FOR NO KEY UPDATE SKIP LOCKED)
+UPDATE session s SET terminate_requested_at = now(), terminate_reason = @reason::text
+FROM asked WHERE s.id = asked.id
+RETURNING s.id, s.gateway_instance_id;

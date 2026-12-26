@@ -26,38 +26,45 @@ func (s *Service) TerminateUserSessions(ctx context.Context, tx pgx.Tx, orgID, u
 	if err != nil {
 		return err
 	}
-	for _, r := range rows {
-		if err := askedToEnd(ctx, tx, orgID, r.ID, r.GatewayInstanceID, reason); err != nil {
-			return err
-		}
-	}
-	return nil
+	return askedToEnd(ctx, tx, orgID, rows, reason)
 }
+
+// supportPortion is how many sessions TerminateSupportSessions asks to end at once.
+const supportPortion = 2000
 
 // TerminateSupportSessions is TerminateUserSessions for the open sessions that the
 // support access requestID started in orgID, whoever they belong to now. It is for an
-// access that has ended: nothing keeps a new session from starting.
-func (s *Service) TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID, requestID uuid.UUID, reason string) error {
-	rows, err := dbq.New(tx).TerminateSupportSessions(ctx, dbq.TerminateSupportSessionsParams{OrgID: orgID, SupportRequestID: requestID, Reason: reason})
+// access that has ended: nothing keeps a new session from starting. It asks a portion of
+// them, so that the caller can commit it and give others a turn; more: call it again.
+func (s *Service) TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID, requestID uuid.UUID, reason string) (more bool, err error) {
+	rows, err := dbq.New(tx).TerminateSupportSessions(ctx, dbq.TerminateSupportSessionsParams{OrgID: orgID, SupportRequestID: requestID,
+		Reason: reason, Portion: supportPortion})
 	if err != nil {
-		return err
+		return false, err
 	}
-	for _, r := range rows {
-		if err := askedToEnd(ctx, tx, orgID, r.ID, r.GatewayInstanceID, reason); err != nil {
-			return err
-		}
+	asked := make([]dbq.TerminateUserSessionsRow, len(rows))
+	for i, r := range rows {
+		asked[i] = dbq.TerminateUserSessionsRow(r)
 	}
-	return nil
+	return len(rows) == supportPortion, askedToEnd(ctx, tx, orgID, asked, reason)
 }
 
-// askedToEnd audits the terminate request of the session id by the system and tells
-// its gateway instance; nil: none serves it.
-func askedToEnd(ctx context.Context, tx pgx.Tx, orgID, id uuid.UUID, instance *uuid.UUID, reason string) error {
-	if err := auditlog.Write(ctx, tx, auditlog.Event{
-		OrgID: &orgID, ActorKind: "system", Action: "session.terminate",
-		TargetType: "session", TargetID: id.String(), IP: clientip.From(ctx), Data: map[string]any{"reason": reason},
-	}); err != nil || instance == nil {
+// askedToEnd audits the terminate requests of sessions by the system and tells their
+// gateway instances. It takes a statement for each of the two, however many they are.
+func askedToEnd(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, sessions []dbq.TerminateUserSessionsRow, reason string) error {
+	if len(sessions) == 0 {
+		return nil
+	}
+	ids, served := make([]uuid.UUID, len(sessions)), make([]string, 0, len(sessions))
+	for i, r := range sessions {
+		ids[i] = r.ID
+		if r.GatewayInstanceID != nil { // else none serves it
+			served = append(served, r.GatewayInstanceID.String()+":"+r.ID.String())
+		}
+	}
+	if err := auditlog.WriteSessions(ctx, tx, auditlog.Event{OrgID: &orgID, ActorKind: "system", Action: "session.terminate",
+		IP: clientip.From(ctx), Data: map[string]any{"reason": reason}}, ids); err != nil || len(served) == 0 {
 		return err
 	}
-	return dbq.New(tx).NotifySessionTerminate(ctx, instance.String()+":"+id.String())
+	return dbq.New(tx).NotifySessionsTerminate(ctx, served)
 }

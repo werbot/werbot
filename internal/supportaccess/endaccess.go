@@ -54,9 +54,13 @@ func (s *Service) endAccess(ctx context.Context, id, caller uuid.UUID, mine func
 	}
 	ctx, cancel := context.WithTimeout(ctx, cleanUpWait)
 	defer cancel()
-	if err := dbx.System(ctx, s.cfg.Pool, dbx.ReasonSupport, func(tx pgx.Tx) error {
-		return s.cfg.Sessions.TerminateSupportSessions(ctx, tx, r.OrgID, r.ID, reasonEnded)
-	}); err != nil { // SessionsLeft finds them
+	for more := true; more && err == nil; {
+		err = dbx.System(ctx, s.cfg.Pool, dbx.ReasonSupport, func(tx pgx.Tx) (err error) {
+			more, err = s.cfg.Sessions.TerminateSupportSessions(ctx, tx, r.OrgID, r.ID, reasonEnded)
+			return err
+		})
+	}
+	if err != nil { // SessionsLeft finds them
 		slog.WarnContext(ctx, "support access: its sessions are left to the job", "request_id", r.ID, "err", err)
 	}
 	closed, err := s.inTx(ctx, func(tx pgx.Tx) (Request, error) {

@@ -47,6 +47,7 @@ func (s *Service) RequestAccess(ctx context.Context, in NewRequest) (Request, er
 	if !ok {
 		return Request{}, ErrTooManyRequests
 	}
+	s.endOver(ctx, in.OrgID, in.RequestedBy)
 	return s.about(ctx, in.OrgID, in.RequestedBy, func(tx pgx.Tx) (Request, error) {
 		// Once more, under the lock: an emergency access has no other check of it.
 		if _, err := dbq.New(tx).LockInstanceAdmin(ctx, in.RequestedBy); errors.Is(err, pgx.ErrNoRows) {

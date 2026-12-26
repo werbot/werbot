@@ -71,9 +71,10 @@ type Identity interface {
 }
 
 // Sessions are the live sessions of the gateways (*session.Service). It works in the
-// caller's tx, which runs as werbot_system.
+// caller's tx, which runs as werbot_system. A call asks a portion of the sessions of an
+// ended access to end; more: there can be others.
 type Sessions interface {
-	TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID, requestID uuid.UUID, reason string) error
+	TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID, requestID uuid.UUID, reason string) (more bool, err error)
 }
 
 // EmailQueue queues an email in the caller's tx (*notify.Queue). ref is the request

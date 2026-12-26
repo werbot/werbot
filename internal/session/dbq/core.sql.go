@@ -899,6 +899,15 @@ func (q *Queries) NotifySessionTerminate(ctx context.Context, payload string) er
 	return err
 }
 
+const notifySessionsTerminate = `-- name: NotifySessionsTerminate :exec
+SELECT pg_notify('werbot_session_terminate', payload) FROM unnest($1::text[]) AS payload
+`
+
+func (q *Queries) NotifySessionsTerminate(ctx context.Context, payloads []string) error {
+	_, err := q.db.Exec(ctx, notifySessionsTerminate, payloads)
+	return err
+}
+
 const observableSession = `-- name: ObservableSession :one
 SELECT gateway_instance_id::uuid AS instance_id
 FROM session
@@ -1263,15 +1272,20 @@ func (q *Queries) TerminalTarget(ctx context.Context, arg TerminalTargetParams) 
 }
 
 const terminateSupportSessions = `-- name: TerminateSupportSessions :many
-UPDATE session SET terminate_requested_at = now(), terminate_reason = $1::text
-WHERE org_id = $2 AND support_request_id = $3::uuid AND ended_at IS NULL AND terminate_requested_at IS NULL
-RETURNING id, gateway_instance_id
+WITH asked AS (
+    SELECT o.id FROM session o
+    WHERE o.org_id = $2 AND o.support_request_id = $3::uuid AND o.ended_at IS NULL AND o.terminate_requested_at IS NULL
+    LIMIT $4::int FOR NO KEY UPDATE SKIP LOCKED)
+UPDATE session s SET terminate_requested_at = now(), terminate_reason = $1::text
+FROM asked WHERE s.id = asked.id
+RETURNING s.id, s.gateway_instance_id
 `
 
 type TerminateSupportSessionsParams struct {
 	Reason           string
 	OrgID            uuid.UUID
 	SupportRequestID uuid.UUID
+	Portion          int32
 }
 
 type TerminateSupportSessionsRow struct {
@@ -1279,9 +1293,15 @@ type TerminateSupportSessionsRow struct {
 	GatewayInstanceID *uuid.UUID
 }
 
-// TerminateUserSessions of the sessions that a support access started.
+// TerminateUserSessions of at most portion sessions that a support access started. One
+// that somebody else is changing, as another server that asks it to end, is passed over.
 func (q *Queries) TerminateSupportSessions(ctx context.Context, arg TerminateSupportSessionsParams) ([]TerminateSupportSessionsRow, error) {
-	rows, err := q.db.Query(ctx, terminateSupportSessions, arg.Reason, arg.OrgID, arg.SupportRequestID)
+	rows, err := q.db.Query(ctx, terminateSupportSessions,
+		arg.Reason,
+		arg.OrgID,
+		arg.SupportRequestID,
+		arg.Portion,
+	)
 	if err != nil {
 		return nil, err
 	}

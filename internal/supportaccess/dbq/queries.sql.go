@@ -152,23 +152,22 @@ func (q *Queries) CloseRequest(ctx context.Context, arg CloseRequestParams) (Sup
 }
 
 const dueRequests = `-- name: DueRequests :many
-SELECT r.id, (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
+SELECT r.id, r.org_id, (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
 FROM support_access_request r LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id
 WHERE r.status IN ('pending', 'active') AND ($1::uuid IS NULL OR r.id = $1)
   AND (r.expires_at <= now() OR m.disabled_at IS NOT NULL)
-ORDER BY random()
 `
 
 type DueRequestsRow struct {
 	ID     uuid.UUID
+	OrgID  uuid.UUID
 	Reason string
 }
 
 // The open requests whose time is over, and the accesses whose membership is disabled:
 // the person has lost the right to support others (support_access_over), or the
 // organization has done it itself (SCIM). reason: expired, or why it is disabled. With
-// id only that one. The order is another one each time: requests that cannot be closed
-// and take the time of a run do not keep it from the same others for good.
+// id only that one.
 func (q *Queries) DueRequests(ctx context.Context, id *uuid.UUID) ([]DueRequestsRow, error) {
 	rows, err := q.db.Query(ctx, dueRequests, id)
 	if err != nil {
@@ -178,7 +177,7 @@ func (q *Queries) DueRequests(ctx context.Context, id *uuid.UUID) ([]DueRequests
 	var items []DueRequestsRow
 	for rows.Next() {
 		var i DueRequestsRow
-		if err := rows.Scan(&i.ID, &i.Reason); err != nil {
+		if err := rows.Scan(&i.ID, &i.OrgID, &i.Reason); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -867,7 +866,7 @@ const sessionsLeft = `-- name: SessionsLeft :many
 SELECT r.id, r.org_id FROM session s JOIN support_access_request r ON r.id = s.support_request_id AND r.org_id = s.org_id
 WHERE s.ended_at IS NULL AND s.terminate_requested_at IS NULL AND (r.status <> 'active'
     OR EXISTS (SELECT 1 FROM membership m WHERE m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_at IS NOT NULL))
-GROUP BY r.id ORDER BY random()
+GROUP BY r.id
 `
 
 type SessionsLeftRow struct {
