@@ -90,10 +90,10 @@ func (f teamsFunc) UserTeams(ctx context.Context, orgID, userID uuid.UUID) ([]uu
 }
 
 // membersFunc adapts a function to policy.MemberSource.
-type membersFunc func(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
+type membersFunc func(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error)
 
-func (f membersFunc) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
-	return f(ctx, orgID)
+func (f membersFunc) DisabledMembers(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error) {
+	return f(ctx, orgID, people)
 }
 
 // services are the domain services of werbot server, the installation
@@ -174,8 +174,8 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		Teams: teamsFunc(func(ctx context.Context, orgID, userID uuid.UUID) ([]uuid.UUID, error) {
 			return s.Identity.UserTeams(ctx, orgID, userID)
 		}), Grants: policyGrants{s.Access}, Locks: policyLocks{s.Access}, Agents: policyAgents{s.Agents},
-		Members: membersFunc(func(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
-			return s.Identity.DisabledMembers(ctx, orgID)
+		Members: membersFunc(func(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error) {
+			return s.Identity.DisabledMembers(ctx, orgID, people)
 		}), Logger: logger})
 	if err := s.Policy.ReloadGeoIP(ctx); err != nil {
 		logger.Warn("geoip reload failed", "err", err)

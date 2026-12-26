@@ -19,11 +19,12 @@ import (
 var ErrMembershipDisabled = fmt.Errorf("membership disabled: %w", apperr.ErrPermissionDenied)
 
 // DisabledMembers returns the users of orgID whose membership is disabled or
-// expired, in ascending id order. It implements policy.MemberSource.
-func (s *Service) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+// expired and those of people who have none, in ascending id order. It implements
+// policy.MemberSource.
+func (s *Service) DisabledMembers(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error) {
 	var ids []uuid.UUID
 	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) (err error) {
-		ids, err = newStore(rd).DisabledMembers(ctx, orgID)
+		ids, err = newStore(rd).DisabledMembers(ctx, dbq.DisabledMembersParams{OrgID: orgID, People: people})
 		return err
 	})
 	return ids, err

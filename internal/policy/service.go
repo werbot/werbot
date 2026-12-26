@@ -39,9 +39,9 @@ type TeamSource interface {
 }
 
 // MemberSource lists the users of an organization whose membership is
-// disabled, in ascending id order.
+// disabled and those of people who are no members, in ascending id order.
 type MemberSource interface {
-	DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
+	DisabledMembers(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error)
 }
 
 // Deps are the dependencies of a Service.
@@ -139,15 +139,26 @@ func (s *Service) Blocklist(ctx context.Context) ([]netip.Prefix, error) {
 	return out, err
 }
 
-// Snapshot collects everything the policy of orgID depends on.
-func (s *Service) Snapshot(ctx context.Context, orgID uuid.UUID) (Snapshot, error) {
-	snap, _, err := s.load(ctx, orgID, netip.Addr{})
+// Snapshot collects everything the policy of orgID depends on. people are the members
+// that the caller has read: those who have left since then are in DisabledUsers.
+func (s *Service) Snapshot(ctx context.Context, orgID uuid.UUID, people ...uuid.UUID) (Snapshot, error) {
+	snap, _, err := s.load(ctx, orgID, netip.Addr{}, people...)
 	return snap, err
 }
 
 // load builds the snapshot of orgID; a valid ip is checked against the
 // blocklist in the same transaction.
-func (s *Service) load(ctx context.Context, orgID uuid.UUID, ip netip.Addr) (snap Snapshot, blocked bool, err error) {
+//
+// The disabled and expired members are read first and again at the end, and both count.
+// Each read is a transaction of its own: a membership that is deleted in between takes the
+// bindings to its person with it, so the first read has to name the person, and only the
+// last one knows who was disabled meanwhile. It also names who has no membership any more:
+// of people, whom the caller knows as members, and of those with a binding or a grant.
+func (s *Service) load(ctx context.Context, orgID uuid.UUID, ip netip.Addr, people ...uuid.UUID) (snap Snapshot, blocked bool, err error) {
+	first, err := s.disabled(ctx, orgID, nil)
+	if err != nil {
+		return Snapshot{}, false, err
+	}
 	resources, err := s.deps.Resources.PolicyResources(ctx, orgID)
 	if err != nil {
 		return Snapshot{}, false, err
@@ -167,11 +178,37 @@ func (s *Service) load(ctx context.Context, orgID uuid.UUID, ip netip.Addr) (sna
 	if err != nil {
 		return Snapshot{}, false, err
 	}
+	last, err := s.disabled(ctx, orgID, append(named(snap), people...))
+	if err != nil {
+		return Snapshot{}, false, err
+	}
+	snap.DisabledUsers = slices.Compact(slices.SortedFunc(slices.Values(append(first, last...)), compareIDs))
 	return snap, blocked, nil
 }
 
-// loadSources reads the grants, locks, agents and disabled members of orgID
-// into snap from the sources that are set.
+// disabled are the DisabledMembers of orgID, none without a source.
+func (s *Service) disabled(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error) {
+	if s.deps.Members == nil {
+		return nil, nil
+	}
+	return s.deps.Members.DisabledMembers(ctx, orgID, people)
+}
+
+// named are the users whom the bindings and grants of snap name.
+func named(snap Snapshot) (users []uuid.UUID) {
+	for _, b := range snap.Bindings {
+		if b.SubjectType == "user" {
+			users = append(users, b.SubjectID)
+		}
+	}
+	for _, g := range snap.Grants {
+		users = append(users, g.UserID)
+	}
+	return users
+}
+
+// loadSources reads the grants, locks and agents of orgID into snap from the
+// sources that are set.
 func (s *Service) loadSources(ctx context.Context, orgID uuid.UUID, snap *Snapshot) (err error) {
 	if s.deps.Grants != nil {
 		if snap.Grants, err = s.deps.Grants.PolicyGrants(ctx, orgID); err != nil {
@@ -184,12 +221,7 @@ func (s *Service) loadSources(ctx context.Context, orgID uuid.UUID, snap *Snapsh
 		}
 	}
 	if s.deps.Agents != nil {
-		if snap.Agents, snap.BlockedRuns, err = s.deps.Agents.PolicyAgents(ctx, orgID); err != nil {
-			return err
-		}
-	}
-	if s.deps.Members != nil {
-		snap.DisabledUsers, err = s.deps.Members.DisabledMembers(ctx, orgID)
+		snap.Agents, snap.BlockedRuns, err = s.deps.Agents.PolicyAgents(ctx, orgID)
 	}
 	return err
 }

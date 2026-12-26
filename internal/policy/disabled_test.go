@@ -70,7 +70,7 @@ func TestDisabledMemberDenied(t *testing.T) {
 // fakeMembers is a MemberSource of each organization's disabled users.
 type fakeMembers map[uuid.UUID][]uuid.UUID
 
-func (f fakeMembers) DisabledMembers(_ context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+func (f fakeMembers) DisabledMembers(_ context.Context, orgID uuid.UUID, _ []uuid.UUID) ([]uuid.UUID, error) {
 	return f[orgID], nil
 }
 

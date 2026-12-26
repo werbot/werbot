@@ -12,14 +12,24 @@ import (
 )
 
 const disabledMembers = `-- name: DisabledMembers :one
-SELECT coalesce(array_agg(user_id ORDER BY user_id), '{}')::uuid[] FROM membership
-WHERE org_id = $1 AND (disabled_at IS NOT NULL OR expires_at <= now())
+SELECT coalesce(array_agg(d.id ORDER BY d.id), '{}')::uuid[] FROM (
+    SELECT m.user_id AS id FROM membership m
+    WHERE m.org_id = $1 AND (m.disabled_at IS NOT NULL OR m.expires_at <= now())
+    UNION
+    (SELECT unnest($2::uuid[]) EXCEPT SELECT m.user_id FROM membership m WHERE m.org_id = $1)
+) d
 `
 
-// An expired member counts as disabled: a policy denies both. One row, so a policy
-// snapshot reads it in one round trip (ReadInOrg).
-func (q *Queries) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, disabledMembers, orgID)
+type DisabledMembersParams struct {
+	OrgID  uuid.UUID
+	People []uuid.UUID
+}
+
+// An expired member counts as disabled, and so does one of people who is no member
+// (any more): a policy denies them all. One row, so a policy snapshot reads it in one
+// round trip (ReadInOrg).
+func (q *Queries) DisabledMembers(ctx context.Context, arg DisabledMembersParams) ([]uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, disabledMembers, arg.OrgID, arg.People)
 	var column_1 []uuid.UUID
 	err := row.Scan(&column_1)
 	return column_1, err
