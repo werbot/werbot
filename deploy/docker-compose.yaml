@@ -29,7 +29,8 @@ services:
     depends_on: { postgres: { condition: service_healthy } }
     env_file: .env
     environment:
-      WERBOT_DATABASE_URL: postgres://werbot:${POSTGRES_PASSWORD}@postgres:5432/werbot?sslmode=disable
+      # without pool_max_conns the pool has one connection for each CPU (docs/scaling.md)
+      WERBOT_DATABASE_URL: postgres://werbot:${POSTGRES_PASSWORD}@postgres:5432/werbot?sslmode=disable&pool_max_conns=20
       WERBOT_SECRET_KEY: ${WERBOT_SECRET_KEY:?set WERBOT_SECRET_KEY in .env (openssl rand -base64 32)}
     ports:
       - "8080:8080" # web UI and API

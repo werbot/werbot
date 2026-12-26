@@ -105,7 +105,7 @@ A systemd unit on Linux:
 sudo useradd --system --home-dir /var/lib/werbot --create-home werbot
 sudo install -d -m 0700 /etc/werbot
 sudo tee /etc/werbot/werbot.env > /dev/null <<EOF
-WERBOT_DATABASE_URL=postgres://werbot:<password>@localhost:5432/werbot
+WERBOT_DATABASE_URL=postgres://werbot:<password>@localhost:5432/werbot?pool_max_conns=20
 WERBOT_SECRET_KEY=$(openssl rand -base64 32)
 WERBOT_PUBLIC_URL=https://werbot.example.com
 EOF
