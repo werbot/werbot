@@ -37,8 +37,9 @@ type ExpireArgs struct{}
 func (ExpireArgs) Kind() string { return "support.expire" }
 
 // InsertOpts keeps one live job with one attempt: the job of the next minute is the
-// next one. It runs in the default queue, where no other kind of the core runs: jobs
-// that wait for something blocked can fill the two workers of maintenance.
+// next one. It runs in the default queue, which it shares only with the summaries of the
+// chat channels, and goes before them: jobs that wait for something blocked can fill the two
+// workers of maintenance.
 func (ExpireArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueDefault, MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
 		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}}}

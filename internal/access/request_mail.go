@@ -49,20 +49,26 @@ func (RequestMailArgs) Kind() string { return "approval.mail" }
 func (RequestMailArgs) InsertOpts() river.InsertOpts { return mailJobOpts() }
 
 // SummaryMailArgs is the approval.mail_summary job: at Until it tells an approver how many
-// requests of a requester wait. There is one job for each Until.
+// requests of a requester wait. There is one job for each Until. With a Channel the approval
+// channel of that kind tells it instead of a mail, and without an approver its shared chat.
 type SummaryMailArgs struct {
 	Org         uuid.UUID `json:"org_id"`
 	RequesterID uuid.UUID `json:"requester_id"`
 	ApproverID  uuid.UUID `json:"approver_id"`
 	Until       time.Time `json:"until"`
+	Channel     string    `json:"channel,omitempty"`
 }
 
 // Kind implements river.JobArgs.
 func (SummaryMailArgs) Kind() string { return "approval.mail_summary" }
 
-// InsertOpts runs the job once, in the email queue at Until.
+// InsertOpts runs the job once, at Until: in the email queue, or for a channel in the default
+// one, where a mail server that hangs does not hold it up.
 func (a SummaryMailArgs) InsertOpts() river.InsertOpts {
 	opts := mailJobOpts()
+	if a.Channel != "" {
+		opts.Queue = jobs.QueueDefault
+	}
 	opts.ScheduledAt, opts.UniqueOpts = a.Until, river.UniqueOpts{ByArgs: true}
 	return opts
 }
@@ -128,6 +134,25 @@ func (s *Service) summarize(ctx context.Context, tx pgx.Tx, in SummaryMailArgs) 
 	}
 }
 
+// Summarize leaves the requests of the requester of an approval of the organization of tx to
+// a summary (summaryMailWorker) in channel, for approverID or, when it is uuid.Nil, for the
+// shared chat.
+func (x sdkApprovals) Summarize(ctx context.Context, tx pgx.Tx, approvalID, approverID uuid.UUID, channel string) error {
+	if !x.s.reg.channels[channel] {
+		return sdkErr(invalid("unknown approval channel %q", channel))
+	}
+	st := newStore(tx)
+	org, err := txOrg(ctx, st, approvalID)
+	if err != nil {
+		return sdkErr(err)
+	}
+	row, err := st.GetApproval(ctx, dbq.GetApprovalParams{ID: approvalID, OrgID: org})
+	if err != nil {
+		return err
+	}
+	return x.s.summarize(ctx, tx, SummaryMailArgs{Org: org, RequesterID: row.RequesterUserID, ApproverID: approverID, Channel: channel})
+}
+
 // completing runs fn and completes job in one transaction of org, so that what fn queues is
 // queued once.
 func completing[T river.JobArgs](ctx context.Context, s *Service, org uuid.UUID, job *river.Job[T], fn func(*dbq.Queries, pgx.Tx) error) error {
@@ -166,12 +191,24 @@ func (s *Service) mailApprovers(ctx context.Context, st *dbq.Queries, tx pgx.Tx,
 	return s.mail(ctx, tx, members, "access_request", s.pendingMail(e, a))
 }
 
+// waiting are the requests that the approver of in can decide now, or for a shared chat all
+// that wait.
+func waiting(ctx context.Context, st *dbq.Queries, e evaluator, in SummaryMailArgs) ([]RequestView, error) {
+	rows, err := st.ListApprovals(ctx, dbq.ListApprovalsParams{OrgID: in.Org, RequesterUserID: &in.RequesterID, Status: StatusPending})
+	if err != nil {
+		return nil, err
+	}
+	return views(ctx, st, e, in.Org, rows, in.ApproverID, func(v RequestView) bool {
+		return v.CanDecide || in.ApproverID == uuid.Nil && decidable(v.Approval, time.Now())
+	})
+}
+
 type summaryMailWorker struct {
 	river.WorkerDefaults[SummaryMailArgs]
 	s *Service
 }
 
-// Work counts the requests that the approver can decide now and mails the number; none, no mail.
+// Work sends the number of the requests that wait; none, no message.
 func (w *summaryMailWorker) Work(ctx context.Context, job *river.Job[SummaryMailArgs]) error {
 	in, s := job.Args, w.s
 	return completing(ctx, s, in.Org, job, func(st *dbq.Queries, tx pgx.Tx) error {
@@ -179,13 +216,12 @@ func (w *summaryMailWorker) Work(ctx context.Context, job *river.Job[SummaryMail
 		if err != nil {
 			return err
 		}
-		rows, err := st.ListApprovals(ctx, dbq.ListApprovalsParams{OrgID: in.Org, RequesterUserID: &in.RequesterID, Status: StatusPending})
-		if err != nil {
-			return err
-		}
-		open, err := views(ctx, st, e, in.Org, rows, in.ApproverID, func(v RequestView) bool { return v.CanDecide })
+		open, err := waiting(ctx, st, e, in)
 		if err != nil || len(open) == 0 {
 			return err
+		}
+		if in.Channel != "" {
+			return s.channelSummary(ctx, tx, in)
 		}
 		return s.emails.EnqueueTx(ctx, tx, e.members[in.ApproverID].Email, "access_requests_waiting", map[string]string{
 			"requester": open[0].RequesterLogin, "count": strconv.Itoa(len(open)), "url": s.cfg.WebURL + "/requests?tab=to_approve"})

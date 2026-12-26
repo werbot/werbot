@@ -118,6 +118,8 @@ An Enterprise build with the `chatops` feature posts approvals to Slack, Microso
 
 Without `chat_approve` the vote is refused with `chat approval is disabled by policy` before every other eligibility check (`internal/access/decide.go:74`), so an owner or admin cannot deny from a chat either; the message then carries only a link to the request. A refused vote changes nothing. A person votes once per request, so whoever approved from a chat cannot deny the same request later, in the chat or on **Requests**.
 
+After 5 messages about the requests of one person to one approver, or to the shared chat, within 10 minutes, a channel sends that approver or chat one summary every 2 minutes instead of a message for each further request. It names the requester, says how many requests wait at that moment and links to the list on **Requests**; when none waits, or the organization is not active, there is no summary. Requests in a summary have no buttons in the chat. The requests of an agent count for its sponsor, and each channel counts by itself. Break-glass always has its own message at once.
+
 Owners and admins turn `chat_approve` on in the policy form on **Policies**, **Approvals**. The checkbox shows only with the `chatops` feature; turning it on asks for a confirmation that approvers will decide without MFA, and saving needs fresh MFA like every policy change. `approval_policy.create` and `approval_policy.update` audit its value.
 
 ## Plan approvals

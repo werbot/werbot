@@ -172,6 +172,15 @@ type Approvals interface {
 	// an approver, an owner or an admin sees it; anyone else gets
 	// ErrNotFound.
 	View(ctx context.Context, approvalID uuid.UUID) (a Approval, canDecide bool, err error)
+	// Summarize queues in tx a NotifyRequestsWaiting about the approvals of the
+	// requester of an approval of tx's organization, instead of a message of
+	// their own: to approverID, or to the shared chat of the channel when it is
+	// uuid.Nil. channel is the Kind of an ApprovalChannel. It goes within
+	// minutes, one for all calls until then, and says how many approvals wait
+	// at that moment; when none does, nothing goes.
+	// An approval of another organization is ErrNotFound, a channel that no
+	// module added ErrInvalidArgument.
+	Summarize(ctx context.Context, tx pgx.Tx, approvalID, approverID uuid.UUID, channel string) error
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()
 }

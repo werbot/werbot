@@ -22,6 +22,10 @@ const (
 	// organization, or has started an emergency access. Only an owner decides, on
 	// the page of URL: there is no Approval.
 	NotifySupportAccess = "support_access"
+	// NotifyRequestsWaiting: how many approvals of one requester wait for the
+	// recipient, or without a recipient how many wait at all, for the shared
+	// chat. Approvals.Summarize asks for it; there is no Approval.
+	NotifyRequestsWaiting = "requests_waiting"
 )
 
 // ApprovalChannel delivers notifications to a chat (Slack, Teams,
@@ -43,7 +47,7 @@ type ApprovalChannel interface {
 // Notification is what the core tells a channel.
 type Notification struct {
 	OrgID      uuid.UUID
-	Kind       string    // NotifyApproval, NotifyBreakGlass, NotifyAgentDangerous, NotifyDenial, NotifyModeration or NotifySupportAccess
+	Kind       string    // NotifyApproval, NotifyBreakGlass, NotifyAgentDangerous, NotifyDenial, NotifyModeration, NotifySupportAccess or NotifyRequestsWaiting
 	Approval   *Approval // the approval it is about; nil: none
 	Recipients []uuid.UUID
 	Title      string
