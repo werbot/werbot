@@ -3,8 +3,6 @@ package sdk
 import (
 	"context"
 	"errors"
-	"net/http"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -104,9 +102,10 @@ type LoginResult struct {
 
 // Identity is the core identity service a module signs users in and
 // provisions them with. The methods that take tx change only rows of the
-// organization in the module's transaction tx; their errors match the sdk
-// errors above with errors.Is, and an error leaves tx for the caller to
-// roll back, unless the method says it keeps tx usable.
+// organization in the module's transaction tx, but for CreateUser and
+// CreateOrganization, which make a new account and a new organization; their
+// errors match the sdk errors above with errors.Is, and an error leaves tx for
+// the caller to roll back, unless the method says it keeps tx usable.
 type Identity interface {
 	// ExternalLogin signs in the user id that ref vouched for: the user linked
 	// to the subject, else the member with the verified email, else a new
@@ -118,10 +117,10 @@ type Identity interface {
 	// of Token.
 	ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error)
 	// ChangingMembers runs fn, which opens a transaction of orgID that calls CloseAccess,
-	// Deprovision, Reactivate, RevokeSessions or Provision. These wait for the locks of
-	// others with a connection of the pool, so only a few such transactions run at once, one
-	// for each organization, and the next ones wait before they take a connection. After 5 s
-	// fn does not run, and the error has the SQLSTATE 55P03 (method SQLState), as a wait for
+	// Deprovision, Reactivate, RevokeSessions, Provision or KeepsOwnerSignIn. These wait
+	// for the locks of others with a connection of the pool, so only a few such transactions
+	// run at once, one for each organization, and the next ones wait before they take a
+	// connection. After 5 s fn does not run, and the error has the SQLSTATE 55P03 (method SQLState), as a wait for
 	// a lock that the database gave up: nothing has changed, try again later. Open the
 	// transaction with the ctx that fn gets: it gives up a wait for a lock after 4 s, with
 	// the same SQLSTATE. Never call it in a transaction or in another ChangingMembers.
@@ -242,73 +241,40 @@ type Identity interface {
 	// only organization, that vouched for it. ok is false when no member
 	// matches. It reads in tx, the caller's transaction.
 	UserByVerifiedEmail(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) (userID uuid.UUID, ok bool, err error)
+	// CreateUser creates the account of a person who proved to the module that the
+	// mailbox of email is theirs (ASCII, any case): with name, 1-128 characters, and password,
+	// 12-256 characters, a login made from the address, no organization and no right
+	// over the installation. Bad input is ErrInvalidArgument and an email in use
+	// ErrAlreadyExists; both keep tx usable. It asks nobody else about the address:
+	// whether an organization that verified its domain wants the account is for the
+	// caller to decide, as is the event. tx is one of Host.System. A second call for the
+	// same address or login waits until tx ends.
+	CreateUser(ctx context.Context, tx pgx.Tx, email, name, password string) (uuid.UUID, error)
+	// CreateOrganization creates the organization name, 1-128 characters, with the
+	// default settings and ownerUserID as its owner, whoever may create organizations in
+	// this installation. No owner or a bad name is ErrInvalidArgument, an account that
+	// does not exist ErrNotFound, which ends tx. The caller writes the event. tx is one of
+	// Host.System.
+	CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error)
+	// KeepsOwnerSignIn is ErrNoOwnerSignIn when an active owner of orgID can sign in to it
+	// now and none could without the features lost, as after a smaller plan: the providers
+	// of an AuthConnector with such a Feature are gone then. Where nobody can sign in
+	// already it is nil. Both keep tx usable; a connector that cannot answer is another error.
+	//
+	// tx is one of Host.System, opened in ChangingMembers for orgID: the call waits for
+	// sign-ins and changes of the owners, and these wait for tx from then on. It is the
+	// first lock of tx but for that of Auth.StillInstanceAdmin, which comes before it: tx
+	// must not have locked an account, an organization, a membership or a row of the module,
+	// or the two can deadlock. A tx asks about one organization.
+	//
+	// The source of plans is not asked in tx: call LearnOwnerPlans before it.
+	KeepsOwnerSignIn(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lost []Feature) error
+	// LearnOwnerPlans asks the source of plans, for at most some seconds, for what
+	// KeepsOwnerSignIn has to know: the plan of orgID and those of the other organizations
+	// that verified a domain and have an owner of orgID as a member, for the owner may sign in
+	// through one of them. A provider under a plan that nobody could tell counts, as it does
+	// at a sign-in. Never call it in a transaction or in ChangingMembers.
+	LearnOwnerPlans(ctx context.Context, orgID uuid.UUID) error
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()
-}
-
-// IdPInfo is an enabled identity provider of a connector on the login page;
-// Password marks a provider that signs in with a login and password form.
-type IdPInfo struct { //nolint:revive // name fixed by contract
-	ID       uuid.UUID
-	Name     string
-	Kind     string
-	Password bool
-}
-
-// RecheckResult is the current state of a linked user at the identity
-// provider: an inactive user loses its sessions; Groups feed the mapping.
-type RecheckResult struct {
-	Active bool
-	Groups []string
-}
-
-// ExternalLink is a user linked to subject of the identity provider of Ref.
-type ExternalLink struct {
-	Ref     IdPRef
-	UserID  uuid.UUID
-	Subject string
-}
-
-// AuthConnector is an external login kind a module adds with
-// Host.AddAuthConnector. The core answers for it only while the license has
-// Feature: without it List and StaleLinks return nothing, Begin, Finish and
-// Password a permission error and Recheck ErrNotSupported, and the connector
-// is not called. For an organization whose plan lacks Feature, List is not
-// called, StaleLinks loses its links, and Finish (a permission error) and
-// Password (ErrInvalidCredentials, as for a wrong password) are refused after
-// the connector answered: only its IdPRef.OrgID names the organization.
-// Begin and Recheck name none and follow the license alone.
-type AuthConnector interface {
-	// Kind is the connector's name in URLs: ^[a-z][a-z0-9_]{0,31}$, not
-	// "oidc" or "password".
-	Kind() string
-	// Feature is the license feature of the connector, one of its module's.
-	Feature() Feature
-	// List returns the enabled identity providers of orgID.
-	List(ctx context.Context, orgID uuid.UUID) ([]IdPInfo, error)
-	// Begin redirects the browser to the identity provider idpID, or
-	// returns ErrNotSupported.
-	Begin(ctx context.Context, idpID uuid.UUID, w http.ResponseWriter, r *http.Request) error
-	// Finish checks the identity provider's answer r and returns the user
-	// it vouched for.
-	Finish(ctx context.Context, r *http.Request) (IdPRef, ExternalIdentity, error)
-	// Password checks login and password at the identity provider idpID,
-	// or returns ErrNotSupported. An unknown or disabled idpID is
-	// ErrNotFound: the core then asks the next connector.
-	Password(ctx context.Context, idpID uuid.UUID, login, password string) (IdPRef, ExternalIdentity, error)
-	// Recheck returns the current state of subject at idpID.
-	Recheck(ctx context.Context, idpID uuid.UUID, subject string) (RecheckResult, error)
-	// StaleLinks claims at most limit links checked longer than olderThan
-	// ago, oldest first: it marks them checked now (FOR UPDATE SKIP LOCKED),
-	// so a failing Recheck does not hand them out again before olderThan.
-	StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]ExternalLink, error)
-}
-
-// LinkReleaser is an optional part of an AuthConnector with StaleLinks: the
-// core type-asserts it. ReleaseLink makes the claimed link of subject at idpID
-// due again, so the next StaleLinks returns it. The core calls it when the
-// database was too busy to apply the answer of Recheck; without it a user whom
-// the identity provider reports inactive stays enabled for olderThan longer.
-type LinkReleaser interface {
-	ReleaseLink(ctx context.Context, idpID uuid.UUID, subject string) error
 }

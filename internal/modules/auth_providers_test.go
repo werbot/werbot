@@ -18,7 +18,7 @@ type listingConnector struct{ stubConnector }
 
 func (c *listingConnector) ListProviders(context.Context, pgx.Tx, uuid.UUID) ([]sdk.IdPInfo, error) {
 	c.calls++
-	return []sdk.IdPInfo{{Name: "corp"}}, nil
+	return []sdk.IdPInfo{{ID: uuid.New(), Name: "corp"}}, nil
 }
 
 // TestListProvidersByOrgPlan: a provider counts only where the license and the plan have

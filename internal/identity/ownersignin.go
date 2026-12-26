@@ -27,8 +27,12 @@ var ErrNoOwnerSignIn = fmt.Errorf("no active owner could sign in after this: an 
 // planQuestions is how many plans learnPlans asks for at once.
 const planQuestions = 16
 
-// lostSignIn is what a change takes away: an owner, or an identity provider.
-type lostSignIn struct{ user, idp uuid.UUID }
+// lostSignIn is what a change takes away: an owner, an identity provider, or the features
+// of an organization, with the providers of the connectors that need them.
+type lostSignIn struct {
+	user, idp uuid.UUID
+	features  []sdk.Feature
+}
 
 // WithdrawProvider runs fn, which disables or deletes the identity provider idpID of orgID,
 // in a transaction of orgID that holds its owners. It is ErrNoOwnerSignIn, and fn does not
@@ -49,6 +53,22 @@ func (s *Service) WithdrawProvider(ctx context.Context, orgID, idpID uuid.UUID, 
 		}
 		return fn(tx)
 	})
+}
+
+// KeepsOwnerSignIn is ErrNoOwnerSignIn when an active owner of orgID can sign in now and
+// none could without the features lost of the plan. It holds the owners until tx, which
+// runs as werbot_system, ends, so tx has nothing locked before but the installation: the
+// queues and the owners are steps 5 and 6 of queue.go. LearnOwnerPlans comes before tx.
+func (s *Service) KeepsOwnerSignIn(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lost []sdk.Feature) error {
+	if _, err := lockOwners(ctx, newStore(tx), orgID, uuid.Nil); err != nil {
+		return err
+	}
+	return s.keepOwnerSignIn(ctx, tx, orgID, lostSignIn{features: lost})
+}
+
+// LearnOwnerPlans is learnPlans before KeepsOwnerSignIn of orgID.
+func (s *Service) LearnOwnerPlans(ctx context.Context, orgID uuid.UUID) error {
+	return s.learnPlans(ctx, orgID, uuid.Nil)
 }
 
 // keepSignInOf is keepOwnerSignIn in a transaction of orgID.
@@ -74,8 +94,12 @@ func (s *Service) keepOwnerSignIn(ctx context.Context, tx pgx.Tx, orgID uuid.UUI
 // the locks of tx their source is not asked. A provider whose plan is not known counts, as
 // it does at a sign-in.
 func (s *Service) ownerSignsIn(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lost lostSignIn) (bool, error) {
-	return orgstate.OwnerSignsIn(limits.KnownOnly(ctx), tx, orgID, lost.user, func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, emails []string) (bool, error) {
-		return s.hasProvider(ctx, tx, orgID, lost.idp, emails)
+	return orgstate.OwnerSignsIn(limits.KnownOnly(ctx), tx, orgID, lost.user, func(ctx context.Context, tx pgx.Tx, of uuid.UUID, emails []string) (bool, error) {
+		without := lost
+		if of != orgID { // another organization of an owner keeps its features
+			without.features = nil
+		}
+		return s.hasProvider(ctx, tx, of, without, emails)
 	})
 }
 
@@ -121,20 +145,23 @@ func (s *Service) LearnAccountPlans(ctx context.Context, email string) error {
 	return s.learnPlans(ctx, uuid.Nil, userID)
 }
 
-// hasProvider reports whether orgID has an enabled identity provider other than except
+// hasProvider reports whether orgID has an enabled identity provider, without what is lost,
 // that its plan has and that the login page offers to one of emails. All is read in tx:
 // whoever asks holds locks, for which others may wait with the last connections of the
 // pool. A connector that cannot answer is an error.
-func (s *Service) hasProvider(ctx context.Context, tx pgx.Tx, orgID, except uuid.UUID, emails []string) (bool, error) {
+func (s *Service) hasProvider(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lost lostSignIn, emails []string) (bool, error) {
 	st := newStore(tx)
 	rows, err := st.ListOrgIdPs(ctx, orgID)
 	if err != nil {
 		return false, fmt.Errorf("list identity providers: %w", err)
 	}
-	if slices.ContainsFunc(rows, func(r dbq.ListOrgIdPsRow) bool { return r.ID != except }) {
+	if slices.ContainsFunc(rows, func(r dbq.ListOrgIdPsRow) bool { return r.ID != lost.idp }) {
 		return true, nil
 	}
 	for _, c := range s.cfg.Connectors.All() {
+		if slices.Contains(lost.features, c.Feature()) {
+			continue
+		}
 		l, ok := c.(sdk.ProviderLister)
 		if !ok {
 			return false, fmt.Errorf("auth connector %q does not tell its providers: %w", c.Kind(), sdk.ErrNotSupported)
@@ -143,7 +170,7 @@ func (s *Service) hasProvider(ctx context.Context, tx pgx.Tx, orgID, except uuid
 		if err != nil {
 			return false, fmt.Errorf("list %s identity providers: %w", c.Kind(), err)
 		}
-		infos = slices.DeleteFunc(slices.Clone(infos), func(i sdk.IdPInfo) bool { return i.ID == except })
+		infos = slices.DeleteFunc(slices.Clone(infos), func(i sdk.IdPInfo) bool { return i.ID == lost.idp })
 		if ok, err := offered(ctx, st, orgID, infos, emails); err != nil || ok {
 			return ok, err
 		}
