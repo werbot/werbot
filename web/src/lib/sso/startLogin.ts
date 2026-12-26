@@ -1,4 +1,6 @@
+import { Code, ConnectError } from '@connectrpc/connect';
 import type { LoginMethod } from '#lib/gen/werbot/v1/auth_pb.js';
+import { m } from '#lib/paraglide/messages.js';
 import { ssoStartHref } from './login.js';
 
 export type Method = Pick<LoginMethod, 'kind' | 'idpId' | 'name' | 'idpKind' | 'password'>;
@@ -31,6 +33,16 @@ export function loginChoice(methods: Method[], next: string | null): LoginChoice
  */
 export function passwordShown(choice: LoginChoice, passwordLink: boolean): boolean {
 	return choice.password || passwordLink;
+}
+
+/**
+ * What failToast says when the server refuses a password. Behind the password
+ * link the provider may be the only way in; the server does not say so, and the
+ * text is the same for an address without an account. Any other error passes.
+ */
+export function passwordRefusal(e: unknown, passwordLink: boolean): unknown {
+	const refused = [Code.Unauthenticated, Code.InvalidArgument].includes(ConnectError.from(e).code);
+	return passwordLink && refused ? m.auth_password_link_refused() : e;
 }
 
 /** A form provider a /login?idp=<id> link opens: its name and organization go on the form. */

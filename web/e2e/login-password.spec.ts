@@ -67,7 +67,7 @@ test('a password opens the own organization although a company requires single s
 		for (const [email, password] of [[employee.email, employee.password], [`nobody@${domain}`, employee.password]]) {
 			const page = await (await browser.newContext()).newPage();
 			await passwordByLink(page, email, password);
-			await toast(page, en.error_unauthenticated);
+			await toast(page, en.auth_password_link_refused);
 			await expect(page).toHaveURL('/login');
 		}
 	});

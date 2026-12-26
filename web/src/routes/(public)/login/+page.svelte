@@ -11,7 +11,7 @@
 	import { safeNext } from '#lib/next.js';
 	import { isolate } from '#lib/orgs/switch.js';
 	import { ssoErrorText } from '#lib/sso/login.js';
-	import { linkedFormProvider, loginChoice, passwordShown, type LoginChoice } from '#lib/sso/startLogin.js';
+	import { linkedFormProvider, loginChoice, passwordRefusal, passwordShown, type LoginChoice } from '#lib/sso/startLogin.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -51,7 +51,7 @@
 			else if (!choice) choice = loginChoice((await auth.startLogin({ email })).methods, next);
 			else if (withPassword) await done(await auth.login({ email, password }));
 		} catch (err) {
-			failToast(err);
+			failToast(passwordRefusal(err, passwordLink && !external));
 		}
 	}
 
