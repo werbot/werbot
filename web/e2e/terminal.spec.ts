@@ -115,12 +115,18 @@ const paste = (page: Page, text: string) =>
 		el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
 	}, text);
 
+// typed, so that the target echoes the sequence, which then acts on the terminal; a paste would lose its ESC
+async function typeSequence(page: Page, rest: string) {
+	await page.keyboard.press('Escape');
+	await page.keyboard.type(rest);
+}
+
 test('a long paste reaches the program whole and as one paste', async ({ page }) => {
 	test.setTimeout(150_000);
 	await loginAsOwner(page);
 	await addResource(page, 'e2e-web-paste', 'ssh', { port: 2022, login: 'e2e' }, 'e2e-secret');
 	await typeInTerminal(page, 'e2e-web-paste', 'echo werbot-paste-ready', 'werbot-paste-ready');
-	await paste(page, '\x1b[?2004h'); // the target echoes it, which turns the bracketed paste of the terminal on
+	await typeSequence(page, '[?2004h'); // bracketed paste on
 	await paste(page, '[mode]');
 	await expect(page.getByTestId('xterm')).toContainText('[mode]');
 
@@ -131,6 +137,49 @@ test('a long paste reaches the program whole and as one paste', async ({ page })
 	await expect(page.getByText(en.terminal_error)).toBeHidden();
 	await page.goto('/');
 	expect(await recording(page, await webSession(page, 'e2e-web-paste'))).toContain(`\x1b[200~${text}\x1b[201~`);
+});
+
+test('pasted text loses its control codes; keys and answers of the terminal keep them', async ({ page, context }) => {
+	test.setTimeout(150_000);
+	await loginAsOwner(page);
+	await addResource(page, 'e2e-web-codes', 'ssh', { port: 2022, login: 'e2e' }, 'e2e-secret');
+	await typeInTerminal(page, 'e2e-web-codes', 'echo werbot-codes-ready', 'werbot-codes-ready');
+	const terminal = page.getByTestId('xterm');
+
+	// a paste of the browser itself, from the clipboard
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	const pasteClipboard = async (text: string) => {
+		await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+		await page.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Shift+Insert');
+	};
+	const text = 'o\x03ne\x1b[201~t\x1awo\u009b31mth\x1cree\té盛😀\x7f';
+	const clean = 'one[201~two31mthree\té盛😀';
+	await pasteClipboard(text + '[off]');
+	await expect(terminal).toContainText('[off]');
+	await typeSequence(page, '[?2004h'); // bracketed paste on
+	await page.keyboard.type('[mode]');
+	await expect(terminal).toContainText('[mode]'); // echoed after the sequence, so the mode is on
+	await pasteClipboard(text + '[on]');
+	await expect(terminal).toContainText('[on]');
+
+	await page.keyboard.press('ArrowUp');
+	for (const key of ['Control+C', 'Control+Z', 'Control+\\', 'Alt+Enter']) await page.keyboard.press(key);
+	await typeSequence(page, '[?1006h');
+	await typeSequence(page, '[?1000h'); // the terminal reports the mouse
+	await expect(terminal.locator('.enable-mouse-events')).toBeVisible();
+	await terminal.click();
+	await typeSequence(page, '[c'); // the terminal answers what it is
+	await page.keyboard.type('asked');
+	await expect(terminal).toContainText('asked');
+	await page.keyboard.type('answered');
+	await expect(terminal).toContainText('answered');
+
+	await page.goto('/');
+	const cast = await recording(page, await webSession(page, 'e2e-web-codes'));
+	expect(cast).toContain(`${clean}[off]`);
+	expect(cast).toContain(`\x1b[200~${clean}[on]\x1b[201~`);
+	for (const sent of ['\x1b[A\x03\x1a\x1c\x1b\r', '\x1b[?1;2c']) expect(cast).toContain(sent);
+	expect(cast).toMatch(/\x1b\[<0;\d+;\d+M/);
 });
 
 // opens the terminal of a target that prints ticks and reads no input at first (deafShell of sshtarget)
@@ -150,7 +199,7 @@ const longText = Array.from({ length: 350_000 }, (_, i) => String(i).padStart(7,
 test('output goes on while the program does not read a long paste, which then arrives whole', async ({ page }) => {
 	test.setTimeout(240_000);
 	await openDeaf(page, 'e2e-web-deaf', '80s');
-	const text = `${longText.slice(0, 1_000_000)}\x03${longText.slice(1_000_000)}paste-end`; // the byte of Ctrl+C in a pasted text drops nothing
+	const text = `${longText.slice(0, 1_000_000)}\x03${longText.slice(1_000_000)}paste-end`; // a control code in a pasted text is left out and drops nothing
 	await paste(page, text);
 	await expect(page.getByText(en.terminal_input_waiting)).toBeVisible({ timeout: 15_000 });
 	const tick = async () => Number((await page.getByTestId('xterm').textContent())?.match(/tick (\d+)/g)?.at(-1)?.slice(5));
@@ -163,7 +212,7 @@ test('output goes on while the program does not read a long paste, which then ar
 	await expect(page.getByText(en.terminal_input_waiting)).toBeHidden();
 	await page.goto('/');
 	const cast = await recording(page, await webSession(page, 'e2e-web-deaf'));
-	expect(cast.includes(`\x1b[200~${text}\x1b[201~`)).toBe(true);
+	expect(cast.includes(`\x1b[200~${text.replace('\x03', '')}\x1b[201~`)).toBe(true);
 });
 
 test('Ctrl+C goes past a paste that waits', async ({ page }) => {

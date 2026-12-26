@@ -19,7 +19,7 @@ Press **Open terminal** on a resource (Resources page or Dashboard). The page op
 - **Window.** The page sends its size (`cols` 1 to 500, `rows` 1 to 200) when it opens and again when the window changes.
 - **Who.** People only. An agent token and an agent profile never get a web terminal ([agents.md](agents.md)).
 - **Browsers.** A current Chrome, Edge, Firefox or Safari. The UI sends `Content-Security-Policy: default-src 'self'` without a `connect-src` rule. Same-origin `ws:` and `wss:` connections are allowed by browsers that implement CSP level 3 (current releases of the browsers above); an older Safari may refuse them. Playwright tests cover Chromium only.
-- **No clipboard mode.** The terminal has no file transfer and no special clipboard channel. Copy and paste work as in any browser page. A long paste goes to the server in parts of 32 KiB; the program gets it as one paste.
+- **No clipboard mode.** The terminal has no file transfer and no special clipboard channel. Copy and paste with the menu of the browser, or with Cmd+C and Cmd+V on macOS. On Linux and Windows, paste with Ctrl+Shift+V or Shift+Insert: Ctrl+C and Ctrl+V go to the program as keys. A long paste goes to the server in parts of 32 KiB; the program gets it as one paste. Pasted text is sent without control codes, except tabs and line ends.
 
 ## Live view
 

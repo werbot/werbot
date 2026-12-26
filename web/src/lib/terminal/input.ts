@@ -11,6 +11,9 @@ const PASTE_END = '\x1b[201~';
 /** The start of a control sequence at the end of a text: ESC, ESC [ with parameters, ESC O. */
 const OPEN_SEQUENCE = /\x1b(?:\[[0-?]*[ -/]*|O|[ -/]+)?$/;
 
+/** Pasted text without control codes other than tab and line ends: none of them may end a bracketed paste or send a signal. */
+export const pastedText = (text: string): string => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '');
+
 const ascii = (d: Uint8Array): string => new TextDecoder('latin1').decode(d);
 
 /** The end of the message of d that begins at start: at most MESSAGE_BYTES, not inside a UTF-8 character or a control sequence. */

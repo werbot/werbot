@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TerminalInput } from './input.js';
+import { Terminal } from '@xterm/xterm';
+import { pastedText, TerminalInput } from './input.js';
 
 const KIB = 1024;
 const encode = (s: string) => new TextEncoder().encode(s);
@@ -146,11 +147,48 @@ describe('Ctrl+C from the keyboard', () => {
 		input.taken(100 * KIB);
 		expect(decode(sent).endsWith('\x03exit\r')).toBe(true);
 	});
-	it('is not a byte 3 in pasted text', () => {
+	it('is not a byte 3 in the text', () => {
 		const { input, sent } = setup();
 		const text = 'x'.repeat(300 * KIB) + '\x03' + 'y'.repeat(300 * KIB);
 		input.send(encode(text));
 		for (let i = 0; i < 20; i++) input.taken(32 * KIB);
 		expect(decode(sent)).toBe(text);
+	});
+});
+
+/** What the program gets when text is pasted into a terminal of xterm with bracketed paste on or off. */
+async function received(text: string, bracketed: boolean): Promise<string> {
+	const term = new Terminal();
+	Object.assign((term as unknown as { _core: object })._core, { textarea: { value: '' } }); // paste clears it; open() needs a page
+	let got = '';
+	term.onData((s) => (got += s));
+	if (bracketed) await new Promise<void>((done) => term.write('\x1b[?2004h', done));
+	term.paste(pastedText(text));
+	return got;
+}
+
+const bracket = (s: string) => `\x1b[200~${s}\x1b[201~`;
+
+describe('pasted text', () => {
+	beforeEach(() => void vi.useRealTimers()); // xterm parses what is written in a timer
+	it('stays one paste when it holds the end of a paste', async () => {
+		expect(await received('one\x1b[201~two\r', true)).toBe(bracket('one[201~two\r'));
+		expect(await received('one\u009b201~two\r', true)).toBe(bracket('one201~two\r'));
+	});
+	it('loses its control codes without bracketed paste too', async () => {
+		expect(await received('one\x1b[201~two\u009b31mthree\x1b', false)).toBe('one[201~two31mthree');
+	});
+	it('forms no new code when one is removed', async () => {
+		expect(await received('\x1b\x1b[\x1b201~\u009b\x1b\u009b', true)).toBe(bracket('[201~'));
+	});
+	it('loses every control code but tab and line ends', () => {
+		expect(pastedText('a\x03b\x1ac\x1cd\x7fe\x85f')).toBe('abcdef');
+		const codes = Array.from({ length: 0xa0 }, (_, i) => String.fromCharCode(i)).filter((c) => c < ' ' || c > '~');
+		expect(pastedText(codes.join(''))).toBe('\t\n\r');
+	});
+	it('is unchanged otherwise', () => {
+		// ě and 盛 hold the byte 9B in UTF-8
+		const text = 'plain [201~\ttab\rcr\nlf\r\ncrlf é ě 盛 😀 👩‍💻';
+		expect(pastedText(text)).toBe(text);
 	});
 });
