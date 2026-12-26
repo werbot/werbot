@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/netip"
@@ -159,7 +160,7 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 		}
 		return nil, h.fail(ctx, "start session", err)
 	}
-	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {
+	if err := cmp.Or(h.d.Recordings.Begin(ctx, g.OrgID, id), ctx.Err()); err != nil { // a gateway that went gets no answer
 		return nil, h.unrecorded(ctx, g, id, err)
 	}
 	res := &gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(c.secret),
@@ -170,9 +171,12 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	return connect.NewResponse(res), nil
 }
 
-// unrecorded ends session id, whose recording failed to begin with err, and answers Unavailable.
+// unrecorded ends session id, whose recording failed to begin with err, and answers
+// Unavailable. It ends it also when the gateway is gone: that one never learns id.
 func (h *Handler) unrecorded(ctx context.Context, g Gateway, id uuid.UUID, err error) error {
 	h.log.ErrorContext(ctx, "tunnel: begin recording", "session_id", id, "error", err)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
 	if err := h.d.Sessions.End(ctx, g.OrgID, g.InstanceID, id, "error", nil, nil); err != nil {
 		h.log.ErrorContext(ctx, "tunnel: end unrecorded session", "session_id", id, "error", err)
 	}
