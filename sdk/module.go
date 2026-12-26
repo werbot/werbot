@@ -255,7 +255,7 @@ type Host interface {
 	// an organization and its drafts; usable from Init on.
 	Policy() Policy
 	// AuditRetention is how long the server keeps audit and query events
-	// (WERBOT_AUDIT_RETENTION); 0 keeps them forever.
+	// (WERBOT_AUDIT_RETENTION); 0 keeps them forever. A plan can shorten it: Limits.AuditRetention.
 	AuditRetention() time.Duration
 	// LLM is the organization's LLM endpoint with masking (llm.go); usable from Init on.
 	LLM() LLM

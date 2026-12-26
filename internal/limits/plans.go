@@ -45,6 +45,7 @@ type Plans struct {
 
 	mu        sync.RWMutex // guards the fields below and every field of an entry but slot
 	source    sdk.OrgPlans
+	added     bool                  // AddSource had its one source
 	recovered func(orgID uuid.UUID) // OnRecovery; nil: nobody
 	entries   map[uuid.UUID]*entry
 }
@@ -68,7 +69,8 @@ func NewPlans(logger *slog.Logger) *Plans {
 	return &Plans{logger: logger, open: defaultPlan(), entries: map[uuid.UUID]*entry{}}
 }
 
-// SetSource registers the source of plans; a second one is errPlansRegistered.
+// SetSource registers the source of plans the server starts with, nil for
+// none; a second one is errPlansRegistered.
 func (p *Plans) SetSource(src sdk.OrgPlans) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -76,6 +78,21 @@ func (p *Plans) SetSource(src sdk.OrgPlans) error {
 		return errPlansRegistered
 	}
 	p.source = src
+	return nil
+}
+
+// AddSource registers the source of a module; a second one is
+// errPlansRegistered. The source of SetSource stays: src is never asked then.
+func (p *Plans) AddSource(src sdk.OrgPlans) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.added {
+		return errPlansRegistered
+	}
+	p.added = true
+	if p.source == nil {
+		p.source = src
+	}
 	return nil
 }
 

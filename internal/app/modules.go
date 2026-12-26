@@ -40,8 +40,8 @@ type Options struct {
 	// LicenseKeys are the trusted license issuer keys by kid; nil means
 	// license.IssuerKeys.
 	LicenseKeys map[string]ed25519.PublicKey
-	// OrgPlans is the source of organization plans; nil means the one a
-	// module adds, if any.
+	// OrgPlans is the source of organization plans, whatever a module adds;
+	// nil means the one a module adds, if any.
 	OrgPlans sdk.OrgPlans
 }
 

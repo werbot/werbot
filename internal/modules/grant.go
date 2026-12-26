@@ -62,7 +62,8 @@ func (m *module) orgGrant(ctx context.Context, orgID uuid.UUID) sdk.Grant {
 	return grantOf(m.m, func(f sdk.Feature) sdk.Grant { return m.host.Grant(ctx, orgID, f) })
 }
 
-// AddOrgPlans makes p the source of plans. p is asked whatever the grant of
+// AddOrgPlans makes p the source of plans, unless the server started with one
+// (app.Options.OrgPlans, only in tests), which stays. p is asked whatever the grant of
 // its module: a module that lost its license must not hand every organization
 // all the features of the license.
 func (m *module) AddOrgPlans(p sdk.OrgPlans) {
@@ -70,7 +71,7 @@ func (m *module) AddOrgPlans(p sdk.OrgPlans) {
 	if p == nil {
 		panic("sdk: nil org plans")
 	}
-	if m.host.cfg.Plans.SetSource(p) != nil {
+	if m.host.cfg.Plans.AddSource(p) != nil {
 		panic("sdk: OrgPlans already registered")
 	}
 }

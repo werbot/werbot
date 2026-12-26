@@ -245,19 +245,27 @@ func TestOptionsOrgPlans(t *testing.T) {
 	want(inB, "Set", http.StatusOK, "{}")
 }
 
-// TestSecondPlanSource: a module cannot replace the source of Options.
+// TestSecondPlanSource: a module does not replace the source of Options, which
+// goes on to answer; a second module with a source is refused.
 func TestSecondPlanSource(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	cfg := config.Config{HTTPAddr: freeAddr(t)}
 	withTestDefaults(t, &cfg)
 	o := testServeOpts(t, cfg, pool)
-	o.OrgPlans = newPlanSource()
+	src, module, org := newPlanSource(), newPlanSource(), uuid.New()
+	src.set(org, sdk.Plan{Features: []sdk.Feature{sdk.FeatureSAML}})
+	module.set(org, sdk.Plan{Features: []sdk.Feature{sdk.FeatureLDAP}})
+	o.OrgPlans, o.LicenseKeys = src, testLicenseKeys
+	storeLicense(t, pool, []string{"saml", "ldap"}, time.Now().AddDate(1, 0, 0))
 	errInit := errors.New("stop here")
-	mod := sdk.Module{Name: "cloud", Init: func(_ context.Context, h sdk.Host) error {
-		assert.PanicsWithValue(t, "sdk: OrgPlans already registered", func() { h.AddOrgPlans(newPlanSource()) })
+	first := sdk.Module{Name: "cloud", Init: func(_ context.Context, h sdk.Host) error { h.AddOrgPlans(module); return nil }}
+	second := sdk.Module{Name: "second", Init: func(ctx context.Context, h sdk.Host) error {
+		assert.PanicsWithValue(t, "sdk: OrgPlans already registered", func() { h.AddOrgPlans(module) })
+		assert.True(t, h.Grant(ctx, org, sdk.FeatureSAML).Enforce, "the plan of Options")
+		assert.Zero(t, h.Grant(ctx, org, sdk.FeatureLDAP), "not that of the module")
 		return errInit
 	}}
-	require.ErrorIs(t, serve(t.Context(), cfg, slog.New(slog.DiscardHandler), pool, []sdk.Module{mod}, nil, o), errInit)
+	require.ErrorIs(t, serve(t.Context(), cfg, slog.New(slog.DiscardHandler), pool, []sdk.Module{first, second}, nil, o), errInit)
 }
 
 // TestLicenseGrantNoAlloc: the license half of a cached grant allocates

@@ -59,9 +59,9 @@ type Options struct {
 	// writes from its own goroutines while the test may read it.
 	Log io.Writer
 	// Plans is the source of organization plans; nil: none, every
-	// organization may use all the license grants, without limits. A module
-	// that calls Host.AddOrgPlans beside it panics (sdk: OrgPlans already
-	// registered). A *PlanMap can be changed with Server.SetPlan.
+	// organization may use all the license grants, without limits, unless a
+	// module adds a source (Host.AddOrgPlans). Plans wins over that source,
+	// which is never asked then. A *PlanMap can be changed with Server.SetPlan.
 	Plans sdk.OrgPlans
 	// Env adds variables to the environment of this server alone, such as
 	// WERBOT_RECORDINGS_S3_* for a recordings bucket (a fake on loopback:

@@ -150,6 +150,25 @@ func TestPlansSource(t *testing.T) {
 	assert.Equal(t, "a", name(t, p, a), "the first source stays")
 }
 
+// TestPlansAddSource: the source of a module answers unless SetSource gave one
+// before; each of the two takes only one.
+func TestPlansAddSource(t *testing.T) {
+	org := uuid.New()
+	named := func(name string) sdk.OrgPlans {
+		return sourceFunc(func(context.Context, uuid.UUID) (sdk.Plan, error) { return sdk.Plan{Name: name}, nil })
+	}
+	for want, set := range map[string]sdk.OrgPlans{"module": nil, "set": named("set")} {
+		p, _ := newPlans(t, set)
+		require.NoError(t, p.AddSource(named("module")), want)
+		assert.True(t, p.HasSource())
+		assert.Equal(t, want, name(t, p, org))
+		require.ErrorIs(t, p.AddSource(named("second")), errPlansRegistered, want)
+		require.ErrorIs(t, p.SetSource(named("late")), errPlansRegistered, want)
+		p.InvalidateAll()
+		assert.Equal(t, want, name(t, p, org), "a refused source changes nothing")
+	}
+}
+
 // TestPlansKeyedByOrg: each organization gets its own plan, and an
 // invalidation of one leaves the other cached.
 func TestPlansKeyedByOrg(t *testing.T) {

@@ -47,3 +47,20 @@ func (l hostLimits) Check(ctx context.Context, orgID uuid.UUID, limit sdk.Limit)
 	org := l.m.host.cfg.Limits.For(ctx, orgID)
 	return l.m.InOrg(ctx, orgID, func(tx pgx.Tx) error { return org.Check(ctx, tx, limit) })
 }
+
+// AuditRetention asks for the plan before its transaction, like Check, but
+// takes only an answer of now (ForDeletion): the caller deletes or reports by it.
+func (l hostLimits) AuditRetention(ctx context.Context, orgID uuid.UUID) (keep time.Duration, err error) {
+	if orgID == uuid.Nil {
+		return 0, dbx.ErrNoOrg
+	}
+	org, err := l.m.host.cfg.Limits.ForDeletion(ctx, orgID)
+	if err != nil {
+		return 0, err
+	}
+	err = l.m.InOrg(ctx, orgID, func(tx pgx.Tx) (err error) {
+		keep, err = org.Retention(ctx, tx, sdk.LimitAuditRetentionDays, l.m.host.cfg.AuditRetention)
+		return err
+	})
+	return keep, err
+}
