@@ -45,7 +45,7 @@ type Hub struct {
 // refreshParallel at max(1, MaxConns/(2*poolParallel)).
 const (
 	refreshTimeout  = 10 * time.Second
-	maxRetryDelay   = 30 * time.Second
+	maxRetryDelay   = 5 * time.Second
 	refreshParallel = 8
 	poolParallel    = 4
 	authParallel    = 4
