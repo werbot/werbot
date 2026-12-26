@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
 func TestRequestApproval(t *testing.T) {
@@ -39,6 +41,11 @@ func TestRequestApproval(t *testing.T) {
 		m.GetUrl() != "https://werbot.test/requests?id="+m.GetApprovalId() {
 		t.Fatalf("response %+v", m)
 	}
+
+	b.f.approvals.with(func(a *fakeApprovals) { a.reqErr = fmt.Errorf("too many: %w", apperr.ErrResourceExhausted) })
+	_, err = g.client.RequestApproval(ctx, connect.NewRequest(req))
+	wantCode(t, err, connect.CodeResourceExhausted, "")
+	b.f.approvals.with(func(a *fakeApprovals) { a.reqErr, a.requests = nil, a.requests[:1] })
 
 	req.AgentRunId = ""
 	if _, err := g.client.RequestApproval(ctx, connect.NewRequest(req)); err != nil {

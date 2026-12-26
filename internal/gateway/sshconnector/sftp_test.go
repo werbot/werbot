@@ -178,6 +178,8 @@ func TestSFTPServeApprovalWait(t *testing.T) {
 		gateway.ErrApprovalDenied:  "approval denied",
 		gateway.ErrApprovalTimeout: "approval timed out",
 		gateway.ErrNotReady:        dbproxy.ApprovalUnavailable,
+
+		gateway.ErrTooManyApprovals: "too many approval requests, try again in a minute",
 	} {
 		requireDenied(t, removeAnswered(answerErr), msg)
 		_, err := os.Stat(f)

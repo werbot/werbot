@@ -79,7 +79,10 @@ const denied: Partial<Record<string, () => string>> = {
 	'membership disabled': m.error_member_disabled
 };
 const exists: Partial<Record<string, () => string>> = { 'support request already open': m.error_support_open_request };
-const exhausted: Partial<Record<string, () => string>> = { 'too many support requests': m.error_support_too_many };
+const exhausted: Partial<Record<string, () => string>> = {
+	'too many support requests': m.error_support_too_many,
+	'too many requests for approval, try again in a minute': m.error_too_many_asks
+};
 const missing: Partial<Record<string, () => string>> = { 'organization not found': m.error_org_gone };
 
 // when an emergency access is possible again: the server names the time in UTC, the reader gets it in their own zone

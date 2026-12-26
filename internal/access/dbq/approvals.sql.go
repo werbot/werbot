@@ -615,6 +615,16 @@ func (q *Queries) ListTargets(ctx context.Context, orgID uuid.UUID) ([]ListTarge
 	return items, nil
 }
 
+const lockCommand = `-- name: LockCommand :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// One call at a time looks for the approval of a command or opens it.
+func (q *Queries) LockCommand(ctx context.Context, lockKey string) error {
+	_, err := q.db.Exec(ctx, lockCommand, lockKey)
+	return err
+}
+
 const lockRequester = `-- name: LockRequester :exec
 SELECT id FROM users WHERE id = $1 FOR KEY SHARE
 `

@@ -166,7 +166,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
 	s.Sinks = audit.NewSinks(pool, keys, formats, s.SinkKinds, s.orgGrant)
 	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
-		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}, Maskers: []access.ExplainMasker{s.maskText}, ValidateCondition: policy.ValidateApprovalCondition, EvalCondition: policy.EvalApprovalCondition})
+		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}, Jobs: jobInserter{s}, Maskers: []access.ExplainMasker{s.maskText}, ValidateCondition: policy.ValidateApprovalCondition, EvalCondition: policy.EvalApprovalCondition})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles,
 		Channels: agenticChannels{s}, PlanLimits: s.Limits})
 	// teams and members read s.Identity, which is set below, before any request is served.

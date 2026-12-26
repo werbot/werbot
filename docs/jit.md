@@ -15,6 +15,8 @@ A request is possible only when an approval policy matches it. `werbot ls` and t
 
 Where a module of an Enterprise build takes part in new requests (ITSM, on-call), only some requests are created at the same time ([scaling.md](scaling.md#postgresql)). The next ones wait up to 5 seconds and are then refused with `too many calls of this kind at the moment, nothing has changed, try again later`. Break-glass requests do not wait for the others; a person creates one of them at a time.
 
+One person can make 300 requests a minute in an organization ([mfa.md](mfa.md#rate-limits)); the next one is refused with `too many requests for approval, try again in a minute`.
+
 A request of a person with [support access](support-access.md) always waits for a person of the organization, also where the policy would approve it by itself. Break-glass is refused to them.
 
 A request is `pending` until an approver decides or it expires. The requester can cancel it while it is pending. An approved request creates one grant per resource; a grant ends at its `expires_at`, on revoke or under a lock. Every step is audited: `access.request.create`, `access.request.approve`, `access.request.deny`, `access.request.cancel`, `approval.expire`, `access.grant.create` and `access.grant.revoke`.
@@ -24,8 +26,9 @@ With a module of an Enterprise build that computes risk, a request carries `risk
 Emails:
 
 - `access_request` goes to every possible approver of a new request, with a link to `<WERBOT_WEB_URL>/requests?id=<id>`.
+- After 5 `access_request` emails from one requester to one approver within 10 minutes, the approver gets one `access_requests_waiting` email every 2 minutes instead of one for each further request. It says how many requests of the requester wait for the approver at that moment; when none does, there is no email. The requests of an agent count for its sponsor. All requests are on **Requests** at once.
 - `access_decision` goes to the requester when a request is approved or denied.
-- `break_glass` goes to every owner and admin when someone uses break-glass.
+- `break_glass` goes to every owner and admin when someone uses break-glass, always at once.
 
 ## Request ticket
 
@@ -146,6 +149,7 @@ Break-glass is emergency access without waiting for an approver. It needs a poli
 - The reason is required; the grant lasts at most 1 hour (1 hour when no duration is given).
 - The request is approved at once and audited as `access.break_glass`; owners and admins get the `break_glass` email.
 - Sessions under a break-glass grant are recorded as usual, and their `session.start` audit event carries `data.break_glass = true`.
+- One person can make 30 break-glass requests a minute in an organization, apart from the 300 other requests ([mfa.md](mfa.md#rate-limits)). All agents of a person share 30 more. The next one is refused with `too many requests for approval, try again in a minute`. The first refusal of a minute is audited as `access.request.limit`, the others are not.
 - The grant is marked `needs_review`. An owner or admin reviews it on **Requests** (`ReviewBreakGlass`, audited as `access.break_glass.review`). The grant owner never reviews their own break-glass.
 
 ## Grants

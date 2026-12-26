@@ -231,7 +231,7 @@ func sendEvent(st relayStream, ev ObserveEvent) error {
 // streamCloseReason is the close reason of a stream whose Open failed with err.
 func streamCloseReason(err error) string {
 	switch {
-	case errors.Is(err, ErrBusy), errors.Is(err, ErrSpoolMax):
+	case errors.Is(err, ErrBusy), errors.Is(err, ErrSpoolMax), errors.Is(err, ErrTooManyApprovals):
 		return "limit"
 	case errors.Is(err, ErrDenied), errors.Is(err, ErrTargetNotAllowed), errors.Is(err, ErrUnsupportedType),
 		errors.Is(err, ErrUnsupportedKind), errors.Is(err, ErrApprovalDenied), errors.Is(err, ErrApprovalTimeout),

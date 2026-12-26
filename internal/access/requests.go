@@ -156,7 +156,7 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	if err != nil {
 		return Approval{}, err
 	}
-	if err := s.limitSupport(ctx, p); err != nil {
+	if err := s.limitRequest(ctx, p, in.BreakGlass); err != nil {
 		return Approval{}, err
 	}
 	set, err := s.settings.AccessSettings(ctx, p.OrgID)

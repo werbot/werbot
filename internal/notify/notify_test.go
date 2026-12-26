@@ -82,6 +82,9 @@ func TestRenderAccessTemplates(t *testing.T) {
 			map[string]string{"url": "https://w.example/requests?id=1", "requester": "bob", "resource": "db <1>",
 				"duration": "2h", "reason": "fix <b>", "command": "rm -rf /tmp/<x>"},
 			[]string{`href="https://w.example/requests?id=1"`, "db &lt;1&gt;", "2h", "fix &lt;b&gt;", "rm -rf /tmp/&lt;x&gt;"}},
+		{"access_requests_waiting", "Requests of bob that wait for your decision: 295",
+			map[string]string{"url": "https://w.example/requests", "requester": "bob", "count": "295"},
+			[]string{`href="https://w.example/requests"`, "Requests of bob", "<strong>295</strong>"}},
 		{"access_decision", "Your request for env=prod was approved",
 			map[string]string{"url": "https://w.example/requests?id=2", "resource": "env=prod", "status": "approved", "comment": "ok <i>"},
 			[]string{`href="https://w.example/requests?id=2"`, "approved", "ok &lt;i&gt;"}},
@@ -166,6 +169,14 @@ func TestWorkerCancelsOnUnknownKey(t *testing.T) {
 	var cancel *river.JobCancelError
 	require.True(t, errors.As(err, &cancel), "got %v", err)
 	assert.Empty(t, m.sent)
+}
+
+// TestEmailPriority: what somebody waits for goes before all other emails, those of modules too.
+func TestEmailPriority(t *testing.T) {
+	for template, want := range map[string]int{"password_reset": 1, "invite": 1, "email_change": 1, "account_deletion": 1, "break_glass": 1, "support_access_emergency": 1,
+		"access_request": 2, "access_requests_waiting": 2, "agent_alert": 2, "module_report": 2} {
+		assert.Equal(t, want, SendEmailArgs{Template: template}.InsertOpts().Priority, template)
+	}
 }
 
 func TestQueueEnqueueTx(t *testing.T) {

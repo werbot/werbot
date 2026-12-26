@@ -27,14 +27,18 @@ RETURNING count`
 // outside the caller's effect transaction: the count then survives a rollback.
 // An error always comes with false (fail-closed).
 func Allow(ctx context.Context, pool *pgxpool.Pool, key string, limit int, window time.Duration) (bool, error) {
-	var n int
-	err := dbx.System(ctx, pool, dbx.ReasonRate, func(tx pgx.Tx) error {
+	n, err := Count(ctx, pool, key, window)
+	return err == nil && n <= limit, err
+}
+
+// Count is Allow for a caller that compares by itself: it returns how many calls of key the
+// window has with this one. Two calls never get the same number, unless Undo took one back.
+// The number means nothing when there is an error.
+func Count(ctx context.Context, pool *pgxpool.Pool, key string, window time.Duration) (n int, err error) {
+	err = dbx.System(ctx, pool, dbx.ReasonRate, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, allowSQL, key, window.Seconds()).Scan(&n)
 	})
-	if err != nil {
-		return false, err
-	}
-	return n <= limit, nil
+	return n, err
 }
 
 // AllowAsync is Allow in one round trip with an asynchronous commit
@@ -50,6 +54,15 @@ func AllowAsync(ctx context.Context, pool *pgxpool.Pool, key string, limit int, 
 		return false, err
 	}
 	return n <= limit, nil
+}
+
+// Undo takes back one call of key that Allow has counted in its last window.
+func Undo(ctx context.Context, pool *pgxpool.Pool, key string) error {
+	return dbx.System(ctx, pool, dbx.ReasonRate, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE rate_limit SET count = count - 1
+			WHERE key = $1 AND count > 0 AND window_start = (SELECT max(window_start) FROM rate_limit WHERE key = $1)`, key)
+		return err
+	})
 }
 
 // GC deletes the windows that started more than olderThan ago and returns

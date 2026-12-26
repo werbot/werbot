@@ -195,3 +195,23 @@ func TestRateAllowAsync(t *testing.T) {
 		assert.Equal(t, "on", mode)
 	}
 }
+
+// TestUndo: Undo gives back one call of the last window of its key and nothing below zero.
+func TestUndo(t *testing.T) {
+	ctx := context.Background()
+	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
+	allowed := func(key string) bool {
+		ok, err := rate.Allow(ctx, pool, key, 1, time.Minute)
+		require.NoError(t, err)
+		return ok
+	}
+	require.True(t, allowed("a"))
+	require.True(t, allowed("b"))
+	for _, key := range []string{"a", "a", "unknown"} {
+		require.NoError(t, rate.Undo(ctx, pool, key))
+	}
+	assert.True(t, allowed("a"))
+	assert.False(t, allowed("a"))
+	assert.False(t, allowed("b"), "another key")
+}

@@ -49,7 +49,8 @@ func SeverityOf(n Native) int {
 	switch {
 	case IsFinding(n):
 		return severityHigh
-	case n.Action == "session.deny", n.Action == "auth.mfa.fail", n.Action == "access.request.deny", DecisionOf(n) == "deny":
+	case n.Action == "session.deny", n.Action == "auth.mfa.fail", n.Action == "access.request.deny",
+		n.Action == "access.request.limit", DecisionOf(n) == "deny":
 		return severityMedium
 	}
 	return severityInformational

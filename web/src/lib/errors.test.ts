@@ -149,6 +149,11 @@ test('a refused emergency access says when the next one is possible, in the read
 	expect(refused('support access was denied')).toBe(m.error_support_emergency_denied({ time }));
 });
 
+test('too many requests for approval say when to try again', () => {
+	const refused = new ConnectError('too many requests for approval, try again in a minute: too many requests', Code.ResourceExhausted);
+	expect(errorMessage(refused)).toBe('Too many requests for approval. Try again in a minute.');
+});
+
 test('every refusal of a support request has its own words', () => {
 	const cases: [Code, string, () => string][] = [
 		[Code.PermissionDenied, 'instance admin required: permission denied', m.error_instance_admin_required],

@@ -24,7 +24,8 @@ import (
 // (reuseCommand): an agent run on any resource, a person only on a resource
 // whose type runs queries, whose client reruns the query once approved.
 // An agent run's command that a step of an approved plan of the run covers
-// (matchPlan) is approved by the plan and stores nothing.
+// (matchPlan) is approved by the plan and stores nothing. Only a new approval
+// counts for AsksPerMinute.
 func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApprovalInput) (Approval, error) {
 	if in.Command == "" {
 		return Approval{}, invalid("command is required")
@@ -37,18 +38,15 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 	a := Approval{OrgID: in.OrgID, RequesterID: in.UserID, Kind: KindCommand, AgentRunID: in.AgentRunID, ResourceID: &in.ResourceID,
 		InstanceID: &in.InstanceID, Command: in.Command, CommandSHA256: sum[:], Classes: in.Classes}
 	stamp(&a)
-	if len(s.activeContexts(ctx, a.OrgID)) > 0 { // only a new approval goes to the providers
-		found, ok, err := s.existingCommand(ctx, a)
-		if err != nil || ok {
-			return found, err
-		}
-		if _, err := s.contextFor(ctx, &a); err != nil {
-			return Approval{}, err
-		}
+	found, ok, err := s.existingCommand(ctx, a)
+	if err != nil || ok {
+		return found, err
+	}
+	if err := s.admit(ctx, &a); err != nil {
+		return Approval{}, err
 	}
 	err = s.tx(ctx, in.OrgID, in.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
-		found, ok, err := existing(ctx, st, tx, a)
-		if err != nil || ok {
+		if found, ok, err = existing(ctx, st, tx, a); err != nil || ok {
 			a = found
 			return err
 		}
@@ -57,6 +55,9 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 	})
 	if err != nil {
 		return Approval{}, err
+	}
+	if ok {
+		s.uncountAsk(ctx, a)
 	}
 	return a, nil
 }
@@ -87,12 +88,16 @@ func existing(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a Approval) (Appr
 // for a: pending, or approved within AgentApprovalReuse, of the same resource
 // and command. The found one moves to a's instance, so its decision reaches
 // the asking gateway. ok is false for a person's command on a resource whose
-// type runs no queries, or when none is found.
+// type runs no queries, or when none is found. Until the end of the transaction
+// nobody else looks for or opens an approval of the same command.
 func reuseCommand(ctx context.Context, st *dbq.Queries, a Approval) (_ Approval, ok bool, err error) {
 	if a.AgentRunID == nil {
 		if ok, err := queryResource(ctx, st, a); !ok || err != nil {
 			return a, false, err
 		}
+	}
+	if err := st.LockCommand(ctx, fmt.Sprintf("command:%s:%s:%v:%s:%x", a.OrgID, a.RequesterID, a.AgentRunID, *a.ResourceID, a.CommandSHA256)); err != nil {
+		return a, false, err
 	}
 	row, err := st.ReuseCommandApproval(ctx, dbq.ReuseCommandApprovalParams{OrgID: a.OrgID, GatewayInstanceID: *a.InstanceID,
 		AgentRunID: a.AgentRunID, RequesterUserID: a.RequesterID, ResourceID: *a.ResourceID, CommandSha256: a.CommandSHA256,
@@ -162,7 +167,7 @@ func (s *Service) createCommand(ctx context.Context, st *dbq.Queries, tx pgx.Tx,
 	if err := s.pendingEvent(ctx, tx, a, to); err != nil {
 		return a, err
 	}
-	return a, s.mail(ctx, tx, to, "access_request", s.requestMail(e, a, ttl))
+	return a, s.mailRequest(ctx, tx, e, a, to)
 }
 
 // GetApproval returns approval id of orgID.

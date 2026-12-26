@@ -19,7 +19,7 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// jobInserter is session's queue on s.Jobs for Recordings, which is built
+// jobInserter is the queue on s.Jobs for Recordings and access, which are built
 // before the River client: the client takes the querylog.ingest worker.
 type jobInserter struct{ s *services }
 

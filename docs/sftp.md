@@ -100,7 +100,7 @@ https://werbot.example.com/requests?id=0199f0c2-…
 ```
 
 - Approved: stderr reads `Approved`, the gateway decides the operation again on its current policy and evaluates its paths again. When they now hit other folder rules, the operation is refused with `path rules changed during the approval; retry`.
-- Denied, timed out, or the server unreachable: the operation is refused with `approval denied`, `approval timed out` or `approval unavailable, try again later`; the session goes on.
+- Denied, timed out, past the [limit of requests](mfa.md#rate-limits), or the server unreachable: the operation is refused with `approval denied`, `approval timed out`, `too many approval requests, try again in a minute` or `approval unavailable, try again later`; the session goes on.
 - The gateway decides requests one at a time, in order, so a wait stops every later request of the session. One approval covers one operation: a batch upload under an approval rule asks once per file. For bulk work, use a folder rule or a JIT grant ([jit.md](jit.md)).
 
 ## Query log

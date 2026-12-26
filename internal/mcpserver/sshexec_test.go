@@ -210,6 +210,7 @@ func TestGatewayStatus(t *testing.T) {
 		{"Access denied\r\n", 1, "denied", "Access denied"},
 		{"Command denied: approval denied\r\n", 1, "denied", "Command denied: approval denied"},
 		{"Approval timed out\r\n", 1, "denied", "Approval timed out"},
+		{"Command not run: too many approval requests, try again in a minute\r\n", 1, "error", "Command not run: too many approval requests, try again in a minute"},
 		{"Agent limit exceeded\r\n", 1, "error", "Agent limit exceeded"},
 		{"Agent run is not active\r\n", 1, "error", "Agent run is not active"},
 		{"Gateway is not ready, try again later\r\n", 1, "error", "Gateway is not ready, try again later"},

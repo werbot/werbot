@@ -16,9 +16,11 @@ import (
 var (
 	ErrApprovalDenied  = errors.New("approval denied")
 	ErrApprovalTimeout = errors.New("Approval timed out") //nolint:staticcheck // the user reads this text
+	// ErrTooManyApprovals: past the limit of approval requests of the user nobody was asked.
+	ErrTooManyApprovals = errors.New("too many approval requests, try again in a minute")
 )
 
-// CommandDeniedError is a refused command; Err is ErrDenied or ErrApprovalDenied,
+// CommandDeniedError is a refused command; Err is ErrDenied, ErrApprovalDenied or ErrTooManyApprovals,
 // Message the @message of the deciding rule and Reasons the ids of the
 // policies that decided it.
 type CommandDeniedError struct {
@@ -29,13 +31,16 @@ type CommandDeniedError struct {
 
 // Error is the text the user reads: "Command denied: <Message>"; without a
 // message a refused approval reads "Command denied: approval denied" and a
-// plain deny "Access denied", as a refused connection does.
+// plain deny "Access denied", as a refused connection does. Past the limit of
+// approval requests nobody denied it: "Command not run: <why>".
 func (e *CommandDeniedError) Error() string {
 	switch {
 	case e.Message != "":
 		return "Command denied: " + e.Message
 	case errors.Is(e.Err, ErrApprovalDenied):
 		return "Command denied: approval denied"
+	case errors.Is(e.Err, ErrTooManyApprovals):
+		return "Command not run: " + ErrTooManyApprovals.Error()
 	}
 	return "Access denied"
 }

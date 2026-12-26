@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -32,6 +34,7 @@ type Config struct {
 	Maskers []ExplainMasker                         // run after Mask, in order
 
 	Channels ChannelQueue // nil: no approval channels
+	Jobs     JobQueue     // nil: every new request mails its approvers at once, however many there are
 
 	// Auto-approval conditions of manual policies (policy.ValidateApprovalCondition,
 	// policy.EvalApprovalCondition). Nil ValidateCondition refuses every
@@ -43,6 +46,11 @@ type Config struct {
 // EmailQueue queues an email inside the caller's transaction.
 type EmailQueue interface {
 	EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error
+}
+
+// JobQueue inserts a River job inside the caller's transaction (*river.Client).
+type JobQueue interface {
+	InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) (*rivertype.JobInsertResult, error)
 }
 
 // Settings are the organization settings of approvals and grants.

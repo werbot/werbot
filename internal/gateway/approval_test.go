@@ -255,6 +255,42 @@ func TestApprovalRequestRejected(t *testing.T) {
 	e.requireDenial(t, "approval_denied")
 }
 
+// Past the limit of approval requests the command does not run and the user reads why and
+// when to try again, on Notice. It is neither a denial of the approvers nor reported as one,
+// also for an agent, whose run it does not pause; the next request may pass.
+func TestApprovalRequestLimited(t *testing.T) {
+	const text = "Command not run: too many approval requests, try again in a minute"
+	check := func(t *testing.T, e *pipeEnv, a *fakeApprovals) {
+		a.reqErr = ErrTooManyApprovals
+		var notice bytes.Buffer
+		_, _, err := e.openWrite(t.Context(), &notice)
+		require.ErrorIs(t, err, ErrTooManyApprovals)
+		require.Equal(t, text, openText(err, "x", KindExec, nil))
+		require.True(t, noticed(err))
+		require.Equal(t, "limit", streamCloseReason(err))
+		require.Empty(t, notice.String(), "no wait was announced")
+		require.Zero(t, e.startCalls())
+		require.Empty(t, e.p.denials.take())
+
+		a.reqErr, a.status = nil, "approved"
+		_, _, err = e.openWrite(t.Context(), nil)
+		require.NoError(t, err)
+		require.Equal(t, 1, e.startCalls())
+	}
+	t.Run("person", func(t *testing.T) {
+		e, a := newApprovalEnv(t, askOps)
+		check(t, e, a)
+	})
+	t.Run("agent", func(t *testing.T) {
+		e, ctl := newAgentEnv(t)
+		e.f.setPolicy(agentPolicy(t, e.m, agentApprovalPolicies, nil, testAgent{"a1", "u1", "active"}))
+		a := &fakeApprovals{ttl: 5 * time.Minute, statuses: []string{"pending"}}
+		e.f.with(func(f *fakeControl) { f.approvals = a })
+		check(t, e, a)
+		require.Empty(t, ctl.recorded())
+	})
+}
+
 func TestFormatWait(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		5 * time.Minute:                          "5m",

@@ -23,7 +23,7 @@ type Mailer interface {
 }
 
 // SendEmailArgs is the send_email job. Template is "invite", "password_reset",
-// "email_change", "account_deletion", "access_request", "access_decision", "break_glass",
+// "email_change", "account_deletion", "access_request", "access_requests_waiting", "access_decision", "break_glass",
 // "agent_alert", "host_cert_expiring", "gateway_version_notice", "audit_sink_failing", "license_expiring",
 // "license_over_limit", "support_access_requested" or "support_access_emergency" (or a module template
 // of AddTemplate); SealedData is the secretbox-sealed JSON of the template data, so links with one-time
@@ -41,9 +41,16 @@ type SendEmailArgs struct {
 // Kind implements river.JobArgs.
 func (SendEmailArgs) Kind() string { return "send_email" }
 
-// InsertOpts routes every email job to the email queue.
-func (SendEmailArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueEmail, MaxAttempts: 5}
+// urgent are the templates that go before all others: somebody waits for the link, or for help.
+var urgent = map[string]bool{"password_reset": true, "invite": true, "email_change": true, "account_deletion": true, "break_glass": true, "support_access_emergency": true}
+
+// InsertOpts routes every email job to the email queue, the urgent ones to its front.
+func (a SendEmailArgs) InsertOpts() river.InsertOpts {
+	opts := river.InsertOpts{Queue: jobs.QueueEmail, MaxAttempts: 5, Priority: 2}
+	if urgent[a.Template] {
+		opts.Priority = 1
+	}
+	return opts
 }
 
 //go:embed templates/*.html
@@ -55,7 +62,10 @@ var subjects = map[string]func(d map[string]string) string{
 	"email_change":     func(map[string]string) string { return "Confirm your new Werbot email" },
 	"account_deletion": func(map[string]string) string { return "Confirm deletion of your Werbot account" },
 	"access_request":   func(d map[string]string) string { return d["requester"] + " requests access to " + d["resource"] },
-	"access_decision":  func(d map[string]string) string { return "Your request for " + d["resource"] + " was " + d["status"] },
+	"access_requests_waiting": func(d map[string]string) string {
+		return "Requests of " + d["requester"] + " that wait for your decision: " + d["count"]
+	},
+	"access_decision": func(d map[string]string) string { return "Your request for " + d["resource"] + " was " + d["status"] },
 	"break_glass": func(d map[string]string) string {
 		return "Break-glass access to " + d["resource"] + " by " + d["requester"]
 	},

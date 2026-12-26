@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,8 +42,8 @@ type SessionHooks struct {
 	// user, resource and address: a request sets only its operation fields.
 	PDP PDP
 	// Approve requests an approval and waits for it: nil once approved;
-	// ErrApprovalDenied, ErrApprovalTimeout, ErrNotReady or the context
-	// error. notify gets the ticket before any wait; timeout 0 marks an
+	// ErrApprovalDenied, ErrApprovalTimeout, ErrTooManyApprovals, ErrNotReady
+	// or the context error. notify gets the ticket before any wait; timeout 0 marks an
 	// approval granted before, with no wait.
 	Approve func(ctx context.Context, in ApprovalInput, notify func(id, url string, timeout time.Duration) error) error
 	// Approver requests an approval without waiting (retry mode).
@@ -182,13 +183,15 @@ func (s sessionPDP) with(r AccessRequest) AccessRequest {
 
 // approveQuery requests an approval of an operation of s and waits for it,
 // holding the idle limit meanwhile. An unreachable server is ErrNotReady, a
-// refused request ErrApprovalDenied.
+// refused request ErrApprovalDenied, one past the limit ErrTooManyApprovals.
 func (p *Pipeline) approveQuery(ctx context.Context, s *Session, in ApprovalInput, notify func(id, url string, timeout time.Duration) error) error {
 	defer p.active.hold(s.ID)()
 	t, err := p.ctl.RequestApproval(ctx, queryApproval(s, in))
 	switch {
 	case unreachable(err):
 		return controlErr(err)
+	case errors.Is(err, ErrTooManyApprovals):
+		return err
 	case err != nil:
 		p.log.Warn("approval: request refused", "session_id", s.ID, "error", err)
 		return ErrApprovalDenied

@@ -1,6 +1,7 @@
 package mcpconnector
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
@@ -106,11 +107,8 @@ func refusal(v dbproxy.Verdict) (string, map[string]string) {
 	if v.ApprovalID != "" {
 		return v.Message, map[string]string{metaApprovalID: v.ApprovalID, metaApprovalURL: v.ApprovalURL}
 	}
-	msg := v.Message
-	if msg == "" {
-		msg = "access denied"
-	}
-	return "werbot: tool call denied: " + msg, nil
+	v.Message = cmp.Or(v.Message, "access denied")
+	return dbproxy.RefusedText("tool call", v), nil
 }
 
 // refresh lists the upstream's tools into the catalog with the session

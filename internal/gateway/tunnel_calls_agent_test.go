@@ -72,6 +72,9 @@ func (f *agentTunnel) RequestApproval(_ context.Context, r *connect.Request[gate
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.approvals = append(f.approvals, r.Msg)
+	if f.err != nil {
+		return nil, f.err
+	}
 	return connect.NewResponse(&gatewayv1.RequestApprovalResponse{ApprovalId: "a1", Status: "approved", ExpiresAt: timestamppb.Now()}), nil
 }
 
@@ -153,6 +156,10 @@ func TestTunnelAgentCalls(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "approved", tk.Status)
 	assert.Equal(t, run.String(), f.approvals[0].GetAgentRunId())
+	f.err = connect.NewError(connect.CodeResourceExhausted, errors.New("too many requests"))
+	_, err = c.RequestApproval(t.Context(), approvalRequest{UserID: testUserID, ResourceID: uuid.New(), Command: "mkdir x"})
+	require.ErrorIs(t, err, ErrTooManyApprovals)
+	f.err = nil
 
 	code := int32(3)
 	sum := make([]byte, 32)

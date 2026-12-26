@@ -115,7 +115,7 @@ func (s *Service) newPlan(ctx context.Context, a Approval, runEnd time.Time) (Ap
 		return Approval{}, err
 	}
 	stamp(&a)
-	if _, err := s.contextFor(ctx, &a); err != nil {
+	if err := s.admit(ctx, &a); err != nil {
 		return Approval{}, err
 	}
 	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st *dbq.Queries, tx pgx.Tx) error {

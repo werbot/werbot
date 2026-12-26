@@ -128,7 +128,7 @@ func (s *Service) tell(ctx context.Context, st *dbq.Queries, tx pgx.Tx, l locked
 	}
 	switch {
 	case out.Status == StatusPending:
-		return s.mail(ctx, tx, notified, "access_request", s.pendingMail(l.e, out))
+		return s.mailRequest(ctx, tx, l.e, out, notified)
 	case out.Status == StatusExpired && l.a.Kind != KindAccess:
 		return nil
 	}

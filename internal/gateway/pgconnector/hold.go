@@ -178,7 +178,7 @@ func deniedText(v dbproxy.Verdict) string {
 	if v.ApprovalID != "" && v.Message == dbproxy.RetryMessage(v.ApprovalID, v.ApprovalURL) {
 		return v.Message
 	}
-	return "werbot: query denied: " + v.Message
+	return dbproxy.RefusedText("query", v)
 }
 
 // parseRefused marks the statement the last Parse stored as refused: the

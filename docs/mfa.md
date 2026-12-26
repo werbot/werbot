@@ -162,7 +162,9 @@ Counters live in PostgreSQL, so every replica shares them. A refused call answer
 | TOTP and recovery code: 5 attempts, **successful ones too** | user | 5 minutes |
 | Switch to another organization: 30 | user | 1 minute |
 | Approved CLI, device and MCP sign-ins and new agent profiles: 300 together | user | 1 minute |
-| Access requests during a support access: 30 | user | 1 minute |
+| New access requests, command approvals and plans, by hand and by agents: 300 together | organization and user | 1 minute |
+| Break-glass requests: 30 by hand, and 30 by all agents of the user together | organization and user | 1 minute |
+| Access requests during a support access: 30 | organization and user | 1 minute |
 | `POST /oauth/token`: 60 requests | client IP | 1 minute; answers 429 with `Retry-After: 60` |
 | Device flow poll faster than 5 seconds | device code | the token endpoint answers `slow_down` |
 
@@ -171,6 +173,7 @@ Notes:
 - The MFA counter counts successes. A user who is busy (many connects, each with a TOTP code) can lock their own MFA for up to 5 minutes. A passkey confirmation does not count.
 - Without a trusted proxy the server cannot see client IPs: all users share one IP bucket. Set `WERBOT_TRUSTED_PROXIES` ([configuration.md](configuration.md#behind-a-reverse-proxy)).
 - Counter keys contain email addresses and client IPs. A job deletes keys older than 2 hours.
+- The requests of an agent count for its sponsor. Only the break-glass requests of agents have a count beside the one of the sponsor, so they never use up the emergency access of that person. A command that finds its open or approved request, or a step of an approved plan, does not count. An access or break-glass request that is refused for another reason, such as no policy for it or an unknown resource, counts. Past the limit nothing is stored, audited or mailed, and the command does not run ([policies.md](policies.md#command-approvals)). Of the break-glass requests refused in a minute, only the first by hand and the first by an agent of the person are audited, as `access.request.limit`.
 - Agents use the token endpoint too (token exchange): a shared NAT can reach 60 requests per minute.
 
 ## Audit

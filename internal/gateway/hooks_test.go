@@ -155,6 +155,12 @@ func TestHooksApproveQuery(t *testing.T) {
 		require.ErrorIs(t, h.Approve(t.Context(), in, notify), notifyErr, "a failed notice ends the wait")
 		appr.reqErr = errors.New("refused")
 		require.ErrorIs(t, h.Approve(t.Context(), in, notify), ErrApprovalDenied)
+
+		appr.reqErr, got = ErrTooManyApprovals, nil
+		require.ErrorIs(t, h.Approve(t.Context(), in, notify), ErrTooManyApprovals)
+		_, err := h.Approver.RequestApproval(t.Context(), in.Command, in.Classes, in.Reasons)
+		require.ErrorIs(t, err, ErrTooManyApprovals)
+		assert.Empty(t, got, "no ticket")
 	})
 }
 
