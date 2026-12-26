@@ -223,7 +223,7 @@ Starting an export needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-acti
 A ready export can be downloaded for 7 days or until a newer one [replaces](#a-new-export-replaces-the-earlier-one) it, by any owner, as often as needed. Each download needs a fresh second factor too:
 
 - The page asks for the factor when the last one is more than 5 minutes old, then the browser gets the file. Starting the same download again later asks again.
-- A download that runs goes on, however long it takes. It ends when the client takes no data for 5 minutes, and when the server that sends it stops.
+- A download that runs goes on, however long it takes. It ends when the client takes no data for 5 minutes, and when the server that sends it stops. A client that takes nothing at all from an HTTP/2 connection to the server loses it after 2 to 4 minutes.
 - There are no byte ranges: a download that broke off starts again from the beginning. A file that was cut is shorter than the size the server announced, so the browser reports it as failed.
 - Each server sends at most 2 downloads of one organization at once. A third one gets the status 503.
 - The address `/api/exports/<export id>` works only with the browser session of an owner, not with a CLI or agent token.

@@ -101,6 +101,11 @@ func proxied(path string) bool {
 	return path == mcpPath || path == installPath || slices.ContainsFunc(apiPrefixes, func(p string) bool { return strings.HasPrefix(path, p) })
 }
 
+// ClientLimits are the times for a slow client. The API server has shorter ones and
+// answers first; the proxy can pass that answer on when it no longer waits for the body.
+var ClientLimits = httpserver.Limits{Body: 65 * time.Second, Gap: 35 * time.Second, Answer: 5 * time.Minute,
+	Steady: func(r *http.Request) bool { return r.URL.Path == mcpPath }}
+
 // protect refuses cross-origin changing requests to next. It trusts no origin:
 // browsers call the API on the origin that served them the UI. /mcp passes,
 // the API server checks its Origin itself.
@@ -177,7 +182,7 @@ func Handler(cfg Config, ui fs.FS, draining *atomic.Bool, reg *metrics.Registry,
 	if err != nil {
 		return nil, err
 	}
-	return clientip.Middleware(cfg.TrustedProxies)(protected), nil
+	return httpserver.Pace(clientip.Middleware(cfg.TrustedProxies)(protected), ClientLimits), nil
 }
 
 // Run serves Handler on cfg.Addr (and /metrics on cfg.MetricsAddr when set)

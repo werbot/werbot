@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync/atomic"
+	"time"
 
 	"connectrpc.com/connect"
 	"connectrpc.com/validate"
@@ -60,6 +61,11 @@ func poolMetrics(pool *pgxpool.Pool) *metrics.Registry {
 	return reg
 }
 
+// clientLimits are the times for a client that is slow. A tool call of /mcp may bring a
+// file, every other body is small. The download of an export has a longer limit of its own.
+var clientLimits = httpserver.Limits{Body: time.Minute, Gap: 30 * time.Second, Answer: 2 * time.Minute,
+	Steady: func(r *http.Request) bool { return r.URL.Path == mcpPath }}
+
 // handlerOptions are the options of every public Connect handler.
 func handlerOptions(s *services, logger *slog.Logger) connect.HandlerOption {
 	return connect.WithHandlerOptions(
@@ -99,7 +105,8 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	support := supportaccess.Gate(mux, hostmodules.SupportProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes),
 		s.Sessions.RecordedSession, s.Sessions.SupportLeft, pool, logger)
 	gated := orglife.Gate(support, hostmodules.MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes), s.planFrozen, logger)
-	api, err := crossOrigin(cfg, identity.Middleware(s.Identity, bearer)(agentRoutes(gated)))
+	signedIn := supportaccess.Recheck(agentRoutes(gated), identity.StillSignedIn(s.Identity, bearer), logger)
+	api, err := crossOrigin(cfg, identity.Middleware(s.Identity, bearer)(signedIn))
 	if err != nil {
 		return routes{}, err
 	}
@@ -123,7 +130,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 		mux.Handle("/", http.NotFoundHandler())
 	}
 	r.mcp = mcp
-	r.handler = clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, api))
+	r.handler = httpserver.Pace(clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, api)), clientLimits)
 	return r, nil
 }
 

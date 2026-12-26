@@ -1,6 +1,7 @@
 package supportaccess
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -31,16 +32,17 @@ var errEnded = errors.New("unauthenticated")
 // Left returns how long the support access of p still lasts, zero once it has ended.
 type Left func(ctx context.Context, p principal.Principal) (time.Duration, error)
 
-// exchange is one request of support and its answer. The client decides how long both
-// take, so the access is looked at again on the way: after its end no body reaches a
-// handler and no answer the client. A request that only waits costs nothing, and
-// nothing runs beside it.
+// exchange is one request and its answer. The client decides how long both take, so the
+// access of support, or the sign-in of anybody (Recheck), is looked at again on the way:
+// after its end no body reaches a handler and, of support, no answer the client. A
+// request that only waits costs nothing, and nothing runs beside it.
 type exchange struct {
 	http.ResponseWriter
 	left    func() (time.Duration, error)
-	before  http.Header // the headers from before the handler
-	started bool        // the header of the answer has been sent
-	ends    bool        // EndAccess: its answer leaves although the access has ended (mayAnswer)
+	every   time.Duration // how old the last look may be; 0 is accessCheck
+	before  http.Header   // the headers from before the handler
+	started bool          // the header of the answer has been sent
+	answers bool          // only the body needs a look: the answer leaves (mayAnswer)
 
 	mu   sync.Mutex // the body may be read while the answer is written
 	last time.Time
@@ -50,14 +52,19 @@ type exchange struct {
 // serve serves r by next while the access of p lasts.
 func (g *gate) serve(w http.ResponseWriter, r *http.Request, p principal.Principal) {
 	e := &exchange{ResponseWriter: w, before: w.Header().Clone(), last: time.Now(),
-		ends: r.URL.Path == werbotv1connect.SupportAccessServiceEndAccessProcedure,
-		left: func() (time.Duration, error) { return g.left(r.Context(), p) }}
+		answers: r.URL.Path == werbotv1connect.SupportAccessServiceEndAccessProcedure,
+		left:    func() (time.Duration, error) { return g.left(r.Context(), p) }}
 	body := r.WithContext(r.Context())
 	body.Body = watchedBody{r.Body, e}
 	next, err := g.admit(body, p)
 	if err == nil {
 		next.ServeHTTP(e, body)
 	}
+	g.finish(w, r, e, err)
+}
+
+// finish answers what e has cut, or what was refused with err before a handler.
+func (g *gate) finish(w http.ResponseWriter, r *http.Request, e *exchange, err error) {
 	switch {
 	case e.over != nil && e.started:
 		panic(http.ErrAbortHandler) // so that the client does not take the part for the whole
@@ -75,7 +82,7 @@ func (e *exchange) check() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := time.Now()
-	if e.over != nil || now.Sub(e.last) < accessCheck {
+	if e.over != nil || now.Sub(e.last) < cmp.Or(e.every, accessCheck) {
 		return e.over
 	}
 	e.last = now
@@ -89,9 +96,9 @@ func (e *exchange) check() error {
 
 // mayAnswer is check before a part of the answer leaves. The person who has ended the
 // own access hears that it worked: the answer of EndAccess has the own request and
-// nothing else. Its body is looked at as every other one.
+// nothing else. Its body is looked at as every other one, and so is that of a member.
 func (e *exchange) mayAnswer() error {
-	if !e.ends {
+	if !e.answers {
 		return e.check()
 	}
 	e.mu.Lock()
@@ -137,13 +144,13 @@ func (e *exchange) Flush() {
 // Unwrap lets a WebSocket take the connection while the access lasts: the relay and the
 // gateway end those of support themselves.
 func (e *exchange) Unwrap() http.ResponseWriter {
-	if e.check() != nil {
+	if e.mayAnswer() != nil {
 		return nil
 	}
 	return e.ResponseWriter
 }
 
-// watchedBody is the body of a request of support.
+// watchedBody is the body of an exchange.
 type watchedBody struct {
 	io.ReadCloser
 	e *exchange
@@ -151,6 +158,9 @@ type watchedBody struct {
 
 func (b watchedBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return 0, err // no handler gets a whole body any more, so there is nothing to look at
+	}
 	if over := b.e.check(); over != nil {
 		return 0, over
 	}

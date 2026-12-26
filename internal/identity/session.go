@@ -140,7 +140,7 @@ func Middleware(s *Service, bearer BearerVerifier) func(http.Handler) http.Handl
 	errw := connect.NewErrorWriter()
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			p, mfa, found, err := s.credential(w, r, bearer)
+			p, mfa, found, err := s.credential(w.Header(), r, bearer)
 			switch {
 			case !found:
 			case err == nil:
@@ -177,9 +177,9 @@ func refuseUnavailable(w http.ResponseWriter, r *http.Request, errw *connect.Err
 }
 
 // credential resolves the request's Bearer token or, without an
-// Authorization header, its session cookie, set again when the session was
-// extended; found is false when the request carries neither.
-func (s *Service) credential(w http.ResponseWriter, r *http.Request, bearer BearerVerifier) (p principal.Principal, mfa mfaState, found bool, err error) {
+// Authorization header, its session cookie, set again in the headers answer when the
+// session was extended; found is false when the request carries neither.
+func (s *Service) credential(answer http.Header, r *http.Request, bearer BearerVerifier) (p principal.Principal, mfa mfaState, found bool, err error) {
 	if authz := r.Header.Get("Authorization"); bearer != nil && authz != "" {
 		p, mfa, err = s.authenticateBearer(r.Context(), bearer, authz)
 		return p, mfa, true, err
@@ -191,7 +191,7 @@ func (s *Service) credential(w http.ResponseWriter, r *http.Request, bearer Bear
 	}
 	p, mfa, extended, err := s.authenticate(r.Context(), c.Value)
 	if err == nil && extended {
-		http.SetCookie(w, newSessionCookie(c.Value, sessionMaxAge, secure))
+		answer.Add("Set-Cookie", newSessionCookie(c.Value, sessionMaxAge, secure).String())
 	}
 	return p, mfa, true, err
 }

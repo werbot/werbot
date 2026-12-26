@@ -157,6 +157,22 @@ Set `WERBOT_TRUSTED_PROXIES` to the CIDRs of the proxies, so the client IP in se
 
 Without a trusted proxy the server sees the address of the proxy as the client IP, so every user shares one IP. Then the [login and token rate limits](mfa.md#rate-limits) per IP count all users together and sessions and audit show the proxy address. The [SSH relay](gateway.md#relay) hands this address to the gateway, so its IP and network rules judge the proxy too. Set `WERBOT_TRUSTED_PROXIES` whenever a proxy sits in front.
 
+## Slow clients
+
+The server ends a request whose client stands still. These times are fixed:
+
+| What the client does | Limit |
+| --- | --- |
+| Sends the body of a request | 1 minute for the whole body, then `408` or the Connect code `deadline_exceeded` |
+| Sends a tool call to `/mcp`, which may bring a file | 30 seconds without a byte, then `408`; no limit for the whole body |
+| Reads an answer, for example the replay of a recording | 2 minutes without reading on, then the connection or the HTTP/2 stream is closed; no limit for the whole answer |
+| Takes no byte at all from an HTTP/2 connection | 2 to 4 minutes. The limit is for the whole connection: it is closed with all its requests, also the download of an export |
+| Downloads the [export](organization-data.md#export) of an organization | 5 minutes without reading on |
+
+A body of 1 MiB, the largest that an API call may have, needs a line of about 140 kbit/s. Web terminals, the tunnel of the gateways and the SSH relay do not have these limits.
+
+When a body takes longer than a second, the server checks the sign-in and its rights again before the call runs. If the session was revoked or the role changed in the meantime, the call answers `401` and changes nothing.
+
 ## Separate web UI
 
 Run `werbot-server server` with `WERBOT_WEB_EMBEDDED=false`: it serves only the API, and `werbot-server web` serves the UI and proxies the API (`WERBOT_WEB_API_URL`). Set `WERBOT_WEB_URL` on the server to the UI address users open (links in emails and the trusted origin of browser requests; default `WERBOT_PUBLIC_URL`) and `WERBOT_TRUSTED_PROXIES` of the server to the subnet of `werbot-server web` (client IPs in sessions and audit). See [web.md](web.md).

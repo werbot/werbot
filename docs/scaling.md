@@ -36,6 +36,7 @@ The web terminal and the live view use WebSockets on `/api/terminal` and `/api/s
 
 - pass `Upgrade` and `Connection` (nginx: `proxy_http_version 1.1;`, `proxy_set_header Upgrade $http_upgrade;`, `proxy_set_header Connection $connection_upgrade;` with `map $http_upgrade $connection_upgrade { default upgrade; '' close; }`);
 - keep an idle connection at least 60 seconds: the server pings every browser connection every 30 seconds (nginx: `proxy_read_timeout 1h;`, as in the example `nginx.cluster.conf`);
+- pass request bodies on as they arrive or buffer them; the server gives a client 1 minute for a body and 2 minutes to go on reading an answer ([configuration.md](configuration.md#slow-clients));
 - pass `Origin` and the session cookie unchanged. `Origin` must equal the origin of `WERBOT_WEB_URL` (the relay takes a Bearer token and ignores both).
 
 Any replica may take the WebSocket; no sticky sessions are needed.

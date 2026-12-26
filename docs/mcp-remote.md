@@ -81,6 +81,7 @@ The server evaluates every step as the gateway would and returns each step's `de
 | More than 600 requests a minute per client session | `429` with `Retry-After: 60` |
 | Rate counter unavailable | `503` |
 | Body over 2 MiB | `413` |
+| No byte of the body for 30 seconds | `408` |
 | Not a single JSON-RPC object (batch, duplicate key, parse error), or `Mcp-Method` / `Mcp-Name` headers that differ from the body | `400` with a JSON-RPC error; header mismatch is code `-32020` |
 
 The rate counter and the outcome of a tool call are written asynchronously. If PostgreSQL crashes, the last 600 ms or so of `/mcp` rate counts and call outcomes may be lost (a call then stays `running` in the timeline). Authorization never depends on them. Login, MFA and OAuth limits are counted synchronously.
