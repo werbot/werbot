@@ -237,7 +237,7 @@ A membership can be disabled without removing the member (`membership.disabled_a
 - An SSF event `account-disabled` or `account-purged` (Enterprise, reason `ssf`).
 - The `idp.recheck` job, when a connector reports the user inactive (reason `idp`, [Recheck of connector links](#recheck-of-connector-links)).
 
-`identity.Deprovision` (`internal/identity/deprovision.go:103`) runs in one transaction of the caller, and a failed step rolls back all of it:
+`identity.Deprovision` (`internal/identity/deprovision.go:138`) runs in one transaction of the caller, and a failed step rolls back all of it. For a member who is disabled already it ends what is left, and where nothing is left it writes nothing. The steps:
 
 - It sets `disabled_at` and the reason.
 - It deletes the member's cookie sessions and revokes the CLI sessions, agent profiles and MCP clients included, with the reason `deprovision`. Approved CLI logins that have not fetched their tokens yet and logins waiting for the second factor end too.
@@ -255,7 +255,7 @@ Open SSH sessions end within 2 seconds of the commit, with `terminated`, or with
 
 - SCIM `active` true, a `POST /Users` with `active` true included. A `POST /Users` without `active` keeps the state of an existing membership.
 - An SSF event `account-enabled`.
-- **Reactivate** on the Members page (`MemberService.ReactivateMember`, `internal/identity/deprovision.go:179`): an owner or admin with a fresh second factor; only an owner reactivates an owner.
+- **Reactivate** on the Members page (`MemberService.ReactivateMember`, `internal/identity/reactivate.go:43`): an owner or admin with a fresh second factor; only an owner reactivates an owner.
 
 The role and the teams stay as they were. Nothing that ended comes back: the member signs in again, and grants, requests and agent runs are made again. `idp.recheck` never reactivates.
 

@@ -50,6 +50,29 @@ func TestShares(t *testing.T) {
 	}
 }
 
+// TestReadShares: the reads before a session starts have a share of each pool, nobody has all
+// of it, and with the others they leave connections of each pool of ten or more. The table of
+// docs/scaling.md has these numbers.
+func TestReadShares(t *testing.T) {
+	for n, want := range map[int32][3]int{4: {2, 1, 1}, 10: {2, 1, 1}, 20: {4, 1, 2}, 64: {12, 3, 6}} {
+		p := ReadPlaces(poolOf(t, n))
+		assert.Equal(t, want, [3]int{cap(p.all), p.each[0], p.each[2]}, "all, of a person, of an organization with %d connections", n)
+	}
+	for n := int32(1); n <= 200; n++ {
+		pool := poolOf(t, n)
+		p, taken := ReadPlaces(pool), 0
+		for _, one := range []*Places{RequestPlaces(pool), EmergencyPlaces(pool), MemberPlaces(pool), p} {
+			taken += cap(one.all)
+		}
+		assert.Positive(t, p.each[0], "%d connections", n)
+		assert.LessOrEqual(t, p.each[0], p.each[2], "%d connections", n)
+		assert.LessOrEqual(t, 2*p.each[2], cap(p.all), "%d connections", n)
+		if n >= 10 {
+			assert.Less(t, taken, int(n), "%d connections", n)
+		}
+	}
+}
+
 // waits runs a call of who that stays in its place until end is closed.
 func waits(p *Places, ctx context.Context, who []uuid.UUID, end <-chan struct{}) (in <-chan struct{}, done <-chan error) { //nolint:revive // the places first, as in a method
 	entered, answer := make(chan struct{}, 1), make(chan error, 1)

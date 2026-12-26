@@ -154,13 +154,18 @@ func TestDeprovisionAtomic(t *testing.T) {
 	}
 }
 
-// TestDeprovisionIdempotent: a disabled member is deprovisioned once.
+// TestDeprovisionIdempotent: a disabled member is asked for what is left, and as nothing is,
+// not a row of acme or of other changes. TestDeprovisionTwice (internal/app) has the same
+// with the real services.
 func TestDeprovisionIdempotent(t *testing.T) {
 	s := newDeprovStand(t)
 	require.NoError(t, s.deprovision(s.bob, ReasonSCIM, "scim:idp-1"))
 	require.Len(t, s.deps.calls, 3, "positive control")
+	b := busyStand{sys: dbtest.SystemPool(t, s.pool)}
+	before := [2]string{b.rows(t, s.org), b.rows(t, s.other)}
 	require.NoError(t, s.deprovision(s.bob, ReasonSSF, "ssf:stream-1"))
-	assert.Len(t, s.deps.calls, 3, "no dependency called again")
+	assert.Len(t, s.deps.calls, 6, "every dependency looks for something left")
+	assert.Equal(t, before, [2]string{b.rows(t, s.org), b.rows(t, s.other)})
 	assert.Len(t, s.events("member.deprovision"), 1)
 	disabled, _, _, _ := s.state("deprovision")
 	assert.Equal(t, "scim", disabled, "the first reason stays")

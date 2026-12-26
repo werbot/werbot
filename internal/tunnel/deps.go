@@ -10,6 +10,7 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
@@ -49,6 +50,9 @@ type Credentials interface {
 	// the verified agent_readonly credential, an mcp session the upstream
 	// credential of its user, any other session the primary one.
 	Reveal(ctx context.Context, s SessionStart, resourceType string) (Secret, error)
+	// AsksOutside reports whether Reveal may wait for a system outside, a token
+	// server or a key store, for a resource of resourceType.
+	AsksOutside(resourceType string) bool
 	// WriteCredential is the primary credential for one write of an open agent
 	// session of gw, approved for the statement whose SHA-256 is opSHA256.
 	WriteCredential(ctx context.Context, gw Gateway, sessionID, approvalID uuid.UUID, opSHA256 []byte) (Secret, error)
@@ -129,6 +133,7 @@ type Deps struct {
 	SecretStores SecretStores        // nil: GetSecretStoreAuth and IssueWorkloadJWT are unimplemented
 	ModuleCalls  ModuleCalls         // nil: every ModuleCall is an unknown module call
 	Requirements Requirements        // nil: no module requirements
+	Reads        *dbx.Places         // the places of the reads before a session; nil: those of the smallest pool
 	Country      func(netip.Addr) string
 	Metrics      *metrics.Registry // nil: a private registry
 	Logger       *slog.Logger      // nil: slog.Default()

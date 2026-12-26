@@ -24,12 +24,12 @@ type noPlace struct{ error }
 func (e noPlace) Unwrap() error  { return e.error }
 func (noPlace) SQLState() string { return "55P03" }
 
-// Places let only a part of the connections of a pool go to one kind of calls, those that
-// keep a connection while they wait for somebody else: a vendor, or the locks of a member.
-// The others find a connection meanwhile. A call takes its place before its connection and
-// before any lock, so nobody waits for a place who has what another one waits for. An
-// approval hook waits for a second one, of the few connections beside the pool: who has
-// that needs nothing else. Each replica counts for itself.
+// Places let only a part of the connections of a pool go to one kind of calls: those that
+// keep a connection while they wait for somebody else, a vendor or the locks of a member, and
+// those that come in any number (ReadPlaces). The others find a connection meanwhile. A call
+// takes its place before its connection and before any lock, so nobody waits for a place who
+// has what another one waits for. An approval hook waits for a second one, of the few
+// connections beside the pool: who has that needs nothing else. Each replica counts for itself.
 type Places struct {
 	all  chan struct{} // holds one token for each call that has its place
 	each []int         // the most of each owner that Do names
@@ -67,6 +67,16 @@ func EmergencyPlaces(pool *pgxpool.Pool) *Places {
 // MemberPlaces are a fifth of pool, for changes of members and accounts. An organization
 // has one: each change locks its owners, so a second one would only wait for the first.
 func MemberPlaces(pool *pgxpool.Pool) *Places { return NewPlaces(max(1, conns(pool)/5), 1) }
+
+// ReadPlaces are a fifth of pool, at least two, for the reads before a session starts. They
+// wait for nobody else, so a place is free again in the time of a few queries: with the
+// smallest pool they and all others take turns on its last connection. Each lane of a
+// person, such as the sign-ins from one address, has a quarter of them, so has the person
+// in all; an organization has at most half.
+func ReadPlaces(pool *pgxpool.Pool) *Places {
+	all := max(2, conns(pool)/5)
+	return NewPlaces(all, max(1, all/4), max(1, all/4), max(1, all/2))
+}
 
 // conns is the size of pool; 0 without one (unit tests).
 func conns(pool *pgxpool.Pool) int {

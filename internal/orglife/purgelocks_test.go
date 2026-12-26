@@ -98,6 +98,26 @@ func TestPurgeLocksMembersBeforeOrganization(t *testing.T) {
 	}
 }
 
+// TestPurgeQueuesForAccounts: the last step waits for a session start of a member, also in
+// another organization, in the queue of the account and without a lock of any account.
+func TestPurgeQueuesForAccounts(t *testing.T) {
+	t.Parallel()
+	r := newPurgerRig(t)
+	tx, err := r.sys.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	_, err = tx.Exec(t.Context(), "SELECT pg_advisory_xact_lock_shared(support_end_queue('00000000-0000-0000-0000-000000000000', $1))", r.a.Member)
+	require.NoError(t, err)
+	done := make(chan bool, 1)
+	go func() { more, _ := r.purger.Run(t.Context()); done <- more }()
+	r.waitLock(t, 1)
+	_, err = tx.Exec(t.Context(), "SELECT FROM users WHERE id IN (SELECT user_id FROM membership WHERE org_id = $1) FOR UPDATE NOWAIT", r.a.ID)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(t.Context()))
+	require.False(t, <-done)
+	r.requirePurged(t)
+}
+
 // TestPurgeAdminLeavesMeanwhile: A and B have an instance admin each, and that of B goes while
 // a purge of A waits for the lock of the installation. The answer comes under that lock:
 // nothing is deleted, and once somebody else can manage the installation the purge

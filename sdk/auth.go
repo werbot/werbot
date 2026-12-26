@@ -133,21 +133,29 @@ type Identity interface {
 	// (ref.Password) of a user with a second factor answers MFAToken instead
 	// of Token.
 	ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error)
-	// ChangingMembers runs fn, which opens a transaction of orgID that calls Deprovision,
-	// Reactivate, RevokeSessions or Provision. These wait for the locks of others with a
-	// connection of the pool, so only a few such transactions run at once, one for each
-	// organization, and the next ones wait before they take a connection. After 5 s fn does
-	// not run, and the error has the SQLSTATE 55P03 (method SQLState), as a wait for a lock
-	// that the database gave up: nothing has changed, try again later. Never call it in a
-	// transaction or in another ChangingMembers.
+	// ChangingMembers runs fn, which opens a transaction of orgID that calls CloseAccess,
+	// Deprovision, Reactivate, RevokeSessions or Provision. These wait for the locks of
+	// others with a connection of the pool, so only a few such transactions run at once, one
+	// for each organization, and the next ones wait before they take a connection. After 5 s
+	// fn does not run, and the error has the SQLSTATE 55P03 (method SQLState), as a wait for
+	// a lock that the database gave up: nothing has changed, try again later. Never call it
+	// in a transaction or in another ChangingMembers.
 	ChangingMembers(ctx context.Context, orgID uuid.UUID, fn func() error) error
+	// CloseAccess is the short first part of Deprovision, with the same arguments, refusals
+	// and event: it takes the locks and disables the membership. Under these locks the caller
+	// can look at the member again and roll back. Call Deprovision after it in the same tx:
+	// it ends the rest. As for Deprovision, tx must not have locked a membership of orgID
+	// before.
+	CloseAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error
 	// Deprovision disables the membership of userID in orgID for reason
 	// (ReasonSCIM, ReasonSSF, ReasonIdP or ReasonInactive; source, 1-128 bytes, names the
 	// caller): it ends the user's sessions there, revokes grants and
 	// approvals and ends the user's agent runs. Another reason or source is
-	// ErrInvalidArgument, a user outside orgID ErrNotFound. A disabled
-	// member is left as is; the last enabled owner is ErrLastOwner. These
-	// refusals keep tx usable.
+	// ErrInvalidArgument, a user outside orgID ErrNotFound. For a member who is
+	// disabled already it ends what is left and writes no second event; the last enabled
+	// owner is ErrLastOwner. These refusals keep tx usable. It waits for the session
+	// starts of the owners and of the user before it locks their memberships: tx must not
+	// have locked a membership of orgID itself before, or the two can deadlock.
 	Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error
 	// Reactivate enables a disabled membership; role and teams stay, no
 	// session is restored. An enabled member is left as is. A source outside
@@ -156,11 +164,13 @@ type Identity interface {
 	// a place left in its plan; both keep tx usable. Call Host.Grant for orgID
 	// before you open tx, as for Provision. Call it before Deprovision and
 	// RevokeSessions, or in a transaction of its own: after them it can
-	// deadlock with another change of the members.
+	// deadlock with another change of the members. As for Deprovision, tx must
+	// not have locked a membership of orgID before.
 	Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error
 	// RevokeSessions ends the user's sessions in orgID for reason, as
 	// Deprovision does, and keeps the membership. Another reason is
-	// ErrInvalidArgument, a user outside orgID ErrNotFound.
+	// ErrInvalidArgument, a user outside orgID ErrNotFound. As for Deprovision,
+	// tx must not have locked a membership of orgID before.
 	RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error
 	// Provision returns the user with in.Email and makes it a member of
 	// orgID; an existing membership keeps its role and stays disabled when

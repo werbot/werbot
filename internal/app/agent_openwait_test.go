@@ -56,7 +56,7 @@ func TestWaitOpen(t *testing.T) {
 					time.AfterFunc(tc.cancel, cancel)
 				}
 				tries, begin := 0, time.Now()
-				_, err := waitOpen(ctx, wait, func() (uuid.UUID, error) { tries++; return uuid.New(), tc.answer(tries) })
+				_, err := waitOpen(ctx, wait, func(context.Context) (uuid.UUID, error) { tries++; return uuid.New(), tc.answer(tries) })
 				require.ErrorIs(t, err, tc.want)
 				assert.Equal(t, tc.took, time.Since(begin))
 				assert.Equal(t, tc.tries, tries)

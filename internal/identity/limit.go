@@ -46,7 +46,7 @@ func checkInvited(ctx context.Context, tx pgx.Tx, org limits.Org, userID uuid.UU
 	if !errors.Is(full, sdk.ErrLimitReached) || c.Role != principal.RoleOwner {
 		return full
 	}
-	owners, err := newStore(tx).LockOrgOwners(ctx, *c.OrgID)
+	owners, err := lockOwners(ctx, newStore(tx), *c.OrgID, userID)
 	if err != nil || len(owners) == 0 {
 		return err
 	}

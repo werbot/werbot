@@ -57,14 +57,29 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 	if err != nil {
 		return nil, err
 	}
+	var res *gatewayv1.AuthenticateUserResponse
+	who, key := h.reads.signIn(g.OrgID, req.Msg)
+	err = h.reading(ctx, g.OrgID, who, source(ip), func() (err error) {
+		res, err = h.authenticate(ctx, g, req.Msg, ip, key)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(res), nil
+}
+
+// authenticate is AuthenticateUser of m in its place; key is that of reads.signIn.
+func (h *Handler) authenticate(ctx context.Context, g Gateway, m *gatewayv1.AuthenticateUserRequest, ip netip.Addr, key uuid.UUID) (*gatewayv1.AuthenticateUserResponse, error) {
 	at, err := h.d.Sessions.Now(ctx) // read first: an authentication is never stamped later than its lookup
 	if err != nil {
 		return nil, h.fail(ctx, "authentication time", err)
 	}
-	u, wt, err := h.userBy(ctx, g, req.Msg)
+	u, wt, err := h.userBy(ctx, g, m)
 	if err != nil {
 		return nil, h.fail(ctx, "authenticate user", err)
 	}
+	h.reads.remember(g.OrgID, key, u.ID)
 	if wt != nil {
 		ip = wt.ClientIP
 	}
@@ -74,10 +89,10 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 	}
 	res := &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
 		Country: h.d.Country(ip), Agent: agentInfo(u), Web: webTicketOf(wt), AuthenticatedAt: timestamppb.New(at)}
-	if err := h.setMFAAge(ctx, g, req.Msg, u, wt, res); err != nil {
+	if err := h.setMFAAge(ctx, g, m, u, wt, res); err != nil {
 		return nil, h.fail(ctx, "mfa age", err)
 	}
-	return connect.NewResponse(res), nil
+	return res, nil
 }
 
 // userBy resolves the identity m names; the web ticket is set only for one.
@@ -130,19 +145,7 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
-	typ, err := h.ownResource(ctx, g, s.ResourceID)
-	if err != nil {
-		return nil, err
-	}
-	route, err := h.route(ctx, g, s)
-	if err != nil {
-		return nil, err
-	}
-	secret, err := h.d.Credentials.Reveal(ctx, s, typ)
-	if err != nil {
-		return nil, h.fail(ctx, "reveal credential", err)
-	}
-	admin, err := h.adminCredential(ctx, g, s.ResourceID, route)
+	c, err := h.startCredentials(ctx, g, s)
 	if err != nil {
 		return nil, err
 	}
@@ -158,8 +161,8 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {
 		return nil, h.unrecorded(ctx, g, id, err)
 	}
-	res := &gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(secret),
-		AdminCredential: admin, RequiredModules: route.required}
+	res := &gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(c.secret),
+		AdminCredential: c.admin, RequiredModules: c.required}
 	if left > 0 {
 		res.AccessLeft = durationpb.New(left)
 	}

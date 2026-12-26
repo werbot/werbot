@@ -194,6 +194,8 @@ func (f *fake) Reveal(_ context.Context, _ SessionStart, resourceType string) (S
 	return f.secret, f.revealErr
 }
 
+func (*fake) AsksOutside(resourceType string) bool { return resourceType == "mcp" }
+
 func (f *fake) Start(_ context.Context, s SessionStart) (uuid.UUID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

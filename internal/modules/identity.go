@@ -56,6 +56,10 @@ func (h hostIdentity) ChangingMembers(ctx context.Context, orgID uuid.UUID, fn f
 	return h.svc.ChangingMembers(ctx, orgID, fn)
 }
 
+func (h hostIdentity) CloseAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {
+	return sdkErr(h.svc.CloseAccess(ctx, tx, orgID, userID, reason, source))
+}
+
 func (h hostIdentity) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {
 	return sdkErr(h.svc.Deprovision(ctx, tx, orgID, userID, reason, source))
 }

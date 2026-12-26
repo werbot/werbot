@@ -18,6 +18,7 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/gen/gateway/v1/gatewayv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 )
@@ -70,6 +71,7 @@ type Handler struct {
 	pushes  *metrics.Counter
 	gz      gzipCache // Connect messages, gzipped once for all streams
 
+	reads     *reads    // the places of the reads before a session
 	newBuilds newBuilds // snapshot builds shared by new streams
 }
 
@@ -81,7 +83,10 @@ func New(d Deps, hub *Hub) *Handler {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
-	h := &Handler{d: d, hub: hub, log: d.Logger,
+	if d.Reads == nil {
+		d.Reads = dbx.ReadPlaces(nil)
+	}
+	h := &Handler{d: d, hub: hub, log: d.Logger, reads: newReads(d.Reads),
 		streams: d.Metrics.Gauge("werbot_tunnel_streams", "Open gateway tunnel streams on this replica."),
 		pushes:  d.Metrics.Counter("werbot_snapshot_pushes_total", "Policy snapshots sent to gateways.")}
 	hub.attach(h)

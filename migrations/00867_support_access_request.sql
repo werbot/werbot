@@ -91,12 +91,16 @@ CREATE TRIGGER membership_support_fixed BEFORE UPDATE ON membership
         OR NEW.support_request_id IS NOT NULL AND (NEW.created_at > OLD.created_at OR NEW.expires_at > OLD.expires_at))
     EXECUTE FUNCTION membership_support_fixed();
 
--- support_end_queue: the key of the advisory lock before the temporary membership of a
--- person in an organization. A session start and a switch of the organization take it
--- shared, whoever ends the access takes it alone, all directly before they lock the
--- membership. Share locks of a row pass whoever waits for the row, so without it calls
--- that overlap would keep an access from ending; nobody passes a waiter of an advisory
--- lock. Whoever has it waits for nobody outside the organization, or not for long
+-- support_end_queue: the key of the advisory lock before the membership of a person in an
+-- organization, a temporary or a regular one. A session start and a switch of the
+-- organization take it shared, whoever changes the member or ends the access takes it alone,
+-- all directly before they lock the membership. With the nil UUID as organization it is the
+-- lock before the account: a start takes it shared, whoever deletes the account alone. With
+-- the nil UUID as person it lets the changes of the organization pass one after the other.
+-- The role mapping of an identity provider or a SCIM group (ApplyRoleMapping,
+-- SetExternalRole) takes no queue.
+-- Share locks of a row pass whoever waits for the row, so without it calls that overlap would keep
+-- an access from ending; nobody passes a waiter of an advisory lock. Whoever has it waits for nobody outside the organization, or not for long
 -- (support_end_all, dbx.EndingSupport): an owner who ends the access waits behind.
 -- What only refers to the membership (KEY SHARE) needs no turn: the end of an access does
 -- not change the key. The prefix keeps the key apart from the other advisory locks.

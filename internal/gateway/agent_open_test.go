@@ -53,6 +53,32 @@ func TestOpenAgentExec(t *testing.T) {
 	require.ErrorIs(t, err, ErrDenied, "any other failed precondition")
 }
 
+// A sign-in or a start that the server refuses because too many others wait is no denial,
+// neither of a person nor of an agent: nothing is reported, nothing counts toward the pause of
+// the run, and the user is told to try again.
+func TestBusyServerIsNoDenial(t *testing.T) {
+	busy := connect.NewError(connect.CodeUnavailable, errors.New("too many at once, try again"))
+	for name, refuse := range map[string]func(*fakeControl){
+		"sign-in": func(f *fakeControl) { f.authErr = busy },
+		"start":   func(f *fakeControl) { f.startErr = busy },
+	} {
+		for _, agent := range []bool{false, true} {
+			e, a := newAgentEnv(t)
+			e.f.with(func(f *fakeControl) {
+				refuse(f)
+				if !agent {
+					f.user.Agent = nil
+				}
+			})
+			_, err := e.p.Open(t.Context(), e.cmdReq("x", KindExec, "ls"))
+			require.ErrorIs(t, err, ErrNotReady, name)
+			assert.Contains(t, openText(err, "x", KindExec, nil), "try again", name)
+			assert.Empty(t, a.recorded(), "%s, agent: %v", name, agent)
+			assert.Empty(t, e.p.heartbeat().GetDenials(), "%s, agent: %v", name, agent)
+		}
+	}
+}
+
 func TestOpenHumanIgnoresToolCall(t *testing.T) {
 	e, a := newAgentEnv(t)
 	e.f.with(func(f *fakeControl) { f.user.Agent = nil })

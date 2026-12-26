@@ -16,39 +16,44 @@ import (
 // before the last revoke of the member's sessions (membership.sessions_revoked_at).
 var ErrSessionsRevoked = fmt.Errorf("sessions revoked: %w", apperr.ErrPermissionDenied)
 
+// queueAccount stands in the queue of the account $1, which has no organization, until the
+// start commits: whoever deletes the account waits there and goes first.
+const queueAccount = `SELECT pg_advisory_xact_lock_shared(support_end_queue('00000000-0000-0000-0000-000000000000', $1))`
+
+// queueStart locks the account $2 and then stands in the queue of support_end_queue
+// until the start commits: whoever waits there to change or end an access goes first. The
+// account is locked before the membership, as the session refers to it and its deletion locks
+// it, then the membership. As werbot_app it finds the account only when that is the user of the
+// scope (dbx.InOrg).
+const queueStart = `SELECT pg_advisory_xact_lock_shared(support_end_queue($1, u.id)) FROM (SELECT id FROM users WHERE id = $2 FOR KEY SHARE) u`
+
 // revokedSince reads whether the member's sessions were revoked at or after
 // $3 and holds the membership row FOR SHARE until the start commits: a
 // concurrent revoke, which updates that row, either commits first and is seen
-// here, or waits and then ends the session this start records. The user row is
-// locked before it, as the session refers to the user and the deletion of an
-// account locks the user, then the membership. As werbot_app it finds the user
-// only when that is the user of the scope (dbx.InOrg); else there is no row, and
-// the revoke is not checked without a word. With $4 it finds only a
-// temporary member, without it only a regular one.
-const revokedSince = `WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = $2 FOR KEY SHARE)
-	SELECT coalesce(m.sessions_revoked_at >= $3, false) FROM u JOIN membership m ON m.user_id = u.id
-	WHERE m.org_id = $1 AND (m.support_request_id IS NOT NULL) = $4 FOR SHARE OF m`
-
-// queueStart locks the account $2 and then stands in the queue of support_end_queue
-// until the start commits: whoever waits there to end an access goes first.
-const queueStart = `SELECT pg_advisory_xact_lock_shared(support_end_queue($1, u.id)) FROM (SELECT id FROM users WHERE id = $2 FOR KEY SHARE) u`
+// here, or waits and then ends the session this start records. With $4 it finds only a
+// temporary member, without it only a regular one, and not one who joined after $3: that
+// sign-in belongs to an earlier membership.
+const revokedSince = `SELECT coalesce(sessions_revoked_at >= $3, false) FROM membership
+	WHERE org_id = $1 AND user_id = $2 AND (support_request_id IS NOT NULL) = $4 AND ($4 OR created_at <= $3) FOR SHARE`
 
 // checkRevoked refuses p when its user was authenticated (p.AuthAt) at or
 // before the member's last sessions revoke; no AuthAt checks nothing, and a
-// non-member is left to the insert. A temporary member of support takes queueStart
-// first, in a statement of its own: what the start waited for is seen after it. Whoever
-// became a regular member meanwhile signs in again: the row of a regular member is not
-// locked after the queue, and the sign-in belongs to the access that is over.
+// non-member is left to the insert. It takes the queues first, in statements of their own in
+// the same round trip: what the start waited for is seen after them. Whoever became a
+// regular member after the sign-in signs in again: it belongs to what the person was before.
 func checkRevoked(ctx context.Context, tx pgx.Tx, p Start) error {
-	if p.AuthAt.IsZero() {
-		return nil
-	}
+	var b pgx.Batch
+	b.Queue(queueAccount, p.UserID)
+	b.Queue(queueStart, p.OrgID, p.UserID)
 	var revoked bool
-	err := tx.QueryRow(ctx, revokedSince, p.OrgID, p.UserID, p.AuthAt, false).Scan(&revoked)
+	var err error
+	if !p.AuthAt.IsZero() {
+		b.Queue(revokedSince, p.OrgID, p.UserID, p.AuthAt, false).QueryRow(func(r pgx.Row) error { err = r.Scan(&revoked); return nil })
+	}
+	if failed := tx.SendBatch(ctx, &b).Close(); failed != nil {
+		return failed
+	}
 	if errors.Is(err, pgx.ErrNoRows) { // support, or no member
-		if _, err := tx.Exec(ctx, queueStart, p.OrgID, p.UserID); err != nil {
-			return err
-		}
 		if err = tx.QueryRow(ctx, revokedSince, p.OrgID, p.UserID, p.AuthAt, true).Scan(&revoked); errors.Is(err, pgx.ErrNoRows) {
 			err = tx.QueryRow(ctx, "SELECT true FROM membership WHERE org_id = $1 AND user_id = $2 AND support_request_id IS NULL", p.OrgID, p.UserID).Scan(&revoked)
 		}

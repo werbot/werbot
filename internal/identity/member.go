@@ -64,7 +64,7 @@ func (s *Service) changeMembers(ctx context.Context, orgID, userID uuid.UUID, fn
 // an owner principal must still be an owner: the session role may be stale.
 // Nobody changes a temporary member (errSupportMember).
 func lockTarget(ctx context.Context, st *dbq.Queries, p principal.Principal, userID uuid.UUID) (string, error) {
-	owners, err := st.LockOrgOwners(ctx, p.OrgID)
+	owners, err := lockOwners(ctx, st, p.OrgID, userID)
 	if err != nil {
 		return "", err
 	}

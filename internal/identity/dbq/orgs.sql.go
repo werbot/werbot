@@ -17,8 +17,8 @@ SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND NOT u.instance_admin
 `
 
 // Whether the user has no membership left, a disabled one included, and is not
-// an instance admin. A temporary one keeps no account: it ends with it. The caller has
-// the lock of LockUserForDeletion: no membership appears after the answer.
+// an instance admin. A temporary one keeps no account: it ends with it. Under
+// the lock of LockUserForDeletion no membership appears after the answer.
 func (q *Queries) IsOrphaned(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, isOrphaned, id)
 	var exists bool

@@ -16,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/sshca"
 	"github.com/werbot/werbot/internal/policy"
@@ -34,7 +35,7 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		Resources:    tunnelResources{s.Inventory},
 		Credentials:  creds,
 		Snapshots:    activeSnapshots{tunnelSnapshots{s: s, logger: logger}},
-		Sessions:     tunnelSessions{s.Sessions, s.Agents, s.Policy, openWait, make(chan struct{}, maxWaiting), make(chan struct{}, maxDeciding)},
+		Sessions:     tunnelSessions{s.Sessions, s.Agents, s.Policy, openWait, make(chan struct{}, maxWaiting), make(chan struct{}, maxDeciding), newStartPlaces()},
 		Recordings:   s.Recordings,
 		Health:       tunnelResources{s.Inventory},
 		Pools:        tunnelGateways{s.Gateways},
@@ -48,6 +49,7 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		SecretStores: tunnelSecretStores{s.Credential, s.MCP},
 		ModuleCalls:  tunnelModuleCalls{s},
 		Requirements: tunnelRequirements{s},
+		Reads:        dbx.ReadPlaces(s.pool),
 		Country:      s.Policy.Country,
 		Metrics:      reg,
 		Logger:       logger,
@@ -119,7 +121,7 @@ func (r tunnelResources) ReportHealth(ctx context.Context, orgID, instanceID uui
 // tunnelSessions adapts session.Service to the tunnel types; Start records
 // sessions only for members of the organization, an agent's only when its run
 // counts the action (startAgent), one of support only when the policy allows it now
-// (decideSupport).
+// (decideSupport), and those of one person a few at a time (startPlaced).
 type tunnelSessions struct {
 	*session.Service
 	agents   *agentic.Service
@@ -127,6 +129,7 @@ type tunnelSessions struct {
 	openWait time.Duration
 	waiting  chan struct{} // the starts that wait
 	deciding chan struct{} // the starts of support that are decided now
+	starts   *startPlaces  // the starts of each person
 }
 
 func (s tunnelSessions) Start(ctx context.Context, st tunnel.SessionStart) (uuid.UUID, error) {
@@ -135,7 +138,10 @@ func (s tunnelSessions) Start(ctx context.Context, st tunnel.SessionStart) (uuid
 		Command: st.Command, Classes: st.Classes, Paths: st.Paths, AgentRunID: st.AgentRunID, ToolCallID: st.ToolCallID,
 		DBName: st.DBName, AuthAt: st.AuthAt, AccessLeft: st.AccessLeft, Guard: actionGuard(s.agents, st), Support: s.decideSupport(st)}
 	if st.AgentRunID == nil {
-		return s.Service.Start(ctx, start)
+		if err := s.CheckMember(ctx, start); err != nil {
+			return uuid.Nil, err
+		}
+		return s.startPlaced(ctx, ctx, start)
 	}
 	return s.startAgent(ctx, start)
 }
