@@ -39,21 +39,27 @@ type inputPipe struct {
 func limitInput(ctx context.Context, pipe Pipe, conn *websocket.Conn) *inputPipe {
 	p := &inputPipe{Pipe: pipe, more: make(chan struct{}, 1), ended: make(chan struct{})}
 	pipe.OnTaken(func(n uint32) {
-		p.taken(int(n))
+		if !p.taken(int(n)) {
+			return
+		}
 		b, _ := json.Marshal(takenMsg{Type: "taken", Bytes: n}) // never fails
 		_ = conn.Write(ctx, websocket.MessageText, b)           // the ping ends the stream of a lost page
 	})
 	return p
 }
 
-func (p *inputPipe) taken(n int) {
+// taken counts a report of n and says whether it is news for the page: with a
+// later 0 the gateway only asks whether the stream still runs.
+func (p *inputPipe) taken(n int) (news bool) {
 	p.mu.Lock()
+	news = n > 0 || !p.reports
 	p.reports, p.out = true, max(0, p.out-n)
 	p.mu.Unlock()
 	select {
 	case p.more <- struct{}{}:
 	default:
 	}
+	return news
 }
 
 // room counts n more bytes and reports true when they fit into inputLimit.

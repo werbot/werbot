@@ -48,6 +48,31 @@ func TestWaitEndReleasesCredential(t *testing.T) {
 	}
 }
 
+// A refusal and the end of the client: the first one counts, also when await
+// looks only later. A start after either starts nothing.
+func TestAwaitFirstOfRefusalAndEnd(t *testing.T) {
+	refuse := func(g *gateRun, _ func()) { g.refuse(&GateError{Text: "no"}) }
+	leave := func(_ *gateRun, cancel func()) { cancel() }
+	for name, c := range map[string]struct {
+		first, then func(*gateRun, func())
+		want        error
+	}{
+		"refused, then left": {refuse, leave, ErrGateDenied},
+		"left, then refused": {leave, refuse, context.Canceled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			g := newGateRun(ctx, 1, true)
+			g.holdIdle = func() func() { return func() {} }
+			c.first(g, cancel)
+			c.then(g, cancel)
+			g.start(0)
+			require.ErrorIs(t, g.await(ctx, &Session{}, nil), c.want)
+		})
+	}
+}
+
 // TestGateMetrics: the waiting gauge counts sessions that wait; every
 // refusal counts once by its reason.
 func TestGateMetrics(t *testing.T) {
