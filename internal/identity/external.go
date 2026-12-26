@@ -102,10 +102,10 @@ func (s *Service) signupLimits(ctx context.Context, ref IdPRef, linked bool) lim
 // syncs the mapping of ref; it returns the role the mapping gave, if any. A
 // disabled member is refused before anything is written. The user and the
 // membership are locked and the email verified before the link: the link, the
-// mapping and the session refer to them (lock order: ensureDeletable).
+// mapping and the session refer to them (lock order: queue.go).
 func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, id ExternalIdentity) (string, error) {
 	st := newStore(tx)
-	if err := st.LockUser(ctx, userID); err != nil {
+	if err := lockForMapping(ctx, st, ref, userID); err != nil {
 		return "", err
 	}
 	if err := lockProviderLogin(ctx, st, ref.OrgID, userID); err != nil {

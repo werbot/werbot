@@ -92,7 +92,7 @@ func TestAdminGoneWhileWaiting(t *testing.T) {
 
 // TestDirectoryDemotesWhileWaiting: an admin removes mallory or changes her role, and the
 // call waits for the owners or for the row of mallory. Meanwhile a sign-in with a mapping
-// makes the admin a member, for which it takes neither the queue nor the owners: the call
+// makes the admin a member, for which it does not wait for the call: the call
 // is refused and changes nothing. An admin whom the mapping leaves as is gets through.
 func TestDirectoryDemotesWhileWaiting(t *testing.T) {
 	s := newCommonStand(t, 0)

@@ -68,9 +68,14 @@ func EmergencyPlaces(pool *pgxpool.Pool) *Places {
 // has one: each change locks its owners, so a second one would only wait for the first.
 func MemberPlaces(pool *pgxpool.Pool) *Places { return NewPlaces(max(1, conns(pool)/5), 1) }
 
+// GroupPlaces are a tenth of pool, for changes of the groups of a directory. An organization
+// has one. A group of thousands takes many seconds, so it has none of MemberPlaces: whoever
+// removes a member meanwhile does not wait for it.
+func GroupPlaces(pool *pgxpool.Pool) *Places { return NewPlaces(max(1, conns(pool)/10), 1) }
+
 // ReadPlaces are a fifth of pool, at least two, for the reads before a session starts. They
 // wait for nobody else, so a place is free again in the time of a few queries: with the
-// smallest pool they and all others take turns on its last connection. Each lane of a
+// smallest pool they and all others take turns on what the calls that wait leave of it. Each lane of a
 // person, such as the sign-ins from one address, has a quarter of them, so has the person
 // in all; an organization has at most half.
 func ReadPlaces(pool *pgxpool.Pool) *Places {

@@ -50,6 +50,16 @@ func TestShares(t *testing.T) {
 	}
 }
 
+// TestGroupShares: changes of groups have a share of each pool, an organization has one of them.
+// The table of docs/scaling.md has these numbers.
+func TestGroupShares(t *testing.T) {
+	for n, want := range map[int32]int{4: 1, 10: 1, 20: 2, 64: 6} {
+		p := GroupPlaces(poolOf(t, n))
+		assert.Equal(t, want, cap(p.all), "%d connections", n)
+		assert.Equal(t, []int{1}, p.each)
+	}
+}
+
 // TestReadShares: the reads before a session starts have a share of each pool, nobody has all
 // of it, and with the others they leave connections of each pool of ten or more. The table of
 // docs/scaling.md has these numbers.
@@ -61,7 +71,7 @@ func TestReadShares(t *testing.T) {
 	for n := int32(1); n <= 200; n++ {
 		pool := poolOf(t, n)
 		p, taken := ReadPlaces(pool), 0
-		for _, one := range []*Places{RequestPlaces(pool), EmergencyPlaces(pool), MemberPlaces(pool), p} {
+		for _, one := range []*Places{RequestPlaces(pool), EmergencyPlaces(pool), MemberPlaces(pool), GroupPlaces(pool), p} {
 			taken += cap(one.all)
 		}
 		assert.Positive(t, p.each[0], "%d connections", n)

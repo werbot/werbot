@@ -1101,6 +1101,23 @@ func (q *Queries) SwapLockWait(ctx context.Context, wait string) (SwapLockWaitRo
 	return i, err
 }
 
+const swapStatementLimit = `-- name: SwapStatementLimit :one
+SELECT current_setting('statement_timeout')::text AS was, set_config('statement_timeout', $1::text, true)::text AS now
+`
+
+type SwapStatementLimitRow struct {
+	Was string
+	Now string
+}
+
+// Sets how long each statement of the transaction may take from now on, and returns the limit before.
+func (q *Queries) SwapStatementLimit(ctx context.Context, wait string) (SwapStatementLimitRow, error) {
+	row := q.db.QueryRow(ctx, swapStatementLimit, wait)
+	var i SwapStatementLimitRow
+	err := row.Scan(&i.Was, &i.Now)
+	return i, err
+}
+
 const updateMemberRole = `-- name: UpdateMemberRole :exec
 UPDATE membership SET role = $1 WHERE org_id = $2 AND user_id = $3 AND support_request_id IS NULL
 `

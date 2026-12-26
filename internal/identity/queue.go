@@ -29,20 +29,19 @@ import (
 //  6. the memberships: the owners by id, then the member;
 //  7. the support access request.
 //
-// Whoever has a queue of an organization may still change the account (NO KEY UPDATE), for a
-// start has it KEY SHARE. Only the deletion of an account and a purge exclude that, and they
-// stand in the queue of the account first. An owner who joins while the queues are taken is locked without
-// a queue: the change waits for the starts of that owner, and nobody waits for the change in
-// return.
+// An owner who joins while the queues are taken is locked without a queue: the change waits
+// for the starts of that owner, and nobody waits for the change in return. Nobody locks an
+// account stronger than KEY SHARE behind a queue of an organization: a sign-in through a
+// provider has the account first. The second change of one membership in a transaction would
+// (its foreign keys are checked again), so there is only one.
 //
-// The changes of an organization pass one after the other, so one transaction can change
-// several members of it in any order; of several organizations it goes by org_id. The
-// exception is the role that the mapping of an identity provider or of a SCIM group sets
-// (ApplyRoleMapping, SetExternalRole): it takes no queue and only waits for the row of the
-// member, so session starts that overlap can hold it up. One case is
-// left: the first change of such a transaction has the row of an owner who has just joined,
-// and the second queues for them. If that owner starts a session between the two, PostgreSQL
-// ends one of both as a deadlock.
+// The role that the mapping of an identity provider or of a SCIM group sets takes the queues of
+// its people without the one of the changes (queueForMapping, QueueRoles): a group of thousands
+// does not hold up the dismissal of somebody else. So a transaction that changes several members
+// of an organization goes by user_id, and of several organizations by org_id. One case is left:
+// the first change of such a transaction has the row of an owner who has just joined, and the
+// second queues for them. If that owner starts a session between the two, PostgreSQL ends one of
+// both as a deadlock.
 
 // lockOwners is LockOrgOwners in the queue of the owners and of userID, whom the caller changes.
 func lockOwners(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) ([]uuid.UUID, error) {
@@ -50,6 +49,24 @@ func lockOwners(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (
 		return nil, err
 	}
 	return st.LockOrgOwners(ctx, orgID)
+}
+
+// queueForMapping is the queue of userID before the mapping of ref changes the teams and the
+// role, also when it has no rule for a role: a group of the directory that takes the person
+// into a team of the mapping waits here before it touches the team.
+func queueForMapping(ctx context.Context, st *dbq.Queries, ref IdPRef, userID uuid.UUID) error {
+	if len(ref.Mapping) == 0 {
+		return nil
+	}
+	return st.QueueForRole(ctx, dbq.QueueForRoleParams{OrgID: ref.OrgID, UserID: userID})
+}
+
+// lockForMapping locks the account of userID and then takes queueForMapping, in this order.
+func lockForMapping(ctx context.Context, st *dbq.Queries, ref IdPRef, userID uuid.UUID) error {
+	if err := st.LockUser(ctx, userID); err != nil {
+		return err
+	}
+	return queueForMapping(ctx, st, ref, userID)
 }
 
 // How long a change of members waits for a lock before it gives up the wait and its place

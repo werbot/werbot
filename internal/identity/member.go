@@ -54,6 +54,12 @@ func (s *Service) ChangingMembers(ctx context.Context, who uuid.UUID, fn func(ct
 	return s.changes.Do(ctx, []uuid.UUID{who}, func() error { return dbx.WithLockWait(ctx, changeLockWait, fn) })
 }
 
+// ChangingGroups is ChangingMembers for a transaction that changes a group of the directory of
+// orgID with the teams and roles of its people: it has places of its own (dbx.GroupPlaces).
+func (s *Service) ChangingGroups(ctx context.Context, orgID uuid.UUID, fn func(ctx context.Context) error) error {
+	return s.groups.Do(ctx, []uuid.UUID{orgID}, func() error { return dbx.WithLockWait(ctx, changeLockWait, fn) })
+}
+
 // changeMembers is dbx.InOrg for a transaction that changes a member (ChangingMembers).
 func (s *Service) changeMembers(ctx context.Context, orgID, userID uuid.UUID, fn func(pgx.Tx) error) error {
 	return s.ChangingMembers(ctx, orgID, func(ctx context.Context) error { return dbx.InOrg(ctx, s.pool, orgID, userID, fn) })
@@ -91,7 +97,7 @@ func lockTarget(ctx context.Context, st *dbq.Queries, p principal.Principal, use
 
 // stillManages refuses p, whose role is that of the sign-in, when it is no enabled owner or
 // admin any more. owners are locked, as by everybody who removes or disables an admin or changes
-// the role on the Members page (lockOwners). A role mapping takes no lock but the row of the
+// the role on the Members page (lockOwners). A role mapping only has the queue and the row of the
 // admin: only after the last wait of the caller is it seen here in any case.
 func stillManages(ctx context.Context, st *dbq.Queries, p principal.Principal, owners []uuid.UUID) error {
 	if p.Role == principal.RoleOwner {

@@ -187,6 +187,10 @@ SELECT user_id FROM membership WHERE org_id = @org_id AND user_id = @user_id FOR
 -- Sets how long the transaction waits for each lock from now on, and returns the limit before.
 SELECT current_setting('lock_timeout')::text AS was, set_config('lock_timeout', @wait::text, true)::text AS now;
 
+-- name: SwapStatementLimit :one
+-- Sets how long each statement of the transaction may take from now on, and returns the limit before.
+SELECT current_setting('statement_timeout')::text AS was, set_config('statement_timeout', @wait::text, true)::text AS now;
+
 -- name: UpdateMemberRole :exec
 -- Never of a temporary member (errSupportMember).
 UPDATE membership SET role = @role WHERE org_id = @org_id AND user_id = @user_id AND support_request_id IS NULL;

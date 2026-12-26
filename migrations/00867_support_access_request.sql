@@ -97,8 +97,8 @@ CREATE TRIGGER membership_support_fixed BEFORE UPDATE ON membership
 -- all directly before they lock the membership. With the nil UUID as organization it is the
 -- lock before the account: a start takes it shared, whoever deletes the account alone. With
 -- the nil UUID as person it lets the changes of the organization pass one after the other.
--- The role mapping of an identity provider or a SCIM group (ApplyRoleMapping,
--- SetExternalRole) takes no queue.
+-- The mapping of an identity provider or a SCIM group takes the queues of its people before it
+-- changes their teams and roles, and not the one of the changes.
 -- Share locks of a row pass whoever waits for the row, so without it calls that overlap would keep
 -- an access from ending; nobody passes a waiter of an advisory lock. Whoever has it waits for nobody outside the organization, or not for long
 -- (support_end_all, dbx.EndingSupport): an owner who ends the access waits behind.

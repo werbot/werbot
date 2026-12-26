@@ -126,6 +126,11 @@ type Identity interface {
 	// transaction with the ctx that fn gets: it gives up a wait for a lock after 4 s, with
 	// the same SQLSTATE. Never call it in a transaction or in another ChangingMembers.
 	ChangingMembers(ctx context.Context, orgID uuid.UUID, fn func(ctx context.Context) error) error
+	// ChangingGroups is ChangingMembers for a transaction that calls QueueRoles for the
+	// people of a group of a directory: with thousands of them it goes on for many seconds,
+	// so it has places of its own, also one for each organization, and ChangingMembers does
+	// not wait for it. The transaction must not call what ChangingMembers names.
+	ChangingGroups(ctx context.Context, orgID uuid.UUID, fn func(ctx context.Context) error) error
 	// CloseAccess is the short first part of Deprovision, with the same arguments, refusals
 	// and event: it disables the membership, so the user is out as soon as tx commits. Call
 	// it in a transaction of its own before the one with Deprovision, which then ends the
@@ -158,6 +163,8 @@ type Identity interface {
 	// Deprovision does, and keeps the membership. Another reason is
 	// ErrInvalidArgument, a user outside orgID ErrNotFound. As for Deprovision,
 	// tx must not have locked a membership of orgID before.
+	// A transaction that calls this, Deprovision or CloseAccess about several people goes
+	// by the id of the user, as QueueRoles does.
 	RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error
 	// Provision returns the user with in.Email and makes it a member of
 	// orgID; an existing membership keeps its role and stays disabled when
@@ -184,12 +191,25 @@ type Identity interface {
 	// orgID, in a transaction like Host.InOrg, unless no active owner could sign in after it
 	// (ErrNoOwnerSignIn; ProviderLister). It waits and fails as ChangingMembers does.
 	WithdrawProvider(ctx context.Context, orgID, idpID uuid.UUID, fn func(tx pgx.Tx) error) error
+	// QueueRoles makes tx wait for the session starts of those whose role
+	// ApplyRoleMapping may change, and later starts and changes of them wait for tx.
+	// groups has everybody whose groups tx is about to change, with the names of all
+	// groups they are in before or after it. It returns by id who is an admin
+	// now or becomes one by any of these groups; the role of nobody else has to
+	// be worked out. Call it once in tx, before CreateTeam, RenameTeam, DeleteTeam and
+	// SetTeamMember, read the groups of the returned users again after your change, in new
+	// statements, and then call ApplyRoleMapping once for each of them. A wait of
+	// more than 4 s in all is an error with the SQLSTATE 57014 (method SQLState):
+	// nothing has changed, try again later.
+	QueueRoles(ctx context.Context, tx pgx.Tx, ref IdPRef, groups map[uuid.UUID][]string) ([]uuid.UUID, error)
 	// ApplyRoleMapping sets the role of userID in ref.OrgID from the role
 	// rules of ref.Mapping over groups: the highest match, "member" when no
 	// rule matches, unchanged without role rules. Team rules are ignored;
 	// an owner is never changed and never granted; a user outside
 	// ref.OrgID is left alone (nil). Making somebody an admin of an
 	// organization that is not active is ErrOrgInactive and keeps tx usable.
+	// Call QueueRoles before it. A second change of the role of one person in tx
+	// locks the account after the membership, against the order of its deletion.
 	ApplyRoleMapping(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, groups []string) error
 	// CreateTeam creates an empty team: a name of 1-64 characters
 	// (ErrInvalidArgument), unique in orgID (ErrAlreadyExists, which ends

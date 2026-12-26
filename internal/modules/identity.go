@@ -62,6 +62,10 @@ func (h hostIdentity) WithdrawProvider(ctx context.Context, orgID, idpID uuid.UU
 	return sdkErr(h.svc.WithdrawProvider(ctx, orgID, idpID, fn))
 }
 
+func (h hostIdentity) ChangingGroups(ctx context.Context, orgID uuid.UUID, fn func(ctx context.Context) error) error {
+	return h.svc.ChangingGroups(ctx, orgID, fn)
+}
+
 func (h hostIdentity) CloseAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {
 	return sdkErr(h.svc.CloseAccess(ctx, tx, orgID, userID, reason, source))
 }
@@ -81,6 +85,10 @@ func (h hostIdentity) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, user
 func (h hostIdentity) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in sdk.ProvisionInput) (uuid.UUID, bool, error) {
 	id, created, err := h.svc.Provision(ctx, tx, orgID, in)
 	return id, created, sdkErr(err)
+}
+
+func (h hostIdentity) QueueRoles(ctx context.Context, tx pgx.Tx, ref sdk.IdPRef, groups map[uuid.UUID][]string) ([]uuid.UUID, error) {
+	return h.svc.QueueRoles(ctx, tx, ref, groups)
 }
 
 func (h hostIdentity) ApplyRoleMapping(ctx context.Context, tx pgx.Tx, ref sdk.IdPRef, userID uuid.UUID, groups []string) error {

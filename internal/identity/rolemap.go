@@ -3,6 +3,9 @@ package identity
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
+	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -11,6 +14,32 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
+
+// QueueRoles queues tx for the change of the roles that ref.Mapping gives, before the first
+// change of groups or teams (queue.go): groups has everybody the change is about with each
+// group they are in before or after it. It returns by id those whose role may change, who are
+// admins now or become one; for anybody else the role has not to be worked out. The groups
+// are read again after it, in new statements. The whole wait is bounded by changeLockWait.
+func (s *Service) QueueRoles(ctx context.Context, tx pgx.Tx, ref IdPRef, groups map[uuid.UUID][]string) ([]uuid.UUID, error) {
+	var admins []uuid.UUID
+	for u, names := range groups {
+		if _, role := ApplyMapping(ref.Mapping, map[string][]string{"groups": names}); role == principal.RoleAdmin {
+			admins = append(admins, u)
+		}
+	}
+	st := newStore(tx)
+	// lock_timeout counts for each queue anew, and this waits for one after the other.
+	limit, err := st.SwapStatementLimit(ctx, strconv.FormatInt(changeLockWait.Milliseconds(), 10))
+	if err != nil {
+		return nil, err
+	}
+	users, err := st.QueueForRoles(ctx, dbq.QueueForRolesParams{OrgID: ref.OrgID, Users: slices.Collect(maps.Keys(groups)), Admins: admins})
+	if err != nil {
+		return nil, err
+	}
+	_, err = st.SwapStatementLimit(ctx, limit.Was)
+	return users, err
+}
 
 // ApplyRoleMapping sets the role of userID in ref.OrgID from the role rules
 // of ref.Mapping over groups in the caller's tx: the highest match, member

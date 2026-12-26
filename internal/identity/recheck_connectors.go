@@ -123,9 +123,12 @@ func (s *Service) revokeLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLin
 	return recheckAudit(ctx, tx, l, "idp.recheck.revoke", map[string]any{"subject": l.Subject})
 }
 
-// syncLinkTx syncs the mapping of l's IdP over groups and audits
-// idp.recheck.sync when it changed anything.
+// syncLinkTx syncs the mapping of l's IdP over groups, in the queue as linkExternal does, and
+// audits idp.recheck.sync when it changed anything.
 func (s *Service) syncLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink, groups []string) error {
+	if err := queueForMapping(ctx, newStore(tx), l.Ref, l.UserID); err != nil {
+		return err
+	}
 	diff, err := s.syncMapping(ctx, tx, l.Ref.OrgID, l.UserID, l.Ref.Mapping, map[string][]string{"groups": groups})
 	if err != nil || len(diff.TeamsAdded)+len(diff.TeamsRemoved) == 0 && diff.Role == "" {
 		return err

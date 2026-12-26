@@ -27,3 +27,22 @@ SELECT pg_advisory_xact_lock(support_end_queue(q.org_id, q.user_id)) FROM (
     WHERE o.user_id = @user_id AND o.support_request_id IS NULL
     ORDER BY org_id, user_id
 ) q;
+
+-- name: QueueForRole :exec
+-- After LockUser and before the membership and the teams: a mapping may change the role of
+-- the member, so it stands alone in the queue of the member as every other change does. The
+-- queue of the changes stays free: the sign-ins of an organization do not wait for each other.
+SELECT pg_advisory_xact_lock(support_end_queue(@org_id::uuid, @user_id::uuid));
+
+-- name: QueueForRoles :many
+-- QueueForRole of those of users whose role a mapping may change, by user_id in one statement:
+-- of two that wait for each other's members one would end as a deadlock. These are who is an
+-- admin now and admins, whom the mapping makes one; never an owner nor a temporary member.
+WITH q AS MATERIALIZED (
+    SELECT m.user_id, pg_advisory_xact_lock(support_end_queue(@org_id::uuid, m.user_id)) FROM (
+        SELECT user_id FROM membership WHERE org_id = @org_id AND user_id = ANY(@users::uuid[]) AND role <> 'owner'
+            AND support_request_id IS NULL AND (role = 'admin' OR user_id = ANY(@admins::uuid[]))
+        ORDER BY user_id
+    ) m
+)
+SELECT user_id FROM q ORDER BY user_id;

@@ -63,3 +63,60 @@ func (q *Queries) QueueForMemberships(ctx context.Context, userID uuid.UUID) err
 	_, err := q.db.Exec(ctx, queueForMemberships, userID)
 	return err
 }
+
+const queueForRole = `-- name: QueueForRole :exec
+SELECT pg_advisory_xact_lock(support_end_queue($1::uuid, $2::uuid))
+`
+
+type QueueForRoleParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// After LockUser and before the membership and the teams: a mapping may change the role of
+// the member, so it stands alone in the queue of the member as every other change does. The
+// queue of the changes stays free: the sign-ins of an organization do not wait for each other.
+func (q *Queries) QueueForRole(ctx context.Context, arg QueueForRoleParams) error {
+	_, err := q.db.Exec(ctx, queueForRole, arg.OrgID, arg.UserID)
+	return err
+}
+
+const queueForRoles = `-- name: QueueForRoles :many
+WITH q AS MATERIALIZED (
+    SELECT m.user_id, pg_advisory_xact_lock(support_end_queue($1::uuid, m.user_id)) FROM (
+        SELECT user_id FROM membership WHERE org_id = $1 AND user_id = ANY($2::uuid[]) AND role <> 'owner'
+            AND support_request_id IS NULL AND (role = 'admin' OR user_id = ANY($3::uuid[]))
+        ORDER BY user_id
+    ) m
+)
+SELECT user_id FROM q ORDER BY user_id
+`
+
+type QueueForRolesParams struct {
+	OrgID  uuid.UUID
+	Users  []uuid.UUID
+	Admins []uuid.UUID
+}
+
+// QueueForRole of those of users whose role a mapping may change, by user_id in one statement:
+// of two that wait for each other's members one would end as a deadlock. These are who is an
+// admin now and admins, whom the mapping makes one; never an owner nor a temporary member.
+func (q *Queries) QueueForRoles(ctx context.Context, arg QueueForRolesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, queueForRoles, arg.OrgID, arg.Users, arg.Admins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
