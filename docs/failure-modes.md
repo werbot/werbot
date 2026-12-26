@@ -257,6 +257,12 @@ The command writes `organization.purge_storage_left`. The purge goes on without 
 
 Werbot does not keep track of a former storage of the same kind, another bucket or another directory. Copy its objects before you change the configuration ([configuration.md](configuration.md#session-recordings)). What stays there of an organization that is purged later is not deleted, and `organization.purged` does not name it: delete it there yourself.
 
+## A recordings bucket that does not answer like S3
+
+S3 sends an `ETag` header with each object that it stores or returns. When the recordings bucket of the installation answers a write or a read with success but without this header, the server counts it in `werbot_recording_store_unusual_answers_total` ([scaling.md](scaling.md#metrics)) and logs a warning, once a minute for each operation: `the recordings storage answered without the marks of S3`, with `operation`, `status` and `content_type`. Nothing else changes: Werbot takes the answer for a success.
+
+So the counter can mean that recordings are not stored. Check what stands between the server and the storage: a proxy, a load balancer or a login page that answers `200` with a page of its own while the storage is away. A `content_type` of `text/html` is a sign of that. Then play a recording that was finished in this time: it is complete when it plays to its end as verified. If the storage itself leaves the header out and recordings play as verified, nothing is lost.
+
 ## A restored backup and a copy of the database
 
 Nothing ties a bucket or a directory to one installation. A server deletes files by what its database says, also when that database is older than the files or a copy:

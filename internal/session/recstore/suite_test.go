@@ -102,7 +102,9 @@ func TestS3Fake(t *testing.T) {
 	}, f)
 }
 
-func TestS3FakeDefaultCredentials(t *testing.T) {
+// emptyAWSConfig leaves the SDK the keys of the environment only.
+func emptyAWSConfig(t *testing.T) {
+	t.Helper()
 	empty := filepath.Join(t.TempDir(), "empty")
 	require.NoError(t, os.WriteFile(empty, nil, 0o600))
 	t.Setenv("AWS_ACCESS_KEY_ID", "ak")
@@ -112,6 +114,10 @@ func TestS3FakeDefaultCredentials(t *testing.T) {
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 	t.Setenv("AWS_PROFILE", "")      // a developer profile is missing from the empty config
 	t.Setenv("AWS_ENDPOINT_URL", "") // must not redirect calls away from the fake
+}
+
+func TestS3FakeDefaultCredentials(t *testing.T) {
+	emptyAWSConfig(t)
 	f := fakes3.New(t)
 	checkS3Fake(t, config.RecordingsS3{Endpoint: f.URL, Bucket: "werbot-test", Region: "us-east-1"}, f)
 }
@@ -135,7 +141,7 @@ func TestS3Real(t *testing.T) {
 
 func TestOpenDefaultsToFS(t *testing.T) {
 	dir := t.TempDir()
-	s, kind, err := recstore.Open(t.Context(), config.RecordingsS3{}, dir, nil)
+	s, kind, err := recstore.Open(t.Context(), config.RecordingsS3{}, dir, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "fs", kind)
 	org, sess := uuid.New(), uuid.New()

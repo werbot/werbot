@@ -146,7 +146,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	if err != nil {
 		return nil, err
 	}
-	store, kind, err := recstore.Open(ctx, cfg.RecordingsS3, cfg.DataDir, logger)
+	store, kind, err := recstore.Open(ctx, cfg.RecordingsS3, cfg.DataDir, logger, reg)
 	if err != nil {
 		return nil, err
 	}
