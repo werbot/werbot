@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/orgstate"
 )
@@ -134,7 +135,9 @@ func (k *Keys) insert(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (created 
 	var purging bool
 	err = tx.QueryRow(ctx, "SELECT purge_started_at IS NOT NULL FROM organization WHERE id = $1 FOR KEY SHARE", orgID).Scan(&purging)
 	switch {
-	case err != nil && !errors.Is(err, pgx.ErrNoRows): // without a row the foreign key refuses
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, fmt.Errorf("orgkey: organization not found: %w", apperr.ErrNotFound)
+	case err != nil:
 		return false, fmt.Errorf("orgkey: lock organization: %w", err)
 	case purging:
 		return false, orgstate.ErrPurging

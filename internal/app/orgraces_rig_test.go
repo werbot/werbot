@@ -41,8 +41,8 @@ type orgRaces struct {
 	most    int         // organizations; a new one takes the place of a purged one
 	first   []uuid.UUID // the organizations of the start: each has a team, which no operation touches
 	stop    context.CancelFunc
-	// The processes of PostgreSQL that work for life and for purger.
-	lifePIDs, purgePIDs func() []uint32
+	// purgePIDs are the processes of PostgreSQL that work for purger.
+	purgePIDs func() []uint32
 
 	mu            sync.Mutex
 	done, refused map[string]int
@@ -56,10 +56,10 @@ func newOrgRaces(t *testing.T, seed uint64, admins bool) *orgRaces {
 	t.Helper()
 	small, _ := dbtest.New(t)
 	pool, _ := orgRacePool(t, small)
-	states, lifePIDs := orgRacePool(t, small)
+	states, _ := orgRacePool(t, small)
 	purges, purgePIDs := orgRacePool(t, small)
 	x := &orgRaces{stage4: stage4Of(t, pool, slog.New(slog.DiscardHandler)), t: t, seed: seed, admins: admins, most: 2,
-		lifePIDs: lifePIDs, purgePIDs: purgePIDs, done: map[string]int{}, refused: map[string]int{}}
+		purgePIDs: purgePIDs, done: map[string]int{}, refused: map[string]int{}}
 	if admins {
 		x.most = 5
 	}
@@ -95,8 +95,7 @@ func newOrgRaces(t *testing.T, seed uint64, admins bool) *orgRaces {
 	return x
 }
 
-// orgRacePool is a pool like small with enough connections: the question for legal holds
-// takes a second one. pids are the processes of PostgreSQL behind them.
+// orgRacePool is a pool like small with enough connections for all workers. pids are the processes of PostgreSQL behind them.
 func orgRacePool(t *testing.T, small *pgxpool.Pool) (pool *pgxpool.Pool, pids func() []uint32) {
 	t.Helper()
 	var mu sync.Mutex

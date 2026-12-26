@@ -19,7 +19,7 @@ import (
 
 // CreateOrganization creates the organization name with default settings and
 // returns its id; ownerUserID becomes its owner, uuid.Nil leaves it without
-// members.
+// members. ErrNotFound: the account of the owner is gone.
 func (s *Service) CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error) {
 	st := newStore(tx)
 	orgID, err := st.CreateOrganization(ctx, name)
@@ -32,7 +32,11 @@ func (s *Service) CreateOrganization(ctx context.Context, tx pgx.Tx, name string
 	if ownerUserID == uuid.Nil {
 		return orgID, nil
 	}
-	return orgID, st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: orgID, UserID: ownerUserID, Role: principal.RoleOwner})
+	err = st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: orgID, UserID: ownerUserID, Role: principal.RoleOwner})
+	if isForeignKeyViolation(err) { // the account has been deleted meanwhile
+		return uuid.Nil, fmt.Errorf("user not found: %w", apperr.ErrNotFound)
+	}
+	return orgID, err
 }
 
 // DeleteUser deletes the account with email in every organization and returns

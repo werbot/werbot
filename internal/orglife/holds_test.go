@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -154,4 +155,41 @@ func TestPurgeBlockedByHoldInDatabase(t *testing.T) {
 			r.requirePurged(t)
 		})
 	}
+}
+
+// oneConnection is a pool like that of r with a single connection: others have the rest.
+func (r *rig) oneConnection(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	cfg := r.pool.Config()
+	cfg.MaxConns = 1
+	return poolOf(t, cfg)
+}
+
+// TestHoldsUnderLockTakeNoConnection: with the organization locked, the table is asked over
+// the connection that has the lock. A deletion and a purge get through with one alone.
+func TestHoldsUnderLockTakeNoConnection(t *testing.T) {
+	t.Run("deletion", func(t *testing.T) {
+		r := newLifeRig(t)
+		r.life.pool = r.oneConnection(t)
+		r.holdsTable(t)
+		r.hold(t, r.b.ID)
+		r.deletes(t, month, "nothing is held")
+		r.holds = func(look int) ([]recordings.Window, error) {
+			if look == 1 {
+				r.hold(t, r.a.ID)
+			}
+			return nil, nil
+		}
+		r.refused(t, refusedHeld, "set after the first look")
+	})
+	t.Run("purge", func(t *testing.T) {
+		r := newPurgerRig(t)
+		r.purger.pool = r.oneConnection(t)
+		r.holdsTable(t)
+		r.hold(t, r.b.ID)
+		others := r.others(t)
+		require.False(t, r.run(t))
+		r.requirePurged(t)
+		assert.Equal(t, others, r.others(t))
+	})
 }

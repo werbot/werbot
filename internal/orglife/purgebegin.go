@@ -35,7 +35,7 @@ func (r *purgeRun) begin(ctx context.Context) error {
 			err = r.over(ctx, tx, byDefault)
 		}
 		if err == nil {
-			err = r.notHeld(ctx)
+			err = r.notHeld(ctx, in(tx))
 		}
 		if err == nil {
 			err = r.places(ctx, tx, started)
@@ -57,7 +57,7 @@ func (r *purgeRun) begin(ctx context.Context) error {
 // answers asks what lies outside the database: the legal holds, how long the storage
 // of the installation locks what it gets, and whether it can be listed.
 func (r *purgeRun) answers(ctx context.Context) (byDefault time.Duration, err error) {
-	if err := r.notHeld(ctx); err != nil {
+	if err := r.notHeld(ctx, r.system); err != nil {
 		return 0, err
 	}
 	if byDefault, err = r.stores.installRetention(ctx); err != nil {
@@ -144,8 +144,8 @@ func (r *purgeRun) over(ctx context.Context, tx pgx.Tx, byDefault time.Duration)
 
 // notHeld refuses while the organization has a legal hold, and while the holds cannot
 // be read.
-func (r *purgeRun) notHeld(ctx context.Context) error {
-	switch held, err := heldNow(ctx, r.system, r.deps.Holds, r.holdsWait, r.org); {
+func (r *purgeRun) notHeld(ctx context.Context, system inSystem) error {
+	switch held, err := heldNow(ctx, system, r.deps.Holds, r.holdsWait, r.org); {
 	case err != nil:
 		return &hindrance{reason: hinderHoldsUnread, err: err}
 	case held:

@@ -119,7 +119,7 @@ func (r *purgeRun) lastLook(ctx context.Context, tx pgx.Tx) error {
 		err = r.purgeable(ctx, tx)
 	}
 	if err == nil {
-		err = r.notHeld(ctx)
+		err = r.notHeld(ctx, in(tx))
 	}
 	if err == nil {
 		err = r.noJobs(ctx, tx)

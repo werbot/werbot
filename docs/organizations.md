@@ -174,7 +174,7 @@ A deletion, by an owner or by an instance admin, is refused with:
 | `organization holds the installation signing key; rotate it to built-in keys first` | [Rotate the OAuth signing key](ssh-ca.md#rotation) to a built-in key. |
 | `this organization cannot be deleted: no other organization that is not being deleted has an active owner` | Another organization needs an owner who is not disabled ([Instance admins](#instance-admins)). |
 | `the last organization of an instance admin cannot be deleted: …` | An instance admin must be able to manage the installation from another organization. Verify the domain of the admin's email there, or make a member there an instance admin who signs in with a password. |
-| `the legal holds cannot be read, try again later` | The server log names the cause. |
+| `the legal holds cannot be read, try again later` | The server log names the cause. A module that keeps legal holds is asked over a second database connection while the organization is locked, so with a small [`pool_max_conns`](scaling.md) this can also happen when many calls wait at once. Nothing has changed then: try again. |
 | `the retention of the recordings cannot be read, try again later` | Check that the access key of the recording storage has `s3:GetBucketObjectLockConfiguration`. The server log names the cause. |
 | `the organization has not been deleted, try again later` | The server was busy and nothing has changed. End an open support access first, then repeat the deletion. |
 

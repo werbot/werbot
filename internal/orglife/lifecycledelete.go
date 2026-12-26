@@ -79,7 +79,7 @@ func (l *Lifecycle) DeleteByAdmin(ctx context.Context, admin principal.Principal
 // the transaction.
 func (l *Lifecycle) delete(ctx context.Context, orgID, askedBy uuid.UUID, byOwner bool, lock func(pgx.Tx) (lockedOrg, error),
 	changed func(pgx.Tx, lockedOrg, *time.Time) error) (purgeAfter time.Time, err error) {
-	if err := l.notHeld(ctx, orgID); err != nil {
+	if err := l.notHeld(ctx, l.system, orgID); err != nil {
 		return time.Time{}, err
 	}
 	byDefault, err := l.stores.installRetention(ctx)
@@ -140,7 +140,7 @@ func (l *Lifecycle) lockDeletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUI
 	if err := deletable(ctx, tx, orgID); err != nil {
 		return o, err
 	}
-	return o, l.notHeld(ctx, orgID)
+	return o, l.notHeld(ctx, in(tx), orgID)
 }
 
 // deletable refuses, whoever asks, when no other organization that is not being
@@ -228,8 +228,8 @@ func (s *Stores) installRetention(ctx context.Context) (time.Duration, error) {
 
 // notHeld refuses an organization with an active legal hold, and any while the
 // holds cannot be read.
-func (l *Lifecycle) notHeld(ctx context.Context, orgID uuid.UUID) error {
-	held, err := heldNow(ctx, l.system, l.holds, l.holdsWait, orgID)
+func (l *Lifecycle) notHeld(ctx context.Context, system inSystem, orgID uuid.UUID) error {
+	held, err := heldNow(ctx, system, l.holds, l.holdsWait, orgID)
 	switch {
 	case err != nil:
 		l.logger.ErrorContext(ctx, "delete organization: the legal holds cannot be read", "org_id", orgID, "err", err)

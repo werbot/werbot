@@ -35,11 +35,20 @@ func HeldByModule(ctx context.Context, tx pgx.Tx, org uuid.UUID) (held bool, err
 	return held, nil
 }
 
+// inSystem runs fn in a transaction of the system.
+type inSystem func(ctx context.Context, fn func(pgx.Tx) error) error
+
+// in is inSystem for whoever is in tx already: a second connection may not come while
+// others wait for the locks of tx and have the rest of the pool.
+func in(tx pgx.Tx) inSystem {
+	return func(_ context.Context, fn func(pgx.Tx) error) error { return fn(tx) }
+}
+
 // heldNow reports whether org has an active legal hold: in the database (HeldByModule,
 // in a transaction of system) or by the answer of a module, holds. Each of the two is
 // enough. Both together may take wait. A window without an organization holds every one.
 // With an error it is true.
-func heldNow(ctx context.Context, system func(context.Context, func(pgx.Tx) error) error, holds func(context.Context) ([]recordings.Window, error),
+func heldNow(ctx context.Context, system inSystem, holds func(context.Context) ([]recordings.Window, error),
 	wait time.Duration, org uuid.UUID) (held bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()

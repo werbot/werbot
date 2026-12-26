@@ -161,7 +161,7 @@ func TestKeysNoOrganization(t *testing.T) {
 	require.ErrorIs(t, err, dbx.ErrNoOrg)
 	gone := uuid.New()
 	ct, _, err := k.Seal(t.Context(), gone, []byte("x"))
-	require.Error(t, err)
+	require.EqualError(t, err, "organization "+gone.String()+": orgkey: organization not found: not found")
 	assert.Nil(t, ct)
 	assert.Empty(t, r.row(t, gone))
 }

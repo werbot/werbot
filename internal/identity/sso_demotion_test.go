@@ -12,6 +12,8 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -68,6 +70,19 @@ func TestDemotedOwnerSSOEnforced(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, s.svc.UpdateMemberRole(ctx, p.UserID, principal.RoleMember))
 	assert.Zero(t, count(t, s.pool, "SELECT count(*) FROM user_session WHERE org_id = $1 AND user_id = $2", org, p.UserID), "alice's current session")
+}
+
+// TestDemotedOwnerDuringPurge: the purge has deleted the settings already. An owner who
+// loses the role keeps it, and the answer says why.
+func TestDemotedOwnerDuringPurge(t *testing.T) {
+	svc, pool, _ := newTestService(t)
+	ctx, org, bob, _ := twoOwners(t, svc, pool)
+	require.NoError(t, svc.UpdateMemberRole(ctx, bob, principal.RoleAdmin), "control")
+	require.NoError(t, svc.UpdateMemberRole(ctx, bob, principal.RoleOwner), "control")
+	_, err := dbtest.SystemPool(t, pool).Exec(t.Context(), "DELETE FROM org_setting WHERE org_id = $1", org)
+	require.NoError(t, err)
+	require.ErrorIs(t, svc.UpdateMemberRole(ctx, bob, principal.RoleAdmin), orgstate.ErrPurging)
+	assert.Equal(t, principal.RoleOwner, memberRole(t, pool, org, bob))
 }
 
 // TestDemotedOwnerSSOOff: with the setting off the session goes on in the new role.

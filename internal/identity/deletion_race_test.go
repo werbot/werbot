@@ -144,9 +144,13 @@ func TestNewMembershipWaitsForDeletion(t *testing.T) {
 			s := newDeletionStand(t)
 			other := seedOrg(t, s.pool, "Other")
 			err := lockedDuring(t, s.pool, func() error { return joinOrg(s, other) }, "the deletion ends", s.locked, s.deleted)
-			pgErr, ok := errors.AsType[*pgconn.PgError](err)
-			require.True(t, ok, "%v", err)
-			assert.Equal(t, "23503", pgErr.Code, "the account is gone; a deadlock would be 40P01")
+			if name == "own organization" {
+				require.EqualError(t, err, "user not found: not found")
+			} else {
+				pgErr, ok := errors.AsType[*pgconn.PgError](err)
+				require.True(t, ok, "%v", err)
+				assert.Equal(t, "23503", pgErr.Code, "the account is gone; a deadlock would be 40P01")
+			}
 			assert.False(t, s.exists(t))
 			assert.Zero(t, count(t, s.pool, "SELECT count(*) FROM organization WHERE name = 'Own'"))
 			assert.Zero(t, count(t, s.pool, "SELECT count(*) FROM membership WHERE org_id = $1", other))
