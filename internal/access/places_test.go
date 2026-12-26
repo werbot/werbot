@@ -116,10 +116,12 @@ func TestRequestPlaces(t *testing.T) {
 	}
 	assert.InDelta(t, 5, time.Since(begin).Seconds(), 2)
 
-	again := e.asks(bg, member, true)
 	e.active.Store(false)
 	soon(t, e.asks(bg, admin, false), "no hook runs")
 	e.active.Store(true)
+	again := e.asks(bg, member, true)
+	time.Sleep(200 * time.Millisecond)
+	require.Empty(t, e.entered, "a second one of the person is not with the vendor")
 	require.Empty(t, again, "a second one of the person waits for the first")
 	close(e.answers)
 	require.NoError(t, <-first)
