@@ -1,6 +1,7 @@
 package auditlog_test
 
 import (
+	"context"
 	"net/netip"
 	"testing"
 
@@ -64,6 +65,44 @@ func TestWriteSessionsMatchesWrite(t *testing.T) {
 				return nil
 			}))
 		})
+	}
+}
+
+// TestWriteUsersMatchesWrite: the rows are those of Write for each of the users, also of
+// somebody with support access, and an event during a request of support has its mark.
+func TestWriteUsersMatchesWrite(t *testing.T) {
+	e := newSupportEnv(t)
+	dbtest.GrantSupport(t, e.pool, e.request)
+	users := []uuid.UUID{e.a.Member, e.user, e.userB}
+	support := principal.With(t.Context(), principal.Principal{UserID: e.user, OrgID: e.a.ID, SupportRequestID: &e.request})
+	for marked, ctx := range map[int]context.Context{0: t.Context(), 3: support} {
+		ev := auditlog.Event{OrgID: &e.a.ID, ActorKind: "system", Action: "x.one", TargetType: "user", Data: map[string]any{"from": "member"}}
+		require.NoError(t, dbx.System(ctx, e.pool, dbx.ReasonSetup, func(tx pgx.Tx) error {
+			for _, id := range users {
+				ev.TargetID = id.String()
+				if err := auditlog.Write(ctx, tx, ev); err != nil {
+					return err
+				}
+			}
+			ev.Action = "x.many"
+			if err := auditlog.WriteUsers(ctx, tx, ev, users); err != nil {
+				return err
+			}
+			var one, many []map[string]any
+			const rows = `SELECT array_agg(to_jsonb(e) - 'id' - 'action' ORDER BY id) FROM audit_event e WHERE xid = pg_current_xact_id() AND action = $1`
+			require.NoError(t, tx.QueryRow(ctx, rows, "x.one").Scan(&one))
+			require.NoError(t, tx.QueryRow(ctx, rows, "x.many").Scan(&many))
+			require.Len(t, one, len(users))
+			assert.Equal(t, one, many)
+			n := 0
+			for _, row := range many {
+				if row["data"].(map[string]any)[auditlog.SupportKey] == e.request.String() {
+					n++
+				}
+			}
+			assert.Equal(t, marked, n)
+			return nil
+		}))
 	}
 }
 

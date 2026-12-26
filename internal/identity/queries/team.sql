@@ -21,5 +21,8 @@ DELETE FROM team WHERE id = @id AND org_id = @org_id RETURNING name;
 -- name: RemoveTeamMember :execrows
 DELETE FROM team_member WHERE team_id = @team_id AND org_id = @org_id AND user_id = @user_id;
 
+-- name: RemoveTeamMembers :exec
+DELETE FROM team_member WHERE team_id = @team_id AND org_id = @org_id AND user_id = ANY(@users::uuid[]);
+
 -- name: UserTeams :many
 SELECT team_id FROM team_member WHERE org_id = @org_id AND user_id = @user_id ORDER BY team_id;

@@ -95,6 +95,10 @@ func (h hostIdentity) ApplyRoleMapping(ctx context.Context, tx pgx.Tx, ref sdk.I
 	return sdkErr(h.svc.ApplyRoleMapping(ctx, tx, ref, userID, groups))
 }
 
+func (h hostIdentity) ApplyRoleMappings(ctx context.Context, tx pgx.Tx, ref sdk.IdPRef, groups map[uuid.UUID][]string) error {
+	return sdkErr(h.svc.ApplyRoleMappings(ctx, tx, ref, groups))
+}
+
 func (h hostIdentity) CreateTeam(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, name string) (uuid.UUID, error) {
 	id, err := h.svc.CreateTeamTx(ctx, tx, orgID, name)
 	return id, sdkErr(err)
@@ -110,6 +114,10 @@ func (h hostIdentity) DeleteTeam(ctx context.Context, tx pgx.Tx, orgID, teamID u
 
 func (h hostIdentity) SetTeamMember(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) error {
 	return sdkErr(h.svc.SetTeamMemberTx(ctx, tx, orgID, teamID, userID, member))
+}
+
+func (h hostIdentity) SetTeamMembers(ctx context.Context, tx pgx.Tx, orgID, teamID uuid.UUID, userIDs []uuid.UUID, member bool) error {
+	return sdkErr(h.svc.SetTeamMembersTx(ctx, tx, orgID, teamID, userIDs, member))
 }
 
 func (h hostIdentity) UserByVerifiedEmail(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) (uuid.UUID, bool, error) {

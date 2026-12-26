@@ -76,10 +76,10 @@ Times measured for a group with all its people in one request, with the database
 
 | People | The group gives no role | The group gives a role |
 | --- | --- | --- |
-| 1000 | 0.7 s | 1.9 s |
-| 5000 | 3.9 s | 9 to 16 s (three runs) |
+| 1000 | 0.2 s | 0.3 s |
+| 5000 | 0.9 s | 1.3 s |
 
-It takes longer when the database is on another machine: one person needs about 12 round trips when the group gives a role and about 6 when it does not, so each millisecond of a round trip adds about 12 or 6 seconds for 1000 people (calculated, not measured). It also takes longer while other work holds the same people.
+It takes longer when the database is on another machine: Werbot looks up each person of the request in one round trip, so each millisecond of a round trip adds about 1 second for 1000 people (calculated, not measured). Teams and roles take a few round trips in all. It also takes longer while other work holds the same people.
 
 When 60 seconds are not enough, the server log has a warning `scim: request given up` with `cut at the limit`, the time, the number of people in the request and the number in the group before. Sending the same request again helps only when other work was the cause. Otherwise assign smaller groups at the identity provider: split the large group into several. Each becomes a team of its own and needs the access that the team of the large group had; the claims mapping can give all of them the same role.
 

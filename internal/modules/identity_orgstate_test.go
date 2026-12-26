@@ -52,6 +52,13 @@ func TestHostIdentityOrgInactive(t *testing.T) {
 			ref := sdk.IdPRef{OrgID: f.OrgID, IdPID: uuid.New(), Mapping: []sdk.ClaimMapping{{Claim: "groups", Regex: "a", Role: "admin"}}}
 			return id.ApplyRoleMapping(ctx, tx, ref, f.MemberID, []string{"a"})
 		},
+		"ApplyRoleMappings": func(ctx context.Context, tx pgx.Tx, f dbtest.Fixture) error {
+			ref := sdk.IdPRef{OrgID: f.OrgID, IdPID: uuid.New(), Mapping: []sdk.ClaimMapping{{Claim: "groups", Regex: "a", Role: "admin"}}}
+			return id.ApplyRoleMappings(ctx, tx, ref, map[uuid.UUID][]string{f.MemberID: {"a"}})
+		},
+		"SetTeamMembers": func(ctx context.Context, tx pgx.Tx, f dbtest.Fixture) error {
+			return id.SetTeamMembers(ctx, tx, f.OrgID, teams[f.OrgID], []uuid.UUID{f.MemberID}, true)
+		},
 		"SetTeamMember": func(ctx context.Context, tx pgx.Tx, f dbtest.Fixture) error {
 			return id.SetTeamMember(ctx, tx, f.OrgID, teams[f.OrgID], f.MemberID, true)
 		},

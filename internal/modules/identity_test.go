@@ -97,6 +97,9 @@ func TestHostIdentityMapsErrors(t *testing.T) {
 		{"SetTeamMember", func(ctx context.Context, tx pgx.Tx) error {
 			return id.SetTeamMember(ctx, tx, f.OrgID, team, ghost, true)
 		}, sdk.ErrNotFound},
+		{"SetTeamMembers", func(ctx context.Context, tx pgx.Tx) error {
+			return id.SetTeamMembers(ctx, tx, f.OrgID, team, []uuid.UUID{f.MemberID, ghost}, true)
+		}, sdk.ErrNotFound},
 	} {
 		err := inTx(c.call)
 		if c.want == nil {

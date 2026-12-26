@@ -108,6 +108,21 @@ func (q *Queries) RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberPara
 	return result.RowsAffected(), nil
 }
 
+const removeTeamMembers = `-- name: RemoveTeamMembers :exec
+DELETE FROM team_member WHERE team_id = $1 AND org_id = $2 AND user_id = ANY($3::uuid[])
+`
+
+type RemoveTeamMembersParams struct {
+	TeamID uuid.UUID
+	OrgID  uuid.UUID
+	Users  []uuid.UUID
+}
+
+func (q *Queries) RemoveTeamMembers(ctx context.Context, arg RemoveTeamMembersParams) error {
+	_, err := q.db.Exec(ctx, removeTeamMembers, arg.TeamID, arg.OrgID, arg.Users)
+	return err
+}
+
 const renameTeam = `-- name: RenameTeam :one
 UPDATE team SET name = $1 WHERE id = $2 AND org_id = $3 RETURNING id, name, created_at
 `

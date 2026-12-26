@@ -196,9 +196,10 @@ type Identity interface {
 	// groups has everybody whose groups tx is about to change, with the names of all
 	// groups they are in before or after it. It returns by id who is an admin
 	// now or becomes one by any of these groups; the role of nobody else has to
-	// be worked out. Call it once in tx, before CreateTeam, RenameTeam, DeleteTeam and
-	// SetTeamMember, read the groups of the returned users again after your change, in new
-	// statements, and then call ApplyRoleMapping once for each of them. A wait of
+	// be worked out. Call it once in tx, before CreateTeam, RenameTeam, DeleteTeam,
+	// SetTeamMember and SetTeamMembers, read the groups of the returned users again after
+	// your change, in new statements, and then set the role of each of them once, with
+	// ApplyRoleMapping or ApplyRoleMappings. A wait of
 	// more than 4 s in all is an error with the SQLSTATE 57014 (method SQLState):
 	// nothing has changed, try again later.
 	QueueRoles(ctx context.Context, tx pgx.Tx, ref IdPRef, groups map[uuid.UUID][]string) ([]uuid.UUID, error)
@@ -211,6 +212,10 @@ type Identity interface {
 	// Call QueueRoles before it. A second change of the role of one person in tx
 	// locks the account after the membership, against the order of its deletion.
 	ApplyRoleMapping(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, groups []string) error
+	// ApplyRoleMappings is ApplyRoleMapping for each user of groups in a few statements,
+	// however many they are. ErrOrgInactive: nobody has become an admin; who is one no
+	// more by the rules has lost the role, and tx stays usable.
+	ApplyRoleMappings(ctx context.Context, tx pgx.Tx, ref IdPRef, groups map[uuid.UUID][]string) error
 	// CreateTeam creates an empty team: a name of 1-64 characters
 	// (ErrInvalidArgument), unique in orgID (ErrAlreadyExists, which ends
 	// tx: the caller rolls back).
@@ -226,6 +231,10 @@ type Identity interface {
 	// is ErrNotFound. Adding to a team of an organization that is not active
 	// is ErrOrgInactive and keeps tx usable.
 	SetTeamMember(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) error
+	// SetTeamMembers is SetTeamMember for each of userIDs in a few statements, however many
+	// they are. To add a user outside orgID is ErrNotFound and nobody joins; to remove one
+	// changes nothing.
+	SetTeamMembers(ctx context.Context, tx pgx.Tx, orgID, teamID uuid.UUID, userIDs []uuid.UUID, member bool) error
 	// UserByVerifiedEmail returns the enabled member of orgID whose email is
 	// email (any case) and verified: proven by an accepted invite, a
 	// password reset, the link of an email change, or an identity provider

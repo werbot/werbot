@@ -46,6 +46,56 @@ func (q *Queries) JoinTeam(ctx context.Context, arg JoinTeamParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const joinTeamAll = `-- name: JoinTeamAll :execrows
+INSERT INTO team_member (team_id, org_id, user_id) SELECT $1::uuid, $2::uuid, u FROM unnest($3::uuid[]) u ORDER BY u
+ON CONFLICT (team_id, user_id) DO NOTHING
+`
+
+type JoinTeamAllParams struct {
+	TeamID uuid.UUID
+	OrgID  uuid.UUID
+	Users  []uuid.UUID
+}
+
+// JoinTeam for each of users, by user_id.
+func (q *Queries) JoinTeamAll(ctx context.Context, arg JoinTeamAllParams) (int64, error) {
+	result, err := q.db.Exec(ctx, joinTeamAll, arg.TeamID, arg.OrgID, arg.Users)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const notMembers = `-- name: NotMembers :many
+SELECT u::uuid FROM unnest($1::uuid[]) u WHERE NOT EXISTS (SELECT 1 FROM membership m WHERE m.org_id = $2::uuid AND m.user_id = u)
+`
+
+type NotMembersParams struct {
+	Users []uuid.UUID
+	OrgID uuid.UUID
+}
+
+// Those of users who are no members of the organization.
+func (q *Queries) NotMembers(ctx context.Context, arg NotMembersParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, notMembers, arg.Users, arg.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var u uuid.UUID
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		items = append(items, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const teamAndMemberExist = `-- name: TeamAndMemberExist :one
 SELECT (EXISTS (SELECT 1 FROM team t WHERE t.id = $1 AND t.org_id = $2::uuid)
     AND EXISTS (SELECT 1 FROM membership m WHERE m.org_id = $2::uuid AND m.user_id = $3))::bool AS ok
@@ -62,6 +112,22 @@ func (q *Queries) TeamAndMemberExist(ctx context.Context, arg TeamAndMemberExist
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err
+}
+
+const teamExists = `-- name: TeamExists :one
+SELECT EXISTS (SELECT 1 FROM team WHERE id = $1 AND org_id = $2::uuid)
+`
+
+type TeamExistsParams struct {
+	TeamID uuid.UUID
+	OrgID  uuid.UUID
+}
+
+func (q *Queries) TeamExists(ctx context.Context, arg TeamExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, teamExists, arg.TeamID, arg.OrgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const userIDByEmail = `-- name: UserIDByEmail :one
