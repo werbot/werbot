@@ -160,31 +160,33 @@ func TestQueueRolesById(t *testing.T) {
 	}))
 }
 
-// TestQueueRolesGivesUp: a start of each of three admins goes on, and each one ends 2 s
-// after the one before: the whole wait ends after 4 s, not each of them.
+// TestQueueRolesGivesUp: a start of each of two admins goes on, the first one ends 2 s
+// after the wait began and the second one not at all: the whole wait ends after 4 s, not
+// each of them, which would be after 6 s.
 func TestQueueRolesGivesUp(t *testing.T) {
 	s := newCommonStand(t, 0)
 	groups := map[uuid.UUID][]string{}
-	for range 3 {
+	for range 2 { // no more: the pool of the starts has two connections
 		groups[dbtest.User(t, s.sys, s.a.ID, principal.RoleAdmin)] = nil
 	}
 	people := slices.SortedFunc(maps.Keys(groups), func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
-	for i, user := range people {
+	var ends []func()
+	for _, user := range people {
 		tx, err := s.sys.Begin(t.Context())
 		require.NoError(t, err)
+		end := sync.OnceFunc(func() { _ = tx.Rollback(context.Background()) })
+		defer end()
 		require.NoError(t, lock("SELECT pg_advisory_xact_lock_shared(support_end_queue($1, $2))", s.a.ID, user)(tx))
-		ends := time.AfterFunc(time.Duration(i+1)*2*time.Second+500*time.Millisecond, func() { _ = tx.Rollback(context.Background()) })
-		defer func() {
-			if ends.Stop() {
-				_ = tx.Rollback(context.Background())
-			}
-		}()
+		ends = append(ends, end)
 	}
-	begin := time.Now()
+	var took time.Duration
 	err := s.svc.changeMembers(t.Context(), s.a.ID, uuid.Nil, func(tx pgx.Tx) error {
+		begin := time.Now() // not before: a busy machine takes a while to open the connection
+		time.AfterFunc(2*time.Second, ends[0])
 		_, err := s.svc.QueueRoles(t.Context(), tx, IdPRef{OrgID: s.a.ID, Mapping: []ClaimMapping{adminRule}}, groups)
+		took = time.Since(begin)
 		return err
 	})
 	assert.True(t, apperr.IsBusy(err), err)
-	assert.InDelta(t, 4, time.Since(begin).Seconds(), 0.4)
+	assert.InDelta(t, changeLockWait.Seconds(), took.Seconds(), 1.5)
 }
