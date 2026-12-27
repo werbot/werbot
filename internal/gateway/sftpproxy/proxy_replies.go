@@ -48,9 +48,9 @@ func (p *proxy) drain() error {
 }
 
 // checkDrained marks the session drained after the client's end once no
-// client request awaits its reply; mu is held.
+// client request awaits its reply and none is being written; mu is held.
 func (p *proxy) checkDrained() {
-	if p.clientEOF && p.inflight == 0 {
+	if p.clientEOF && p.inflight == 0 && !p.answering {
 		p.drainOne.Do(func() { close(p.drained) })
 	}
 }
@@ -105,6 +105,10 @@ func (p *proxy) answer(pk packet, frame []byte, r response) error {
 		p.g.Log(*e)
 	}
 	setID(frame, c.clientID)
+	p.mu.Lock()
+	p.inflight-- // before the write: a client that has the answer may send its next request
+	p.answering = true
+	p.mu.Unlock()
 	p.wmu.Lock()
 	_, err := p.client.Write(frame)
 	p.wmu.Unlock()
@@ -112,7 +116,7 @@ func (p *proxy) answer(pk packet, frame []byte, r response) error {
 		return err
 	}
 	p.mu.Lock()
-	p.inflight-- // after the write: a client that stops reading fills MaxInFlight
+	p.answering = false
 	p.checkDrained()
 	p.mu.Unlock()
 	return nil

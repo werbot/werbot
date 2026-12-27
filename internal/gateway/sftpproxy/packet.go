@@ -11,11 +11,11 @@ import (
 )
 
 // Protocol limits. MaxPacket bounds the length field (the bytes after it);
-// MaxInFlight the client requests awaiting a reply; MaxHandles the open
-// handles of a session.
+// MaxInFlight the client requests awaiting a reply (an OpenSSH upload keeps 65
+// open, one more than its -R); MaxHandles the open handles of a session.
 const (
 	MaxPacket       = 256 << 10
-	MaxInFlight     = 64
+	MaxInFlight     = 65
 	MaxHandles      = 1024
 	ProtocolVersion = 3
 )

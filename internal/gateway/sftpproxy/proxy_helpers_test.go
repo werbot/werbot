@@ -135,8 +135,15 @@ func startProxy(t *testing.T, g *fakeGuard, home string) *session {
 // run starts Proxy on target without a client; the test cleanup cancels it.
 func run(t *testing.T, g *fakeGuard, target io.ReadWriteCloser, home string) *session {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
 	cli, srv := net.Pipe()
+	return runOn(t, g, cli, srv, target, home)
+}
+
+// runOn is run with a client connection of the test's own: cli is its end, srv
+// the gateway's.
+func runOn(t *testing.T, g *fakeGuard, cli net.Conn, srv, target io.ReadWriteCloser, home string) *session {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
 	s := &session{cli: cli, home: home, g: g, cancel: cancel, done: make(chan error, 1)}
 	go func() { s.done <- Proxy(ctx, srv, target, g) }()
 	t.Cleanup(func() {

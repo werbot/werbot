@@ -58,7 +58,8 @@ type proxy struct {
 	mu        sync.Mutex
 	lastID    uint32
 	pending   map[uint32]*call   // requests sent to the target, by the id sent
-	inflight  int                // client requests not answered to the client yet
+	inflight  int                // client requests the target has not answered yet
+	answering bool               // an answer, off inflight already, is being written to the client
 	opening   int                // checked OPEN and OPENDIR awaiting their reply
 	handles   map[string]*handle // open handles, by the target's handle string
 	clientEOF bool

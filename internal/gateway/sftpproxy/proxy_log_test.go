@@ -94,31 +94,18 @@ func TestProxyUnexpectedReply(t *testing.T) {
 	}
 }
 
-// TestProxyLimits: an oversized packet, more than MaxInFlight requests
-// awaiting a reply and a malformed request close the session.
+// TestProxyLimits: an oversized packet and a malformed request close the
+// session (requests in flight: TestProxyInFlightLimit).
 func TestProxyLimits(t *testing.T) {
-	limit := func(frames ...[]byte) error {
+	limit := func(f []byte) error {
 		target, _ := startFake(t, 3, fakeFS)
 		s := run(t, &fakeGuard{}, target, "/home/u")
 		s.open(t)
-		go func() {
-			for _, f := range frames {
-				if _, err := s.cli.Write(f); err != nil {
-					return
-				}
-			}
-		}()
+		go func() { _, _ = s.cli.Write(f) }()
 		return s.wait(t)
 	}
 	if err := limit(u32(MaxPacket + 1)); !errors.Is(err, ErrPacketTooLarge) {
 		t.Fatalf("oversized packet: %v", err)
-	}
-	var reads [][]byte
-	for i := range MaxInFlight + 1 {
-		reads = append(reads, frame(cat([]byte{typeRead}, u32(uint32(i)), str("h"), u64(0), u32(16))))
-	}
-	if err := limit(reads...); !errors.Is(err, ErrTooManyRequests) {
-		t.Fatalf("%d requests in flight: %v", MaxInFlight+1, err)
 	}
 	if err := limit(frame(cat([]byte{typeOpen}, u32(1), u32(100), []byte("short")))); !errors.Is(err, ErrMalformed) {
 		t.Fatalf("bad OPEN: %v", err)
