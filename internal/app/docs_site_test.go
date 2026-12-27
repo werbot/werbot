@@ -1,13 +1,19 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/limits"
+	"github.com/werbot/werbot/internal/orglife"
 )
 
 func TestSiteSidebarCoversDocs(t *testing.T) {
@@ -65,11 +71,15 @@ func TestSiteEnterpriseSection(t *testing.T) {
 	}
 }
 
-// TestSiteCloudPages: the page about the plans of Werbot Cloud, which
-// docs/enterprise.md links, has every limit of Free. The numbers are those of the
-// migration 00001_cloud.sql of werbot-ee.
+// TestSiteCloudPages: the pages about Werbot Cloud say the numbers of the core.
+// Those of the plans and of the sign-up are in werbot-ee, whose parity tests
+// compare them with these pages. docs/enterprise.md links the page of the plans.
 func TestSiteCloudPages(t *testing.T) {
-	_, plans := sitePage(t, "../../site/src/content/docs/cloud/plans.md")
+	const dir = "../../site/src/content/docs/cloud/"
+	sitePage(t, dir+"signup.md")
+	_, plans := sitePage(t, dir+"plans.md")
+	_, lifecycle := sitePage(t, dir+"data-lifecycle.md")
+
 	for _, limit := range []string{
 		"active_humans` | 5", "active_agents` | 5", "gateway_pools` | 1", "audit_retention_days` | 30",
 		"recording_retention_days` | 7", "own_storage` | 0", "api_rate` | 600",
@@ -77,6 +87,13 @@ func TestSiteCloudPages(t *testing.T) {
 		assert.Contains(t, plans, "| `"+limit+" |")
 	}
 	assert.Regexp(t, "(?m)^\\| `relay_connections` \\| [1-9][0-9]* \\|", plans, "a working number: only the page and the migration have it")
+	assert.Contains(t, plans, fmt.Sprintf("at most %d [invitations]", identity.InvitesFree))
+	assert.Contains(t, plans, fmt.Sprintf("active in the last %d days", limits.WindowDays))
+
+	const day = 24 * time.Hour
+	assert.Contains(t, lifecycle, fmt.Sprintf("| Time to download a finished export | %d days |", orglife.ExportTTL/day))
+	assert.Contains(t, lifecycle, fmt.Sprintf("| Time to restore a deleted organization | %d days |", orglife.PendingDeletion/day))
+
 	enterprise, err := os.ReadFile("../../docs/enterprise.md")
 	require.NoError(t, err)
 	assert.Contains(t, string(enterprise), "| `cloud` | `ee/cloud` | `cloud` | [Plans](https://docs.werbot.com/cloud/plans/) ")

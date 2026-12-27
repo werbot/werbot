@@ -2,7 +2,7 @@
 title: Plans
 ---
 
-Werbot Cloud is not open yet. An organization there will start on the plan Free, and its limits can still change. An installation of your own has none of these limits.
+Werbot Cloud is not open yet. An organization that [signs up](/cloud/signup/) there will start on the plan Free, and the limits can still change. An installation of your own has none of these limits.
 
 ## Limits of Free
 
@@ -17,4 +17,24 @@ Werbot Cloud is not open yet. An organization there will start on the plan Free,
 | `own_storage` | 0 | Own S3 bucket for recordings: 0 is not allowed, 1 is allowed. |
 | `api_rate` | 600 | API requests per minute. Werbot does not check this limit yet. |
 
-Who takes a place and what a full limit refuses: [Usage and limits](/usage/).
+Free has the functions of the Community edition. An organization on Free also sends at most 10 [invitations](/organizations/#names-and-invitations) an hour.
+
+## Team and Enterprise
+
+Neither plan limits people, agents, gateway pools, relayed sessions or [retention](/cloud/data-lifecycle/#retention-by-plan), and both allow an own recording bucket. Team has the functions of the Community edition, Enterprise also those of [Werbot Enterprise](/enterprise/). An owner cannot change the plan in Werbot yet: the operator of Werbot Cloud does it.
+
+## Above a limit
+
+A full limit refuses what is new and never ends what exists. This also holds after a change to a smaller plan. Members sign in, existing agents run, and open connections go on.
+
+| Limit | What a full limit refuses |
+| --- | --- |
+| `active_humans` | Inviting a person, accepting an invitation, the first sign-in through an identity provider that adds a member, enabling a disabled member |
+| `active_agents` | Creating an agent, unfreezing one |
+| `gateway_pools` | Creating a gateway pool |
+| `relay_connections` | Opening another relayed SSH connection |
+| `own_storage` | Setting or changing an own recording bucket. New recordings go to the storage of Werbot Cloud. |
+
+The two retention limits refuse nothing: Werbot [deletes older data](/cloud/data-lifecycle/#retention-by-plan) once a day.
+
+Owners and admins see a banner when the active people or agents reach the limit, and all numbers under **Organization, Usage**. Somebody who was active in the last 30 days keeps the place for those 30 days, also after you remove them. The exact rules, with the exceptions: [Usage and limits](/usage/).
