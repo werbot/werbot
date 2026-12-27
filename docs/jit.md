@@ -15,7 +15,7 @@ A request is possible only when an approval policy matches it. `werbot ls` and t
 
 Where a module of an Enterprise build takes part in new requests (ITSM, on-call), only some requests are created at the same time ([scaling.md](scaling.md#postgresql)). The next ones wait up to 5 seconds and are then refused with `too many calls of this kind at the moment, nothing has changed, try again later`. Break-glass requests do not wait for the others; a person creates one of them at a time.
 
-One person can make 300 requests a minute in an organization ([mfa.md](mfa.md#rate-limits)); the next one is refused with `too many requests for approval, try again in a minute`.
+One person can make 300 requests a minute in an organization ([mfa.md](mfa.md#rate-limits)); the next one is refused with `too many requests for approval, try again in a minute`. The approvals that a rule asks for on a request to a [web application](apps.md) or on a [command in a cluster](kubernetes-sessions.md#rules-and-approvals) count in the same 300; past them the request or the command does not run and nobody is asked.
 
 A request of a person with [support access](support-access.md) always waits for a person of the organization, also where the policy would approve it by itself. Break-glass is refused to them.
 

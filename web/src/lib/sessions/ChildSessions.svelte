@@ -75,12 +75,15 @@
 					<!-- a command may be 64 KiB: the whole one is on the page of the child -->
 					<td><code>{s.command.length > 80 ? s.command.slice(0, 80) + '…' : hiddenText(s.command, s.textHidden)}</code></td>
 					<td class="muted"><Ago ts={s.startedAt} /></td>
-					<td>
-						{#if s.endedAt}
+					<td class="nowrap">
+						{#if s.gatewayAway}
+							<Badge tone="upcoming">{m.sessions_gateway_away()}</Badge>
+						{:else if s.endedAt}
 							<span title={fmt(s.endedAt)}>{m.sessions_status_ended()}</span>
 						{:else}
 							<Badge tone="accent">{m.sessions_status_active()}</Badge>
 						{/if}
+						{#if s.endRequested}<Badge tone="upcoming">{m.sessions_end_requested()}</Badge>{/if}
 					</td>
 				</tr>
 			{/each}
@@ -102,6 +105,10 @@
 
 	.muted {
 		color: var(--miso-txt-secondary);
+		white-space: nowrap;
+	}
+
+	.nowrap {
 		white-space: nowrap;
 	}
 </style>
