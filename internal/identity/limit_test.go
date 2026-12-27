@@ -37,6 +37,7 @@ type limitStand struct {
 
 	mu     sync.Mutex
 	allow  map[uuid.UUID]int64
+	states map[uuid.UUID]sdk.PlanState
 	asked  int
 	onPlan func(ctx context.Context) error // runs while the source is asked
 }
@@ -56,17 +57,17 @@ func (s *limitStand) Plan(ctx context.Context, orgID uuid.UUID) (sdk.Plan, error
 	}
 	for _, id := range []uuid.UUID{orgID, uuid.Nil} {
 		if n, ok := s.allow[id]; ok {
-			return sdk.Plan{Limits: map[sdk.Limit]int64{sdk.LimitActiveHumans: n}}, nil
+			return sdk.Plan{Limits: map[sdk.Limit]int64{sdk.LimitActiveHumans: n}, State: s.states[orgID]}, nil
 		}
 	}
-	return sdk.Plan{}, nil
+	return sdk.Plan{State: s.states[orgID]}, nil
 }
 
 // newPlannedService is newTestService under plans, without an organization.
 func newPlannedService(t *testing.T) *limitStand {
 	t.Helper()
 	svc, pool, mails := newTestService(t)
-	s := &limitStand{t: t, svc: svc, pool: pool, mails: mails, allow: map[uuid.UUID]int64{}}
+	s := &limitStand{t: t, svc: svc, pool: pool, mails: mails, allow: map[uuid.UUID]int64{}, states: map[uuid.UUID]sdk.PlanState{}}
 	s.forgetPlans()
 	return s
 }
@@ -113,6 +114,14 @@ func (s *limitStand) room(n int) {
 func (s *limitStand) setLimit(orgID uuid.UUID, n int64) {
 	s.mu.Lock()
 	s.allow[orgID] = n
+	s.mu.Unlock()
+	s.plans.Invalidate(orgID)
+}
+
+// planState gives the plan of orgID a state.
+func (s *limitStand) planState(orgID uuid.UUID, state sdk.PlanState) {
+	s.mu.Lock()
+	s.states[orgID] = state
 	s.mu.Unlock()
 	s.plans.Invalidate(orgID)
 }

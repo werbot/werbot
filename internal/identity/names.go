@@ -1,15 +1,28 @@
 package identity
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/werbot/werbot/internal/identity/dbq"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
+)
+
+// The refusals of an invitation that would show a web address.
+var (
+	errInviterName   = fmt.Errorf("your name contains a web address, change it in your profile to invite people: %w", apperr.ErrFailedPrecondition)
+	errInviteOrgName = fmt.Errorf("the name of the organization contains a web address, so it cannot invite people: %w", apperr.ErrFailedPrecondition)
 )
 
 // maxName is the length limit of the name of a person and of an organization, in characters.
@@ -83,4 +96,27 @@ func isDomain(word string) bool {
 	}
 	suffix, icann := publicsuffix.PublicSuffix(word)
 	return suffix != word && (icann || strings.Contains(suffix, ".")) // a suffix without either is unknown to the list
+}
+
+// inviteNames reads the names that an invitation of p shows, unless the plan of the
+// organization has no place left. Where a source gives organizations their plans, neither
+// has a web address: an old one or one of an identity provider may.
+func (s *Service) inviteNames(ctx context.Context, p principal.Principal, org limits.Org) (orgName, inviter string, err error) {
+	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+		if err := org.Check(ctx, tx, sdk.LimitActiveHumans); err != nil {
+			return err
+		}
+		info, err := newStore(tx).GetSessionInfo(ctx, dbq.GetSessionInfoParams{OrgID: p.OrgID, UserID: p.UserID})
+		orgName, inviter = info.OrgName, info.Name
+		return err
+	})
+	switch {
+	case err != nil || !s.cfg.PlanLimits.HasSource():
+		return orgName, inviter, err
+	case hasWebAddress(inviter):
+		return "", "", errInviterName
+	case hasWebAddress(orgName):
+		return "", "", errInviteOrgName
+	}
+	return orgName, inviter, nil
 }

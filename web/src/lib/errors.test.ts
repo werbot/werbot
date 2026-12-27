@@ -175,12 +175,24 @@ test('every refusal of a support request has its own words', () => {
 	expect(cases.map(([code, text]) => errorMessage(new ConnectError(text, code)))).toEqual(cases.map(([, , words]) => words()));
 });
 
+test('a limit that names a time shows it in the zone of the reader', () => {
+	const at = '2026-12-26T10:00:01Z';
+	const time = new Date(at).toLocaleString();
+	const shown = (text: string, code = Code.ResourceExhausted) => errorMessage(new ConnectError(`${text}: too many requests`, code));
+	expect(shown(`too many invitations, possible again at ${at}`)).toBe(m.error_invite_too_many({ time }));
+	expect(shown(`too many letters to this address, possible again at ${at}`)).toBe(m.error_letters_too_many({ time }));
+	expect(shown(`too many of something, possible again at ${at}`)).toBe(m.error_resource_exhausted());
+	expect(shown(`too many invitations, possible again at ${at}`, Code.Unavailable)).toBe(m.error_unavailable());
+});
+
 test('a refused name says what is wrong with it', () => {
 	const texts: [Code, string, string][] = [
 		[Code.InvalidArgument, 'name contains invisible characters: invalid argument', m.error_name_invisible()],
 		[Code.InvalidArgument, 'name contains a web address: invalid argument', m.error_name_web_address()],
 		[Code.InvalidArgument, 'organization name contains invisible characters: invalid argument', m.error_org_name_invisible()],
-		[Code.InvalidArgument, 'organization name contains a web address: invalid argument', m.error_org_name_web_address()]
+		[Code.InvalidArgument, 'organization name contains a web address: invalid argument', m.error_org_name_web_address()],
+		[Code.FailedPrecondition, 'your name contains a web address, change it in your profile to invite people: failed precondition', m.error_invite_name_web_address()],
+		[Code.FailedPrecondition, 'the name of the organization contains a web address, so it cannot invite people: failed precondition', m.error_invite_org_web_address()]
 	];
 	for (const [code, said, shown] of texts) expect(errorMessage(new ConnectError(said, code))).toBe(shown);
 	expect(errorMessage(new ConnectError('something else: invalid argument', Code.InvalidArgument))).toBe(m.error_invalid_argument());

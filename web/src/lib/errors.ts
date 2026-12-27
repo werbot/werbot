@@ -69,6 +69,8 @@ const refusedState: Partial<Record<string, () => string>> = {
 	'no enabled owner to notify': m.error_support_no_owner,
 	'last instance admin: another one must be able to manage the installation; that takes an enabled membership in an organization that is not being deleted, and there a sign-in with a password or a verified email domain':
 		m.error_last_admin,
+	'your name contains a web address, change it in your profile to invite people': m.error_invite_name_web_address,
+	'the name of the organization contains a web address, so it cannot invite people': m.error_invite_org_web_address,
 	'no active owner could sign in after this: an owner needs a password or an enabled identity provider': m.error_no_owner_sign_in
 };
 const denied: Partial<Record<string, () => string>> = {
@@ -103,21 +105,34 @@ function emergencyLater(text: string): string {
 	return why === 'support access was denied' ? m.error_support_emergency_denied(params) : m.error_support_emergency_used(params);
 }
 
+// limits that name the time from which the next call is allowed, in UTC; the reader gets it in their own zone
+const limitedUntil = /^(.+), possible again at (\S+)$/;
+const limited: Partial<Record<string, (params: { time: string }) => string>> = {
+	'too many invitations': m.error_invite_too_many,
+	'too many letters to this address': m.error_letters_too_many
+};
+
+function laterText(text: string): string {
+	const [, what, at] = limitedUntil.exec(text) ?? [];
+	return (what && limited[what]?.({ time: new Date(at).toLocaleString() })) || '';
+}
+
 const precondition = /: failed precondition$/;
 
 export function errorMessage(e: unknown): string {
 	const c = ConnectError.from(e);
 	const limit = c.code === Code.FailedPrecondition ? planLimitName(c.rawMessage) : null;
 	if (limit) return m.error_plan_limit_reached({ limit: limitLabel(limit) });
+	const exhaustedReason = reason(e, Code.ResourceExhausted, /: too many requests$/);
 	const own =
 		unavailable[reason(e, Code.Unavailable, /: unavailable$/)] ??
 		refusedState[reason(e, Code.FailedPrecondition, precondition)] ??
 		denied[reason(e, Code.PermissionDenied, /: permission denied$/)] ??
 		exists[reason(e, Code.AlreadyExists, /: already exists$/)] ??
-		exhausted[reason(e, Code.ResourceExhausted, /: too many requests$/)] ??
+		exhausted[exhaustedReason] ??
 		badName[reason(e, Code.InvalidArgument, /: invalid argument$/)] ??
 		missing[reason(e, Code.NotFound, /: not found$/)];
-	return orgStateText(e) || emergencyLater(reason(e, Code.FailedPrecondition, precondition)) || (own ?? messages[c.code] ?? m.error_unknown)();
+	return orgStateText(e) || emergencyLater(reason(e, Code.FailedPrecondition, precondition)) || laterText(exhaustedReason) || (own ?? messages[c.code] ?? m.error_unknown)();
 }
 
 /** What the server says when the organization is not active or its plan is frozen; '' for any other error. A page that has its own text for a FailedPrecondition asks here first. */

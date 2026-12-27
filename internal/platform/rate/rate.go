@@ -1,4 +1,4 @@
-// Package rate counts requests per key in fixed windows in Postgres, so a
+// Package rate counts requests per key in Postgres, in fixed or in sliding windows, so a
 // limit holds across every replica on one database.
 package rate
 
@@ -12,7 +12,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
-// GCOlderThan is the age after which rate_limit.gc deletes a window.
+// GCOlderThan is the age after which rate_limit.gc deletes a fixed window.
 const GCOlderThan = 2 * time.Hour
 
 // allowSQL counts one call of key in the window of now() and returns the
@@ -67,12 +67,13 @@ func Undo(ctx context.Context, pool *pgxpool.Pool, key string) error {
 	})
 }
 
-// GC deletes the windows that started more than olderThan ago and returns
-// how many it deleted.
+// GC deletes the windows that started more than olderThan ago, the calls of AllowSliding
+// not before SlidingMax, and returns how many it deleted.
 func GC(ctx context.Context, pool *pgxpool.Pool, olderThan time.Duration) (int64, error) {
 	var n int64
 	err := dbx.System(ctx, pool, dbx.ReasonRate, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, "DELETE FROM rate_limit WHERE window_start < now() - make_interval(secs => $1)", olderThan.Seconds())
+		tag, err := tx.Exec(ctx, `DELETE FROM rate_limit WHERE window_start < now() - make_interval(secs => $1)
+			AND (NOT starts_with(key, $2) OR window_start < now() - make_interval(secs => $3))`, olderThan.Seconds(), slidingPrefix, SlidingMax.Seconds())
 		n = tag.RowsAffected()
 		return err
 	})

@@ -253,6 +253,13 @@ type Identity interface {
 	// caller to decide, as is the event. tx is one of Host.System. A second call for the
 	// same address or login waits until tx ends.
 	CreateUser(ctx context.Context, tx pgx.Tx, email, name, password string) (uuid.UUID, error)
+	// AllowLetter counts a letter to address that a stranger asked for, such as the link of a
+	// sign-up, and reports whether it may go out: 3 an hour and 6 a day for one mailbox,
+	// whose tags and spellings count together, and together with what the core sends in this
+	// way. Ask right before the letter, after every other refusal and before you open a
+	// transaction. Send nothing on an error or on false, and do not tell the visitor of
+	// false: others may have asked for the letters.
+	AllowLetter(ctx context.Context, address string) (bool, error)
 	// CreateOrganization creates the organization name, 1-128 characters, with the
 	// default settings and ownerUserID as its owner, whoever may create organizations in
 	// this installation. No owner or a bad name is ErrInvalidArgument, an account that

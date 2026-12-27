@@ -147,3 +147,20 @@ func TestLimitErrorToConnect(t *testing.T) {
 	assert.Equal(t, connect.CodeFailedPrecondition, ce.Code())
 	assert.Equal(t, "plan limit reached: active_agents", ce.Message())
 }
+
+// TestOrgFree: only a plan that is known and has the state free is free.
+func TestOrgFree(t *testing.T) {
+	e := newEnv(t)
+	for state, want := range map[sdk.PlanState]bool{sdk.PlanFree: true, sdk.PlanActive: false, sdk.PlanPastDue: false, sdk.PlanFrozen: false, "": false} {
+		e.src.set(e.a.ID, sdk.Plan{State: state})
+		e.src.set(e.b.ID, sdk.Plan{State: sdk.PlanActive})
+		e.svc.plans.InvalidateAll()
+		assert.Equal(t, want, e.svc.For(t.Context(), e.a.ID).Free(), "state %q", state)
+		assert.False(t, e.svc.For(t.Context(), e.b.ID).Free(), "the other organization")
+	}
+	assert.False(t, (*Service)(nil).For(t.Context(), e.a.ID).Free(), "no source")
+	broken := newSource()
+	broken.fail(assert.AnError)
+	unknown, _ := newPlans(t, broken)
+	assert.False(t, New(unknown).For(t.Context(), e.a.ID).Free(), "unknown plan")
+}

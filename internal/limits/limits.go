@@ -56,6 +56,7 @@ type Org struct {
 	svc    *Service // nil: no limits
 	id     uuid.UUID
 	limits map[sdk.Limit]int64
+	free   bool
 	err    error // the caller of For gave up: no limit can be read
 
 	invalidated func() bool // of ForDeletion: the plan is out of date by now
@@ -86,8 +87,12 @@ func (s *Service) For(ctx context.Context, orgID uuid.UUID) Org {
 	if !known {
 		return Org{}
 	}
-	return Org{svc: s, id: orgID, limits: plan.Limits}
+	return Org{svc: s, id: orgID, limits: plan.Limits, free: plan.State == sdk.PlanFree}
 }
+
+// Free reports whether the plan of the organization has the state free. An installation
+// without a source of plans and an unknown plan do not.
+func (o Org) Free() bool { return o.free }
 
 // Value returns the limit l: the smaller of the plan and org_limit. limited
 // is false when neither sets one. A value of a counting limit is at least 0,

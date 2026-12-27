@@ -31,8 +31,10 @@ type AcceptInput struct {
 }
 
 // InviteMember emails an invitation to join the caller's organization with
-// role, if the plan has a place left. The invitation takes none: AcceptInvite
-// checks again.
+// role, if the plan has a place left and the names in it have no web address
+// (invitationOf). The invitation takes none: AcceptInvite checks again. Past the
+// limits of the organization and of the mailbox (limitInvite), which count last,
+// it returns apperr.ErrResourceExhausted.
 func (s *Service) InviteMember(ctx context.Context, email, role string) error {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
 	if err != nil {
@@ -43,17 +45,14 @@ func (s *Service) InviteMember(ctx context.Context, email, role string) error {
 	}
 	email = normalizeEmail(email)
 	org := s.cfg.PlanLimits.For(ctx, p.OrgID)
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		if err := org.Check(ctx, tx, sdk.LimitActiveHumans); err != nil {
-			return err
-		}
-		inviter, err := newStore(tx).GetSessionInfo(ctx, dbq.GetSessionInfoParams{OrgID: p.OrgID, UserID: p.UserID})
-		if err != nil {
-			return err
-		}
-		return s.sendInvite(ctx, tx, invitation{orgID: p.OrgID, inviterID: p.UserID,
-			orgName: inviter.OrgName, inviter: inviter.Name, email: email, role: role})
-	})
+	in := invitation{orgID: p.OrgID, inviterID: p.UserID, email: email, role: role}
+	if in.orgName, in.inviter, err = s.inviteNames(ctx, p, org); err != nil {
+		return err
+	}
+	if err := s.limitInvite(ctx, p.OrgID, org, email); err != nil {
+		return err
+	}
+	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error { return s.sendInvite(ctx, tx, in) })
 }
 
 // InviteOwner emails an invitation to own orgID from the caller, who need not

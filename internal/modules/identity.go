@@ -130,6 +130,10 @@ func (h hostIdentity) CreateUser(ctx context.Context, tx pgx.Tx, email, name, pa
 	return id, sdkErr(err)
 }
 
+func (h hostIdentity) AllowLetter(ctx context.Context, address string) (bool, error) {
+	return h.svc.AllowLetter(ctx, address)
+}
+
 func (h hostIdentity) CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error) {
 	if ownerUserID == uuid.Nil {
 		return uuid.Nil, fmt.Errorf("an owner is required: %w", sdk.ErrInvalidArgument)

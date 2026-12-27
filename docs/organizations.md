@@ -153,11 +153,13 @@ An instance admin changes it with `InstanceService/UpdateInstanceSettings` (`{"s
 
 Before you create a second organization, check the accounts of the existing one. SSH keys and second factors added while there was one organization stay valid in every organization the person joins later. An account that an organization's identity provider created for an address under another organization's domain has no password and cannot get one, so the person signs in only through that provider. The organization that verified the domain takes the person in only by an invitation accepted from such a session; its SCIM (Enterprise) answers `409`. When the organization needs the address, an instance admin deletes the account and the organization provisions the person again.
 
-## Names
+## Names and invitations
 
 The name of a person and the name of an organization stand in letters to people who may know neither. A name has 1 to 128 characters and at least one of them is visible. Control characters, line breaks and characters that show nothing or turn the direction of the text are refused: `name contains invisible characters`. Accents, joined emoji and the joiners of Persian and Indian languages are fine. A name that comes from an identity provider or SCIM is not refused: Werbot removes such characters, and uses the login when nothing is left. Names that exist already stay as they are.
 
-On an installation where organizations have plans, a name cannot contain a web address either: `name contains a web address`. Your own installation has no such rule.
+On an installation where organizations have plans, a name cannot contain a web address either: `name contains a web address`. An invitation from such a person or organization is refused, also when the name came from an identity provider. Your own installation has no such rule.
+
+An organization sends at most 500 invitations an hour, or 10 on the plan Free. One mailbox gets at most 3 invitations an hour and 6 a day from all organizations together, and organizations on the plan Free have a count of their own. `alice@example.com` and `alice+work@example.com` are one mailbox, and so are the spellings of a Gmail address. The answer names the time from which the next invitation is possible, and the UI shows it in your time zone. An instance admin who creates an organization for somebody, `invite-owner`, SCIM and sign-ins through an identity provider have no such limit. All limits are in [mfa.md](mfa.md#rate-limits).
 
 ## Accounts shared by several organizations
 
