@@ -212,5 +212,5 @@ func TestInputWaitingIsBounded(t *testing.T) {
 	in.feed([]byte("\x03"))
 	in.feed([]byte(" /srv\r"))
 	_, err = in.Read(b)
-	require.ErrorIs(t, err, errLineTooLong)
+	require.ErrorIs(t, err, errLineRefused)
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/werbot/werbot/internal/gateway"
 )
@@ -16,8 +17,9 @@ const keyCtrlC = 0x03
 // buffer: term.Terminal then reads into an empty slice.
 var errInputOverflow = errors.New("console: input escape sequence too long")
 
-// errLineTooLong is a line that the line editor, or what waits for it, could not hold whole.
-var errLineTooLong = errors.New("console: line too long")
+// errLineRefused is a line that the line editor, or what waits for it, could not hold whole, or
+// one with a character the editor would leave out.
+var errLineRefused = errors.New("console: line refused")
 
 // maxWaiting is how much input may wait for the line editor.
 const maxWaiting = 64 << 10
@@ -126,28 +128,38 @@ func (in *input) stripPaste(p []byte) []byte {
 
 // Read gives the line editor the input up to and including the first byte
 // that ends or interrupts a line, so the editor never holds input typed after
-// it; that byte comes alone, so a line refused before its end never returns. An
-// empty p fails (Ruling G29); a closed input is io.EOF.
+// it; that byte comes alone, so a line refused before its end never returns. It
+// gives whole characters only: the start of one waits for its rest, and at an
+// invalid byte or U+FFFD, which the editor takes for one, it refuses the line.
+// An empty p fails (Ruling G29); a closed input is io.EOF.
 func (in *input) Read(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, errInputOverflow
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	for len(in.buf) == 0 && !in.closed && !in.refused {
+	for !utf8.FullRune(in.buf) && !in.closed && !in.refused {
 		in.more.Wait()
 	}
 	if in.refused {
-		return 0, errLineTooLong
+		return 0, errLineRefused
 	}
-	if len(in.buf) == 0 {
+	if !utf8.FullRune(in.buf) {
 		return 0, io.EOF
 	}
 	n := len(in.buf)
 	if i := bytes.IndexAny(in.buf, "\r\n\x03"); i >= 0 {
 		n = max(i, 1) // term also drops the echo of keys read with a Ctrl-C
 	}
-	n = copy(p, in.buf[:n])
+	n = min(n, len(p))
+	if i := bytes.IndexRune(in.buf[:n], utf8.RuneError); i >= 0 { // invalid, or cut at n
+		n = i
+	}
+	if n == 0 {
+		in.refused, in.buf = true, nil
+		return 0, errLineRefused
+	}
+	copy(p, in.buf[:n])
 	in.ctrlC = in.buf[n-1] == keyCtrlC
 	in.buf = in.buf[n:]
 	return n, nil
