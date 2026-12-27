@@ -174,7 +174,20 @@ func (r *refs) safe(name string) bool {
 	if !ok {
 		return true
 	}
-	return !strings.Contains(r.lowerSrc(), marker)
+	return !r.holds(marker)
+}
+
+// holds reports whether the text holds marker, searched once for a text.
+func (r *refs) holds(marker string) bool {
+	has, known := r.markers[marker]
+	if !known {
+		if r.markers == nil {
+			r.markers = map[string]bool{}
+		}
+		has = strings.Contains(r.lowerSrc(), marker)
+		r.markers[marker] = has
+	}
+	return has
 }
 
 func toSet(names ...string) map[string]bool {
