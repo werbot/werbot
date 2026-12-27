@@ -188,8 +188,10 @@ test('a limit that names a time shows it in the zone of the reader', () => {
 
 test('a refused name says what is wrong with it', () => {
 	const texts: [Code, string, string][] = [
+		[Code.InvalidArgument, 'name must be 1 to 128 characters and not blank: invalid argument', m.error_name_length()],
 		[Code.InvalidArgument, 'name contains invisible characters: invalid argument', m.error_name_invisible()],
 		[Code.InvalidArgument, 'name contains a web address: invalid argument', m.error_name_web_address()],
+		[Code.InvalidArgument, 'organization name must be 1 to 128 characters and not blank: invalid argument', m.error_org_name_length()],
 		[Code.InvalidArgument, 'organization name contains invisible characters: invalid argument', m.error_org_name_invisible()],
 		[Code.InvalidArgument, 'organization name contains a web address: invalid argument', m.error_org_name_web_address()],
 		[Code.FailedPrecondition, 'your name contains a web address, change it in your profile to invite people: failed precondition', m.error_invite_name_web_address()],

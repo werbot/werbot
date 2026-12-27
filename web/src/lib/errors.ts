@@ -87,10 +87,12 @@ const exhausted: Partial<Record<string, () => string>> = {
 	'too many support requests': m.error_support_too_many,
 	'too many requests for approval, try again in a minute': m.error_too_many_asks
 };
-// names that the server refuses, because they go into letters to strangers
+// names that the server refuses: blank, too long, or not fit for the letters to strangers that carry them
 const badName: Partial<Record<string, () => string>> = {
+	'name must be 1 to 128 characters and not blank': m.error_name_length,
 	'name contains invisible characters': m.error_name_invisible,
 	'name contains a web address': m.error_name_web_address,
+	'organization name must be 1 to 128 characters and not blank': m.error_org_name_length,
 	'organization name contains invisible characters': m.error_org_name_invisible,
 	'organization name contains a web address': m.error_org_name_web_address
 };
