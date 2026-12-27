@@ -60,6 +60,9 @@ type Config struct {
 	// error refuses the new one: over the plan if it is sdk.ErrLimitReached,
 	// for now if it is any other. nil: no limit.
 	Admit func(ctx context.Context, orgID uuid.UUID) (limit int64, err error)
+	// Held returns why no stream may open now, for the user to read; "": they may.
+	// nil: they always may.
+	Held func() string
 }
 
 // Ticket is a spent stream ticket: the gateway instance it is addressed to

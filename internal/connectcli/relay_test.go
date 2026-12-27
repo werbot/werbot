@@ -94,6 +94,8 @@ func TestDialRelayErrors(t *testing.T) {
 		{429, testToken, "soon", "too many relayed connections; try again later (429)"},
 		{429, testToken, "", "too many relayed connections; try again later (429)"},
 		{503, "try again later", "", "the server cannot open the relay now; try again later (503)"},
+		{503, testToken + heldText, "", "the server cannot open the relay now; try again later (503)"},
+		{502, heldText, "", "the server answered 502 Bad Gateway"},
 		{502, testToken, "", "the server answered 502 Bad Gateway"},
 	} {
 		relay := startRelay(t, false, func(w http.ResponseWriter, _ *http.Request) {
@@ -190,4 +192,15 @@ func TestDialRelayNeedsTLS(t *testing.T) {
 		assert.EqualError(t, err, "relay "+ep.RelayURL+": relay needs https: the server is https", server)
 	}
 	assert.Len(t, plain.seen(), 1, "nothing was sent")
+}
+
+// A held server says so in its 503, and the user reads that.
+func TestAnswerTextHeld(t *testing.T) {
+	const want = "Werbot is waiting for its operator to confirm this installation, contact your administrator"
+	relay := startRelay(t, false, func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, want, http.StatusServiceUnavailable)
+	})
+	ep := relay.endpoint(relay.srv.URL)
+	_, err := Dial(t.Context(), ep)
+	assert.EqualError(t, err, "relay "+ep.RelayURL+": "+want)
 }

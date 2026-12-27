@@ -198,7 +198,7 @@ func (s *Spool) reject(id uuid.UUID, cause error) {
 	if err == nil {
 		err = s.root.Rename(id.String(), dst)
 	}
-	s.log.Error("spool: session refused, moved to "+rejectedDir, "session_id", id, "cause", cause, "error", err)
+	s.log.Error("spool: session refused, moved to "+rejectedDir, "session_id", id, "path", path.Join(s.root.Name(), dst), "cause", cause, "error", err)
 	if ss := s.sessions[id]; ss != nil {
 		s.addTotal(-ss.pending)
 	}

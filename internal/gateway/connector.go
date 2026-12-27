@@ -197,6 +197,8 @@ type Session struct {
 	gates     []Gate         // the gates that apply to it; nil: none
 	gate      *gateRun       // its gates once admitted; nil: none
 	filter    *Filter        // its output filter; nil: no rule applies
+
+	farewell atomic.Pointer[func(text string)] // how its connector says Farewell; nil: it cannot
 }
 
 // Redact removes the credential values from text bound for the log, the

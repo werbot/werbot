@@ -69,6 +69,10 @@ var relayAnswers = map[int]string{
 // planLimitBody is the body of the relay's 429 over the plan's limit.
 const planLimitBody = "plan limit reached: relay_connections"
 
+// heldText is the body of the relay's 503 while the server waits for the confirmation of
+// its installation.
+const heldText = "Werbot is waiting for its operator to confirm this installation, contact your administrator"
+
 // answerText is the text for the status of res. The body is never part of it:
 // it may repeat the request, token included.
 func answerText(res *http.Response) string {
@@ -77,6 +81,10 @@ func answerText(res *http.Response) string {
 	case http.StatusForbidden:
 		if bodyText(res) != "mfa enrollment required" {
 			return "the server refused this login (403)" // an ended run, a frozen agent
+		}
+	case http.StatusServiceUnavailable:
+		if bodyText(res) == heldText {
+			return heldText
 		}
 	case http.StatusTooManyRequests:
 		if bodyText(res) == planLimitBody {

@@ -40,7 +40,7 @@ func (s *removedSince) ended(err error, got bool, now time.Time, after time.Dura
 // instanceRemoved ends every session: the server has no instance any more that could run
 // them, or take their ends and recordings.
 func (p *Pipeline) instanceRemoved() {
-	if n := p.active.TerminateAll(string(causeRemoved)); n > 0 {
+	if n := p.active.TerminateAll(causeRemoved); n > 0 {
 		p.log.Error("the server has removed this gateway instance: sessions terminated, their ends and recordings stay in the spool", "sessions", n)
 	}
 }

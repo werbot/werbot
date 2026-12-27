@@ -5,14 +5,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/werbot/werbot/internal/gateway"
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/tunnel"
 )
 
-// heldText is what a gateway and a new gateway get from a held server.
-const heldText = "Werbot is waiting for its operator to confirm this installation, contact your administrator"
+// heldText is what a gateway, a new gateway and a client of the relay get from a held server.
+const heldText = gateway.HeldText
 
 // hold keeps a server from acting by itself until its installation may act. The
 // UI, the API, sign-in and the license work meanwhile, and jobs wait in the queue.
@@ -72,6 +73,14 @@ func (h *hold) measure(reg *metrics.Registry) {
 }
 
 func (h *hold) held() bool { return h != nil && !h.over.Load() }
+
+// text is heldText while the server is held, else "".
+func (h *hold) text() string {
+	if h.held() {
+		return heldText
+	}
+	return ""
+}
 
 // start runs run: at once and with its error, or, in a held server, once the wait
 // is over. Then an error goes to failure, and only a run that worked opens the

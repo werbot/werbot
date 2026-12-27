@@ -817,6 +817,7 @@
 	"terminal_input_waiting": "Your input is waiting, nothing reads it now. Ctrl+C may not reach the program.",
 	"terminal_input_cut": "Part of the input was not sent. Lines that were sent may have run or may still run.",
 	"terminal_input_blocked": "The connection was closed because the program does not read its input.",
+	"terminal_installation_unconfirmed": "Werbot is waiting for its operator to confirm this installation, contact your administrator.",
 	"terminal_reconnect": "Reconnect",
 	"terminal_connecting": "Connecting",
 	"sessions_watch": "Watch",

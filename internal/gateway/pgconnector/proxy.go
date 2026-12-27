@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgproto3"
 
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
@@ -74,6 +73,7 @@ func relay(ctx context.Context, s *gateway.Session, hc *pgconn.HijackedConn, c *
 	c.ctx = sctx // an approval or an agent's wait ends with the session
 	closeBoth := func() { _ = s.Stream.Close(); _ = hc.Conn.Close() }
 	defer context.AfterFunc(sctx, closeBoth)()
+	s.OnFarewell(c.out.farewell)
 	g := gateway.NewGuard(stop, s.Secret)
 	var lost error // of a message that the database did not take
 	g.Go(func() error {
@@ -198,7 +198,4 @@ func sendLimit(o *clientWriter, e *limitErr) {
 }
 
 // limitMessage is the FATAL 54000 of a broken relay limit.
-func limitMessage(e *limitErr) []byte {
-	b, _ := (&pgproto3.ErrorResponse{Severity: "FATAL", SeverityUnlocalized: "FATAL", Code: "54000", Message: "werbot: " + e.msg}).Encode(nil)
-	return b
-}
+func limitMessage(e *limitErr) []byte { return fatalResponse("54000", e.msg) }

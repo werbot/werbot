@@ -56,6 +56,7 @@ type tunnelClient struct {
 	announced bool                      // "tunnel: connected" was logged for this stream; stream goroutine only
 	graceEnd  atomic.Int64              // unix nanoseconds: Connected stays true until then after a planned close
 	downAt    atomic.Pointer[time.Time] // connected last became false; the start time before that
+	held      atomic.Bool               // the server refused the last stream for its installation (Held)
 	approvals approvals                 // the waits for approval decisions
 	mfaWaits  approvals                 // the waits for MFA confirmations, by challenge id
 	// the stream's commands, set before Run; they run on the stream goroutine and
@@ -174,6 +175,7 @@ func (c *tunnelClient) Run(ctx context.Context, heartbeat func() *gatewayv1.Hear
 		if ctx.Err() != nil {
 			return nil
 		}
+		c.held.Store(isHeld(err))
 		if removed.ended(err, got, time.Now(), c.removedAfter) && c.onRemoved != nil {
 			c.onRemoved()
 		}
@@ -189,7 +191,7 @@ func (c *tunnelClient) Run(ctx context.Context, heartbeat func() *gatewayv1.Hear
 			continue
 		}
 		c.graceEnd.Store(0) // unplanned break or failed reconnect: not ready at once
-		d := backoff(failures, c.backoffMin, c.backoffMax)
+		d := backoff(failures, c.backoffMin, c.longestPause())
 		failures++
 		lvl := slog.LevelWarn
 		if connect.CodeOf(err) == connect.CodeUnauthenticated { // revoked instance or unknown serial

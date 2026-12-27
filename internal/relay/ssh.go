@@ -37,8 +37,8 @@ func (r *Relay) Open(ctx context.Context, p principal.Principal, poolID uuid.UUI
 // SSHHandler serves GET /v1/ssh/{pool_id}: an SSH connection in the binary
 // messages of a WebSocket. Only a Bearer token opens it, so the Origin does
 // not matter. Before the upgrade it answers 401 without one, 429 over the rate
-// limit or the plan's (Config.Admit), 503 when a check fails and the same 404
-// for every pool the caller cannot reach.
+// limit or the plan's (Config.Admit), 503 when a check fails or the server is
+// held (Config.Held), and the same 404 for every pool the caller cannot reach.
 func (r *Relay) SSHHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if !r.countOpen(w, req) {
@@ -48,6 +48,10 @@ func (r *Relay) SSHHandler() http.Handler {
 		if !ok {
 			r.reject("auth")
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
+			return
+		}
+		if err := r.held(); err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable) // connectcli knows this text
 			return
 		}
 		poolID, err := uuid.Parse(req.PathValue("pool_id"))

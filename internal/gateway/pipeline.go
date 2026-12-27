@@ -63,6 +63,7 @@ type control interface {
 	PolicyChanged() <-chan struct{} // receives after a new Policy is stored
 	Connected() bool
 	DisconnectedSince() time.Time // zero while Connected; else when the tunnel was lost
+	Held() bool                   // the tunnel is lost because the server is held
 }
 
 // endCause cancels a session context; its text is the end reason.
@@ -214,7 +215,7 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	if s.Terminal != nil {
 		term = s.Terminal.ReadWriter
 	}
-	meter{sctx, p.active.bind(s.ID, cancel), p.meters}.wrap(s)
+	meter{sctx, p.active.bind(s.ID, s.tellHeld(sctx, cancel)), p.meters}.wrap(s)
 	s.Dial = dialWithin(sctx, s.Dial)
 	p.bindFilter(s, cancel)
 	s.trackOutcome()
@@ -228,7 +229,7 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 		p.log.Warn("session: connector failed", "session_id", s.ID, "type", c.Type(), "error", s.redact(err.Error()))
 	}
 	p.finish(ctx, s, reason)
-	if text := cmp.Or(s.gate.closeText(reason), closeText[reason]); text != "" && term != nil {
+	if text := cmp.Or(s.gate.closeText(reason), closedText(sctx, reason)); text != "" && term != nil {
 		say(term, text) // after Serve: never concurrent with the connector's writes
 	}
 	return err

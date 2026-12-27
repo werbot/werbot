@@ -193,7 +193,7 @@ Prometheus text format. The listeners are not published outside:
 | --- | --- | --- |
 | `werbot_tunnel_streams` | server | Open gateway tunnel streams on this replica (gauge). |
 | `werbot_relay_streams{kind}` | server | Streams and bridges for other replicas held by this replica (gauge; both kinds together at most 1000); `kind` is `web` for browser and agent streams, `ssh` for relayed SSH connections. |
-| `werbot_relay_rejected_total{reason}` | server | Streams refused by this replica; `reason` is `origin`, `limit` (the replica is full), `user_limit` (one person holds 250), `timeout`, `ticket` or `unavailable`, for an SSH relay also `rate`, `auth`, `not_found` or `plan_limit`. |
+| `werbot_relay_rejected_total{reason}` | server | Streams refused by this replica; `reason` is `origin`, `limit` (the replica is full), `user_limit` (one person holds 250), `timeout`, `ticket`, `unavailable` or `held` (the installation waits for its confirmation), for an SSH relay also `rate`, `auth`, `not_found` or `plan_limit`. |
 | `werbot_snapshot_pushes_total` | server | Policy snapshots sent to gateways. |
 | `werbot_snapshot_builds_cut_total` | server | Policy snapshot builds of this replica that were cut at their limit of 10 seconds, for all organizations together; the log line `tunnel: build snapshot, cut at the time limit` names the organization ([PostgreSQL](#postgresql)). |
 | `werbot_outbound_stopped` | server | 1 while this replica waits for the confirmation of the installation or runs with `WERBOT_OUTBOUND=off`: no sessions, mail, background jobs or deletions. 0 is normal (gauge). The log says why, at the start and once an hour. |

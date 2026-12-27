@@ -107,6 +107,13 @@ func (g *EndGateway) Ended() []string { return g.e.f.endsOf(g.id) }
 // Terminate ends the session as the server's command does.
 func (g *EndGateway) Terminate() { g.e.p.active.Terminate(g.id, "terminated") }
 
+// Hold loses the server, which is held, and lets the minute of the open sessions pass.
+func (g *EndGateway) Hold() {
+	g.e.f.lose()
+	g.e.f.hold()
+	g.e.p.checkStale(time.Now().Add(2 * StaleAfter))
+}
+
 // Drain stops the gateway as run does, with timeout for the sessions.
 func (g *EndGateway) Drain(timeout time.Duration) { g.e.p.drain(timeout) }
 

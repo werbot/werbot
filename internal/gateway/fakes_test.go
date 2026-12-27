@@ -92,6 +92,7 @@ type fakeControl struct {
 	policy     *Policy
 	connected  bool
 	downSince  time.Time // DisconnectedSince
+	held       bool      // Held
 	user       User
 	authErr    error
 	byKey      map[string]User  // AuthenticateUser by fingerprint when set; unknown → NotFound
@@ -202,6 +203,12 @@ func (f *fakeControl) DisconnectedSince() time.Time {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.downSince
+}
+
+func (f *fakeControl) Held() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.held
 }
 
 func (f *fakeControl) with(fn func(*fakeControl)) {

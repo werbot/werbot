@@ -43,7 +43,11 @@ type clientWait struct {
 
 // open takes sl, issues a ticket addressed to this replica and
 // waits for its gateway stream; the returned Pipe holds the slot until it ends.
+// While the server is held (Config.Held) it refuses before that.
 func (r *Relay) open(ctx context.Context, sl slot, create func(target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)) (Pipe, error) {
+	if err := r.held(); err != nil {
+		return nil, err
+	}
 	if !r.registered.Load() {
 		return nil, errNotRunning
 	}

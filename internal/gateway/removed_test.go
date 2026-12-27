@@ -127,6 +127,7 @@ func TestNotRemoved(t *testing.T) {
 		"database silent":     reject(connect.CodeDeadlineExceeded, "deadline exceeded"),
 		"database refuses":    reject(connect.CodeUnavailable, "gateway authentication unavailable"),
 		"server restarts":     reject(connect.CodeUnavailable, "shutdown"),
+		"held installation":   reject(connect.CodeUnavailable, HeldText),
 		"other certificate":   reject(connect.CodeUnauthenticated, "gateway is not authenticated"),
 		"network closed":      raw(func(c net.Conn) { _ = c.Close() }),
 		"no TLS":              raw(func(c net.Conn) { _, _ = io.WriteString(c, "no TLS here no TLS here"); _ = c.Close() }),

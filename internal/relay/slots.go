@@ -46,8 +46,8 @@ func (r *Relay) release(s slot) {
 	r.slots[s.kind].Add(-1)
 }
 
-// reject counts a refused stream: limit, user_limit, origin, ticket, timeout or
-// unavailable, and for an SSH relay rate, auth, not_found or plan_limit.
+// reject counts a refused stream: limit, user_limit, origin, ticket, timeout,
+// unavailable or held, and for an SSH relay rate, auth, not_found or plan_limit.
 func (r *Relay) reject(reason string) {
 	r.reg.Counter("werbot_relay_rejected_total", "SSH and browser streams refused by this replica.", "reason", reason).Inc()
 }

@@ -46,6 +46,9 @@ func CloseCode(reason string) websocket.StatusCode {
 // errorCode is the close code and reason of a stream that failed to open.
 // An unknown resource of a terminal looks like a denied one.
 func errorCode(err error, terminal bool) (websocket.StatusCode, string) {
+	if _, ok := errors.AsType[heldError](err); ok {
+		return CloseCode(ReasonHeld), ReasonHeld
+	}
 	switch {
 	case errors.Is(err, ErrLimit): // wraps ErrUnavailable
 		return CloseCode(ReasonLimit), ReasonLimit

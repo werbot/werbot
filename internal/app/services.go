@@ -184,7 +184,8 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		logger.Warn("geoip reload failed", "err", err)
 	}
 
-	s.Relay = newRelay(cfg, pool, ca, ticketsAdapter{s.Sessions}, s.Limits, reg, logger)
+	// serve decides s.hold later, before the first request
+	s.Relay = newRelay(cfg, pool, ca, ticketsAdapter{s.Sessions}, s.Limits, func() string { return s.hold.text() }, reg, logger)
 
 	workers := river.NewWorkers()
 	mails := notify.NewWorker(mailer, box)

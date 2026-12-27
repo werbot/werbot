@@ -22,7 +22,7 @@ import (
 // plane lookup is bounded.
 func (h *sshHandler) resourceInfo(ctx ssh.Context, _ *ssh.Server, _ *gossh.Request) (bool, []byte) {
 	_, resource, _ := ParseLogin(ctx.User()) // checked at the handshake
-	notReady := []byte(openText(ErrNotReady, resource, "", nil))
+	notReady := []byte(openText(h.p.whyNotReady(ErrNotReady), resource, "", nil))
 	switch {
 	case resource == "":
 		return false, nil

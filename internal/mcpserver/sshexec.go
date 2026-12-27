@@ -161,9 +161,10 @@ func timedOut(timeout time.Duration) ExecOutput {
 const (
 	notReadyText = "Gateway is not ready, try again later"
 	busyText     = "Gateway is busy, try again later"
+	heldText     = "Werbot is waiting for its operator to confirm this installation, contact your administrator"
 )
 
-var gatewayFull = map[string]bool{notReadyText: true, busyText: true}
+var gatewayFull = map[string]bool{notReadyText: true, heldText: true, busyText: true}
 
 // gatewayRefusals are the gateway's fixed texts for an exec it refused
 // (gateway.CommandErrorText, agentRunText, openText) and the status each one means.
@@ -173,6 +174,7 @@ var gatewayRefusals = map[string]string{
 	"Agent limit exceeded":       "error",
 	"Agent run is not active":    "error",
 	notReadyText:                 "error",
+	heldText:                     "error",
 	busyText:                     "error",
 	"mcp upstream not connected": "error",
 	"Command not run: too many approval requests, try again in a minute":                                           "error",

@@ -70,6 +70,10 @@ describe('closeMessage', () => {
 	it('says that the program does not read, not that the session ended', () => {
 		expect(closeMessage(1011, 'input_blocked')).toBe(m.terminal_input_blocked());
 	});
+	it('says that the installation waits for its operator', () => {
+		expect(closeMessage(1011, 'installation_unconfirmed')).toBe(m.terminal_installation_unconfirmed());
+		expect(m.terminal_installation_unconfirmed()).toBe('Werbot is waiting for its operator to confirm this installation, contact your administrator.');
+	});
 	it('falls back to a generic error', () => {
 		expect(closeMessage(1006)).toBe(m.terminal_error());
 	});
