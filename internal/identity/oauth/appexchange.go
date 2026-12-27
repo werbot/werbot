@@ -45,7 +45,7 @@ func (s *storage) appClientRow(ctx context.Context, get func(*dbq.Queries) (dbq.
 }
 
 // authorizeAppClient accepts the secret that the application client clientID
-// has now; every failure is invalid_client.
+// has now; anything else is invalid_client, a database that is away notRead.
 func (s *storage) authorizeAppClient(ctx context.Context, clientID, secret string) error {
 	row, err := s.appClientRow(ctx, func(q *dbq.Queries) (dbq.OidcAppClient, error) { return q.GetAppClientByClientID(ctx, clientID) })
 	if err == nil {
@@ -54,6 +54,9 @@ func (s *storage) authorizeAppClient(ctx context.Context, clientID, secret strin
 		if err == nil && subtle.ConstantTimeCompare(want, []byte(secret)) == 1 {
 			return nil
 		}
+	}
+	if databaseAway(err) {
+		return notRead(ctx, err)
 	}
 	return oidc.ErrInvalidClient().WithDescription("invalid client_id or client_secret").WithParent(err)
 }
@@ -86,16 +89,20 @@ func (s *storage) exchangeAppCode(ctx context.Context, a *authRequest) (string, 
 		_, err = s.users.Membership(ctx, c.OrgID, userID)
 	}
 	if err != nil {
-		return "", time.Time{}, appGrantError(err)
+		return "", time.Time{}, appGrantError(ctx, err)
 	}
 	b := make([]byte, 16)
 	_, _ = rand.Read(b) // never fails (crypto/rand)
 	return fmt.Sprintf("%s%s:%x", appTokenPrefix, c.ID, b), time.Now().Add(AppTokenTTL), nil
 }
 
-// appGrantError is err as the token endpoint answers it: invalid_grant for a
-// user or client that is gone, else a server_error whose cause is only logged.
-func appGrantError(err error) error {
+// appGrantError is err as the token endpoint answers it: notRead while the
+// database is away, invalid_grant for a user or client that is gone, else a
+// server_error whose cause is only logged.
+func appGrantError(ctx context.Context, err error) error {
+	if databaseAway(err) {
+		return notRead(ctx, err)
+	}
 	switch _, answer := errors.AsType[*oidc.Error](err); {
 	case answer:
 		return err
@@ -117,7 +124,7 @@ func (s *storage) appIDTokenInfo(ctx context.Context, info *oidc.UserInfo, userI
 		err = s.setAppClaims(ctx, info, c, user)
 	}
 	if err != nil {
-		return appGrantError(err)
+		return appGrantError(ctx, err)
 	}
 	return nil
 }

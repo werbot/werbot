@@ -206,7 +206,8 @@ func TestAppExchangeMembershipEnded(t *testing.T) {
 
 // TestAppExchangeReadsFail: without the membership or what the application
 // learns about the user there is no token: a user who is gone is
-// invalid_grant, a failed read a server_error that does not say why.
+// invalid_grant, a failed read a server_error that does not say why, and a database that is
+// away the call to try again.
 func TestAppExchangeReadsFail(t *testing.T) {
 	s := newTokenStand(t)
 	s.signIn(t) // positive control
@@ -220,6 +221,8 @@ func TestAppExchangeReadsFail(t *testing.T) {
 		{"claims: gone", &s.about.err, apperr.ErrNotFound, "invalid_grant", http.StatusBadRequest},
 		{"claims: failed", &s.about.err, errors.New("cause-marker"), "server_error", http.StatusInternalServerError},
 		{"membership: failed", &s.about.users.err, errors.New("cause-marker"), "server_error", http.StatusInternalServerError},
+		{"claims: away", &s.about.err, apperr.ErrUnavailable, "temporarily_unavailable", http.StatusServiceUnavailable},
+		{"membership: away", &s.about.users.err, apperr.ErrUnavailable, "temporarily_unavailable", http.StatusServiceUnavailable},
 	} {
 		s.about.err, s.about.users.err = nil, nil
 		code, verifier, _ := s.code(t, nil)

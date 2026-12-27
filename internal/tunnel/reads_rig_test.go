@@ -28,7 +28,12 @@ type readsRig struct {
 	a, b     Gateway   // instances of two organizations
 	ann, bob uuid.UUID // members of A
 
-	atClock, atRead, atMFA, atModules, atReveal, atAdmin, atStart chan struct{} // nil: open
+	atClock, atRead, atMFA, atModules, atReveal, atAdmin, atStart, atParent, atApps chan struct{} // nil: open
+
+	parentErr, clockErr, mfaErr error // of ParentRun, Now and MFA.Age
+
+	parents int // calls of ParentRun
+	apps    *fakeApps
 
 	slow time.Duration // of the lookup of a key and of the owner of a resource
 }
@@ -40,6 +45,8 @@ func newReadsRig(change ...func(*Deps)) *readsRig {
 	d := r.deps()
 	d.Users, d.Resources, d.Sessions, d.Credentials = r, r, r, r
 	d.MFA, d.Requirements = readsMFA{r: r}, readsAdmin{&reqFake{admin: []string{"here"}, running: []string{"here"}}, r}
+	r.apps = &fakeApps{ref: AppRef{ID: uuid.New(), User: User{ID: r.ann}, Binding: "web:" + uuid.NewString()}}
+	d.Apps = readsApps{r.apps, r}
 	d.Reads, d.Logger = dbx.NewPlaces(8, 2, 2, 4), slog.New(slog.DiscardHandler)
 	for _, c := range change {
 		c(&d)
@@ -58,6 +65,9 @@ func pass(gate <-chan struct{}) {
 
 func (r *readsRig) Now(ctx context.Context) (time.Time, error) {
 	pass(r.atClock)
+	if r.clockErr != nil {
+		return time.Time{}, r.clockErr
+	}
 	return r.fake.Now(ctx)
 }
 
@@ -70,7 +80,7 @@ type readsMFA struct {
 
 func (m readsMFA) Age(context.Context, uuid.UUID, uuid.UUID, string) (int64, string, error) {
 	pass(m.r.atMFA)
-	return NoMFA, "", nil
+	return NoMFA, "", m.r.mfaErr
 }
 
 type readsAdmin struct {
@@ -153,7 +163,9 @@ func hold(gate *chan struct{}, n int, call func(i int)) (free func()) {
 func (r *readsRig) calls() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return len(r.ownedCalls) + len(r.userOrgs) + r.reveals + len(r.starts)
+	r.apps.mu.Lock()
+	defer r.apps.mu.Unlock()
+	return len(r.ownedCalls) + len(r.userOrgs) + r.reveals + len(r.starts) + r.parents + len(r.apps.calls)
 }
 
 // atOnce requires that call finds a place without a wait.

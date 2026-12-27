@@ -95,8 +95,9 @@ const (
 
 // A code is redeemed for the caller's pool with its state; the answer is the
 // app session and its new token. An access token is redeemed as it is and
-// gets no token back. A domain refusal is PermissionDenied, a failure
-// Internal; neither the code, the state nor a token reaches the log.
+// gets no token back. A domain refusal is PermissionDenied, a failure, which a
+// gateway must not take for one, Unavailable; neither the code, the state nor a
+// token reaches the log.
 func TestRedeemAppCodeRPC(t *testing.T) {
 	var logs bytes.Buffer
 	exp := time.Now().Add(time.Hour).Truncate(time.Second)
@@ -127,7 +128,7 @@ func TestRedeemAppCodeRPC(t *testing.T) {
 	fa.err = errors.New("database down")
 	_, err = g.client.RedeemAppCode(ctx, connect.NewRequest(&gatewayv1.RedeemAppCodeRequest{
 		By: &gatewayv1.RedeemAppCodeRequest_AccessToken{AccessToken: "access-token-value"}, ResourceId: res.String(), ClientIp: "203.0.113.7"}))
-	wantCode(t, err, connect.CodeInternal, "")
+	wantCode(t, err, connect.CodeUnavailable, "authentication unavailable")
 	assert.Contains(t, logs.String(), "database down", "a failure is logged")
 	for _, secret := range []string{appCode, appState, appToken, "access-token-value"} {
 		assert.NotContains(t, logs.String(), secret)
@@ -185,7 +186,7 @@ func TestCheckAppSessionRPC(t *testing.T) {
 		wantCode(t, err, connect.CodeNotFound, "app session not found")
 	}
 	for cause, code := range map[error]connect.Code{ // no answer about the session, so no refusal: the gateway keeps it
-		errors.New("database down"): connect.CodeInternal,
+		errors.New("database down"): connect.CodeUnavailable,
 		context.Canceled:            connect.CodeCanceled,
 		context.DeadlineExceeded:    connect.CodeUnavailable,
 	} {

@@ -2,6 +2,7 @@ package dbx_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,5 +88,29 @@ func TestWithLockWaitGivesUp(t *testing.T) {
 		require.ErrorAs(t, err, &pe)
 		assert.Equal(t, "55P03", pe.Code)
 		assert.InDelta(t, 300, time.Since(begin).Milliseconds(), 250)
+	}
+}
+
+// TestReadWithLockWait: the limit holds for the transactions of one statement too, and only
+// for those of its context.
+func TestReadWithLockWait(t *testing.T) {
+	pool, log := tracedPool(t)
+	for name, run := range map[string]func(*pgxpool.Pool, uuid.UUID, uuid.UUID, func(*dbx.Read) error) error{"read": dbx.ReadInOrg, "write": dbx.WriteInOrgAsync} {
+		limit := func(ctx context.Context) (v string) {
+			require.NoError(t, run(pool, uuid.New(), uuid.Nil, func(r *dbx.Read) (err error) {
+				v, err = setting(ctx, r, "lock_timeout")
+				return err
+			}), name)
+			return v
+		}
+		require.NoError(t, dbx.WithLockWait(t.Context(), 1500*time.Millisecond, func(ctx context.Context) error {
+			log.reset()
+			assert.Equal(t, "1500ms", limit(ctx), name)
+			for _, sql := range log.reset() {
+				assert.True(t, strings.HasPrefix(sql, "batch:"), "%s: in the one round trip of the statement", sql)
+			}
+			return nil
+		}))
+		assert.Equal(t, "0", limit(t.Context()), name)
 	}
 }

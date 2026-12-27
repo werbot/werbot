@@ -47,10 +47,16 @@ func TestReadsPlaceFreeForOutside(t *testing.T) {
 	})
 }
 
-// Every read of a sign-in and of a start happens in the place of its person.
+// Every read of a sign-in and of a start happens in the place of its person, and every read
+// for an application session in that of the session or of the logins.
 func TestReadsAllInPlace(t *testing.T) {
 	signIn := func(t *testing.T, r *readsRig) error { return r.signIn(t, r.a, annKey) }
 	start := func(t *testing.T, r *readsRig) error { return r.session(t, r.a, r.ann) }
+	child := func(t *testing.T, r *readsRig) error { return r.child(t, r.a, r.ann) }
+	check := func(t *testing.T, r *readsRig) error { return r.check(t, r.a, "one") }
+	redeem := func(code bool) func(*testing.T, *readsRig) error {
+		return func(t *testing.T, r *readsRig) error { return r.redeem(t, r.a, "10.0.0.1", code) }
+	}
 	for name, tc := range map[string]struct {
 		gate func(*readsRig) *chan struct{}
 		call func(*testing.T, *readsRig) error
@@ -62,6 +68,16 @@ func TestReadsAllInPlace(t *testing.T) {
 		"modules":          {func(r *readsRig) *chan struct{} { return &r.atModules }, start},
 		"credential":       {func(r *readsRig) *chan struct{} { return &r.atReveal }, start},
 		"admin credential": {func(r *readsRig) *chan struct{} { return &r.atAdmin }, start},
+
+		"resource of a child": {func(r *readsRig) *chan struct{} { return &r.atRead }, child},
+		"parent of a child":   {func(r *readsRig) *chan struct{} { return &r.atParent }, child},
+		"modules of a child":  {func(r *readsRig) *chan struct{} { return &r.atModules }, child},
+
+		"clock of a check":         {func(r *readsRig) *chan struct{} { return &r.atClock }, check},
+		"application session":      {func(r *readsRig) *chan struct{} { return &r.atApps }, check},
+		"second factor of a check": {func(r *readsRig) *chan struct{} { return &r.atMFA }, check},
+		"login code":               {func(r *readsRig) *chan struct{} { return &r.atApps }, redeem(true)},
+		"access token":             {func(r *readsRig) *chan struct{} { return &r.atApps }, redeem(false)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -94,11 +110,14 @@ func TestReadsPlaceAfterErrors(t *testing.T) {
 	set := func(required, admin []string, err, secretErr error) {
 		req.required, req.admin, req.err, req.secretErr = required, admin, err, secretErr
 	}
+	signIn := func(t *testing.T, r *readsRig) error { return r.signIn(t, r.a, annKey) }
+	child := func(t *testing.T, r *readsRig) error { return r.child(t, r.a, r.ann) }
+	check := func(t *testing.T, r *readsRig) error { return r.check(t, r.a, "one") }
 	for name, tc := range map[string]struct {
 		breaks func(r *readsRig)
-		signIn bool
+		call   func(*testing.T, *readsRig) error // nil: a start
 	}{
-		"unknown key":          {signIn: true, breaks: func(r *readsRig) { delete(r.users, "fp:"+annKey) }},
+		"unknown key":          {call: signIn, breaks: func(r *readsRig) { delete(r.users, "fp:"+annKey) }},
 		"resource of others":   {breaks: func(r *readsRig) { r.owned = false }},
 		"module check":         {breaks: func(*readsRig) { set(nil, nil, broken, nil) }},
 		"module is missing":    {breaks: func(*readsRig) { set([]string{"m"}, nil, nil, nil) }},
@@ -106,14 +125,17 @@ func TestReadsPlaceAfterErrors(t *testing.T) {
 		"credential, outside":  {breaks: func(r *readsRig) { r.ownedType, r.revealErr = "mcp", broken }},
 		"admin credential":     {breaks: func(*readsRig) { set(nil, []string{"here"}, nil, broken) }},
 		"a panic in the reads": {breaks: func(r *readsRig) { r.h.d.Resources = nil }},
+		"parent has ended":     {call: child, breaks: func(r *readsRig) { r.parentErr = apperr.ErrNotFound }},
+		"module of a child":    {call: child, breaks: func(*readsRig) { set([]string{"m"}, nil, nil, nil) }},
+		"application session":  {call: check, breaks: func(r *readsRig) { r.apps.err = apperr.ErrNotFound }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				*req = reqFake{running: []string{"here"}}
 				r := newReadsRig(func(d *Deps) { d.Requirements = req })
 				call := func() error { return r.session(t, r.a, r.ann) }
-				if tc.signIn {
-					call = func() error { return r.signIn(t, r.a, annKey) }
+				if tc.call != nil {
+					call = func() error { return tc.call(t, r) }
 				}
 				require.NoError(t, call(), "control")
 				resources := r.h.d.Resources
@@ -127,6 +149,7 @@ func TestReadsPlaceAfterErrors(t *testing.T) {
 				*req = reqFake{}
 				r.owned, r.ownedType, r.revealErr, r.h.d.Resources = true, "ssh", nil, resources
 				r.users["fp:"+annKey] = User{ID: r.ann}
+				r.parentErr, r.apps.err = nil, nil
 				atOnce(t, "afterwards", call)
 			})
 		})

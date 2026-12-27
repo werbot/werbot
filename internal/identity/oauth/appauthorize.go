@@ -181,19 +181,13 @@ func (p *Provider) denyApp(ctx context.Context, id uuid.UUID, r dbq.GetPendingAp
 // the code ends with the session that approved it, and audits the login in one
 // transaction.
 func (p *Provider) approveApp(ctx context.Context, pr principal.Principal, id uuid.UUID, c AppClient) (string, error) {
-	err := dbx.System(ctx, p.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
-		if err := lockCaller(ctx, tx, pr); err != nil {
-			return err
-		}
+	err := p.approve(ctx, pr, errNoRequest, func(ctx context.Context, tx pgx.Tx) (int64, error) {
 		n, err := dbq.New(tx).ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &c.OrgID,
 			IdpBound: pr.IdPBound, SessionID: &pr.SessionID})
-		if err == nil && n == 0 {
-			return errNoRequest
+		if err != nil || n == 0 {
+			return n, err
 		}
-		if err != nil {
-			return err
-		}
-		return auditlog.Write(ctx, tx, auditlog.Event{
+		return n, auditlog.Write(ctx, tx, auditlog.Event{
 			OrgID: &c.OrgID, ActorUserID: &pr.UserID, ActorKind: "user", Action: "idp.oidc.login",
 			TargetType: "resource", TargetID: c.ResourceID.String(), IP: clientip.From(ctx),
 			Data: map[string]any{"client_id": c.ClientID, "resource_id": c.ResourceID.String()},

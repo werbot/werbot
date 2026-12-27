@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"io"
 	"net"
 	"testing"
@@ -14,26 +15,63 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/kubeproxy/kubetest"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
 )
 
+// causeCase is a target that sends without end once it got the request.
+type causeCase struct {
+	serve   func(net.Conn)
+	session func(s *gateway.Session, host string, port uint32)
+	greet   func(t *testing.T, f *front) // up to the request; may be nil
+	request []byte                       // may be nil: greet sent it
+}
+
+// causeCases make the case of a type in the bubble of its test, whose clock a certificate
+// follows.
+var causeCases = map[string]func(t *testing.T) causeCase{
+	"tcp": func(*testing.T) causeCase { return causeCase{flood, tcpSession, nil, []byte("go\n")} },
+	"postgres": func(*testing.T) causeCase {
+		return causeCase{servePostgres(func(string) {}), postgresSession, postgresLogin, endlessQuery}
+	},
+	"site": func(*testing.T) causeCase {
+		return causeCase{serveHTTPOnce, closesAtOnce(siteSession), headerOf("/"), nil}
+	},
+	"kubernetes": func(t *testing.T) causeCase {
+		t.Helper()
+		ca := kubetest.NewCA(t)
+		cert, err := tls.X509KeyPair(ca.Issue(t, "api", net.IPv4(10, 0, 0, 5)))
+		require.NoError(t, err)
+		return causeCase{func(c net.Conn) {
+			serveHTTPOnce(tls.Server(c, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}))
+		},
+			closesAtOnce(kubeSession(ca.PEM)), headerOf(podLog), nil}
+	},
+}
+
+// closesAtOnce gives session a stream whose Close does not wait for the client: net/http
+// closes it with a lock that others need too, and a bubble never comes to rest while they
+// wait. TestTargetConnectionEndsPerConnector has the Close that waits.
+func closesAtOnce(session func(*gateway.Session, string, uint32)) func(*gateway.Session, string, uint32) {
+	return func(s *gateway.Session, host string, port uint32) {
+		session(s, host, port)
+		s.Stream = freeClose{s.Stream.(*front)}
+	}
+}
+
+type freeClose struct{ *front }
+
+func (f freeClose) Close() error { return f.Conn.Close() }
+
 // TestTargetConnectionEndsForEveryCause: the connection to the target has the life of the
-// session, whatever ends it. All causes end the same context, so two connectors stand for
-// all.
+// session, whatever ends it. All causes end the same context, so a few connectors stand for
+// all: of each kind of protocol, and those that serve http.
 func TestTargetConnectionEndsForEveryCause(t *testing.T) {
-	for _, c := range []struct {
-		typ     string
-		serve   func(net.Conn)
-		session func(s *gateway.Session, host string, port uint32)
-		greet   func(t *testing.T, f *front)
-		request []byte
-	}{
-		{"tcp", flood, tcpSession, nil, []byte("go\n")},
-		{"postgres", servePostgres(func(string) {}), postgresSession, postgresLogin, endlessQuery},
-	} {
+	for typ, newCase := range causeCases {
 		for _, cause := range gateway.EndCauses() {
-			t.Run(c.typ+"/"+cause.Name, func(t *testing.T) {
+			t.Run(typ+"/"+cause.Name, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
+					c := newCase(t)
 					targetGone := make(chan struct{})
 					g := gateway.NewEndGateway(t, true, func(context.Context, string, string) (net.Conn, error) {
 						near, far := net.Pipe()
@@ -44,7 +82,7 @@ func TestTargetConnectionEndsForEveryCause(t *testing.T) {
 						cause.Before(t, g)
 					}
 					f := newFront(t)
-					done := g.Run(t.Context(), t, realConnectors[c.typ], func(s *gateway.Session) {
+					done := g.Run(t.Context(), t, realConnectors[typ], func(s *gateway.Session) {
 						f.as(s, gateway.KindStream)
 						c.session(s, "10.0.0.5", 5432)
 					})
@@ -53,6 +91,7 @@ func TestTargetConnectionEndsForEveryCause(t *testing.T) {
 					}
 					f.stick()
 					send(t, f, c.request)
+					time.Sleep(time.Millisecond)
 					synctest.Wait()
 					require.True(t, f.holds(), "the answer is on its way to the client")
 					require.False(t, closed(targetGone), "positive control")

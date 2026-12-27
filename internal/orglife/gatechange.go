@@ -19,13 +19,17 @@ var endsOwnAccess = map[string]bool{
 }
 
 // readsOnly are procedures, those of modules too, that change no access though their
-// names do not say that they read (readsByName).
+// names do not say that they read (readsByName). Some open an access: that ends none.
 var readsOnly = map[string]bool{
-	werbotv1connect.AccessRequestServiceExplainCommandProcedure:  true,
-	werbotv1connect.AuditSinkServiceTestProcedure:                true,
-	werbotv1connect.OAuthConsentServiceLookupDeviceCodeProcedure: true,
-	werbotv1connect.PolicyServiceCheckAccessProcedure:            true,
-	werbotv1connect.PolicyServiceTestCommandProcedure:            true,
+	werbotv1connect.AccessRequestServiceExplainCommandProcedure:       true,
+	werbotv1connect.AppServiceOpenAppProcedure:                        true,
+	werbotv1connect.AppServiceOpenAppTokenProcedure:                   true,
+	werbotv1connect.AppServiceOpenConsoleProcedure:                    true,
+	werbotv1connect.AuditSinkServiceTestProcedure:                     true,
+	werbotv1connect.OAuthConsentServiceApproveAppAuthRequestProcedure: true,
+	werbotv1connect.OAuthConsentServiceLookupDeviceCodeProcedure:      true,
+	werbotv1connect.PolicyServiceCheckAccessProcedure:                 true,
+	werbotv1connect.PolicyServiceTestCommandProcedure:                 true,
 
 	"/werbot.ee.v1.AIService/Summarize":                  true,
 	"/werbot.ee.v1.AIService/ExplainRisk":                true,

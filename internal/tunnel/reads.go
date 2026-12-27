@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/netip"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -16,9 +17,10 @@ import (
 const maxSignIns = 100_000
 
 // reads lets only a part of the pool go to what AuthenticateUser and StartSession read before
-// a session starts (dbx.ReadPlaces), so that the starts themselves, and whoever ends an
-// access, find a connection beside any number of those calls. Whoever is counted is a person
-// of the calling gateway's organization: what a gateway says about others counts for its own.
+// a session starts, and to the logins and checks of application sessions (dbx.ReadPlaces), so
+// that the starts themselves, and whoever ends an access, find a connection beside any number
+// of those calls. Whoever is counted is a person of the calling gateway's organization: what a
+// gateway says about others counts for its own.
 type reads struct {
 	places *dbx.Places
 
@@ -32,6 +34,15 @@ func newReads(places *dbx.Places) *reads {
 
 // person is who the reads of user in org count for.
 func person(org, user uuid.UUID) uuid.UUID { return uuid.NewSHA1(org, []byte("user:"+user.String())) }
+
+// appLogins is who the login codes and access tokens of org count for that open an application
+// session, all as one person: whose they are nobody knows before they are read.
+func appLogins(org uuid.UUID) uuid.UUID { return uuid.NewSHA1(org, []byte("app logins")) }
+
+// appSession is who the checks of the application session with the token hash in org count
+// for. Each session counts for itself, so the open applications of an organization do not wait
+// for each other; the gateway counts the wrong tokens of each address.
+func appSession(org uuid.UUID, hash [32]byte) uuid.UUID { return uuid.NewSHA1(org, hash[:]) }
 
 // signIn is who the reads of m count for: the person of a certificate, which the gateway has
 // verified, and of a key that this replica knows. All other keys of org count as one person,
@@ -76,8 +87,9 @@ func (r *reads) remember(org, key, user uuid.UUID) {
 // of somebody else from one address holds up the sign-ins from that address (source), not
 // those from others and not the starts. Two ways to hold them up remain: many addresses, and
 // the address of the victim, for example behind a balancer that hides the clients. Nothing in
-// fn waits for a system outside, a lock or another place. Without a place in time the answer
-// is Unavailable: the gateway tells its user to try again and reports no denial.
+// fn waits for a system outside, another place or, but for readingApp, a lock. Without a place
+// in time the answer is Unavailable: the gateway tells its user to try again and reports no
+// denial.
 func (h *Handler) reading(ctx context.Context, org, who uuid.UUID, lane string, fn func() error) error {
 	ran := false
 	err := h.reads.places.Do(ctx, []uuid.UUID{uuid.NewSHA1(who, []byte(lane)), who, org}, func() error { ran = true; return fn() })
@@ -85,6 +97,17 @@ func (h *Handler) reading(ctx context.Context, org, who uuid.UUID, lane string, 
 		return apperr.ToConnect(err)
 	}
 	return err
+}
+
+// appLockWait is how long a login or a check of an application session waits for each lock:
+// whoever ends the access of its person has their membership and those sessions meanwhile. It
+// is what a sign-in waits for the locks of the organization (orgstate.SignIn).
+const appLockWait = 500 * time.Millisecond
+
+// readingApp is reading for fn of an application session, whose client is at ip. Its locks
+// (appLockWait) are the only ones that something in a place waits for.
+func (h *Handler) readingApp(ctx context.Context, org, who uuid.UUID, ip netip.Addr, fn func(ctx context.Context) error) error {
+	return h.reading(ctx, org, who, source(ip), func() error { return dbx.WithLockWait(ctx, appLockWait, fn) })
 }
 
 // startCredentials is what a session gets with its start.

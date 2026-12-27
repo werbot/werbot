@@ -39,6 +39,7 @@ func TestCutOutputIsNoSuccess(t *testing.T) {
 		"filter failed":      {child(gateway.EndReasonFilterFailed), "werbot: PII filter failed"},
 		"parent ended":       {session("terminated"), "werbot: session closed: terminated"},
 		"gateway shuts down": {session("gateway_shutdown"), "werbot: session closed: gateway shutdown"},
+		"gateway removed":    {session("gateway_removed"), "werbot: session closed: gateway removed"},
 		"cluster broke":      {func(e *execEnv) { e.up.cut() }, "werbot: the stream of the cluster broke"},
 	} {
 		for _, paused := range []bool{false, true} {

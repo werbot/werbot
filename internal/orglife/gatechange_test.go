@@ -63,6 +63,8 @@ var endingProcedures = []string{
 	werbotv1connect.AuthServiceResetPasswordProcedure,
 	werbotv1connect.AuthServiceConfirmEmailChangeProcedure,
 	werbotv1connect.SSHKeyServiceDeleteSSHKeyProcedure,
+	werbotv1connect.AppServiceDeleteOIDCClientProcedure,
+	werbotv1connect.GatewayServiceDeleteAppsCertProcedure,
 	eePrefix + "AccessReviewService/DecideItem",
 	eePrefix + "AccessReviewService/SignOff",
 	eePrefix + "ModerationService/CreateRule",
@@ -77,6 +79,8 @@ AccessRequestService ExplainCommand
 AuditSinkService Test
 OAuthConsentService LookupDeviceCode
 PolicyService CheckAccess TestCommand
+AppService OpenApp OpenAppToken OpenConsole
+OAuthConsentService ApproveAppAuthRequest
 AuthService Setup StartLogin Login CompleteMFA Logout RequestPasswordReset
 AuthService BeginStepUp CompleteStepUp LoginExternal SwitchOrganization
 LicenseService SetLicense DeleteLicense

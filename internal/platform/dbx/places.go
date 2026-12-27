@@ -73,8 +73,9 @@ func MemberPlaces(pool *pgxpool.Pool) *Places { return NewPlaces(max(1, conns(po
 // removes a member meanwhile does not wait for it.
 func GroupPlaces(pool *pgxpool.Pool) *Places { return NewPlaces(max(1, conns(pool)/10), 1) }
 
-// ReadPlaces are a fifth of pool, at least two, for the reads before a session starts. They
-// wait for nobody else, so a place is free again in the time of a few queries: with the
+// ReadPlaces are a fifth of pool, at least two, for the reads before a session starts and for
+// the logins and checks of application sessions. They wait for nobody else, or only shortly
+// (tunnel.appLockWait), so a place is free again in the time of a few queries: with the
 // smallest pool they and all others take turns on what the calls that wait leave of it. Each lane of a
 // person, such as the sign-ins from one address, has a quarter of them, so has the person
 // in all; an organization has at most half.

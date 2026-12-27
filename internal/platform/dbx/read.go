@@ -97,6 +97,9 @@ func (r *Read) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	if err != nil {
 		return errRow{err}
 	}
+	if limit := limitLockWait(ctx); limit != "" {
+		r.pre = append(r.pre, stmt{sql: limit})
+	}
 	b := &pgx.Batch{}
 	b.Queue("BEGIN")
 	for _, p := range r.pre {

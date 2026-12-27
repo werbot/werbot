@@ -59,6 +59,11 @@ func TestCreateUserTx(t *testing.T) {
 	second, err := createUser(t.Context(), svc, "alice@other.io", strings.Repeat("я", 128), testPassword)
 	require.NoError(t, err)
 	assert.Equal(t, "alice-2", accountOf(t, pool, second).Login)
+	for _, reserved := range []string{"root", "admin", "administrator"} {
+		id, err := createUser(t.Context(), svc, reserved+"@example.com", "R", testPassword)
+		require.NoError(t, err)
+		assert.Equal(t, reserved+"-2", accountOf(t, pool, id).Login, "the login is reserved")
+	}
 
 	before := count(t, pool, "SELECT count(*) FROM users")
 	for name, tc := range map[string]struct {

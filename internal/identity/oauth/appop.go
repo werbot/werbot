@@ -64,6 +64,9 @@ func (s *storage) appOpClient(ctx context.Context, clientID string) (op.Client, 
 		return appClient{AppClient: *c, webURL: s.client.webURL}, nil
 	}
 	c, err := s.findAppClient(ctx, clientID)
+	if databaseAway(err) {
+		return nil, notRead(ctx, err)
+	}
 	if err != nil {
 		return nil, oidc.ErrInvalidClient().WithDescription("unknown client").WithParent(err)
 	}

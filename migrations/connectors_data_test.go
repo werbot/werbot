@@ -18,7 +18,7 @@ import (
 )
 
 // TestTrackAndOrganizationsOnData: a database that ran the migrations of the
-// organizations (00760 to 00868) and one that ran those of the connectors (01000 and up)
+// organizations (00760 to 00873) and one that ran those of the connectors (01000 and up)
 // both hold data when the other half comes. No row changes in the columns it had, the
 // schema is the one of a database migrated in the order of the numbers, the server
 // writes on, and a reader sees the rows of its organization only.

@@ -34,7 +34,7 @@ func TestMigrationLostSession(t *testing.T) {
 	const rows = "SELECT string_agg((to_jsonb(s) - 'lost_at')::text, ',' ORDER BY id) FROM session s"
 	before := one[string](t, sys, rows)
 
-	_, err = pr.Up(t.Context())
+	_, err = pr.UpTo(t.Context(), 870) // later migrations add columns to the rows
 	require.NoError(t, err)
 	assert.Equal(t, []uuid.UUID{lost}, one[[]uuid.UUID](t, sys, marked))
 	assert.Equal(t, 3, count22(t, sys, "SELECT count(*) FROM session WHERE lost_at IS NULL"))

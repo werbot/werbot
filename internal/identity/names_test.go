@@ -51,7 +51,7 @@ func TestHasWebAddress(t *testing.T) {
 func TestNamesRefusedWhereTyped(t *testing.T) {
 	const bad = "Al\u202eice"
 	svc, pool, q := newTestService(t)
-	in := setupInput("root@example.com", "root")
+	in := setupInput("owner@example.com", "owner")
 	for _, change := range []func(*SetupInput){func(in *SetupInput) { in.Name = bad }, func(in *SetupInput) { in.OrganizationName = bad }} {
 		wrong := in
 		change(&wrong)
@@ -65,13 +65,13 @@ func TestNamesRefusedWhereTyped(t *testing.T) {
 
 	other := seedOrg(t, pool, "Other")
 	seedUser(t, pool, other, "olga", principal.RoleOwner)
-	root, _ := loginCtx(t, svc, "root")
+	owner, _ := loginCtx(t, svc, "owner")
 	state := func() [3]int {
 		return [3]int{count(t, pool, "SELECT count(*) FROM users"), count(t, pool, "SELECT count(*) FROM organization"), count(t, pool, "SELECT count(*) FROM membership WHERE org_id = $1", other)}
 	}
 	before := state()
 	system := func(fn func(pgx.Tx) error) error { return dbx.System(t.Context(), svc.pool, dbx.ReasonInstance, fn) }
-	raw := invite(root, t, svc, q, "bob@example.com", principal.RoleMember)
+	raw := invite(owner, t, svc, q, "bob@example.com", principal.RoleMember)
 	for what, try := range map[string]func(name string) error{
 		"account": func(name string) error {
 			return system(func(tx pgx.Tx) error {
@@ -87,7 +87,7 @@ func TestNamesRefusedWhereTyped(t *testing.T) {
 			return err
 		},
 		"profile": func(name string) error {
-			_, err := svc.UpdateProfile(root, name, "root@example.com", "")
+			_, err := svc.UpdateProfile(owner, name, "owner@example.com", "")
 			return err
 		},
 	} {
