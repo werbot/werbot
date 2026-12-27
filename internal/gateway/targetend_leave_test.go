@@ -31,13 +31,24 @@ func (leftClient) Close() error                { return nil }
 // sentConn counts the bytes that it sent.
 type sentConn struct {
 	net.Conn
-	sent atomic.Int64
+	sent    atomic.Int64
+	writing sync.Mutex // held until the bytes of a write are counted
 }
 
 func (c *sentConn) Write(p []byte) (int, error) {
+	c.writing.Lock()
+	defer c.writing.Unlock()
 	n, err := c.Conn.Write(p)
 	c.sent.Add(int64(n))
 	return n, err
+}
+
+// all is what c sent, with a write that the end met: the target can have its bytes, and see
+// the end, before Write is back to count them.
+func (c *sentConn) all() int64 {
+	c.writing.Lock()
+	defer c.writing.Unlock()
+	return c.sent.Load()
 }
 
 // TestTargetConnectionEndsAfterTheClientLeft: when the access ends while the target still
@@ -87,7 +98,7 @@ func TestTargetConnectionEndsAfterTheClientLeft(t *testing.T) {
 				time.Sleep(time.Until(end))
 			}
 			require.Eventually(t, func() bool { return tap.State().Open == 0 }, endWithin, time.Millisecond, "the connection to the target is open")
-			sent := conn.sent.Load()
+			sent := conn.all()
 			require.NoError(t, <-done)
 			require.Eventually(t, func() bool { return slices.Equal(g.Ended(), []string{"access_revoked"}) }, 5*time.Second, time.Millisecond)
 			time.Sleep(100 * time.Millisecond)
