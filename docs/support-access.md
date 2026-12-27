@@ -129,7 +129,7 @@ When the email to an owner cannot be delivered, the access goes on, the request 
 - the person loses the right of an instance admin, or one of their own memberships is disabled or removed, or an organization of their own signs them out (a password reset included);
 - their account or your organization is deleted.
 
-The server refuses the next request at once. Sessions through a connected gateway end too: after a revoke within 2 seconds, with the end reason `terminated` or `access_revoked`; at the end of the time with the end reason `support_access` and the line `Session closed: support access ended`. A live view closes with [code `4003`](web-terminal.md#close-codes).
+The server refuses the next request at once. Sessions through a connected gateway end too: after a revoke within 2 seconds, with the end reason `terminated` or `access_revoked`; at the end of the time with the end reason `support_access` and the line `Session closed: support access ended`. A live view closes with [code `4003`](web-terminal.md#close-codes). After the end the gateway sends no more input to the target; what the machine of the target has already received stays there ([Ending sessions](jit.md#ending-sessions)).
 
 Everything that hangs on the access goes with it: the bindings that name the person, their grants, their team memberships and their access requests. The audit events stay, and so does the support request with the name. When the account is deleted, the email address is erased from it.
 

@@ -195,6 +195,7 @@ The gateway checks every open session again whenever its policy changes and when
 | A [support access](support-access.md) ends at its time | At that time, also without the tunnel | `support_access` |
 | A support access is revoked | 2 s | `terminated` or `access_revoked` |
 
+- When the access ends, the gateway closes its connection to the target and sends no more input. It cannot take back what the machine of the target has already received: a program there that reads slowly can go on reading such input for some tens of seconds.
 - A revoked grant and a new lock reach the gateway with the next policy snapshot; in a very large organization this can take more than 10 seconds ([scaling.md](scaling.md#postgresql)).
 - Expiry uses a timer on the gateway, set from the last snapshot. It fires even when the server is unreachable.
 - The gateway compares whole seconds: a grant ends at the second of its `expires_at`, never later.

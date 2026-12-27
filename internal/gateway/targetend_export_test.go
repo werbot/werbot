@@ -107,6 +107,15 @@ func (g *EndGateway) Ended() []string { return g.e.f.endsOf(g.id) }
 // Terminate ends the session as the server's command does.
 func (g *EndGateway) Terminate() { g.e.p.active.Terminate(g.id, "terminated") }
 
+// Drain stops the gateway as run does, with timeout for the sessions.
+func (g *EndGateway) Drain(timeout time.Duration) { g.e.p.drain(timeout) }
+
+// Places is how many places for sessions are taken.
+func (g *EndGateway) Places() int { return g.e.p.active.used() }
+
+// Log is what the gateway has logged.
+func (g *EndGateway) Log() string { return g.e.log.String() }
+
 // EndCause is a way the gateway ends a running session: Before is set up before it opens,
 // Now happens once it runs, and it has ended with Reason after at most After.
 type EndCause struct {

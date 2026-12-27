@@ -90,7 +90,7 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 ## End reasons
 
 - `closed`: normal end.
-- `error`: the target or the channel failed.
+- `error`: the target or the channel failed, or the target of an `ssh` forward did not take the last input within 60 seconds ([connectors.md](connectors.md#when-the-local-program-leaves-a-forward)).
 - `internal_error`: a panic in a connector or front.
 - `gateway_shutdown`: the gateway drained on SIGTERM.
 - `gateway_lost`: the instance was silent for more than 2 minutes (after all replicas were down together, the check waits 2 minutes after the start), or it is online and does not know the session: it restarted, or its client left while the answer to the start was on its way. Its next heartbeat (every 15 seconds) ends such a session, but not in the first minute after the session start; nothing ran on the target in the second case.

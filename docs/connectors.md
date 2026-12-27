@@ -123,10 +123,13 @@ A resource of type `ssh` with `remote_forwarding` on accepts remote forwards on 
 For `ssh -L`, `ssh -R` and `werbot connect` to an `ssh` resource:
 
 - A half-close is passed on in both directions, and the other direction goes on.
+- When both directions have ended, the session of `ssh -L` or `werbot connect` goes on until the SSH server of the target has passed on all input and closed the channel, at most 60 seconds. Then the session ends as `closed`. It keeps its place on the gateway until then.
+- When the target has not taken all input after 60 seconds, or its SSH connection is lost before that, the session ends as `error`. The line `session: connector failed` in the log of the gateway has the session, the resource, the bytes sent and how many of them are left at most. The gateway does not see the exact number. Input that the machine of the target has received for a program counts as taken.
+- The end of the access, any other end by the gateway and the end of the client's SSH connection end this wait at once. While a gateway stops, the wait has the time of every running session (`WERBOT_GATEWAY_DRAIN_TIMEOUT`).
 - When the client closes the channel while the target still sends, input on its way has about 5 seconds to reach the target. Then the session of `ssh -L` or `werbot connect` ends. The session of `ssh -R` is the forward and goes on; the connection at the target can stay open until its input is taken or the forward ends.
 - With `ssh -L` and `ssh -R`, the OpenSSH client passes the end of a program on only when its waiting input has been taken. Until then the session goes on.
 - While the target sends nothing, such a session ends at its idle timeout.
-- When the access ends, the gateway closes the connection to the target at once, also while input waits.
+- When the access ends, the gateway closes the connection to the target at once, also while input waits, and sends not one byte more ([Ending sessions](jit.md#ending-sessions)).
 
 For a `tcp` resource, when the target has closed its connection:
 

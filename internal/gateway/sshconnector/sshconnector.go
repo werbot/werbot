@@ -53,6 +53,9 @@ func (c Connector) serve(ctx context.Context, s *gateway.Session) error {
 	if s.Kind == gateway.KindExec && s.Exec.Command == connector.SFTPCommand {
 		return c.serveSFTP(ctx, s)
 	}
+	if s.Kind == gateway.KindStream && s.RemoteForward == nil {
+		return c.serveStream(ctx, s)
+	}
 	client, closeClient, err := c.dial(ctx, s)
 	if err != nil {
 		return err
@@ -65,14 +68,7 @@ func (c Connector) serve(ctx context.Context, s *gateway.Session) error {
 	case gateway.KindExec:
 		return execCommand(s.Exec).run(ctx, client, s.Recording, s.Secret)
 	case gateway.KindStream:
-		if s.RemoteForward != nil {
-			return serveRemoteForward(ctx, client, s.RemoteForward, s.Secret)
-		}
-		target, err := client.Dial("tcp", dialTarget(s.Resource.Name, s.Target)) // direct-tcpip at the target
-		if err != nil {
-			return fmt.Errorf("ssh: open %s through the target: %w", s.Target, err)
-		}
-		return pipe(s.Stream, target, closeClient, s.Secret)
+		return serveRemoteForward(ctx, client, s.RemoteForward, s.Secret)
 	default:
 		return fmt.Errorf("ssh: unsupported session kind %q", s.Kind)
 	}
