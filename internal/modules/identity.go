@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -132,8 +131,8 @@ func (h hostIdentity) CreateUser(ctx context.Context, tx pgx.Tx, email, name, pa
 }
 
 func (h hostIdentity) CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error) {
-	if n := utf8.RuneCountInString(name); n < 1 || n > 128 || ownerUserID == uuid.Nil {
-		return uuid.Nil, fmt.Errorf("a name of 1 to 128 characters and an owner are required: %w", sdk.ErrInvalidArgument)
+	if ownerUserID == uuid.Nil {
+		return uuid.Nil, fmt.Errorf("an owner is required: %w", sdk.ErrInvalidArgument)
 	}
 	id, err := h.svc.CreateOrganization(ctx, tx, name, ownerUserID)
 	return id, sdkErr(err)

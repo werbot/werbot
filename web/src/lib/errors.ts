@@ -84,6 +84,13 @@ const exhausted: Partial<Record<string, () => string>> = {
 	'too many support requests': m.error_support_too_many,
 	'too many requests for approval, try again in a minute': m.error_too_many_asks
 };
+// names that the server refuses, because they go into letters to strangers
+const badName: Partial<Record<string, () => string>> = {
+	'name contains invisible characters': m.error_name_invisible,
+	'name contains a web address': m.error_name_web_address,
+	'organization name contains invisible characters': m.error_org_name_invisible,
+	'organization name contains a web address': m.error_org_name_web_address
+};
 const missing: Partial<Record<string, () => string>> = { 'organization not found': m.error_org_gone };
 
 // when an emergency access is possible again: the server names the time in UTC, the reader gets it in their own zone
@@ -108,6 +115,7 @@ export function errorMessage(e: unknown): string {
 		denied[reason(e, Code.PermissionDenied, /: permission denied$/)] ??
 		exists[reason(e, Code.AlreadyExists, /: already exists$/)] ??
 		exhausted[reason(e, Code.ResourceExhausted, /: too many requests$/)] ??
+		badName[reason(e, Code.InvalidArgument, /: invalid argument$/)] ??
 		missing[reason(e, Code.NotFound, /: not found$/)];
 	return orgStateText(e) || emergencyLater(reason(e, Code.FailedPrecondition, precondition)) || (own ?? messages[c.code] ?? m.error_unknown)();
 }

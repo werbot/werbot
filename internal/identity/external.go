@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -199,10 +198,7 @@ func signupUser(ctx context.Context, tx pgx.Tx, org limits.Org, orgID uuid.UUID,
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if name == "" || utf8.RuneCountInString(name) > 128 {
-		name = login
-	}
-	id, err := st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: name})
+	id, err := st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: providerName(name, login)})
 	if isUniqueViolation(err) { // somebody took the email meanwhile
 		return uuid.Nil, ErrNoAccount
 	}

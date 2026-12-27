@@ -19,8 +19,12 @@ import (
 
 // CreateOrganization creates the organization name with default settings and
 // returns its id; ownerUserID becomes its owner, uuid.Nil leaves it without
-// members. ErrNotFound: the account of the owner is gone.
+// members. ErrInvalidArgument: checkName refuses the name. ErrNotFound: the account of the
+// owner is gone.
 func (s *Service) CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error) {
+	if err := s.checkName("organization name", name); err != nil {
+		return uuid.Nil, err
+	}
 	st := newStore(tx)
 	orgID, err := st.CreateOrganization(ctx, name)
 	if err != nil {

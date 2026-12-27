@@ -56,6 +56,9 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 	if err != nil {
 		return User{}, err
 	}
+	if err := s.checkName("name", name); err != nil {
+		return User{}, err
+	}
 	newEmail, was, err := s.checkEmailChange(ctx, p, normalizeEmail(email), currentPassword)
 	if err != nil {
 		return User{}, err

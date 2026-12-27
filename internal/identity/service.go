@@ -110,6 +110,9 @@ func (s *Service) setUp(ctx context.Context, in SetupInput, again bool, then fun
 	if err := validatePassword(in.Password); err != nil {
 		return err
 	}
+	if err := s.checkName("name", in.Name); err != nil {
+		return err
+	}
 	return dbx.System(ctx, s.pool, dbx.ReasonSetup, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		if err := markSetUp(ctx, st, again); err != nil {

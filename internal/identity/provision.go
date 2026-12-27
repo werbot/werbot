@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -34,7 +33,7 @@ type ProvisionInput = sdk.ProvisionInput
 // for the grant of orgID, before it opened tx: one that is not cached is asked
 // for while tx holds a connection. A new user (created) has no password, as an IdP
 // signup: its login comes from in.LoginHint, else from the email; its name is
-// in.Name, else the email. The caller audits.
+// in.Name (providerName), else the email. The caller audits.
 func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error) {
 	email := normalizeEmail(in.Email)
 	if at := strings.LastIndexByte(email, '@'); at < 1 || at == len(email)-1 || len(email) > 254 {
@@ -105,9 +104,6 @@ func createProvisioned(ctx context.Context, st *dbq.Queries, email string, in Pr
 	if err != nil {
 		return uuid.Nil, err
 	}
-	name := cmp.Or(strings.TrimSpace(in.Name), email)
-	if utf8.RuneCountInString(name) > 128 { // users.name CHECK
-		name = login
-	}
+	name := providerName(cmp.Or(strings.TrimSpace(in.Name), email), login)
 	return st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: name})
 }

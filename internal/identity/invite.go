@@ -171,7 +171,7 @@ func (s *Service) inviteOrg(ctx context.Context, raw string) (uuid.UUID, error) 
 // asked last: user, limit, membership, organization. A refusal undoes the rest.
 func (s *Service) joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, in AcceptInput) (uuid.UUID, error) {
 	st := newStore(tx)
-	userID, create, err := invitee(ctx, st, c.Email, in)
+	userID, create, err := s.invitee(ctx, st, c.Email, in)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -222,13 +222,13 @@ func (s *Service) inviteSession(ctx context.Context, st *dbq.Queries, userID uui
 // invitee returns the user with the invited email, locked: the signed-in
 // caller, or whoever in.Password proves (a user without a password never
 // passes). When no user has that email it returns the one to create from in.
-func invitee(ctx context.Context, st *dbq.Queries, email string, in AcceptInput) (uuid.UUID, *dbq.CreateUserParams, error) {
+func (s *Service) invitee(ctx context.Context, st *dbq.Queries, email string, in AcceptInput) (uuid.UUID, *dbq.CreateUserParams, error) {
 	if p, signedIn := principal.From(ctx); signedIn {
 		return p.UserID, nil, lockSignedInInvitee(ctx, st, p.UserID, email)
 	}
 	u, err := st.GetLoginUser(ctx, email)
 	if errors.Is(err, pgx.ErrNoRows) {
-		create, err := newInvitee(ctx, email, in)
+		create, err := s.newInvitee(ctx, email, in)
 		return uuid.Nil, create, err
 	}
 	if err != nil {
@@ -257,9 +257,9 @@ func lockSignedInInvitee(ctx context.Context, st *dbq.Queries, userID uuid.UUID,
 }
 
 // newInvitee is the user in describes, validated, with email.
-func newInvitee(ctx context.Context, email string, in AcceptInput) (*dbq.CreateUserParams, error) {
-	if in.Name == "" {
-		return nil, fmt.Errorf("name is required: %w", apperr.ErrInvalidArgument)
+func (s *Service) newInvitee(ctx context.Context, email string, in AcceptInput) (*dbq.CreateUserParams, error) {
+	if err := s.checkName("name", in.Name); err != nil {
+		return nil, err
 	}
 	if err := validateLogin(in.Login); err != nil {
 		return nil, err

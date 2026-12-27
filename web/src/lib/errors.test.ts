@@ -174,3 +174,14 @@ test('every refusal of a support request has its own words', () => {
 	];
 	expect(cases.map(([code, text]) => errorMessage(new ConnectError(text, code)))).toEqual(cases.map(([, , words]) => words()));
 });
+
+test('a refused name says what is wrong with it', () => {
+	const texts: [Code, string, string][] = [
+		[Code.InvalidArgument, 'name contains invisible characters: invalid argument', m.error_name_invisible()],
+		[Code.InvalidArgument, 'name contains a web address: invalid argument', m.error_name_web_address()],
+		[Code.InvalidArgument, 'organization name contains invisible characters: invalid argument', m.error_org_name_invisible()],
+		[Code.InvalidArgument, 'organization name contains a web address: invalid argument', m.error_org_name_web_address()]
+	];
+	for (const [code, said, shown] of texts) expect(errorMessage(new ConnectError(said, code))).toBe(shown);
+	expect(errorMessage(new ConnectError('something else: invalid argument', Code.InvalidArgument))).toBe(m.error_invalid_argument());
+});

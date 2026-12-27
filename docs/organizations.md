@@ -153,6 +153,12 @@ An instance admin changes it with `InstanceService/UpdateInstanceSettings` (`{"s
 
 Before you create a second organization, check the accounts of the existing one. SSH keys and second factors added while there was one organization stay valid in every organization the person joins later. An account that an organization's identity provider created for an address under another organization's domain has no password and cannot get one, so the person signs in only through that provider. The organization that verified the domain takes the person in only by an invitation accepted from such a session; its SCIM (Enterprise) answers `409`. When the organization needs the address, an instance admin deletes the account and the organization provisions the person again.
 
+## Names
+
+The name of a person and the name of an organization stand in letters to people who may know neither. A name has 1 to 128 characters and at least one of them is visible. Control characters, line breaks and characters that show nothing or turn the direction of the text are refused: `name contains invisible characters`. Accents, joined emoji and the joiners of Persian and Indian languages are fine. A name that comes from an identity provider or SCIM is not refused: Werbot removes such characters, and uses the login when nothing is left. Names that exist already stay as they are.
+
+On an installation where organizations have plans, a name cannot contain a web address either: `name contains a web address`. Your own installation has no such rule.
+
 ## Accounts shared by several organizations
 
 An account belongs to the installation, and each organization of the person works with the same account. An organization's identity provider therefore speaks for the account only where its organization verified the domain of the user's email ([verified domains](sso.md#verified-domains)). A session that such a provider opens without that domain, while the installation has another organization, is **restricted** to its organization:
