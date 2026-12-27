@@ -35,8 +35,8 @@ func (j jobInserter) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs
 // audit.partitions, audit.retention, querylog.ingest, recording.lock and
 // recording.retention workers and returns their periodic jobs for jobs.NewClient. retention is
 // config.AuditRetention; stores has each recording at its place, locks has the modules'
-// recording lock hooks, whose holds keep recordings and audit events (leftHolds
-// without any); plans
+// recording lock hooks, whose holds keep recordings and audit events; those in the
+// database (leftHolds) keep events too, and recordings when there is no hook; plans
 // has the limits of the organizations, which can shorten both retentions.
 func registerAuditExport(workers *river.Workers, d export.Deps, retention time.Duration, stores session.Stores, locks *session.Locks, plans *limits.Service) []*river.PeriodicJob {
 	left := leftHolds(d.Pool)
@@ -44,14 +44,16 @@ func registerAuditExport(workers *river.Workers, d export.Deps, retention time.D
 		windows, err := left(ctx)
 		return slices.ContainsFunc(windows, func(w recordings.Window) bool { return w.OrgID == orgID }), err
 	})
-	windows := func(ctx context.Context) ([]recordings.Window, error) {
-		if locks.Any() { // the modules add theirs after this
-			return locks.HoldWindows(ctx)
+	holds := &audit.Holds{Lock: orglife.LockHoldWindows, Windows: func(ctx context.Context) ([]recordings.Window, error) {
+		windows, err := left(ctx)
+		if err != nil {
+			return nil, err
 		}
-		return left(ctx)
-	}
+		of, err := locks.HoldWindows(ctx) // the modules add their hooks after this
+		return append(windows, of...), err
+	}}
 	periodic := export.RegisterJobs(workers, d)
-	periodic = append(periodic, audit.RegisterJobs(workers, d.Pool, retention, keepEvents(plans), windows, d.Logger)...)
+	periodic = append(periodic, audit.RegisterJobs(workers, d.Pool, retention, keepEvents(plans), holds, d.Metrics, d.Logger)...)
 	return append(periodic, session.RegisterRecordingJobs(workers, d.Pool, stores, d.Keys, locks, keepRecordings(plans), d.Metrics, d.Logger)...)
 }
 

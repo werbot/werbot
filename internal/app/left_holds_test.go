@@ -198,18 +198,27 @@ func TestHoldsWithoutTable(t *testing.T) {
 	assert.Empty(t, r.kept(t))
 }
 
-// TestModuleHookAnswersAlone: a build with a lock hook goes by the hook and never by
-// the table: one says that nothing of A is held, the other that all of B is.
-func TestModuleHookAnswersAlone(t *testing.T) {
+// TestModuleHookAndTable: a build with a lock hook asks the hook alone which recordings are
+// held: it says that nothing of A is, and all of B. Events are kept by both, the hook
+// and the table, which the deletion locks; so nothing goes while it cannot be read.
+func TestModuleHookAndTable(t *testing.T) {
 	r := newLeftRig(t)
 	r.hold(t, r.a)
 	r.d.registries.Locks.Add(&holdAll{org: r.b.OrgID}, func(context.Context, uuid.UUID) bool { return false })
-	r.asOwner(t, "REVOKE SELECT ON ee_legal_hold FROM werbot_system") // nobody reads it
-	r.job(t, session.RecordingRetentionArgs{})
+	r.asOwner(t, "REVOKE SELECT ON ee_legal_hold FROM werbot_system")
+	r.job(t, session.RecordingRetentionArgs{}) // does not read it
 	assert.Equal(t, [3]int{3, 3, 0}, r.left(t, r.a))
 	assert.Equal(t, everything, r.left(t, r.b))
 	assert.Equal(t, "2", r.kept(t))
+	assert.Contains(t, r.fails(t, audit.RetentionArgs{}), "legal holds in the table public.ee_legal_hold: ")
+	assert.Equal(t, [3]int{3, 3, 0}, r.left(t, r.a))
+
+	r.asOwner(t, "GRANT SELECT ON ee_legal_hold TO werbot_system")
+	r.job(t, audit.RetentionArgs{})
+	assert.Equal(t, [3]int{2, 2, 0}, r.left(t, r.a), "from the start of the hold in the table on")
+	assert.Equal(t, everything, r.left(t, r.b))
+	r.exec(t, "UPDATE ee_legal_hold SET released_at = now()")
 	r.job(t, audit.RetentionArgs{})
 	assert.Equal(t, [3]int{}, r.left(t, r.a))
-	assert.Equal(t, everything, r.left(t, r.b))
+	assert.Equal(t, everything, r.left(t, r.b), "the hook")
 }

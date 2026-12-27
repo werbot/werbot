@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/audit"
+	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
@@ -27,7 +28,7 @@ func TestAuditRetentionSkipsHeldWindows(t *testing.T) {
 	window := recordings.Window{OrgID: uuid.New(),
 		From: time.Date(2027, 3, 10, 0, 0, 0, 0, time.UTC), To: time.Date(2027, 3, 20, 0, 0, 0, 0, time.UTC)}
 	run := func(holds func(context.Context) ([]recordings.Window, error)) error {
-		return audit.NewRetention(e.pool, 720*time.Hour, holds, slog.New(slog.DiscardHandler)).Run(t.Context(), now)
+		return audit.NewRetention(e.pool, 720*time.Hour, asHolds(holds), metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Run(t.Context(), now)
 	}
 
 	failing := func(context.Context) ([]recordings.Window, error) { return nil, errors.New("db down") }
@@ -66,7 +67,7 @@ func TestAuditRetentionHoldBounds(t *testing.T) {
 			e := newRetEnv(t)
 			e.exec(t, "SELECT werbot_month_partitions('audit_event', '2027-01-15+00', '2027-05-15+00')")
 			holds := func(context.Context) ([]recordings.Window, error) { return []recordings.Window{tc.window}, nil }
-			require.NoError(t, audit.NewRetention(e.pool, 720*time.Hour, holds, slog.New(slog.DiscardHandler)).Run(t.Context(), day(6, 15)))
+			require.NoError(t, audit.NewRetention(e.pool, 720*time.Hour, asHolds(holds), metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Run(t.Context(), day(6, 15)))
 			for _, m := range []string{"202701", "202702", "202703", "202704"} {
 				assert.Equal(t, slices.Contains(tc.kept, m), e.exists(t, "audit_event_"+m), m)
 			}

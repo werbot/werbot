@@ -71,6 +71,8 @@ func (h healthEnv) checkAudits(t *testing.T) []map[string]any {
 		assert.Equal(t, h.res.ID.String(), target)
 		var data map[string]any
 		require.NoError(t, json.Unmarshal(raw, &data))
+		require.Contains(t, data, "at") // TestReportHealthAgentReadonlyLate
+		delete(data, "at")
 		out = append(out, data)
 	}
 	require.NoError(t, rows.Err())
@@ -104,6 +106,18 @@ func TestReportHealthAgentReadonly(t *testing.T) {
 	assert.Equal(t, "has_write", st)
 	assert.Equal(t, "INSERT on db.public.t", detail)
 	assert.Equal(t, map[string]any{"status": "has_write", "detail": "INSERT on db.public.t"}, h.checkAudits(t)[1])
+}
+
+// A gateway without a link reports a check later: its event has the time of the check, in
+// the format that the retention of audit events compares.
+func TestReportHealthAgentReadonlyLate(t *testing.T) {
+	h := readonlySetup(t)
+	at := time.Now().Add(-49 * time.Hour)
+	h.checkAt(t, "has_write", "", h.version(t), at)
+	var got string
+	require.NoError(t, h.sys.QueryRow(context.Background(), `SELECT data->>'at' FROM audit_event
+		WHERE org_id = $1 AND action = 'resource.agent_readonly.check'`, h.org).Scan(&got))
+	assert.Equal(t, at.UTC().Format(time.RFC3339), got)
 }
 
 // A result is ignored unless it is of the current version: after the

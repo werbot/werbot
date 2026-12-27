@@ -43,6 +43,20 @@ func LegalHoldWindows(t testing.TB, pool *pgxpool.Pool) (windows []recordings.Wi
 	return windows, err
 }
 
+// LockLegalHolds runs fn as the retention of the core drops events: with the holds,
+// which fn gets, read and locked, so that nobody can set or change one before fn is over. While
+// somebody does that already it is an error and fn does not run.
+func LockLegalHolds(t testing.TB, pool *pgxpool.Pool, fn func([]recordings.Window)) error {
+	t.Helper()
+	return System(context.Background(), pool, func(tx pgx.Tx) error {
+		windows, err := orglife.LockHoldWindows(context.Background(), tx)
+		if err == nil {
+			fn(windows)
+		}
+		return err
+	})
+}
+
 // PurgeTables deletes the rows of the organization org as its purge does, those of
 // modules too. What may refuse while the organization is there is left, with
 // what it hangs on: it goes with the row of the organization.

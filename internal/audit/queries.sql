@@ -127,12 +127,14 @@ ORDER BY id;
 
 -- name: ListMonthTables :many
 -- The monthly tables of audit_event and query_event: partitions, and
--- detached tables an interrupted run did not drop.
-SELECT relname::text AS name
-FROM pg_catalog.pg_class
-WHERE relkind = 'r' AND pg_table_is_visible(oid)
-  AND relname ~ '^(audit_event|query_event)_[0-9]{6}$'
-ORDER BY relname;
+-- detached tables an interrupted run did not drop. One whose detach is pending is
+-- first: until that is over PostgreSQL detaches no other month of its parent.
+SELECT c.relname::text AS name, (i.inhrelid IS NOT NULL AND NOT i.inhdetachpending)::bool AS attached
+FROM pg_catalog.pg_class c
+LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid = c.oid
+WHERE c.relkind = 'r' AND pg_table_is_visible(c.oid)
+  AND c.relname ~ '^(audit_event|query_event)_[0-9]{6}$'
+ORDER BY coalesce(i.inhdetachpending, false) DESC, c.relname;
 
 -- name: DetachPending :many
 -- No row: the table is detached; false: attached; true: an interrupted

@@ -33,15 +33,34 @@ func HeldByModule(ctx context.Context, tx pgx.Tx, org uuid.UUID) (held bool, err
 // HoldWindows returns the ranges of the active legal holds in moduleHolds, of every
 // organization; none without the table. The errors are those of HeldByModule.
 func HoldWindows(ctx context.Context, tx pgx.Tx) (windows []recordings.Window, err error) {
-	err = readHolds(ctx, tx, func() error {
-		rows, err := tx.Query(ctx, "SELECT org_id, from_ts, to_ts FROM public."+moduleHolds+" WHERE released_at IS NULL")
-		if err != nil {
-			return err
-		}
-		windows, err = pgx.CollectRows(rows, pgx.RowToStructByPos[recordings.Window])
+	err = readHolds(ctx, tx, func() (err error) {
+		windows, err = activeWindows(ctx, tx)
 		return err
 	})
 	return windows, err
+}
+
+// LockHoldWindows is HoldWindows for a deletion in tx that depends on them: whoever
+// sets, changes or releases a hold waits until tx ends, in whatever build and also with
+// plain SQL. It does not wait itself: while somebody does that, it is an error
+// (lock_not_available).
+func LockHoldWindows(ctx context.Context, tx pgx.Tx) (windows []recordings.Window, err error) {
+	err = readHolds(ctx, tx, func() (err error) {
+		if _, err := tx.Exec(ctx, "LOCK TABLE public."+moduleHolds+" IN SHARE MODE NOWAIT"); err != nil {
+			return err
+		}
+		windows, err = activeWindows(ctx, tx)
+		return err
+	})
+	return windows, err
+}
+
+func activeWindows(ctx context.Context, tx pgx.Tx) ([]recordings.Window, error) {
+	rows, err := tx.Query(ctx, "SELECT org_id, from_ts, to_ts FROM public."+moduleHolds+" WHERE released_at IS NULL")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[recordings.Window])
 }
 
 // readHolds runs read when there is a table moduleHolds.

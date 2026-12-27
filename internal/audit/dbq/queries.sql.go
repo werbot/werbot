@@ -514,28 +514,35 @@ func (q *Queries) ListInstanceAuditEvents(ctx context.Context, arg ListInstanceA
 }
 
 const listMonthTables = `-- name: ListMonthTables :many
-SELECT relname::text AS name
-FROM pg_catalog.pg_class
-WHERE relkind = 'r' AND pg_table_is_visible(oid)
-  AND relname ~ '^(audit_event|query_event)_[0-9]{6}$'
-ORDER BY relname
+SELECT c.relname::text AS name, (i.inhrelid IS NOT NULL AND NOT i.inhdetachpending)::bool AS attached
+FROM pg_catalog.pg_class c
+LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid = c.oid
+WHERE c.relkind = 'r' AND pg_table_is_visible(c.oid)
+  AND c.relname ~ '^(audit_event|query_event)_[0-9]{6}$'
+ORDER BY coalesce(i.inhdetachpending, false) DESC, c.relname
 `
 
+type ListMonthTablesRow struct {
+	Name     string
+	Attached bool
+}
+
 // The monthly tables of audit_event and query_event: partitions, and
-// detached tables an interrupted run did not drop.
-func (q *Queries) ListMonthTables(ctx context.Context) ([]string, error) {
+// detached tables an interrupted run did not drop. One whose detach is pending is
+// first: until that is over PostgreSQL detaches no other month of its parent.
+func (q *Queries) ListMonthTables(ctx context.Context) ([]ListMonthTablesRow, error) {
 	rows, err := q.db.Query(ctx, listMonthTables)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []ListMonthTablesRow
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var i ListMonthTablesRow
+		if err := rows.Scan(&i.Name, &i.Attached); err != nil {
 			return nil, err
 		}
-		items = append(items, name)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

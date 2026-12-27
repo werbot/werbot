@@ -16,6 +16,7 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
 // workRetention runs the audit.retention worker over an organization with one
@@ -39,7 +40,7 @@ func workRetention(t *testing.T, setting time.Duration, keep func(PlanKeep) Plan
 		return func(context.Context, pgx.Tx, time.Duration) (time.Duration, error) { return day, nil }, nil
 	}
 	logger := slog.New(slog.DiscardHandler)
-	w := &retentionWorker{r: NewRetention(pool, setting, nil, logger), orgs: NewOrgRetention(pool, setting, keep(aDay), nil, logger)}
+	w := &retentionWorker{r: NewRetention(pool, setting, nil, metrics.NewRegistry(), logger), orgs: NewOrgRetention(pool, setting, keep(aDay), nil, logger)}
 	require.NoError(t, w.Work(t.Context(), &river.Job[RetentionArgs]{}))
 	return leftOf(t, pool)
 }

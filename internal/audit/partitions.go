@@ -22,6 +22,9 @@ const partitionAttempts = 3
 // lockNotAvailable is SQLSTATE lock_not_available (lock_timeout).
 const lockNotAvailable = "55P03"
 
+// queryCanceled is SQLSTATE query_canceled (statement_timeout).
+const queryCanceled = "57014"
+
 // EnsurePartitions creates the missing monthly partitions of audit_event and
 // query_event from the current UTC month through three months ahead.
 //
@@ -58,7 +61,11 @@ SELECT werbot_month_partitions('query_event', now(), now() + interval '3 months'
 	})
 }
 
-func isLockTimeout(err error) bool {
+func isLockTimeout(err error) bool { return hasCode(err, lockNotAvailable) }
+
+func isStatementTimeout(err error) bool { return hasCode(err, queryCanceled) }
+
+func hasCode(err error, code string) bool {
 	pe, ok := errors.AsType[*pgconn.PgError](err)
-	return ok && pe.Code == lockNotAvailable
+	return ok && pe.Code == code
 }

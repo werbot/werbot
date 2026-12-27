@@ -88,7 +88,7 @@ func writeDenial(ctx context.Context, tx pgx.Tx, st *dbq.Queries, orgID uuid.UUI
 // withDenialContext adds to data when the gateway refused d and the agent run of d, when set.
 func withDenialContext(data map[string]any, d Denial) map[string]any {
 	if !d.At.IsZero() {
-		data["at"] = d.At.UTC().Format(time.RFC3339) // when the gateway refused; created_at is when it arrived
+		data["at"] = d.At.UTC().Format(time.RFC3339) // when the gateway refused; created_at is when it arrived. audit compares it as text
 	}
 	if d.AgentRunID != nil {
 		data["agent_run_id"] = d.AgentRunID.String()

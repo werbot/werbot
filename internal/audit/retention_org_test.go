@@ -68,9 +68,9 @@ func TestAuditRetentionInstallationShorter(t *testing.T) {
 func TestOrgRetentionNoPlans(t *testing.T) {
 	e := newOrgEnv(t)
 	e.events(t, e.a, 90)
-	r := audit.NewOrgRetention(e.pool, 10*day, nil, func(context.Context) ([]recordings.Window, error) {
+	r := audit.NewOrgRetention(e.pool, 10*day, nil, asHolds(func(context.Context) ([]recordings.Window, error) {
 		return nil, errors.New("not asked")
-	}, slog.New(slog.DiscardHandler))
+	}), slog.New(slog.DiscardHandler))
 	require.NoError(t, r.Run(t.Context(), e.now))
 	e.left(t, e.a, 90)
 }
@@ -155,7 +155,7 @@ func TestOrgRetentionHoldPerOrg(t *testing.T) {
 	t.Run("windows cannot be read", func(t *testing.T) {
 		e := setup(t)
 		failing := func(context.Context) ([]recordings.Window, error) { return nil, errors.New("db down") }
-		require.NoError(t, audit.NewOrgRetention(e.pool, 0, e.plans.keep, failing, slog.New(slog.DiscardHandler)).Run(t.Context(), e.now))
+		require.NoError(t, audit.NewOrgRetention(e.pool, 0, e.plans.keep, asHolds(failing), slog.New(slog.DiscardHandler)).Run(t.Context(), e.now))
 		e.left(t, e.a, 100, 80, 60, 40, 5)
 		e.left(t, e.b, 100, 80, 60, 40, 5)
 	})
@@ -174,7 +174,7 @@ func TestOrgRetentionHoldDuringRun(t *testing.T) {
 		}
 		return []recordings.Window{{OrgID: e.a}}, nil
 	}
-	require.NoError(t, audit.NewOrgRetention(e.pool, 0, e.plans.keep, holds, slog.New(slog.DiscardHandler)).Run(t.Context(), e.now))
+	require.NoError(t, audit.NewOrgRetention(e.pool, 0, e.plans.keep, asHolds(holds), slog.New(slog.DiscardHandler)).Run(t.Context(), e.now))
 	e.left(t, e.a, 80, 60, 5)
 }
 

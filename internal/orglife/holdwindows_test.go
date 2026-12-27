@@ -56,3 +56,46 @@ func TestHoldWindows(t *testing.T) {
 		assert.Len(t, got, 2)
 	}
 }
+
+// TestLockHoldWindows: the ranges are those of HoldWindows, nobody changes a hold of A or
+// B until the transaction ends, and while somebody does it is an error at once.
+func TestLockHoldWindows(t *testing.T) {
+	r := newRig(t)
+	lock := func(then func()) (out []recordings.Window, err error) {
+		err = r.system(t, func(tx pgx.Tx) (err error) {
+			if out, err = LockHoldWindows(t.Context(), tx); err == nil {
+				then()
+			}
+			return err
+		})
+		return out, err
+	}
+	got, err := lock(func() {})
+	require.NoError(t, err, "no table")
+	assert.Empty(t, got)
+
+	r.holdsTable(t)
+	r.asOwner(t, "ALTER TABLE ee_legal_hold ADD from_ts timestamptz NOT NULL DEFAULT now(), ADD to_ts timestamptz NOT NULL DEFAULT now()")
+	r.exec(t, "INSERT INTO ee_legal_hold (org_id) VALUES ($1), ($2)", r.a.ID, r.b.ID)
+	for _, sql := range []string{"INSERT INTO ee_legal_hold (org_id) SELECT org_id FROM ee_legal_hold LIMIT 1", "UPDATE ee_legal_hold SET to_ts = to_ts + interval '1 day'",
+		"UPDATE ee_legal_hold SET released_at = now()"} {
+		change := func(tx pgx.Tx) error {
+			_, err := tx.Exec(t.Context(), "SET LOCAL lock_timeout = '200ms'")
+			if err == nil {
+				_, err = tx.Exec(t.Context(), sql)
+			}
+			return err
+		}
+		_, err = lock(func() { require.ErrorContains(t, r.system(t, change), "55P03", sql) })
+		require.NoError(t, err)
+		require.NoError(t, r.system(t, func(tx pgx.Tx) error {
+			require.NoError(t, change(tx), "control: %s", sql)
+			_, err := lock(func() { t.Error("locked") })
+			require.ErrorContains(t, err, "55P03", sql)
+			return nil
+		}))
+	}
+	got, err = lock(func() {})
+	require.NoError(t, err)
+	assert.Empty(t, got, "all released")
+}

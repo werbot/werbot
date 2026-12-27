@@ -49,7 +49,7 @@ var plainNames = map[string]string{
 	"internal/identity/oauth":     "[claimOrg] [claimRun] act agent_id client_id expires_at flow hostname label reason scope sub",
 	"internal/identity/oidclogin": "allow_signup enabled idp_id issuer name subject",
 	"internal/instance":           "email name org_creation org_id",
-	"internal/inventory": "base_type ca_generation client_ip detail expires_at fingerprint gateway_id hash host_id hostname " +
+	"internal/inventory": "at base_type ca_generation client_ip detail expires_at fingerprint gateway_id hash host_id hostname " +
 		"instance_id instances max_uses minimum name new new_hash old_hash relay serial ssh_address status token_id tool type ws_url",
 	"internal/modules":   "aud exp iat iss jti nbf sub",
 	"internal/orgdomain": "domain reason",

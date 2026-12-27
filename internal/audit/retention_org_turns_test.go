@@ -134,7 +134,7 @@ func TestOrgRetentionResumes(t *testing.T) {
 		}
 		return nil, ctx.Err()
 	}
-	require.NoError(t, audit.NewOrgRetention(e.pool, 0, e.plans.keep, holds, slog.New(slog.DiscardHandler)).Run(ctx, e.now))
+	require.NoError(t, audit.NewOrgRetention(e.pool, 0, e.plans.keep, asHolds(holds), slog.New(slog.DiscardHandler)).Run(ctx, e.now))
 	e.left(t, e.a, 60, 5)
 	e.runOrgs(t, 0)
 	e.left(t, e.a, 5)
@@ -195,7 +195,7 @@ func TestOrgRetentionGapBound(t *testing.T) {
 		}
 		return nil, nil
 	}
-	require.NoError(t, audit.NewOrgRetention(e.pool, 0, e.plans.keep, holds, slog.New(slog.DiscardHandler)).Run(t.Context(), e.now))
+	require.NoError(t, audit.NewOrgRetention(e.pool, 0, e.plans.keep, asHolds(holds), slog.New(slog.DiscardHandler)).Run(t.Context(), e.now))
 	e.left(t, e.a, 60, 5)
 	assert.EqualValues(t, 2, e.gaps(t, e.a)[key(sink, "audit")].Count)
 }

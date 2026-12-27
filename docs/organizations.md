@@ -212,7 +212,7 @@ A legal hold of Werbot Enterprise stays in the database when you move back to Co
 
 - The deletion of its organization is refused and a purge waits.
 - `recording.retention` deletes no recording of the organization. Which recordings the hold names only Enterprise knows, so Community keeps all of them.
-- `audit.retention` keeps the months that overlap the window of the hold, for all organizations. The retention of a plan also keeps the events of the organization from the start of the window on ([audit-export.md](audit-export.md#retention)).
+- `audit.retention` keeps the months that overlap the window of the hold or have an event of it, for all organizations. The retention of a plan also keeps the events of the organization from the start of the window on ([audit-export.md](audit-export.md#retention)).
 
 For this alone the core reads the table `ee_legal_hold`. If the table cannot be read, the deletion is refused with `the legal holds cannot be read, try again later`, both retentions delete nothing, and the server log names the table. The job `recording.retention` fails then, and `audit.retention` too when `WERBOT_AUDIT_RETENTION` is set. A table that was dropped or moved to another schema counts as no table, and then nothing is held.
 

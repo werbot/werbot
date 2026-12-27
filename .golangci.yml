@@ -694,7 +694,7 @@ linters:
       # Ruling C18: advisory lock connection of the module leader, reads no data
       - { path: ^internal/modules/leader\.go$, text: werbot-db-direct }
       # Ruling C8: DETACH CONCURRENTLY runs outside a transaction
-      - { path: ^internal/audit/retention\.go$, text: werbot-db-direct }
+      - { path: ^internal/audit/retention_detach\.go$, text: werbot-db-direct }
       # Ruling C18: e2e seed binaries
       - { path: ^internal/e2e/, text: werbot-db-direct }
       # tests open test-local system transactions; TestSystemCallersList skips tests too
