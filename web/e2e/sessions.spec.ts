@@ -87,6 +87,10 @@ test('ssh session is listed, replayed and audited', async ({ page }) => {
 	await expect(page.getByText(en.sessions_recording_incomplete)).toBeVisible();
 	await expect(page.getByTestId('cast-player').locator('.ap-player')).toBeVisible();
 	await expect(page.getByText(en.sessions_recording_verified)).toHaveCount(0);
+	const wide = page.viewportSize()!;
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.getByText(en.sessions_recording_incomplete).click({ trial: true }); // nothing covers it
+	await page.setViewportSize(wide);
 	await page.unroute(card);
 
 	await page.goto('/audit?action=session');

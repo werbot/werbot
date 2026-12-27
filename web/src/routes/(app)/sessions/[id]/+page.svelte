@@ -124,6 +124,12 @@
 		align-items: start;
 	}
 
+	@media (max-width: 1023px) {
+		.detail {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
 	code {
 		font-family: var(--miso-font-mono);
 		font-size: 12px;
