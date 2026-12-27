@@ -3,6 +3,7 @@
 	import FormField from '#lib/FormField.svelte';
 	import { sessions } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
+	import { TerminateOutcome } from '#lib/gen/werbot/v1/session_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -14,17 +15,23 @@
 	let { id, onclose }: Props = $props();
 
 	let reason = $state('');
+	// the answer waits some seconds for the gateway
+	let busy = $state(false);
 
 	async function terminate(e: SubmitEvent) {
 		e.preventDefault();
 		if (!id) return;
+		busy = true;
 		try {
-			await sessions.terminateSession({ id, reason });
-			toast({ tone: 'success', text: m.live_terminated() });
+			const { outcome } = await sessions.terminateSession({ id, reason });
+			if (outcome === TerminateOutcome.ENDED) toast({ tone: 'success', text: m.live_terminated() });
+			else toast({ tone: 'warning', text: m.live_terminate_pending() });
 			reason = '';
 			onclose();
 		} catch (err) {
 			failToast(err);
+		} finally {
+			busy = false;
 		}
 	}
 </script>
@@ -35,6 +42,6 @@
 	</form>
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={onclose}>{m.common_cancel()}</Button>
-		<Button size={40} type="submit" form="terminate-session" scheme="w" variant="solid" disabled={!reason.trim()}>{m.live_terminate_confirm()}</Button>
+		<Button size={40} type="submit" form="terminate-session" scheme="w" variant="solid" disabled={busy || !reason.trim()}>{m.live_terminate_confirm()}</Button>
 	{/snippet}
 </Drawer>

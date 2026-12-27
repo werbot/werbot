@@ -103,7 +103,7 @@ func (s *Service) finishRemoval(ctx context.Context, tx pgx.Tx, p principal.Prin
 	if err := st.LockMemberAgents(ctx, dbq.LockMemberAgentsParams{OrgID: p.OrgID, UserID: userID}); err != nil {
 		return err
 	}
-	if err := s.deprov.TerminateSessions(ctx, tx, p.OrgID, userID, "removed"); err != nil { // finds the agent runs that go with the membership
+	if _, _, err := s.deprov.TerminateSessions(ctx, tx, p.OrgID, userID, "removed"); err != nil { // finds the agent runs that go with the membership
 		return err
 	}
 	if err := st.DeleteMembership(ctx, dbq.DeleteMembershipParams{OrgID: p.OrgID, UserID: userID}); err != nil {

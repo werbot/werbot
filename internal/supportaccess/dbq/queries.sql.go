@@ -864,7 +864,8 @@ func (q *Queries) RequestFacts(ctx context.Context, arg RequestFactsParams) (Req
 
 const sessionsLeft = `-- name: SessionsLeft :many
 SELECT r.id, r.org_id FROM session s JOIN support_access_request r ON r.id = s.support_request_id AND r.org_id = s.org_id
-WHERE s.ended_at IS NULL AND s.terminate_requested_at IS NULL AND (r.status <> 'active'
+WHERE (s.ended_at IS NULL OR s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL)
+  AND s.terminate_requested_at IS NULL AND (r.status <> 'active'
     OR EXISTS (SELECT 1 FROM membership m WHERE m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_at IS NOT NULL))
 GROUP BY r.id
 `

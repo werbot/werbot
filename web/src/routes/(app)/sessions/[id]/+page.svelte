@@ -15,7 +15,7 @@
 	import CastPlayer from '#lib/player/CastPlayer.svelte';
 	import QueryLogTable from '#lib/sessions/QueryLogTable.svelte';
 	import { isMe } from '#lib/me.js';
-	import { canControlSession } from '#lib/sessions/access.js';
+	import { canControlSession, mayRun } from '#lib/sessions/access.js';
 	import { roleName, visiblePanels } from '#lib/features.js';
 	import { sessionPanels } from '#lib/ext/panels.js';
 	import TerminateDrawer from '#lib/sessions/TerminateDrawer.svelte';
@@ -54,6 +54,8 @@
 	{#snippet toolbar()}
 		{#if control && session?.live}
 			<Button scheme="g" variant="plain" size={40} iconLeft="eye" onclick={() => goto(`/sessions/${session!.id}/live`)}>{m.sessions_watch()}</Button>
+		{/if}
+		{#if control && session && mayRun(session)}
 			<Button scheme="g" variant="plain" size={40} iconLeft="close" onclick={() => (terminating = session!.id)}>{m.live_terminate()}</Button>
 		{/if}
 	{/snippet}
@@ -67,6 +69,7 @@
 	{:else if session}
 		<div class="detail">
 			<div class="detail__main">
+				{#if session.gatewayAway}<Banner tone="warning">{m.sessions_gateway_away_hint()}</Banner>{/if}
 				{#if !session.recording?.chunks && session.endedAt}
 					<Banner tone="info">{m.sessions_recording_none()}</Banner>
 				{:else if session.recording?.incomplete}

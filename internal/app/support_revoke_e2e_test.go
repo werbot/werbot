@@ -23,7 +23,7 @@ func TestE2ESupportRevokeTerminatesSSH(t *testing.T) {
 	s := startSupportE2E(t)
 	untouched := s.untouched(t, s.home, s.other.ID)
 	p := s.granted(t)
-	b, tunnelB := s.st.replicaWith(t, nil)
+	b, tunnelB := s.st.replicaWith(t)
 	onB := s.st.gatewayVia(t, tunnelB)
 
 	alice := consoleAs(t, s.st, onB, "alice+box", s.st.key)

@@ -76,7 +76,7 @@ func (s *Service) RemoveSupportMember(ctx context.Context, tx pgx.Tx, orgID, use
 	if _, err := s.revokeUserSessionsTx(ctx, tx, orgID, userID, TerminateReasonSupport); err != nil {
 		return err
 	}
-	if err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, TerminateReasonSupport); err != nil {
+	if _, _, err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, TerminateReasonSupport); err != nil {
 		return err
 	}
 	return st.DeleteSupportMember(ctx, dbq.DeleteSupportMemberParams{OrgID: orgID, UserID: userID, SupportRequestID: &requestID})
@@ -89,5 +89,6 @@ func (s *Service) disableSupport(ctx context.Context, tx pgx.Tx, orgID, userID u
 	if err := newStore(tx).DisableMembership(ctx, dbq.DisableMembershipParams{Reason: reason, OrgID: orgID, UserID: userID}); err != nil {
 		return err
 	}
-	return s.deprov.TerminateSessions(ctx, tx, orgID, userID, "deprovision")
+	_, _, err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, "deprovision")
+	return err
 }

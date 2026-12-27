@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// WriteSessions is Write for an event of the system about each of sessions, of the
-// organization of e. It is one statement: there can be thousands of them, and with a
+// WriteSessions is Write for an event of the system or a gateway about each of sessions,
+// of the organization of e. It is one statement: there can be thousands of them, and with a
 // statement for each the round trips take most of the time.
 func WriteSessions(ctx context.Context, tx pgx.Tx, e Event, sessions []uuid.UUID) error {
 	return writeTargets(ctx, tx, e, "session", markSQL("$1", "target.id", ""), sessions)
@@ -24,8 +24,8 @@ func WriteUsers(ctx context.Context, tx pgx.Tx, e Event, users []uuid.UUID) erro
 // writeTargets writes e about each of ids, of the type target; mark is the SQL of the
 // request of support access when neither e nor the principal names one.
 func writeTargets(ctx context.Context, tx pgx.Tx, e Event, target, mark string, ids []uuid.UUID) error {
-	if e.OrgID == nil || e.ActorKind != "system" || e.ActorUserID != nil || !e.At.IsZero() {
-		return fmt.Errorf("auditlog: %s: not an event of the system in an organization", e.Action)
+	if e.OrgID == nil || (e.ActorKind != "system" && e.ActorKind != "gateway") || e.ActorUserID != nil || !e.At.IsZero() {
+		return fmt.Errorf("auditlog: %s: not an event of the system or a gateway in an organization", e.Action)
 	}
 	e.TargetType = target
 	e.SupportRequestID = cmp.Or(e.SupportRequestID, principalOf(ctx, e).SupportRequestID)

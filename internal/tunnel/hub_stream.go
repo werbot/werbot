@@ -124,9 +124,10 @@ func (hd *Handler) receive(ctx context.Context, st *connectStream, s *stream, fi
 	}
 }
 
-// heartbeat marks the instance alive, ends its sessions the gateway no
-// longer reports and stores the counters, denials and probe results it
-// carries; a deleted instance loses its stream, a failed store only logs.
+// heartbeat marks the instance alive, settles its sessions with those that the
+// gateway reports, asks again to end the ones that somebody asked to end, and
+// stores the counters, denials and probe results it carries; a deleted
+// instance loses its stream, a failed store only logs.
 func (hd *Handler) heartbeat(ctx context.Context, s *stream, hb *gatewayv1.Heartbeat) {
 	g := s.gw
 	if err := hd.d.Gateways.Heartbeat(ctx, g.InstanceID, hb.GetVersion(), hb.GetConnectors(), hb.GetModules()); err != nil {
@@ -145,9 +146,11 @@ func (hd *Handler) heartbeat(ctx context.Context, s *stream, hb *gatewayv1.Heart
 		}
 		active = append(active, id)
 	}
-	if _, err := hd.d.Sessions.EndMissing(ctx, g.OrgID, g.InstanceID, active, "gateway_lost"); err != nil {
-		hd.log.Warn("tunnel: end missing sessions", "instance_id", g.InstanceID, "error", err)
+	asked, err := hd.d.Sessions.Settle(ctx, g.OrgID, g.InstanceID, active)
+	if err != nil {
+		hd.log.Warn("tunnel: settle sessions", "instance_id", g.InstanceID, "error", err)
 	}
+	s.terminate(asked)
 	if cs := heartbeatCounters(hb.GetCounters()); len(cs) > 0 {
 		if err := hd.d.Sessions.UpdateCounters(ctx, g.OrgID, g.InstanceID, cs); err != nil {
 			hd.log.Warn("tunnel: update session counters", "instance_id", g.InstanceID, "error", err)

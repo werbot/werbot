@@ -189,7 +189,7 @@ const accessLeft = "CASE WHEN m.expires_at IS NOT NULL THEN greatest(m.expires_a
 
 var errNotMember = fmt.Errorf("user not found: %w", apperr.ErrNotFound)
 
-// End closes an open session of instanceID. A repeat call is a no-op; a
+// End closes an open or lost (EndLost) session of instanceID. A repeat call is a no-op; a
 // session of another instance or organization is apperr.ErrNotFound. A
 // non-nil c stores the final counters, never below the current ones. A non-nil
 // r (tunnel passes one only with a command, an exit code, an output hash,

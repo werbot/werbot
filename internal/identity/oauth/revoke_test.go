@@ -28,7 +28,7 @@ func newRevokeStand(t *testing.T) passwordStand {
 func canDeprovision(svc *identity.Service) {
 	noop := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
 	svc.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: noop, EndAgentRuns: noop, EndSessionRuns: endRunsOf,
-		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) error { return nil }})
+		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) (int, int, error) { return 0, 0, nil }})
 }
 
 // ready is end for dbtest.InOrder behind a grant, which waits for half a second at most: it

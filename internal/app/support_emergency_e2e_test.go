@@ -22,16 +22,13 @@ func emergencyTo(org uuid.UUID) string {
 	return strings.Replace(askFor(org), `"duration"`, `"emergency": true, "duration"`, 1)
 }
 
-// replicaWith runs one more server on the database of s, with vars besides the usual.
-func (s *stack) replicaWith(t *testing.T, vars map[string]string) (r replica, tunnel string) {
+// replicaWith runs one more server on the database of s.
+func (s *stack) replicaWith(t *testing.T) (r replica, tunnel string) {
 	t.Helper()
 	httpAddr, tunnel := freeAddr(t), freeAddr(t)
-	all := map[string]string{"WERBOT_DATABASE_URL": s.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpAddr, "WERBOT_PUBLIC_URL": "http://" + httpAddr,
-		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": tunnel, "WERBOT_DATA_DIR": t.TempDir(), "WERBOT_ENV": "development"}
-	for k, v := range vars {
-		all[k] = v
-	}
-	return startRun(t, []string{"server"}, env(all)).healthy(t), tunnel
+	return startRun(t, []string{"server"}, env(map[string]string{"WERBOT_DATABASE_URL": s.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpAddr,
+		"WERBOT_PUBLIC_URL": "http://" + httpAddr, "WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": tunnel, "WERBOT_DATA_DIR": t.TempDir(),
+		"WERBOT_ENV": "development"})).healthy(t), tunnel
 }
 
 var possibleAgain = regexp.MustCompile(`possible again at (\S+): `)
@@ -79,7 +76,7 @@ func TestE2EEmergencyAccess(t *testing.T) {
 	assert.Equal(t, before, s.digest(t, org))
 	allow("allowed")
 
-	noMail, _ := s.st.replicaWith(t, nil)
+	noMail, _ := s.st.replicaWith(t)
 	before = s.digest(t, org)
 	(&lifeServer{base: noMail.api}).refused(t, s.samHome, requestAccess, emergencyTo(org), "email delivery is not configured")
 	assert.Equal(t, before, s.digest(t, org))

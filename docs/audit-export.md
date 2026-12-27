@@ -82,6 +82,8 @@ The syslog `MSGID`, the CEF name and the OTLP `EventName` are the OCSF class nam
 | 6005 Datastore Activity | sessions and queries of `postgres`, `mysql`, `redis`, `mongodb`, `elasticsearch` |
 | 6006 File Hosting Activity | SFTP and SCP file operations |
 
+`session.found` has the class of its session and the activity 99 Other. A gateway writes it when it is back after the server ended the session with `gateway_lost`: the session still runs, and another `session.end` follows ([failure-modes.md](failure-modes.md#a-gateway-without-a-link-to-the-server)). Do not count a session as over by `session.end` with the reason `gateway_lost` alone.
+
 ### Record integrity
 
 Every `ocsf` event carries an `attestation_list` with one attestation of the sink's hash chain: `chain_uid` is the sink id, `fingerprint` is `{algorithm_id: 3 (SHA-256), encoding_id: 1 (hex), value}`, and `prev_event` holds the id and fingerprint of the event before it. To check it, keep the raw bytes of each event and compute:

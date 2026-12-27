@@ -157,9 +157,9 @@ func (hd *Handler) resend(ctx context.Context, st *connectStream, s *stream) err
 	return hd.resendMFAConfirmed(ctx, st, s.gw)
 }
 
-// resendTerminations sends terminate for every open session of the gateway of
-// s asked to end. After a failed read the stream lives and resends later: no
-// other message names these sessions again.
+// resendTerminations sends terminate for every session of the gateway of s asked
+// to end whose end it has not confirmed. After a failed read the stream lives and
+// resends later.
 func (hd *Handler) resendTerminations(ctx context.Context, st *connectStream, s *stream) error {
 	ids, err := hd.d.Sessions.PendingTerminations(ctx, s.gw.OrgID, s.gw.InstanceID)
 	if err != nil {

@@ -47,9 +47,11 @@ var errDepsNotSet = errors.New("identity: deprovision dependencies not set")
 // its transaction: grants and approvals, the user's agent runs and the live
 // sessions of the gateways.
 type DeprovisionDeps struct {
-	RevokeAccess      func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
-	EndAgentRuns      func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
-	TerminateSessions func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error
+	RevokeAccess func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
+	EndAgentRuns func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
+	// TerminateSessions returns how many sessions it asked to end, and how many of
+	// them are on a gateway that is away.
+	TerminateSessions func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) (asked, away int, err error)
 	// EndSessionRuns ends the agent runs opened by the CLI sessions ids that
 	// the caller revoked in tx for revokeReason (agentic.EndSessionRuns).
 	// Every revoke of a CLI session calls it, not only a deprovisioning;
@@ -206,13 +208,15 @@ func (s *Service) endRest(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUI
 	if err := s.endSessionRuns(ctx, tx, cli, "deprovision"); err != nil {
 		return err
 	}
-	return s.deprov.TerminateSessions(ctx, tx, orgID, userID, "deprovision")
+	_, _, err = s.deprov.TerminateSessions(ctx, tx, orgID, userID, "deprovision")
+	return err
 }
 
 // RevokeSessions ends userID's sessions in orgID for reason in the caller's
 // tx, as Deprovision does, but keeps the membership, grants and agent runs
 // (but those of the revoked MCP client sessions, as every revoke ends);
-// it audits member.sessions.revoke by the system. The support access of the
+// it audits member.sessions.revoke by the system, with how many live sessions it asked to
+// end and how many of them are on a gateway that is away. The support access of the
 // user to other organizations ends too (signOutTx).
 func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
 	if err := s.checkReason(reason); err != nil {
@@ -228,10 +232,12 @@ func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID u
 	if _, err := s.signOutTx(ctx, tx, orgID, userID, reason); err != nil {
 		return err
 	}
-	if err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, reason); err != nil {
+	asked, away, err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, reason)
+	if err != nil {
 		return err
 	}
-	return systemMemberAudit(ctx, tx, "member.sessions.revoke", orgID, userID, map[string]any{"reason": reason})
+	return systemMemberAudit(ctx, tx, "member.sessions.revoke", orgID, userID,
+		map[string]any{"reason": reason, "sessions": asked, "gateway_away": away})
 }
 
 // systemMemberAudit records action by the system on the user target.

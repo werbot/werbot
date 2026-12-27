@@ -62,7 +62,7 @@ When the count cannot be read, the creation is refused too. When the plan itself
 
 ### Relayed connections
 
-The limit is checked when a relayed connection opens, against two numbers: the organization's open sessions of any kind over relayed SSH connections (web terminals do not count), counted in the database, and the connections this server replica is relaying. The open is refused when either has reached the limit.
+The limit is checked when a relayed connection opens, against two numbers: the organization's open sessions of any kind over relayed SSH connections (web terminals do not count), counted in the database, and the connections this server replica is relaying. The open is refused when either has reached the limit. Sessions on a gateway [without a link](failure-modes.md#a-gateway-without-a-link-to-the-server) count again once it is back.
 
 Every session takes a place, also each of several sessions over one shared connection, so sharing a connection (`ControlMaster`) saves no places. Ten parallel `ssh_exec` calls of one agent fill a limit of 10. A session opened over a connection that is already there is not checked; it counts for the next open. An idle connection takes a place only on its own replica, so with several replicas the limit can be exceeded. The refused open gets `429`, and `werbot` prints `plan limit reached: relay connections of the organization`.
 

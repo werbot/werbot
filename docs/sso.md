@@ -311,5 +311,5 @@ Each step tries three times when others hold the rows. When the first one gives 
 | `member.deprovision` | SCIM, SSF or `idp.recheck` disabled a member; data has `reason` and `source`. The actor is the system. With the reason `removed` it is the first step of a removal, and the actor is who removes the member. |
 | `member.remove` | A member was removed. |
 | `member.reactivate` | A disabled member was enabled again; data has `source` (`ui` for the Members page). |
-| `member.sessions.revoke` | An SSF event ended a member's sessions without disabling the member; data has `reason`. |
+| `member.sessions.revoke` | An SSF event ended a member's sessions without disabling the member; data has `reason`, `sessions` (how many it asked to end; one that somebody had asked to end before does not count) and `gateway_away` (how many of these are on a gateway without a link: they end when it is back, see [failure-modes.md](failure-modes.md#a-gateway-without-a-link-to-the-server)). |
 | `idp.recheck.sync` | A connector recheck changed the teams or the role of a user. |

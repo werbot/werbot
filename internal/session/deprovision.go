@@ -11,9 +11,10 @@ import (
 	"github.com/werbot/werbot/internal/session/dbq"
 )
 
-// TerminateUserSessions asks, in tx, to end every open session of userID in
-// orgID and of the agent runs the user sponsors that has no terminate request
-// yet, with reason; each gets a session.terminate event by the system and,
+// TerminateUserSessions asks, in tx, to end every session of userID in orgID and of
+// the agent runs the user sponsors that a gateway may still run and that has no terminate
+// request yet, with reason, and returns how many it asked and how many of them are on a
+// gateway that is away; each gets a session.terminate event by the system and,
 // when an instance serves it, a NOTIFY werbot_session_terminate delivered at
 // commit. A lost NOTIFY is resent by PendingTerminations. A second call
 // asks none. The caller has recorded the revoke on the membership in tx
@@ -21,18 +22,23 @@ import (
 // internal/identity), or deletes the membership in it: Start waits for tx and
 // then refuses a session of the user authenticated at or before the revoke,
 // one still in flight now included.
-func (s *Service) TerminateUserSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
+func (s *Service) TerminateUserSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) (asked, away int, err error) {
 	rows, err := dbq.New(tx).TerminateUserSessions(ctx, dbq.TerminateUserSessionsParams{OrgID: orgID, UserID: userID, Reason: reason})
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
-	return askedToEnd(ctx, tx, orgID, rows, reason)
+	for _, r := range rows {
+		if r.GatewayAway {
+			away++
+		}
+	}
+	return len(rows), away, askedToEnd(ctx, tx, orgID, rows, reason)
 }
 
 // supportPortion is how many sessions TerminateSupportSessions asks to end at once.
 const supportPortion = 2000
 
-// TerminateSupportSessions is TerminateUserSessions for the open sessions that the
+// TerminateSupportSessions is TerminateUserSessions for the sessions that the
 // support access requestID started in orgID, whoever they belong to now. It is for an
 // access that has ended: nothing keeps a new session from starting. It asks a portion of
 // them, so that the caller can commit it and give others a turn; more: call it again.
@@ -44,7 +50,7 @@ func (s *Service) TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID
 	}
 	asked := make([]dbq.TerminateUserSessionsRow, len(rows))
 	for i, r := range rows {
-		asked[i] = dbq.TerminateUserSessionsRow(r)
+		asked[i] = dbq.TerminateUserSessionsRow{ID: r.ID, GatewayInstanceID: r.GatewayInstanceID}
 	}
 	return len(rows) == supportPortion, askedToEnd(ctx, tx, orgID, asked, reason)
 }

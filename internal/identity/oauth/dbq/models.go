@@ -873,6 +873,7 @@ type Session struct {
 	Transport            string
 	Queries              int64
 	SupportRequestID     *uuid.UUID
+	LostAt               *time.Time
 }
 
 type SigningKey struct {

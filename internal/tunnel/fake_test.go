@@ -64,7 +64,8 @@ type fake struct {
 	sessionID  uuid.UUID
 	ends       []endCall
 	endErr     error
-	missing    []endCall
+	settled    []endCall
+	asked      []uuid.UUID // what Settle returns
 
 	orgBuilds map[uuid.UUID]int    // org -> Org calls
 	builds    map[[2]uuid.UUID]int // (org, pool) -> Pool calls
@@ -214,11 +215,11 @@ func (f *fake) End(_ context.Context, orgID, instanceID, id uuid.UUID, reason st
 	return f.endErr
 }
 
-func (f *fake) EndMissing(_ context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error) {
+func (f *fake) Settle(_ context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID) ([]uuid.UUID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.missing = append(f.missing, endCall{orgID: orgID, instanceID: instanceID, active: active, reason: reason})
-	return 0, nil
+	f.settled = append(f.settled, endCall{orgID: orgID, instanceID: instanceID, active: active})
+	return f.asked, nil
 }
 
 func (f *fake) Org(_ context.Context, orgID uuid.UUID) (*gatewayv1.Snapshot, error) {

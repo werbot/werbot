@@ -59,6 +59,10 @@ message Session {
   repeated string paths = 25; // paths the command touched; output only
   bool text_hidden = 26; // command is empty because support access does not show the commands of others; output only
   string support_request_id = 27; // the support access request of a session of support; empty for a member; output only
+  // The gateway of the session is silent, so the server ended the session with
+  // gateway_lost, but the gateway may still run it: it counts as active and can be
+  // terminated. Output only.
+  bool gateway_away = 28;
 }
 
 message ListSessionsRequest {
@@ -74,6 +78,7 @@ message ListSessionsResponse {
   repeated Session sessions = 1;
   int32 next_page = 2; // 0: no further pages
   int32 total = 3; // sessions matching the filter; 0 on a page past the last
+  int32 gateway_away = 4; // sessions of total with gateway_away; 0 on a page past the last
 }
 
 message SessionServiceGetSessionRequest {
@@ -98,7 +103,16 @@ message TerminateSessionRequest {
     max_len: 256
   }];
 }
-message TerminateSessionResponse {}
+enum TerminateOutcome {
+  TERMINATE_OUTCOME_UNSPECIFIED = 0;
+  TERMINATE_OUTCOME_ENDED = 1; // the gateway has ended the session
+  // The gateway is away or has not confirmed the end yet. It gets the request as soon as
+  // it is back, and again until the session has ended.
+  TERMINATE_OUTCOME_PENDING = 2;
+}
+message TerminateSessionResponse {
+  TerminateOutcome outcome = 1;
+}
 
 message ModerateSessionRequest {
   string id = 1 [(buf.validate.field).string.uuid = true];

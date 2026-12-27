@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
+
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
@@ -51,6 +53,19 @@ func (s *stream) offerPool(p *gatewayv1.PoolInstances) {
 func (s *stream) miss() {
 	s.missed.Store(true)
 	s.signal()
+}
+
+// terminate queues terminate for the sessions ids; when they do not fit, the Connect
+// loop sends all that are pending.
+func (s *stream) terminate(ids []uuid.UUID) {
+	for _, id := range ids {
+		select {
+		case s.ctl <- ctlMsg{kind: terminate, id: id, to: s}:
+		default:
+			s.miss()
+			return
+		}
+	}
 }
 
 func (s *stream) signal() {

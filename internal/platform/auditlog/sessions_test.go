@@ -25,15 +25,16 @@ func TestWriteSessionsMatchesWrite(t *testing.T) {
 	sessions := []uuid.UUID{e.session(t, e.a.ID, e.a.Member, nil), e.session(t, e.a.ID, e.user, &e.request), e.session(t, e.b.ID, e.userB, &e.ofB)}
 	support := principal.With(t.Context(), principal.Principal{UserID: e.user, OrgID: e.a.ID, SupportRequestID: &e.request})
 	for name, c := range map[string]struct {
+		actor     string
 		asSupport bool
 		marked    int
-	}{"by the system": {false, 1}, "in a request of support": {true, 3}} {
+	}{"by the system": {"system", false, 1}, "by a gateway": {"gateway", false, 1}, "in a request of support": {"system", true, 3}} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			if c.asSupport {
 				ctx = support
 			}
-			ev := auditlog.Event{OrgID: &e.a.ID, ActorKind: "system", Action: "x.one", TargetType: "session", IP: netip.MustParseAddr("203.0.113.7"), Data: map[string]any{"reason": "r"}}
+			ev := auditlog.Event{OrgID: &e.a.ID, ActorKind: c.actor, Action: "x.one", TargetType: "session", IP: netip.MustParseAddr("203.0.113.7"), Data: map[string]any{"reason": "r"}}
 			require.NoError(t, dbx.System(ctx, e.pool, dbx.ReasonSetup, func(tx pgx.Tx) error {
 				for _, id := range sessions {
 					ev.TargetID = id.String()
@@ -106,13 +107,14 @@ func TestWriteUsersMatchesWrite(t *testing.T) {
 	}
 }
 
-// TestWriteSessionsRejects: it is for events of the system in an organization only: it
+// TestWriteSessionsRejects: it is for events of no person in an organization only: it
 // neither counts who is active nor looks an actor up.
 func TestWriteSessionsRejects(t *testing.T) {
 	org, user := uuid.New(), uuid.New()
 	for name, e := range map[string]auditlog.Event{
 		"no organization": {ActorKind: "system", Action: "x.y"},
 		"a person":        {OrgID: &org, ActorKind: "user", ActorUserID: &user, Action: "x.y"},
+		"a tool":          {OrgID: &org, ActorKind: "agent", Action: "x.y"},
 		"an actor":        {OrgID: &org, ActorKind: "system", ActorUserID: &user, Action: "x.y"},
 		"no action":       {OrgID: &org, ActorKind: "system"},
 	} {

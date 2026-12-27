@@ -175,7 +175,8 @@ func TestSupportSessionEventsAreMarked(t *testing.T) {
 		}
 		terminated := func(user uuid.UUID) {
 			require.NoError(t, dbx.InOrg(bg, e.pool, e.org, uuid.Nil, func(tx pgx.Tx) error {
-				return e.svc.TerminateUserSessions(bg, tx, e.org, user, "support_access")
+				_, _, err := e.svc.TerminateUserSessions(bg, tx, e.org, user, "support_access")
+				return err
 			}))
 		}
 		terminated(e.support)
@@ -252,7 +253,7 @@ func TestSupportStartWaitsForItsEnd(t *testing.T) {
 	at, err := e.svc.Now(bg)
 	require.NoError(t, err)
 	require.NoError(t, dbx.System(bg, e.pool, dbx.ReasonSetup, func(tx pgx.Tx) error {
-		if err := e.svc.TerminateUserSessions(bg, tx, e.org, e.support, "support_access"); err != nil {
+		if _, _, err := e.svc.TerminateUserSessions(bg, tx, e.org, e.support, "support_access"); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(bg, "DELETE FROM membership WHERE user_id = $1", e.support); err != nil {

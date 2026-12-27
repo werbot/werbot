@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Session } from '#lib/gen/werbot/v1/session_pb.js';
 import { Role } from '#lib/gen/werbot/v1/user_pb.js';
-import { canControlSession } from './access.js';
+import { canControlSession, mayRun } from './access.js';
 
 describe('canControlSession', () => {
 	it('lets owner and admin control any session', () => {
@@ -15,5 +16,14 @@ describe('canControlSession', () => {
 		expect(canControlSession(Role.MEMBER, undefined, 'alice')).toBe(false);
 		expect(canControlSession(Role.MEMBER, '', '')).toBe(false);
 		expect(canControlSession(undefined, 'alice', 'alice')).toBe(true);
+	});
+});
+
+describe('mayRun', () => {
+	const ended = { seconds: 1n } as Session['endedAt'];
+	it('counts an open session and one whose gateway is away', () => {
+		expect(mayRun({ endedAt: undefined, gatewayAway: false })).toBe(true);
+		expect(mayRun({ endedAt: ended, gatewayAway: true })).toBe(true);
+		expect(mayRun({ endedAt: ended, gatewayAway: false })).toBe(false);
 	});
 });

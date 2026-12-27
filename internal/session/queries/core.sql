@@ -1,13 +1,13 @@
 -- name: EndSession :one
 UPDATE session
 -- Final counters never lower the stored ones; zeros leave them as they are.
-SET ended_at = now(), end_reason = @reason::text,
+SET ended_at = now(), end_reason = @reason::text, lost_at = NULL,
     command = coalesce(nullif(@command::text, ''), command), classes = coalesce(@classes::text[], classes), paths = coalesce(@paths::text[], paths),
     exit_code = sqlc.narg(exit_code)::int, output_sha256 = sqlc.narg(output_sha256)::bytea,
     bytes_up = GREATEST(bytes_up, @bytes_up::bigint), bytes_down = GREATEST(bytes_down, @bytes_down::bigint),
     datagrams_up = GREATEST(datagrams_up, @datagrams_up::bigint), datagrams_down = GREATEST(datagrams_down, @datagrams_down::bigint),
     queries = GREATEST(queries, @queries::bigint)
-WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND ended_at IS NULL
+WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND (ended_at IS NULL OR lost_at IS NOT NULL)
 RETURNING resource_id;
 
 -- name: UpdateSessionCounters :exec
@@ -64,6 +64,40 @@ WHERE org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND ended_at
   AND id NOT IN (SELECT unnest(@active::uuid[]))
 RETURNING id, resource_id;
 
+-- name: InstanceSessions :one
+-- What a heartbeat of an instance has to settle: whether it leaves out an open session
+-- (EndMissingSessions), whether the instance has lost ones, and which of its sessions
+-- somebody asked to end.
+SELECT EXISTS (SELECT 1 FROM session o
+        WHERE o.org_id = @org_id AND o.gateway_instance_id = @instance_id::uuid AND o.ended_at IS NULL
+          AND o.started_at < now() - interval '1 minute' AND o.id NOT IN (SELECT unnest(@active::uuid[])))::bool AS missing,
+    EXISTS (SELECT 1 FROM session l
+        WHERE l.org_id = @org_id AND l.gateway_instance_id = @instance_id::uuid AND l.lost_at IS NOT NULL)::bool AS lost,
+    ARRAY(SELECT t.id FROM session t
+        WHERE t.org_id = @org_id AND t.gateway_instance_id = @instance_id::uuid
+          AND t.terminate_requested_at IS NOT NULL AND (t.ended_at IS NULL OR t.lost_at IS NOT NULL))::uuid[] AS asked;
+
+-- name: FindLostSessions :many
+-- The lost sessions that their instance still runs are open again. One that somebody else
+-- is changing, as a sign-out that asks to end it, is left to the next heartbeat: a wait
+-- for it could be a deadlock.
+UPDATE session s SET ended_at = NULL, end_reason = NULL, lost_at = NULL
+WHERE s.org_id = @org_id AND s.id IN (
+    SELECT l.id FROM session l
+    WHERE l.org_id = @org_id AND l.gateway_instance_id = @instance_id::uuid AND l.lost_at IS NOT NULL AND l.id = ANY(@active::uuid[])
+    FOR NO KEY UPDATE SKIP LOCKED)
+RETURNING s.id;
+
+-- name: ForgetLostSessions :exec
+-- The instance does not run its other lost sessions any more, but those that started after
+-- it wrote the list, as in EndMissingSessions.
+UPDATE session s SET lost_at = NULL
+WHERE s.org_id = @org_id AND s.id IN (
+    SELECT l.id FROM session l
+    WHERE l.org_id = @org_id AND l.gateway_instance_id = @instance_id::uuid AND l.lost_at IS NOT NULL
+      AND l.started_at < now() - interval '1 minute' AND l.id NOT IN (SELECT unnest(@active::uuid[]))
+    FOR NO KEY UPDATE SKIP LOCKED);
+
 -- name: LostSessionOrgs :many
 -- The organizations with sessions EndLostSessions would end, in random order.
 SELECT s.org_id FROM session s
@@ -77,8 +111,9 @@ ORDER BY random();
 
 -- name: EndLostSessions :many
 -- The oldest sessions of a deleted instance, or of an instance silent for lost_after_secs.
+-- The instance may still run them (lost_at), unless it is deleted.
 UPDATE session u
-SET ended_at = now(), end_reason = 'gateway_lost'
+SET ended_at = now(), end_reason = 'gateway_lost', lost_at = now()
 WHERE u.org_id = @org_id AND u.ended_at IS NULL AND u.id IN (
     SELECT s.id FROM session s
     WHERE s.org_id = @org_id AND s.ended_at IS NULL
@@ -159,7 +194,9 @@ SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.cli
        (rec.incomplete_at IS NOT NULL)::bool AS incomplete,
        s.queries, coalesce(rec.format, '')::text AS record_format, coalesce(rec.store, '')::text AS record_store,
        -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
-       (count(*) OVER ())::int AS total
+       (count(*) OVER ())::int AS total,
+       (s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL)::bool AS gateway_away,
+       (count(*) FILTER (WHERE s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL) OVER ())::int AS gateway_away_total
 FROM session s
 LEFT JOIN users u ON u.id = s.user_id
 LEFT JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
@@ -169,14 +206,16 @@ WHERE s.org_id = @org_id
   AND (sqlc.narg(resource_id)::uuid IS NULL OR s.resource_id = sqlc.narg(resource_id))
   AND (sqlc.narg(from_ts)::timestamptz IS NULL OR s.started_at >= sqlc.narg(from_ts))
   AND (sqlc.narg(to_ts)::timestamptz IS NULL OR s.started_at < sqlc.narg(to_ts))
-  AND (@status::text = '' OR (@status::text = 'active') = (s.ended_at IS NULL))
+  -- a lost session counts as active: nobody knows that it is over
+  AND (@status::text = '' OR (@status::text = 'active') = (s.ended_at IS NULL OR s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL))
   AND (sqlc.narg(id)::uuid IS NULL OR s.id = sqlc.narg(id))
 ORDER BY s.started_at DESC, s.id DESC
 LIMIT @row_limit::int OFFSET @row_offset::int;
 
 -- name: LockSessionToTerminate :one
 -- A set user_id narrows to that user's session; the lock orders terminate against End.
-SELECT gateway_instance_id, ended_at, terminate_requested_at
+SELECT gateway_instance_id, terminate_requested_at,
+       (ended_at IS NULL OR lost_at IS NOT NULL AND gateway_instance_id IS NOT NULL)::bool AS may_run
 FROM session
 WHERE id = @id AND org_id = @org_id AND (sqlc.narg(user_id)::uuid IS NULL OR user_id = sqlc.narg(user_id))
 FOR UPDATE;
@@ -185,6 +224,15 @@ FOR UPDATE;
 UPDATE session
 SET terminate_requested_at = now(), terminate_reason = @reason::text
 WHERE id = @id AND org_id = @org_id;
+
+-- name: SessionEnd :one
+-- Whether the gateway has confirmed the end of the session, or has not been heard for so
+-- long that nobody has to wait for that.
+SELECT (s.ended_at IS NOT NULL AND s.lost_at IS NULL)::bool AS ended,
+       (s.lost_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM gateway_instance i
+            WHERE i.id = s.gateway_instance_id AND i.last_seen_at > now() - interval '45 seconds'))::bool AS gateway_away
+FROM session s
+WHERE s.id = @id AND s.org_id = @org_id;
 
 -- name: NotifySessionTerminate :exec
 SELECT pg_notify('werbot_session_terminate', @payload::text);
@@ -197,7 +245,7 @@ SELECT pg_notify('werbot_session_terminate', payload) FROM unnest(@payloads::tex
 SELECT coalesce(array_agg(id ORDER BY id), '{}')::uuid[] AS ids
 FROM session
 WHERE org_id = @org_id AND gateway_instance_id = @instance_id::uuid
-  AND terminate_requested_at IS NOT NULL AND ended_at IS NULL;
+  AND terminate_requested_at IS NOT NULL AND (ended_at IS NULL OR lost_at IS NOT NULL);
 
 -- name: ObservableSession :one
 -- The instance of a live terminal session; a set user_id narrows to that user's session.
@@ -301,20 +349,25 @@ FROM jsonb_to_recordset(@events::jsonb) AS e(t timestamptz, kind text, text text
     decision text, rows bigint, duration_us bigint, error text);
 
 -- name: TerminateUserSessions :many
--- Asks to end every open session of a user and of the agent runs the user
--- sponsors that has no terminate request yet; the instance gets the NOTIFY.
+-- Asks to end every session of a user and of the agent runs the user sponsors that is
+-- open, or lost while its instance may still run it, and has no terminate request yet; the
+-- instance gets the NOTIFY. gateway_away: it has not been heard for 45 s.
 UPDATE session s SET terminate_requested_at = now(), terminate_reason = @reason::text
-WHERE s.org_id = @org_id AND s.ended_at IS NULL AND s.terminate_requested_at IS NULL
+WHERE s.org_id = @org_id AND s.terminate_requested_at IS NULL
+  AND (s.ended_at IS NULL OR s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL)
   AND (s.user_id = @user_id::uuid OR s.agent_run_id IN (
       SELECT r.id FROM agent_run r WHERE r.org_id = @org_id AND r.sponsor_user_id = @user_id::uuid))
-RETURNING s.id, s.gateway_instance_id;
+RETURNING s.id, s.gateway_instance_id,
+    (s.lost_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM gateway_instance i
+        WHERE i.id = s.gateway_instance_id AND i.last_seen_at > now() - interval '45 seconds'))::bool AS gateway_away;
 
 -- name: TerminateSupportSessions :many
 -- TerminateUserSessions of at most portion sessions that a support access started. One
 -- that somebody else is changing, as another server that asks it to end, is passed over.
 WITH asked AS (
     SELECT o.id FROM session o
-    WHERE o.org_id = @org_id AND o.support_request_id = @support_request_id::uuid AND o.ended_at IS NULL AND o.terminate_requested_at IS NULL
+    WHERE o.org_id = @org_id AND o.support_request_id = @support_request_id::uuid AND o.terminate_requested_at IS NULL
+      AND (o.ended_at IS NULL OR o.lost_at IS NOT NULL AND o.gateway_instance_id IS NOT NULL)
     LIMIT @portion::int FOR NO KEY UPDATE SKIP LOCKED)
 UPDATE session s SET terminate_requested_at = now(), terminate_reason = @reason::text
 FROM asked WHERE s.id = asked.id

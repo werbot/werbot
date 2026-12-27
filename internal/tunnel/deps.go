@@ -77,10 +77,13 @@ type Snapshots interface {
 type Sessions interface {
 	Start(ctx context.Context, s SessionStart) (uuid.UUID, error)
 	End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *Counters, r *SessionResult) error // nil c keeps the stored counters
-	EndMissing(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error)
+	// Settle brings the sessions of the instance in line with active, which it
+	// runs, and returns PendingTerminations.
+	Settle(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID) (asked []uuid.UUID, err error)
 	UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUID, cs []Counters) error
 	Deny(ctx context.Context, orgID uuid.UUID, ds []Denial) error
-	// PendingTerminations lists the open sessions of the instance asked to end.
+	// PendingTerminations lists the sessions of the instance asked to end whose
+	// end it has not confirmed.
 	PendingTerminations(ctx context.Context, orgID, instanceID uuid.UUID) ([]uuid.UUID, error)
 	// StreamOpenInfo is the mode and the client's address of an unexpired
 	// stream ticket of the instance.

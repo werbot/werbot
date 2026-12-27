@@ -35,14 +35,15 @@ Press **Watch** on a running terminal session in the Sessions list. The page ope
 
 ## Terminate
 
-Press **Terminate** on the live page and give a reason.
+Press **Terminate** on the live page, on the page of the session or in the session list, and give a reason. It works for every session that runs, also for forwards and database sessions.
 
 - **Who.** Owners and admins end any session of the organization. A member ends only their own. Agent tokens cannot.
 - **Reason.** 1 to 256 characters. It is stored with the audit event `session.terminate`. The user of the session sees only `Session closed: terminated`; the reason is never shown to them.
 - **Speed.** The session ends within 2 seconds, on any replica: the request reaches the gateway instance that serves the session through PostgreSQL `NOTIFY`.
 - **How.** The gateway cuts the session like a lock or an idle timeout: an SSH client exits with status 255, the end reason is `terminated` and the recording closes.
-- **Lost signal.** The gateway gets pending terminations again when its tunnel reconnects, so a lost `NOTIFY` does not leave the session running.
-- **Already ended.** Terminating an ended session fails with `session already ended`.
+- **Answer.** `TerminateSession` waits up to 3 seconds for the gateway. `TERMINATE_OUTCOME_ENDED`: the gateway has ended the session. `TERMINATE_OUTCOME_PENDING`: the request is stored, but the gateway has not confirmed the end, for example because it has no link to the server. When the gateway was silent for 45 seconds, the answer comes at once.
+- **Lost signal.** The gateway gets a pending termination again with every heartbeat (every 15 seconds) and when its tunnel reconnects, until it has ended the session. This writes no further events.
+- **Already ended.** Terminating an ended session fails with `session already ended`. A session that ended with `gateway_lost` takes the request while its gateway is away ([failure-modes.md](failure-modes.md#a-gateway-without-a-link-to-the-server)).
 
 ## Moderation
 

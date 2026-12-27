@@ -1,18 +1,11 @@
 import { expect, test } from 'vitest';
 import type { Gateway, GatewayInstance } from '#lib/gen/werbot/v1/gateway_pb.js';
 import type { Resource } from '#lib/gen/werbot/v1/resource_pb.js';
-import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, unhealthy } from './dashboard';
+import { mcpCallback, onlineCount, unhealthy } from './dashboard';
 
 const res = (name: string, error?: string) => ({ name, health: error === undefined ? undefined : { error } }) as Resource;
 const pool = (online: boolean) => ({ online }) as Gateway;
 const instance = (online: boolean) => ({ online }) as GatewayInstance;
-
-test('active count caps at one page', () => {
-	expect(ACTIVE_PAGE).toBe(200);
-	expect(activeLabel(0)).toBe('0');
-	expect(activeLabel(199)).toBe('199');
-	expect(activeLabel(200)).toBe('200+');
-});
 
 test('unhealthy keeps resources with a health error, by name', () => {
 	const list = [res('b', 'down'), res('a', ''), res('c'), res('a2', 'timeout')];

@@ -63,6 +63,7 @@ type cutProxy struct {
 	addr   string
 	ln     net.Listener
 	mu     sync.Mutex
+	to     string
 	conns  []net.Conn
 	silent atomic.Bool
 }
@@ -84,7 +85,7 @@ func startCutProxy(t *testing.T, to string) *cutProxy {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	p := &cutProxy{addr: ln.Addr().String(), ln: ln}
+	p := &cutProxy{addr: ln.Addr().String(), ln: ln, to: to}
 	t.Cleanup(p.down)
 	go func() {
 		for {
@@ -92,7 +93,9 @@ func startCutProxy(t *testing.T, to string) *cutProxy {
 			if err != nil {
 				return
 			}
-			up, err := net.Dial("tcp", to)
+			p.mu.Lock()
+			up, err := net.Dial("tcp", p.to)
+			p.mu.Unlock()
 			if err != nil {
 				_ = c.Close()
 				continue
@@ -111,6 +114,15 @@ func startCutProxy(t *testing.T, to string) *cutProxy {
 func (p *cutProxy) down() {
 	_ = p.ln.Close()
 	p.cut()
+}
+
+// back ends the silence: new connections go to the address to, the old ones have lost data.
+func (p *cutProxy) back(to string) {
+	p.mu.Lock()
+	p.to = to
+	p.mu.Unlock()
+	p.cut()
+	p.silent.Store(false)
 }
 
 func (p *cutProxy) cut() {

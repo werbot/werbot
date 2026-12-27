@@ -44,8 +44,8 @@ func (f *fakeDeps) deps() DeprovisionDeps {
 	return DeprovisionDeps{
 		RevokeAccess: func(_ context.Context, tx pgx.Tx, o, u uuid.UUID) error { return call("access", tx, o, u, "") },
 		EndAgentRuns: func(_ context.Context, tx pgx.Tx, o, u uuid.UUID) error { return call("runs", tx, o, u, "") },
-		TerminateSessions: func(_ context.Context, tx pgx.Tx, o, u uuid.UUID, r string) error {
-			return call("terminate", tx, o, u, r)
+		TerminateSessions: func(_ context.Context, tx pgx.Tx, o, u uuid.UUID, r string) (int, int, error) {
+			return 3, 1, call("terminate", tx, o, u, r)
 		},
 	}
 }
@@ -277,6 +277,6 @@ func TestRevokeSessions(t *testing.T) {
 	assert.Equal(t, []any{"", 0, 1, 2}, []any{disabled, cookies, other, cli})
 	require.Len(t, s.deps.calls, 1, "neither access nor runs")
 	assert.Equal(t, depCall{name: "terminate", tx: s.deps.calls[0].tx, org: s.org, user: s.bob, reason: "idp"}, s.deps.calls[0])
-	assert.Equal(t, []map[string]any{{"reason": "idp"}}, s.events("member.sessions.revoke"))
+	assert.Equal(t, []map[string]any{{"reason": "idp", "sessions": 3.0, "gateway_away": 1.0}}, s.events("member.sessions.revoke"))
 	require.ErrorIs(t, revoke(uuid.New()), apperr.ErrNotFound)
 }

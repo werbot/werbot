@@ -29,15 +29,15 @@ func TestConnectPushesSnapshot(t *testing.T) {
 		t.Fatalf("version %q", snap.GetVersion())
 	}
 	eventually(t, func() (ok bool) {
-		b.f.with(func(f *fake) { ok = len(f.hbs) > 0 && len(f.missing) > 0 })
+		b.f.with(func(f *fake) { ok = len(f.hbs) > 0 && len(f.settled) > 0 })
 		return ok
 	}, "heartbeat processing")
 	b.f.with(func(f *fake) {
 		if h := f.hbs[0]; h.instanceID != g.InstanceID || h.version != "1.0" || !slices.Equal(h.connectors, []string{"ssh"}) {
 			t.Fatalf("Heartbeat(%+v)", h)
 		}
-		if m := f.missing[0]; m.orgID != b.org || m.instanceID != g.InstanceID || !slices.Equal(m.active, []uuid.UUID{s1}) || m.reason != "gateway_lost" {
-			t.Fatalf("EndMissing(%+v)", m)
+		if m := f.settled[0]; m.orgID != b.org || m.instanceID != g.InstanceID || !slices.Equal(m.active, []uuid.UUID{s1}) {
+			t.Fatalf("Settle(%+v)", m)
 		}
 	})
 	body := b.metric(t)

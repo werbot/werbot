@@ -43,8 +43,8 @@ var plainNames = map[string]string{
 	"internal/audit/export": "[auditlog.SupportKey] status",
 	"internal/credential": "address aud audience auth_method exp iat iss jti kind name org_id reason ref resource_id slot sub " +
 		"username werbot_instance werbot_org werbot_pool", // address: eventFor cuts it
-	"internal/identity": "challenge_id domain email email_change_canceled email_change_requested email_changed fields fingerprint force from generation groups " +
-		"hosts_pending idp_id key_store kind llm_api_key method mfa name org_id purpose reason role source subject " +
+	"internal/identity": "challenge_id domain email email_change_canceled email_change_requested email_changed fields fingerprint force from gateway_away generation groups " +
+		"hosts_pending idp_id key_store kind llm_api_key method mfa name org_id purpose reason role sessions source subject " +
 		"support_emergency_access team_id teams_added teams_removed to user_id via", // llm_api_key: what happened to it
 	"internal/identity/oauth":     "[claimOrg] [claimRun] act agent_id client_id expires_at flow hostname label reason scope sub",
 	"internal/identity/oidclogin": "allow_signup enabled idp_id issuer name subject",

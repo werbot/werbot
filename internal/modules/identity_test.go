@@ -47,7 +47,7 @@ func TestHostIdentityMapsErrors(t *testing.T) {
 	svc := identity.New(pool, nil, identity.Config{Logger: slog.New(slog.DiscardHandler)})
 	noop := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
 	svc.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: noop, EndAgentRuns: noop,
-		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) error { return nil }})
+		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) (int, int, error) { return 0, 0, nil }})
 	id := keepHost(t, Config{Pool: pool, Identity: svc}, sdk.Module{Name: "t"}).Identity()
 	inTx := func(fn func(ctx context.Context, tx pgx.Tx) error) error {
 		return dbx.InOrg(t.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error { return fn(t.Context(), tx) })
@@ -123,7 +123,7 @@ func TestHostRevokeEndsApprovedCodes(t *testing.T) {
 	svc := identity.New(pool, nil, identity.Config{Logger: slog.New(slog.DiscardHandler)})
 	noop := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
 	svc.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: noop, EndAgentRuns: noop,
-		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) error { return nil }})
+		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) (int, int, error) { return 0, 0, nil }})
 	h := keepHost(t, Config{Pool: pool, Identity: svc}, sdk.Module{Name: "t"})
 	const code = `WITH s AS (INSERT INTO user_session (token_hash, user_id, org_id, expires_at)
 			VALUES (uuid_send($2), $2, $1, now() + interval '1 day') RETURNING id)

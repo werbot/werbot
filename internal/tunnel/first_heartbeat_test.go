@@ -105,8 +105,8 @@ func wantNothingDone(t *testing.T, b *bench, pool uuid.UUID) {
 		t.Fatalf("the hub holds %d streams, want 0", n)
 	}
 	b.f.with(func(f *fake) {
-		if len(f.hbs) != 0 || len(f.missing) != 0 {
-			t.Fatalf("Heartbeat %+v, EndMissing %+v, want no calls", f.hbs, f.missing)
+		if len(f.hbs) != 0 || len(f.settled) != 0 {
+			t.Fatalf("Heartbeat %+v, Settle %+v, want no calls", f.hbs, f.settled)
 		}
 	})
 }
@@ -119,7 +119,7 @@ func TestConnectRejectsUnsupportedGateway(t *testing.T) {
 	ok.next(t, 2*time.Second)
 	ok.close()
 	eventually(t, func() bool { return heldStreams(b.hub) == 0 }, "the accepted stream to end")
-	b.f.with(func(f *fake) { f.hbs, f.missing = nil, nil })
+	b.f.with(func(f *fake) { f.hbs, f.settled = nil, nil })
 
 	old := b.instance(t, b.org, uuid.New())
 	c := old.connect(t, &gatewayv1.Heartbeat{Version: "1.2.0", ActiveSessionIds: []string{uuid.NewString()}})
@@ -223,12 +223,12 @@ func TestConnectEmptyFirstMessage(t *testing.T) {
 		t.Fatalf("got %v, %v, want the snapshot", m, err)
 	}
 	eventually(t, func() (ok bool) {
-		b.f.with(func(f *fake) { ok = len(f.missing) > 0 })
+		b.f.with(func(f *fake) { ok = len(f.settled) > 0 })
 		return ok
 	}, "the heartbeat")
 	b.f.with(func(f *fake) {
-		if len(f.hbs) != 1 || f.hbs[0].version != "1.5.0" || len(f.missing) != 1 {
-			t.Fatalf("Heartbeat %+v, EndMissing %+v, want only those of the heartbeat", f.hbs, f.missing)
+		if len(f.hbs) != 1 || f.hbs[0].version != "1.5.0" || len(f.settled) != 1 {
+			t.Fatalf("Heartbeat %+v, Settle %+v, want only those of the heartbeat", f.hbs, f.settled)
 		}
 	})
 }
@@ -244,7 +244,7 @@ func TestConnectFirstHeartbeatOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, func() (ok bool) { // heartbeats are handled in order: the second ends the first
-		b.f.with(func(f *fake) { ok = len(f.missing) >= 2 })
+		b.f.with(func(f *fake) { ok = len(f.settled) >= 2 })
 		return ok
 	}, "the second heartbeat")
 	b.f.with(func(f *fake) {

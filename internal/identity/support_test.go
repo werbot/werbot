@@ -194,11 +194,11 @@ func TestRemoveSupportMember(t *testing.T) {
 	var seen int // the agent runs while the sessions are asked to end
 	deps := s.deps.deps()
 	terminate := deps.TerminateSessions
-	deps.TerminateSessions = func(ctx context.Context, tx pgx.Tx, o, u uuid.UUID, reason string) error {
+	deps.TerminateSessions = func(ctx context.Context, tx pgx.Tx, o, u uuid.UUID, reason string) (int, int, error) {
 		require.NoError(t, tx.QueryRow(ctx, "SELECT count(*) FROM agent_run WHERE org_id = $1 AND sponsor_user_id = $2", o, u).Scan(&seen))
 		// What the session service does: the second change of the row in tx.
 		if _, err := tx.Exec(ctx, "UPDATE membership SET sessions_revoked_at = clock_timestamp() WHERE org_id = $1 AND user_id = $2", o, u); err != nil {
-			return err
+			return 0, 0, err
 		}
 		return terminate(ctx, tx, o, u, reason)
 	}

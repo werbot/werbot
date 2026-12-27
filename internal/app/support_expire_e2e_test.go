@@ -22,7 +22,7 @@ import (
 func TestE2ESupportExpire(t *testing.T) {
 	s := startSupportE2E(t)
 	untouched := s.untouched(t, s.home, s.other.ID)
-	s.st.replicaWith(t, nil)
+	s.st.replicaWith(t)
 	first, second := s.st.services(t), s.st.services(t)
 	ended := func(p supportPerson) {
 		t.Helper()
