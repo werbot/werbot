@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
-	import { auth } from '#lib/api.js';
+	import { auth, system } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import { itemFor, navSections, pageSection } from '#lib/shell/nav.js';
 	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft } from '#lib/shell/leftovers.svelte.js';
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
 	import { limitBanners } from '#lib/limits.js';
+	import { heldLines, liveOutbound } from '#lib/instance/held.svelte.js';
 	import OrgBanner from '#lib/orgdata/OrgBanner.svelte';
 	import { liveBanners } from '#lib/supportaccess/banners.svelte.js';
 	import SupportBanners from '#lib/supportaccess/SupportBanners.svelte';
@@ -39,6 +40,12 @@
 		() => data.session,
 		() => auth.getSession({})
 	);
+	const outbound = liveOutbound(
+		() => data.features.outbound,
+		async () => (await system.getFeatures({})).outbound,
+		() => invalidate('app:features')
+	);
+	let held = $derived(heldLines(outbound.current, new Date()));
 	let sections = $derived(menu(leftHrefs(viewer, data.features)));
 	let notices = $derived([
 		...limitBanners(data.features, role),
@@ -73,8 +80,12 @@
 		/>
 	{/if}
 	<main class="miso-scroll">
-		{#if notices.length > 0 || support.list.length > 0 || data.session.organizationState !== 'active'}
+		{#if held.length > 0 || notices.length > 0 || support.list.length > 0 || data.session.organizationState !== 'active'}
 			<div class="banners">
+				{#if held.length > 0}
+					<!-- the time in a line changes each minute: a screen reader does not read that out -->
+					<Banner tone="warning">{#each held as line, i (i)}<span class="held" aria-live="off">{line}</span>{/each}</Banner>
+				{/if}
 				<OrgBanner session={data.session} />
 				<SupportBanners list={support.list} own={data.ownAccesses} />
 				{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
@@ -117,6 +128,14 @@
 		flex-direction: column;
 		gap: var(--miso-sp-08);
 		padding: var(--miso-sp-16) var(--miso-sp-24) 0;
+	}
+
+	.held {
+		display: block;
+	}
+
+	.held + .held {
+		margin-top: var(--miso-sp-04);
 	}
 
 	/* desktop from 1024px: the context column shows; below it only the rail stays */
