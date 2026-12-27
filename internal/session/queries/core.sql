@@ -1,4 +1,6 @@
 -- name: EndSession :one
+-- The end that a gateway reports. It also replaces gateway_lost, which is only what the
+-- server took for the end; no gateway reports that reason, so a repeat changes nothing.
 UPDATE session
 -- Final counters never lower the stored ones; zeros leave them as they are.
 SET ended_at = now(), end_reason = @reason::text, lost_at = NULL,
@@ -7,7 +9,7 @@ SET ended_at = now(), end_reason = @reason::text, lost_at = NULL,
     bytes_up = GREATEST(bytes_up, @bytes_up::bigint), bytes_down = GREATEST(bytes_down, @bytes_down::bigint),
     datagrams_up = GREATEST(datagrams_up, @datagrams_up::bigint), datagrams_down = GREATEST(datagrams_down, @datagrams_down::bigint),
     queries = GREATEST(queries, @queries::bigint)
-WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND (ended_at IS NULL OR lost_at IS NOT NULL)
+WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND (ended_at IS NULL OR end_reason = 'gateway_lost')
 RETURNING resource_id;
 
 -- name: UpdateSessionCounters :exec

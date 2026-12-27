@@ -197,11 +197,11 @@ On every probe pass (about 60 s) each prober instance checks the stores of the r
 
 ## Audit
 
-Each distinct read of a session (the same store, mount, path, version and result) is one `secret.fetch` event, so repeated identical reads, such as the write credential of several approved writes, give one event: actor kind `gateway`, target the resource, data `store`, `mount`, `path`, `version` (0 is the latest) and `session_id`, plus `error` with the refusal text when the read failed. A session reports at most 64 distinct reads. The gateway sends them with the session end through its spool, and the server writes them with the first close of the session. Audit export sends them in the `audit` category ([audit-export.md](audit-export.md#sinks)).
+Each distinct read of a session (the same store, mount, path, version and result) is one `secret.fetch` event, so repeated identical reads, such as the write credential of several approved writes, give one event: actor kind `gateway`, target the resource, data `store`, `mount`, `path`, `version` (0 is the latest) and `session_id`, plus `error` with the refusal text when the read failed. A session reports at most 64 distinct reads. The gateway sends them with the session end through its spool, and the server writes them with that end, once. Audit export sends them in the `audit` category ([audit-export.md](audit-export.md#sinks)).
 
 Reads without a `secret.fetch` event:
 
-- A session the server closed before the gateway's end arrived, for example `gateway_lost`, or a spool lost with the instance's disk.
+- A session whose gateway never delivered its end: it stays `gateway_lost`, for example because the spool was lost with the instance's disk.
 - Reads outside a session: the [agent credential](databases.md#agent-credential) checks.
 - A stored reference that does not parse (the server checks references on save).
 

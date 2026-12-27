@@ -269,7 +269,7 @@ SET ended_at = now(), end_reason = $1::text, lost_at = NULL,
     bytes_up = GREATEST(bytes_up, $7::bigint), bytes_down = GREATEST(bytes_down, $8::bigint),
     datagrams_up = GREATEST(datagrams_up, $9::bigint), datagrams_down = GREATEST(datagrams_down, $10::bigint),
     queries = GREATEST(queries, $11::bigint)
-WHERE id = $12 AND org_id = $13 AND gateway_instance_id = $14::uuid AND (ended_at IS NULL OR lost_at IS NOT NULL)
+WHERE id = $12 AND org_id = $13 AND gateway_instance_id = $14::uuid AND (ended_at IS NULL OR end_reason = 'gateway_lost')
 RETURNING resource_id
 `
 
@@ -290,6 +290,8 @@ type EndSessionParams struct {
 	InstanceID    uuid.UUID
 }
 
+// The end that a gateway reports. It also replaces gateway_lost, which is only what the
+// server took for the end; no gateway reports that reason, so a repeat changes nothing.
 // Final counters never lower the stored ones; zeros leave them as they are.
 func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (*uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, endSession,

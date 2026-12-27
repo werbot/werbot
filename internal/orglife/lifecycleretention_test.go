@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/session/recstore"
 	"github.com/werbot/werbot/internal/session/recstore/fakes3"
 )
@@ -75,6 +76,14 @@ func TestDeleteExtendsForRetention(t *testing.T) {
 	r.deletes(t, 100*day, "no gateway finished it, and the rule is over")
 	r.exec(t, "UPDATE session SET ended_at = now() - interval '50 days' WHERE org_id = $1", r.a.ID)
 	r.deletes(t, 150*day, "the rule counts from the end of its session")
+	r.exec(t, "UPDATE session SET end_reason = 'gateway_lost' WHERE org_id = $1", r.a.ID)
+	r.deletes(t, 152*day, "its gateway can have sent objects for two days more")
+	r.exec(t, "UPDATE session SET lost_at = ended_at, gateway_instance_id = $2 WHERE org_id = $1", r.a.ID, dbtest.Instance(t, r.sys, r.a.ID, dbtest.Gateway(t, r.sys, r.a.ID, "away")))
+	r.deletes(t, 200*day, "it is away and may still run it")
+	r.exec(t, "UPDATE session SET lost_at = NULL WHERE org_id = $1", r.a.ID)
+	r.exec(t, "UPDATE session SET ended_at = now() - interval '1 day' WHERE org_id = $1", r.a.ID)
+	r.deletes(t, 200*day, "its gateway can still send objects")
+	r.exec(t, "UPDATE session SET ended_at = now() - interval '50 days' WHERE org_id = $1", r.a.ID)
 	r.exec(t, "UPDATE recording SET verified_at = now() - interval '20 days' WHERE org_id = $1 AND store = 's3'", r.a.ID)
 	r.deletes(t, 180*day, "a gateway finished it after the end of its session")
 	r.exec(t, "UPDATE recording SET verified_at = NULL WHERE org_id = $1 AND store = 's3'", r.a.ID)
@@ -97,4 +106,18 @@ func TestDeleteExtendsForRetention(t *testing.T) {
 	begun := time.Now()
 	r.refused(t, "the retention of the recordings cannot be read, try again later: unavailable", "the bucket does not answer")
 	assert.Less(t, time.Since(begun), 4*time.Second, "nobody waits for it")
+}
+
+// TestPurgeEndsForLostSession: a gateway that is away moves the date of a purge that is
+// promised, not the one of a purge that is due: it could move that for ever.
+func TestPurgeEndsForLostSession(t *testing.T) {
+	const day = 24 * time.Hour
+	r := newLifeRig(t)
+	r.exec(t, "UPDATE recording SET retain_until = NULL, verified_at = NULL, store = 's3' WHERE org_id = $1", r.a.ID)
+	r.exec(t, "UPDATE session SET ended_at = now() - interval '100 days', end_reason = 'gateway_lost', lost_at = now(), gateway_instance_id = $2 WHERE org_id = $1",
+		r.a.ID, dbtest.Instance(t, r.sys, r.a.ID, dbtest.Gateway(t, r.sys, r.a.ID, "away")))
+	assert.WithinDuration(t, time.Now().Add(50*day), r.kept(t, 50*day), time.Minute)
+	_, err := r.life.Delete(t.Context(), ownerOf(r.a), r.a.Name)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now().Add(-48*day), r.kept(t, 50*day), time.Minute, "the end, two days, and the rule")
 }

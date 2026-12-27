@@ -100,6 +100,25 @@ func TestSettleLostSessions(t *testing.T) {
 	assert.Equal(t, []string{"session.end system", "session.found gateway", "session.end system", "session.found gateway", "session.end gateway"}, e.events(t, e.mine))
 }
 
+// TestForgetLost: a gateway that is turned away says which of its lost sessions it still
+// runs. The others are over; nothing opens again and no event is written.
+func TestForgetLost(t *testing.T) {
+	e := newTermEnv(t)
+	other := e.a.StartSession(t, e.pool, e.a.MemberID)
+	e.exec(t, "UPDATE session SET gateway_instance_id = $2 WHERE id = $1", other, dbtest.Instance(t, e.pool, e.a.OrgID, e.a.GatewayID))
+	e.b.StartSession(t, e.pool, e.b.MemberID)
+	e.exec(t, "UPDATE session SET started_at = now() - interval '1 hour'")
+	e.lose(t)
+	before := e.ofB(t)
+	require.NoError(t, e.svc.ForgetLost(t.Context(), e.a.OrgID, e.a.InstanceID, []uuid.UUID{e.mine}))
+	assert.Equal(t, "lost", e.state(t, e.mine))
+	assert.Equal(t, "gateway_lost", e.state(t, e.foreign))
+	assert.Equal(t, "lost", e.state(t, other), "of another instance")
+	assert.Equal(t, before, e.ofB(t))
+	assert.Equal(t, []string{"session.end system"}, e.events(t, e.mine))
+	assert.Equal(t, []string{"session.end system"}, e.events(t, e.foreign))
+}
+
 // TestSettleWritesOnlyChanges: a heartbeat that changes nothing works on a connection that
 // can only read, also while a request to end waits; one that has something to settle does not.
 func TestSettleWritesOnlyChanges(t *testing.T) {

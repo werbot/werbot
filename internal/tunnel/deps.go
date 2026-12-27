@@ -80,6 +80,9 @@ type Sessions interface {
 	// Settle brings the sessions of the instance in line with active, which it
 	// runs, and returns PendingTerminations.
 	Settle(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID) (asked []uuid.UUID, err error)
+	// ForgetLost is Settle for an instance whose version is refused: only that it does
+	// not run a lost session any more counts.
+	ForgetLost(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID) error
 	UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUID, cs []Counters) error
 	Deny(ctx context.Context, orgID uuid.UUID, ds []Denial) error
 	// PendingTerminations lists the sessions of the instance asked to end whose

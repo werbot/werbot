@@ -38,7 +38,7 @@ func TestRetentionLateChunks(t *testing.T) {
 	a, _, p, ofA, _ := twoBuckets(t)
 	gz, hashes := makeChunks(t, 2)
 	require.NoError(t, a.ingest(t, 0, hashes[0], gz[0]))
-	a.endedAgo(t, "2 days")
+	a.endedTwoDaysAgo(t)
 	a.keep1Day(t)
 	named := a.named(t, p)
 	require.NotNil(t, ofA.Find(named[0].Key, named[0].Version), "positive control: the chunk is there")

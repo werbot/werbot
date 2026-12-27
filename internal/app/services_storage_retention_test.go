@@ -71,6 +71,7 @@ func TestRecordingsLockedAndDeletedInTheirStore(t *testing.T) {
 		require.NoError(t, m.chunk(t))
 		require.NoError(t, m.finish(t))
 		exec("UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", m.sid)
+		exec("UPDATE recording SET verified_at = now() - interval '2 days' WHERE session_id = $1", m.sid) // its age counts from the later of the two
 		return m
 	}
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)

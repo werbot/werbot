@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -22,9 +23,13 @@ import (
 // CheckVersion accepts every version; versionFake has a policy.
 func (f *fake) CheckVersion(context.Context, uuid.UUID, string) error { return nil }
 
-// versionFake is Gateways with a version policy, that of server 1.5.0.
+func (f *fake) ForgetLost(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID) error { return nil }
+
+// versionFake is Gateways with a version policy, that of server 1.5.0, and Sessions
+// that records ForgetLost.
 type versionFake struct {
 	Gateways
+	Sessions
 	hub *Hub
 
 	mu         sync.Mutex
@@ -32,6 +37,14 @@ type versionFake struct {
 	err        error // set: CheckVersion returns it
 	orgs       []uuid.UUID
 	registered []bool // per Heartbeat: whether the hub held a stream then
+	forgot     []endCall
+}
+
+func (v *versionFake) ForgetLost(_ context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID) error {
+	v.set(func(v *versionFake) {
+		v.forgot = append(v.forgot, endCall{orgID: orgID, instanceID: instanceID, active: active})
+	})
+	return apperr.ErrUnavailable // only logged
 }
 
 func (v *versionFake) CheckVersion(_ context.Context, orgID uuid.UUID, gateway string) error {
@@ -73,6 +86,7 @@ func newVersionBench(t *testing.T, tune func(h *Hub)) (*bench, *versionFake, *sy
 	v, logs := &versionFake{}, &syncBuffer{}
 	b := newBenchTLS(t, tune, nil, func(d *Deps) {
 		v.Gateways, d.Gateways = d.Gateways, v
+		v.Sessions, d.Sessions = d.Sessions, v
 		d.Logger = slog.New(slog.NewTextHandler(logs, nil))
 	})
 	v.hub = b.hub
@@ -112,7 +126,8 @@ func wantNothingDone(t *testing.T, b *bench, pool uuid.UUID) {
 }
 
 // A gateway below the minimum is refused before it is registered: no
-// snapshot, no heartbeat, and its sessions stay as they are.
+// snapshot, no heartbeat, and of its sessions only the lost ones that it does
+// not run any more are settled.
 func TestConnectRejectsUnsupportedGateway(t *testing.T) {
 	b, v, logs := newVersionBench(t, nil)
 	ok := b.instance(t, b.org, uuid.New()).connect(t, &gatewayv1.Heartbeat{Version: "1.3.0"})
@@ -121,8 +136,8 @@ func TestConnectRejectsUnsupportedGateway(t *testing.T) {
 	eventually(t, func() bool { return heldStreams(b.hub) == 0 }, "the accepted stream to end")
 	b.f.with(func(f *fake) { f.hbs, f.settled = nil, nil })
 
-	old := b.instance(t, b.org, uuid.New())
-	c := old.connect(t, &gatewayv1.Heartbeat{Version: "1.2.0", ActiveSessionIds: []string{uuid.NewString()}})
+	old, runs := b.instance(t, b.org, uuid.New()), []uuid.UUID{uuid.New(), uuid.New()}
+	c := old.connect(t, &gatewayv1.Heartbeat{Version: "1.2.0", ActiveSessionIds: []string{runs[0].String(), runs[1].String()}})
 	err := c.closed(t, 2*time.Second)
 	wantCode(t, err, connect.CodeFailedPrecondition, "")
 	if !strings.Contains(err.Message(), "gateway version 1.2 unsupported, minimum 1.3") {
@@ -132,6 +147,9 @@ func TestConnectRejectsUnsupportedGateway(t *testing.T) {
 	v.set(func(v *versionFake) {
 		if len(v.orgs) != 2 || v.orgs[1] != b.org {
 			t.Fatalf("CheckVersion organizations %v, want that of the certificate", v.orgs)
+		}
+		if want := []endCall{{orgID: b.org, instanceID: old.InstanceID, active: runs}}; !reflect.DeepEqual(v.forgot, want) {
+			t.Fatalf("ForgetLost %+v, want %+v", v.forgot, want)
 		}
 	})
 	if out := string(logs.bytes()); !strings.Contains(out, `level=WARN msg="tunnel: gateway version refused" instance_id=`+old.InstanceID.String()+" version=1.2.0") {
@@ -146,6 +164,11 @@ func TestConnectVersionCheckFails(t *testing.T) {
 	g := b.instance(t, b.org, uuid.New())
 	wantCode(t, g.connect(t, &gatewayv1.Heartbeat{Version: "1.5.0"}).closed(t, 2*time.Second), connect.CodeUnavailable, "")
 	wantNothingDone(t, b, g.ID)
+	v.set(func(v *versionFake) {
+		if len(v.forgot) != 0 {
+			t.Fatalf("ForgetLost %+v, want no call", v.forgot)
+		}
+	})
 }
 
 // A silent gateway gets nothing and loses its stream.

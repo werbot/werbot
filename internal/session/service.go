@@ -189,14 +189,14 @@ const accessLeft = "CASE WHEN m.expires_at IS NOT NULL THEN greatest(m.expires_a
 
 var errNotMember = fmt.Errorf("user not found: %w", apperr.ErrNotFound)
 
-// End closes an open or lost (EndLost) session of instanceID. A repeat call is a no-op; a
-// session of another instance or organization is apperr.ErrNotFound. A
-// non-nil c stores the final counters, never below the current ones. A non-nil
-// r (tunnel passes one only with a command, an exit code, an output hash,
-// queries or secret fetches) stores the command, classes and paths of a
-// console session, the exit code and output hash of an exec and the query
-// count, and audits the secret fetches, in the first close only. The first
-// close tells the session hooks (AddEndHook).
+// End closes an open session of instanceID, also one that the server has ended as
+// gateway_lost meanwhile. A repeat call is a no-op; a session of another instance or
+// organization is apperr.ErrNotFound. A non-nil c stores the final counters, never below
+// the current ones. A non-nil r (tunnel passes one only with a command, an exit code, an
+// output hash, queries or secret fetches) stores the command, classes and paths of a
+// console session, the exit code and output hash of an exec and the query count, and
+// audits the secret fetches, in the first close by the gateway only. That tells the
+// session hooks (AddEndHook), again after a gateway_lost.
 func (s *Service) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *Counters, r *Result) error {
 	if c == nil {
 		c = &Counters{}

@@ -79,7 +79,7 @@ When a plan lowers the limit to 0 while a bucket is set, the settings stay. New 
 A plan that shortens retention makes the next daily run delete the organization's older data. Deleted data cannot be restored.
 
 - Audit and query events: `audit.retention` deletes this organization's events by whole UTC days, the oldest first. Other organizations are not touched. A sink that had not received them gets `export.gap` ([audit-export.md](audit-export.md#retention)).
-- Recordings: `recording.retention` counts from the end of the session. A recording with a later `retain_until`, set by a WORM rule, stays until then.
+- Recordings: `recording.retention` counts from the end of the session, or from the finish of the recording when that came later. A recording with a later `retain_until`, set by a WORM rule, stays until then.
 - Legal holds always win. A held recording stays, and events from the start of a hold's window on stay until the hold is released, also events after the window ends, as long as the organization still has events from the window.
 - Nothing is deleted because of a plan unless the source of plans answers at that moment ([failure-modes.md](failure-modes.md#plans-of-organizations)).
 - AI summaries, risk texts, policy drafts and the daily token usage (Enterprise) follow the same value as audit events: `ai.retention` deletes older ones once a day. It does not look at legal holds, and it waits while the organization is pending deletion. The compliance report shows that value, not the setting of the installation.

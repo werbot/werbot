@@ -201,11 +201,17 @@ func markDeleted(ctx context.Context, tx pgx.Tx, orgID, askedBy uuid.UUID, byOwn
 // keptUntil is when the storage of the installation lets the last recording of
 // orgID go; nil without one there. byDefault is installRetention: the bucket keeps
 // each object that long, also of a recording without retain_until. Only one of a
-// live session still gets objects; one that no gateway finished got the last at the
-// end of its session. Own buckets do not count: a purge leaves them alone.
+// session that is live, or may be at a gateway that is away (lost_at), still gets objects;
+// one that no gateway finished got the last at the end of its session, or up to two days
+// later when the server ended that (gateway_lost): the certificate of a gateway lives a day,
+// and then its rest is refused. A purge that is due counts one at a gateway that is away as
+// ended, too: that gateway could move the date for ever. Own buckets do not count: a purge
+// leaves them alone.
 func keptUntil(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, byDefault time.Duration) (until *time.Time, err error) {
-	if err := tx.QueryRow(ctx, `SELECT greatest(max(r.retain_until), max(coalesce(r.verified_at, s.ended_at, now())) + $2::interval)
-		FROM recording r JOIN session s ON s.id = r.session_id WHERE r.org_id = $1 AND r.store NOT LIKE 'org:%'`, orgID, byDefault).Scan(&until); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT greatest(max(r.retain_until), max(coalesce(r.verified_at,
+			CASE WHEN s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL AND o.state <> 'pending_deletion' THEN now()
+				WHEN s.end_reason = 'gateway_lost' THEN least(s.ended_at + interval '2 days', now()) ELSE s.ended_at END, now())) + $2::interval)
+		FROM recording r JOIN session s ON s.id = r.session_id JOIN organization o ON o.id = r.org_id WHERE r.org_id = $1 AND r.store NOT LIKE 'org:%'`, orgID, byDefault).Scan(&until); err != nil {
 		return nil, fmt.Errorf("orglife: retention of the recordings: %w", err)
 	}
 	return until, nil

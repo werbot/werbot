@@ -44,7 +44,7 @@ func skipped(t *testing.T, reg *metrics.Registry, reason string) string {
 // organization's retention elapsed when until is nil.
 func (e *lockEnv) expire(t *testing.T, until *time.Time) {
 	t.Helper()
-	e.exec(t, "UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", e.sid)
+	e.endedTwoDaysAgo(t)
 	e.exec(t, "UPDATE recording SET retain_until = $2 WHERE session_id = $1", e.sid, until)
 }
 

@@ -122,24 +122,30 @@ UPDATE recording SET deleting_at = now()
 WHERE session_id = (SELECT r.session_id FROM recording r
                     WHERE r.session_id = $1 AND r.org_id = $2
                       AND r.chunks = $3 AND (r.manifest_version IS NOT NULL) = $4::bool
+                      AND EXISTS (SELECT 1 FROM session s WHERE s.id = r.session_id AND s.org_id = r.org_id
+                                    AND s.ended_at = $5::timestamptz AND (s.lost_at IS NULL OR s.gateway_instance_id IS NULL))
                     FOR UPDATE SKIP LOCKED)
 `
 
 type MarkRecordingDeletingParams struct {
-	SessionID uuid.UUID
-	OrgID     uuid.UUID
-	Chunks    int32
-	Finished  bool
+	SessionID    uuid.UUID
+	OrgID        uuid.UUID
+	Chunks       int32
+	Finished     bool
+	SessionEnded time.Time
 }
 
 // Only a recording that has the chunks and the manifest, or none, that were read
-// before, and that nobody writes now: later objects need the row.
+// before, and that nobody writes now: later objects need the row. Its session is over with
+// the end that was read: a later one starts its age anew, and a lost one (lost_at) can come
+// back, unless its instance is deleted.
 func (q *Queries) MarkRecordingDeleting(ctx context.Context, arg MarkRecordingDeletingParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markRecordingDeleting,
 		arg.SessionID,
 		arg.OrgID,
 		arg.Chunks,
 		arg.Finished,
+		arg.SessionEnded,
 	)
 	if err != nil {
 		return 0, err
@@ -194,7 +200,7 @@ type RecordingRetentionCutoffParams struct {
 	KeepSecs float64
 }
 
-// The recordings of the organization that ended before it are due: now minus
+// The recordings of the organization whose last data came before it are due: now minus
 // the shorter of its recording_retention and the plan's keep_secs (0: the plan
 // sets none). No row: neither sets one, recordings are kept for ever.
 func (q *Queries) RecordingRetentionCutoff(ctx context.Context, arg RecordingRetentionCutoffParams) ([]time.Time, error) {

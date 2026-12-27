@@ -67,14 +67,14 @@ func (p *retentionPass) begin(ctx context.Context, o *orgRecordings, row dueReco
 }
 
 // mark marks the recording of row as being deleted, unless it got a chunk or its manifest
-// since it was read, or gets one now (false), or the holds of its organization are not
+// since it was read, or gets one now, or its session has another end (false), or the holds of its organization are not
 // what they were at the question any more (errHoldsChanged). Whoever sets a hold waits for
 // the end of this transaction only and then sees the mark. The lock on the holds comes last
 // and does not wait.
 func (p *retentionPass) mark(ctx context.Context, row dueRecording, seen string) (marked bool, err error) {
 	err = dbx.System(ctx, p.pool, dbx.ReasonRetention, func(tx pgx.Tx) error {
 		n, err := dbq.New(tx).MarkRecordingDeleting(ctx, dbq.MarkRecordingDeletingParams{
-			SessionID: row.SessionID, OrgID: row.OrgID, Chunks: row.Chunks, Finished: row.ManifestVersion != nil})
+			SessionID: row.SessionID, OrgID: row.OrgID, Chunks: row.Chunks, Finished: row.ManifestVersion != nil, SessionEnded: row.SessionEnded})
 		if marked = n == 1; err != nil || !marked {
 			return err
 		}

@@ -37,13 +37,15 @@ func (e recEnv) clock(t *testing.T) (now time.Time) {
 	return now
 }
 
-// lost ends the session of e as the server does when its gateway is silent.
+// lost ends the session of e as the server does when its gateway is silent. The gateway is
+// back then and does not run it any more, so it is over.
 func (e recEnv) lost(t *testing.T) {
 	t.Helper()
 	e.exec(t, "UPDATE gateway_instance SET last_seen_at = now() - interval '3 minutes' WHERE id = $1", e.f.InstanceID)
 	n, err := session.New(e.pool).EndLost(t.Context(), 2*time.Minute)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, n)
+	e.exec(t, "UPDATE session SET lost_at = NULL WHERE id = $1", e.sid)
 }
 
 func (e recEnv) keep30Days(t *testing.T, orgs ...uuid.UUID) {

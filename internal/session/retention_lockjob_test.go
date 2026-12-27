@@ -25,10 +25,11 @@ func (e recEnv) withJobs(t *testing.T, p session.Stores, locks *session.Locks) r
 	return e
 }
 
-// endedAgo ends the session of e ago.
-func (e recEnv) endedAgo(t *testing.T, ago string) {
+// endedTwoDaysAgo ends the session of e, and finishes a finished recording, two days ago.
+func (e recEnv) endedTwoDaysAgo(t *testing.T) {
 	t.Helper()
-	e.exec(t, "UPDATE session SET ended_at = now() - $2::interval, end_reason = 'closed' WHERE id = $1", e.sid, ago)
+	e.exec(t, "UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", e.sid)
+	e.exec(t, "UPDATE recording SET verified_at = now() - interval '2 days' WHERE session_id = $1 AND verified_at IS NOT NULL", e.sid)
 }
 
 // dueWithLockJob is a finished recording of e of 3 chunks that is due and whose
@@ -39,7 +40,7 @@ func (e recEnv) dueWithLockJob(t *testing.T) recEnv {
 	gz, hashes := makeChunks(t, 3)
 	e.ingestAll(t, gz, hashes)
 	require.NoError(t, e.finish(t, 3, sumLen(gz), hashes[2]))
-	e.endedAgo(t, "2 days")
+	e.endedTwoDaysAgo(t)
 	return e
 }
 

@@ -52,3 +52,11 @@ func (s *Service) findLost(ctx context.Context, orgID, instanceID uuid.UUID, act
 		return auditlog.WriteSessions(ctx, tx, auditlog.Event{OrgID: &orgID, ActorKind: "gateway", Action: "session.found"}, found)
 	})
 }
+
+// ForgetLost is Settle for a gateway that the server turns away: a lost session of
+// instanceID that is not in active is over. One that it still runs stays lost.
+func (s *Service) ForgetLost(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID) error {
+	return dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
+		return newStore(tx).ForgetLostSessions(ctx, dbq.ForgetLostSessionsParams{OrgID: orgID, InstanceID: instanceID, Active: active})
+	})
+}

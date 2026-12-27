@@ -21,7 +21,7 @@ func (hd *Handler) admit(ctx context.Context, st *connectStream, g Gateway) (*st
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := hd.checkVersion(ctx, g, first.GetVersion()); err != nil {
+	if err := hd.checkVersion(ctx, g, first); err != nil {
 		return nil, nil, err
 	}
 	serial, _ := ctx.Value(serialKey).(string)
@@ -69,14 +69,19 @@ func (hd *Handler) firstHeartbeat(ctx context.Context, receive func() (*gatewayv
 	}
 }
 
-// checkVersion refuses gateway versions the server does not accept.
-func (hd *Handler) checkVersion(ctx context.Context, g Gateway, version string) error {
-	err := hd.d.Gateways.CheckVersion(ctx, g.OrgID, version)
+// checkVersion refuses gateway versions the server does not accept. The heartbeat of such
+// a gateway still tells which of its lost sessions it does not run any more: nothing else
+// would, as long as it renews its certificate.
+func (hd *Handler) checkVersion(ctx context.Context, g Gateway, hb *gatewayv1.Heartbeat) error {
+	err := hd.d.Gateways.CheckVersion(ctx, g.OrgID, hb.GetVersion())
 	if err == nil {
 		return nil
 	}
 	if errors.Is(err, apperr.ErrFailedPrecondition) {
-		hd.log.WarnContext(ctx, "tunnel: gateway version refused", "instance_id", g.InstanceID, "version", version)
+		hd.log.WarnContext(ctx, "tunnel: gateway version refused", "instance_id", g.InstanceID, "version", hb.GetVersion())
+		if err := hd.d.Sessions.ForgetLost(ctx, g.OrgID, g.InstanceID, hd.activeSessions(g, hb)); err != nil {
+			hd.log.WarnContext(ctx, "tunnel: settle sessions", "instance_id", g.InstanceID, "error", err)
+		}
 	}
 	return hd.fail(ctx, "check gateway version", err)
 }

@@ -95,7 +95,7 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 - `error`: the target or the channel failed, or the target of an `ssh` forward did not take the last input within 60 seconds ([connectors.md](connectors.md#when-the-local-program-leaves-a-forward)).
 - `internal_error`: a panic in a connector or front.
 - `gateway_shutdown`: the gateway drained on SIGTERM.
-- `gateway_lost`: the instance was silent for more than 2 minutes (after all replicas were down together, the check waits 2 minutes after the start), or it is online and does not know the session: it restarted, or its client left while the answer to the start was on its way. Its next heartbeat (every 15 seconds) ends such a session, but not in the first minute after the session start; nothing ran on the target in the second case. A session whose gateway lost only its link can go on after this end. Its recording is complete once the gateway has sent the rest, and a legal hold covers it up to then ([audit-export.md](audit-export.md#retention)).
+- `gateway_lost`: the instance was silent for more than 2 minutes (after all replicas were down together, the check waits 2 minutes after the start), or it is online and does not know the session: it restarted, or its client left while the answer to the start was on its way. Its next heartbeat (every 15 seconds) ends such a session, but not in the first minute after the session start; nothing ran on the target in the second case. This reason is not final: a session whose gateway lost only its link can go on ([below](#a-gateway-without-a-link-to-the-server)), and an end that the gateway reports later replaces it. The recording is complete once the gateway has sent the rest, and a legal hold covers it up to then ([audit-export.md](audit-export.md#retention)).
 - `recording_unavailable`: the recording cannot be kept. Input that the gateway still holds for the target is dropped.
 - `idle_timeout`: no traffic for the idle timeout.
 - `max_duration`: the maximum duration passed.
@@ -312,9 +312,11 @@ With `best_effort`, the sessions of a gateway go on while it has no link to the 
 - They stay in the list of the active sessions, marked **Gateway away**, and the dashboard counts them on their own. In the API they have `gateway_away`.
 - A person can still terminate them ([web-terminal.md](web-terminal.md#terminate)), and a sign-out by the identity provider, a removal of the member or the end of support access asks for their end too. The server keeps the request and sends it with every heartbeat of the gateway, on any replica, until the gateway has ended the session.
 
-The first heartbeat of the gateway decides about each session. One that still runs is open again: `ended_at` and `end_reason` are empty, and the event `session.found` is written. Any other keeps `gateway_lost`. An instance that never comes back leaves its sessions as they are until it is deleted, which happens by itself 24 hours after its certificate expired.
+The first heartbeat of the gateway decides about each session. One that still runs is open again: `ended_at` and `end_reason` are empty, and the event `session.found` is written. Any other keeps `gateway_lost`, unless the spool of the gateway still has its end: that end then replaces it, with the reason, the command, the exit code and the counters. A gateway whose version the server refuses opens none again, but those that it does not run any more are over. An instance that never comes back leaves its sessions as they are until it is deleted, which happens by itself 24 hours after its certificate expired.
 
-The events of such a session are `session.start`, `session.end` with the reason `gateway_lost`, `session.found`, and `session.end` with the real reason. A second loss adds another pair.
+The events of such a session are `session.start`, `session.end` with the reason `gateway_lost`, `session.found`, and `session.end` with the real reason. A second loss adds another pair. A session that ended meanwhile has no `session.found`, only the two `session.end`.
+
+`recording.retention` leaves the recording of such a session alone until the session is over or the instance is deleted.
 
 ## How Werbot protects data
 
