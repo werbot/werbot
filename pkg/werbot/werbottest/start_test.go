@@ -63,6 +63,7 @@ func TestStartRetriesTakenGatewaySSHPort(t *testing.T) {
 	s := Start(t, Options{Gateway: true})
 	assert.Equal(t, 2, envs, "one start on the taken port, one on fresh ports")
 	assert.NotEqual(t, ln.Addr().String(), s.GatewaySSHAddr)
+	requireActs(t, s)
 }
 
 // TestStartRetriesTakenHTTPPort: another process took the HTTP port and
@@ -87,6 +88,18 @@ func TestStartRetriesTakenHTTPPort(t *testing.T) {
 	s := Start(t, Options{})
 	assert.Equal(t, 2, envs, "one start on the taken port, one on fresh ports")
 	assert.NotEqual(t, other.URL, s.URL)
+	requireActs(t, s)
+}
+
+// requireActs: the marks of the installation are those of s, not of a start that failed
+// for its port, so s is not held.
+func requireActs(t *testing.T, s *Server) {
+	t.Helper()
+	var address string
+	var stopped bool
+	require.NoError(t, s.Pool.QueryRow(t.Context(), "SELECT bound_to->>'address', stopped IS NOT NULL FROM installation").Scan(&address, &stopped))
+	assert.Equal(t, s.URL, "http://"+address)
+	assert.False(t, stopped)
 }
 
 // TestStartLogCapture: Options.Log receives the server's JSON log lines.

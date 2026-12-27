@@ -87,9 +87,20 @@ func TestInviteOwnerCommand(t *testing.T) {
 	assert.NotContains(t, out.String(), "WERBOT_OUTBOUND")
 	vars["WERBOT_OUTBOUND"] = "off"
 	require.NoError(t, invite(fx.OrgID, "piet@example.com"))
-	assert.Contains(t, out.String(), "the emails leave only after the installation is confirmed")
+	assert.Contains(t, out.String(), "The emails wait: WERBOT_OUTBOUND is off: ")
+	assert.Contains(t, out.String(), "until the installation is confirmed and the server starts without it.\nTo confirm it: "+confirmCommand)
+	bound, stopped := recordedMarks(t, sys)
+	assert.Empty(t, bound+stopped, "only a server records where it runs")
+	vars["WERBOT_OUTBOUND"] = "on"
+	confirmFor(t, sys, "copy.example.test")
+	require.NoError(t, invite(fx.OrgID, "rosa@example.com"))
+	assert.Contains(t, out.String(), "The emails wait: "+notConfirmed+".\nTo confirm it: "+confirmCommand)
+	assert.NotContains(t, out.String(), "WERBOT_OUTBOUND")
+	confirmFor(t, sys, "localhost:8080")
+	require.NoError(t, invite(fx.OrgID, "sven@example.com"))
+	assert.NotContains(t, out.String(), "The emails wait", "confirmed")
 	var events, foreign int
 	require.NoError(t, sys.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE org_id = $1), count(*) FILTER (WHERE org_id = $2)
 		FROM audit_event WHERE action = 'member.invite'`, fx.OrgID, other.OrgID).Scan(&events, &foreign))
-	assert.Equal(t, [2]int{3, 0}, [2]int{events, foreign})
+	assert.Equal(t, [2]int{5, 0}, [2]int{events, foreign})
 }

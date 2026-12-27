@@ -1,7 +1,6 @@
 package dbtest
 
 import (
-	"context"
 	"net/url"
 	"testing"
 
@@ -23,8 +22,8 @@ func Copy(t testing.TB, pool *pgxpool.Pool) (*pgxpool.Pool, string) {
 	pool.Reset()
 	SystemPool(t, pool).Reset()
 	name := pgx.Identifier{to}.Sanitize()
-	asSuperuser(t, "CREATE DATABASE "+name+" TEMPLATE "+pgx.Identifier{from}.Sanitize()+" OWNER "+testRole.Username)
-	t.Cleanup(func() { asSuperuser(t, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") })
+	Exec(t, "CREATE DATABASE "+name+" TEMPLATE "+pgx.Identifier{from}.Sanitize()+" OWNER "+testRole.Username)
+	t.Cleanup(func() { Exec(t, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") })
 	u.Path = "/" + to
 	p, err := open(u.String())
 	if err != nil {
@@ -34,17 +33,4 @@ func Copy(t testing.TB, pool *pgxpool.Pool) (*pgxpool.Pool, string) {
 	t.Cleanup(func() { owners.Delete(p) })
 	t.Cleanup(p.Close)
 	return p, u.String()
-}
-
-func asSuperuser(t testing.TB, sql string) {
-	t.Helper()
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, cluster.URL())
-	if err != nil {
-		t.Fatalf("dbtest: admin login: %v", err)
-	}
-	defer func() { _ = conn.Close(ctx) }()
-	if _, err := conn.Exec(ctx, sql); err != nil {
-		t.Fatalf("dbtest: %s: %v", sql, err)
-	}
 }

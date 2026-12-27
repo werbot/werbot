@@ -20,6 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/tlsca"
+	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -48,8 +49,8 @@ func inviteOwnerCommand(env cli.Env, opts Options) *cobra.Command {
 				return err
 			}
 			_, err = fmt.Fprintf(env.Stdout, "%s is invited to own %q (%s). Emails go to this address and to the owners it has (%d).\n", email, done.OrgName, done.Reason, done.Owners)
-			if err == nil && env.Getenv("WERBOT_OUTBOUND") == "off" { // inviteOwner has checked the value
-				_, err = fmt.Fprintln(env.Stdout, "WERBOT_OUTBOUND is off: the emails leave only after the installation is confirmed and the server runs without it.")
+			if err == nil && done.waits != "" {
+				_, err = fmt.Fprintln(env.Stdout, done.waits)
 			}
 			return err
 		},
@@ -62,10 +63,17 @@ func inviteOwnerCommand(env cli.Env, opts Options) *cobra.Command {
 	return cmd
 }
 
+// invitedOwner is the invitation and what its emails wait for in a held server; "":
+// nothing.
+type invitedOwner struct {
+	identity.OperatorInvite
+	waits string
+}
+
 // inviteOwner wires the services with mods, the license and the plans as the server
 // does, for whether an owner can sign in depends on them, and starts none of them: the
 // emails wait in the queue for the server.
-func inviteOwner(ctx context.Context, env cli.Env, opts Options, mods []sdk.Module, orgID uuid.UUID, email string) (done identity.OperatorInvite, err error) {
+func inviteOwner(ctx context.Context, env cli.Env, opts Options, mods []sdk.Module, orgID uuid.UUID, email string) (done invitedOwner, err error) {
 	cfg, err := config.Load(env.Getenv)
 	if err != nil {
 		return done, err
@@ -97,5 +105,23 @@ func inviteOwner(ctx context.Context, env cli.Env, opts Options, mods []sdk.Modu
 		return done, err
 	}
 	defer host.Close()
-	return s.Identity.InviteOwnerByOperator(ctx, orgID, email)
+	standing, _, err := marksOf(cfg, pool).Look(ctx) // it changes nothing, so before the invitation
+	if err != nil {
+		return done, err
+	}
+	done.waits = heldMail(standing)
+	done.OperatorInvite, err = s.Identity.InviteOwnerByOperator(ctx, orgID, email)
+	return done, err
+}
+
+// heldMail says what the emails of a server that stands as s wait for; "": nothing.
+func heldMail(s system.Standing) string {
+	if s.Held == "" {
+		return ""
+	}
+	text := "The emails wait: " + heldMessage(s) + "."
+	if s.Unconfirmed {
+		text += "\nTo confirm it: " + confirmCommand
+	}
+	return text
 }

@@ -43,4 +43,6 @@ func TestPurgeLeaveStorageCommand(t *testing.T) {
 	var by string
 	require.NoError(t, sys.QueryRow(t.Context(), "SELECT purge_report->'left'->'s3'->>'by' FROM organization WHERE id = $1", a.ID).Scan(&by))
 	assert.Equal(t, a.Admin.String(), by)
+	bound, stopped := recordedMarks(t, sys)
+	assert.Empty(t, bound+stopped, "only a server records where it runs")
 }

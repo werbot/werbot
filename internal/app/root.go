@@ -73,6 +73,7 @@ func NewRootCommand(env cli.Env, opts Options) *cobra.Command {
 		migrateCommand(env),
 		setupCommand(env),
 		purgeLeaveStorageCommand(env),
+		installationCommand(env),
 		inviteOwnerCommand(env, opts),
 		cli.VersionCommand(env),
 		&cobra.Command{
@@ -118,8 +119,10 @@ func runServer(ctx context.Context, args []string, env cli.Env, opts Options) er
 		return err
 	}
 	defer pool.Close()
+	inst := newInstallation(cfg, pool, logger)
+	defer inst.remind(ctx)()
 	return serve(ctx, cfg, logger, pool, mods, uiFS(), serveOpts{CA: boot.CA, Signer: boot.Signer, Box: box,
-		WithGateway: withGateway, Getenv: env.Getenv, LicenseKeys: opts.LicenseKeys, OrgPlans: opts.OrgPlans, Hold: holdOf(cfg, logger)})
+		WithGateway: withGateway, Getenv: env.Getenv, LicenseKeys: opts.LicenseKeys, OrgPlans: opts.OrgPlans, Hold: inst.hold})
 }
 
 // setDefaultLog makes logger the default of slog, for the calls without a

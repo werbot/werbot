@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
-	"log/slog"
 	"sync/atomic"
+	"time"
 
-	"github.com/werbot/werbot/internal/platform/config"
+	hostmodules "github.com/werbot/werbot/internal/modules"
+	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/tunnel"
 )
 
 // heldText is what a gateway and a new gateway get from a held server.
@@ -16,37 +18,56 @@ const heldText = "Werbot is waiting for its operator to confirm this installatio
 //
 // It has three places, and whatever acts without a user belongs behind one of
 // them: River and the background work of the modules (start), the gateway tunnel
-// (tunnel) and new gateways (enroll). The other goroutines of serve run in a held
+// (tunnel) and new gateways (holdEnroll). The other goroutines of serve run in a held
 // server too, for none of them reaches anything outside the installation by itself:
 // the relay, the NOTIFY listener with its reloaders, the license reloader, the look
-// for secrets to reseal, which only queues jobs, the embedded gateway, which has no
-// rules to act on without the tunnel, and the HTTP servers. A request still does what
-// it asks for, also outside: a sign-in, the refresh of a token, the check of a bucket.
+// for secrets to reseal, which only queues jobs, the hourly look at the installation,
+// which only logs, the embedded gateway, which has no rules to act on without the
+// tunnel, and the HTTP servers. A request still does what it asks for, also outside: a
+// sign-in, the refresh of a token, the check of a bucket.
 //
 // A nil hold holds nothing.
 type hold struct {
 	wait    func(context.Context) bool
+	since   time.Time // of the stop, which may be older than this process
 	over    atomic.Bool
 	settled chan struct{} // closed once nothing starts any more
 	failed  chan error    // why the start after the wait failed
 }
 
-// newHold holds until wait reports true; false means that its context ended. A nil
-// wait gives a nil hold.
+// newHold holds until wait reports true; false means that its context ended.
 func newHold(wait func(context.Context) bool) *hold {
-	if wait == nil {
-		return nil
-	}
 	return &hold{wait: wait, settled: make(chan struct{}), failed: make(chan error, 1)}
 }
 
-// holdOf is the wait of newHold for a server with cfg.
-func holdOf(cfg config.Config, logger *slog.Logger) func(context.Context) bool {
-	if !cfg.OutboundOff {
-		return nil
+// begin decides with o.Hold whether s is held, then starts its background work or lets
+// it wait. o.Hold may record the marks of the installation. All ports of serve are open
+// by then, so a start that fails for a taken port has recorded nothing.
+func (o serveOpts) begin(ctx, pctx context.Context, host *hostmodules.Host, s *services, hub *tunnel.Hub, reg *metrics.Registry) (<-chan struct{}, error) {
+	if o.Hold != nil {
+		var err error
+		if s.hold, err = o.Hold(ctx); err != nil {
+			return nil, err
+		}
 	}
-	logger.Warn("WERBOT_OUTBOUND is off: sessions, mail, background jobs and deletions are stopped until the server starts without it")
-	return func(ctx context.Context) bool { <-ctx.Done(); return false }
+	s.hold.measure(reg)
+	return startBackground(ctx, pctx, host, s, hub)
+}
+
+// measure registers the metrics of h.
+func (h *hold) measure(reg *metrics.Registry) {
+	reg.GaugeFunc("werbot_outbound_stopped", "1 while this server is held: it does nothing by itself.", func() int64 {
+		if h.held() {
+			return 1
+		}
+		return 0
+	})
+	reg.GaugeFunc("werbot_outbound_stopped_seconds", "Seconds since the installation was stopped, 0 on a server that acts.", func() int64 {
+		if h.held() {
+			return int64(time.Since(h.since).Seconds())
+		}
+		return 0
+	})
 }
 
 func (h *hold) held() bool { return h != nil && !h.over.Load() }

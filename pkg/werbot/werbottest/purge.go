@@ -11,6 +11,7 @@ import (
 
 	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
@@ -41,6 +42,15 @@ func LegalHoldWindows(t testing.TB, pool *pgxpool.Pool) (windows []recordings.Wi
 		return err
 	})
 	return windows, err
+}
+
+// PasswordChanges is what the core itself finds in the database of pool about resources
+// that can get a new password once a held installation is confirmed.
+func PasswordChanges(t testing.TB, pool *pgxpool.Pool) int64 {
+	t.Helper()
+	a, err := system.Installation{Pool: pool}.Awaiting(context.Background())
+	require.NoError(t, err)
+	return a.Passwords
 }
 
 // LockLegalHolds runs fn as the retention of the core drops events: with the holds,

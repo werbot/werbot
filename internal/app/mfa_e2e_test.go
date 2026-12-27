@@ -150,7 +150,7 @@ func TestE2EMFAConfirmedAcrossReplicas(t *testing.T) {
 	passkey := enrollPasskey(t, m.web, m.webURL)
 	httpB := freeAddr(t)
 	b := startRun(t, []string{"server"}, env(map[string]string{
-		"WERBOT_DATABASE_URL": m.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpB, "WERBOT_PUBLIC_URL": "http://" + httpB,
+		"WERBOT_DATABASE_URL": m.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpB, "WERBOT_PUBLIC_URL": m.url,
 		"WERBOT_WEB_URL": m.webURL, "WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": freeAddr(t),
 		"WERBOT_DATA_DIR": t.TempDir(), "WERBOT_ENV": "development",
 	})).healthy(t)

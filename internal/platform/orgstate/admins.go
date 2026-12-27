@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -43,6 +44,19 @@ func RequireAdmin(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
 		return errAdminNoMore
 	}
 	return nil
+}
+
+// AdminByEmail is the instance admin whom an operator names in a shell for a change of the
+// installation; nobody else is apperr.ErrPermissionDenied. Call it like RequireAdmin.
+func AdminByEmail(ctx context.Context, tx pgx.Tx, email string) (id uuid.UUID, err error) {
+	err = tx.QueryRow(ctx, "SELECT id FROM users WHERE lower(email) = lower($1) AND instance_admin", strings.TrimSpace(email)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return id, fmt.Errorf("%q is not the email of an instance admin: %w", email, apperr.ErrPermissionDenied)
+	}
+	if err != nil {
+		return id, fmt.Errorf("orgstate: look for the instance admin: %w", err)
+	}
+	return id, nil
 }
 
 // activeMembers are the people whose account works in an organization: they have accepted

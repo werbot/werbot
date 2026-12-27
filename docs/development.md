@@ -61,6 +61,7 @@ Server commands:
 - `gateway` runs a standalone gateway instance (`./bin/werbot-server gateway --help` lists the flags: `--server`, `--join-token`, `--data-dir`, `--ssh-addr`, `--proxy-protocol`, `--name`, `--idle-timeout`, `--http-addr`, `--drain-timeout`, `--max-sessions`, `--spool-max`, `--max-duration`, and the flag-only `--insecure-enroll`).
 - `migrate` runs migrations (schema and River job queue) and exits.
 - `setup` creates the first account and its organization on an installation without accounts ([docs/organizations.md](organizations.md#set-up-on-the-server)).
+- `installation confirm --by <email of an instance admin>` confirms that the database and the address of its environment are those of the installation, for a server that found others at its start or before a planned change. The first run shows what has changed and what follows and prints the command with the code that confirms exactly this change; it exits with 1.
 - `web` serves the UI and proxies the API and `/mcp` to a separate `server`.
 - `version` prints the build version.
 - `healthcheck` probes `GET http://<WERBOT_HTTP_ADDR>/healthz` of a local server for 3s (empty or unspecified host becomes `127.0.0.1`) and exits 0 on `200`, 1 otherwise; it reads no other config, so it works without `WERBOT_DATABASE_URL`.

@@ -62,7 +62,7 @@ var plainNames = map[string]string{
 		"failed front gateway_instance_id held key_fingerprint kind left_out mount path paths reason reasons refetch rows " +
 		"session_id store t tables transport version version_id", // path: of a secret in a store
 	"internal/supportaccess": "access_lost duration expires_at method object org_id reason requester_name role session_id ticket user_id",
-	"internal/system":        "customer expires_at features from license_id to",
+	"internal/system":        "customer expires_at features from license_id to via",
 }
 
 // TestSupportTextIsDecided asks for a decision about every name in the data of an event,

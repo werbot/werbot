@@ -24,8 +24,8 @@ import (
 // was opened with and, for --with-gateway, the environment of the embedded
 // gateway. CIMDClient fetches client ID metadata documents and makes the
 // upstream OAuth calls of mcp resources (nil: safehttp clients; tests trust
-// local servers). LicenseKeys and OrgPlans come from Options. Hold is the wait of
-// newHold.
+// local servers). LicenseKeys and OrgPlans come from Options. Hold decides whether
+// the server is held.
 type serveOpts struct {
 	CA          *tlsca.CA
 	Signer      *session.Signer
@@ -33,17 +33,17 @@ type serveOpts struct {
 	WithGateway bool
 	Getenv      func(string) string
 	CIMDClient  *http.Client
-	LicenseKeys map[string]ed25519.PublicKey // trusted license issuers; nil trusts none
-	OrgPlans    sdk.OrgPlans                 // nil: only a module adds a source
-	Hold        func(context.Context) bool   // nil: the server acts from its start
+	LicenseKeys map[string]ed25519.PublicKey         // trusted license issuers; nil trusts none
+	OrgPlans    sdk.OrgPlans                         // nil: only a module adds a source
+	Hold        func(context.Context) (*hold, error) // nil: the server acts from its start
 }
 
 // serve runs the main HTTP server (and the metrics server when cfg.MetricsAddr
 // is set), the gateway tunnel on cfg.GatewayAddr, the relay on
 // cfg.InternalAddr, the NOTIFY listener, the license reloader, the River
 // client with the background work of the licensed modules and, with
-// o.WithGateway, the embedded gateway until ctx ends. With o.Hold the River
-// client, that work and the tunnel wait for it (hold). Then it drains /readyz,
+// o.WithGateway, the embedded gateway until ctx ends. When o.Hold holds the
+// server, the River client, that work and the tunnel wait (hold). Then it drains /readyz,
 // lets the embedded gateway drain its sessions (it still needs the tunnel),
 // closes the tunnel streams, stops the relay (its browser streams close and
 // its replica row goes), shuts the HTTP servers down and stops River, each
@@ -59,7 +59,6 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		return err
 	}
 	defer s.Keys.Close() // after everything below stopped
-	s.hold = newHold(o.Hold)
 	if err := loadLicenses(ctx, cfg, pool, s, o.LicenseKeys, logger); err != nil {
 		return err
 	}
@@ -86,7 +85,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	gctx, gcancel := context.WithCancel(ctx) // ends when serve begins to stop
 	defer gcancel()
 	hub := tunnel.NewHub()
-	licensing, err := startBackground(gctx, pctx, r.host, s, hub)
+	licensing, err := o.begin(gctx, pctx, r.host, s, hub, reg)
 	if err != nil {
 		closeAll(append(l.http, l.gateway, l.relay))
 		return err

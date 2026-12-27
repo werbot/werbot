@@ -196,6 +196,8 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_relay_rejected_total{reason}` | server | Streams refused by this replica; `reason` is `origin`, `limit` (the replica is full), `user_limit` (one person holds 250), `timeout`, `ticket` or `unavailable`, for an SSH relay also `rate`, `auth`, `not_found` or `plan_limit`. |
 | `werbot_snapshot_pushes_total` | server | Policy snapshots sent to gateways. |
 | `werbot_snapshot_builds_cut_total` | server | Policy snapshot builds of this replica that were cut at their limit of 10 seconds, for all organizations together; the log line `tunnel: build snapshot, cut at the time limit` names the organization ([PostgreSQL](#postgresql)). |
+| `werbot_outbound_stopped` | server | 1 while this replica waits for the confirmation of the installation or runs with `WERBOT_OUTBOUND=off`: no sessions, mail, background jobs or deletions. 0 is normal (gauge). The log says why, at the start and once an hour. |
+| `werbot_outbound_stopped_seconds` | server | Seconds since the installation was stopped, restarts included; 0 on a replica that works (gauge). |
 | `werbot_db_pool_acquired_conns` | server | Database pool connections in use (gauge). |
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |
 | `werbot_db_system_tx_total{reason}` | server | Database transactions run as `werbot_system`, outside one organization ([database-roles.md](database-roles.md#organization-context)); `reason` is the reason the code gives, for example `login`, `maintenance` or `module` (every `Host.System` of a module). |

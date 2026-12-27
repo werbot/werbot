@@ -12,8 +12,9 @@ import (
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
-// moduleHolds has the legal holds that the Enterprise module worm keeps. It is the only
-// table of a module that the core reads, and only here. The rule is that a module
+// moduleHolds has the legal holds that the Enterprise module worm keeps. The core reads
+// only two other tables of a module, those of rotation, for a number that it prints
+// (internal/system/awaiting.go), and moduleHolds only here. The rule is that a module
 // answers for its own tables. But a hold outlives a move back to a build without that
 // module, where nobody would answer, and a deletion cannot be undone. So the core looks
 // for itself, and what it finds only ever forbids. werbot-ee tests this against the

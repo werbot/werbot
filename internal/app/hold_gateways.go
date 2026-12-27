@@ -8,7 +8,6 @@ import (
 	"connectrpc.com/connect"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
-	"github.com/werbot/werbot/internal/inventory"
 )
 
 func errHeld() error {
@@ -30,13 +29,14 @@ func (h *hold) tunnel(next http.Handler) http.Handler {
 	})
 }
 
-// enroll refuses new gateways in a held server and spends no join token, except for
-// the embedded gateway of this process, which nothing else knows.
-func (h *hold) enroll(gws *inventory.Gateways) connect.HandlerOption {
+// holdEnroll refuses new gateways in a held server and spends no join token, except for
+// the embedded gateway of this process, which nothing else knows. s.hold is read with
+// each request: it is not decided yet when the routes are built.
+func (s *services) holdEnroll() connect.HandlerOption {
 	return connect.WithInterceptors(connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			m, _ := req.Any().(*werbotv1.EnrollRequest)
-			if h.held() && !gws.IsSystemToken(m.GetJoinToken()) {
+			if s.hold.held() && !s.Gateways.IsSystemToken(m.GetJoinToken()) {
 				return nil, errHeld()
 			}
 			return next(ctx, req)

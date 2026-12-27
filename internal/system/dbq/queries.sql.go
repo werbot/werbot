@@ -13,6 +13,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clusterNumber = `-- name: ClusterNumber :one
+SELECT system_identifier::text FROM pg_control_system()
+`
+
+func (q *Queries) ClusterNumber(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, clusterNumber)
+	var system_identifier string
+	err := row.Scan(&system_identifier)
+	return system_identifier, err
+}
+
 const deleteLicense = `-- name: DeleteLicense :many
 DELETE FROM license RETURNING id
 `
@@ -35,6 +46,30 @@ func (q *Queries) DeleteLicense(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const gatewaysLeft = `-- name: GatewaysLeft :one
+SELECT coalesce(min(i.cert_expires_at) FILTER (WHERE i.cert_expires_at > now()), 'epoch')::timestamptz AS until,
+       count(*) FILTER (WHERE i.cert_expires_at > $1 AND i.cert_expires_at <= now()) AS expired,
+       count(*) AS total
+FROM gateway_instance i
+JOIN gateway g ON g.id = i.gateway_id
+WHERE g.name <> 'local'
+`
+
+type GatewaysLeftRow struct {
+	Until   time.Time
+	Expired int64
+	Total   int64
+}
+
+// For the gateways outside the servers, so without the pool "local": when the first
+// certificate that is still valid ends (the epoch: there is none), and how many have ended since.
+func (q *Queries) GatewaysLeft(ctx context.Context, since time.Time) (GatewaysLeftRow, error) {
+	row := q.db.QueryRow(ctx, gatewaysLeft, since)
+	var i GatewaysLeftRow
+	err := row.Scan(&i.Until, &i.Expired, &i.Total)
+	return i, err
 }
 
 const getLicense = `-- name: GetLicense :one
@@ -89,6 +124,36 @@ func (q *Queries) InstallationID(ctx context.Context) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const installationMarks = `-- name: InstallationMarks :one
+SELECT coalesce(i.bound_to, 'null')::jsonb AS bound_to, coalesce(i.stopped, 'null')::jsonb AS stopped, 'installation'::regclass::oid::bigint AS table_oid,
+       (SELECT d.oid FROM pg_catalog.pg_database d WHERE d.datname = current_database())::bigint AS database_oid,
+       (i.setup_at IS NOT NULL OR EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM organization))::bool AS set_up
+FROM installation i
+`
+
+type InstallationMarksRow struct {
+	BoundTo     []byte
+	Stopped     []byte
+	TableOid    int64
+	DatabaseOid int64
+	SetUp       bool
+}
+
+// The recorded marks, the JSON null for none, and those of this database. set_up: somebody
+// has set up the installation, or it has data that something else than Setup has created.
+func (q *Queries) InstallationMarks(ctx context.Context) (InstallationMarksRow, error) {
+	row := q.db.QueryRow(ctx, installationMarks)
+	var i InstallationMarksRow
+	err := row.Scan(
+		&i.BoundTo,
+		&i.Stopped,
+		&i.TableOid,
+		&i.DatabaseOid,
+		&i.SetUp,
+	)
+	return i, err
 }
 
 const installationUsage = `-- name: InstallationUsage :one
@@ -230,6 +295,49 @@ func (q *Queries) OrganizationIDs(ctx context.Context) ([]uuid.UUID, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const organizationsToDelete = `-- name: OrganizationsToDelete :many
+SELECT name, purge_after::timestamptz AS due FROM organization WHERE state = 'pending_deletion' AND purge_after IS NOT NULL ORDER BY purge_after, id
+`
+
+type OrganizationsToDeleteRow struct {
+	Name string
+	Due  time.Time
+}
+
+func (q *Queries) OrganizationsToDelete(ctx context.Context) ([]OrganizationsToDeleteRow, error) {
+	rows, err := q.db.Query(ctx, organizationsToDelete)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrganizationsToDeleteRow
+	for rows.Next() {
+		var i OrganizationsToDeleteRow
+		if err := rows.Scan(&i.Name, &i.Due); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setInstallationMarks = `-- name: SetInstallationMarks :exec
+UPDATE installation SET bound_to = $1::jsonb, stopped = nullif($2::jsonb, 'null')
+`
+
+type SetInstallationMarksParams struct {
+	BoundTo []byte
+	Stopped []byte
+}
+
+func (q *Queries) SetInstallationMarks(ctx context.Context, arg SetInstallationMarksParams) error {
+	_, err := q.db.Exec(ctx, setInstallationMarks, arg.BoundTo, arg.Stopped)
+	return err
 }
 
 const setLicenseState = `-- name: SetLicenseState :exec

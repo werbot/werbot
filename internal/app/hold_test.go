@@ -52,13 +52,15 @@ func startHeld(t *testing.T, pool *pgxpool.Pool, mods []sdk.Module, edit func(*s
 	o := testServeOpts(t, cfg, pool)
 	o.LicenseKeys = testLicenseKeys
 	released, release := context.WithCancel(context.Background())
-	o.Hold = func(ctx context.Context) bool {
-		select {
-		case <-released.Done():
-			return true
-		case <-ctx.Done():
-			return false
-		}
+	o.Hold = func(context.Context) (*hold, error) {
+		return newHold(func(ctx context.Context) bool {
+			select {
+			case <-released.Done():
+				return true
+			case <-ctx.Done():
+				return false
+			}
+		}), nil
 	}
 	if edit != nil {
 		edit(&o)
@@ -109,16 +111,12 @@ const (
 // testLicenseKey.
 func outboundServer(t *testing.T, dbURL, outbound string) replica {
 	t.Helper()
-	httpAddr := freeAddr(t)
-	return startRunWith(t, []string{"server"}, env(map[string]string{
-		"WERBOT_DATABASE_URL": dbURL, "WERBOT_HTTP_ADDR": httpAddr, "WERBOT_PUBLIC_URL": "http://" + httpAddr,
-		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": freeAddr(t), "WERBOT_DATA_DIR": t.TempDir(),
-		"WERBOT_ENV": "development", "WERBOT_OUTBOUND": outbound,
-	}), Options{LicenseKeys: testLicenseKeys}).healthy(t)
+	return startMarked(t, dbURL, testPublicURL, map[string]string{"WERBOT_OUTBOUND": outbound}).replica
 }
 
 // With WERBOT_OUTBOUND=off no job runs and no module leader starts, while the API
-// works and queues jobs. The next server without the variable does all of it.
+// works and queues jobs. The next server without the variable does all of it once the
+// installation is confirmed, for its marks were not recorded before.
 func TestOutboundOff(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
 	sys := dbtest.SystemPool(t, pool)
@@ -144,6 +142,7 @@ func TestOutboundOff(t *testing.T) {
 	r.stop()
 	assert.Zero(t, countRows(t, sys, jobsTouched), "the stop runs none either")
 
+	confirmFor(t, sys, "localhost:8080")
 	outboundServer(t, dbURL, "")
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		assert.GreaterOrEqual(c, countRows(t, sys, "SELECT count(*) FROM river_job WHERE kind IN ('send_email', 'license.check') AND state = 'completed'"), 2)

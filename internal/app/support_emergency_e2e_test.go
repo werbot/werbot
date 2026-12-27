@@ -22,13 +22,13 @@ func emergencyTo(org uuid.UUID) string {
 	return strings.Replace(askFor(org), `"duration"`, `"emergency": true, "duration"`, 1)
 }
 
-// replicaWith runs one more server on the database of s.
+// replicaWith runs one more server on the database and under the address of s.
 func (s *stack) replicaWith(t *testing.T) (r replica, tunnel string) {
 	t.Helper()
 	httpAddr, tunnel := freeAddr(t), freeAddr(t)
 	return startRun(t, []string{"server"}, env(map[string]string{"WERBOT_DATABASE_URL": s.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpAddr,
-		"WERBOT_PUBLIC_URL": "http://" + httpAddr, "WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": tunnel, "WERBOT_DATA_DIR": t.TempDir(),
-		"WERBOT_ENV": "development"})).healthy(t), tunnel
+		"WERBOT_PUBLIC_URL": s.url, "WERBOT_WEB_URL": "http://" + httpAddr, // the origin of its browsers
+		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": tunnel, "WERBOT_DATA_DIR": t.TempDir(), "WERBOT_ENV": "development"})).healthy(t), tunnel
 }
 
 var possibleAgain = regexp.MustCompile(`possible again at (\S+): `)
