@@ -80,6 +80,7 @@ type running struct {
 	servers                                    []*http.Server
 	errc, plane, embedded                      chan error
 	relayDone, listening, licensing, resealing <-chan struct{}
+	hold                                       *hold
 	hub                                        *tunnel.Hub
 	planeDone, embeddedDone                    bool
 }
@@ -97,10 +98,11 @@ func startReseal(ctx context.Context, s *services) <-chan struct{} {
 }
 
 // wait blocks until a server, the gateway tunnel or the embedded gateway
-// stops or ctx ends; it returns the error that ends serve.
+// stops, the start of a held server fails or ctx ends; it returns the error that ends serve.
 func (r *running) wait(ctx context.Context) (err error) {
 	select {
 	case err = <-r.errc:
+	case err = <-r.hold.failure():
 	case err = <-r.plane:
 		r.planeDone = true
 	case err = <-r.embedded:
@@ -150,6 +152,7 @@ func (r *running) stop(ctx context.Context, pcancel context.CancelFunc, s *servi
 	<-r.resealing
 	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer rcancel()
+	r.hold.settle(rctx) // River never starts after it stopped
 	if rerr := s.Jobs.Stop(rctx); rerr != nil {
 		logger.Error("river stop", "error", rerr)
 	}

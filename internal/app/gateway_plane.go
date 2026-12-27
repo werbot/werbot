@@ -85,7 +85,7 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 	defer stopRun()
 	var protos http.Protocols
 	protos.SetHTTP2(true)
-	srv := &http.Server{Handler: mux, TLSConfig: tlsCfg, Protocols: &protos, ReadHeaderTimeout: 10 * time.Second, HTTP2: tunnelHTTP2(),
+	srv := &http.Server{Handler: s.hold.tunnel(mux), TLSConfig: tlsCfg, Protocols: &protos, ReadHeaderTimeout: 10 * time.Second, HTTP2: tunnelHTTP2(),
 		ErrorLog: logging.HTTP(logger, nil)}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(ln, "", "") }()

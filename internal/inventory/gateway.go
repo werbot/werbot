@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -84,7 +85,8 @@ type Gateways struct {
 	webURL string // WERBOT_WEB_URL: the relay URL of a pool starts with it
 	broken hourly // pools whose host key cannot be opened, for the log
 
-	portion int32 // clearPortion
+	portion     int32                  // clearPortion
+	systemToken atomic.Pointer[[]byte] // hash of the last system token, see IsSystemToken
 
 	PlanLimits *limits.Service // nil: no limit of pools; set before the first Create
 	Sessions   SessionEnder    // nil: Delete and DeleteInstance leave the sessions alone; set before the first one

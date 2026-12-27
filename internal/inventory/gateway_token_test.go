@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
@@ -111,6 +112,28 @@ func TestListJoinTokens(t *testing.T) {
 	assert.Equal(t, id2, list[1].ID)
 	assert.NotNil(t, list[1].RevokedAt)
 	assert.NotContains(t, fmt.Sprintf("%+v", list), secret(tok1), "no secret in the listing")
+}
+
+// Only the last token of the embedded gateway is a system token, not one that a user
+// made for the pool "local" and not one of another process.
+func TestIsSystemToken(t *testing.T) {
+	e := gwSetup(t)
+	first, err := e.gw.CreateSystemJoinToken(t.Context(), e.org)
+	require.NoError(t, err)
+	assert.True(t, e.gw.IsSystemToken(first))
+	last, err := e.gw.CreateSystemJoinToken(t.Context(), e.org)
+	require.NoError(t, err)
+	assert.True(t, e.gw.IsSystemToken(last))
+	assert.False(t, e.gw.IsSystemToken(first))
+
+	var local uuid.UUID
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT id FROM gateway WHERE org_id = $1 AND name = 'local'", e.org).Scan(&local))
+	_, user, _, err := e.gw.CreateJoinToken(e.ctx, local, 0, 1)
+	require.NoError(t, err)
+	for _, token := range []string{user, "", "wjt_x.y"} {
+		assert.False(t, e.gw.IsSystemToken(token), token)
+	}
+	assert.False(t, inventory.NewGateways(e.pool, nil, nil, "").IsSystemToken(last), "another process")
 }
 
 func TestCreateSystemJoinToken(t *testing.T) {

@@ -48,6 +48,9 @@ func inviteOwnerCommand(env cli.Env, opts Options) *cobra.Command {
 				return err
 			}
 			_, err = fmt.Fprintf(env.Stdout, "%s is invited to own %q (%s). Emails go to this address and to the owners it has (%d).\n", email, done.OrgName, done.Reason, done.Owners)
+			if err == nil && env.Getenv("WERBOT_OUTBOUND") == "off" { // inviteOwner has checked the value
+				_, err = fmt.Fprintln(env.Stdout, "WERBOT_OUTBOUND is off: the emails leave only after the installation is confirmed and the server runs without it.")
+			}
 			return err
 		},
 	}

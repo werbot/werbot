@@ -24,6 +24,7 @@ import (
 type Service struct {
 	pool  *pgxpool.Pool
 	hooks []endHook
+	jobsClock
 }
 
 // New returns a Service over pool.

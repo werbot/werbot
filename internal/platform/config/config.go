@@ -74,6 +74,10 @@ type Config struct {
 	// SafeHTTPAllow (WERBOT_SAFEHTTP_ALLOW): the private addresses module
 	// clients (sdk.Host.SafeHTTP) may dial; empty allows none.
 	SafeHTTPAllow safehttp.Allow
+
+	// OutboundOff (WERBOT_OUTBOUND=off, default on) keeps the server from acting
+	// by itself: no jobs, no mail, no gateways.
+	OutboundOff bool
 }
 
 // Vars lists every environment variable Load reads, in contract order.
@@ -86,7 +90,7 @@ func Vars() []string {
 		"WERBOT_LOCAL_POOL_ALLOW_LOOPBACK",
 		"WERBOT_RECORDINGS_S3_ENDPOINT", "WERBOT_RECORDINGS_S3_BUCKET", "WERBOT_RECORDINGS_S3_REGION",
 		"WERBOT_RECORDINGS_S3_ACCESS_KEY", "WERBOT_RECORDINGS_S3_SECRET_KEY", "WERBOT_GEOIP_URL",
-		"WERBOT_INTERNAL_ADDR", "WERBOT_INTERNAL_URL", "WERBOT_AUDIT_RETENTION", "WERBOT_SAFEHTTP_ALLOW",
+		"WERBOT_INTERNAL_ADDR", "WERBOT_INTERNAL_URL", "WERBOT_AUDIT_RETENTION", "WERBOT_SAFEHTTP_ALLOW", "WERBOT_OUTBOUND",
 	}
 }
 
@@ -155,13 +159,18 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	c.InternalAddr, c.InternalURL, err = loadInternal(getenv)
-	var retentionErr, allowErr error
+	var retentionErr, allowErr, outboundErr error
 	c.AuditRetention, retentionErr = auditRetention(getenv("WERBOT_AUDIT_RETENTION"))
 	c.SafeHTTPAllow, allowErr = safeHTTPAllow(getenv("WERBOT_SAFEHTTP_ALLOW"))
-	if err = errors.Join(checkGeoIPURL(c.GeoIPURL), err, retentionErr, allowErr); err != nil {
+	c.OutboundOff, outboundErr = outboundOff(getenv("WERBOT_OUTBOUND"))
+	if err = errors.Join(checkGeoIPURL(c.GeoIPURL), err, retentionErr, allowErr, outboundErr); err != nil {
 		return Config{}, err
 	}
 	return c, nil
+}
+
+func outboundOff(v string) (bool, error) {
+	return v == "off", oneOf("WERBOT_OUTBOUND", v, "", "on", "off")
 }
 
 func loadRecordingsS3(getenv func(string) string) (RecordingsS3, error) {

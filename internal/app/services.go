@@ -133,6 +133,7 @@ type services struct {
 	pool       *pgxpool.Pool        // the login rate limits of /api/sso/
 	modules    *hostmodules.Host    // the approval channels of accessChannels, agenticChannels and supportChannels; initModules sets it
 	registries moduleRegistries     // the key stores the modules add in Init
+	hold       *hold                // nil: the server acts from its start; serve sets it
 }
 
 // newServices wires the services and this replica's relay (not started),

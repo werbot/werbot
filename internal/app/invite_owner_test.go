@@ -84,8 +84,12 @@ func TestInviteOwnerCommand(t *testing.T) {
 	assert.Contains(t, out.String(), "olaf@example.com is invited to own ")
 	assert.Contains(t, out.String(), "(no_sign_in)")
 	assert.NotContains(t, out.String(), "/invite/", "the link goes to the invited person only")
+	assert.NotContains(t, out.String(), "WERBOT_OUTBOUND")
+	vars["WERBOT_OUTBOUND"] = "off"
+	require.NoError(t, invite(fx.OrgID, "piet@example.com"))
+	assert.Contains(t, out.String(), "the emails leave only after the installation is confirmed")
 	var events, foreign int
 	require.NoError(t, sys.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE org_id = $1), count(*) FILTER (WHERE org_id = $2)
 		FROM audit_event WHERE action = 'member.invite'`, fx.OrgID, other.OrgID).Scan(&events, &foreign))
-	assert.Equal(t, [2]int{2, 0}, [2]int{events, foreign})
+	assert.Equal(t, [2]int{3, 0}, [2]int{events, foreign})
 }

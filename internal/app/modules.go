@@ -100,28 +100,20 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 	return host, s.newJobs(pool, logger)
 }
 
-// startBackground starts the River client of s, the background work of the
-// licensed modules and the license reloader, before any request is served.
-// The reloader reports every change since the state host.Start acted on, a
-// license set before it ran included. River
-// does not run on ctx (cancelling it aborts running jobs; serve stops it).
-// A module that cannot start fails the server (an operator sees it at once),
-// with River stopped again. On a license change every cached plan is dropped
-// (its source may depend on the license, which is loaded by then), module
-// work starts or stops and every snapshot is resent (the gateways' grants);
-// every other reload
-// (NOTIFY, hourly) retries a module whose start failed since. Leaders stop
-// with pctx; nothing waits for one that ignores it (the host logs it after
-// 10s). The channel closes when the reloader ended.
+// startBackground starts the license reloader and, behind s.hold, the work of
+// startWork, before any request is served. ctx ends when serve begins to stop. The
+// reloader reports every change since the state that was loaded before the modules
+// started, a license set before it ran included. On a license change every cached
+// plan is dropped (its source may depend on the license, which is loaded by then),
+// module work starts or stops and every snapshot is resent (the gateways' grants);
+// every other reload (NOTIFY, hourly) retries a module whose start failed since.
+// The host starts no module work before startWork did. The channel closes when the
+// reloader ended.
 func startBackground(ctx, pctx context.Context, host *hostmodules.Host, s *services, hub *tunnel.Hub) (<-chan struct{}, error) {
-	if err := s.Jobs.Start(context.WithoutCancel(ctx)); err != nil {
+	since := s.Licenses.Current()
+	host.Attach(s.Jobs)
+	if err := s.hold.start(ctx, func() error { return startWork(ctx, pctx, host, s) }); err != nil {
 		return nil, err
-	}
-	since := s.Licenses.Current() // the state host.Start acts on: Run reports every later change
-	if err := host.Start(pctx, s.Jobs); err != nil {
-		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		return nil, errors.Join(err, s.Jobs.Stop(sctx))
 	}
 	done := make(chan struct{})
 	go func() {
@@ -137,6 +129,24 @@ func startBackground(ctx, pctx context.Context, host *hostmodules.Host, s *servi
 		})
 	}()
 	return done, nil
+}
+
+// startWork starts the River client of s and the background work of the licensed
+// modules. River does not run on ctx (cancelling it aborts running jobs; serve
+// stops it). A module that cannot start fails the server (an operator sees it at
+// once), with River stopped again. Leaders stop with pctx; nothing waits for one
+// that ignores it (the host logs it after 10s).
+func startWork(ctx, pctx context.Context, host *hostmodules.Host, s *services) error {
+	s.Sessions.JobsStart()
+	if err := s.Jobs.Start(context.WithoutCancel(ctx)); err != nil {
+		return err
+	}
+	if err := host.Start(pctx, s.Jobs); err != nil {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return errors.Join(err, s.Jobs.Stop(sctx))
+	}
+	return nil
 }
 
 // initGatewayModules runs InitGateway of mods for the gateway of gcfg: their

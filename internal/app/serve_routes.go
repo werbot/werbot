@@ -119,7 +119,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	// the masked cause of CodeInternal.
 	gw := inventory.NewGatewayRPC(s.Gateways, turl)
 	mux.Handle(werbotv1connect.NewGatewayServiceHandler(gw, opts))
-	mux.Handle(werbotv1connect.NewGatewayEnrollServiceHandler(gw, opts))
+	mux.Handle(werbotv1connect.NewGatewayEnrollServiceHandler(gw, opts, s.hold.enroll(s.Gateways)))
 	if r.host, err = initModules(ctx, mux, pool, s, modules, r.subs, reg, cfg.AuditRetention, cfg.SafeHTTPAllow, logger); err != nil {
 		_ = mcp.Close()
 		return routes{}, err
