@@ -148,7 +148,7 @@ func TestLimitErrorToConnect(t *testing.T) {
 	assert.Equal(t, "plan limit reached: active_agents", ce.Message())
 }
 
-// TestOrgFree: only a plan that is known and has the state free is free.
+// TestOrgFree: a plan with the state free is free, and in a cloud one that is not known.
 func TestOrgFree(t *testing.T) {
 	e := newEnv(t)
 	for state, want := range map[sdk.PlanState]bool{sdk.PlanFree: true, sdk.PlanActive: false, sdk.PlanPastDue: false, sdk.PlanFrozen: false, "": false} {
@@ -162,7 +162,10 @@ func TestOrgFree(t *testing.T) {
 	broken := newSource()
 	broken.fail(assert.AnError)
 	unknown, _ := newPlans(t, broken)
-	assert.False(t, New(unknown).For(t.Context(), e.a.ID).Free(), "unknown plan")
+	svc := New(unknown)
+	assert.False(t, svc.For(t.Context(), e.a.ID).Free(), "unknown plan, no cloud")
+	svc.SetCloud(func() bool { return true })
+	assert.True(t, svc.For(t.Context(), e.a.ID).Free(), "unknown plan in a cloud")
 }
 
 // TestCloud: a cloud has a source of plans and the license for it; a source that fails

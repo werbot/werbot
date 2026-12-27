@@ -61,7 +61,7 @@ func (s *Service) Cloud() bool { return s.HasSource() && s.cloud != nil && s.clo
 
 // Org is an organization with the limits of its plan, as For found them. The
 // zero Org has no limits, whatever org_limit says; a nil Service and an
-// unknown plan give one.
+// unknown plan give one, in a cloud with Free.
 type Org struct {
 	svc    *Service // nil: no limits
 	id     uuid.UUID
@@ -95,13 +95,13 @@ func (s *Service) For(ctx context.Context, orgID uuid.UUID) Org {
 		return Org{svc: s, err: fmt.Errorf("limits: read plan: %w", err)}
 	}
 	if !known {
-		return Org{}
+		return Org{free: s.Cloud()}
 	}
 	return Org{svc: s, id: orgID, limits: plan.Limits, free: plan.State == sdk.PlanFree}
 }
 
-// Free reports whether the plan of the organization has the state free. An installation
-// without a source of plans and an unknown plan do not.
+// Free reports whether the plan of the organization has the state free. In a cloud an
+// unknown plan counts as free too: a stranger may be on it. Elsewhere it does not.
 func (o Org) Free() bool { return o.free }
 
 // Value returns the limit l: the smaller of the plan and org_limit. limited
