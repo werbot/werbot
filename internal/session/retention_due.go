@@ -35,12 +35,22 @@ WHERE r.org_id = @org_id AND s.ended_at IS NOT NULL
                              AND j.args->>'session_id' IS NOT NULL)
   AND (s.ended_at, r.session_id) > (@after_ended::timestamptz, @after_session::uuid)`
 
-// duePage is one page of dueRecordings, with the columns of FindRecordings.
+// dueRecording is a row of duePage. Its EndedAt is the end of the recording for a
+// hold: not before it was finished, and far ahead until then, for a gateway can send
+// data long after the server ended its session. The age and the cursor go by the
+// end of the session, SessionEnded.
+type dueRecording struct {
+	dbq.FindRecordingsRow
+	SessionEnded time.Time
+}
+
+// duePage is one page of dueRecordings, with the columns of dueRecording.
 const duePage = `
-SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at, s.ended_at,
+SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
+       CASE WHEN r.manifest_signature IS NULL THEN '9999-12-31' ELSE greatest(s.ended_at, r.verified_at) END,
        r.chunks, r.chunk_versions, r.manifest_version, r.store, r.enc_version, r.enc_key,
        coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
-                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')` + dueRecordings + `
+                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}'), s.ended_at` + dueRecordings + `
 ORDER BY s.ended_at, r.session_id
 LIMIT @lim`
 
@@ -51,7 +61,7 @@ const dueCount = `SELECT count(*)` + dueRecordings + ` AND (r.store = ANY(@parts
 // the term of its plan (0: none), or by a rule. before is the cutoff of the
 // first two, nil when the organization keeps recordings for ever. What the page
 // before left out is counted in the metric.
-func (p *retentionPass) due(ctx context.Context, o *orgRecordings, planned time.Duration) (rows []dbq.FindRecordingsRow, before *time.Time, err error) {
+func (p *retentionPass) due(ctx context.Context, o *orgRecordings, planned time.Duration) (rows []dueRecording, before *time.Time, err error) {
 	err = dbx.System(ctx, p.pool, dbx.ReasonRetention, func(tx pgx.Tx) error {
 		cutoff, err := dbq.New(tx).RecordingRetentionCutoff(ctx, dbq.RecordingRetentionCutoffParams{Now: p.now, OrgID: o.id, KeepSecs: planned.Seconds()})
 		if err != nil {
@@ -75,7 +85,7 @@ func (p *retentionPass) due(ctx context.Context, o *orgRecordings, planned time.
 		if err != nil {
 			return err
 		}
-		rows, err = pgx.CollectRows(found, pgx.RowToStructByPos[dbq.FindRecordingsRow])
+		rows, err = pgx.CollectRows(found, pgx.RowToStructByPos[dueRecording])
 		return err
 	})
 	return rows, before, err

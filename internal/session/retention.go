@@ -167,7 +167,7 @@ func (p *retentionPass) turn(ctx context.Context, o *orgRecordings) (n int, more
 // former module cannot be read, a store or data key was left out or the own bucket is
 // down, and returns how many it got done with. The row of a changed plan or of such
 // holds is not among them.
-func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dbq.FindRecordingsRow, term planTerm, t *tally) (done int, errs error) {
+func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dueRecording, term planTerm, t *tally) (done int, errs error) {
 	left := len(o.leftOut)
 	for _, row := range rows {
 		if ctx.Err() != nil || t.own.down() {
@@ -188,7 +188,7 @@ func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dbq.F
 		if len(o.leftOut) > left {
 			break // the cursor stays before row, so that due counts it
 		}
-		o.afterEnded, o.afterSession = row.EndedAt, row.SessionID
+		o.afterEnded, o.afterSession = row.SessionEnded, row.SessionID
 	}
 	return done, errs
 }
@@ -199,12 +199,12 @@ func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dbq.F
 // errPlanChanged: the term is out of date, nothing was deleted. A failure of an
 // own bucket is no error: it concerns one organization, and the next pass tries
 // again.
-func (p *retentionPass) expire(ctx context.Context, o *orgRecordings, row dbq.FindRecordingsRow, term planTerm, t *tally) error {
-	store, err := p.open(ctx, o, row)
+func (p *retentionPass) expire(ctx context.Context, o *orgRecordings, row dueRecording, term planTerm, t *tally) error {
+	store, err := p.open(ctx, o, row.FindRecordingsRow)
 	if store == nil {
 		return err
 	}
-	r, err := toRecording(row, store)
+	r, err := toRecording(row.FindRecordingsRow, store)
 	if err != nil {
 		p.skip("failed", &t.failed)
 		return fmt.Errorf("recording %s: %w", row.SessionID, err)
@@ -222,7 +222,7 @@ func (p *retentionPass) expire(ctx context.Context, o *orgRecordings, row dbq.Fi
 	if err := term.check(); err != nil {
 		return fmt.Errorf("%w: %w", errPlanChanged, err)
 	}
-	err = deleteObjects(ctx, store, row, r)
+	err = deleteObjects(ctx, store, row.FindRecordingsRow, r)
 	if err == nil {
 		t.gone.SessionIds = append(t.gone.SessionIds, row.SessionID)
 		t.gone.Chunks = append(t.gone.Chunks, row.Chunks)

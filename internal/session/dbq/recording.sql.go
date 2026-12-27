@@ -43,7 +43,7 @@ func (q *Queries) DeleteRecordings(ctx context.Context, arg DeleteRecordingsPara
 
 const findRecordings = `-- name: FindRecordings :many
 SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
-       coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
+       coalesce(greatest(s.ended_at, r.verified_at), s.started_at)::timestamptz AS ended_at,
        r.chunks, r.chunk_versions, r.manifest_version, r.store, r.enc_version, r.enc_key,
        coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
                  WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
@@ -51,7 +51,7 @@ FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.org_id = $1 AND r.manifest_signature IS NOT NULL
   AND (s.id = ANY($2::uuid[]) OR s.user_id = ANY($3::uuid[]) OR s.resource_id = ANY($4::uuid[]))
-  AND ($5::timestamptz IS NULL OR coalesce(s.ended_at, r.verified_at, s.started_at) > $5)
+  AND ($5::timestamptz IS NULL OR coalesce(greatest(s.ended_at, r.verified_at), s.started_at) > $5)
   AND ($6::timestamptz IS NULL OR s.started_at < $6)
 ORDER BY s.started_at, s.id
 `
@@ -83,8 +83,9 @@ type FindRecordingsRow struct {
 
 // The finished recordings of the organization of any of the sessions, users
 // or resources whose [started_at, ended_at] intersects (after, before); a
-// NULL bound is open. A recording finished before its session ended ends
-// when it was finished (verified_at).
+// NULL bound is open. A recording ends when it was finished (verified_at), if
+// its session ended before: the server ends the session of a silent gateway,
+// which goes on and sends the rest later.
 func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) ([]FindRecordingsRow, error) {
 	rows, err := q.db.Query(ctx, findRecordings,
 		arg.OrgID,

@@ -17,6 +17,11 @@ import (
 // stream cut every chunkRaw bytes (internal/gateway/recorder/querylog.go).
 const chunkRaw = 64 << 10
 
+// cameAgo ends session $1 25 hours ago and gives its querylog.ingest jobs, which are
+// inserted when their chunk comes, the age %s.
+const cameAgo = `WITH came AS (UPDATE river_job SET created_at = now() - interval '%s' WHERE args->>'session_id' = $1::uuid::text)
+	UPDATE session SET ended_at = now() - interval '25 hours', end_reason = 'gateway_lost' WHERE id = $1`
+
 func queryLine(t float64, sql string) string {
 	return fmt.Sprintf(`{"t":%g,"kind":"query","sql":%q}`+"\n", t, sql)
 }
@@ -29,22 +34,32 @@ func TestQuerylogIngestSpanningLine(t *testing.T) {
 	stream := queryLine(1, "SELECT 1") + queryLine(2, long) + queryLine(3, "SELECT 3")
 	want := []string{"SELECT 1", long[:session.MaxQueryText], "SELECT 3"}
 
-	t.Run("continues into the next chunk", func(t *testing.T) {
-		e := newIngestEnv(t)
-		e.chunk(t, stream[:chunkRaw])
-		e.start(t)
-		first := e.waitJob(t, 0, "scheduled")
-		assert.Empty(t, e.texts(t), "the job of chunk 0 snoozes whole")
+	const endedLongAgo = "UPDATE session SET ended_at = now() - interval '25 hours', end_reason = 'gateway_lost' WHERE id = $1"
+	for name, setup := range map[string]string{
+		"continues into the next chunk": "",
+		// The gateway was silent, the session went on, and its chunks come now.
+		"continues into the next chunk, session ended long ago": endedLongAgo,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newIngestEnv(t)
+			if setup != "" {
+				e.exec(t, setup, e.sid)
+			}
+			e.chunk(t, stream[:chunkRaw])
+			e.start(t)
+			first := e.waitJob(t, 0, "scheduled")
+			assert.Empty(t, e.texts(t), "the job of chunk 0 snoozes whole")
 
-		e.chunk(t, stream[chunkRaw:])
-		e.waitJob(t, 1, "completed")
-		assert.Equal(t, []string{"SELECT 3"}, e.texts(t), "chunk 1 skips the continuation")
-		_, err := e.client.JobRetry(t.Context(), first) // instead of waiting out the snooze
-		require.NoError(t, err)
-		e.waitJob(t, 0, "completed")
-		assert.Equal(t, want, e.texts(t))
-		assert.NotContains(t, e.logs.String(), "skipped", "a continuation is not a bad line")
-	})
+			e.chunk(t, stream[chunkRaw:])
+			e.waitJob(t, 1, "completed")
+			assert.Equal(t, []string{"SELECT 3"}, e.texts(t), "chunk 1 skips the continuation")
+			_, err := e.client.JobRetry(t.Context(), first) // instead of waiting out the snooze
+			require.NoError(t, err)
+			e.waitJob(t, 0, "completed")
+			assert.Equal(t, want, e.texts(t))
+			assert.NotContains(t, e.logs.String(), "skipped", "a continuation is not a bad line")
+		})
+	}
 
 	t.Run("starts a chunk", func(t *testing.T) {
 		e := newIngestEnv(t)
@@ -61,14 +76,17 @@ func TestQuerylogIngestSpanningLine(t *testing.T) {
 	})
 
 	// The next chunk is missing: the job snoozes until the recording is
-	// finished or the session ended 24 h ago, then drops the fragment (Ruling T4-c).
+	// finished, or the session ended and the chunk came 24 h ago, then drops the
+	// fragment (Ruling T4-c).
 	for name, tc := range map[string]struct {
 		setup string // SQL on the session or recording of $1
 		state string
 	}{
-		"ended under 24h":    {"UPDATE session SET ended_at = now() - interval '23 hours', end_reason = 'closed' WHERE id = $1", "scheduled"},
-		"ended 24h ago":      {"UPDATE session SET ended_at = now() - interval '24 hours', end_reason = 'closed' WHERE id = $1", "completed"},
-		"recording finished": {"UPDATE recording SET final_hash = last_hash WHERE session_id = $1", "completed"},
+		"ended under 24h":                   {"UPDATE session SET ended_at = now() - interval '23 hours', end_reason = 'closed' WHERE id = $1", "scheduled"},
+		"ended 24h ago, chunk came now":     {endedLongAgo, "scheduled"},
+		"ended 24h ago, chunk came 23h ago": {fmt.Sprintf(cameAgo, "23 hours"), "scheduled"},
+		"ended and chunk came 24h ago":      {fmt.Sprintf(cameAgo, "24 hours"), "completed"},
+		"recording finished":                {"UPDATE recording SET final_hash = last_hash WHERE session_id = $1", "completed"},
 	} {
 		t.Run("next chunk missing, "+name, func(t *testing.T) {
 			e := newIngestEnv(t)

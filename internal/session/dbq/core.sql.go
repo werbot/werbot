@@ -1037,7 +1037,7 @@ type QuerylogRecordingRow struct {
 }
 
 // The chunks of a querylog.ingest job's recording and its session's start.
-// abandoned: the session ended 24 h ago, so a chunk still missing never comes.
+// abandoned: the session ended 24 h ago.
 func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingParams) (QuerylogRecordingRow, error) {
 	row := q.db.QueryRow(ctx, querylogRecording, arg.SessionID, arg.OrgID)
 	var i QuerylogRecordingRow

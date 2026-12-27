@@ -80,7 +80,7 @@ A legal hold keeps recordings for a case until it is released, whatever their ru
 
 - **Case**: 1 to 200 characters.
 - **Users**, **resources** and **session IDs**: 1 to 1000 in all. They are not checked: a hold may name a deleted user, resource or session.
-- **From** and **To**: a recording is held when it overlaps this window. **From** must be before **To**.
+- **From** and **To**: a recording is held when it overlaps this window. It lasts from the start of its session to the end, or until it is finished when that is later: a gateway that lost its link sends the rest afterwards. A recording that is not finished has no end yet. **From** must be before **To**.
 
 **Create** shows how many finished recordings the hold matched. Their sessions stay in the hold, so the hold keeps them after their user or resource is deleted. A recording that finishes later and matches an active hold is added to it too.
 

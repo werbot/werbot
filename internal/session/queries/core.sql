@@ -284,7 +284,7 @@ WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS N
 
 -- name: QuerylogRecording :one
 -- The chunks of a querylog.ingest job's recording and its session's start.
--- abandoned: the session ended 24 h ago, so a chunk still missing never comes.
+-- abandoned: the session ended 24 h ago.
 SELECT r.chunks, r.chunk_versions, r.final_hash, r.store, r.enc_version, r.enc_key, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
