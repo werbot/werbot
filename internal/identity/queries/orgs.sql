@@ -21,7 +21,7 @@ UPDATE user_session s SET mfa_at = old.mfa_at FROM old WHERE s.token_hash = @tok
 
 -- name: IsOrphaned :one
 -- Whether the user has no membership left, a disabled one included, and is not
--- an instance admin. A temporary one keeps no account: it ends with it. The caller has
--- the lock of LockUserForDeletion: no membership appears after the answer.
+-- an instance admin. A temporary one keeps no account: it ends with it. Under
+-- the lock of LockUserForDeletion no membership appears after the answer.
 SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = @id AND NOT u.instance_admin
     AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.support_request_id IS NULL));

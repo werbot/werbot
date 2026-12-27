@@ -109,9 +109,24 @@ func (e *orgEnv) left(t *testing.T, org uuid.UUID, want ...int) {
 	}
 }
 
+// asHolds are Holds that ask windows both times, before a deletion and in it.
+func asHolds(windows func(context.Context) ([]recordings.Window, error)) *audit.Holds {
+	if windows == nil {
+		return nil
+	}
+	return &audit.Holds{Windows: windows, Lock: func(ctx context.Context, _ pgx.Tx) ([]recordings.Window, error) { return windows(ctx) }}
+}
+
 func (e *orgEnv) retention(setting time.Duration) *audit.OrgRetention {
 	holds := func(context.Context) ([]recordings.Window, error) { return e.holds, nil }
-	return audit.NewOrgRetention(e.pool, setting, e.plans.keep, holds, slog.New(slog.DiscardHandler))
+	return audit.NewOrgRetention(e.pool, setting, e.plans.keep, asHolds(holds), slog.New(slog.DiscardHandler))
+}
+
+var discard = slog.New(slog.DiscardHandler)
+
+// withHolds is the retention by plan with holds.
+func (e *orgEnv) withHolds(holds *audit.Holds) *audit.OrgRetention {
+	return audit.NewOrgRetention(e.pool, 0, e.plans.keep, holds, discard)
 }
 
 func (e *orgEnv) runOrgs(t *testing.T, setting time.Duration) {

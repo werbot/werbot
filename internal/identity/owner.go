@@ -20,10 +20,10 @@ import (
 // depends on until the transaction ends, so no membership of the user appears
 // between the checks and the deletion.
 //
-// Lock order: installation (in the deletion of an instance admin), users,
-// membership (the owners, then the member), agent, then the other rows of the
-// user. A transaction that inserts a row referring to a user, or changes the
-// user, after it locked a later row of that user locks the user first:
+// Lock order: the one in queue.go, with the installation in the deletion of an
+// instance admin only, then agent, then the other rows of the user. A transaction
+// that inserts a row referring to a user, or changes the user, after it locked a
+// later row of that user locks the user first:
 // lockLoginMember, lockMFALogin, consumeToken, externalUser, linkExternal,
 // joinInvited, lockPassword, Provision, storePasskey and GenerateRecoveryCodes
 // here, openSession and lockCaller in the oauth package, a session start and a
@@ -45,11 +45,13 @@ import (
 // deadlock with them, and PostgreSQL rolls one of the two back. Among them:
 //   - a factor, ceremony or challenge before membership: the confirmation of a TOTP
 //     enrollment, a step-up, an MFA challenge;
-//   - the approval before the user who decides: a decision;
-//   - the SCIM user before membership: a SCIM update or delete (Enterprise).
+//   - the approval before the user who decides: a decision.
 func ensureDeletable(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
 	st := newStore(tx)
 	if err := ensureNotLastInstanceAdmin(ctx, tx, userID); err != nil {
+		return err
+	}
+	if err := st.QueueForDeletion(ctx, userID); err != nil {
 		return err
 	}
 	_, err := st.LockUserForDeletion(ctx, userID)
@@ -57,6 +59,9 @@ func ensureDeletable(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
 		return fmt.Errorf("user not found: %w", apperr.ErrNotFound)
 	}
 	if err != nil {
+		return err
+	}
+	if err := st.LockOrgsDeletedBy(ctx, userID); err != nil {
 		return err
 	}
 	return ensureNotSoleOwner(ctx, st, userID)
@@ -112,6 +117,9 @@ func ensureNotLastOwner(ctx context.Context, st *dbq.Queries, orgID, userID uuid
 // the one under these locks. A sign-in and a session start of those owners wait
 // until then too.
 func ensureNotSoleOwner(ctx context.Context, st *dbq.Queries, userID uuid.UUID) error {
+	if err := st.QueueForMemberships(ctx, userID); err != nil {
+		return err
+	}
 	owners, err := st.LockUserOrgOwners(ctx, userID)
 	if err != nil {
 		return err

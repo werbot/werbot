@@ -60,6 +60,7 @@ func TestWebSocketCloseCodes(t *testing.T) {
 	g.via.Store(nil)
 	code, reason := closed(t, mustDial(t, srv, terminal))
 	assert.Equal(t, [2]any{websocket.StatusInternalError, ReasonError}, [2]any{code, reason}, "await timeout")
+	take(t, g.ids)
 	g.via.Store(b)
 	for reason, code := range map[string]websocket.StatusCode{ReasonDenied: 4003, ReasonNotFound: 4004, ReasonLimit: 4008,
 		"mfa_required": 4001, ReasonError: 1011, ReasonClosed: 1000} {
@@ -92,6 +93,7 @@ func TestWebSocketSlotsReleased(t *testing.T) {
 	g.via.Store(nil)
 	code, _ := closed(t, mustDial(t, srv, terminal))
 	assert.Equal(t, websocket.StatusInternalError, code, "await timeout")
+	take(t, g.ids)
 	drained(t, b)
 	g.via.Store(b)
 

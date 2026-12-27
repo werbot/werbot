@@ -73,6 +73,10 @@ func (c tunnelCredentials) Reveal(ctx context.Context, s tunnel.SessionStart, re
 	return c.primary(ctx, s.OrgID, s.ResourceID)
 }
 
+// AsksOutside: an mcp resource may need a new token of its upstream or a
+// signature of a key store; every other credential comes from the database.
+func (tunnelCredentials) AsksOutside(resourceType string) bool { return resourceType == mcp.TypeName }
+
 // primary is the primary credential; none is the empty secret. An
 // oauth_client_secret never goes to a gateway, on any path.
 func (c tunnelCredentials) primary(ctx context.Context, orgID, resourceID uuid.UUID) (tunnel.Secret, error) {

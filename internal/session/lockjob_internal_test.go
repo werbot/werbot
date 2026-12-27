@@ -29,3 +29,12 @@ func WorkRecordingLockAttempt(ctx context.Context, pool *pgxpool.Pool, stores St
 	return w.Work(ctx, &river.Job[RecordingLockArgs]{JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: 25},
 		Args: RecordingLockArgs{OrgID: orgID, SessionID: sessionID}})
 }
+
+// RecordingLockWork is recording.lock of one server, for tests: run works a recording
+// once.
+func RecordingLockWork(pool *pgxpool.Pool, stores Stores, locks *Locks) (run func(ctx context.Context, orgID, sessionID uuid.UUID) error) {
+	w := &recordingLockWorker{chunkAccess: chunkAccess{stores: stores}, pool: pool, locks: locks}
+	return func(ctx context.Context, orgID, sessionID uuid.UUID) error {
+		return w.Work(ctx, &river.Job[RecordingLockArgs]{JobRow: &rivertype.JobRow{}, Args: RecordingLockArgs{OrgID: orgID, SessionID: sessionID}})
+	}
+}

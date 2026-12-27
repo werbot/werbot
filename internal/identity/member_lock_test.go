@@ -70,6 +70,32 @@ func TestAccountDeletionWaitsForMemberRemoval(t *testing.T) {
 	assert.Zero(t, count(t, pool, "SELECT count(*) FROM users WHERE id = $1", bob))
 }
 
+// A member becomes an owner after a change of that member has locked the owners. The next
+// change of the organization sees the new owner, and waits before it locks one of them: the
+// first change gets the member without a deadlock.
+func TestChangesOfMembersPassInTurn(t *testing.T) {
+	svc, pool, _ := newTestService(t)
+	org := seedOrg(t, pool, "Acme")
+	bob := seedUser(t, pool, org, "bob", principal.RoleMember) // before alice in the order of the owners
+	seedUser(t, pool, org, "alice", principal.RoleOwner)
+	carol := seedUser(t, pool, org, "carol", principal.RoleMember)
+	ctx, _ := loginCtx(t, svc, "alice")
+
+	require.NoError(t, lockedDuring(t, pool, func() error { return svc.RemoveMember(ctx, carol) },
+		"the first change locks the member without a deadlock",
+		func(tx pgx.Tx) error {
+			owners, err := lockOwners(t.Context(), newStore(tx), org, bob)
+			if err != nil {
+				return err
+			}
+			require.Len(t, owners, 1, "control: bob is no owner yet")
+			_, err = dbtest.SystemPool(t, pool).Exec(t.Context(), "UPDATE membership SET role = 'owner' WHERE org_id = $1 AND user_id = $2", org, bob)
+			return err
+		},
+		lock("SELECT 1 FROM membership WHERE org_id = $1 AND user_id = $2 FOR UPDATE", org, bob)))
+	assert.Zero(t, count(t, pool, "SELECT count(*) FROM membership WHERE user_id = $1", carol))
+}
+
 // An instance admin accepts an invitation while the account is being deleted
 // (the user row locked, as deleteAccount does first): the acceptance waits
 // for the user row before it refers to it, so the deletion ends without a

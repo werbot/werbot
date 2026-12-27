@@ -24,3 +24,6 @@ var ParseAppsCert = parseAppsCert
 
 // NotFound is notFound.
 var NotFound = notFound
+
+// SetPortion sets how many sessions g clears at once.
+func (g *Gateways) SetPortion(n int32) { g.portion = n }

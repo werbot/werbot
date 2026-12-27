@@ -1,0 +1,36 @@
+package dbx
+
+import (
+	"context"
+	"strconv"
+	"sync/atomic"
+	"time"
+)
+
+// lockWait is the limit of WithLockWait; over: its fn has returned.
+type lockWait struct {
+	ms   int64
+	over atomic.Bool
+}
+
+type lockWaitKey struct{}
+
+// WithLockWait runs fn. Each transaction that InOrg or System opens with the ctx of fn gives
+// up a wait for a lock after wait (SQLSTATE 55P03), a wait in its COMMIT included, unless
+// the connection has a shorter lock_timeout of its own. One that is opened after the end of
+// fn, by work that kept the ctx, has the ordinary limit.
+func WithLockWait(ctx context.Context, wait time.Duration, fn func(ctx context.Context) error) error {
+	w := &lockWait{ms: wait.Milliseconds()}
+	defer w.over.Store(true)
+	return fn(context.WithValue(ctx, lockWaitKey{}, w))
+}
+
+// setLockWait is what a transaction of ctx adds to its BEGIN: "" without WithLockWait.
+func setLockWait(ctx context.Context) string {
+	w, ok := ctx.Value(lockWaitKey{}).(*lockWait)
+	if !ok || w.over.Load() {
+		return ""
+	}
+	ms := strconv.FormatInt(w.ms, 10)
+	return "; SELECT set_config('lock_timeout', '" + ms + "', true) WHERE current_setting('lock_timeout')::interval NOT BETWEEN '1ms' AND '" + ms + "ms'"
+}

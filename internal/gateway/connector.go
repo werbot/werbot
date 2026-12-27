@@ -50,7 +50,7 @@ type Connector interface {
 }
 
 // TargetDialer marks a connector that reaches its target through Session.Dial
-// (telnet, tcp, udp). Open checks the host it dials against Config.DenyLocalTargets
+// (every built-in one). Open checks the host it dials against Config.DenyLocalTargets
 // before StartSession, so a refusal is a target_not_allowed denial, not a failed session.
 type TargetDialer interface{ DialsTarget() }
 
@@ -210,6 +210,8 @@ type Session struct {
 	gates     []Gate         // the gates that apply to it; nil: none
 	gate      *gateRun       // its gates once admitted; nil: none
 	filter    *Filter        // its output filter; nil: no rule applies
+
+	farewell atomic.Pointer[func(text string)] // how its connector says Farewell; nil: it cannot
 }
 
 // Redact removes the credential values from text bound for the log, the

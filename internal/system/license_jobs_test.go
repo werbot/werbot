@@ -34,6 +34,7 @@ func newJobEnv(t *testing.T) jobEnv {
 		Keys: map[string]ed25519.PublicKey{"test": e.priv.Public().(ed25519.PublicKey)},
 		Now:  func() time.Time { return *e.clock }, Logger: slog.New(slog.DiscardHandler)})
 	require.NoError(t, e.jobs.Load(context.Background()))
+	e.setAdmin(t, e.f.OwnerID, false) // who is one decides who gets the mails
 	return e
 }
 
@@ -43,9 +44,12 @@ func (e jobEnv) mails() []dbtest.Mail {
 	return e.emails.Sent()
 }
 
-// store uploads a license edited by edit as the owner.
+// store uploads a license edited by edit as the owner, an instance admin meanwhile.
 func (e jobEnv) store(t *testing.T, edit func(*license.Payload)) {
 	t.Helper()
+	was := e.count(t, "SELECT count(*) FROM users WHERE id = $1 AND instance_admin", e.f.OwnerID) == 1
+	e.setAdmin(t, e.f.OwnerID, true)
+	defer e.setAdmin(t, e.f.OwnerID, was)
 	_, err := e.jobs.Set(e.as(e.f.OwnerID), e.f.Principal(e.f.OwnerID), e.token(t, edit))
 	require.NoError(t, err)
 }

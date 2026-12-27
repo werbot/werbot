@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -30,7 +31,13 @@ type agentStage struct {
 
 func newAgentStage(t *testing.T) agentStage {
 	t.Helper()
-	s := newStage4(t, slog.New(slog.DiscardHandler))
+	pool, _ := dbtest.New(t)
+	return agentStageOf(t, pool)
+}
+
+func agentStageOf(t *testing.T, pool *pgxpool.Pool) agentStage {
+	t.Helper()
+	s := stage4Of(t, pool, slog.New(slog.DiscardHandler))
 	return agentStage{stage4: s, f: dbtest.Seed(t, s.pool), d: newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler))}
 }
 

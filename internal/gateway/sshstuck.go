@@ -31,7 +31,7 @@ type sshClient struct {
 	ended  chan struct{} // closed once Run returned
 
 	// for the time after the session: set before left closes
-	taken   bool         // the end took the access away (accessTaken)
+	taken   bool         // the end took the access away (clientCutOff)
 	granted func() bool  // whether the session would still be allowed
 	cause   func() error // why the session ended; nil: it was not watched
 
@@ -110,7 +110,7 @@ func (cl *sshClient) watch(cause error) {
 			go func() { _ = client.ch.Close() }() // it may wait too
 		}
 		if waits && (told || look == 2) {
-			client.giveUp(accessTaken(cause))
+			client.giveUp(clientCutOff(cause))
 			return
 		}
 		told = waits

@@ -29,6 +29,11 @@ func (q *Mails) EnqueueTx(_ context.Context, _ pgx.Tx, to, template string, data
 	return nil
 }
 
+// RehearseTx records nothing: nobody gets the email.
+func (*Mails) RehearseTx(context.Context, pgx.Tx, string, string, map[string]string) error {
+	return nil
+}
+
 // Sent returns every recorded email in order.
 func (q *Mails) Sent() []Mail {
 	q.mu.Lock()

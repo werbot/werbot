@@ -174,6 +174,7 @@ type StreamFrame struct {
 	//	*StreamFrame_Resize
 	//	*StreamFrame_Close
 	//	*StreamFrame_Moderator
+	//	*StreamFrame_InputTaken
 	Frame         isStreamFrame_Frame `protobuf_oneof:"frame"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -261,6 +262,15 @@ func (x *StreamFrame) GetModerator() *ModeratorCommand {
 	return nil
 }
 
+func (x *StreamFrame) GetInputTaken() uint32 {
+	if x != nil {
+		if x, ok := x.Frame.(*StreamFrame_InputTaken); ok {
+			return x.InputTaken
+		}
+	}
+	return 0
+}
+
 type isStreamFrame_Frame interface {
 	isStreamFrame_Frame()
 }
@@ -285,6 +295,12 @@ type StreamFrame_Moderator struct {
 	Moderator *ModeratorCommand `protobuf:"bytes,5,opt,name=moderator,proto3,oneof"`
 }
 
+type StreamFrame_InputTaken struct {
+	// From the gateway of a web terminal only: how many more bytes of its input
+	// the session took. A first one of 0 says that the gateway reports them.
+	InputTaken uint32 `protobuf:"varint,6,opt,name=input_taken,json=inputTaken,proto3,oneof"`
+}
+
 func (*StreamFrame_Open) isStreamFrame_Frame() {}
 
 func (*StreamFrame_Data) isStreamFrame_Frame() {}
@@ -294,6 +310,8 @@ func (*StreamFrame_Resize) isStreamFrame_Frame() {}
 func (*StreamFrame_Close) isStreamFrame_Frame() {}
 
 func (*StreamFrame_Moderator) isStreamFrame_Frame() {}
+
+func (*StreamFrame_InputTaken) isStreamFrame_Frame() {}
 
 // ModeratorCommand is one frame of a moderated session in either direction:
 // to the gateway a command of a moderator ("pause", "resume", "terminate"),
@@ -473,7 +491,8 @@ func (x *Resize) GetRows() int32 {
 	return 0
 }
 
-// StreamClose ends a stream: "closed", "denied", "not_found", "limit" or "error".
+// StreamClose ends a stream: "closed", "denied", "not_found", "limit",
+// "input_blocked" or "error".
 type StreamClose struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -871,13 +890,15 @@ const file_gateway_v1_tunnel_stream_proto_rawDesc = "" +
 	"\rStreamRequest\x12-\n" +
 	"\x05frame\x18\x01 \x01(\v2\x17.gateway.v1.StreamFrameR\x05frame\"?\n" +
 	"\x0eStreamResponse\x12-\n" +
-	"\x05frame\x18\x01 \x01(\v2\x17.gateway.v1.StreamFrameR\x05frame\"\xf7\x01\n" +
+	"\x05frame\x18\x01 \x01(\v2\x17.gateway.v1.StreamFrameR\x05frame\"\x9a\x02\n" +
 	"\vStreamFrame\x12,\n" +
 	"\x04open\x18\x01 \x01(\v2\x16.gateway.v1.StreamOpenH\x00R\x04open\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04data\x12,\n" +
 	"\x06resize\x18\x03 \x01(\v2\x12.gateway.v1.ResizeH\x00R\x06resize\x12/\n" +
 	"\x05close\x18\x04 \x01(\v2\x17.gateway.v1.StreamCloseH\x00R\x05close\x12<\n" +
-	"\tmoderator\x18\x05 \x01(\v2\x1c.gateway.v1.ModeratorCommandH\x00R\tmoderatorB\a\n" +
+	"\tmoderator\x18\x05 \x01(\v2\x1c.gateway.v1.ModeratorCommandH\x00R\tmoderator\x12!\n" +
+	"\vinput_taken\x18\x06 \x01(\rH\x00R\n" +
+	"inputTakenB\a\n" +
 	"\x05frame\"\x92\x01\n" +
 	"\x10ModeratorCommand\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12 \n" +
@@ -986,6 +1007,7 @@ func file_gateway_v1_tunnel_stream_proto_init() {
 		(*StreamFrame_Resize)(nil),
 		(*StreamFrame_Close)(nil),
 		(*StreamFrame_Moderator)(nil),
+		(*StreamFrame_InputTaken)(nil),
 	}
 	file_gateway_v1_tunnel_stream_proto_msgTypes[10].OneofWrappers = []any{
 		(*ExecFrame_Stdout)(nil),

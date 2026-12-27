@@ -124,7 +124,7 @@ func TestEndMissingScopedToInstance(t *testing.T) {
 	assert.Nil(t, e.ended(t, a1))
 	require.NotNil(t, e.ended(t, a2))
 	assert.Equal(t, "gateway_lost", *e.ended(t, a2))
-	assert.Nil(t, e.ended(t, a3), "started under a minute ago")
+	assert.Nil(t, e.ended(t, a3), "started under 2 minutes ago")
 	assert.Nil(t, e.ended(t, b1), "other instance")
 	assert.Equal(t, 1, e.endAudits(t, "gateway"))
 
@@ -200,9 +200,9 @@ func TestEndLost(t *testing.T) {
 	n, err := e.svc.EndLost(bg, 2*time.Minute)
 	require.NoError(t, err)
 	assert.EqualValues(t, 3, n)
-	for _, id := range []uuid.UUID{s1, s2, s4} {
+	for id, reason := range map[uuid.UUID]string{s1: "gateway_lost", s2: "gateway_removed", s4: "gateway_lost"} {
 		require.NotNil(t, e.ended(t, id))
-		assert.Equal(t, "gateway_lost", *e.ended(t, id))
+		assert.Equal(t, reason, *e.ended(t, id))
 	}
 	assert.Nil(t, e.ended(t, s3))
 	assert.Equal(t, 3, e.endAudits(t, "system"))
@@ -225,6 +225,9 @@ func TestEndLostJobStartupGrace(t *testing.T) {
 
 	assert.Equal(t, "session.end_lost", EndLostArgs{}.Kind())
 	assert.Equal(t, jobs.QueueMaintenance, EndLostArgs{}.InsertOpts().Queue)
+	assert.Equal(t, 1, EndLostArgs{}.InsertOpts().MaxAttempts, "the next period is the retry")
+	assert.Zero(t, EndLostArgs{}.InsertOpts().UniqueOpts, "no job waits for one of a crashed server")
+	assert.Equal(t, 25*time.Second, w.Timeout(nil), "a run ends before the next is due")
 }
 
 func TestEndLostPeriodicJob(t *testing.T) {

@@ -37,7 +37,7 @@ func TestAccessAdapters(t *testing.T) {
 	assert.Equal(t, 8*time.Hour, a.Duration, "grant_default_ttl of the organization")
 	var n int
 	require.NoError(t, s.sys.QueryRow(ctx,
-		"SELECT count(*) FROM river_job WHERE kind = 'send_email' AND args->>'template' = 'access_request'").Scan(&n))
+		"SELECT jsonb_array_length(args->'to') FROM river_job WHERE kind = 'approval.mail'").Scan(&n))
 	assert.Equal(t, 2, n, "owner and admin")
 }
 

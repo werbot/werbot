@@ -373,7 +373,7 @@ func (q *Queries) GetLoginUser(ctx context.Context, email string) (GetLoginUserR
 }
 
 const getMemberRole = `-- name: GetMemberRole :one
-SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership
+SELECT role, (disabled_at IS NOT NULL)::bool AS disabled, coalesce(disabled_reason = 'removed', false)::bool AS removed FROM membership
 WHERE org_id = $1 AND user_id = $2 AND (expires_at IS NULL OR expires_at > now())
 `
 
@@ -385,13 +385,14 @@ type GetMemberRoleParams struct {
 type GetMemberRoleRow struct {
 	Role     string
 	Disabled bool
+	Removed  bool
 }
 
-// An expired member is no row.
+// An expired member is no row. removed: the first step of a removal is done (BeginRemoval).
 func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (GetMemberRoleRow, error) {
 	row := q.db.QueryRow(ctx, getMemberRole, arg.OrgID, arg.UserID)
 	var i GetMemberRoleRow
-	err := row.Scan(&i.Role, &i.Disabled)
+	err := row.Scan(&i.Role, &i.Disabled, &i.Removed)
 	return i, err
 }
 
@@ -772,9 +773,25 @@ func (q *Queries) LockMemberAgents(ctx context.Context, arg LockMemberAgentsPara
 	return err
 }
 
+const lockMemberAlone = `-- name: LockMemberAlone :exec
+SELECT user_id FROM membership WHERE org_id = $1 AND user_id = $2 FOR UPDATE
+`
+
+type LockMemberAloneParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// After LockMemberRole, in lockAlone: waits also for every transaction that refers to the
+// membership, such as an open access request, so that nothing of it appears afterwards.
+func (q *Queries) LockMemberAlone(ctx context.Context, arg LockMemberAloneParams) error {
+	_, err := q.db.Exec(ctx, lockMemberAlone, arg.OrgID, arg.UserID)
+	return err
+}
+
 const lockMemberRole = `-- name: LockMemberRole :one
 SELECT role, (disabled_at IS NOT NULL)::bool AS disabled, (support_request_id IS NOT NULL)::bool AS support FROM membership
-WHERE org_id = $1 AND user_id = $2 FOR UPDATE
+WHERE org_id = $1 AND user_id = $2 FOR NO KEY UPDATE
 `
 
 type LockMemberRoleParams struct {
@@ -789,7 +806,10 @@ type LockMemberRoleRow struct {
 }
 
 // Callers lock the org's owners first (LockOrgOwners): one lock order for all role changes.
-// support: a temporary member, also an expired one.
+// support: a temporary member, also an expired one. NO KEY: a change of the role and a
+// disabling keep the key, so an open access request of the member (KEY SHARE) does not hold
+// them up. A session start and a sign-in (SHARE) wait. Who deletes or enables the member
+// goes on with LockMemberAlone.
 func (q *Queries) LockMemberRole(ctx context.Context, arg LockMemberRoleParams) (LockMemberRoleRow, error) {
 	row := q.db.QueryRow(ctx, lockMemberRole, arg.OrgID, arg.UserID)
 	var i LockMemberRoleRow
@@ -798,11 +818,12 @@ func (q *Queries) LockMemberRole(ctx context.Context, arg LockMemberRoleParams) 
 }
 
 const lockOrgOwners = `-- name: LockOrgOwners :many
-SELECT user_id FROM membership WHERE org_id = $1 AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR UPDATE
+SELECT user_id FROM membership WHERE org_id = $1 AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR NO KEY UPDATE
 `
 
 // The enabled owners: a disabled owner never counts as the remaining one.
-// Fixed lock order (user_id) keeps concurrent owner changes deadlock-free.
+// Fixed lock order (user_id) keeps concurrent owner changes deadlock-free. NO KEY: what
+// refers to the membership of an owner, such as an open access request, goes on meanwhile.
 func (q *Queries) LockOrgOwners(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockOrgOwners, orgID)
 	if err != nil {
@@ -1097,6 +1118,40 @@ type SetOrgLLMKeyParams struct {
 func (q *Queries) SetOrgLLMKey(ctx context.Context, arg SetOrgLLMKeyParams) error {
 	_, err := q.db.Exec(ctx, setOrgLLMKey, arg.Ciphertext, arg.KeyID, arg.OrgID)
 	return err
+}
+
+const swapLockWait = `-- name: SwapLockWait :one
+SELECT current_setting('lock_timeout')::text AS was, set_config('lock_timeout', $1::text, true)::text AS now
+`
+
+type SwapLockWaitRow struct {
+	Was string
+	Now string
+}
+
+// Sets how long the transaction waits for each lock from now on, and returns the limit before.
+func (q *Queries) SwapLockWait(ctx context.Context, wait string) (SwapLockWaitRow, error) {
+	row := q.db.QueryRow(ctx, swapLockWait, wait)
+	var i SwapLockWaitRow
+	err := row.Scan(&i.Was, &i.Now)
+	return i, err
+}
+
+const swapStatementLimit = `-- name: SwapStatementLimit :one
+SELECT current_setting('statement_timeout')::text AS was, set_config('statement_timeout', $1::text, true)::text AS now
+`
+
+type SwapStatementLimitRow struct {
+	Was string
+	Now string
+}
+
+// Sets how long each statement of the transaction may take from now on, and returns the limit before.
+func (q *Queries) SwapStatementLimit(ctx context.Context, wait string) (SwapStatementLimitRow, error) {
+	row := q.db.QueryRow(ctx, swapStatementLimit, wait)
+	var i SwapStatementLimitRow
+	err := row.Scan(&i.Was, &i.Now)
+	return i, err
 }
 
 const updateMemberRole = `-- name: UpdateMemberRole :exec

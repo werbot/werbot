@@ -2,6 +2,7 @@ package dbproxy
 
 import (
 	"context"
+	"errors"
 
 	"github.com/werbot/werbot/internal/gateway"
 )
@@ -32,6 +33,9 @@ func (g *Guard) RetryApproval(ctx context.Context, op Op, v Verdict) Verdict {
 		return Refused(v, ApprovalUnavailable)
 	}
 	t, err := g.h.Approver.RequestApproval(ctx, text, v.Classes, v.PolicyIDs)
+	if errors.Is(err, gateway.ErrTooManyApprovals) {
+		return Refused(v, err.Error())
+	}
 	if err != nil {
 		return Refused(v, ApprovalUnavailable)
 	}

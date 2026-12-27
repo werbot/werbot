@@ -65,7 +65,7 @@ func (d *dbSide) failed(it *item, body []byte) {
 			it.err = text
 		}
 	case 'S':
-		d.g.Log(dbproxy.Entry{T: time.Since(d.sess.t0), Kind: "execute", DB: d.sess.db, Error: text})
+		d.logSent(it, dbproxy.Entry{T: time.Since(d.sess.t0), Kind: "execute", DB: d.sess.db, Error: text})
 	default: // Parse, Bind, Execute, Describe, Close
 		d.skip = true
 		it.err, it.log = text, it.kind != 'D' && it.kind != 'C'
@@ -140,7 +140,14 @@ func (d *dbSide) finish(it *item) {
 	d.pop()
 }
 
-func (d *dbSide) log(it *item) { d.g.Log(it.line()) }
+func (d *dbSide) log(it *item) { d.logSent(it, it.line()) }
+
+// logSent logs e, the line of it, unless the database did not take the message.
+func (d *dbSide) logSent(it *item, e dbproxy.Entry) {
+	if d.in.Took(it.end) {
+		d.g.Log(e)
+	}
+}
 
 // errorText is the logged text of an ErrorResponse without the session credential.
 func (d *dbSide) errorText(body []byte) string {

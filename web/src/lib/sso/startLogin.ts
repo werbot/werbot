@@ -1,4 +1,6 @@
+import { Code, ConnectError } from '@connectrpc/connect';
 import type { LoginMethod } from '#lib/gen/werbot/v1/auth_pb.js';
+import { m } from '#lib/paraglide/messages.js';
 import { ssoStartHref } from './login.js';
 
 export type Method = Pick<LoginMethod, 'kind' | 'idpId' | 'name' | 'idpKind' | 'password'>;
@@ -24,12 +26,23 @@ export function loginChoice(methods: Method[], next: string | null): LoginChoice
 }
 
 /**
- * With sso_enforced the answer has no password, yet an owner's password still
- * works: the owner link opens the field, so an owner can turn the setting off
- * when the identity provider is down.
+ * With sso_enforced the answer has no password, yet a password still works for
+ * an owner, who can turn the setting off when the identity provider is down, and
+ * for whoever has another organization that allows it: only the server knows
+ * them. The password link opens the field for everybody.
  */
-export function passwordShown(choice: LoginChoice, ownerLink: boolean): boolean {
-	return choice.password || ownerLink;
+export function passwordShown(choice: LoginChoice, passwordLink: boolean): boolean {
+	return choice.password || passwordLink;
+}
+
+/**
+ * What failToast says when the server refuses a password. Behind the password
+ * link the provider may be the only way in; the server does not say so, and the
+ * text is the same for an address without an account. Any other error passes.
+ */
+export function passwordRefusal(e: unknown, passwordLink: boolean): unknown {
+	const refused = [Code.Unauthenticated, Code.InvalidArgument].includes(ConnectError.from(e).code);
+	return passwordLink && refused ? m.auth_password_link_refused() : e;
 }
 
 /** A form provider a /login?idp=<id> link opens: its name and organization go on the form. */

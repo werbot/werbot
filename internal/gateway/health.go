@@ -3,7 +3,9 @@ package gateway
 import (
 	"cmp"
 	"context"
+	"errors"
 	"hash/fnv"
+	"log/slog"
 	"math/rand/v2"
 	"net"
 	"slices"
@@ -64,6 +66,8 @@ type prober struct {
 	dial   func(ctx context.Context, addr string) error
 	// probeDial is the guarded dialer a type's Prober gets; the pipeline sets it.
 	probeDial   func(ctx context.Context, network, address string) (net.Conn, error)
+	guard       localGuard        // the check of Open; the pipeline sets it
+	log         *slog.Logger      // names the resources guard refuses; the pipeline sets it
 	podIdentity bool              // Config.podIdentity; the pipeline sets it
 	readonly    *readonlyChecks   // checks of agent_readonly credentials; the pipeline sets it
 	checks      *resourceChecks   // checks of the types with a ResourceChecker; the pipeline sets it
@@ -178,11 +182,18 @@ func (h *prober) pass(ctx context.Context, self uuid.UUID, pool []uuid.UUID) boo
 	return true
 }
 
-// check starts the agent_readonly check of the resource when one is due, then
-// probes it and, when it answers, starts the resource check: a target that does
-// not answer would hold a slot of the checks for nothing.
+// check starts the agent_readonly check of the resource when one is due, applies
+// the host guard as Open does, then probes the resource and, when it answers, starts
+// the resource check: a target that does not answer would hold a slot of the checks
+// for nothing.
 func (h *prober) check(ctx context.Context, t probeTarget) healthResult {
 	h.readonly.start(ctx, t.res)
+	gctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	err := h.guard.allowHost(gctx, t.host)
+	cancel()
+	if err != nil {
+		return failed(err)
+	}
 	res := h.probe(ctx, t)
 	if res.ok {
 		h.checks.start(ctx, t.res)
@@ -203,7 +214,7 @@ func (h *prober) probe(ctx context.Context, t probeTarget) (res healthResult) {
 			cctx = WithPodIdentity(cctx)
 		}
 		if err := t.probe.Probe(cctx, t.res, h.probeDial); err != nil {
-			return healthResult{err: TruncateUTF8(err.Error(), maxHealthError)}
+			return failed(err)
 		}
 		return healthResult{ok: true}
 	}
@@ -212,19 +223,30 @@ func (h *prober) probe(ctx context.Context, t probeTarget) (res healthResult) {
 		err := h.dial(cctx, net.JoinHostPort(t.host, strconv.Itoa(int(port))))
 		cancel()
 		if err != nil {
-			return healthResult{err: TruncateUTF8(err.Error(), maxHealthError)}
+			return failed(err)
 		}
 	}
 	return healthResult{ok: true}
 }
 
+// failed is the result of a check that ended with err. A refusal of the host
+// guard names the setting, never the address.
+func failed(err error) healthResult {
+	if errors.Is(err, errLocalTarget) {
+		return healthResult{err: localTargetHealth}
+	}
+	return healthResult{err: TruncateUTF8(err.Error(), maxHealthError)}
+}
+
 // record counts the results and queues each, replacing an earlier one the heartbeat
 // has not taken: the server counts only results younger than 3 minutes, so every pass
-// reports every resource.
+// reports every resource. A resource the host guard refuses is logged when the pass
+// before did not refuse it.
 func (h *prober) record(mine []probeTarget, results []healthResult) {
 	now := timestamppb.Now()
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	last := h.latest
 	h.latest = make(map[uuid.UUID]*gatewayv1.ResourceHealth, len(mine))
 	for i, t := range mine {
 		r := results[i]
@@ -235,6 +257,10 @@ func (h *prober) record(mine []probeTarget, results []healthResult) {
 		}
 		h.pending[t.id] = &gatewayv1.ResourceHealth{ResourceId: t.id.String(), Ok: r.ok, Error: r.err, CheckedAt: now}
 		h.latest[t.id] = h.pending[t.id]
+		if r.err == localTargetHealth && last[t.id].GetError() != localTargetHealth {
+			h.log.Warn("gateway: resource does not open, its target is on the server's own host or its database host; WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true opens such targets",
+				"resource", t.res.Name, "resource_id", t.id, "type", t.res.Type)
+		}
 	}
 }
 

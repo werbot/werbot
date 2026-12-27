@@ -15,6 +15,11 @@ SELECT id FROM users WHERE lower(email) = @email FOR NO KEY UPDATE;
 -- take KEY SHARE, which FOR NO KEY UPDATE lets pass.
 SELECT id FROM users WHERE id = @id FOR UPDATE;
 
+-- name: LockOrgsDeletedBy :exec
+-- The organizations whose deletion the user asked for: the end of the account clears
+-- deleted_by there. After the account and before the queues and memberships (queue.go).
+SELECT id FROM organization WHERE deleted_by = @user_id::uuid ORDER BY id FOR NO KEY UPDATE;
+
 -- name: LockLoginMember :one
 -- The user, then the membership, both FOR SHARE (lock order: ensureDeletable):
 -- a change of the account (a new password) or of the role, the removal and the

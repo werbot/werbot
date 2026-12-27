@@ -48,12 +48,16 @@ func EnrollmentRequired(ctx context.Context) bool {
 // request may go on. Connect procedures are gated by the interceptor; other
 // paths serve the SPA, which leads to enrollment.
 func mfaGate(w http.ResponseWriter, r *http.Request) bool {
-	path := r.URL.Path
-	gated := strings.HasPrefix(path, "/v1/ssh/") ||
-		strings.HasPrefix(path, "/api/") && !strings.HasPrefix(path, "/api/oidc/") && !strings.HasPrefix(path, "/api/sso/")
-	if !gated || !EnrollmentRequired(r.Context()) {
+	if !signedInPath(r.URL.Path) || !EnrollmentRequired(r.Context()) {
 		return true
 	}
 	http.Error(w, "mfa enrollment required", http.StatusForbidden)
 	return false
+}
+
+// signedInPath reports whether path is for a caller who is signed in: the SSH relay and
+// /api/, except the IdP logins, which open a new session whatever the old one is.
+func signedInPath(path string) bool {
+	return strings.HasPrefix(path, "/v1/ssh/") ||
+		strings.HasPrefix(path, "/api/") && !strings.HasPrefix(path, "/api/oidc/") && !strings.HasPrefix(path, "/api/sso/")
 }

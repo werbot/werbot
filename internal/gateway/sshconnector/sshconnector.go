@@ -20,8 +20,11 @@ import (
 
 func init() { gateway.RegisterConnector(Connector{DialTimeout: 10 * time.Second}) }
 
-// Connector serves "ssh" sessions; DialTimeout bounds the dial and the handshake.
+// Connector serves "ssh" sessions; DialTimeout bounds the handshake with the target.
 type Connector struct{ DialTimeout time.Duration }
+
+// DialsTarget marks the connector as dialing through Session.Dial.
+func (Connector) DialsTarget() {}
 
 // Type is "ssh".
 func (Connector) Type() string { return "ssh" }
@@ -50,6 +53,9 @@ func (c Connector) serve(ctx context.Context, s *gateway.Session) error {
 	if s.Kind == gateway.KindExec && s.Exec.Command == connector.SFTPCommand {
 		return c.serveSFTP(ctx, s)
 	}
+	if s.Kind == gateway.KindStream && s.RemoteForward == nil {
+		return c.serveStream(ctx, s)
+	}
 	client, closeClient, err := c.dial(ctx, s)
 	if err != nil {
 		return err
@@ -62,14 +68,7 @@ func (c Connector) serve(ctx context.Context, s *gateway.Session) error {
 	case gateway.KindExec:
 		return execCommand(s.Exec).run(ctx, client, s.Recording, s.Secret)
 	case gateway.KindStream:
-		if s.RemoteForward != nil {
-			return serveRemoteForward(ctx, client, s.RemoteForward, s.Secret)
-		}
-		target, err := client.Dial("tcp", dialTarget(s.Resource.Name, s.Target)) // direct-tcpip at the target
-		if err != nil {
-			return fmt.Errorf("ssh: open %s through the target: %w", s.Target, err)
-		}
-		return pipe(s.Stream, target, s.Secret)
+		return serveRemoteForward(ctx, client, s.RemoteForward, s.Secret)
 	default:
 		return fmt.Errorf("ssh: unsupported session kind %q", s.Kind)
 	}
@@ -103,7 +102,7 @@ func (c Connector) login(ctx context.Context, s *gateway.Session, cfg *sshv1.Con
 		return nil, nil, err
 	}
 
-	client, err := connect(ctx, (&net.Dialer{Timeout: c.DialTimeout}).DialContext, addr, ccfg, c.DialTimeout)
+	client, err := connect(ctx, s.Dial, addr, ccfg, c.DialTimeout)
 	if err != nil {
 		return nil, nil, err
 	}

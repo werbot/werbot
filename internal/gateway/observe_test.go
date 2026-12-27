@@ -176,36 +176,44 @@ func TestObserveCopiesOutput(t *testing.T) {
 }
 
 func TestObserveSlowObserverDropsFrames(t *testing.T) {
-	e, rec := captureEnv(t)
-	chunk := make([]byte, 4<<10)
-	const total, rounds = 10 << 20, 5
-	write := func(r RecordingSink) time.Duration {
+	synctest.Test(t, func(t *testing.T) { // the clock stands still unless the session waits
+		e, rec := captureEnv(t)
+		s := e.open(t, "blocker", KindTerminal)
+		ch := e.observe(t, s.ID) // never read
+		chunk := make([]byte, 4<<10)
+		const frames = 2560
 		start := time.Now()
-		for range total / len(chunk) {
-			r.Output(chunk)
+		copies := testing.AllocsPerRun(frames-1, func() { s.Recording.Output(chunk) }) // one call more to warm up
+		require.Zero(t, time.Since(start), "the session waits for its observer")
+		require.Zero(t, copies, "a lost frame is copied")
+		require.Equal(t, frames*len(chunk), rec.bytes, "the recording gets every byte")
+		require.Len(t, ch, observerBuffer)
+		require.Contains(t, e.metrics(t), fmt.Sprintf("werbot_gateway_observer_drops_total %d\n", 1+frames-observerBuffer), "all but the window and the frames in the buffer are lost")
+	})
+}
+
+func TestObserveSlowObserverCostsNoWork(t *testing.T) {
+	e, _ := captureEnv(t)
+	alone, watched := e.open(t, "blocker", KindTerminal), e.open(t, "blocker", KindTerminal)
+	e.observe(t, watched.ID) // never read
+	chunk := make([]byte, 4<<10)
+	write := func(s *Session) time.Duration {
+		start := time.Now()
+		for range 2560 {
+			s.Recording.Output(chunk)
 		}
 		return time.Since(start)
 	}
-	plain := e.open(t, "blocker", KindTerminal)
-	s := e.open(t, "blocker", KindTerminal)
-	ch := e.observe(t, s.ID) // never read
-	alone, watched := time.Duration(1<<62), time.Duration(1<<62)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for range rounds { // interleaved best of rounds: both see the same machine load
-			alone, watched = min(alone, write(plain.Recording)), min(watched, write(s.Recording))
+	const most = 11 // of 21 rounds: a busy machine slows a few, work for lost frames nearly all
+	fast, slow := 0, 0
+	for fast < most && slow < most {
+		if write(watched) > write(alone)*3/2 {
+			slow++
+		} else {
+			fast++
 		}
-	}()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the session waits for its observer")
 	}
-	require.LessOrEqual(t, watched, alone*3/2, "a slow observer does not slow the session (alone %v)", alone)
-	require.Equal(t, 2*rounds*total, rec.bytes, "the recording gets every byte")
-	require.Len(t, ch, observerBuffer)
-	require.Regexp(t, `werbot_gateway_observer_drops_total [1-9]`, e.metrics(t))
+	require.Less(t, slow, most, "a slow observer slows the session")
 }
 
 // consoleWatch serves a console: a prompt, a marker and a line of output,

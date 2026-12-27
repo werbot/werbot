@@ -10,12 +10,14 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
 // Gateways authenticates instances by their verified client certificate.
 type Gateways interface {
+	// Authenticate returns ErrNoInstance only when the database was read and has no such instance.
 	Authenticate(ctx context.Context, gatewayID, instanceID uuid.UUID, certSerial string) (Gateway, error)
 	// Heartbeat marks the instance online with its version, connectors and initialized modules.
 	Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors, modules []string) error
@@ -49,6 +51,9 @@ type Credentials interface {
 	// the verified agent_readonly credential, an mcp session the upstream
 	// credential of its user, any other session the primary one.
 	Reveal(ctx context.Context, s SessionStart, resourceType string) (Secret, error)
+	// AsksOutside reports whether Reveal may wait for a system outside, a token
+	// server or a key store, for a resource of resourceType.
+	AsksOutside(resourceType string) bool
 	// WriteCredential is the primary credential for one write of an open agent
 	// session of gw, approved for the statement whose SHA-256 is opSHA256.
 	WriteCredential(ctx context.Context, gw Gateway, sessionID, approvalID uuid.UUID, opSHA256 []byte) (Secret, error)
@@ -78,10 +83,16 @@ type Sessions interface {
 	// resource, a closed one, one asked to end and a child are NotFound.
 	ParentRun(ctx context.Context, orgID, instanceID, userID, resourceID, parentID uuid.UUID) (*uuid.UUID, error)
 	End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *Counters, r *SessionResult) error // nil c keeps the stored counters
-	EndMissing(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error)
+	// Settle brings the sessions of the instance in line with active, which it
+	// runs, and returns PendingTerminations.
+	Settle(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID) (asked []uuid.UUID, err error)
+	// ForgetLost is Settle for an instance whose version is refused: only that it does
+	// not run a lost session any more counts.
+	ForgetLost(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID) error
 	UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUID, cs []Counters) error
 	Deny(ctx context.Context, orgID uuid.UUID, ds []Denial) error
-	// PendingTerminations lists the open sessions of the instance asked to end.
+	// PendingTerminations lists the sessions of the instance asked to end whose
+	// end it has not confirmed.
 	PendingTerminations(ctx context.Context, orgID, instanceID uuid.UUID) ([]uuid.UUID, error)
 	// StreamOpenInfo is the mode and the client's address of an unexpired
 	// stream ticket of the instance.
@@ -136,6 +147,7 @@ type Deps struct {
 	Requirements Requirements        // nil: no module requirements
 	Apps         Apps                // nil: the app session and apps certificate RPCs are unimplemented
 	WebURL       string              // the web UI URL GetGatewayTLSCert sends
+	Reads        *dbx.Places         // the places of the reads before a session; nil: those of the smallest pool
 	Country      func(netip.Addr) string
 	Metrics      *metrics.Registry // nil: a private registry
 	Logger       *slog.Logger      // nil: slog.Default()

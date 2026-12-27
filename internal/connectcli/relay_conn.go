@@ -37,6 +37,9 @@ func (c *relayConn) Read(p []byte) (int, error) {
 // are those of the server's relay.
 func (c *relayConn) reason(err error) error {
 	const closed = "the gateway closed the relayed connection"
+	if end, ok := errors.AsType[websocket.CloseError](err); ok && end.Reason == "user_limit" {
+		return errors.New("you have too many connections open through the server; close some and try again")
+	}
 	switch websocket.CloseStatus(err) {
 	case 4004:
 		return errors.New("the gateway is no longer reachable through the server")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -28,7 +29,8 @@ var ErrSessionEnded = fmt.Errorf("session already ended: %w", apperr.ErrFailedPr
 // only their own; a session the principal may not see is apperr.ErrNotFound
 // and an agent token is apperr.ErrPermissionDenied. The first request stores
 // the reason and audits "session.terminate"; every request on the open
-// session sends NOTIFY werbot_session_terminate to its instance.
+// session sends NOTIFY werbot_session_terminate to its instance. A lost session
+// (EndLost) takes the request too: its gateway gets it when it is back (Settle).
 func (s *Service) TerminateSession(ctx context.Context, p principal.Principal, id uuid.UUID, reason string) error {
 	if p.IsAgent() {
 		return fmt.Errorf("agents may not terminate sessions: %w", apperr.ErrPermissionDenied)
@@ -60,7 +62,7 @@ func requestTerminate(ctx context.Context, tx pgx.Tx, p principal.Principal, arg
 	if err != nil {
 		return err
 	}
-	if row.EndedAt != nil {
+	if !row.MayRun {
 		return ErrSessionEnded
 	}
 	if row.TerminateRequestedAt == nil {
@@ -80,8 +82,31 @@ func requestTerminate(ctx context.Context, tx pgx.Tx, p principal.Principal, arg
 	return st.NotifySessionTerminate(ctx, row.GatewayInstanceID.String()+":"+arg.ID.String())
 }
 
-// PendingTerminations returns, ordered by id, the open sessions of instanceID
-// with a terminate request: the tunnel resends them when a NOTIFY may be lost.
+// Confirmed waits until the gateway has ended session id, which somebody asked to end.
+// It is false when that is not known: the gateway does not within about 3 s or is away,
+// or the session cannot be read. It asks seven times, each time after twice the wait, so
+// that many calls for a gateway that does not answer cost the database little.
+func (s *Service) Confirmed(ctx context.Context, orgID, id uuid.UUID) bool {
+	for wait := 50 * time.Millisecond; ; wait *= 2 {
+		var row dbq.SessionEndRow
+		err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(r *dbx.Read) (err error) {
+			row, err = newStore(r).SessionEnd(ctx, dbq.SessionEndParams{ID: id, OrgID: orgID})
+			return err
+		})
+		if err != nil || row.Ended || row.GatewayAway || wait > 1600*time.Millisecond {
+			return row.Ended
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(wait):
+		}
+	}
+}
+
+// PendingTerminations returns, ordered by id, the sessions of instanceID with a
+// terminate request that the gateway has not confirmed: the tunnel resends them when a
+// NOTIFY may be lost.
 func (s *Service) PendingTerminations(ctx context.Context, orgID, instanceID uuid.UUID) (ids []uuid.UUID, err error) {
 	err = dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(r *dbx.Read) (err error) {
 		ids, err = newStore(r).PendingTerminations(ctx, dbq.PendingTerminationsParams{OrgID: orgID, InstanceID: instanceID})

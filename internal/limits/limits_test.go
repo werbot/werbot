@@ -147,3 +147,45 @@ func TestLimitErrorToConnect(t *testing.T) {
 	assert.Equal(t, connect.CodeFailedPrecondition, ce.Code())
 	assert.Equal(t, "plan limit reached: active_agents", ce.Message())
 }
+
+// TestOrgFree: a plan with the state free is free, and in a cloud one that is not known.
+func TestOrgFree(t *testing.T) {
+	e := newEnv(t)
+	for state, want := range map[sdk.PlanState]bool{sdk.PlanFree: true, sdk.PlanActive: false, sdk.PlanPastDue: false, sdk.PlanFrozen: false, "": false} {
+		e.src.set(e.a.ID, sdk.Plan{State: state})
+		e.src.set(e.b.ID, sdk.Plan{State: sdk.PlanActive})
+		e.svc.plans.InvalidateAll()
+		assert.Equal(t, want, e.svc.For(t.Context(), e.a.ID).Free(), "state %q", state)
+		assert.False(t, e.svc.For(t.Context(), e.b.ID).Free(), "the other organization")
+	}
+	assert.False(t, (*Service)(nil).For(t.Context(), e.a.ID).Free(), "no source")
+	broken := newSource()
+	broken.fail(assert.AnError)
+	unknown, _ := newPlans(t, broken)
+	svc := New(unknown)
+	assert.False(t, svc.For(t.Context(), e.a.ID).Free(), "unknown plan, no cloud")
+	svc.SetCloud(func() bool { return true })
+	assert.True(t, svc.For(t.Context(), e.a.ID).Free(), "unknown plan in a cloud")
+}
+
+// TestCloud: a cloud has a source of plans and the license for it; a source that fails
+// changes nothing.
+func TestCloud(t *testing.T) {
+	yes, no := func() bool { return true }, func() bool { return false }
+	broken := newSource()
+	broken.fail(assert.AnError)
+	planned, _ := newPlans(t, broken)
+	for name, c := range map[string]struct {
+		plans    *Plans
+		licensed func() bool
+		want     bool
+	}{
+		"cloud": {planned, yes, true}, "own installation with the module": {planned, no, false}, "no license": {planned, nil, false},
+		"no source": {NewPlans(nil), yes, false},
+	} {
+		s := New(c.plans)
+		s.SetCloud(c.licensed)
+		assert.Equal(t, c.want, s.Cloud(), name)
+	}
+	assert.False(t, (*Service)(nil).Cloud())
+}

@@ -122,6 +122,11 @@ type ApprovalRule interface {
 // creation back. A *connect.Error with code InvalidArgument,
 // FailedPrecondition or Unavailable reaches the client as it is; any other
 // error or a panic is logged and the client gets "approval hook failed".
+// A transaction that OnCreate opens with ctx (Host.InOrg, InOrgReadOnly or System)
+// commits on its own and does not wait for a connection of the server's pool: an
+// organization has one at a time, those of System are one at a time for all
+// organizations together, and after 5 s the error of Host reaches the client. Never
+// open a second one of the same kind inside the first: it waits for the first.
 // Title, URL and PolicyIDs are set for access requests only. Modules
 // implement it: its method set is frozen in v1.
 type ApprovalHook interface {
@@ -167,6 +172,15 @@ type Approvals interface {
 	// an approver, an owner or an admin sees it; anyone else gets
 	// ErrNotFound.
 	View(ctx context.Context, approvalID uuid.UUID) (a Approval, canDecide bool, err error)
+	// Summarize queues in tx a NotifyRequestsWaiting about the approvals of the
+	// requester of an approval of tx's organization, instead of a message of
+	// their own: to approverID, or to the shared chat of the channel when it is
+	// uuid.Nil. channel is the Kind of an ApprovalChannel. It goes within
+	// minutes, one for all calls until then, and says how many approvals wait
+	// at that moment; when none does, nothing goes.
+	// An approval of another organization is ErrNotFound, a channel that no
+	// module added ErrInvalidArgument.
+	Summarize(ctx context.Context, tx pgx.Tx, approvalID, approverID uuid.UUID, channel string) error
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()
 }

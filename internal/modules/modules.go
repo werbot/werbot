@@ -29,6 +29,7 @@ import (
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/orglife/orgkey"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/safehttp"
@@ -123,6 +124,7 @@ type Host struct {
 	http     *http.Client           // Host.SafeHTTP of every module
 	channels map[string]channel     // the approval channels by kind
 	calls    map[string]gatewayCall // the gateway calls by method
+	beside   beside
 }
 
 // New returns the host of mods, ordered by Name.
@@ -144,7 +146,8 @@ func New(cfg Config, mods []sdk.Module) *Host {
 	if cfg.Plans == nil {
 		cfg.Plans = limits.NewPlans(cfg.Logger)
 	}
-	h := &Host{cfg: cfg, http: safehttp.NewAllowClient(safeHTTPTimeout, cfg.SafeHTTPAllow), channels: map[string]channel{}}
+	h := &Host{cfg: cfg, http: safehttp.NewAllowClient(safeHTTPTimeout, cfg.SafeHTTPAllow), channels: map[string]channel{},
+		beside: beside{places: dbx.NewPlaces(besideConns, 1)}}
 	for _, m := range byName(mods) {
 		h.mods = append(h.mods, &module{host: h, m: m, logger: cfg.Logger.With("module", m.Name)})
 	}

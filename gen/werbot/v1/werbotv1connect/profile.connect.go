@@ -39,6 +39,9 @@ const (
 	// ProfileServiceUpdateProfileProcedure is the fully-qualified name of the ProfileService's
 	// UpdateProfile RPC.
 	ProfileServiceUpdateProfileProcedure = "/werbot.v1.ProfileService/UpdateProfile"
+	// ProfileServiceCancelEmailChangeProcedure is the fully-qualified name of the ProfileService's
+	// CancelEmailChange RPC.
+	ProfileServiceCancelEmailChangeProcedure = "/werbot.v1.ProfileService/CancelEmailChange"
 	// ProfileServiceChangePasswordProcedure is the fully-qualified name of the ProfileService's
 	// ChangePassword RPC.
 	ProfileServiceChangePasswordProcedure = "/werbot.v1.ProfileService/ChangePassword"
@@ -54,6 +57,8 @@ const (
 type ProfileServiceClient interface {
 	GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error)
 	UpdateProfile(context.Context, *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error)
+	// Ends the email change that waits for its link, if there is one.
+	CancelEmailChange(context.Context, *connect.Request[v1.CancelEmailChangeRequest]) (*connect.Response[v1.CancelEmailChangeResponse], error)
 	ChangePassword(context.Context, *connect.Request[v1.ChangePasswordRequest]) (*connect.Response[v1.ChangePasswordResponse], error)
 	RequestAccountDeletion(context.Context, *connect.Request[v1.RequestAccountDeletionRequest]) (*connect.Response[v1.RequestAccountDeletionResponse], error)
 	ConfirmAccountDeletion(context.Context, *connect.Request[v1.ConfirmAccountDeletionRequest]) (*connect.Response[v1.ConfirmAccountDeletionResponse], error)
@@ -82,6 +87,12 @@ func NewProfileServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(profileServiceMethods.ByName("UpdateProfile")),
 			connect.WithClientOptions(opts...),
 		),
+		cancelEmailChange: connect.NewClient[v1.CancelEmailChangeRequest, v1.CancelEmailChangeResponse](
+			httpClient,
+			baseURL+ProfileServiceCancelEmailChangeProcedure,
+			connect.WithSchema(profileServiceMethods.ByName("CancelEmailChange")),
+			connect.WithClientOptions(opts...),
+		),
 		changePassword: connect.NewClient[v1.ChangePasswordRequest, v1.ChangePasswordResponse](
 			httpClient,
 			baseURL+ProfileServiceChangePasswordProcedure,
@@ -107,6 +118,7 @@ func NewProfileServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 type profileServiceClient struct {
 	getProfile             *connect.Client[v1.GetProfileRequest, v1.GetProfileResponse]
 	updateProfile          *connect.Client[v1.UpdateProfileRequest, v1.UpdateProfileResponse]
+	cancelEmailChange      *connect.Client[v1.CancelEmailChangeRequest, v1.CancelEmailChangeResponse]
 	changePassword         *connect.Client[v1.ChangePasswordRequest, v1.ChangePasswordResponse]
 	requestAccountDeletion *connect.Client[v1.RequestAccountDeletionRequest, v1.RequestAccountDeletionResponse]
 	confirmAccountDeletion *connect.Client[v1.ConfirmAccountDeletionRequest, v1.ConfirmAccountDeletionResponse]
@@ -120,6 +132,11 @@ func (c *profileServiceClient) GetProfile(ctx context.Context, req *connect.Requ
 // UpdateProfile calls werbot.v1.ProfileService.UpdateProfile.
 func (c *profileServiceClient) UpdateProfile(ctx context.Context, req *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error) {
 	return c.updateProfile.CallUnary(ctx, req)
+}
+
+// CancelEmailChange calls werbot.v1.ProfileService.CancelEmailChange.
+func (c *profileServiceClient) CancelEmailChange(ctx context.Context, req *connect.Request[v1.CancelEmailChangeRequest]) (*connect.Response[v1.CancelEmailChangeResponse], error) {
+	return c.cancelEmailChange.CallUnary(ctx, req)
 }
 
 // ChangePassword calls werbot.v1.ProfileService.ChangePassword.
@@ -141,6 +158,8 @@ func (c *profileServiceClient) ConfirmAccountDeletion(ctx context.Context, req *
 type ProfileServiceHandler interface {
 	GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error)
 	UpdateProfile(context.Context, *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error)
+	// Ends the email change that waits for its link, if there is one.
+	CancelEmailChange(context.Context, *connect.Request[v1.CancelEmailChangeRequest]) (*connect.Response[v1.CancelEmailChangeResponse], error)
 	ChangePassword(context.Context, *connect.Request[v1.ChangePasswordRequest]) (*connect.Response[v1.ChangePasswordResponse], error)
 	RequestAccountDeletion(context.Context, *connect.Request[v1.RequestAccountDeletionRequest]) (*connect.Response[v1.RequestAccountDeletionResponse], error)
 	ConfirmAccountDeletion(context.Context, *connect.Request[v1.ConfirmAccountDeletionRequest]) (*connect.Response[v1.ConfirmAccountDeletionResponse], error)
@@ -163,6 +182,12 @@ func NewProfileServiceHandler(svc ProfileServiceHandler, opts ...connect.Handler
 		ProfileServiceUpdateProfileProcedure,
 		svc.UpdateProfile,
 		connect.WithSchema(profileServiceMethods.ByName("UpdateProfile")),
+		connect.WithHandlerOptions(opts...),
+	)
+	profileServiceCancelEmailChangeHandler := connect.NewUnaryHandler(
+		ProfileServiceCancelEmailChangeProcedure,
+		svc.CancelEmailChange,
+		connect.WithSchema(profileServiceMethods.ByName("CancelEmailChange")),
 		connect.WithHandlerOptions(opts...),
 	)
 	profileServiceChangePasswordHandler := connect.NewUnaryHandler(
@@ -189,6 +214,8 @@ func NewProfileServiceHandler(svc ProfileServiceHandler, opts ...connect.Handler
 			profileServiceGetProfileHandler.ServeHTTP(w, r)
 		case ProfileServiceUpdateProfileProcedure:
 			profileServiceUpdateProfileHandler.ServeHTTP(w, r)
+		case ProfileServiceCancelEmailChangeProcedure:
+			profileServiceCancelEmailChangeHandler.ServeHTTP(w, r)
 		case ProfileServiceChangePasswordProcedure:
 			profileServiceChangePasswordHandler.ServeHTTP(w, r)
 		case ProfileServiceRequestAccountDeletionProcedure:
@@ -210,6 +237,10 @@ func (UnimplementedProfileServiceHandler) GetProfile(context.Context, *connect.R
 
 func (UnimplementedProfileServiceHandler) UpdateProfile(context.Context, *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.ProfileService.UpdateProfile is not implemented"))
+}
+
+func (UnimplementedProfileServiceHandler) CancelEmailChange(context.Context, *connect.Request[v1.CancelEmailChangeRequest]) (*connect.Response[v1.CancelEmailChangeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.ProfileService.CancelEmailChange is not implemented"))
 }
 
 func (UnimplementedProfileServiceHandler) ChangePassword(context.Context, *connect.Request[v1.ChangePasswordRequest]) (*connect.Response[v1.ChangePasswordResponse], error) {

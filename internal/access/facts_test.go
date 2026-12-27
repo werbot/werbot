@@ -15,7 +15,9 @@ import (
 // deny adds a session.deny audit row of user in the organization of f, ago before now.
 func deny(t *testing.T, e *ctxEnv, user uuid.UUID, ago string) {
 	t.Helper()
-	_, err := e.pool.Exec(bg, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, created_at)
+	_, err := e.pool.Exec(bg, "SELECT werbot_month_partitions('audit_event', now() - $1::interval, now())", ago)
+	require.NoError(t, err)
+	_, err = e.pool.Exec(bg, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, created_at)
 		VALUES ($1, $2, 'user', 'session.deny', now() - $3::interval)`, e.f.OrgID, user, ago)
 	require.NoError(t, err)
 }

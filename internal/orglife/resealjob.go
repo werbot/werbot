@@ -41,9 +41,10 @@ func (ResealArgs) Kind() string { return "orglife.reseal" }
 var liveStates = []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending,
 	rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}
 
-// InsertOpts keeps one live job per organization, in the maintenance queue.
+// InsertOpts keeps one live job per organization, in the maintenance queue. They
+// come in one batch for all organizations, so the other jobs of the queue go first.
 func (ResealArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueMaintenance, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveStates}}
+	return river.InsertOpts{Queue: jobs.QueueMaintenance, Priority: 4, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveStates}}
 }
 
 type resealWorker struct {

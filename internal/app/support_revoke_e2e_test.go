@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/supportaccess"
 )
 
 // TestE2ESupportRevokeTerminatesSSH: an owner revokes the access at one replica while
@@ -21,7 +23,7 @@ func TestE2ESupportRevokeTerminatesSSH(t *testing.T) {
 	s := startSupportE2E(t)
 	untouched := s.untouched(t, s.home, s.other.ID)
 	p := s.granted(t)
-	b, tunnelB := s.st.replicaWith(t, nil)
+	b, tunnelB := s.st.replicaWith(t)
 	onB := s.st.gatewayVia(t, tunnelB)
 
 	alice := consoleAs(t, s.st, onB, "alice+box", s.st.key)
@@ -39,14 +41,17 @@ func TestE2ESupportRevokeTerminatesSSH(t *testing.T) {
 	sessions := map[string]uuid.UUID{"ssh": ssh, "web": s.st.liveSession(t, "web", s.box)}
 
 	asked := time.Now()
+	liveEnded := make(chan time.Duration, 1)
+	go func() { <-live.closed; liveEnded <- time.Since(asked) }()
 	s.ok(t, s.owner, revokeSupport, byID(p.request)) // replica A
+	took := time.Since(asked)
 	closedWithin(t, shell.sess.Wait, terminateWithin)
 	t.Logf("the SSH client was cut %v after the call", time.Since(asked).Round(time.Millisecond))
 	web.closeStatus()
 	code, reason := live.closeStatus()
 	assert.Equal(t, websocket.StatusCode(4003), code)
 	assert.Equal(t, "support_access", reason)
-	assert.Less(t, time.Since(asked), terminateWithin+time.Second, "the live view asks once a second")
+	assert.Less(t, <-liveEnded, terminateWithin+time.Second, "the live view asks once a second")
 
 	var revoked time.Time
 	require.NoError(t, s.sys.QueryRow(t.Context(), "SELECT created_at FROM audit_event WHERE action = 'support_access.revoke' AND target_id = $1",
@@ -60,6 +65,9 @@ func TestE2ESupportRevokeTerminatesSSH(t *testing.T) {
 	alice.echoes("after")
 	assert.NotContains(t, live.out.String(), "after")
 
+	if took >= time.Second { // the call waits so long for a lock, then it leaves the request to the job
+		require.Eventually(t, func() bool { return s.status(t, p.request) != "active" }, supportaccess.ExpireInterval+settle, 50*time.Millisecond)
+	}
 	assert.Equal(t, "revoked", s.status(t, p.request))
 	for _, base := range []string{s.base, b.api} {
 		(&lifeServer{base: base}).refused(t, p.hc, whoAmI, "{}", "unauthenticated")

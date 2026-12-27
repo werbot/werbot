@@ -45,6 +45,7 @@ type Plans struct {
 
 	mu        sync.RWMutex // guards the fields below and every field of an entry but slot
 	source    sdk.OrgPlans
+	added     bool                  // AddSource had its one source
 	recovered func(orgID uuid.UUID) // OnRecovery; nil: nobody
 	entries   map[uuid.UUID]*entry
 }
@@ -68,7 +69,8 @@ func NewPlans(logger *slog.Logger) *Plans {
 	return &Plans{logger: logger, open: defaultPlan(), entries: map[uuid.UUID]*entry{}}
 }
 
-// SetSource registers the source of plans; a second one is errPlansRegistered.
+// SetSource registers the source of plans the server starts with, nil for
+// none; a second one is errPlansRegistered.
 func (p *Plans) SetSource(src sdk.OrgPlans) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -76,6 +78,21 @@ func (p *Plans) SetSource(src sdk.OrgPlans) error {
 		return errPlansRegistered
 	}
 	p.source = src
+	return nil
+}
+
+// AddSource registers the source of a module; a second one is
+// errPlansRegistered. The source of SetSource stays: src is never asked then.
+func (p *Plans) AddSource(src sdk.OrgPlans) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.added {
+		return errPlansRegistered
+	}
+	p.added = true
+	if p.source == nil {
+		p.source = src
+	}
 	return nil
 }
 
@@ -99,7 +116,8 @@ func (p *Plans) HasSource() bool {
 // Get returns the plan of orgID; do not change its slice and map. Without a
 // source it is defaultPlan. When the source fails, Get returns the last known
 // plan; false means that none is known. A cached plan costs no allocation;
-// asking the source takes at most 2 s and ends for the caller with ctx.
+// asking the source takes at most 2 s and ends for the caller with ctx. Under
+// KnownOnly it is not asked.
 func (p *Plans) Get(ctx context.Context, orgID uuid.UUID) (sdk.Plan, bool) {
 	p.mu.RLock()
 	src, e := p.source, p.entries[orgID]
@@ -111,8 +129,23 @@ func (p *Plans) Get(ctx context.Context, orgID uuid.UUID) (sdk.Plan, bool) {
 		defer p.mu.RUnlock()
 		return e.plan, e.known
 	}
+	if ctx.Value(knownOnly{}) != nil {
+		defer p.mu.RUnlock()
+		if e == nil {
+			return sdk.Plan{}, false
+		}
+		return e.plan, e.known
+	}
 	p.mu.RUnlock()
 	return p.refresh(ctx, src, orgID)
+}
+
+type knownOnly struct{}
+
+// KnownOnly is ctx for who holds locks: Get answers with the last known plan and never
+// asks the source. Ask for the plan before the first lock, so that it is known.
+func KnownOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, knownOnly{}, true)
 }
 
 // refresh loads the plan of orgID and returns what is known then. A caller

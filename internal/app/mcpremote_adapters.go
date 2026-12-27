@@ -52,8 +52,7 @@ func remoteAPI(s *services, logger *slog.Logger) mcpserver.AgentAPI {
 }
 
 // inProcess runs f on req as an RPC handler: req is validated first
-// (protovalidate, InvalidArgument) and the masked cause of an internal error
-// is logged with procedure.
+// (protovalidate, InvalidArgument) and its error is that of answered.
 func inProcess[T any, PT interface {
 	*T
 	proto.Message
@@ -63,8 +62,7 @@ func inProcess[T any, PT interface {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	res, err := f(ctx, req)
-	logInternal(logger, procedure, err)
-	return res, err
+	return res, answered(ctx, logger, procedure, err)
 }
 
 type remoteResources struct {

@@ -27,7 +27,9 @@
 						{#if s.kind}<Label variant="soft" size={16}>{s.kind}</Label>{/if}
 					{/snippet}
 					{#snippet trail()}
-						{#if s.endedAt}
+						{#if s.gatewayAway}
+							<Badge tone="upcoming">{m.sessions_gateway_away()}</Badge>
+						{:else if s.endedAt}
 							<span class="span">{elapsed(s.startedAt, s.endedAt)}</span>
 						{:else}
 							<Badge tone="accent">{m.sessions_status_active()}</Badge>

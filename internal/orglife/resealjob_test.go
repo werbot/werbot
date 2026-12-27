@@ -42,6 +42,7 @@ func TestEnqueueResealOnce(t *testing.T) {
 	}
 	assert.Equal(t, 2, look(r.box))
 	assert.Equal(t, 2, look(r.box))
+	assert.Equal(t, 4, one[int](t, r, "SELECT min(priority) FROM river_job WHERE kind = 'orglife.reseal'"), "behind the other maintenance jobs")
 	assert.ElementsMatch(t, []string{r.a.ID.String() + " available", r.b.ID.String() + " available"}, r.queued(t))
 	assert.Empty(t, r.resealedKeyID(t))
 	for _, org := range []uuid.UUID{r.a.ID, r.b.ID} {

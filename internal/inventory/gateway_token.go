@@ -157,6 +157,7 @@ func (g *Gateways) CreateSystemJoinToken(ctx context.Context, orgID uuid.UUID) (
 	if err != nil {
 		return "", err
 	}
+	g.keepSystemToken(token)
 	return token, nil
 }
 

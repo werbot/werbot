@@ -143,3 +143,16 @@ func TestStartChildRefused(t *testing.T) {
 		assert.Equal(t, "error", f.ends[0].reason)
 	})
 }
+
+// A child whose gateway went while its recording began ends: nobody learns its id.
+func TestStartChildEndsWithoutItsCaller(t *testing.T) {
+	rig := newChildRig(&reqFake{}, nil)
+	ctx, leave := context.WithCancel(rig.ctx)
+	rig.ctx, rig.h.d.Recordings = ctx, leavingIngest{&rig.f.ingest, leave}
+	_, err := rig.start(same)
+	wantCode(t, err, connect.CodeUnavailable, "recording unavailable")
+	rig.f.with(func(f *fake) {
+		require.Len(t, f.ends, 1)
+		assert.Equal(t, "error", f.ends[0].reason)
+	})
+}

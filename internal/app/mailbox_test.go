@@ -9,12 +9,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
 // mailbox is an SMTP server on loopback that keeps the emails by their receiver.
 type mailbox struct {
+	slow  time.Duration // each email takes that long
 	mu    sync.Mutex
 	mails map[string][]received
 }
@@ -60,6 +62,7 @@ func (m *mailbox) serve(c *textproto.Conn) {
 			to = append(to, address)
 		case "DATA":
 			_ = c.PrintfLine("354 go on")
+			time.Sleep(m.slow)
 			if err := m.keep(to, c.DotReader()); err != nil {
 				_ = c.PrintfLine("554 %v", err)
 				return

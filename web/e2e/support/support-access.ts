@@ -41,9 +41,9 @@ async function accept(browser: Browser, email: string, name: string, login: stri
 }
 
 /** An organization of its own with its owner, made by the instance admin of the stand. */
-export async function newOrg(browser: Browser, kind = 'Customer', who: { org?: string; name?: string; login?: string } = {}): Promise<Org> {
+export async function newOrg(browser: Browser, kind = 'Customer', who: { org?: string; name?: string; login?: string; domain?: string } = {}): Promise<Org> {
 	const tag = `${RUN}-${++made}`;
-	const email = `${kind.toLowerCase()}-${tag}@example.com`;
+	const email = `${kind.toLowerCase()}-${tag}@${who.domain ?? 'example.com'}`;
 	const name = who.org ?? `${kind} ${tag}`;
 	const admin = await (await browser.newContext()).newPage();
 	await loginAsOwner(admin);
@@ -53,21 +53,26 @@ export async function newOrg(browser: Browser, kind = 'Customer', who: { org?: s
 }
 
 /** A member of role that the owner of org invites. */
-export async function invite(browser: Browser, org: Org, role: 'ROLE_ADMIN' | 'ROLE_MEMBER'): Promise<Person> {
+export async function invite(browser: Browser, org: Org, role: 'ROLE_ADMIN' | 'ROLE_MEMBER', domain = 'example.com'): Promise<Person> {
 	const tag = `${RUN}-${++made}`;
-	const email = `member-${tag}@example.com`;
+	const email = `member-${tag}@${domain}`;
 	await rpc(org.owner.page, 'werbot.v1.MemberService/InviteMember', { email, role });
 	return accept(browser, email, `Member ${tag}`, `m-${tag}`);
 }
 
-/** The right of an instance admin, by the SQL of docs/organizations.md: the product has no way to give it. */
-export function grantAdmin(email: string): void {
-	execFileSync('go', ['run', './internal/e2e/instanceadmin', '-email', email], {
+function standDB(...args: string[]): void {
+	execFileSync('go', ['run', './internal/e2e/standdb', ...args], {
 		cwd: fileURLToPath(new URL('../../..', import.meta.url)),
 		env: { ...process.env, WERBOT_E2E_DATABASE_URL: dbURL },
 		stdio: 'inherit'
 	});
 }
+
+/** The right of an instance admin, by the SQL of docs/organizations.md: the product has no way to give it. */
+export const grantAdmin = (email: string): void => standDB('-instance-admin', email);
+
+/** The domain that an organization has added is verified, without the record in real DNS. */
+export const verifyDomain = (domain: string): void => standDB('-verify-domain', domain);
 
 /** An instance admin of an organization of their own with a confirmed authenticator. */
 export async function supportPerson(browser: Browser, who: { name?: string; login?: string } = {}): Promise<SupportPerson> {

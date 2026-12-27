@@ -64,7 +64,7 @@ func TestE2ECommandApprovalAcrossReplicas(t *testing.T) {
 
 	httpB, tunnelB := freeAddr(t), freeAddr(t)
 	b := startRun(t, []string{"server"}, env(map[string]string{
-		"WERBOT_DATABASE_URL": s.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpB, "WERBOT_PUBLIC_URL": "http://" + httpB,
+		"WERBOT_DATABASE_URL": s.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpB, "WERBOT_PUBLIC_URL": s.url,
 		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": tunnelB, "WERBOT_DATA_DIR": t.TempDir(),
 		"WERBOT_ENV": "development",
 	})).healthy(t)

@@ -4,6 +4,12 @@
 UPDATE membership SET disabled_at = now(), disabled_reason = @reason::text, sessions_revoked_at = clock_timestamp()
 WHERE org_id = @org_id AND user_id = @user_id;
 
+-- name: BeginRemoval :execrows
+-- The first step of RemoveMember: DisableMembership with a reason that nobody enables again
+-- (ErrRemoving). No row: the step is done. A member who is disabled already keeps the time.
+UPDATE membership SET disabled_at = coalesce(disabled_at, now()), disabled_reason = 'removed', sessions_revoked_at = clock_timestamp()
+WHERE org_id = @org_id AND user_id = @user_id AND disabled_reason IS DISTINCT FROM 'removed';
+
 -- name: RecordSignOut :exec
 -- Records when the sessions of the member were revoked, by the database clock (the clock
 -- of session.Service.Now, which stamps authentications), before the sign-ins end: a

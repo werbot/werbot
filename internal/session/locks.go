@@ -3,9 +3,11 @@ package session
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/sdk/recordings"
 )
@@ -13,7 +15,15 @@ import (
 // Locks are the recording lock hooks of the modules. Hooks are added while
 // the modules initialize, before any recording is finished; a nil *Locks has
 // no hooks.
-type Locks struct{ hooks []lockHook }
+type Locks struct {
+	hooks []lockHook
+	left  func(ctx context.Context, orgID uuid.UUID) (bool, error)
+	holds func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lock bool) (string, error)
+}
+
+// ErrLeftHolds means that the database cannot say whether there is a legal hold, also one
+// that a module left which is not here.
+var ErrLeftHolds = errors.New("recording: the legal holds in the database cannot be read")
 
 type lockHook struct {
 	h       recordings.LockHook
@@ -27,6 +37,13 @@ func NewLocks() *Locks { return &Locks{} }
 // OnFinish, never its holds.
 func (l *Locks) Add(h recordings.LockHook, enforce func(ctx context.Context, orgID uuid.UUID) bool) {
 	l.hooks = append(l.hooks, lockHook{h, enforce})
+}
+
+// WithoutHooks sets who answers Held while there is no hook: held says whether a module
+// that this build does not have left a legal hold of the organization. Which recordings
+// such a hold names only the module knows, so it keeps every one. A hook answers alone.
+func (l *Locks) WithoutHooks(held func(ctx context.Context, orgID uuid.UUID) (bool, error)) {
+	l.left = held
 }
 
 // Any reports whether a hook was added, granted or not.
@@ -53,8 +70,16 @@ func (l *Locks) OnFinish(ctx context.Context, r recordings.Recording) (time.Time
 }
 
 // Held reports whether any hook holds r, granted or not: a hold outlives the
-// license and the plan. An error keeps the recording: (true, err).
+// license and the plan. An error keeps the recording: (true, err). Without hooks the
+// answer is that of WithoutHooks, and an error of it is ErrLeftHolds.
 func (l *Locks) Held(ctx context.Context, r recordings.Recording) (bool, error) {
+	if l != nil && l.left != nil && !l.Any() {
+		held, err := l.left(ctx, r.OrgID)
+		if err != nil {
+			return true, fmt.Errorf("%w: %w", ErrLeftHolds, err)
+		}
+		return held, nil
+	}
 	var errs error
 	for _, h := range l.all() {
 		held, err := h.h.Held(ctx, r)

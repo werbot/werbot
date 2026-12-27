@@ -27,7 +27,7 @@ WHERE r.id = h.resource_id AND r.org_id = $1 AND o.id = r.id
   AND (extract(epoch FROM greatest(c.updated_at, r.updated_at)) * 1000000)::bigint = h.version
   AND (o.agent_readonly_checked_at IS NULL OR o.agent_readonly_checked_at < h.checked_at
        OR o.agent_readonly_checked_at < greatest(c.updated_at, r.updated_at))
-RETURNING r.id, r.agent_readonly_status, r.agent_readonly_detail,
+RETURNING r.id, r.agent_readonly_status, r.agent_readonly_detail, h.checked_at::timestamptz AS checked_at,
   ((o.agent_readonly_status, o.agent_readonly_detail) IS DISTINCT FROM (h.status, h.detail))::bool AS changed
 `
 
@@ -45,6 +45,7 @@ type SetAgentReadonlyCheckedRow struct {
 	ID                  uuid.UUID
 	AgentReadonlyStatus string
 	AgentReadonlyDetail string
+	CheckedAt           time.Time
 	Changed             bool
 }
 
@@ -76,6 +77,7 @@ func (q *Queries) SetAgentReadonlyChecked(ctx context.Context, arg SetAgentReado
 			&i.ID,
 			&i.AgentReadonlyStatus,
 			&i.AgentReadonlyDetail,
+			&i.CheckedAt,
 			&i.Changed,
 		); err != nil {
 			return nil, err

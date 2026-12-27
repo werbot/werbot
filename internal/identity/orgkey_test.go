@@ -261,6 +261,7 @@ func TestTOTPStaysOnInstanceKey(t *testing.T) {
 	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box))
 	admin := principal.Principal{UserID: seedUser(t, pool, p.OrgID, "root", principal.RoleOwner), OrgID: p.OrgID,
 		Role: principal.RoleOwner, InstanceAdmin: true}
+	setInstanceAdmin(t, pool, admin.UserID, true)
 	_, err = svc.StartRotation(ctx, admin, CAPurposeOAuth, "")
 	require.NoError(t, err)
 	var ids []string

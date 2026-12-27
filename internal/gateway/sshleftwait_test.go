@@ -16,14 +16,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestAccessTaken(t *testing.T) {
+func TestClientCutOff(t *testing.T) {
 	for cause, want := range map[error]bool{
-		causeRevoked: true, causeSupport: true, causeStale: true, endCause("terminated"): true,
+		causeRevoked: true, causeSupport: true, causeStale: true, endCause("terminated"): true, errStaleHeld: true, causeRemoved: true,
 		causeIdle: false, causeMax: false, causeShutdown: false, errServed: false, io.EOF: false, nil: false,
 		endCause("recording_unavailable"): false, endCause(EndReasonFilterFailed): false, endCause(endGateDenied): false,
 		causeLost: false, causeInternal: false, ErrLogout: false, context.Canceled: false, endCause("a new one"): false,
 	} {
-		assert.Equal(t, want, accessTaken(cause), "%v", cause)
+		assert.Equal(t, want, clientCutOff(cause), "%v", cause)
 	}
 }
 
@@ -187,7 +187,7 @@ func TestLeftWait(t *testing.T) {
 			end(true, false)
 			time.Sleep(time.Minute + time.Second)
 			c.revoked.Store(true)
-			c.requireClosesIn(t, leftCheck-time.Second, lostReason)
+			c.requireClosesIn(t, leftAccessCheck-time.Second, lostReason)
 		},
 		"a call left after the session": func(t *testing.T, c *leftConn) {
 			cl, end := c.start()

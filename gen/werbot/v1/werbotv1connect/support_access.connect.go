@@ -75,8 +75,9 @@ type SupportAccessServiceClient interface {
 	// denial by an owner. In the last two cases the message starts with "possible
 	// again at <time>: ", the time in the form 2026-01-02T15:04:05Z.
 	RequestAccess(context.Context, *connect.Request[v1.RequestAccessRequest]) (*connect.Response[v1.RequestAccessResponse], error)
-	// Lists the newest 200 requests: those to the caller's organization, for
-	// owners and admins, or with mine those of the caller to every organization.
+	// Lists 200 requests, the open ones first and then the newest: those to the
+	// caller's organization, for owners and admins, or with mine those of the
+	// caller to every organization.
 	ListRequests(context.Context, *connect.Request[v1.SupportAccessServiceListRequestsRequest]) (*connect.Response[v1.SupportAccessServiceListRequestsResponse], error)
 	// Returns a request to the caller's organization, for owners and admins, or
 	// one that the caller made.
@@ -219,8 +220,9 @@ type SupportAccessServiceHandler interface {
 	// denial by an owner. In the last two cases the message starts with "possible
 	// again at <time>: ", the time in the form 2026-01-02T15:04:05Z.
 	RequestAccess(context.Context, *connect.Request[v1.RequestAccessRequest]) (*connect.Response[v1.RequestAccessResponse], error)
-	// Lists the newest 200 requests: those to the caller's organization, for
-	// owners and admins, or with mine those of the caller to every organization.
+	// Lists 200 requests, the open ones first and then the newest: those to the
+	// caller's organization, for owners and admins, or with mine those of the
+	// caller to every organization.
 	ListRequests(context.Context, *connect.Request[v1.SupportAccessServiceListRequestsRequest]) (*connect.Response[v1.SupportAccessServiceListRequestsResponse], error)
 	// Returns a request to the caller's organization, for owners and admins, or
 	// one that the caller made.

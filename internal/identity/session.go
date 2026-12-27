@@ -22,6 +22,7 @@ import (
 const (
 	sessionMaxAge = 7 * 24 * 60 * 60 // seconds; the SQL side uses interval '7 days'
 	maxUserAgent  = 512              // bytes stored in user_session.user_agent
+	retryAfter    = "5"              // seconds, when a credential cannot be looked up now
 )
 
 // createSession stores a new session for userID in orgID and returns its
@@ -132,15 +133,15 @@ func (s *Service) CurrentSession(ctx context.Context) (SessionInfo, error) {
 // invalid credential is not an error: the request goes on without a subject
 // and handlers decide with principal.Require. A failed lookup (database
 // down, pool timeout) is logged and answers Connect calls with Unavailable
-// and the SSH relay under /v1/ssh/ with 503, so clients retry instead of
+// and the paths of signedInPath with 503, both with Retry-After, so clients retry instead of
 // going to the login page or, on a run of an agent, ending for good on 401;
-// other paths (the SPA) are served without a subject.
+// other paths (the SPA, the IdP logins) are served without a subject.
 func Middleware(s *Service, bearer BearerVerifier) func(http.Handler) http.Handler {
 	logger := s.logger()
 	errw := connect.NewErrorWriter()
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			p, mfa, found, err := s.credential(w, r, bearer)
+			p, mfa, found, err := s.credential(w.Header(), r, bearer)
 			switch {
 			case !found:
 			case err == nil:
@@ -161,14 +162,15 @@ func Middleware(s *Service, bearer BearerVerifier) func(http.Handler) http.Handl
 	}
 }
 
-// refuseUnavailable answers a failed credential lookup on the paths whose
-// clients retry only on "unavailable": Connect calls and the SSH relay. It
-// reports whether it answered.
+// refuseUnavailable answers a failed credential lookup on the paths that need a
+// credential: Connect calls and those of signedInPath. It reports whether it answered.
 func refuseUnavailable(w http.ResponseWriter, r *http.Request, errw *connect.ErrorWriter) bool {
 	switch path := r.URL.Path; {
 	case strings.HasPrefix(path, "/werbot."):
+		w.Header().Set("Retry-After", retryAfter)
 		_ = errw.Write(w, r, apperr.ToConnect(apperr.ErrUnavailable))
-	case strings.HasPrefix(path, "/v1/ssh/"):
+	case signedInPath(path):
+		w.Header().Set("Retry-After", retryAfter)
 		http.Error(w, "try again later", http.StatusServiceUnavailable)
 	default:
 		return false
@@ -177,9 +179,9 @@ func refuseUnavailable(w http.ResponseWriter, r *http.Request, errw *connect.Err
 }
 
 // credential resolves the request's Bearer token or, without an
-// Authorization header, its session cookie, set again when the session was
-// extended; found is false when the request carries neither.
-func (s *Service) credential(w http.ResponseWriter, r *http.Request, bearer BearerVerifier) (p principal.Principal, mfa mfaState, found bool, err error) {
+// Authorization header, its session cookie, set again in the headers answer when the
+// session was extended; found is false when the request carries neither.
+func (s *Service) credential(answer http.Header, r *http.Request, bearer BearerVerifier) (p principal.Principal, mfa mfaState, found bool, err error) {
 	if authz := r.Header.Get("Authorization"); bearer != nil && authz != "" {
 		p, mfa, err = s.authenticateBearer(r.Context(), bearer, authz)
 		return p, mfa, true, err
@@ -191,7 +193,7 @@ func (s *Service) credential(w http.ResponseWriter, r *http.Request, bearer Bear
 	}
 	p, mfa, extended, err := s.authenticate(r.Context(), c.Value)
 	if err == nil && extended {
-		http.SetCookie(w, newSessionCookie(c.Value, sessionMaxAge, secure))
+		answer.Add("Set-Cookie", newSessionCookie(c.Value, sessionMaxAge, secure).String())
 	}
 	return p, mfa, true, err
 }

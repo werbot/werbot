@@ -81,7 +81,6 @@ func (s stand) emailOf(t *testing.T, user uuid.UUID) (email string) {
 func (s stand) rows(t *testing.T, org uuid.UUID) map[string]int {
 	t.Helper()
 	out := dbtest.Rows(t, s.Pool, org)
-	delete(out, "river_job audit.export")   // audit.export.schedule queues it every 5 s for every enabled sink, without any call
 	delete(out, "river_job orglife.reseal") // the server queues it for the organizations that it finds
 	return out
 }

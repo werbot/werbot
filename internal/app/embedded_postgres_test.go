@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"strconv"
 	"testing"
@@ -42,7 +43,7 @@ func TestEmbeddedGatewayRefusesPostgresOnServerDB(t *testing.T) {
 	_, err = c.Dial("tcp", "pg:"+strconv.Itoa(int(pc.Port)))
 	oe, ok := errors.AsType[*gossh.OpenChannelError](err)
 	require.True(t, ok, "not a channel refusal: %v", err)
-	assert.Equal(t, "Access denied", oe.Message)
+	assert.Equal(t, refusedText, oe.Message)
 	assert.Zero(t, sessionCount(t, s, res), "refused before StartSession")
 
 	// denials reach the server with the next heartbeat (every 15s); the
@@ -61,13 +62,20 @@ func TestEmbeddedGatewayRefusesPostgresOnServerDB(t *testing.T) {
 // loopback targets (sshtest).
 func embeddedStack(t *testing.T, pool *pgxpool.Pool, url string, localTargets bool) *stack {
 	t.Helper()
+	return embeddedStackEnv(t, pool, url, map[string]string{"WERBOT_LOCAL_POOL_ALLOW_LOOPBACK": strconv.FormatBool(localTargets)})
+}
+
+// embeddedStackEnv is embeddedStack with the server variables extra.
+func embeddedStackEnv(t *testing.T, pool *pgxpool.Pool, url string, extra map[string]string) *stack {
+	t.Helper()
 	httpAddr, sshAddr := freeAddr(t), freeAddr(t)
-	r := startRunWith(t, []string{"server", "--with-gateway"}, env(map[string]string{
+	vars := map[string]string{
 		"WERBOT_DATABASE_URL": url, "WERBOT_HTTP_ADDR": httpAddr, "WERBOT_PUBLIC_URL": "http://" + httpAddr,
 		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": freeAddr(t), "WERBOT_DATA_DIR": t.TempDir(),
 		"WERBOT_ENV": "development", "WERBOT_GATEWAY_SSH_ADDR": sshAddr,
-		"WERBOT_LOCAL_POOL_ALLOW_LOOPBACK": strconv.FormatBool(localTargets),
-	}), Options{LicenseKeys: testLicenseKeys}).healthy(t)
+	}
+	maps.Copy(vars, extra)
+	r := startRunWith(t, []string{"server", "--with-gateway"}, env(vars), Options{LicenseKeys: testLicenseKeys}).healthy(t)
 	ctx := context.Background()
 	hc, _ := jarClient(t, http.DefaultTransport)
 	auth := werbotv1connect.NewAuthServiceClient(hc, r.api)

@@ -11,10 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/coder/websocket"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/relay"
 	"github.com/werbot/werbot/test/cluster"
 )
 
@@ -30,8 +34,9 @@ const (
 // line every 5 s. werbot_relay_streams is the count on both replicas, no
 // stream is rejected for the limit, RSS is within the §10.1 budgets.
 func l5Relays(t *testing.T) {
-	_, setOutput := useTarget(t)
+	target, setOutput := useTarget(t)
 	setOutput(0)
+	users := relayUsers(t, target, *relays) // long before their terminals: the gateway needs the bindings
 	ctx, stop := context.WithCancel(t.Context())
 	samples := sampleEvery(ctx, t, st)  // gw2 is resolved here, before it stops
 	t.Cleanup(func() { st.Healthy(t) }) // runs after the terminals close
@@ -55,8 +60,8 @@ func l5Relays(t *testing.T) {
 			_ = c.CloseNow()
 		}
 	})
-	for range *relays {
-		c, err := cluster.DialWSConn(st.B, relayPath)
+	for i := range *relays {
+		c, err := cluster.DialWSConn(users[i/relay.MaxUserStreams], relayPath)
 		require.NoError(t, err, "terminal %d", len(conns)+1)
 		conns = append(conns, c)
 	}
@@ -91,6 +96,23 @@ func l5Relays(t *testing.T) {
 	reportRSS(t, "L5", all, "gw1", GatewayBudget)
 	reportRSS(t, "L5", all, "server1", ServerBudget)
 	reportRSS(t, "L5", all, "server2", ServerBudget)
+}
+
+// relayUsers is alice and as many members with access to target as n terminals
+// of server2 need: one person holds at most relay.MaxUserStreams there.
+func relayUsers(t *testing.T, target uuid.UUID, n int) []cluster.API {
+	users := []cluster.API{st.B}
+	for i := 1; i*relay.MaxUserStreams < n; i++ {
+		m := st.AddMember(t, fmt.Sprintf("relay-%d@example.com", i), werbotv1.Role_ROLE_MEMBER)
+		me, err := m.Auth.GetSession(t.Context(), connect.NewRequest(&werbotv1.GetSessionRequest{}))
+		require.NoError(t, err)
+		_, err = st.Edge.Access.CreateBinding(t.Context(), connect.NewRequest(&werbotv1.CreateBindingRequest{
+			SubjectType: "user", SubjectId: me.Msg.GetUser().GetId(), ResourceId: target.String(),
+		}))
+		require.NoError(t, err)
+		users = append(users, cluster.API{BaseURL: st.B.BaseURL, HTTP: m.HTTP})
+	}
+	return users
 }
 
 // limitRejects is werbot_relay_rejected_total{reason="limit"} of the replica

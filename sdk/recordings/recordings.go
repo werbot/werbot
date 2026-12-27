@@ -35,7 +35,10 @@ type Object struct {
 	Version string
 }
 
-// Recording is a finished recording with its stored objects.
+// Recording is a finished recording with its stored objects. EndedAt is the later of
+// the end of its session and its finish: a gateway without a link sends the rest after the
+// server ended the session. LockHook.Held is also asked for a recording that is not
+// finished: its EndedAt is far in the future.
 type Recording struct {
 	OrgID      uuid.UUID
 	SessionID  uuid.UUID
@@ -84,7 +87,7 @@ type LockHook interface {
 	// Held reports whether the recording must be kept; an error keeps it.
 	Held(ctx context.Context, r Recording) (bool, error)
 	// HoldWindows returns the held time ranges of all organizations.
-	// It must return when ctx ends: retention asks it inside a transaction.
+	// It must return when ctx ends: the deletion of an organization asks it inside a transaction.
 	HoldWindows(ctx context.Context) ([]Window, error)
 }
 

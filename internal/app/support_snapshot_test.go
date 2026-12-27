@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
@@ -176,5 +177,67 @@ func TestSupportChangesDuringSnapshot(t *testing.T) {
 			allow, _ = s.lets(t, snap, s.f.MemberID)
 			assert.True(t, allow, "a regular member in the same snapshot")
 		})
+	}
+}
+
+// TestMemberLeavesDuringSnapshot: whoever is disabled, removed or both while a snapshot is
+// built gets nothing from it, by a binding of their own, their team or a permit: neither a
+// regular member nor support. So does one who was disabled before and is removed then, also
+// when the person is a member again, who has none of the bindings from before.
+func TestMemberLeavesDuringSnapshot(t *testing.T) {
+	type step func(t *testing.T, s *supportPolicy, user uuid.UUID)
+	nothing := func(*testing.T, *supportPolicy, uuid.UUID) {}
+	disable := func(t *testing.T, s *supportPolicy, user uuid.UUID) {
+		s.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'removed' WHERE org_id = $1 AND user_id = $2", s.f.OrgID, user)
+	}
+	remove := func(t *testing.T, s *supportPolicy, user uuid.UUID) {
+		if user == s.staff {
+			dbtest.EndSupport(t, s.pool, s.request)
+			return
+		}
+		s.exec(t, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", s.f.OrgID, user)
+	}
+	for name, c := range map[string]struct{ before, during step }{
+		"removed":              {nothing, remove},
+		"disabled":             {nothing, disable},
+		"disabled and removed": {nothing, func(t *testing.T, s *supportPolicy, user uuid.UUID) { disable(t, s, user); remove(t, s, user) }},
+		"removed later":        {disable, remove},
+		"back again": {disable, func(t *testing.T, s *supportPolicy, user uuid.UUID) {
+			remove(t, s, user)
+			if user == s.staff {
+				s.request = dbtest.AskSupport(t, s.pool, s.request)
+				dbtest.GrantSupport(t, s.pool, s.request)
+				return
+			}
+			s.exec(t, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", s.f.OrgID, user)
+		}},
+	} {
+		for _, who := range []string{"member", "member with a binding", "support"} {
+			t.Run(name+"/"+who, func(t *testing.T) {
+				s := newSupportPolicy(t)
+				user := s.f.MemberID
+				if who == "support" {
+					user = s.staff
+				}
+				if who != "member" {
+					s.bind(s.owner, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: user.String(), ResourceId: s.f.ResourceID.String()})
+				}
+				allow, _ := s.lets(t, s.build(t)(), user)
+				require.True(t, allow, "control")
+				c.before(t, &s, user)
+
+				gate := s.gate(t, "lock") // read after the bindings
+				result := s.build(t)
+				gate.reached(t)
+				c.during(t, &s, user)
+				gate.open(t)
+				snap := result()
+				allow, member := s.lets(t, snap, user)
+				require.True(t, member, "read before that")
+				assert.False(t, allow)
+				allow, _ = s.lets(t, snap, s.f.OwnerID)
+				assert.True(t, allow, "somebody else in the same snapshot")
+			})
+		}
 	}
 }

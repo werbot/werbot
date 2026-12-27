@@ -1,5 +1,7 @@
+import { Code, ConnectError } from '@connectrpc/connect';
 import { expect, test } from 'vitest';
-import { linkedFormProvider, loginChoice, passwordShown, type Method } from './startLogin.js';
+import { m } from '#lib/paraglide/messages.js';
+import { linkedFormProvider, loginChoice, passwordRefusal, passwordShown, type Method } from './startLogin.js';
 
 const password: Method = { kind: 'password', idpId: '', name: '', idpKind: '', password: false };
 const oidc: Method = { kind: 'sso', idpId: 'a1', name: 'Okta', idpKind: 'oidc', password: false };
@@ -31,13 +33,29 @@ test('ldap opens the form', () => {
 	expect(c.redirects.map((r) => r.name)).toEqual(['Okta']);
 });
 
-test('sso enforced hides password until owner link', () => {
+test('sso enforced hides password until the password link', () => {
 	// with sso_enforced the answer has no password method
 	const c = loginChoice([oidc, ldap], '/');
 	expect(c.password).toBe(false);
 	expect(passwordShown(c, false)).toBe(false);
-	// an owner opens the password field through the link
+	// the link opens the password field
 	expect(passwordShown(c, true)).toBe(true);
+});
+
+test('a password refused behind the link names the provider; every other error keeps its text', () => {
+	const refused = [new ConnectError('invalid credentials: unauthenticated', Code.Unauthenticated), new ConnectError('password: too long', Code.InvalidArgument)];
+	const others = [
+		new ConnectError('too many requests', Code.ResourceExhausted),
+		new ConnectError('membership disabled: permission denied', Code.PermissionDenied),
+		new ConnectError('busy, try again later: unavailable', Code.Unavailable),
+		new ConnectError('internal', Code.Internal),
+		new TypeError('Failed to fetch')
+	];
+	for (const e of refused) {
+		expect(passwordRefusal(e, true)).toBe(m.auth_password_link_refused());
+		expect(passwordRefusal(e, false)).toBe(e);
+	}
+	for (const e of others) expect(passwordRefusal(e, true)).toBe(e);
 });
 
 test('form provider link opens only a provider of the user\'s organizations', async () => {

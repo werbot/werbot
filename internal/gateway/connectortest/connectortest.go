@@ -227,7 +227,7 @@ func requireRecorded(t require.TestingT, typ string, k gateway.Kind, rec *spySin
 }
 
 // requireDialsThroughSession checks that a connector dials the target through
-// Session.Dial exactly when it is marked a TargetDialer (ssh keeps its own dial).
+// Session.Dial exactly when it is marked a TargetDialer.
 func requireDialsThroughSession(t require.TestingT, c gateway.Connector, dials int) {
 	if _, marked := c.(gateway.TargetDialer); marked {
 		require.Positive(t, dials, "a TargetDialer must dial through Session.Dial")

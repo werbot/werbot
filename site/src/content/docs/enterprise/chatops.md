@@ -22,6 +22,8 @@ Werbot Enterprise posts approvals to Slack, Microsoft Teams and Telegram with **
 
 Approvers added to a step after the request was created (for example by a module) get the email only, no chat button.
 
+Many requests of one person become a summary in the chat ([chat approvals](/jit/#chat-approvals)). Requests in a summary have no buttons in the chat: decide them on **Requests**.
+
 ## Linked accounts
 
 Every member opens **Profile, Linked accounts**. The page lists the linked accounts and the providers that can be linked now: a chat whose channel is set up and enabled, and PagerDuty when its [account links](/enterprise/oncall/#account-links) are set up. **Link** in the row menu sends you to the provider's sign-in, which returns you to the page. A refusal returns as an error message:

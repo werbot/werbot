@@ -34,7 +34,7 @@ var sealed = []string{
 
 // module lists the interfaces modules implement: frozen, no method is added in v1.
 var module = []string{
-	"AuthConnector", "LinkReleaser", "ApprovalRule", "ApprovalHook", "ApprovalChannel", "SnapshotPart", "PolicyContext",
+	"AuthConnector", "ProviderLister", "LinkReleaser", "ApprovalRule", "ApprovalHook", "ApprovalChannel", "SnapshotPart", "PolicyContext",
 	"OrgPlans", "SessionHook", "SessionRequirement", "CredentialIssuer", "SessionGate", "OutputFilter", "SessionFilter",
 	"KeyStore", "recordings.LockHook", "secrets.Provider", "secrets.Describer", "secrets.Retryable",
 	"secrets.BatchFetcher",
@@ -84,7 +84,7 @@ func interfacesOf(f *ast.File) map[string]bool {
 
 func TestSDKInterfacesClassified(t *testing.T) {
 	assert.Len(t, sealed, 23)
-	assert.Len(t, module, 20)
+	assert.Len(t, module, 21)
 	got := sdkInterfaces(t)
 	assert.Len(t, got, len(sealed)+len(module), "every exported sdk interface is classified")
 	for name, marked := range got {

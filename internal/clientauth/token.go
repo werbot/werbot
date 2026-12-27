@@ -8,8 +8,11 @@ import (
 	"time"
 )
 
-// refreshBefore is how close to expiry an access token is refreshed.
-const refreshBefore = time.Minute
+const (
+	refreshBefore = time.Minute     // how close to expiry an access token is refreshed
+	refreshTries  = 3               // of one refresh while the server is busy
+	refreshPause  = 5 * time.Second // between them, without the profile lock
+)
 
 // Every refresh of this process holds refreshing for reading, so
 // FinishRefreshes can wait for them; canceling refreshCtx ends them.
@@ -68,7 +71,7 @@ func (p *Profile) Token(ctx context.Context) (string, error) {
 	done := p.refreshes.DoChan("", func() (any, error) {
 		refreshing.RLock()
 		defer refreshing.RUnlock()
-		return p.refresh(refreshCtx)
+		return p.refreshPatiently(refreshCtx)
 	})
 	select {
 	case res := <-done:
@@ -76,6 +79,23 @@ func (p *Profile) Token(ctx context.Context) (string, error) {
 		return tok, res.Err
 	case <-ctx.Done():
 		return "", ctx.Err()
+	}
+}
+
+// refreshPatiently is refresh that tries again while the server is busy. The tokens stay as
+// they are when it does not get through (ErrServerBusy).
+func (p *Profile) refreshPatiently(ctx context.Context) (string, error) {
+	for try := 1; ; try++ {
+		tok, err := p.refresh(ctx)
+		switch {
+		case oauthCode(err) != codeBusy:
+			return tok, err
+		case try == refreshTries:
+			return "", ErrServerBusy
+		}
+		if err := wait(ctx, refreshPause); err != nil {
+			return "", err
+		}
 	}
 }
 

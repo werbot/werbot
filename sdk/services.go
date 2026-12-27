@@ -35,6 +35,10 @@ type Mail struct {
 // counts for plan limits and the license: set it only for an act of that
 // person, never for background work on their behalf. The Data key
 // support_request_id is reserved: an event with it marks nobody.
+//
+// The event has the client address of the request. HideIP leaves it out: for an
+// event in OrgID that somebody outside of that organization caused. The address
+// stays in the audit log of the installation, in an event of its own without OrgID.
 type AuditEvent struct {
 	OrgID       uuid.UUID
 	ActorUserID *uuid.UUID
@@ -42,6 +46,7 @@ type AuditEvent struct {
 	TargetType  string
 	TargetID    string
 	Data        any
+	HideIP      bool
 }
 
 // Jobs runs module jobs on the module queue ee_<Name>. Kinds start with "<Name>.".

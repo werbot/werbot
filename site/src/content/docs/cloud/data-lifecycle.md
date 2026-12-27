@@ -1,0 +1,77 @@
+---
+title: Data lifecycle
+---
+
+Werbot Cloud is not open yet. This page says how long it keeps the data of an organization, how the owner gets a copy, and what a suspension and a deletion do.
+
+## Retention by plan
+
+| Data | Free | Team | Enterprise |
+| --- | --- | --- | --- |
+| Audit log and query log | 30 days | No limit in the plan | No limit in the plan |
+| Session recordings | 7 days | No limit in the plan | No limit in the plan |
+
+A plan can only shorten a period. Where the setting of the cloud for the audit log and the query log, or your own setting for recordings (**Settings, Session recordings**), is shorter, that one applies.
+
+Werbot deletes what is too old once a day. For recordings the period begins at the end of the session. Audit events and queries go by whole UTC days. Deleted data cannot be restored.
+
+A legal hold, a function of the plan Enterprise, keeps the recordings and events that it covers. A recording that a retention rule of that plan locked stays until its date.
+
+A sign-up that nobody finished is removed about a day after its link expired. The operator can see refused sign-ups with the email address and the client address for up to 90 days.
+
+## Change to a smaller plan
+
+The change itself deletes nothing. The next daily run deletes everything that is older than the new plan allows, also what was recorded under the old plan. This includes recordings in your own bucket. [Export](#export) what you want to keep before the change. The audit log of the organization shows a change by the operator as `cloud.plan.change`.
+
+The rest stays:
+
+- People, agents and gateway pools above the new limits stay and work. Only new ones are refused ([Above a limit](/cloud/plans/#above-a-limit)).
+- The settings of an own recording bucket stay. New recordings go to the storage of Werbot Cloud. Recordings already in the bucket can be opened there until their period ends.
+- The settings of functions that the new plan lacks stay, but the functions stop. Some of them protect access, such as approval chains and masking. [What stops](/failure-modes/#a-function-leaves-a-plan-and-comes-back) lists them.
+
+People who sign in only through SAML or LDAP cannot sign in while the plan lacks these functions. Give them another way to sign in before the change.
+
+## Export
+
+An owner can download the data of the organization as one file, on every plan: **Organization, Organization data**, **Start export**.
+
+| Rule | Value |
+| --- | --- |
+| Time from the start of one export to the next | 24 hours |
+| Time to download a finished export | 7 days |
+
+An export that failed usually does not count for the 24 hours. The page shows when the next one is possible. A newer export can replace an earlier one before its 7 days are over, so download the one that you want to keep.
+
+The file has the audit log, the query log, the recordings and the settings, as far as retention has kept them. It has no stored passwords, keys or tokens, and it is not encrypted. The page shows **Not complete** when a recording could not be read. Everything about the content: [Export](/organization-data/#export).
+
+## Suspension
+
+The operator of Werbot Cloud can suspend an organization. Everybody is signed out at once and open sessions end. After that:
+
+- members can sign in again and read what their role allows, recordings included;
+- nobody can open a session or change a setting, apart from the decisions of the owners about [support access](/support-access/);
+- an owner can still start and download an export;
+- retention goes on, so old data is deleted as before.
+
+A suspension has no end date and does not lead to a deletion by itself. When the operator ends it, the organization can be used again. What the suspension ended does not come back by itself: people sign in, agents are started and MCP clients are connected again.
+
+## Delete the organization
+
+An owner deletes the organization under **Organization, Organization data** and types its name to confirm. The page asks for your second factor if you have one or the organization requires one. Everybody is signed out at once, and open sessions end.
+
+| Rule | Value |
+| --- | --- |
+| Time to restore a deleted organization | 30 days |
+
+In this time only owners can open the organization: they can read it, export it and restore it with **Restore** in the banner at the top. The retention of the plan and that of recordings wait meanwhile. The page shows the date of the removal. It can be later than 30 days when the storage has to keep a recording longer. After a restore people sign in, agents are started and MCP clients are connected again, as after a suspension. A deletion by the operator can only be taken back by the operator.
+
+After that date Werbot removes the recordings and exports in its storage, destroys the encryption key of the organization, and deletes its data and the accounts of members who belong to no other organization. This cannot be stopped or undone.
+
+These stay, among others:
+
+- what lies in a bucket of your own, although most of it cannot be read without the key. Delete it yourself;
+- accounts of people who also belong to another organization or were removed from yours before;
+- files that you downloaded and events that your audit sinks received;
+- the record in the log of the installation that the organization existed and was deleted.
+
+An organization with an active legal hold cannot be deleted before the hold is released. The other refusals and all details are in [Suspend, delete and restore](/organizations/#suspend-delete-and-restore-an-organization) and [What the purge does](/organization-data/#what-the-purge-does).

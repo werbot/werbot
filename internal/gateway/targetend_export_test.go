@@ -111,6 +111,22 @@ func (g *EndGateway) Terminate() { g.End("terminated") }
 // End ends the session with reason.
 func (g *EndGateway) End(reason string) { g.e.p.active.Terminate(g.id, reason) }
 
+// Hold loses the server, which is held, and lets the minute of the open sessions pass.
+func (g *EndGateway) Hold() {
+	g.e.f.lose()
+	g.e.f.hold()
+	g.e.p.checkStale(time.Now().Add(2 * StaleAfter))
+}
+
+// Drain stops the gateway as run does, with timeout for the sessions.
+func (g *EndGateway) Drain(timeout time.Duration) { g.e.p.drain(timeout) }
+
+// Places is how many places for sessions are taken.
+func (g *EndGateway) Places() int { return g.e.p.active.used() }
+
+// Log is what the gateway has logged.
+func (g *EndGateway) Log() string { return g.e.log.String() }
+
 // EndCause is a way the gateway ends a running session: Before is set up before it opens,
 // Now happens once it runs, and it has ended with Reason after at most After.
 type EndCause struct {
@@ -145,6 +161,7 @@ func EndCauses() []EndCause {
 		{Name: "link lost in strict mode", Reason: "policy_stale", After: StaleAfter + 2*sweepEvery,
 			Before: snapshot(plainPolicies, "v2", func(s *gatewayv1.Snapshot) { s.LockMode = "strict" }),
 			Now:    func(_ *testing.T, g *EndGateway) { g.e.f.lose() }},
+		{Name: "gateway removed", Reason: "gateway_removed", Now: func(_ *testing.T, g *EndGateway) { g.e.p.instanceRemoved() }},
 		{Name: "shutdown", Reason: "gateway_shutdown", Now: func(_ *testing.T, g *EndGateway) { g.e.p.active.cancelAll(causeShutdown) }},
 	}
 }

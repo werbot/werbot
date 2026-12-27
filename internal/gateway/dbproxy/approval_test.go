@@ -70,7 +70,8 @@ func TestApproveHoldFlow(t *testing.T) {
 func TestApproveDeniedAndTimeout(t *testing.T) {
 	e, g := writeEnv(t)
 	notify := func(string, string, time.Duration) error { return nil }
-	for err, msg := range map[error]string{gateway.ErrApprovalDenied: "approval denied", gateway.ErrApprovalTimeout: "approval timed out"} {
+	for err, msg := range map[error]string{gateway.ErrApprovalDenied: "approval denied", gateway.ErrApprovalTimeout: "approval timed out",
+		gateway.ErrTooManyApprovals: "too many approval requests, try again in a minute"} {
 		e.approve = approveWith(err, time.Minute)
 		v, aerr := approve(t, g, query("update t set a = 1"), notify)
 		require.NoError(t, aerr)

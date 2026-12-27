@@ -58,6 +58,9 @@ message GetSetupStateResponse {
   // The installation was set up and nobody has an account any more: an operator
   // runs `werbot-server setup` on the server.
   bool no_accounts = 2;
+  // The installation is a cloud, where people may sign up themselves. The login
+  // page asks only there whether the sign-up is open.
+  bool cloud = 3;
 }
 
 message SetupRequest {

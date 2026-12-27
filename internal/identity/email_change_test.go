@@ -196,10 +196,9 @@ func TestEmailChangeAddressTakenDuringLink(t *testing.T) {
 	assert.Equal(t, 1, count(t, pool, "SELECT count(*) FROM one_time_token WHERE kind = 'email_change' AND used_at IS NULL"), "the link stays unspent")
 }
 
-// TestEmailChangeRequestChecks: an address in use or under a domain another
-// organization verified is refused when asked for with one answer, and no link
-// is sent; the caller's own organization's domain is not, asked for or
-// followed.
+// TestEmailChangeRequestChecks: for an address in use or under a domain another
+// organization verified no link is sent; the caller's own organization's domain
+// is not refused, asked for or followed.
 func TestEmailChangeRequestChecks(t *testing.T) {
 	svc, pool, q := newTestService(t)
 	acme, other := seedOrg(t, pool, "Acme"), seedOrg(t, pool, "Other")
@@ -209,14 +208,13 @@ func TestEmailChangeRequestChecks(t *testing.T) {
 	verifyDomain(t, pool, other, "other.example")
 	ctx, _ := loginCtx(t, svc, "alice")
 
-	raw := requestEmailChange(ctx, t, svc, q, "alice@acme.example")
 	for _, email := range []string{"BOB@example.com", "alice@other.example"} {
 		_, err := svc.UpdateProfile(ctx, "alice", email, testPassword)
-		require.ErrorIs(t, err, apperr.ErrAlreadyExists, email)
-		assert.Equal(t, errEmailInUse.Error(), err.Error(), "one answer for both refusals: %s", email)
+		require.NoError(t, err, email)
 	}
-	assert.Equal(t, []string{"alice@acme.example"}, q.To("email_change"))
-	assert.Equal(t, "alice@acme.example", pendingOf(ctx, t, svc), "a refused request keeps the waiting link")
+	assert.Empty(t, q.Of("email_change"))
+	assert.Equal(t, []string{"bob@example.com", "alice@other.example"}, q.To("email_taken"))
+	raw := requestEmailChange(ctx, t, svc, q, "alice@acme.example")
 	require.NoError(t, svc.ConfirmEmailChange(context.Background(), raw), "the own organization's domain at the link")
 	assert.Equal(t, "alice@acme.example", emailOf(t, pool, alice))
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
-	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/internal/supportaccess/dbq"
@@ -48,24 +47,20 @@ func (s *Service) RequestAccess(ctx context.Context, in NewRequest) (Request, er
 	if !ok {
 		return Request{}, ErrTooManyRequests
 	}
-	var out Request
-	err = dbx.System(ctx, s.cfg.Pool, dbx.ReasonSupport, func(tx pgx.Tx) error {
+	s.endOver(ctx, in.OrgID, in.RequestedBy)
+	return s.about(ctx, in.OrgID, in.RequestedBy, func(tx pgx.Tx) (Request, error) {
 		// Once more, under the lock: an emergency access has no other check of it.
 		if _, err := dbq.New(tx).LockInstanceAdmin(ctx, in.RequestedBy); errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("instance admin required: %w", apperr.ErrPermissionDenied)
+			return Request{}, fmt.Errorf("instance admin required: %w", apperr.ErrPermissionDenied)
 		} else if err != nil {
-			return err
+			return Request{}, err
 		}
-		var err error
-		if out, err = s.Create(ctx, tx, in); err != nil {
-			return err
+		out, err := s.Create(ctx, tx, in)
+		if err != nil {
+			return Request{}, err
 		}
-		return auditInstance(ctx, tx, out, out.RequestedBy, requestVerb(out), txStart, terms(out))
+		return out, auditInstance(ctx, tx, out, out.RequestedBy, requestVerb(out), txStart, terms(out))
 	})
-	if err != nil {
-		return Request{}, err
-	}
-	return out, nil
 }
 
 // Create makes the request in and tells the enabled owners, in the caller's tx, which

@@ -147,8 +147,7 @@ func mfaBinding(m *gatewayv1.AuthenticateUserRequest, wt *WebTicket) string {
 
 // MFAConfirmed queues mfa_confirmed for payload "<instance_id>:<challenge_id>"
 // on that instance's streams on this replica; it never reads the database.
-// A full queue closes the stream with "overflow": the reconnected gateway
-// gets the confirmation resent.
+// A stream with a full queue sends all confirmations again (resend).
 func (h *Hub) MFAConfirmed(payload string) {
 	inst, id, ok := h.parsePayload("mfa_confirmed", payload)
 	if ok && h.enqueue(inst, ctlMsg{kind: mfaConfirmed, id: id}, true) {

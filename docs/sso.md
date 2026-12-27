@@ -88,7 +88,22 @@ With several organizations, a member whose address is outside the verified domai
 
 ### The last provider
 
-An owner can switch off or delete the last identity provider, and the web UI warns first. People without a Werbot password then cannot sign in once their sessions end. So before the last provider goes, an owner needs a Werbot password. An owner whose account came from a provider cannot set one ([No password for IdP users](#no-password-for-idp-users)). Invite somebody who has no account yet as owner: they set a password when they accept. Or make a member who has a password an owner. Do this before you remove the provider, while the plan is active. A [frozen plan](failure-modes.md#a-frozen-plan) refuses new invitations and role changes, but SAML and LDAP providers can still be switched off or removed.
+People without a Werbot password cannot sign in once the last identity provider is gone and their sessions end. The web UI warns before you switch off or delete it.
+
+An active owner must always be able to sign in. The server refuses a change that would take away the last way in (`no active owner could sign in after this`), and nothing changes:
+
+- to switch off or delete an OIDC, SAML or LDAP provider;
+- to change the role of an owner, to remove an owner, or to delete the account of an owner.
+
+An owner can sign in with a password, also while SSO is required, or through an enabled provider of the organization that its plan has. A provider of another organization of that owner counts too when that organization verified the domain of the owner's email, because such a session can switch ([Several organizations](#several-organizations)); what changes later in that other organization, such as its provider, its domain or the membership there, is not checked. Disabled owners, [support access](support-access.md) and another organization that is being deleted do not count.
+
+An LDAP provider counts only where the login page shows its form ([Requiring SSO](#requiring-sso)): while the organization is the only one of the installation, or has verified the domain of the email of an active owner. The server does not refuse to delete such a domain, to end its verification when the DNS record is gone, or to create a second organization. When that takes the last way in, whoever runs the server [invites a new owner](organizations.md#invite-an-owner-on-the-server).
+
+The server does not ask whether a provider works. A new issuer, address or certificate is saved as you enter it: sign in through a changed or a new provider before you remove another one. Disabling an owner through SCIM, Shared Signals or a [recheck](#disabling-a-member) is not refused for this reason, because it ends the access of somebody who has left; only the last enabled owner stays enabled.
+
+An owner whose account came from a provider cannot set a password ([No password for IdP users](#no-password-for-idp-users)). Invite somebody who has no account yet as owner: they set a password when they accept. Or make a member who has a password an owner. Do this while the plan is active: a [frozen plan](failure-modes.md#a-frozen-plan) refuses new invitations and role changes, but SAML and LDAP providers can still be switched off or removed, except the last way in.
+
+When no owner can sign in all the same, for example after a change of the plan or because the directory disabled every owner, whoever runs the server [invites a new owner](organizations.md#invite-an-owner-on-the-server).
 
 ## Claims mapping
 
@@ -131,6 +146,8 @@ The callback links an IdP identity to a Werbot member in this order:
 3. The IdP has `allow_signup` on (**Create a member on first sign-in**), the email is verified, no user of the installation has it and no other organization verified its domain: Werbot creates a member with the role `member` and a login made from the local part of the email. When that login is taken or reserved (`admin`, `administrator`, `root`), it gets a suffix: `admin-2`. A user of another organization joins by an invitation, or through SCIM (Enterprise).
 4. Anything else: the login fails with `Sign-in with the identity provider failed.`
 
+In a cloud, where every organization has a plan of its own, an identity provider (OIDC, SAML, LDAP) and SCIM bring in a new person only when the organization [verified the domain](#verified-domains) of the address. Every other address is refused, whether it has an account or not (`the domain is not verified by the organization`), and the audit log gets `member.create.deny`, at most 10 times an hour for each kind of provider. Members keep signing in with any address. Invite a person with another address, also somebody who was removed from the organization and comes back through SCIM.
+
 Only a verified email links or creates an account. An IdP that omits the `email_verified` claim, such as Entra ID, never links by email and never provisions; users of such an IdP need an account that is linked another way, or a different IdP setup that returns the claim. A user already linked keeps signing in.
 
 A member created by signup has no password (see [Passwords](#no-password-for-idp-users)).
@@ -163,7 +180,7 @@ Werbot keeps the IdP refresh token of each linked user (sealed with the [key of 
 
 The same check runs when a CLI session renews its token ([cli.md](cli.md)) and refreshes only links not checked for 50 minutes. If the IdP refuses, the renewal fails and the sessions of the user are revoked. If the IdP is unreachable, the renewal goes on.
 
-Worst case: a user disabled at the IdP keeps access for up to about 1 hour (the 50 minutes of the check interval plus the 10 minutes between job runs), or until the next CLI renewal that finds the link stale. Short-lived CLI certificates (1 hour) end the rest. To cut access at once, lock the user ([jit.md](jit.md#locks)). The check ends the sessions in the IdP's organization only: a session the user switched to another organization stays until that organization removes the member or the session expires.
+Worst case: a user disabled at the IdP keeps access for up to about 1 hour (the 50 minutes of the check interval plus the 10 minutes between job runs), or until the next CLI renewal that finds the link stale. While the [installation waits for its confirmation](failure-modes.md#a-restored-backup-and-a-copy-of-the-database), the job does not run, so it can take longer. Short-lived CLI certificates (1 hour) end the rest. To cut access at once, lock the user ([jit.md](jit.md#locks)). The check ends the sessions in the IdP's organization only: a session the user switched to another organization stays until that organization removes the member or the session expires.
 
 ### No refresh token, no check
 
@@ -190,6 +207,14 @@ Discovery runs on every login and callback; Werbot does not cache it. When the I
 
 See [failure-modes.md](failure-modes.md).
 
+## When the account is busy
+
+A sign-in locks the account of the person and then their membership, for a moment. That holds for a password, the second factor, an identity provider, a switch of the organization, and for the CLI and MCP clients. When something else has them, for example a large change of groups, the sign-in waits up to 2 seconds, and with the account up to 0.5 seconds for the organization, and lets go of everything. It tries three times, up to 8 seconds in all. After that nothing has changed:
+
+- the web UI says that the server is busy. The attempt at the second factor is not counted, and the same code can be sent again. After a redirect to an identity provider the page is `/login?error=busy` and the sign-in starts there again;
+- `werbot login` goes on by itself, and so does a device login: the token endpoint answers `temporarily_unavailable` for an authorization code and `slow_down` for a device code, and both stay valid. An MCP client gets `temporarily_unavailable` too;
+- an approval on the authorization page stays open: approve again.
+
 ## Login from the CLI
 
 `werbot login` opens the authorization page of the web UI in the browser ([cli.md](cli.md)). Without a web session the page sends the user to the login page, where the IdP button works as usual, and returns to the authorization page afterwards. The CLI session is then checked at every renewal as described above.
@@ -215,8 +240,9 @@ The form messages are the ones the Connect client receives, with the core suffix
 | IdP or directory unreachable | redirect to `/login?error=sso` | `Unavailable` `identity provider unavailable: unavailable` |
 | No account to link or create | redirect to `/login?error=sso` | `PermissionDenied` `no linked account: permission denied` |
 | Too many attempts | redirect to `/login?error=sso` | `ResourceExhausted` `too many requests` |
+| [Account busy](#when-the-account-is-busy) | redirect to `/login?error=busy` | `Unavailable` `busy, try again later: unavailable` |
 
-The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go`). Werbot never logs the password or the IdP answer, only the reason of a failure.
+The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go`). A person signs in up to 30 times a minute through the providers of one organization, OIDC ones too (`external:<org_id>:<user_id>`, `internal/identity/signin.go`). Werbot never logs the password or the IdP answer, only the reason of a failure.
 
 ### Recheck of connector links
 
@@ -239,7 +265,9 @@ A membership can be disabled without removing the member (`membership.disabled_a
 - An SSF event `account-disabled` or `account-purged` (Enterprise, reason `ssf`).
 - The `idp.recheck` job, when a connector reports the user inactive (reason `idp`, [Recheck of connector links](#recheck-of-connector-links)).
 
-`identity.Deprovision` (`internal/identity/deprovision.go:103`) runs in one transaction of the caller, and a failed step rolls back all of it:
+A removal passes through the same state for a moment (reason `removed`, [Removing a member](#removing-a-member)).
+
+`identity.Deprovision` (`internal/identity/deprovision.go:138`) runs in one transaction of the caller, and a failed step rolls back all of it. SCIM closes the access first, in a short transaction of its own (`identity.CloseAccess`: the membership, `sessions_revoked_at` and the event), so the person is out even while the rest waits for others. For a member who is disabled already it ends what is left, and where nothing is left it writes nothing. The steps:
 
 - It sets `disabled_at` and the reason.
 - It deletes the member's cookie sessions and revokes the CLI sessions, agent profiles and MCP clients included, with the reason `deprovision`. Approved CLI logins that have not fetched their tokens yet and logins waiting for the second factor end too.
@@ -257,11 +285,24 @@ Open SSH sessions end within 2 seconds of the commit, with `terminated`, or with
 
 - SCIM `active` true, a `POST /Users` with `active` true included. A `POST /Users` without `active` keeps the state of an existing membership.
 - An SSF event `account-enabled`.
-- **Reactivate** on the Members page (`MemberService.ReactivateMember`, `internal/identity/deprovision.go:179`): an owner or admin with a fresh second factor; only an owner reactivates an owner.
+- **Reactivate** on the Members page (`MemberService.ReactivateMember`, `internal/identity/reactivate.go:46`): an owner or admin with a fresh second factor; only an owner reactivates an owner.
+
+Before the membership is enabled, everything that is left of the earlier access ends. An access request of the member that is still being created is waited for; when it takes too long, the answer is `busy, try again later` (SCIM: `503`), and the member stays disabled. A member who is being removed is not enabled: finish the removal first.
 
 The role and the teams stay as they were. Nothing that ended comes back: the member signs in again, and grants, requests and agent runs are made again. `idp.recheck` never reactivates.
 
 A reactivation on the Members page does not reach the IdP: SCIM still holds the user as inactive, and the IdP sends nothing new until the user changes there. Enable the user at the IdP too.
+
+## Removing a member
+
+**Remove** on the Members page (`MemberService.RemoveMember`) has two steps:
+
+1. A short transaction disables the membership with the reason `removed` and writes `member.deprovision`. From then on every way in is closed. The next policy snapshot also ends the open sessions.
+2. The gateways are asked to end the open sessions, with a `session.terminate` event for each. The membership is deleted, with the sign-ins, agents, grants and requests that belong to it, and `member.remove` is written.
+
+The open sessions usually end within 2 seconds, later when the server is overloaded.
+
+Each step tries three times when others hold the rows. When the first one gives up, nothing has changed, and the answer is `the member has not been removed, try again later`. When the second one gives up, the answer is `the access of the member is closed, but the removal is not finished, try again`. The Members page then shows the member as **Removal not finished**, and **Remove** finishes it. Until then nothing lets the member in or enables the membership: not **Reactivate**, an invitation, SCIM, Shared Signals or a sign-in at an identity provider. Afterwards the person can be invited or provisioned again.
 
 ## Audit
 
@@ -269,7 +310,8 @@ A reactivation on the Members page does not reach the IdP: SCIM still holds the 
 | --- | --- |
 | `auth.login` | Sign-in; data has `method` (`oidc`, `saml`, `ldap`; `switch` for a [switch](organizations.md) into the organization), `idp_id`, `role` when the role changed and `mfa` after a second factor. |
 | `idp.recheck.revoke` | The IdP refused a user's refresh token, or a connector reported the last enabled owner inactive, and the sessions were revoked. |
-| `member.deprovision` | SCIM, SSF or `idp.recheck` disabled a member; data has `reason` and `source`. The actor is the system. |
+| `member.deprovision` | SCIM, SSF or `idp.recheck` disabled a member; data has `reason` and `source`. The actor is the system. With the reason `removed` it is the first step of a removal, and the actor is who removes the member. |
+| `member.remove` | A member was removed. |
 | `member.reactivate` | A disabled member was enabled again; data has `source` (`ui` for the Members page). |
-| `member.sessions.revoke` | An SSF event ended a member's sessions without disabling the member; data has `reason`. |
+| `member.sessions.revoke` | An SSF event ended a member's sessions without disabling the member; data has `reason`, `sessions` (how many it asked to end; one that somebody had asked to end before does not count) and `gateway_away` (how many of these are on a gateway without a link: they end when it is back, see [failure-modes.md](failure-modes.md#a-gateway-without-a-link-to-the-server)). |
 | `idp.recheck.sync` | A connector recheck changed the teams or the role of a user. |

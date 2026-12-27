@@ -38,6 +38,7 @@ func TestRelayCloseCodes(t *testing.T) {
 	g.via.Store(nil)
 	code, reason := closed(t, mustSSH(t, srv, uuid.New()))
 	assert.Equal(t, [2]any{websocket.StatusInternalError, ReasonError}, [2]any{code, reason}, "no gateway opened the stream")
+	take(t, g.ids)
 	g.via.Store(cl.rs[0])
 	for reason, code := range map[string]websocket.StatusCode{ReasonClosed: 1000, ReasonError: 1011} {
 		ws := mustSSH(t, srv, uuid.New())
@@ -55,12 +56,10 @@ func TestRelaySlotsReleased(t *testing.T) {
 
 	g.via.Store(nil)
 	_, _ = closed(t, mustSSH(t, srv, uuid.New())) // await timeout
+	take(t, g.ids)
 	drained(t, b)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	for len(g.ids) > 0 {
-		<-g.ids
-	}
 	go func() { <-g.ids; cancel() }()
 	_, err := b.Open(ctx, cli, uuid.New())
 	require.ErrorIs(t, err, context.Canceled)

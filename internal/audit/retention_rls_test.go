@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
@@ -53,7 +54,7 @@ func TestRetentionDropsViaFunction(t *testing.T) {
 		return []recordings.Window{{From: time.Date(2021, 2, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2021, 2, 20, 0, 0, 0, 0, time.UTC)}}, nil
 	}
 
-	r := audit.NewRetention(pool, 720*time.Hour, hold, slog.New(slog.DiscardHandler))
+	r := audit.NewRetention(pool, 720*time.Hour, asHolds(hold), metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	require.NoError(t, r.Run(t.Context(), time.Date(2021, 6, 1, 0, 0, 0, 0, time.UTC)))
 
 	var dropped, kept bool

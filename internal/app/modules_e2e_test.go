@@ -135,7 +135,7 @@ func TestLicenseChangeAcrossReplicas(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
 	a := startLicensed(t, dbURL)
 	hc := ownerOf(t, a.api)
-	b := startLicensed(t, dbURL) // the session cookie works on both: one database, one host
+	b := startReplicaOf(t, dbURL, a.api) // the session cookie works on both: one database, one host
 	code, _ := compatCall(t, hc, b.api, "Get")
 	require.Equal(t, http.StatusForbidden, code)
 

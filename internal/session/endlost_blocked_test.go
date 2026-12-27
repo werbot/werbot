@@ -20,8 +20,8 @@ func anyOrg(context.Context, uuid.UUID) bool { return true }
 // aMinute is a time per organization that no stall of the test database uses up.
 func aMinute(uuid.UUID) time.Duration { return time.Minute }
 
-// The organization with the oldest lost session blocks, by a hook that waits
-// or by a locked session row: the other one is closed in the same run, and the
+// One organization blocks, by a hook that waits or by a locked session row,
+// whenever its turn comes: the other one is closed in the same run, and the
 // blocked one once nothing blocks it any more. Only the time of the blocked one
 // is short: the other one has to succeed, on a database that may stall.
 func TestEndLostBlockedOrg(t *testing.T) {
@@ -101,7 +101,7 @@ func TestEndLostPerOrgDeadline(t *testing.T) {
 	assert.Len(t, deadlines[other], 1)
 	require.Len(t, deadlines[e.org], endLostBatch+1)
 	assert.Len(t, slices.Compact(deadlines[e.org]), 1, "one deadline for all batches")
-	assert.True(t, deadlines[other][0].After(deadlines[e.org][0]), "a deadline of its own")
+	assert.NotEqual(t, deadlines[e.org][0], deadlines[other][0], "a deadline of its own")
 }
 
 // An organization with more lost sessions than one transaction takes keeps

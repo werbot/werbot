@@ -50,7 +50,7 @@ func TestRecheckJobRunsBoth(t *testing.T) {
 		svc := identity.New(s.app, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: s.box, Keys: s.keys, Connectors: conns})
 		noop := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
 		svc.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: noop, EndAgentRuns: noop,
-			TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) error { return nil }})
+			TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) (int, int, error) { return 0, 0, nil }})
 		return (&recheckWorker{store: store, svc: svc, cfg: s.cfg}).Work(context.Background(), nil)
 	}
 	carolSessions := func(s *stand, carol uuid.UUID) int {

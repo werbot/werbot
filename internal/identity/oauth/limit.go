@@ -8,9 +8,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zitadel/oidc/v3/pkg/oidc"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
+	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/rate"
 )
 
@@ -27,28 +29,48 @@ const (
 	ApprovalsPerUser   = 300
 )
 
+// tokenWait is how long POST /oauth/token may take with all its tries. The access token and the
+// ID token are signed after that, each within SignTimeout in a key store: 25 s in all, less than
+// the 30 s that the CLI waits (clientauth), so it hears that it can send the request again.
+const tokenWait = 25*time.Second - 2*keystore.SignTimeout
+
 // limitToken counts /oauth/token, which postOnly keeps to POST, per client IP
-// before op: past TokenPerIP in a minute it answers 429 with Retry-After: 60,
-// and a rate store error answers 500 (fail-closed). Other requests pass
-// uncounted.
+// before op: past TokenPerIP in a minute it answers 429 with Retry-After: 60, and a
+// rate store error lets nobody pass (refuseUncounted). It also ends the request after
+// tokenWait. Other requests pass uncounted.
 func limitToken(pool *pgxpool.Pool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/oauth/token" {
 			next.ServeHTTP(w, r)
 			return
 		}
-		ok, err := rate.Allow(r.Context(), pool, "token:ip:"+clientip.From(r.Context()).String(), TokenPerIP, time.Minute)
+		ctx, cancel := context.WithTimeout(r.Context(), tokenWait)
+		defer cancel()
+		ok, err := rate.Allow(ctx, pool, "token:ip:"+clientip.From(r.Context()).String(), TokenPerIP, time.Minute)
 		switch {
 		case err != nil:
-			slog.ErrorContext(r.Context(), "oauth: token rate limit", "err", err)
-			writeError(w, http.StatusInternalServerError, "server_error")
+			slog.ErrorContext(ctx, "oauth: token rate limit", "err", err)
+			refuseUncounted(w, r, err)
 		case !ok:
 			w.Header().Set("Retry-After", "60")
 			writeError(w, http.StatusTooManyRequests, "too_many_requests")
 		default:
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		}
 	})
+}
+
+// refuseUncounted refuses a token request that err kept from being counted: without a database
+// it asks for another try, a device that polls in the only words that do not end its polling.
+func refuseUncounted(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case !databaseAway(err):
+		writeError(w, http.StatusInternalServerError, "server_error")
+	case r.PostForm.Get("grant_type") == string(oidc.GrantTypeDeviceCode):
+		writeError(w, http.StatusBadRequest, "slow_down")
+	default:
+		answerBusy(w)
+	}
 }
 
 // limitApproval counts an approval of userID, before the transaction that locks the

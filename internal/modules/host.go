@@ -78,13 +78,13 @@ func (m *module) DB() *pgxpool.Pool { return m.host.cfg.Pool }
 // (none: no user).
 func (m *module) InOrg(ctx context.Context, orgID uuid.UUID, fn func(pgx.Tx) error) error {
 	p, _ := principal.From(ctx)
-	return dbx.InOrg(ctx, m.host.cfg.Pool, orgID, p.UserID, fn)
+	return m.onPool(ctx, orgID, func(pool *pgxpool.Pool) error { return dbx.InOrg(ctx, pool, orgID, p.UserID, fn) })
 }
 
 // InOrgReadOnly is InOrg in a read-only repeatable-read transaction.
 func (m *module) InOrgReadOnly(ctx context.Context, orgID uuid.UUID, fn func(pgx.Tx) error) error {
 	p, _ := principal.From(ctx)
-	return dbx.InOrgReadOnly(ctx, m.host.cfg.Pool, orgID, p.UserID, fn)
+	return m.onPool(ctx, orgID, func(pool *pgxpool.Pool) error { return dbx.InOrgReadOnly(ctx, pool, orgID, p.UserID, fn) })
 }
 
 // systemWhy is the part of a module's System reason after "module:<Name>:".
@@ -98,7 +98,7 @@ func (m *module) System(ctx context.Context, reason string, fn func(pgx.Tx) erro
 		return fmt.Errorf("sdk: invalid System reason %q", reason)
 	}
 	m.logger.Debug("db system tx", "reason", reason)
-	return dbx.System(ctx, m.host.cfg.Pool, dbx.ReasonModule, fn)
+	return m.onPool(ctx, uuid.Nil, func(pool *pgxpool.Pool) error { return dbx.System(ctx, pool, dbx.ReasonModule, fn) })
 }
 
 // WithOrg is tenancy.WithOrg: the organization of the Host services that

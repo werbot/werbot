@@ -114,7 +114,7 @@ func refuse(s gliderssh.Session, text string) {
 // connection, and the call runs once on another one. It has started nothing:
 // the server has no session of the call.
 func TestExecLeavesFullGateway(t *testing.T) {
-	for _, text := range []string{notReadyText, busyText} {
+	for _, text := range []string{notReadyText, heldText, busyText} {
 		t.Run(text, func(t *testing.T) {
 			g, d, cs := notReadyRig(t, func(_ *fakeAPI, s gliderssh.Session) { refuse(s, text) })
 			assert.Equal(t, "ok", srvExec(t, cs, "uname").Stdout)
@@ -172,4 +172,12 @@ func TestExecNotReadyOnNewConnection(t *testing.T) {
 	assert.Len(t, d.list(), 1)
 	assert.Equal(t, notReadyText, srvExec(t, cs, "uname").Message)
 	assert.Len(t, d.list(), 2, "the refusing connection is not kept")
+}
+
+// A held server is an error of the call with the text of the gateway: neither a refusal of
+// the command nor its output.
+func TestExecRefusalHeld(t *testing.T) {
+	const want = "Werbot is waiting for its operator to confirm this installation, contact your administrator"
+	status, message := gatewayStatus(want+"\r\n", 1, "srv")
+	assert.Equal(t, []string{"error", want}, []string{status, message})
 }

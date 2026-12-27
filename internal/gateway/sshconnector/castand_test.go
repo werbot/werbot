@@ -101,6 +101,7 @@ func (st *caStand) session(t testing.TB, addr string, cfg *sshv1.Config) *gatewa
 		},
 		CheckHostCert: st.checkHostCert,
 		Recording:     &recSink{},
+		Dial:          (&net.Dialer{}).DialContext,
 	}
 }
 

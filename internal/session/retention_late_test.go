@@ -5,12 +5,12 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/sdk/recordings"
 )
@@ -31,78 +31,34 @@ func (e recEnv) named(t *testing.T, p lockable) (out []recordings.Object) {
 	return out
 }
 
-// TestRetentionLateChunks: a gateway sends the rest of a recording that is due,
-// and the finish too, while retention deletes the objects it read. The row stays,
-// for it names the new ones; the next pass takes them all.
+// TestRetentionLateChunks: a gateway sends the rest of a recording that is due, and the
+// finish too, while retention deletes the objects it read. All of it is refused until the
+// recording is gone, and nothing of it is in the bucket.
 func TestRetentionLateChunks(t *testing.T) {
-	for name, finish := range map[string]bool{"chunks": false, "chunks and finish": true} {
-		t.Run(name, func(t *testing.T) {
-			a, _, p, ofA, _ := twoBuckets(t)
-			locks := session.NewLocks()
-			locks.Add(&fakeHook{}, on)
-			a = a.withJobs(t, p, locks)
-			gz, hashes := makeChunks(t, 3)
-			require.NoError(t, a.ingest(t, 0, hashes[0], gz[0]))
-			a.endedAgo(t, "2 days")
-			a.keep1Day(t)
-			var once sync.Once
-			ofA.Intercept = func(_ http.ResponseWriter, r *http.Request) bool {
-				if r.Method == http.MethodPost {
-					once.Do(func() {
-						assert.NoError(t, a.ingest(t, 1, hashes[1], gz[1]))
-						assert.NoError(t, a.ingest(t, 2, hashes[2], gz[2]))
-						if finish {
-							assert.NoError(t, a.finish(t, 3, sumLen(gz), hashes[2]))
-						}
-					})
-				}
-				return false
-			}
-			n, err := a.retain(t, p, locks)
-			require.NoError(t, err)
-			assert.Zero(t, n)
-			assert.True(t, a.hasRecording(t))
-			named := a.named(t, p)
-			require.NotNil(t, ofA.Find(named[2].Key, named[2].Version), "positive control: the late objects are there")
-			if finish {
-				a.lockJob(t, "completed")
-			}
-			n, err = a.retain(t, p, locks)
-			require.NoError(t, err)
-			assert.Equal(t, 1, n)
-			assert.False(t, a.hasRecording(t))
-			for _, o := range named {
-				assert.Nil(t, ofA.Find(o.Key, o.Version), o)
-			}
-		})
-	}
-}
-
-// TestRetentionLateFinish: only the finish comes while retention deletes the
-// chunks. The number of chunks is the same, the manifest object is new.
-func TestRetentionLateFinish(t *testing.T) {
 	a, _, p, ofA, _ := twoBuckets(t)
 	gz, hashes := makeChunks(t, 2)
-	a.ingestAll(t, gz, hashes)
-	a.endedAgo(t, "2 days")
+	require.NoError(t, a.ingest(t, 0, hashes[0], gz[0]))
+	a.endedTwoDaysAgo(t)
 	a.keep1Day(t)
-	var once sync.Once
+	named := a.named(t, p)
+	require.NotNil(t, ofA.Find(named[0].Key, named[0].Version), "positive control: the chunk is there")
+	asked := 0
 	ofA.Intercept = func(_ http.ResponseWriter, r *http.Request) bool {
 		if r.Method == http.MethodPost {
-			once.Do(func() { assert.NoError(t, a.finish(t, 2, sumLen(gz), hashes[1])) })
+			asked++
+			assert.ErrorIs(t, a.ingest(t, 1, hashes[1], gz[1]), apperr.ErrResourceExhausted)
+			assert.ErrorIs(t, a.finish(t, 1, int64(len(gz[0])), hashes[0]), apperr.ErrResourceExhausted)
 		}
 		return false
 	}
 	n, err := a.retain(t, p, nil)
 	require.NoError(t, err)
-	assert.Zero(t, n)
-	assert.True(t, a.hasRecording(t))
-	manifest := a.named(t, p)[2]
-	require.NotNil(t, ofA.Find(manifest.Key, manifest.Version))
-	n, err = a.retain(t, p, nil)
-	require.NoError(t, err)
 	assert.Equal(t, 1, n)
-	assert.Nil(t, ofA.Find(manifest.Key, manifest.Version))
+	assert.Equal(t, 2, asked, "the objects, then what a transaction may have left")
+	assert.False(t, a.hasRecording(t))
+	assert.Zero(t, a.objects(ofA))
+	require.ErrorIs(t, a.ingest(t, 1, hashes[1], gz[1]), apperr.ErrFailedPrecondition)
+	assert.Zero(t, a.objects(ofA))
 }
 
 // TestRetentionManifestWithoutRow: the manifest of a finish that rolled back after

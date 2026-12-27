@@ -46,8 +46,8 @@ func TestComposeArgs(t *testing.T) {
 
 	s.env["SERVER_IMAGE"] = "werbot-ee:e2e"
 	cmd = s.command(t.Context(), nil, []string{"down", "-v"})
-	want = append(append(append([]string{"docker", "compose", "-p", "p"}, core...), "-f", files[0], "-f", files[1]), "--profile", "p3", "down", "-v")
-	assert.Equal(t, want, cmd.Args, "down covers the profile p3")
+	want = append(append(append([]string{"docker", "compose", "-p", "p"}, core...), "-f", files[0], "-f", files[1]), "--profile", "p3", "--profile", "copy", "down", "-v")
+	assert.Equal(t, want, cmd.Args, "down covers the profiles p3 and copy")
 	assert.Equal(t, "werbot-ee:e2e", envValue(cmd.Env, "SERVER_IMAGE"), "Options.Env over the environment of the process")
 
 	// the compose files take the server image and every bin mount from the variables

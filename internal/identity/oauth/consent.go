@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
@@ -116,13 +117,13 @@ func (p *Provider) ApproveAuthRequest(ctx context.Context, pr principal.Principa
 	if r.ClientKind == ClientKindCIMD {
 		return p.approveCIMD(ctx, pr, id, r)
 	}
-	return p.decide(ctx, id, func(tx pgx.Tx) (int64, error) {
-		if err := lockCaller(ctx, tx, pr); err != nil {
-			return 0, err
-		}
+	if err := p.approve(ctx, pr, errNoRequest, func(ctx context.Context, tx pgx.Tx) (int64, error) {
 		return dbq.New(tx).ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID,
 			IdpBound: pr.IdPBound, SessionID: &pr.SessionID})
-	})
+	}); err != nil {
+		return "", err
+	}
+	return p.callbackURL(id), nil
 }
 
 // DenyAuthRequest ends the pending request id; its callback URL hands the
@@ -131,7 +132,33 @@ func (p *Provider) DenyAuthRequest(ctx context.Context, pr principal.Principal, 
 	if err := requireCookie(pr); err != nil {
 		return "", err
 	}
-	return p.decide(ctx, id, func(tx pgx.Tx) (int64, error) { return dbq.New(tx).DenyAuthRequest(ctx, id) })
+	if err := p.update(ctx, errNoRequest, func(tx pgx.Tx) (int64, error) { return dbq.New(tx).DenyAuthRequest(ctx, id) }); err != nil {
+		return "", err
+	}
+	return p.callbackURL(id), nil
+}
+
+// signIn is orgstate.SignIn of userID as the system: a transaction that opens a CLI session
+// or approves one.
+func signIn(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, fn func(context.Context, pgx.Tx) error) error {
+	return orgstate.SignIn(ctx, func(ctx context.Context, fn func(pgx.Tx) error) error {
+		return dbx.System(ctx, pool, dbx.ReasonLogin, fn)
+	}, userID, orgstate.ShareAccount, fn)
+}
+
+// approve runs fn, which binds a pending request to pr, under the locks of lockCaller; no row
+// changed is notFound. While others hold it up the request stays pending (orgstate.ErrSignInBusy).
+func (p *Provider) approve(ctx context.Context, pr principal.Principal, notFound error, fn func(context.Context, pgx.Tx) (int64, error)) error {
+	return signIn(ctx, p.pool, pr.UserID, func(ctx context.Context, tx pgx.Tx) error {
+		if err := lockCaller(ctx, tx, pr); err != nil {
+			return err
+		}
+		n, err := fn(ctx, tx)
+		if err == nil && n == 0 {
+			return notFound
+		}
+		return err
+	})
 }
 
 // lockCaller locks pr's user and membership for a transaction that opens a CLI
@@ -158,20 +185,12 @@ func lockCaller(ctx context.Context, tx pgx.Tx, pr principal.Principal) error {
 	return err
 }
 
-// decide runs the update of a pending request; no row is ErrNotFound.
-func (p *Provider) decide(ctx context.Context, id uuid.UUID, update func(pgx.Tx) (int64, error)) (string, error) {
-	if err := p.update(ctx, errNoRequest, update); err != nil {
-		return "", err
-	}
-	return p.callbackURL(id), nil
-}
-
 // callbackURL hands the client of request id its code or error.
 func (p *Provider) callbackURL(id uuid.UUID) string {
 	return p.webURL + "/oauth/authorize/callback?id=" + id.String()
 }
 
-// update runs a consent update; no row changed is notFound.
+// update runs a refusal, which locks nobody; no row changed is notFound.
 func (p *Provider) update(ctx context.Context, notFound error, fn func(pgx.Tx) (int64, error)) error {
 	return dbx.System(ctx, p.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		n, err := fn(tx)

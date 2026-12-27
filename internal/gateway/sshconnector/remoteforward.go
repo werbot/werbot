@@ -57,5 +57,5 @@ func forwardConn(ctx context.Context, conn net.Conn, rf *gateway.RemoteForward, 
 		return
 	}
 	defer context.AfterFunc(ctx, func() { _ = ch.Close(); _ = conn.Close() })()
-	_ = pipe(ch, conn, secret) // one connection's failure is not the forward's
+	_ = pipe(ch, conn, func() {}, secret) // one connection's failure is not the forward's
 }

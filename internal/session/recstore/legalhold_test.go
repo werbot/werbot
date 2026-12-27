@@ -127,7 +127,9 @@ func TestS3LegalHoldSentOnce(t *testing.T) {
 		assert.Equal(t, c.once, n == 1, "%v", c.answers)
 	}
 	f.Intercept = func(http.ResponseWriter, *http.Request) bool { panic(http.ErrAbortHandler) }
-	require.NotErrorIs(t, s.LegalHold(t.Context(), o, false), recordings.ErrSentOnce, "one request, but no answer")
+	err := s.LegalHold(t.Context(), o, false)
+	require.NotErrorIs(t, err, recordings.ErrSentOnce, "one request, but no answer")
+	require.NotErrorIs(t, err, recordings.ErrNotSent, "one request, but no answer")
 }
 
 // TestS3LegalHoldAnswers: an answer to one request that proves that nothing changed is
@@ -198,6 +200,7 @@ func TestS3LegalHoldAnswers(t *testing.T) {
 				err := s.LegalHold(t.Context(), recordings.Object{Key: "k", Version: "1"}, on)
 				assert.EqualError(t, err, "recstore: legal hold k: "+c.code, "%d %q", c.status, c.body)
 				assert.Equal(t, c.unchanged && n.Load() == 1, errors.Is(err, recordings.ErrSentOnce), "%d %q on=%t: %d requests", c.status, c.body, on, n.Load())
+				assert.NotErrorIs(t, err, recordings.ErrNotSent, "%d %q", c.status, c.body)
 				if !on {
 					assert.EqualValues(t, 1, n.Load())
 				}

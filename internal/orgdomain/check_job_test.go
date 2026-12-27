@@ -89,6 +89,7 @@ func TestCheckJobUnique(t *testing.T) {
 	assert.NotEqual(t, first.Job.ID, retry.Job.ID)
 
 	c := s.client(t)
+	c.PeriodicJobs().Clear() // the run at start would be a live one beside those of the test
 	require.NoError(t, c.Start(t.Context()))
 	t.Cleanup(func() { _ = c.Stop(context.WithoutCancel(t.Context())) })
 	assert.Eventually(t, func() bool {

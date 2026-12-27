@@ -21,7 +21,7 @@ type Connector interface {
 }
 ```
 
-`Session` carries the fields of its kind: `Terminal`, `Exec`, `Stream` or `Datagram` (a `Datagrams` with `Recv`, `Send` and `Close`), plus `Target`, `PinKey`, `SignCert`, `CheckHostCert`, `Recording`, `Resource`, `Secret` and `Dial`. `Dial` connects to the target; on the embedded gateway it refuses local addresses. A connector that reaches its target through `Dial` (`telnet`, `tcp`, `udp`) also implements `TargetDialer` (`DialsTarget()`), so the pipeline checks the host before it starts the session.
+`Session` carries the fields of its kind: `Terminal`, `Exec`, `Stream` or `Datagram` (a `Datagrams` with `Recv`, `Send` and `Close`), plus `Target`, `PinKey`, `SignCert`, `CheckHostCert`, `Recording`, `Resource`, `Secret` and `Dial`. `Dial` connects to the target; on the embedded gateway it refuses local addresses. A connector that reaches its target through `Dial` (every built-in one) also implements `TargetDialer` (`DialsTarget()`), so the pipeline checks the host before it starts the session.
 
 ## What the pipeline does
 
@@ -59,7 +59,7 @@ Besides `primary` and `agent_readonly`, a resource has a third credential slot, 
 - Not log: return the error.
 - Start nothing before the first `Serve` (0 goroutines, 0 listeners).
 - Return from `Serve` when `ctx` is canceled.
-- Reach the target only through `Session.Dial`, with the context of the session: the gateway closes these connections with the session. A connector that dials by itself (`ssh`) closes its connection when `ctx` ends.
+- Reach the target only through `Session.Dial`, with the context of the session: the gateway closes these connections with the session.
 - Write output and input to `Recording.Output` and `Recording.Input`.
 - Verify the target host key through `PinKey` (TOFU through the server), or through `CheckHostCert` where the resource requires a host certificate.
 - Take copy buffers from the shared `sync.Pool`.
@@ -122,7 +122,28 @@ A resource of type `ssh` with `remote_forwarding` on accepts remote forwards on 
 - End: `cancel-tcpip-forward` or closing the connection ends the session as `closed`. When the gateway ends it (`access_revoked`, `terminated`, `idle_timeout`, `max_duration`, a target failure), it closes the whole SSH connection, its other channels included, so the client learns that the forward is gone.
 - Connections: at most 448 at a time for all remote forwards of an SSH connection together. The gateway closes the next one at the target and logs a line at `WARN` ([scaling.md](scaling.md#resources)).
 - Idle timeout: a forward without traffic idles out like any `stream`. Raise the resource `idle_timeout` (up to 24 h) for long-lived forwards.
+- A connection that reaches the port in the first moment after it was opened can be refused; connect again.
 - Run `ssh -R` as a separate `ssh` with `-N -o ExitOnForwardFailure=yes`: a refused forward then fails the command, and a gateway-ended forward does not take other sessions with it.
+
+## When the local program leaves a forward
+
+For `ssh -L`, `ssh -R` and `werbot connect` to an `ssh` resource:
+
+- A half-close is passed on in both directions, and the other direction goes on.
+- When both directions have ended, the session of `ssh -L` or `werbot connect` goes on until the SSH server of the target has passed on all input and closed the channel, at most 60 seconds. Then the session ends as `closed`. It keeps its place on the gateway until then.
+- When the target has not taken all input after 60 seconds, or its SSH connection is lost before that, the session ends as `error`. The line `session: connector failed` in the log of the gateway has the session, the resource, the bytes sent and how many of them are left at most. The gateway does not see the exact number. Input that the machine of the target has received for a program counts as taken.
+- The end of the access, any other end by the gateway and the end of the client's SSH connection end this wait at once. While a gateway stops, the wait has the time of every running session (`WERBOT_GATEWAY_DRAIN_TIMEOUT`).
+- When the client closes the channel while the target still sends, input on its way has about 5 seconds to reach the target. Then the session of `ssh -L` or `werbot connect` ends. The session of `ssh -R` is the forward and goes on; the connection at the target can stay open until its input is taken or the forward ends.
+- With `ssh -L` and `ssh -R`, the OpenSSH client passes the end of a program on only when its waiting input has been taken. Until then the session goes on.
+- While the target sends nothing, such a session ends at its idle timeout.
+- When the access ends, the gateway closes the connection to the target at once, also while input waits, and sends not one byte more ([Ending sessions](jit.md#ending-sessions)).
+
+For a `tcp`, `telnet`, `postgres` or `redis` resource, when the target has closed its connection:
+
+- The client gets the rest of the answer in its own time, also when it still sends. A program behind a local port can still lose the end of it there ([connect.md](connect.md#usage)).
+- Input that the target no longer takes is dropped, and the session ends as `error` after the answer. A query or command in it does not run and has no line in the query log.
+- A client that does not read the answer holds the session until its idle timeout. While it still sends, the session goes on until its maximum duration.
+- When the access ends, the gateway closes the session at once, also while the answer waits.
 
 ## SSH certificates
 

@@ -121,7 +121,7 @@ func (h *IdentityProviderHandler) DeleteIdentityProvider(ctx context.Context, re
 		return nil, apperr.ToConnect(err)
 	}
 	if err := h.store.Delete(ctx, p, id); err != nil {
-		return nil, apperr.ToConnect(err)
+		return nil, apperr.Busy(err)
 	}
 	return connect.NewResponse(&werbotv1.DeleteIdentityProviderResponse{}), nil
 }
@@ -135,7 +135,7 @@ func (h *IdentityProviderHandler) save(in IdP, mapping []*werbotv1.ClaimMapping,
 	if err == nil {
 		in, err = fn(in)
 	}
-	return in, apperr.ToConnect(err)
+	return in, apperr.Busy(err)
 }
 
 func rulesFromProto(ms []*werbotv1.ClaimMapping) ([]identity.ClaimMapping, error) {

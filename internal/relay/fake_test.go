@@ -57,8 +57,16 @@ func (f *fakeTickets) CreateObserve(_ context.Context, _ principal.Principal, _,
 	return f.add(target)
 }
 
-func (f *fakeTickets) CreateTerminal(_ context.Context, _ principal.Principal, _ string, _, _ int, target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
-	return f.add(target)
+func (f *fakeTickets) CreateTerminal(_ context.Context, p principal.Principal, _ string, _, _ int, target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	id, inst, err := f.add(target)
+	if err == nil {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		t := f.m[id]
+		t.UserID = p.UserID
+		f.m[id] = t
+	}
+	return id, inst, err
 }
 
 func (f *fakeTickets) Consume(_ context.Context, id uuid.UUID) (Ticket, error) {
@@ -138,6 +146,7 @@ func (p *memPipe) Resize(cols, rows int) error { return p.put(frame{cols: cols, 
 func (p *memPipe) Command(c *gatewayv1.ModeratorCommand) error {
 	return p.put(frame{cmd: c})
 }
+func (p *memPipe) OnTaken(func(uint32)) {} // no test of the reports runs over it
 func (p *memPipe) Close(reason string) error {
 	if err := p.put(frame{close: &reason}); err != nil && !errors.Is(err, errPipeClosed) {
 		return err
@@ -170,8 +179,9 @@ func startGateway(t testing.TB, c *cluster, via *Relay) *fakeGateway {
 				t.Errorf("stream open payload of another instance or malformed")
 				return
 			}
+			via := g.via.Load() // before the id: a test that takes it may set via for the next ticket
 			g.ids <- id
-			if via := g.via.Load(); via != nil {
+			if via != nil {
 				g.bridge(via, id)
 			}
 		}}, sync.OnceFunc(func() { close(ready) }), func() {})
@@ -217,8 +227,10 @@ func newCluster(t testing.TB, n int, tune func(i int, r *Relay)) *cluster {
 			tune(i, r)
 		}
 		c.rs = append(c.rs, r)
+		r.cfg.InternalAddr = "127.0.0.1:0" // chosen at the bind: a port that was only looked up can be taken by then
 		ln, err := r.Listen()
 		require.NoError(t, err)
+		r.cfg.InternalAddr, r.cfg.InternalURL = ln.Addr().String(), "https://"+ln.Addr().String()
 		c.lns = append(c.lns, &countedListener{Listener: ln})
 		c.stops = append(c.stops, startOn(t, r, c.lns[i]))
 	}

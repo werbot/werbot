@@ -13,15 +13,18 @@ import (
 // streamOpenTimeout bounds the ticket read before open_stream.
 const streamOpenTimeout = 2 * time.Second
 
+// resendRetry is how many times the debounce of the hub a failed read of the
+// pending terminations waits for the next one.
+const resendRetry = 10
+
 // ctlKind is what a control message asks a Connect stream to send.
 type ctlKind uint8
 
 const (
-	approvalDecided    ctlKind = iota // the decision of approval id
-	openStream                        // open_stream for ticket id
-	terminate                         // terminate for session id
-	resendTerminations                // every pending terminate of the instance
-	mfaConfirmed                      // mfa_confirmed for challenge id
+	approvalDecided ctlKind = iota // the decision of approval id
+	openStream                     // open_stream for ticket id
+	terminate                      // terminate for session id
+	mfaConfirmed                   // mfa_confirmed for challenge id
 )
 
 // ctlMsg is one entry of a stream's control queue.
@@ -43,8 +46,8 @@ func (h *Hub) StreamOpen(payload string) {
 }
 
 // SessionTerminate queues terminate for payload "<instance_id>:<session_id>"
-// on that instance's streams on this replica. A full queue closes the
-// stream: the reconnected gateway gets the terminate resent.
+// on that instance's streams on this replica. A stream with a full queue
+// sends all pending ones again (resend).
 func (h *Hub) SessionTerminate(payload string) {
 	inst, id, ok := h.parsePayload("session_terminate", payload)
 	if ok && h.enqueue(inst, ctlMsg{kind: terminate, id: id}, true) {
@@ -68,16 +71,17 @@ func (h *Hub) parsePayload(channel, payload string) (inst, id uuid.UUID, ok bool
 	return inst, id, true
 }
 
-// enqueue puts m on the queue of every stream of instance inst (uuid.Nil:
-// every stream) without blocking and reports whether a queue was full; a
-// full queue closes its stream with "overflow" when overflowCloses.
-func (h *Hub) enqueue(inst uuid.UUID, m ctlMsg, overflowCloses bool) (overflow bool) {
+// enqueue puts m on the queue of every stream of instance inst without
+// blocking and reports whether a queue was full. The stream of a full queue
+// stays open: with resend it reads m, like all that did not fit, from the
+// database; without it m is lost.
+func (h *Hub) enqueue(inst uuid.UUID, m ctlMsg, resend bool) (overflow bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	// ponytail: linear scan over the replica's streams; index them by instance if NOTIFY volume grows
 	for _, set := range h.streams {
 		for s := range set {
-			if inst != uuid.Nil && s.gw.InstanceID != inst {
+			if s.gw.InstanceID != inst {
 				continue
 			}
 			m.to = s
@@ -85,8 +89,8 @@ func (h *Hub) enqueue(inst uuid.UUID, m ctlMsg, overflowCloses bool) (overflow b
 			case s.ctl <- m:
 			default:
 				overflow = true
-				if overflowCloses {
-					s.close(unavailable("overflow"))
+				if resend {
+					s.miss()
 				}
 			}
 		}
@@ -105,12 +109,10 @@ func (hd *Handler) sendControl(ctx context.Context, st *connectStream, g Gateway
 			return nil
 		}
 		return st.Send(&gatewayv1.ConnectResponse{Msg: &gatewayv1.ConnectResponse_OpenStream{OpenStream: m.open}})
-	case terminate:
-		return sendTerminate(st, m.id)
 	case mfaConfirmed:
 		return sendMFAConfirmed(st, m.id)
-	default:
-		return hd.resendTerminations(ctx, st, g)
+	default: // terminate
+		return sendTerminate(st, m.id)
 	}
 }
 
@@ -142,24 +144,30 @@ func (hd *Handler) readOpenStream(ctx context.Context, m ctlMsg) {
 	}
 }
 
-// resend sends what a (re)connected gateway may have missed: approval
-// decisions, pending terminations and confirmed MFA challenges.
-func (hd *Handler) resend(ctx context.Context, st *connectStream, g Gateway) error {
-	if err := hd.resendDecided(ctx, st, g); err != nil {
+// resend sends what the gateway of s may have missed, after a (re)connect, a
+// full queue or a new LISTEN: approval decisions, pending terminations and
+// confirmed MFA challenges. The gateway takes one that it had before as nothing new.
+func (hd *Handler) resend(ctx context.Context, st *connectStream, s *stream) error {
+	if err := hd.resendDecided(ctx, st, s.gw); err != nil {
 		return err
 	}
-	if err := hd.resendTerminations(ctx, st, g); err != nil {
+	if err := hd.resendTerminations(ctx, st, s); err != nil {
 		return err
 	}
-	return hd.resendMFAConfirmed(ctx, st, g)
+	return hd.resendMFAConfirmed(ctx, st, s.gw)
 }
 
-// resendTerminations sends terminate for every open session of g asked to
-// end; a failed read only logs, the stream lives.
-func (hd *Handler) resendTerminations(ctx context.Context, st *connectStream, g Gateway) error {
-	ids, err := hd.d.Sessions.PendingTerminations(ctx, g.OrgID, g.InstanceID)
+// resendTerminations sends terminate for every session of the gateway of s asked
+// to end whose end it has not confirmed. After a failed read the stream lives and
+// resends later.
+func (hd *Handler) resendTerminations(ctx context.Context, st *connectStream, s *stream) error {
+	ids, err := hd.d.Sessions.PendingTerminations(ctx, s.gw.OrgID, s.gw.InstanceID)
 	if err != nil {
-		hd.log.Warn("tunnel: resend terminations", "instance_id", g.InstanceID, "error", err)
+		hd.log.Warn("tunnel: resend terminations", "instance_id", s.gw.InstanceID, "error", err)
+		if s.again != nil {
+			s.again.Stop() // one is enough
+		}
+		s.again = time.AfterFunc(resendRetry*hd.hub.debounce, s.miss)
 		return nil
 	}
 	for _, id := range ids {

@@ -54,6 +54,17 @@ func (q *Queries) LockLoginMember(ctx context.Context, arg LockLoginMemberParams
 	return i, err
 }
 
+const lockOrgsDeletedBy = `-- name: LockOrgsDeletedBy :exec
+SELECT id FROM organization WHERE deleted_by = $1::uuid ORDER BY id FOR NO KEY UPDATE
+`
+
+// The organizations whose deletion the user asked for: the end of the account clears
+// deleted_by there. After the account and before the queues and memberships (queue.go).
+func (q *Queries) LockOrgsDeletedBy(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockOrgsDeletedBy, userID)
+	return err
+}
+
 const lockReplacedSession = `-- name: LockReplacedSession :exec
 SELECT id FROM user_session WHERE id = $1 FOR UPDATE
 `

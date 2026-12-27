@@ -140,8 +140,11 @@ func (c *session) forward(up *upstream, m mongodb.Message, e dbproxy.Entry, star
 		id = r.id // an exhaust stream's next frame answers this one (mongod's makeExhaustMessage)
 		if first {
 			e.Bytes, e.DurationUS = r.n, time.Since(start).Microseconds()
-			if r.cut {
+			switch {
+			case r.cut:
 				e.Error = lim.message()
+			case err != nil && r.n == 0:
+				e.Error = "mongodb: no valid answer from the database"
 			}
 			c.g.Log(e)
 		}

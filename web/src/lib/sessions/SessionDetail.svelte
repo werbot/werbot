@@ -15,7 +15,7 @@
 	import CastPlayer from '#lib/player/CastPlayer.svelte';
 	import QueryLogTable from '#lib/sessions/QueryLogTable.svelte';
 	import { isMe } from '#lib/me.js';
-	import { canControlSession } from '#lib/sessions/access.js';
+	import { canControlSession, mayRun } from '#lib/sessions/access.js';
 	import { roleName, visiblePanels } from '#lib/features.js';
 	import { sessionPanels } from '#lib/ext/panels.js';
 	import TerminateDrawer from '#lib/sessions/TerminateDrawer.svelte';
@@ -62,6 +62,8 @@
 	{#snippet toolbar()}
 		{#if control && session?.live}
 			<Button scheme="g" variant="plain" size={40} iconLeft="eye" onclick={() => goto(`/sessions/${session!.id}/live`)}>{m.sessions_watch()}</Button>
+		{/if}
+		{#if control && session && mayRun(session)}
 			<Button scheme="g" variant="plain" size={40} iconLeft="close" onclick={() => (terminating = session!.id)}>{m.live_terminate()}</Button>
 		{/if}
 	{/snippet}
@@ -75,6 +77,7 @@
 	{:else if session}
 		<div class="detail">
 			<div class="detail__main">
+				{#if session.gatewayAway}<Banner tone="warning">{m.sessions_gateway_away_hint({ time: fmt(session.endedAt) })}</Banner>{/if}
 				<!-- above the recording, which may be long. Only an http or stream session runs others inside it (exec and
 				     attach of a cluster), and a child has none of its own -->
 				{#if !session.parentId && (session.kind === 'http' || session.kind === 'stream')}
@@ -82,6 +85,8 @@
 				{/if}
 				{#if !session.recording?.chunks && session.endedAt}
 					<Banner tone="info">{m.sessions_recording_none()}</Banner>
+				{:else if session.recording?.incomplete}
+					<Banner tone="alert">{m.sessions_recording_incomplete()}</Banner>
 				{:else if !finished}
 					<Banner tone="info">{m.sessions_recording_pending()}</Banner>
 				{:else if querylog}
@@ -114,8 +119,8 @@
 				{#if session.paths.length > 0}<PropertyRow label={m.sessions_paths()}><PathChips paths={session.paths} /></PropertyRow>{/if}
 				<PropertyRow label={m.sessions_client_ip()}>{session.clientIp || '—'}</PropertyRow>
 				<PropertyRow label={m.sessions_col_started()}>{fmt(session.startedAt)}</PropertyRow>
-				<PropertyRow label={m.sessions_col_ended()}>{fmt(session.endedAt)}</PropertyRow>
-				<PropertyRow label={m.sessions_end_reason()}>{session.endReason || '—'}</PropertyRow>
+				<PropertyRow label={m.sessions_col_ended()}>{session.endRequested ? m.sessions_end_requested() : session.gatewayAway ? m.sessions_end_unconfirmed() : fmt(session.endedAt)}</PropertyRow>
+				<PropertyRow label={m.sessions_end_reason()}>{(!session.gatewayAway && session.endReason) || '—'}</PropertyRow>
 				<PropertyRow label={m.sessions_bytes_up()}>{bytes(session.bytesUp)}</PropertyRow>
 				<PropertyRow label={m.sessions_bytes_down()}>{bytes(session.bytesDown)}</PropertyRow>
 				{#if querylog}<PropertyRow label={m.sessions_queries()}>{String(session.queries)}</PropertyRow>{/if}
@@ -134,6 +139,12 @@
 		grid-template-columns: 1fr 320px;
 		gap: var(--miso-sp-16);
 		align-items: start;
+	}
+
+	@media (max-width: 1023px) {
+		.detail {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	code {

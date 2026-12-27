@@ -22,16 +22,24 @@ import (
 
 // TestMemberServiceRefusesSupportMember: nobody changes, removes or enables a
 // temporary member: the owner is sent to the revoke, and the identity provider's
-// Reactivate gets the same. Disabling is allowed, and the end of the access then
-// takes the membership as ever. A regular member next to it is changed.
+// Reactivate gets the same. Disabling is allowed and leaves the sign-ins, which open nothing
+// any more, to the end of the access, which then takes the membership as ever. A regular
+// member next to it is changed, and disabling one ends the sign-ins at once.
 func TestMemberServiceRefusesSupportMember(t *testing.T) {
 	s := newSupportStand(t)
 	s.grant(t, s.request)
 	bob := seedUser(t, s.pool, s.customer, "bob", principal.RoleMember)
 	h, ctx := NewHandler(s.svc), principal.With(t.Context(), sessionOf(t, s.svc, sessionIn(t, s.svc, s.pool, s.olga, s.customer)))
 	sys := func(fn func(tx pgx.Tx) error) error { return dbx.InOrg(ctx, s.svc.pool, s.customer, s.olga, fn) }
+	for _, user := range []uuid.UUID{s.staff, bob} {
+		s.exec(t, "INSERT INTO user_session (token_hash, user_id, org_id, expires_at) VALUES (uuid_send(gen_random_uuid()), $1, $2, now() + interval '1 day')", user, s.customer)
+	}
 	require.NoError(t, sys(func(tx pgx.Tx) error { return s.svc.Deprovision(ctx, tx, s.customer, s.staff, ReasonSCIM, "scim:1") }))
 	require.NoError(t, sys(func(tx pgx.Tx) error { return s.svc.Deprovision(ctx, tx, s.customer, bob, ReasonSCIM, "scim:1") }))
+	signIns := func(user uuid.UUID) int {
+		return count(t, s.pool, "SELECT count(*) FROM user_session WHERE org_id = $1 AND user_id = $2", s.customer, user)
+	}
+	assert.Equal(t, []int{1, 0}, []int{signIns(s.staff), signIns(bob)})
 	calls := map[string]func(user string) error{
 		"UpdateMemberRole": func(user string) error {
 			_, err := h.UpdateMemberRole(ctx, connect.NewRequest(&werbotv1.UpdateMemberRoleRequest{UserId: user, Role: werbotv1.Role_ROLE_MEMBER}))
@@ -158,20 +166,21 @@ var membershipReads = map[string]string{
 	"GetMemberRole": "expiry", "ListUserOrganizations": "expiry", "UserByVerifiedEmail": "expiry", "DisabledMembers": "expiry",
 	"LookupUserByID": "expiry", "UserClaims": "expiry",
 
-	"GetLoginUser": "regular", "GetResetUser": "regular", "GetUserOrg": "regular", "GetMemberByEmail": "regular", "SetExternalRole": "regular", "UpdateMemberRole": "regular",
-	"IsOrphaned": "regular", "LockUserMemberships": "regular", "LockUserOrgOwners": "regular", "ShareOwnMemberships": "regular",
+	"GetLoginUser": "regular", "GetResetUser": "regular", "GetUserOrg": "regular", "GetMemberByEmail": "regular", "FindMemberByEmail": "regular", "SetExternalRole": "regular", "UpdateMemberRole": "regular",
+	"IsOrphaned": "regular", "ListOwners": "regular", "ListSignInOrgs": "regular", "OwnerHasSession": "regular", "LockUserMemberships": "regular", "LockUserOrgOwners": "regular", "ShareOwnMemberships": "regular",
 
 	"GetEmailTrust":    "column support: a temporary member is never linked",
 	"LockMemberRole":   "column support: its callers refuse to change one",
 	"ListMembers":      "shows both columns",
 	"AddSupportMember": "writes it", "LockSupportMember": "by the request", "DeleteSupportMember": "by the request", "QueueForSupportEnd": "looks for one", "LockTemporaryRole": "a temporary one only", "RecordSignOut": "after lockMember",
+	"QueueForChange": "never an owner", "QueueForMemberships": "regular", "QueueForRoles": "regular", "SetExternalRoles": "regular", "NotMembers": "as TeamAndMemberExist",
 
 	"CreateMembership": "a regular one", "JoinOrg": "after GetEmailTrust",
 	"LockOrgOwners": "never an owner", "DeleteNonOwnerSessions": "ends sessions",
 	"DisableMembership": "allowed", "EnableMembership": "after LockMemberRole",
-	"DeleteMembership": "after LockMemberRole",
-	"IsSharedAccount":  "an account of others stays theirs",
-	"GetSessionInfo":   "after the sign-in", "ListOrgMembers": "the snapshot: masks need the teams until the sessions have ended",
+	"DeleteMembership": "after LockMemberRole", "BeginRemoval": "after LockMemberRole", "LockMemberAlone": "after LockMemberRole",
+	"IsSharedAccount": "an account of others stays theirs",
+	"GetSessionInfo":  "after the sign-in", "ListOrgMembers": "the snapshot: masks need the teams until the sessions have ended",
 	"IsMemberEmail": "no invitation meanwhile", "TeamAndMemberExist": "after the sign-in of a manager",
 	"CreateMFAChallenge": "gives nothing: the start of the session asks",
 }

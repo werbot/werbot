@@ -207,14 +207,18 @@ const fakePID = 4242
 
 var fakeSecret = []byte{1, 2, 3, 4}
 
-// fakeLogin completes a login; false when the connection is gone.
-func fakeLogin(b *pgproto3.Backend) bool {
+// fakeLogin completes a login, with the messages after it in the same write;
+// false when the connection is gone.
+func fakeLogin(b *pgproto3.Backend, after ...pgproto3.BackendMessage) bool {
 	b.Send(&pgproto3.AuthenticationOk{})
 	b.Send(&pgproto3.ParameterStatus{Name: "server_version", Value: "18.0 (fake)"})
 	b.Send(&pgproto3.ParameterStatus{Name: "client_encoding", Value: "UTF8"})
 	b.Send(&pgproto3.ParameterStatus{Name: "standard_conforming_strings", Value: "on"})
 	b.Send(&pgproto3.BackendKeyData{ProcessID: fakePID, SecretKey: fakeSecret})
 	b.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+	for _, m := range after {
+		b.Send(m)
+	}
 	return b.Flush() == nil
 }
 

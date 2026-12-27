@@ -172,6 +172,9 @@ func TestQueuesOfTwoWorkers(t *testing.T) {
 	}
 }
 
+// TestOwnLockQueueFourWorkers: two for one organization, two for the others.
+func TestOwnLockQueueFourWorkers(t *testing.T) { assertWorkers(t, jobs.QueueRecordingsOwn, 4) }
+
 // TestOrgExportQueueOfOneWorker: organizations are exported one after another.
 func TestOrgExportQueueOfOneWorker(t *testing.T) { assertWorkers(t, jobs.QueueOrgExport, 1) }
 
@@ -181,7 +184,7 @@ func assertWorkers(t *testing.T, queue string, most int) {
 
 	pool, _ := dbtest.New(t)
 	ctx := context.Background()
-	block := &blockWorker{started: make(chan struct{}, 3), release: make(chan struct{})}
+	block := &blockWorker{started: make(chan struct{}, most+1), release: make(chan struct{})}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, block)
 	client, err := jobs.NewClient(pool, workers, nil, slog.New(slog.DiscardHandler))
@@ -190,7 +193,7 @@ func assertWorkers(t *testing.T, queue string, most int) {
 	t.Cleanup(func() { _ = client.Stop(ctx) })
 	t.Cleanup(func() { close(block.release) }) // LIFO: workers are released before Stop
 
-	for range 3 {
+	for range most + 1 {
 		_, err = client.Insert(ctx, blockArgs{}, &river.InsertOpts{Queue: queue})
 		require.NoError(t, err)
 	}

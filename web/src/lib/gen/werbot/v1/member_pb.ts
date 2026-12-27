@@ -37,14 +37,15 @@ export type Member = Message<"werbot.v1.Member"> & {
   joinedAt?: Timestamp | undefined;
 
   /**
-   * Set only for a disabled membership (SCIM, SSF or an IdP recheck).
+   * Set only for a disabled membership.
    *
    * @generated from field: google.protobuf.Timestamp disabled_at = 4;
    */
   disabledAt?: Timestamp | undefined;
 
   /**
-   * The source that disabled the membership ("scim", "ssf", "idp"); "" when enabled.
+   * The source that disabled the membership ("scim", "ssf", "idp", "inactive"),
+   * or "removed" while its removal is not finished; "" when enabled.
    *
    * @generated from field: string disabled_reason = 5;
    */

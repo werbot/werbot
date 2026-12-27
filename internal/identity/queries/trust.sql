@@ -12,3 +12,8 @@ SELECT EXISTS (SELECT 1 FROM org_domain d WHERE d.domain = @domain AND d.verifie
     EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = @email AND u.email_verified_at IS NULL
         AND (u.password_hash <> '' OR EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.org_id <> @org_id))) AS unproved,
     (SELECT count(*) FROM (SELECT 1 FROM organization LIMIT 2) o) = 1 AS only_org;
+
+-- name: DomainVerified :one
+-- It reads no account, so its answer and its time are the same whether or not an address
+-- under domain has one.
+SELECT EXISTS (SELECT 1 FROM org_domain WHERE domain = @domain AND verified_at IS NOT NULL AND org_id = @org_id);

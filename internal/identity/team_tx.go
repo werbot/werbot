@@ -45,6 +45,36 @@ func (s *Service) SetTeamMemberTx(ctx context.Context, tx pgx.Tx, orgID, teamID,
 	return err
 }
 
+// SetTeamMembersTx is SetTeamMemberTx for each of userIDs in a few statements, however many
+// they are. To add somebody who is no member of orgID is ErrNotFound and nobody joins; to
+// remove such a user is nothing to change.
+func (s *Service) SetTeamMembersTx(ctx context.Context, tx pgx.Tx, orgID, teamID uuid.UUID, userIDs []uuid.UUID, member bool) error {
+	st := newStore(tx)
+	if ok, err := st.TeamExists(ctx, dbq.TeamExistsParams{TeamID: teamID, OrgID: orgID}); err != nil {
+		return err
+	} else if !ok {
+		return fmt.Errorf("team not found: %w", apperr.ErrNotFound)
+	}
+	if !member {
+		return st.RemoveTeamMembers(ctx, dbq.RemoveTeamMembersParams{TeamID: teamID, OrgID: orgID, Users: userIDs})
+	}
+	unknown, err := st.NotMembers(ctx, dbq.NotMembersParams{OrgID: orgID, Users: userIDs})
+	if err != nil {
+		return err
+	}
+	if len(unknown) > 0 {
+		return fmt.Errorf("member %s not found: %w", unknown[0], apperr.ErrNotFound)
+	}
+	_, err = whileActive(ctx, tx, orgID, func(tx pgx.Tx) (bool, error) {
+		n, err := newStore(tx).JoinTeamAll(ctx, dbq.JoinTeamAllParams{TeamID: teamID, OrgID: orgID, Users: userIDs})
+		return n > 0, err
+	})
+	if isForeignKeyViolation(err) { // gone since the look above
+		return fmt.Errorf("team or member not found: %w", apperr.ErrNotFound)
+	}
+	return err
+}
+
 // RemoveTeamMemberTx removes userID from the team teamID of orgID in tx,
 // audited team.member_remove {team_id, user_id, reason} by actor (nil: the
 // system),

@@ -120,6 +120,23 @@ func recordWaits(t *testing.T) *[]time.Duration {
 	return &waits
 }
 
+// TestLoginLoopbackBusy: a busy server leaves the code unspent, so the CLI sends it again
+// and the person does not approve the sign-in twice; any other refusal ends the login.
+func TestLoginLoopbackBusy(t *testing.T) {
+	as := newFakeAS(t)
+	as.codeReplies = []string{"temporarily_unavailable", "temporarily_unavailable"}
+	waits := recordWaits(t)
+	_, p := login(t, as)
+	assert.Equal(t, "alice", p.Login)
+	assert.Len(t, *waits, 2)
+	assert.Equal(t, 1, as.count("/oauth/authorize"))
+
+	as.codeReplies = []string{"server_error"}
+	_, err := Login(context.Background(), t.TempDir(), as.srv.URL, LoginOptions{OpenBrowser: browse(t)})
+	require.EqualError(t, err, "oauth: server_error")
+	assert.Len(t, *waits, 2)
+}
+
 func TestLoginDevice(t *testing.T) {
 	as := newFakeAS(t)
 	as.deviceReplies = []string{"authorization_pending", "slow_down", ""}

@@ -19,10 +19,15 @@ type EndLostArgs struct{}
 // Kind implements river.JobArgs.
 func (EndLostArgs) Kind() string { return "session.end_lost" }
 
-// InsertOpts runs the job in the maintenance queue.
+// InsertOpts runs the job in the maintenance queue, once: the job of the next
+// period is its retry, so what stays blocked leaves no retries behind.
 func (EndLostArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueMaintenance}
+	return river.InsertOpts{Queue: jobs.QueueMaintenance, MaxAttempts: 1}
 }
+
+// endLostRun is how long one run of the job takes at most: less than
+// EndLostInterval, so runs do not pile up.
+const endLostRun = 25 * time.Second
 
 var endLostSchedule = river.PeriodicInterval(EndLostInterval)
 
@@ -32,8 +37,11 @@ type endLostWorker struct {
 	started time.Time
 }
 
+// Timeout implements river.Worker.
+func (*endLostWorker) Timeout(*river.Job[EndLostArgs]) time.Duration { return endLostRun }
+
 func (w *endLostWorker) Work(ctx context.Context, _ *river.Job[EndLostArgs]) error {
-	if time.Since(w.started) < EndLostStartupGrace {
+	if !w.s.graceOver(w.started) {
 		return nil
 	}
 	_, err := w.s.EndLost(ctx, EndLostAfter)
@@ -64,7 +72,7 @@ func (w *ticketGCWorker) Work(ctx context.Context, _ *river.Job[StreamTicketGCAr
 // RegisterJobs adds the session.end_lost and stream_ticket.gc workers and
 // returns their periodic jobs for jobs.NewClient. started is the process
 // start: after a restart the instances need EndLostStartupGrace to heartbeat
-// before sessions can be lost.
+// before sessions can be lost. JobsStart gives them that time again.
 func RegisterJobs(workers *river.Workers, s *Service, started time.Time) []*river.PeriodicJob {
 	river.AddWorker(workers, &endLostWorker{s: s, started: started})
 	river.AddWorker(workers, &ticketGCWorker{s: s})

@@ -21,6 +21,9 @@ func (a accessChannels) EnqueueTx(ctx context.Context, tx pgx.Tx, ev access.Chan
 	if a.s.modules == nil {
 		return nil
 	}
+	if ev.Channel != "" {
+		return a.s.modules.EnqueueChannel(ctx, tx, ev.Channel, ev.RequesterID, sdk.Notification{OrgID: ev.OrgID, Kind: ev.Kind, Recipients: ev.Recipients})
+	}
 	return a.s.modules.EnqueueChannels(ctx, tx, sdk.Notification{OrgID: ev.OrgID, Kind: ev.Kind, Recipients: ev.Recipients,
 		Approval: &sdk.Approval{ID: ev.ApprovalID, OrgID: ev.OrgID, Step: ev.Step}})
 }

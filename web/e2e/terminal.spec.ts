@@ -107,6 +107,133 @@ test('web terminal to ssh and telnet is recorded', async ({ page }) => {
 	expect(telnetCast).not.toContain('e2e-telnet');
 });
 
+// the event the browser sends to the terminal on Ctrl+V; the system clipboard stays untouched
+const paste = (page: Page, text: string) =>
+	page.getByTestId('xterm').locator('textarea').evaluate((el, text) => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData('text/plain', text);
+		el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+	}, text);
+
+// typed, so that the target echoes the sequence, which then acts on the terminal; a paste would lose its ESC
+async function typeSequence(page: Page, rest: string) {
+	await page.keyboard.press('Escape');
+	await page.keyboard.type(rest);
+}
+
+test('a long paste reaches the program whole and as one paste', async ({ page }) => {
+	test.setTimeout(150_000);
+	await loginAsOwner(page);
+	await addResource(page, 'e2e-web-paste', 'ssh', { port: 2022, login: 'e2e' }, 'e2e-secret');
+	await typeInTerminal(page, 'e2e-web-paste', 'echo werbot-paste-ready', 'werbot-paste-ready');
+	await typeSequence(page, '[?2004h'); // bracketed paste on
+	await paste(page, '[mode]');
+	await expect(page.getByTestId('xterm')).toContainText('[mode]');
+
+	// three bytes each: a message of 32 KiB ends inside a character
+	const text = '€'.repeat(40_000) + 'werbot-paste-end';
+	await paste(page, text);
+	await expect(page.getByTestId('xterm')).toContainText('werbot-paste-end', { timeout: 20_000 });
+	await expect(page.getByText(en.terminal_error)).toBeHidden();
+	await page.goto('/');
+	expect(await recording(page, await webSession(page, 'e2e-web-paste'))).toContain(`\x1b[200~${text}\x1b[201~`);
+});
+
+test('pasted text loses its control codes; keys and answers of the terminal keep them', async ({ page, context }) => {
+	test.setTimeout(150_000);
+	await loginAsOwner(page);
+	await addResource(page, 'e2e-web-codes', 'ssh', { port: 2022, login: 'e2e' }, 'e2e-secret');
+	await typeInTerminal(page, 'e2e-web-codes', 'echo werbot-codes-ready', 'werbot-codes-ready');
+	const terminal = page.getByTestId('xterm');
+
+	// a paste of the browser itself, from the clipboard
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	const pasteClipboard = async (text: string) => {
+		await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+		await page.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Shift+Insert');
+	};
+	const text = 'o\x03ne\x1b[201~t\x1awo\u009b31mth\x1cree\té盛😀\x7f';
+	const clean = 'one[201~two31mthree\té盛😀';
+	await pasteClipboard(text + '[off]');
+	await expect(terminal).toContainText('[off]');
+	await typeSequence(page, '[?2004h'); // bracketed paste on
+	await page.keyboard.type('[mode]');
+	await expect(terminal).toContainText('[mode]'); // echoed after the sequence, so the mode is on
+	await pasteClipboard(text + '[on]');
+	await expect(terminal).toContainText('[on]');
+
+	await page.keyboard.press('ArrowUp');
+	for (const key of ['Control+C', 'Control+Z', 'Control+\\', 'Alt+Enter']) await page.keyboard.press(key);
+	await typeSequence(page, '[?1006h');
+	await typeSequence(page, '[?1000h'); // the terminal reports the mouse
+	await expect(terminal.locator('.enable-mouse-events')).toBeVisible();
+	await terminal.click();
+	await typeSequence(page, '[c'); // the terminal answers what it is
+	await page.keyboard.type('asked');
+	await expect(terminal).toContainText('asked');
+	await page.keyboard.type('answered');
+	await expect(terminal).toContainText('answered');
+
+	await page.goto('/');
+	const cast = await recording(page, await webSession(page, 'e2e-web-codes'));
+	expect(cast).toContain(`${clean}[off]`);
+	expect(cast).toContain(`\x1b[200~${clean}[on]\x1b[201~`);
+	for (const sent of ['\x1b[A\x03\x1a\x1c\x1b\r', '\x1b[?1;2c']) expect(cast).toContain(sent);
+	expect(cast).toMatch(/\x1b\[<0;\d+;\d+M/);
+});
+
+// opens the terminal of a target that prints ticks and reads no input at first (deafShell of sshtarget)
+async function openDeaf(page: Page, name: string, time: string) {
+	await loginAsOwner(page);
+	await addResource(page, name, 'ssh', { port: 2022, login: `deaf-${time}` }, 'e2e-secret');
+	await expect(async () => {
+		await page.goto(`/terminal/${name}`);
+		await expect(page.getByTestId('xterm')).toContainText('tick', { timeout: 8_000 });
+	}).toPass({ timeout: 40_000 });
+	await page.getByTestId('xterm').click();
+}
+
+// more than the 2 MiB that the target takes before its program reads
+const longText = Array.from({ length: 350_000 }, (_, i) => String(i).padStart(7, '0')).join(' ');
+
+test('output goes on while the program does not read a long paste, which then arrives whole', async ({ page }) => {
+	test.setTimeout(240_000);
+	await openDeaf(page, 'e2e-web-deaf', '80s');
+	const text = `${longText.slice(0, 1_000_000)}\x03${longText.slice(1_000_000)}paste-end`; // a control code in a pasted text is left out and drops nothing
+	await paste(page, text);
+	await expect(page.getByText(en.terminal_input_waiting)).toBeVisible({ timeout: 15_000 });
+	const tick = async () => Number((await page.getByTestId('xterm').textContent())?.match(/tick (\d+)/g)?.at(-1)?.slice(5));
+	for (let i = 0; i < 12; i++) {
+		const before = await tick();
+		await page.waitForTimeout(5_000);
+		expect(await tick()).toBeGreaterThan(before);
+	}
+	await expect(page.getByTestId('xterm')).toContainText('paste-end', { timeout: 90_000 });
+	await expect(page.getByText(en.terminal_input_waiting)).toBeHidden();
+	await page.goto('/');
+	const cast = await recording(page, await webSession(page, 'e2e-web-deaf'));
+	expect(cast.includes(`\x1b[200~${text.replace('\x03', '')}\x1b[201~`)).toBe(true);
+});
+
+test('Ctrl+C goes past a paste that waits', async ({ page }) => {
+	test.setTimeout(150_000);
+	await openDeaf(page, 'e2e-web-ctrlc', '25s');
+	await paste(page, longText);
+	await expect(page.getByText(en.terminal_input_waiting)).toBeVisible({ timeout: 15_000 });
+	await page.keyboard.press('Control+C');
+	await expect(page.getByText(en.terminal_input_cut)).toBeVisible();
+	await page.keyboard.press('Control+C');
+	await page.keyboard.type('typed-later');
+	await expect(page.getByTestId('xterm')).toContainText('typed-later', { timeout: 60_000 });
+	await page.goto('/');
+	const cast = await recording(page, await webSession(page, 'e2e-web-ctrlc'));
+	const got = cast.slice(cast.indexOf('reading now\r\n') + 'reading now\r\n'.length);
+	const end = got.indexOf('\x1b[201~');
+	expect(got.slice(end)).toBe('\x1b[201~\x03\x03typed-later');
+	expect(end).toBeLessThan(longText.length);
+	expect(got.slice(0, end) === '\x1b[200~' + longText.slice(0, end - 6)).toBe(true);
+});
+
 test('live view follows an ssh session and terminate ends it', async ({ page }) => {
 	test.setTimeout(120_000);
 	await loginAsOwner(page);

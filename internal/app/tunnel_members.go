@@ -23,6 +23,15 @@ func snapshotMembers(ms []identity.OrgMember) []*gatewayv1.Member {
 	return out
 }
 
+// userIDs are the users of ms.
+func userIDs(ms []identity.OrgMember) []uuid.UUID {
+	out := make([]uuid.UUID, len(ms))
+	for i, m := range ms {
+		out[i] = m.UserID
+	}
+	return out
+}
+
 // supportUsers are the people whom the policy of a snapshot with the members ms leaves out
 // as support: those of listed, which was read with the rules, and those who are support in
 // ms. The two reads are apart, and an access may end and the next one start in between:

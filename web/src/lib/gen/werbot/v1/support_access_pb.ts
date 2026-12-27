@@ -88,7 +88,8 @@ export type SupportAccessRequest = Message<"werbot.v1.SupportAccessRequest"> & {
 
   /**
    * "pending", "active", "denied", "expired" (nobody decided in time, or taken
-   * back), "revoked" (by an owner) or "ended" (by the person or its time).
+   * back), "revoked" (by an owner) or "ended" (by the person, by its time, or
+   * because the person may not support any more).
    *
    * @generated from field: string status = 12;
    */
@@ -237,7 +238,7 @@ export const SupportAccessServiceListRequestsRequestSchema: GenMessage<SupportAc
  */
 export type SupportAccessServiceListRequestsResponse = Message<"werbot.v1.SupportAccessServiceListRequestsResponse"> & {
   /**
-   * Newest first.
+   * The pending and active ones first, each part with the newest first.
    *
    * @generated from field: repeated werbot.v1.SupportAccessRequest requests = 1;
    */
@@ -456,8 +457,9 @@ export const SupportAccessService: GenService<{
     output: typeof RequestAccessResponseSchema;
   },
   /**
-   * Lists the newest 200 requests: those to the caller's organization, for
-   * owners and admins, or with mine those of the caller to every organization.
+   * Lists 200 requests, the open ones first and then the newest: those to the
+   * caller's organization, for owners and admins, or with mine those of the
+   * caller to every organization.
    *
    * @generated from rpc werbot.v1.SupportAccessService.ListRequests
    */

@@ -1,6 +1,7 @@
 package connectortest
 
 import (
+	"bufio"
 	"io"
 	"net"
 	"sync"
@@ -19,11 +20,11 @@ type Tap struct {
 	s  TapState
 }
 
-// TapState is what a Tap counted: Accepted connections, Open ones, those Used, which are
-// the ones that sent something, unlike the health probe, the bytes Down to the gateway, and
-// when the last connection closed.
+// TapState is what a Tap counted: Accepted connections, those that the gateway Used, so
+// sent something over (the health probe sends nothing), Open ones, the bytes Down to the
+// gateway, and when the last connection closed.
 type TapState struct {
-	Accepted, Open, Used int
+	Accepted, Used, Open int
 	Down                 int64
 	ClosedAt             time.Time
 }
@@ -63,9 +64,7 @@ func (p *Tap) count(f func(s *TapState)) {
 
 func (p *Tap) relay(c net.Conn, target string) {
 	defer c.Close()
-	defer func() {
-		p.count(func(s *TapState) { s.Open--; s.ClosedAt = time.Now() })
-	}()
+	defer p.count(func(s *TapState) { s.Open--; s.ClosedAt = time.Now() })
 	up, err := net.Dial("tcp", target)
 	if err != nil {
 		return
@@ -77,12 +76,11 @@ func (p *Tap) relay(c net.Conn, target string) {
 		_, _ = io.Copy(tapWriter{c, p}, up)
 		_ = c.(*net.TCPConn).CloseWrite() // the target ended first
 	}()
-	first := make([]byte, 1)
-	if n, _ := c.Read(first); n > 0 {
-		p.count(func(s *TapState) { s.Used++ }) // now, not when it closes: a probe can be open
-		_, _ = up.Write(first)
+	in := bufio.NewReader(c)
+	if _, err := in.Peek(1); err == nil {
+		p.count(func(s *TapState) { s.Used++ }) // before the target gets it
 	}
-	_, _ = io.Copy(up, c)              // until the gateway closes its side
+	_, _ = io.Copy(up, in)             // until the gateway closes its side
 	_ = up.(*net.TCPConn).CloseWrite() // the target ends too
 	<-down                             // not while the gateway keeps the other half
 }
@@ -98,7 +96,6 @@ type tapWriter struct {
 }
 
 func (w tapWriter) Write(b []byte) (int, error) {
-	n, err := w.Writer.Write(b)
-	w.p.count(func(s *TapState) { s.Down += int64(n) })
-	return n, err
+	w.p.count(func(s *TapState) { s.Down += int64(len(b)) }) // before the gateway gets it
+	return w.Writer.Write(b)
 }

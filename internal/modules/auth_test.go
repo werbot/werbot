@@ -197,7 +197,7 @@ func TestBusyLinkGivenBack(t *testing.T) {
 		svc.SetDeprovisionDeps(identity.DeprovisionDeps{ // not reached
 			RevokeAccess:      func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil },
 			EndAgentRuns:      func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil },
-			TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) error { return nil },
+			TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) (int, int, error) { return 0, 0, nil },
 		})
 		require.ErrorIs(t, svc.RecheckConnectors(t.Context(), time.Hour, 10), identity.ErrNotSignedOut)
 		assert.Equal(t, []string{"x"}, c.released, "once: the second connector hides ReleaseLink")

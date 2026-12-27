@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"errors"
 	"io"
 	"log/slog"
 	"math"
@@ -26,8 +27,8 @@ const (
 	lostReason  = "no session is left, the access is gone and the client has not answered"
 )
 
-// leftCheck is how often a connection that waits for a client checks its access.
-const leftCheck = 5 * time.Second
+// leftAccessCheck is how often a connection that waits for a client checks its access.
+const leftAccessCheck = 5 * time.Second
 
 // leftByPerson counts the calls each person left behind on all connections.
 type leftByPerson struct {
@@ -67,14 +68,16 @@ type leftCalls struct {
 	holding int // sessions that Open decides about and that began before the wait was over
 }
 
-// accessTaken reports whether cause ended a session because its access is gone:
-// revoked, over with the support access, terminated (by an administrator, the server
-// or a gate), or not to be confirmed in a strict organization. Any other end is false, an unknown one too: to
-// close early costs a user output, to wait costs calls that are bounded. A drain
-// closes every connection itself.
-func accessTaken(cause error) bool {
-	switch cause {
-	case causeRevoked, causeSupport, causeStale, endCause("terminated"):
+// clientCutOff reports whether the client of a session that ended with cause gets only
+// the short wait, because its access is gone: revoked, over with the support access,
+// terminated (by an administrator, the server or a gate), or not to be confirmed in a
+// strict organization or by a held or removed gateway. Any other end is false, an unknown
+// one too: to close early costs a user output, to wait costs calls that are bounded. A
+// drain closes every connection itself. What still reaches the target: accessTaken.
+func clientCutOff(cause error) bool {
+	c, _ := errors.AsType[endCause](cause)
+	switch c {
+	case causeRevoked, causeSupport, causeStale, causeRemoved, endCause("terminated"):
 		return true
 	}
 	return false
@@ -165,7 +168,7 @@ func (c *connIdle) free(cl *sshClient) {
 // bound by the wait for calls, only by the access of the session. c.mu is held.
 func (c *connIdle) endHeld(cl *sshClient) {
 	cl.over = cl.granted != nil // it ran
-	cl.lost = cl.cause != nil && accessTaken(cl.cause())
+	cl.lost = cl.cause != nil && clientCutOff(cl.cause())
 	if c.held[cl] > 0 {
 		c.last = cl
 	}
@@ -225,7 +228,7 @@ func (cl *sshClient) noAccess() bool { return cl.lost || closed(cl.left) && cl.t
 // armWait sets wait to the next check of the access, or to the end of the wait.
 func (c *connIdle) armWait() {
 	var t *time.Timer
-	t = time.AfterFunc(min(leftCheck, time.Until(c.until)), func() {
+	t = time.AfterFunc(min(leftAccessCheck, time.Until(c.until)), func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		switch {

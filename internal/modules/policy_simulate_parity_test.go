@@ -162,11 +162,13 @@ func parityWorld(t *testing.T) (w policyWorld, pg, agent uuid.UUID) {
 func seedParityHistory(t *testing.T, w policyWorld, pg, agent uuid.UUID) time.Time {
 	t.Helper()
 	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	_, err := w.sys.Exec(t.Context(), "SELECT werbot_month_partitions('audit_event', $1, $1)", at)
+	require.NoError(t, err)
 	var sess uuid.UUID
 	require.NoError(t, w.sys.QueryRow(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id,
 		client_ip, started_at, kind) VALUES ($1, $2, $3, $4, $5, '10.0.0.1', $6, 'stream') RETURNING id`,
 		w.f.OrgID, w.f.MemberID, pg, w.f.GatewayID, w.f.InstanceID, at.Add(-time.Minute)).Scan(&sess))
-	_, err := w.sys.Exec(t.Context(), `INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, decision)
+	_, err = w.sys.Exec(t.Context(), `INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, decision)
 		VALUES ($1, $2, $3, 'query', 'SELECT 1', 'app', '{read}', 'allow')`, w.f.OrgID, sess, at.Add(time.Second))
 	require.NoError(t, err)
 	run := dbtest.AgentRun(t, w.pool, w.f.OrgID, agent, 10, 4)

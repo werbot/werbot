@@ -331,6 +331,7 @@ type GatewayInstance struct {
 	ClientIp       *netip.Addr
 	CreatedAt      time.Time
 	Modules        []string
+	RemovingAt     *time.Time
 }
 
 type GatewayJoinToken struct {
@@ -409,6 +410,10 @@ type Installation struct {
 	GatewayMinVersion string
 	ResealedKeyID     *string
 	SetupAt           *time.Time
+	BoundTo           []byte
+	Stopped           []byte
+	XidOffset         int64
+	XidCluster        *string
 }
 
 type IpBlocklist struct {
@@ -786,6 +791,8 @@ type Recording struct {
 	RetainUntil       *time.Time
 	EncVersion        int16
 	EncKey            *string
+	DeletingAt        *time.Time
+	IncompleteAt      *time.Time
 }
 
 type Resource struct {
@@ -938,6 +945,7 @@ type Session struct {
 	Transport            string
 	Queries              int64
 	SupportRequestID     *uuid.UUID
+	LostAt               *time.Time
 	AppSessionID         *uuid.UUID
 	ParentID             *uuid.UUID
 }

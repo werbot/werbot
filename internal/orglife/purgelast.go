@@ -76,14 +76,23 @@ func accountRemains(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-// lockMembers locks the installation, the accounts of the members in the order of their
-// ids, and their memberships. The organization comes after them. It is the order of the
+// queueAccounts stands alone in the queue of the account of each member, by id. A session
+// start and the deletion of an account stand there before they lock the account.
+const queueAccounts = `SELECT pg_advisory_xact_lock(support_end_queue('00000000-0000-0000-0000-000000000000', user_id))
+	FROM (SELECT user_id FROM membership WHERE org_id = $1 ORDER BY user_id) m`
+
+// lockMembers locks the installation, stands alone in the queue of the account of each
+// member (support_end_queue), and locks the accounts in the order of their ids, and their
+// memberships. The organization comes after them. It is the order of the
 // deletion of an account (identity.ensureDeletable) and of a deprovisioning, which locks
 // the enabled owners before the member: both write to the audit log of the organization at
 // their end.
 func (r *purgeRun) lockMembers(ctx context.Context, tx pgx.Tx) error {
 	if err := orgstate.LockInstallation(ctx, tx); err != nil {
 		return err
+	}
+	if _, err := tx.Exec(ctx, queueAccounts, r.org); err != nil {
+		return fmt.Errorf("orglife: purge: queue for the accounts of the members: %w", err)
 	}
 	for _, rows := range []string{
 		"users WHERE id IN (SELECT user_id FROM membership WHERE org_id = $1) ORDER BY id",
@@ -110,7 +119,7 @@ func (r *purgeRun) lastLook(ctx context.Context, tx pgx.Tx) error {
 		err = r.purgeable(ctx, tx)
 	}
 	if err == nil {
-		err = r.notHeld(ctx)
+		err = r.notHeld(ctx, in(tx))
 	}
 	if err == nil {
 		err = r.noJobs(ctx, tx)

@@ -30,32 +30,17 @@ type Hub struct {
 	h       *Handler
 	closed  bool
 	streams map[uuid.UUID]map[*stream]struct{} // org -> streams
-	timers  map[uuid.UUID]*time.Timer          // org (uuid.Nil: every org) -> pending refresh
+	timers  map[uuid.UUID]*time.Timer          // org (uuid.Nil: every org) -> refresh that is asked and has not begun
+	builds  map[uuid.UUID]*orgBuilds           // org -> its refreshes that run
 	backoff map[uuid.UUID]time.Duration        // org -> next retry delay after a failed build
 }
-
-// Refresh limits: one organization's refresh deadline, the longest build retry
-// delay, how many organizations a "*" refresh rebuilds at once, how many
-// pools of one organization build at once and how many of its streams
-// re-authenticate at once.
-// ponytail: a "*" refresh runs up to refreshParallel*poolParallel = 32 database
-// calls at once, whatever the pgxpool size (default max(4, NumCPU)), so user
-// RPCs (AuthenticateUser, StartSession) can queue behind it. If multi-org load
-// (parked P3) shows that, pass pool.Config().MaxConns to NewHub and cap
-// refreshParallel at max(1, MaxConns/(2*poolParallel)).
-const (
-	refreshTimeout  = 10 * time.Second
-	maxRetryDelay   = 30 * time.Second
-	refreshParallel = 8
-	poolParallel    = 4
-	authParallel    = 4
-)
 
 // NewHub returns an empty hub; New attaches it to a handler.
 func NewHub() *Hub {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Hub{debounce: SnapshotDebounce, maxAge: StreamMaxAge, hbTimeout: HeartbeatTimeout, ctx: ctx, cancel: cancel,
-		streams: map[uuid.UUID]map[*stream]struct{}{}, timers: map[uuid.UUID]*time.Timer{}, backoff: map[uuid.UUID]time.Duration{}}
+		streams: map[uuid.UUID]map[*stream]struct{}{}, timers: map[uuid.UUID]*time.Timer{},
+		builds: map[uuid.UUID]*orgBuilds{}, backoff: map[uuid.UUID]time.Duration{}}
 }
 
 func (h *Hub) attach(hd *Handler) {
@@ -90,14 +75,20 @@ func (h *Hub) OrgChanged(payload string) {
 	h.arm(org, false)
 }
 
-// Resync flushes the instance check cache, refreshes every stream and queues
-// a resend of pending terminations on each; call it after each LISTEN, the
-// first included: notifications may have been lost. It never reads the
+// Resync flushes the instance check cache, refreshes every stream and lets
+// each send again what its gateway may have missed; call it after each LISTEN,
+// the first included: notifications may have been lost. It never reads the
 // database: each stream reads on its own goroutine.
 func (h *Hub) Resync() {
 	h.auth.reset(true)
 	h.OrgChanged("*")
-	h.enqueue(uuid.Nil, ctlMsg{kind: resendTerminations}, true)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, set := range h.streams {
+		for s := range set {
+			s.miss()
+		}
+	}
 }
 
 // Shutdown closes every stream with CodeUnavailable "shutdown" and refuses new ones.
@@ -115,61 +106,6 @@ func (h *Hub) Shutdown() {
 	}
 	h.mu.Unlock()
 	h.cancel()
-}
-
-// arm starts the refresh timer of key unless one is already pending. A retry
-// waits debounce, then twice as long after each failure, up to maxRetryDelay;
-// it is dropped once the organization has no streams left.
-func (h *Hub) arm(key uuid.UUID, retry bool) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.closed || h.timers[key] != nil || retry && h.streams[key] == nil {
-		return
-	}
-	delay := h.debounce
-	if retry {
-		delay = max(h.backoff[key], h.debounce)
-		h.backoff[key] = min(2*delay, maxRetryDelay)
-	}
-	h.timers[key] = time.AfterFunc(delay, func() { h.refresh(key) })
-}
-
-// refresh re-authenticates and re-snapshots the streams of key, up to
-// refreshParallel organizations at once; an organization whose build failed
-// is re-armed, so it never keeps a stale snapshot.
-func (h *Hub) refresh(key uuid.UUID) {
-	h.mu.Lock()
-	delete(h.timers, key)
-	hd := h.h
-	byOrg := map[uuid.UUID][]*stream{}
-	for org, set := range h.streams {
-		if key == uuid.Nil || key == org {
-			for s := range set {
-				byOrg[org] = append(byOrg[org], s)
-			}
-		}
-	}
-	h.mu.Unlock()
-	gen := h.gen.Add(1)
-	sem := make(chan struct{}, refreshParallel)
-	var wg sync.WaitGroup
-	for org, ss := range byOrg {
-		sem <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			ctx, cancel := context.WithTimeout(h.ctx, refreshTimeout)
-			ok := hd.refreshOrg(ctx, org, ss, gen)
-			cancel()
-			if !ok {
-				h.arm(org, true)
-				return
-			}
-			h.mu.Lock()
-			delete(h.backoff, org)
-			h.mu.Unlock()
-		})
-	}
-	wg.Wait()
 }
 
 func (h *Hub) register(g Gateway, serial string) (*stream, error) {

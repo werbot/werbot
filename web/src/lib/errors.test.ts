@@ -70,6 +70,11 @@ test('the state of the organization has its own text, also through refusal', () 
 	expect(toasts.at(-1)?.text).toBe(m.error_permission_denied());
 });
 
+test('the last sign-in of the owners has its own text, from the core and from a module', () => {
+	const text = 'no active owner could sign in after this: an owner needs a password or an enabled identity provider';
+	for (const said of [`${text}: failed precondition`, text]) expect(errorMessage(new ConnectError(said, Code.FailedPrecondition))).toBe(m.error_no_owner_sign_in());
+});
+
 test('a refused restore says who can restore, whatever the reason', () => {
 	const refused = new ConnectError('only an instance admin can restore this organization: failed precondition', Code.FailedPrecondition);
 	failToast(refusal(refused));
@@ -84,6 +89,7 @@ test('an answer that a retry may not cure says what is wrong, a network error st
 		['the organization has not been changed, try again later', m.error_org_not_changed()],
 		['the organization has not been deleted, try again later', m.error_org_not_deleted()],
 		['the member has not been removed, try again later', m.error_member_not_removed()],
+		['the access of the member is closed, but the removal is not finished, try again', m.error_member_removal_unfinished()],
 		['the account has not been deleted, try again later', m.error_account_not_deleted()]
 	];
 	for (const [text] of texts) failToast(refusal(new ConnectError(`${text}: unavailable`, Code.Unavailable)));
@@ -117,12 +123,19 @@ test('the refusals of support access have their own words', () => {
 		['connection test failed', Code.FailedPrecondition, m.error_support_test_failed],
 		['mfa factor required for support access: failed precondition', Code.FailedPrecondition, m.error_support_requester_no_factor],
 		['busy, try again later', Code.Unavailable, m.error_busy],
+		['too many calls of this kind at the moment, nothing has changed, try again later', Code.Unavailable, m.error_busy],
 		['the account of a support requester is in use, try again later: unavailable', Code.Unavailable, m.error_support_requester_busy]
 	];
 	for (const [raw, code, text] of said) expect(errorMessage(new ConnectError(raw, code)), raw).toBe(text());
 	// the same words under another code are not these refusals
 	expect(errorMessage(new ConnectError('not allowed for support access', Code.FailedPrecondition))).toBe(m.error_failed_precondition());
 	expect(errorMessage(new ConnectError('owner role required: permission denied', Code.PermissionDenied))).toBe(m.error_permission_denied());
+});
+
+test('a member who is being removed is not reactivated, and the answer says what to do', () => {
+	const refused = 'the removal of the member is not finished: finish it first: failed precondition';
+	expect(errorMessage(new ConnectError(refused, Code.FailedPrecondition))).toBe(m.error_member_removing());
+	expect(errorMessage(new ConnectError(refused, Code.Unavailable))).toBe(m.error_unavailable());
 });
 
 test('a recording that does not load says why, where the server refused it to support', async () => {
@@ -141,6 +154,11 @@ test('a refused emergency access says when the next one is possible, in the read
 	expect(refused('support access was denied')).toBe(m.error_support_emergency_denied({ time }));
 });
 
+test('too many requests for approval say when to try again', () => {
+	const refused = new ConnectError('too many requests for approval, try again in a minute: too many requests', Code.ResourceExhausted);
+	expect(errorMessage(refused)).toBe('Too many requests for approval. Try again in a minute.');
+});
+
 test('every refusal of a support request has its own words', () => {
 	const cases: [Code, string, () => string][] = [
 		[Code.PermissionDenied, 'instance admin required: permission denied', m.error_instance_admin_required],
@@ -155,4 +173,35 @@ test('every refusal of a support request has its own words', () => {
 		[Code.FailedPrecondition, 'no enabled owner to notify: failed precondition', m.error_support_no_owner]
 	];
 	expect(cases.map(([code, text]) => errorMessage(new ConnectError(text, code)))).toEqual(cases.map(([, , words]) => words()));
+});
+
+test('a limit that names a time shows it in the zone of the reader', () => {
+	const at = '2026-12-26T10:00:01Z';
+	const time = new Date(at).toLocaleString();
+	const shown = (text: string, code = Code.ResourceExhausted) => errorMessage(new ConnectError(`${text}: too many requests`, code));
+	expect(shown(`too many invitations, possible again at ${at}`)).toBe(m.error_invite_too_many({ time }));
+	expect(shown(`too many letters to this address, possible again at ${at}`)).toBe(m.error_letters_too_many({ time }));
+	expect(shown(`too many changes of the email, possible again at ${at}`)).toBe(m.error_email_change_too_many({ time }));
+	expect(shown(`too many of something, possible again at ${at}`)).toBe(m.error_resource_exhausted());
+	expect(shown(`too many invitations, possible again at ${at}`, Code.Unavailable)).toBe(m.error_unavailable());
+});
+
+test('a refused name says what is wrong with it', () => {
+	const texts: [Code, string, string][] = [
+		[Code.InvalidArgument, 'name must be 1 to 128 characters and not blank: invalid argument', m.error_name_length()],
+		[Code.InvalidArgument, 'name contains invisible characters: invalid argument', m.error_name_invisible()],
+		[Code.InvalidArgument, 'name contains a web address: invalid argument', m.error_name_web_address()],
+		[Code.InvalidArgument, 'organization name must be 1 to 128 characters and not blank: invalid argument', m.error_org_name_length()],
+		[Code.InvalidArgument, 'organization name contains invisible characters: invalid argument', m.error_org_name_invisible()],
+		[Code.InvalidArgument, 'organization name contains a web address: invalid argument', m.error_org_name_web_address()],
+		[Code.FailedPrecondition, 'your name contains a web address, change it in your profile to invite people: failed precondition', m.error_invite_name_web_address()],
+		[Code.FailedPrecondition, 'the name of the organization contains a web address, so it cannot invite people: failed precondition', m.error_invite_org_web_address()]
+	];
+	for (const [code, said, shown] of texts) expect(errorMessage(new ConnectError(said, code))).toBe(shown);
+	expect(errorMessage(new ConnectError('something else: invalid argument', Code.InvalidArgument))).toBe(m.error_invalid_argument());
+});
+
+test('the refusal of a new person outside the verified domains says what helps', () => {
+	const e = new ConnectError('the domain is not verified by the organization, verify it or invite the person: permission denied', Code.PermissionDenied);
+	expect(errorMessage(e)).toBe(m.auth_domain_not_verified());
 });

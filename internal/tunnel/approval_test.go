@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
 func TestRequestApproval(t *testing.T) {
@@ -39,6 +41,11 @@ func TestRequestApproval(t *testing.T) {
 		m.GetUrl() != "https://werbot.test/requests?id="+m.GetApprovalId() {
 		t.Fatalf("response %+v", m)
 	}
+
+	b.f.approvals.with(func(a *fakeApprovals) { a.reqErr = fmt.Errorf("too many: %w", apperr.ErrResourceExhausted) })
+	_, err = g.client.RequestApproval(ctx, connect.NewRequest(req))
+	wantCode(t, err, connect.CodeResourceExhausted, "")
+	b.f.approvals.with(func(a *fakeApprovals) { a.reqErr, a.requests = nil, a.requests[:1] })
 
 	req.AgentRunId = ""
 	if _, err := g.client.RequestApproval(ctx, connect.NewRequest(req)); err != nil {
@@ -146,11 +153,12 @@ func TestApprovalDecidedDoesNotBlockListen(t *testing.T) {
 		t.Fatalf("1000 ApprovalDecided took %v with Get hanging", d)
 	}
 	close(hold)
-	select {
-	case err := <-errc:
-		wantCode(t, err, connect.CodeUnavailable, "overflow")
-	case <-time.After(2 * time.Second):
-		t.Fatal("stream not closed after the control queue overflowed")
+	eventually(t, func() (ok bool) {
+		b.f.approvals.with(func(a *fakeApprovals) { ok = len(a.since) == 2 })
+		return ok
+	}, "the decisions read again after the overflow")
+	if extra := nextDecided(t, msgs, errc, 100*time.Millisecond); extra != nil {
+		t.Fatalf("got %v, want no decision and the stream open", extra)
 	}
 	b.f.approvals.with(func(a *fakeApprovals) {
 		if n := len(a.gets); n > ControlQueueSize+1 {

@@ -43,7 +43,7 @@ func TestTerminateUserSessions(t *testing.T) {
 	require.NoError(t, err)
 	terminate := func(fail bool) error {
 		return dbx.InOrg(ctx, e.pool, e.a.OrgID, uuid.Nil, func(tx pgx.Tx) error {
-			if err := e.svc.TerminateUserSessions(ctx, tx, e.a.OrgID, e.a.MemberID, "deprovision"); err != nil {
+			if _, _, err := e.svc.TerminateUserSessions(ctx, tx, e.a.OrgID, e.a.MemberID, "deprovision"); err != nil {
 				return err
 			}
 			assert.Empty(t, e.sent(t), "nothing before the commit")
@@ -103,7 +103,8 @@ func TestTerminateOfDisabledMember(t *testing.T) {
 			WHERE org_id = '`+e.a.OrgID.String()+"' AND user_id = '"+e.a.MemberID.String()+"'"); err != nil {
 			return err
 		}
-		return e.svc.TerminateUserSessions(t.Context(), tx, e.a.OrgID, e.a.MemberID, "deprovision")
+		_, _, err := e.svc.TerminateUserSessions(t.Context(), tx, e.a.OrgID, e.a.MemberID, "deprovision")
+		return err
 	}))
 	at, _ := e.requested(t, e.mine)
 	assert.NotNil(t, at)

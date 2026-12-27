@@ -37,6 +37,7 @@ func TestLimitPlanBeforeTransaction(t *testing.T) {
 			return func() error { return s.accept(raw, "bob") }
 		},
 		"first login": func(s *limitStand) func() error {
+			verifyDomain(s.t, s.pool, s.a, "example.com")
 			ref := signupRef(s.pool, s.a, seedProvider(s.t, s.pool, s.a, "corp", true))
 			return func() error {
 				_, err := extLogin(s.t, s.svc, ref, externalIn("sub-bob", "bob@example.com"))
@@ -68,6 +69,7 @@ func TestLimitPlanBeforeTransaction(t *testing.T) {
 // applies.
 func TestProvisionLimitPlanCached(t *testing.T) {
 	s := newLimitStand(t)
+	verifyDomain(t, s.pool, s.a, "example.com")
 	s.room(0)
 	s.oneConnection()
 	_, known := s.plans.Get(t.Context(), s.a) // as Host.Grant does

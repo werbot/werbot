@@ -203,7 +203,8 @@ func (c *tunnelClient) FinishRecording(ctx context.Context, m recorder.Manifest)
 }
 
 // RequestApproval asks the approvers to allow a command; the decision comes as
-// a hint on the stream or from GetApproval.
+// a hint on the stream or from GetApproval. Past the limit of the user it is
+// ErrTooManyApprovals.
 func (c *tunnelClient) RequestApproval(ctx context.Context, r approvalRequest) (approvalTicket, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
@@ -211,6 +212,9 @@ func (c *tunnelClient) RequestApproval(ctx context.Context, r approvalRequest) (
 		UserId: r.UserID.String(), ResourceId: r.ResourceID.String(), AgentRunId: idString(r.AgentRunID), Command: r.Command,
 		Classes: r.Classes, Reasons: r.Reasons,
 	}))
+	if connect.CodeOf(err) == connect.CodeResourceExhausted {
+		return approvalTicket{}, ErrTooManyApprovals
+	}
 	if err != nil {
 		return approvalTicket{}, err
 	}

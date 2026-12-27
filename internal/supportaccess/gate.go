@@ -107,7 +107,7 @@ func (g *gate) refuse(w http.ResponseWriter, r *http.Request, err error) {
 		code, status = connect.CodeResourceExhausted, http.StatusTooManyRequests
 	default:
 		if r.Context().Err() == nil {
-			g.logger.ErrorContext(r.Context(), "request of support access refused", "err", err)
+			g.logger.ErrorContext(r.Context(), "request refused, the sign-in or access cannot be checked", "err", err)
 		}
 		code, status, err = connect.CodeUnavailable, http.StatusServiceUnavailable, apperr.ErrUnavailable
 	}

@@ -31,7 +31,7 @@ type meteredWriter struct {
 // refused is the end of the session once it took the access away: the client gets
 // nothing more then, also not what the gateway holds.
 func (w *meteredWriter) refused() error {
-	if cause := context.Cause(w.m.ctx); accessTaken(cause) {
+	if cause := context.Cause(w.m.ctx); clientCutOff(cause) {
 		return cause
 	}
 	return nil

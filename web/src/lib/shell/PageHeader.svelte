@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
+	import { page } from '$app/state';
 	import { Breadcrumbs } from '#lib/ui/index.js';
 	import type { Crumb } from '#lib/ui/index.js';
 
@@ -12,6 +14,12 @@
 	}
 
 	let { title, count, breadcrumbs, tabs, toolbar }: Props = $props();
+
+	// a page opened by its URL or by "back" shows its tab, also where the row is wider than the screen
+	const showActive: Attachment<HTMLElement> = (el) => {
+		void page.url.pathname;
+		el.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	};
 </script>
 
 <!-- work-area header (.headerConfig): crumbs, title + counter, toolbar, tabs -->
@@ -29,7 +37,7 @@
 		{/if}
 	</div>
 	{#if tabs}
-		<nav class="ph__tabs">{@render tabs()}</nav>
+		<nav class="ph__tabs" {@attach showActive}>{@render tabs()}</nav>
 	{:else}
 		<div class="ph__tabs"></div>
 	{/if}
@@ -110,7 +118,9 @@
 		display: flex;
 		height: 34px;
 		padding-left: 20px;
-		overflow: hidden;
+		/* on a phone a long row of tabs scrolls sideways */
+		overflow: auto hidden;
+		scrollbar-width: none;
 		white-space: nowrap;
 		/* live headerConfig flavor of the lib Tabs */
 		--miso-tabs-gap: 4px;

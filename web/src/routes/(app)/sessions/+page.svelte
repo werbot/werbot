@@ -16,7 +16,7 @@
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import Pager from '#lib/Pager.svelte';
 	import { PAGE_SIZE, pageHref, pageParam } from '#lib/pager.js';
-	import { canControlSession } from '#lib/sessions/access.js';
+	import { canControlSession, mayRun } from '#lib/sessions/access.js';
 	import SessionMenu from '#lib/sessions/SessionMenu.svelte';
 	import TerminateDrawer from '#lib/sessions/TerminateDrawer.svelte';
 	import { dayStart, dayString } from '#lib/period.js';
@@ -158,17 +158,20 @@
 						{/if}
 					</td>
 					<td class="muted"><Ago ts={s.startedAt} /></td>
-					<td>
-						{#if s.endedAt}
+					<td class="nowrap">
+						{#if s.gatewayAway}
+							<Badge tone="upcoming">{m.sessions_gateway_away()}</Badge>
+						{:else if s.endedAt}
 							<span title={fmt(s.endedAt)}>{elapsed(s.startedAt, s.endedAt)}</span>
 						{:else}
 							<Badge tone="accent">{m.sessions_status_active()}</Badge>
 						{/if}
+						{#if s.endRequested}<Badge tone="upcoming">{m.sessions_end_requested()}</Badge>{/if}
 					</td>
 					<td class="muted">↑ {bytes(s.bytesUp)} ↓ {bytes(s.bytesDown)}</td>
 					<td class="more">
-						{#if s.live && canControlSession(page.data.session?.role, page.data.session?.user?.login, s.userLogin)}
-							<SessionMenu id={s.id} onterminate={() => (terminating = s.id)} bind:open={() => menuOpen === s.id, (v) => (menuOpen = v ? s.id : '')} />
+						{#if mayRun(s) && canControlSession(page.data.session?.role, page.data.session?.user?.login, s.userLogin)}
+							<SessionMenu id={s.id} live={s.live} onterminate={() => (terminating = s.id)} bind:open={() => menuOpen === s.id, (v) => (menuOpen = v ? s.id : '')} />
 						{/if}
 					</td>
 				</tr>
@@ -177,7 +180,7 @@
 	{/if}
 	<Pager {total} />
 </PageBody>
-<TerminateDrawer id={terminating} onclose={() => (terminating = null)} />
+<TerminateDrawer id={terminating} onclose={() => (terminating = null)} onterminated={() => attempt++} />
 
 <style>
 	.cmd {
@@ -195,6 +198,10 @@
 
 	.muted {
 		color: var(--miso-txt-secondary);
+		white-space: nowrap;
+	}
+
+	.nowrap {
 		white-space: nowrap;
 	}
 

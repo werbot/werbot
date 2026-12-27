@@ -117,57 +117,64 @@ func (e *checkError) Unwrap() error { return apperr.ErrInvalidArgument }
 
 var errOtherContent = errors.New("the object read is not the one written")
 
-// check writes, reads and deletes an object in the bucket in, each within
-// checkWait, as the first chunk of a recording that no session has: with the
-// version that the bucket gave it, so a key that may not read or delete versions
-// fails here and not at the first replay. Then it lists the prefix of the object,
-// which is empty: exports are deleted by listing. Nothing of it stays in the bucket.
-// objectLeft: a default retention of the bucket refused the deletion and keeps
-// the object. An object that was written is deleted also when it cannot be read
-// or the caller is gone.
+// check writes, reads and deletes an object in the bucket in (checkObject), then
+// lists the prefix of the object, which is empty: exports are deleted by listing.
+// Nothing of it stays in the bucket. objectLeft: a default retention of the
+// bucket refused the deletion and keeps the object.
 func (s *Stores) check(ctx context.Context, orgID uuid.UUID, in StorageSettings, secret string) (objectLeft bool, err error) {
 	own, err := s.open(ctx, in, secret)
 	if err != nil {
 		return false, err
 	}
-	b := own.WithPrefix(in.Prefix)
 	id := uuid.New()
-	content, version := []byte("storage check of Werbot "+id.String()), ""
-	remove := func(ctx context.Context) error {
-		return b.Delete(ctx, orgID, id, []recordings.Object{{Key: b.Key(orgID, id, 0), Version: version}})
+	step, err := s.checkObject(ctx, own.WithPrefix(in.Prefix), orgID, id)
+	if errors.Is(err, recstore.ErrRefused) && s.retains(ctx, own) {
+		objectLeft, id, err = true, uuid.New(), nil // only an empty prefix asks for both listings
 	}
-	for _, step := range []struct {
-		name string
-		do   func(context.Context) error
-	}{
-		{"put", func(ctx context.Context) (err error) {
-			version, err = b.Put(ctx, orgID, id, 0, content)
-			return err
-		}},
-		{"get", func(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	if err != nil {
+		return false, &checkError{step, checkCode(err)}
+	}
+	return objectLeft, s.checkList(ctx, own, in.Prefix+orgID.String()+"/"+id.String()+"/")
+}
+
+// checkObject writes, reads and deletes an object in b, each within checkWait, as
+// the first chunk of the recording id, which no session has: with the version
+// that the bucket gave it, so a key that may not read or delete versions fails
+// here and not at the first replay. step names the request of err. An object that
+// was written is deleted also when it cannot be read or the caller is gone: once
+// the put is sent, a caller who leaves breaks off no request.
+func (s *Stores) checkObject(ctx context.Context, b recstore.Bucket, orgID, id uuid.UUID) (step string, err error) {
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	stay := context.WithoutCancel(ctx)
+	content, version := []byte("storage check of Werbot "+id.String()), ""
+	err = s.within(stay, func(ctx context.Context) (err error) {
+		version, err = b.Put(ctx, orgID, id, 0, content)
+		return err
+	})
+	if err != nil {
+		return "put", err
+	}
+	if ctx.Err() == nil {
+		err = s.within(stay, func(ctx context.Context) error {
 			rc, err := b.Get(ctx, orgID, id, 0, version)
 			if err != nil {
 				return err
 			}
 			return holds(rc, content)
-		}},
-		{"delete", remove},
-	} {
-		err := s.within(ctx, step.do)
-		if err != nil && step.name == "get" {
-			_ = s.within(context.WithoutCancel(ctx), remove) // the caller learns why the check failed
-		}
-		if ctx.Err() != nil {
-			return false, ctx.Err()
-		}
-		if errors.Is(err, recstore.ErrRefused) && s.retains(ctx, own) {
-			objectLeft, id, err = true, uuid.New(), nil // only an empty prefix asks for both listings
-		}
-		if err != nil {
-			return false, &checkError{step.name, checkCode(err)}
-		}
+		})
 	}
-	return objectLeft, s.checkList(ctx, own, in.Prefix+orgID.String()+"/"+id.String()+"/")
+	removed := s.within(stay, func(ctx context.Context) error {
+		return b.Delete(ctx, orgID, id, []recordings.Object{{Key: b.Key(orgID, id, 0), Version: version}})
+	})
+	if err != nil {
+		return "get", err // the caller learns why the check failed
+	}
+	return "delete", removed
 }
 
 // checkList deletes by listing under prefix, where nothing is: that takes the

@@ -58,8 +58,8 @@ func toolApprovalText(op Op) string {
 // Approve asks for the approval v obliges op to and waits for it: notify
 // tells the client the ticket before a wait (an approval granted before is
 // not waited for). Once approved, op is decided again with the approval: a
-// rule that came meanwhile may still deny. A denied or expired approval, or
-// a text the approvers cannot be shown whole, denies with its message; a gateway
+// rule that came meanwhile may still deny. A denied or expired approval, a
+// request past the limit, or a text the approvers cannot be shown whole, denies with its message; a gateway
 // that drains or a client that leaves is the error. An approved statement
 // covers its executes with the same parameters for approvalReuse.
 func (g *Guard) Approve(ctx context.Context, op Op, v Verdict, notify func(id, url string, timeout time.Duration) error) (Verdict, error) {
@@ -80,6 +80,8 @@ func (g *Guard) Approve(ctx context.Context, op Op, v Verdict, notify func(id, u
 		return Refused(v, "approval denied"), nil
 	case errors.Is(err, gateway.ErrApprovalTimeout):
 		return Refused(v, "approval timed out"), nil
+	case errors.Is(err, gateway.ErrTooManyApprovals):
+		return Refused(v, err.Error()), nil
 	case err != nil:
 		return v, err
 	}

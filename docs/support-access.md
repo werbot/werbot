@@ -38,7 +38,7 @@ While an access runs:
 
 - every member sees the banner `Support access by <name> is active until <time>.`, which begins with `Emergency support access` for an emergency access;
 - **Members** shows the person as `Support until <time>`;
-- the session list and the audit log show what they did under their name and login.
+- the session list and the audit log show what they did under their name and login. Events in the audit log also have their client address.
 
 Where a chat channel of Werbot Enterprise is set up, owners who linked their chat account also get a private message. It has a link to the request and no Approve or Deny buttons, so nobody decides from a chat. Nothing goes to the shared chat.
 
@@ -117,7 +117,7 @@ An emergency access starts at once, without an owner, for at most 1 hour. Every 
 - After an owner denies a request, no emergency access is possible for 24 hours from the last denial, for all staff. A normal request can still be approved.
 - It needs mail delivery (`WERBOT_SMTP_HOST`) and an enabled owner to write to.
 - Emergency access does not open session recordings or live sessions.
-- An owner turns it off: **Organization, Security, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then. While the organization is suspended or its plan is frozen, the setting cannot be changed; an owner can still revoke the access.
+- An owner turns it off: **Organization, Security, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then. This also works while the organization is suspended or its plan is frozen, when no other setting can be changed; an owner needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) as for every setting. An access that runs goes on until it ends or an owner revokes it.
 
 When the email to an owner cannot be delivered, the access goes on, the request shows `Email to owners was not delivered` and the audit log has `support_access.notify_failed`.
 
@@ -129,7 +129,7 @@ When the email to an owner cannot be delivered, the access goes on, the request 
 - the person loses the right of an instance admin, or one of their own memberships is disabled or removed, or an organization of their own signs them out (a password reset included);
 - their account or your organization is deleted.
 
-The server refuses the next request at once. Sessions through a connected gateway end too: after a revoke within 2 seconds, with the end reason `terminated` or `access_revoked`; at the end of the time with the end reason `support_access` and the line `Session closed: support access ended`. A live view closes with [code `4003`](web-terminal.md#close-codes).
+The server refuses the next request at once. Sessions through a connected gateway end too: after a revoke within 2 seconds, with the end reason `terminated` or `access_revoked`; at the end of the time with the end reason `support_access` and the line `Session closed: support access ended`. A live view closes with [code `4003`](web-terminal.md#close-codes). After the end the gateway sends no more input to the target; what the machine of the target has already received stays there ([Ending sessions](jit.md#ending-sessions)).
 
 Everything that hangs on the access goes with it: the bindings that name the person, their grants, their team memberships and their access requests. The audit events stay, and so does the support request with the name. When the account is deleted, the email address is erased from it.
 
@@ -167,14 +167,14 @@ In your organization the banner of their own access has **End access** too. How 
 
 ## Limits
 
-- **A gateway without its link to the server** (a [gateway](gateway.md) is the program that connects to your resources) ends a session of support at the end of the access by itself, but does not learn of a revoke. With the [lock mode](jit.md#lock-mode) `strict` it ends the session 60 to 65 seconds after it notices the loss. It notices a closed connection at once and a silent line within 25 seconds, so the session can go on for up to 65 seconds after a connection closes and up to 90 seconds after a line goes silent. With `best_effort` the session goes on until the link is back or the access ends, at most 4 hours. Use `strict` where you let support in.
+- **A gateway without its link to the server** (a [gateway](gateway.md) is the program that connects to your resources) ends a session of support at the end of the access by itself, but does not learn of a revoke. With the [lock mode](jit.md#lock-mode) `strict` it ends the session 60 to 65 seconds after it notices the loss. It notices a closed connection at once and a silent line within 25 seconds, so the session can go on for up to 65 seconds after a connection closes and up to 90 seconds after a line goes silent. With `best_effort` the session goes on until the link is back or the access ends, at most 4 hours. Use `strict` where you let support in. While the server [waits for its operator](failure-modes.md#gateways-and-sessions-while-the-installation-waits), sessions end as with `strict`.
 - **A gateway older than 1.3** does not know when an access ends. Without its link, only `strict` ends its sessions before the link is back. Its events of a pinned host key and of a changed MCP tool have no `data.support_request_id`.
 - **Two more events have no `data.support_request_id`:** `workload_ca.create`, when a gateway creates the certificate authority for secret stores, and a report of a gateway that names no session and arrives more than a day after the access ended.
 - **What somebody has watched** cannot be taken back.
 - **The audit log** can be read page by page, although support cannot export it.
 - **Connection tests:** 10 per clock hour for an organization, all of support together. Your own tests do not count.
 - **`PolicySimulationService/WhoCanAccess`** (Enterprise) shares its limit of 20 calls an hour for an organization with your own policy simulations.
-- **A suspended organization** still takes requests, also for emergency access, and its owners still decide. A running access goes on until its end. Support can sign in again and read, but no session through a gateway runs.
+- **A suspended organization** still takes requests, also for emergency access, and its owners still decide and can turn emergency access off. A running access goes on until its end. Support can sign in again and read, but no session through a gateway runs.
 
 ## Self-hosted installations
 

@@ -3,6 +3,7 @@ package identity
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -115,12 +117,17 @@ func refuseSSO(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, role strin
 // there only through the identity provider. It holds the setting until the
 // transaction ends: ask before the session is created, in its transaction.
 // The caller holds role: that transaction locked or inserted the membership
-// row it comes from, else a demotion could commit in between.
+// row it comes from, else a demotion could commit in between. Without the setting the
+// purge of the organization has begun: orgstate.ErrPurging.
 func ssoRequired(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, role string) (bool, error) {
 	if role == principal.RoleOwner {
 		return false, nil
 	}
-	return st.LockSSOEnforced(ctx, orgID)
+	sso, err := st.LockSSOEnforced(ctx, orgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = orgstate.ErrPurging
+	}
+	return sso, err
 }
 
 // endFormerOwnerSessions ends the cookie sessions of userID in orgID when the

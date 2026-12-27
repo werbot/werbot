@@ -5,8 +5,9 @@ import (
 	"time"
 )
 
-// StaleAfter is how long the tunnel of a strict organization may be down:
-// past it the gateway ends every session with policy_stale.
+// StaleAfter is how long the tunnel of a strict organization, or of any one whose
+// server is held, may be down: past it the gateway ends every session with
+// policy_stale.
 const StaleAfter = 60 * time.Second
 
 const causeStale endCause = "policy_stale"
@@ -49,31 +50,35 @@ func (p *Pipeline) armExpiry(t *time.Timer, now time.Time) {
 }
 
 // checkStale ends every session with policy_stale when the organization is
-// strict and the tunnel has been down for more than StaleAfter.
+// strict or the server is held (staleCause) and the tunnel has been down for more
+// than StaleAfter.
 func (p *Pipeline) checkStale(now time.Time) {
-	since, stale := p.stale(now)
-	if !stale {
+	since, cause := p.stale(now)
+	if cause == nil {
 		return
 	}
-	if n := p.active.TerminateAll(string(causeStale)); n > 0 {
+	if n := p.active.TerminateAll(cause); n > 0 {
 		p.log.Warn("policy is stale, sessions terminated", "disconnected_since", since, "sessions", n)
 	}
 }
 
-// stale reports whether the policy of a strict organization is too old at now, and
-// since when the tunnel is down.
-func (p *Pipeline) stale(now time.Time) (since time.Time, _ bool) {
+// stale is why the sessions end at now because the tunnel is down for too long
+// (staleCause), nil while they go on, and since when it is down.
+func (p *Pipeline) stale(now time.Time) (since time.Time, cause error) {
 	since = p.ctl.DisconnectedSince()
-	return since, p.ctl.Policy().LockMode() == "strict" && !since.IsZero() && now.Sub(since) > StaleAfter
+	if since.IsZero() || now.Sub(since) <= StaleAfter {
+		return since, nil
+	}
+	return since, p.staleCause()
 }
 
-// TerminateAll ends every opened session with reason (before bind the reason
+// TerminateAll ends every opened session with cause (before bind the cause
 // waits for it) and returns how many there are.
-func (a *activeSessions) TerminateAll(reason string) int {
+func (a *activeSessions) TerminateAll(cause error) int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for id := range a.sessions {
-		a.cancelLocked(id, endCause(reason))
+		a.cancelLocked(id, cause)
 	}
 	return len(a.sessions)
 }

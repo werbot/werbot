@@ -121,6 +121,20 @@ func TestRevokeNotInTime(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// TestRevokeAsksBesideHeldAccount: Revoke asks the live sessions to end itself, also while
+// somebody has the account of the person.
+func TestRevokeAsksBesideHeldAccount(t *testing.T) {
+	s := newLossStand(t)
+	r := s.active(t)
+	session := s.live(t, s.a.ID, s.staff)
+	s.exec(t, "UPDATE session SET support_request_id = $2 WHERE id = $1", session, r.ID)
+	defer s.hold(t, "SELECT FROM users WHERE id = $2 AND $1::uuid IS NOT NULL FOR UPDATE", s.a.ID)()
+	_, err := s.svc.Revoke(t.Context(), owner(s.a.ID, s.a.Owner), r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, s.members(t, r), "control: the clean-up is held up")
+	assert.Equal(t, reasonEnded, s.asked(t, session))
+}
+
 // TestRevokeAfterTheEnd: an access that is over by another way needs no turn in the
 // queue: the first step answers at once. When the second one is held up, the answer is
 // that the access is not active, and the job closes the request. Else Revoke closes it.

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -38,7 +37,7 @@ var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenie
 // email; else, with AllowSignup and a verified email, a new member without a
 // password. Otherwise it is ErrNoAccount, also when ref.Link refuses the
 // link as a duplicate, for a temporary member (lockProviderLogin),
-// or for a new member the refusal of an organization that
+// or for a new member ErrDomainNotVerified (requireDomain), the refusal of an organization that
 // is not active or a limits.LimitError when the plan has no place left. A
 // disabled member is ErrMembershipDisabled before anything is written. In an
 // organization that is not active the mapping of ref only takes away (syncMapping).
@@ -47,7 +46,8 @@ var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenie
 // form login (ref.Password) of a user with a second factor commits the link
 // and the mapping with an mfa_token instead of the session: CompleteMFA opens
 // the session and writes auth.login. A redirect login asks no Werbot second
-// factor (owner decision O1).
+// factor (owner decision O1). A person makes ExternalPerUser sign-ins a minute through the
+// providers of one organization. ref.Link can run again in a new transaction (signIn).
 func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error) {
 	userID, ok, err := ref.Lookup(ctx, id.Subject)
 	if err != nil {
@@ -57,11 +57,15 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 		res LoginResult
 		f   dbq.GetLoginFactorsRow
 	)
+	who, err := s.admitExternal(ctx, ref, userID, id)
+	if err != nil {
+		return LoginResult{}, err
+	}
 	org := s.signupLimits(ctx, ref, ok)
-	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
+	err = s.signInExternal(ctx, ref.OrgID, who, func(ctx context.Context, tx pgx.Tx) (err error) {
 		st := newStore(tx)
 		if !ok {
-			if userID, err = externalUser(ctx, tx, org, ref, id); err != nil {
+			if userID, err = s.externalUser(ctx, tx, org, ref, id); err != nil {
 				return err
 			}
 		}
@@ -79,7 +83,7 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 		return err
 	})
 	if err != nil || res.MFAToken == "" {
-		return res, err
+		return res, s.externalRefused(ctx, ref, id, err)
 	}
 	return s.offerFactors(ctx, res, ref.OrgID, userID, f)
 }
@@ -97,10 +101,10 @@ func (s *Service) signupLimits(ctx context.Context, ref IdPRef, linked bool) lim
 // syncs the mapping of ref; it returns the role the mapping gave, if any. A
 // disabled member is refused before anything is written. The user and the
 // membership are locked and the email verified before the link: the link, the
-// mapping and the session refer to them (lock order: ensureDeletable).
+// mapping and the session refer to them (lock order: queue.go).
 func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, id ExternalIdentity) (string, error) {
 	st := newStore(tx)
-	if err := st.LockUser(ctx, userID); err != nil {
+	if err := lockForMapping(ctx, st, ref, userID); err != nil {
 		return "", err
 	}
 	if err := lockProviderLogin(ctx, st, ref.OrgID, userID); err != nil {
@@ -159,9 +163,9 @@ func (s *Service) externalSession(ctx context.Context, tx pgx.Tx, ref IdPRef, us
 }
 
 // externalUser finds or provisions the member of id, which ref links to no
-// user; org has the limits for a new one. A member found by the email is
-// locked (GetMemberByEmail).
-func externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
+// user; org has the limits for a new one, who passes requireDomain first. A
+// member found by the email is locked (GetMemberByEmail).
+func (s *Service) externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
 	if !id.EmailVerified || id.Email == "" { // an unverified email never links nor signs up
 		return uuid.Nil, ErrNoAccount
 	}
@@ -173,13 +177,16 @@ func externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, ref IdPRef, id
 	if !ref.AllowSignup {
 		return uuid.Nil, ErrNoAccount
 	}
-	return signupUser(ctx, tx, org, ref.OrgID, id.Name, email)
+	if err := s.requireDomain(ctx, newStore(tx), ref.OrgID, email); err != nil {
+		return uuid.Nil, err
+	}
+	return s.signupUser(ctx, tx, org, ref.OrgID, id.Name, email)
 }
 
 // signupUser creates a member without a password (owner decision O2). An email
 // that may not sign up (checkSignup) is ErrNoAccount also when the plan has no
 // place left or orgID is not active: only who would get an account hears of it.
-func signupUser(ctx context.Context, tx pgx.Tx, org limits.Org, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
+func (s *Service) signupUser(ctx context.Context, tx pgx.Tx, org limits.Org, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
 	st := newStore(tx)
 	if err := checkSignup(ctx, st, orgID, email); err != nil {
 		return uuid.Nil, err
@@ -194,10 +201,7 @@ func signupUser(ctx context.Context, tx pgx.Tx, org limits.Org, orgID uuid.UUID,
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if name == "" || utf8.RuneCountInString(name) > 128 {
-		name = login
-	}
-	id, err := st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: name})
+	id, err := st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: s.providerName(name, login)})
 	if isUniqueViolation(err) { // somebody took the email meanwhile
 		return uuid.Nil, ErrNoAccount
 	}
@@ -233,7 +237,7 @@ func (s *Service) SetSessionCookie(w http.ResponseWriter, token string) {
 // database is busy it tries again (dbx.Again) and then returns ErrNotSignedOut.
 func (s *Service) RevokeUserSessions(ctx context.Context, orgID, userID uuid.UUID, reason string) error {
 	return dbx.Again(ctx, ErrNotSignedOut, func(ctx context.Context, fn func(pgx.Tx) error) error {
-		return dbx.InOrg(ctx, s.pool, orgID, userID, fn)
+		return s.changeMembers(ctx, orgID, userID, fn)
 	}, func(ctx context.Context, tx pgx.Tx) error {
 		tx, err := dbx.EndingSupport(ctx, tx, orgID, userID)
 		if err != nil {

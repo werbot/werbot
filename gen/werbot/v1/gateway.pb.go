@@ -187,8 +187,10 @@ type GatewayInstance struct {
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	Modules       []string               `protobuf:"bytes,10,rep,name=modules,proto3" json:"modules,omitempty"`                                  // modules the instance initialized, ascending
 	VersionStatus string                 `protobuf:"bytes,11,opt,name=version_status,json=versionStatus,proto3" json:"version_status,omitempty"` // "ok", "deprecated" or "unsupported"
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Sessions the instance runs, those of an instance without a link included.
+	ActiveSessions int32 `protobuf:"varint,12,opt,name=active_sessions,json=activeSessions,proto3" json:"active_sessions,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GatewayInstance) Reset() {
@@ -296,6 +298,13 @@ func (x *GatewayInstance) GetVersionStatus() string {
 		return x.VersionStatus
 	}
 	return ""
+}
+
+func (x *GatewayInstance) GetActiveSessions() int32 {
+	if x != nil {
+		return x.ActiveSessions
+	}
+	return 0
 }
 
 type JoinToken struct {
@@ -717,10 +726,13 @@ func (x *DeleteGatewayRequest) GetId() string {
 	return ""
 }
 
+// The answer comes when the sessions of the instances have ended, after 10 seconds at most.
 type DeleteGatewayResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Sessions whose end or recording had not arrived when the instances were deleted.
+	SessionsUnconfirmed int32 `protobuf:"varint,1,opt,name=sessions_unconfirmed,json=sessionsUnconfirmed,proto3" json:"sessions_unconfirmed,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *DeleteGatewayResponse) Reset() {
@@ -751,6 +763,13 @@ func (x *DeleteGatewayResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use DeleteGatewayResponse.ProtoReflect.Descriptor instead.
 func (*DeleteGatewayResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *DeleteGatewayResponse) GetSessionsUnconfirmed() int32 {
+	if x != nil {
+		return x.SessionsUnconfirmed
+	}
+	return 0
 }
 
 type CreateJoinTokenRequest struct {
@@ -1088,10 +1107,13 @@ func (x *DeleteGatewayInstanceRequest) GetId() string {
 	return ""
 }
 
+// The answer comes when the sessions of the instance have ended, after 10 seconds at most.
 type DeleteGatewayInstanceResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Sessions whose end or recording had not arrived when the instance was deleted.
+	SessionsUnconfirmed int32 `protobuf:"varint,1,opt,name=sessions_unconfirmed,json=sessionsUnconfirmed,proto3" json:"sessions_unconfirmed,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *DeleteGatewayInstanceResponse) Reset() {
@@ -1122,6 +1144,13 @@ func (x *DeleteGatewayInstanceResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use DeleteGatewayInstanceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteGatewayInstanceResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_gateway_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *DeleteGatewayInstanceResponse) GetSessionsUnconfirmed() int32 {
+	if x != nil {
+		return x.SessionsUnconfirmed
+	}
+	return 0
 }
 
 type SetAppsDomainRequest struct {
@@ -1504,7 +1533,7 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\trelay_url\x18\f \x01(\tR\brelayUrl\x12\x1f\n" +
 	"\vapps_domain\x18\r \x01(\tR\n" +
 	"appsDomain\x12I\n" +
-	"\x13apps_cert_not_after\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\x10appsCertNotAfter\"\xaa\x03\n" +
+	"\x13apps_cert_not_after\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\x10appsCertNotAfter\"\xd3\x03\n" +
 	"\x0fGatewayInstance\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x18\n" +
@@ -1521,7 +1550,8 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x18\n" +
 	"\amodules\x18\n" +
 	" \x03(\tR\amodules\x12%\n" +
-	"\x0eversion_status\x18\v \x01(\tR\rversionStatus\"\x9a\x02\n" +
+	"\x0eversion_status\x18\v \x01(\tR\rversionStatus\x12'\n" +
+	"\x0factive_sessions\x18\f \x01(\x05R\x0eactiveSessions\"\x9a\x02\n" +
 	"\tJoinToken\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bmax_uses\x18\x02 \x01(\x05R\amaxUses\x12\x12\n" +
@@ -1551,8 +1581,9 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\x15UpdateGatewayResponse\x12,\n" +
 	"\agateway\x18\x01 \x01(\v2\x12.werbot.v1.GatewayR\agateway\"0\n" +
 	"\x14DeleteGatewayRequest\x12\x18\n" +
-	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x17\n" +
-	"\x15DeleteGatewayResponse\"\xb6\x01\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"J\n" +
+	"\x15DeleteGatewayResponse\x121\n" +
+	"\x14sessions_unconfirmed\x18\x01 \x01(\x05R\x13sessionsUnconfirmed\"\xb6\x01\n" +
 	"\x16CreateJoinTokenRequest\x12'\n" +
 	"\n" +
 	"gateway_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tgatewayId\x12L\n" +
@@ -1574,8 +1605,9 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x19\n" +
 	"\x17RevokeJoinTokenResponse\"8\n" +
 	"\x1cDeleteGatewayInstanceRequest\x12\x18\n" +
-	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x1f\n" +
-	"\x1dDeleteGatewayInstanceResponse\"\xb4\x01\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"R\n" +
+	"\x1dDeleteGatewayInstanceResponse\x121\n" +
+	"\x14sessions_unconfirmed\x18\x01 \x01(\x05R\x13sessionsUnconfirmed\"\xb4\x01\n" +
 	"\x14SetAppsDomainRequest\x12'\n" +
 	"\n" +
 	"gateway_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tgatewayId\x12\"\n" +

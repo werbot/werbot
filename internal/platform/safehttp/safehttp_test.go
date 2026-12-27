@@ -178,24 +178,38 @@ func TestStreamClientNoTotalTimeout(t *testing.T) {
 	require.ErrorContains(t, err, "timeout awaiting response headers")
 }
 
-// TestStreamClientHeaderLimit: headers without an end cost 64 KiB, not the
-// 10 MiB that net/http reads by default.
-func TestStreamClientHeaderLimit(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// TestClientHeaderLimit: headers without an end cost 64 KiB, not the 10 MiB that
+// net/http reads by default, with every client and with both versions of HTTP.
+func TestClientHeaderLimit(t *testing.T) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		size, _ := strconv.Atoi(r.URL.Query().Get("size"))
 		w.Header().Set("X-Filler", strings.Repeat("a", size))
-	}))
-	defer srv.Close()
-	c := NewStreamClient(5 * time.Second)
-	c.Transport.(*http.Transport).DialContext = (&net.Dialer{}).DialContext // loopback test server
-	res, err := c.Get(srv.URL + "?size=32768")
-	require.NoError(t, err)
-	_ = res.Body.Close()
-	res, err = c.Get(srv.URL + "?size=131072")
-	if res != nil {
-		_ = res.Body.Close()
+	})
+	for _, proto := range []int{1, 2} {
+		srv := httptest.NewUnstartedServer(h)
+		srv.EnableHTTP2 = proto == 2
+		srv.StartTLS()
+		t.Cleanup(srv.Close)
+		for name, c := range map[string]*http.Client{
+			"NewClient": NewClient(5 * time.Second), "NewAllowClient": NewAllowClient(5*time.Second, Allow{}), "NewStreamClient": NewStreamClient(5 * time.Second),
+		} {
+			t.Run(name+"/"+strconv.Itoa(proto), func(t *testing.T) {
+				tr := c.Transport.(*http.Transport)
+				tr.DialContext = (&net.Dialer{}).DialContext // loopback test server
+				tr.TLSClientConfig.RootCAs = srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+				res, err := c.Get(srv.URL + "?size=" + strconv.Itoa(60<<10))
+				require.NoError(t, err)
+				_ = res.Body.Close()
+				assert.Equal(t, proto, res.ProtoMajor)
+				res, err = c.Get(srv.URL + "?size=" + strconv.Itoa(65<<10))
+				if res != nil {
+					_ = res.Body.Close()
+				}
+				require.Error(t, err)
+				assert.Regexp(t, "exceeded 65536 bytes|larger than advertised limit|COMPRESSION_ERROR", err.Error())
+			})
+		}
 	}
-	require.ErrorContains(t, err, "server response headers exceeded 65536 bytes")
 }
 
 // TestStreamClientKeepsConnections: requests at the same time leave their

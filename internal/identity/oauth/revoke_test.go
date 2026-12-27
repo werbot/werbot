@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,10 +21,26 @@ import (
 func newRevokeStand(t *testing.T) passwordStand {
 	t.Helper()
 	s := newPasswordStand(t)
-	noop := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
-	s.svc.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: noop, EndAgentRuns: noop, EndSessionRuns: endRunsOf,
-		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) error { return nil }})
+	canDeprovision(s.svc)
 	return s
+}
+
+func canDeprovision(svc *identity.Service) {
+	noop := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
+	svc.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: noop, EndAgentRuns: noop, EndSessionRuns: endRunsOf,
+		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) (int, int, error) { return 0, 0, nil }})
+}
+
+// ready is end for dbtest.InOrder behind a grant, which waits for half a second at most: it
+// has started before the grant and goes on from its first connection.
+func (s passwordStand) ready(t *testing.T, end func(passwordStand) error) func() error {
+	t.Helper()
+	return dbtest.Ready(t, s.app, 1, func(own *pgxpool.Pool) func() error {
+		late := s
+		late.app, late.svc = own, identity.New(own, s.mails, identity.Config{WebURL: testWebURL, MailDelivery: true, Box: testBox(t)})
+		canDeprovision(late.svc)
+		return func() error { return end(late) }
+	})
 }
 
 // inOrg runs fn as a module's Host.InOrg does: as werbot_app in fx's organization.
@@ -98,7 +115,7 @@ func TestCLIGrantDuringRevoke(t *testing.T) {
 			t.Run(name+" before: "+by, func(t *testing.T) {
 				s := newRevokeStand(t)
 				grant := g.prepare(t, s)
-				first, second := dbtest.InOrder(t, s.pool, grant, func() error { return end(s) },
+				first, second := dbtest.InOrder(t, s.pool, grant, s.ready(t, end),
 					"SELECT 1 FROM organization WHERE id = $1 FOR UPDATE", s.fx.OrgID)
 				require.NoError(t, first, "control: it succeeds")
 				require.NoError(t, second)
@@ -144,7 +161,7 @@ func TestExchangeDuringMemberRemoval(t *testing.T) {
 		t.Run(name+" before the removal", func(t *testing.T) {
 			s := newRevokeStand(t)
 			grant := g.prepare(t, s)
-			first, second := dbtest.InOrder(t, s.pool, grant, s.removeMember, "SELECT 1 FROM organization WHERE id = $1 FOR UPDATE", s.fx.OrgID)
+			first, second := dbtest.InOrder(t, s.pool, grant, s.ready(t, passwordStand.removeMember), "SELECT 1 FROM organization WHERE id = $1 FOR UPDATE", s.fx.OrgID)
 			require.NoError(t, first, "control: it succeeds")
 			require.NoError(t, second)
 			s.requireNothingLeft(t)

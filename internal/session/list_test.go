@@ -5,13 +5,16 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/session"
 )
 
@@ -117,12 +120,12 @@ func TestListSessionsPagination(t *testing.T) {
 	assert.Equal(t, []uuid.UUID{e.ids[0]}, ids(items))
 	assert.Zero(t, next)
 
-	_, _, total, err := e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 2, PageSize: 2})
+	last, err := e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 2, PageSize: 2})
 	require.NoError(t, err)
-	assert.Equal(t, 3, total, "the count spans every page")
-	_, _, total, err = e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 9, PageSize: 2})
+	assert.Equal(t, 3, last.Total, "the count spans every page")
+	last, err = e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 9, PageSize: 2})
 	require.NoError(t, err)
-	assert.Zero(t, total, "past the last page")
+	assert.Zero(t, last.Total, "past the last page")
 }
 
 func TestListSessionsInvalid(t *testing.T) {
@@ -251,4 +254,28 @@ func TestListSessionsFrontLive(t *testing.T) {
 	s, err := e.svc.GetSession(t.Context(), e.a.Principal(e.a.MemberID), e.ids[0])
 	require.NoError(t, err)
 	assert.Equal(t, [2]any{"web", true}, [2]any{s.Front, s.Live})
+}
+
+// TestListEndRequested: whoever sees a session sees that somebody asked to end it, also
+// when its gateway is away, until it is over.
+func TestListEndRequested(t *testing.T) {
+	e := newTermEnv(t)
+	h := session.NewSessionHandler(e.svc, nil)
+	requested := func(role string, user uuid.UUID, ids ...uuid.UUID) (got []bool) {
+		t.Helper()
+		ctx := principal.With(t.Context(), principal.Principal{UserID: user, OrgID: e.a.OrgID, Role: role})
+		for _, id := range ids {
+			one, err := h.GetSession(ctx, connect.NewRequest(&werbotv1.SessionServiceGetSessionRequest{Id: id.String()}))
+			require.NoError(t, err)
+			got = append(got, one.Msg.GetSession().GetEndRequested())
+		}
+		return got
+	}
+	e.exec(t, "UPDATE session SET terminate_requested_at = now(), started_at = now() - interval '1 hour' WHERE id = $1", e.mine)
+	assert.Equal(t, []bool{true, false}, requested(principal.RoleOwner, e.a.OwnerID, e.mine, e.foreign))
+	e.lose(t)
+	assert.Equal(t, []bool{true, false}, requested(principal.RoleOwner, e.a.OwnerID, e.mine, e.foreign), "the gateway is away")
+	assert.Equal(t, []bool{true}, requested(principal.RoleMember, e.a.MemberID, e.mine))
+	e.settle(t)
+	assert.Equal(t, []bool{false}, requested(principal.RoleOwner, e.a.OwnerID, e.mine), "it is over")
 }

@@ -106,7 +106,8 @@ func TestStartChildSessionRejects(t *testing.T) {
 		}},
 		{"the member is disabled", func(uuid.UUID) error { // the last case: it asks to end every session of the member
 			return dbx.InOrg(t.Context(), e.pool, e.f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
-				return e.svc.TerminateUserSessions(t.Context(), tx, e.f.OrgID, p.UserID, "deprovision")
+				_, _, err := e.svc.TerminateUserSessions(t.Context(), tx, e.f.OrgID, p.UserID, "deprovision")
+				return err
 			})
 		}},
 	} {

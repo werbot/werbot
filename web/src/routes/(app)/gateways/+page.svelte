@@ -7,7 +7,7 @@
 	import { keepLast } from '#lib/keepLast.svelte.js';
 	import { failToast, orgStateText } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
-	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
+	import type { Gateway, GatewayInstance } from '#lib/gen/werbot/v1/gateway_pb.js';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
@@ -15,6 +15,7 @@
 	import { connectorTypes } from '#lib/gateways/connectors.js';
 	import PoolDetails from '#lib/gateways/PoolDetails.svelte';
 	import VersionNotice from '#lib/gateways/VersionNotice.svelte';
+	import { removalText } from '#lib/gateways/removal.js';
 	import { outdated } from '#lib/gateways/versions.js';
 	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
@@ -29,7 +30,7 @@
 	let open = $state('');
 	interface Confirm {
 		title: string;
-		text: string;
+		text: () => string;
 		run: () => Promise<unknown>;
 		/** the success toast, Deleted when absent */
 		done?: string;
@@ -39,6 +40,7 @@
 	}
 	let confirm = $state<Confirm>();
 	let confirming = $state(false);
+	let busy = $state(false);
 	let tokenOpen = $state(false);
 
 	// polled: a failure toasts once, not on every tick, and swaps the list for LoadFailed until a poll succeeds; a manual Retry always toasts
@@ -59,6 +61,7 @@
 	}
 
 	async function runConfirmed() {
+		busy = true;
 		try {
 			await confirm?.run();
 			toast({ tone: 'success', text: confirm?.done ?? m.common_deleted() });
@@ -66,6 +69,7 @@
 		} catch (e) {
 			failToast(orgStateText(e) || (confirm?.precondition && ConnectError.from(e).code === Code.FailedPrecondition ? confirm.precondition : e));
 		}
+		busy = false;
 		confirming = false;
 	}
 
@@ -82,13 +86,30 @@
 		}
 	});
 
+	// the answer of a removal: the sessions of the instances have ended, or did not say so
+	async function removed(call: Promise<{ sessionsUnconfirmed: number }>) {
+		const { sessionsUnconfirmed: count } = await call;
+		if (count > 0) toast({ tone: 'warning', text: m.gateways_delete_unconfirmed({ count }) });
+	}
+
 	function askDeletePool(pool: Gateway) {
 		ask({
 			title: m.gateways_delete(),
-			text: m.gateways_delete_confirm(),
-			run: () => gateways.deleteGateway({ id: pool.id }),
+			text: () => removalText(m.gateways_delete_confirm(), list.find((p) => p.id === pool.id)?.instances ?? []),
+			run: () => removed(gateways.deleteGateway({ id: pool.id })),
 			precondition: m.gateways_delete_has_resources()
 		});
+		refresh(); // the number of sessions as it is now
+	}
+
+	function askDeleteInstance(instance: GatewayInstance) {
+		ask({
+			title: m.gateways_instance_delete(),
+			text: () => removalText(m.gateways_instance_delete_confirm(), list.flatMap((p) => p.instances).filter((i) => i.id === instance.id)),
+			run: () => removed(gateways.deleteGatewayInstance({ id: instance.id })),
+			removes: true
+		});
+		refresh();
 	}
 
 	onMount(() => {
@@ -163,22 +184,21 @@
 			reload={refresh}
 			bind:creating={tokenOpen}
 			bind:instanceMenu
-			ondeleteCert={() => 
-				ask({ title: m.gateways_apps_delete(), text: m.gateways_apps_delete_confirm(), run: () => gateways.deleteAppsCert({ gatewayId: current.id }), removes: true })}
-			ondeleteInstance={(i) =>
-				ask({ title: m.gateways_instance_delete(), text: m.gateways_instance_delete_confirm(), run: () => gateways.deleteGatewayInstance({ id: i.id }), removes: true })}
+			ondeleteCert={() =>
+				ask({ title: m.gateways_apps_delete(), text: m.gateways_apps_delete_confirm, run: () => gateways.deleteAppsCert({ gatewayId: current.id }), removes: true })}
+			ondeleteInstance={askDeleteInstance}
 			askRevoke={(run) =>
-				ask({ title: m.gateways_token_revoke(), text: m.gateways_token_revoke_confirm(), run, done: m.gateways_token_revoked(), removes: true })}
+				ask({ title: m.gateways_token_revoke(), text: m.gateways_token_revoke_confirm, run, done: m.gateways_token_revoked(), removes: true })}
 		/>
 	{/if}
 </Drawer>
 
 <Modal bind:open={confirming} title={confirm?.title}>
-	{confirm?.text}
+	{confirm?.text()}
 	{#if confirm?.removes}<FrozenNote />{/if}
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (confirming = false)}>{m.common_cancel()}</Button>
-		<Button size={40} scheme="w" variant="solid" onclick={runConfirmed}>{confirm?.title}</Button>
+		<Button size={40} scheme="w" variant="solid" disabled={busy} aria-busy={busy} onclick={runConfirmed}>{confirm?.title}</Button>
 	{/snippet}
 </Modal>
 

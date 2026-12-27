@@ -13,6 +13,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
@@ -50,7 +51,7 @@ func handlerFor(d Deps) (*Handler, context.Context, Gateway) {
 	if d.Sessions == nil { // AuthenticateUser reads the clock of Sessions
 		d.Sessions = newFake()
 	}
-	return &Handler{d: d, log: slog.New(slog.DiscardHandler)}, withGateway(ctx, g), g
+	return &Handler{d: d, log: slog.New(slog.DiscardHandler), reads: newReads(dbx.ReadPlaces(nil))}, withGateway(ctx, g), g
 }
 
 // An agent certificate names its agent and run, both or neither; the response

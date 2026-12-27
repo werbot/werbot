@@ -19,6 +19,8 @@ import (
 // by redirect and by form, needs a place; members sign in without one.
 func TestJITLoginLimit(t *testing.T) {
 	s := newLimitStand(t)
+	verifyDomain(t, s.pool, s.a, "example.com")
+	verifyDomain(t, s.pool, s.b, "b.example.test")
 	seedUser(t, s.pool, s.a, "bob", principal.RoleMember)
 	idpA, idpB := seedProvider(t, s.pool, s.a, "corp", true), seedProvider(t, s.pool, s.b, "corp", true)
 	refA, refB := signupRef(s.pool, s.a, idpA), signupRef(s.pool, s.b, idpB)
@@ -49,7 +51,8 @@ func TestJITLoginLimit(t *testing.T) {
 	assert.ErrorContains(t, err, "plan limit reached: active_humans")
 	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(form("wrong")), "a wrong password hears nothing of the plan")
 	assert.Equal(t, before, s.state())
-	require.NoError(t, login(refB, "dave"), "B has no limit")
+	_, err = extLogin(t, s.svc, refB, externalIn("sub-dave", "dave@b.example.test"))
+	require.NoError(t, err, "B has no limit")
 
 	asked := s.timesAsked()
 	require.NoError(t, login(refA, "bob"), "a member by the email")
@@ -65,6 +68,7 @@ func TestJITLoginLimit(t *testing.T) {
 // anyway hears what they hear with places left, nothing about the plan.
 func TestJITLoginLimitStranger(t *testing.T) {
 	s := newLimitStand(t)
+	verifyDomain(t, s.pool, s.a, "example.com")
 	verifyDomain(t, s.pool, s.b, "b.example.test")
 	ref := signupRef(s.pool, s.a, seedProvider(t, s.pool, s.a, "corp", true))
 	closed, unverified := ref, externalIn("sub-2", "new@example.com")
@@ -72,16 +76,17 @@ func TestJITLoginLimitStranger(t *testing.T) {
 	for _, places := range []int{1, 0} {
 		s.room(places)
 		for desc, tt := range map[string]struct {
-			ref IdPRef
-			id  ExternalIdentity
+			ref  IdPRef
+			id   ExternalIdentity
+			want error
 		}{
-			"sign-up off":                    {closed, externalIn("sub-1", "new@example.com")},
-			"unverified email":               {ref, unverified},
-			"account elsewhere":              {ref, externalIn("sub-3", "olga@example.com")},
-			"domain of another organization": {ref, externalIn("sub-4", "new@b.example.test")},
+			"sign-up off":                    {closed, externalIn("sub-1", "new@example.com"), ErrNoAccount},
+			"unverified email":               {ref, unverified, ErrNoAccount},
+			"account elsewhere":              {ref, externalIn("sub-3", "olga@example.com"), ErrNoAccount},
+			"domain of another organization": {ref, externalIn("sub-4", "new@b.example.test"), ErrDomainNotVerified},
 		} {
 			_, err := extLogin(t, s.svc, tt.ref, tt.id)
-			assert.Equal(t, ErrNoAccount, err, "%s, %d places", desc, places)
+			assert.Equal(t, tt.want, err, "%s, %d places", desc, places)
 		}
 	}
 	_, err := extLogin(t, s.svc, ref, externalIn("sub-1", "new@example.com"))
@@ -94,6 +99,7 @@ func TestJITLoginLimitStranger(t *testing.T) {
 func TestProvisionLimit(t *testing.T) {
 	s := newLimitStand(t)
 	verifyDomain(t, s.pool, s.a, "example.com")
+	verifyDomain(t, s.pool, s.b, "other.test")
 	setEmailVerified(t, s.pool, seedUser(t, s.pool, s.b, "bob", principal.RoleMember))
 	provide := func(orgID uuid.UUID, email string) (err error) {
 		require.NoError(t, dbx.System(t.Context(), s.svc.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
@@ -220,6 +226,7 @@ func TestLimitLockOrder(t *testing.T) {
 	})
 	t.Run("reactivation and a new member of a module", func(t *testing.T) {
 		s := newLimitStand(t)
+		verifyDomain(t, s.pool, s.a, "example.com")
 		bob := disabledUser(t, s.pool, s.a, "bob", principal.RoleMember)
 		s.room(2)
 		p := principal.Principal{OrgID: s.a, UserID: userIDByLogin(t, s.pool, "alice"), Role: principal.RoleOwner}

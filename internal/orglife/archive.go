@@ -46,6 +46,8 @@ type archive struct {
 	failed map[uuid.UUID]struct{} // recordings that addRecording was called for and does not have
 	room   int64                  // bytes that are left for files in manifest.json
 	err    error                  // the first failure; the archive cannot be used after it
+
+	progress *exportProgress // of the recordings
 }
 
 // newArchive returns the archive of the export exportID, sealed with a, the AEAD
@@ -54,7 +56,8 @@ func newArchive(dst io.Writer, a cipher.AEAD, exportID uuid.UUID, tmpDir string)
 	stream := sealStream(dst, a, exportID)
 	gz := gzip.NewWriter(stream)
 	return &archive{tmpDir: tmpDir, temp: namelessFile, stream: stream, gz: gz, tar: tar.NewWriter(gz), room: maxManifest,
-		paths: map[string]struct{}{readmeName: {}, manifestName: {}}, failed: map[uuid.UUID]struct{}{}}
+		paths: map[string]struct{}{readmeName: {}, manifestName: {}}, failed: map[uuid.UUID]struct{}{},
+		progress: &exportProgress{stop: func() {}}}
 }
 
 // add adds the file path with what write writes. An error of write or of the

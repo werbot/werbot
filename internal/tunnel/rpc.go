@@ -16,10 +16,11 @@ import (
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
-// fail maps err to a Connect error and logs causes the client cannot see.
+// fail maps err to a Connect error and logs causes the client cannot see, but for a
+// build that was cut: it has its line.
 func (h *Handler) fail(ctx context.Context, op string, err error) error {
 	ce := apperr.ToConnect(err)
-	if code := connect.CodeOf(ce); code == connect.CodeInternal || code == connect.CodeUnavailable {
+	if code := connect.CodeOf(ce); (code == connect.CodeInternal || code == connect.CodeUnavailable) && !errors.Is(err, errBuildCut) {
 		h.log.ErrorContext(ctx, "tunnel: "+op, "error", err)
 	}
 	return ce
@@ -56,23 +57,38 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 	if err != nil {
 		return nil, err
 	}
+	var res *gatewayv1.AuthenticateUserResponse
+	who, key := h.reads.signIn(g.OrgID, req.Msg)
+	err = h.reading(ctx, g.OrgID, who, source(ip), func() (err error) {
+		res, err = h.authenticate(ctx, g, req.Msg, ip, key)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(res), nil
+}
+
+// authenticate is AuthenticateUser of m in its place; key is that of reads.signIn.
+func (h *Handler) authenticate(ctx context.Context, g Gateway, m *gatewayv1.AuthenticateUserRequest, ip netip.Addr, key uuid.UUID) (*gatewayv1.AuthenticateUserResponse, error) {
 	at, err := h.d.Sessions.Now(ctx) // read first: an authentication is never stamped later than its lookup
 	if err != nil {
-		return nil, h.fail(ctx, "authentication time", err)
+		return nil, h.failSignIn(ctx, "authentication time", err)
 	}
-	u, wt, err := h.userBy(ctx, g, req.Msg)
+	u, wt, err := h.userBy(ctx, g, m)
 	if err != nil {
-		return nil, h.fail(ctx, "authenticate user", err)
+		return nil, h.failSignIn(ctx, "authenticate user", err)
 	}
+	h.reads.remember(g.OrgID, key, u.ID)
 	if wt != nil {
 		ip = wt.ClientIP
 	}
 	res := userAnswer(u, h.d.Country(ip), at)
 	res.Web = webTicketOf(wt)
-	if err := h.setMFAAge(ctx, g, u, mfaBinding(req.Msg, wt), res); err != nil {
-		return nil, h.fail(ctx, "mfa age", err)
+	if err := h.setMFAAge(ctx, g, u, mfaBinding(m, wt), res); err != nil {
+		return nil, h.failSignIn(ctx, "mfa age", err)
 	}
-	return connect.NewResponse(res), nil
+	return res, nil
 }
 
 // userAnswer is u as AuthenticateUser answers it, without its MFA age.
@@ -136,22 +152,10 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
-	typ, err := h.ownResource(ctx, g, s.ResourceID)
-	if err != nil {
-		return nil, err
-	}
 	if s.ParentID != nil {
 		return h.startChild(ctx, g, s)
 	}
-	route, err := h.route(ctx, g, s)
-	if err != nil {
-		return nil, err
-	}
-	secret, err := h.d.Credentials.Reveal(ctx, s, typ)
-	if err != nil {
-		return nil, h.fail(ctx, "reveal credential", err)
-	}
-	admin, err := h.adminCredential(ctx, g, s.ResourceID, route)
+	c, err := h.startCredentials(ctx, g, s)
 	if err != nil {
 		return nil, err
 	}
@@ -159,13 +163,16 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
-	res.Credential, res.AdminCredential, res.RequiredModules = credentialOf(secret), admin, route.required
+	res.Credential, res.AdminCredential, res.RequiredModules = credentialOf(c.secret), c.admin, c.required
 	return connect.NewResponse(res), nil
 }
 
-// unrecorded ends session id, whose recording failed to begin with err, and answers Unavailable.
+// unrecorded ends session id, whose recording failed to begin with err, and answers
+// Unavailable. It ends it also when the gateway is gone: that one never learns id.
 func (h *Handler) unrecorded(ctx context.Context, g Gateway, id uuid.UUID, err error) error {
 	h.log.ErrorContext(ctx, "tunnel: begin recording", "session_id", id, "error", err)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
 	if err := h.d.Sessions.End(ctx, g.OrgID, g.InstanceID, id, "error", nil, nil); err != nil {
 		h.log.ErrorContext(ctx, "tunnel: end unrecorded session", "session_id", id, "error", err)
 	}

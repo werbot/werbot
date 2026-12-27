@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -96,4 +97,27 @@ func TestProvisionPasswordUnusable(t *testing.T) {
 		_, err = svc.Login(context.Background(), "eve@example.com", password, "test")
 		require.ErrorIs(t, err, errInvalidCredentials, password)
 	}
+}
+
+// TestProvisionLeavesAccount: while others hold the membership, an organization that creates a
+// member again has the account, for which sign-ins to other organizations wait, for half a
+// second and not for as long as another change of a member waits (changeLockWait).
+func TestProvisionLeavesAccount(t *testing.T) {
+	s := newSignInStand(t, principal.RoleMember, false, false)
+	again := func() error {
+		return s.svc.ChangingMembers(t.Context(), s.org, func(ctx context.Context) error {
+			return dbx.System(ctx, s.svc.pool, "test", func(tx pgx.Tx) error {
+				id, _, err := s.svc.Provision(ctx, tx, s.org, ProvisionInput{Email: "bob@example.com"})
+				if err != nil {
+					return err
+				}
+				return s.svc.Reactivate(ctx, tx, s.org, id, "scim:x")
+			})
+		})
+	}
+	require.NoError(t, again(), "control: nobody holds it")
+	held(t, s.pool, memberRow+" FOR UPDATE", s.org, s.bob)
+	begin := time.Now()
+	require.True(t, apperr.IsBusy(again()))
+	assert.Less(t, time.Since(begin), 2*time.Second)
 }

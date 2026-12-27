@@ -233,7 +233,7 @@ func TestForcedSignOutMeetsSwitch(t *testing.T) {
 	var done <-chan error
 	none := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
 	s.ids.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: none, EndAgentRuns: none,
-		TerminateSessions: func(ctx context.Context, tx pgx.Tx, org, user uuid.UUID, reason string) error {
+		TerminateSessions: func(ctx context.Context, tx pgx.Tx, org, user uuid.UUID, reason string) (int, int, error) {
 			done = s.started(t, toCustomer)
 			assert.Empty(t, done, "it waits")
 			return session.New(s.pool).TerminateUserSessions(ctx, tx, org, user, reason)

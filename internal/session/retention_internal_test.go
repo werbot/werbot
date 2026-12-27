@@ -30,8 +30,8 @@ func TestRecordingRetentionTimeout(t *testing.T) {
 
 // ApplyRecordingRetentionTurns is ApplyRecordingRetention with limit for the
 // turn of an organization, for tests.
-func ApplyRecordingRetentionTurns(ctx context.Context, pool *pgxpool.Pool, stores Stores, keys *orgkey.Keys, keep PlanKeep, limit time.Duration) (int, error) {
-	return (&retentionPass{chunkAccess: chunkAccess{stores, keys}, pool: pool, keep: keep, now: time.Now(), limit: limit}).run(ctx)
+func ApplyRecordingRetentionTurns(ctx context.Context, pool *pgxpool.Pool, stores Stores, keys *orgkey.Keys, locks *Locks, keep PlanKeep, limit time.Duration) (int, error) {
+	return (&retentionPass{chunkAccess: chunkAccess{stores, keys}, pool: pool, locks: locks, keep: keep, now: time.Now(), limit: limit}).run(ctx)
 }
 
 // WorkRecordingLock runs the recording.lock job of a recording once, for tests.

@@ -92,6 +92,86 @@ func (q *Queries) AuthenticateInstance(ctx context.Context, arg AuthenticateInst
 	return i, err
 }
 
+const clearEndedSessions = `-- name: ClearEndedSessions :execrows
+UPDATE session SET gateway_instance_id = NULL
+WHERE ctid = ANY(ARRAY(
+    SELECT s.ctid FROM session s
+    WHERE s.gateway_instance_id = ANY($1::uuid[]) AND s.ended_at < now() - interval '1 hour'
+      AND s.end_reason <> 'gateway_lost'
+      AND NOT EXISTS (SELECT 1 FROM recording r WHERE r.session_id = s.id AND r.verified_at IS NULL)
+      AND s.id NOT IN (SELECT unnest($2::uuid[]))
+    LIMIT $3::int FOR NO KEY UPDATE SKIP LOCKED))
+`
+
+type ClearEndedSessionsParams struct {
+	InstanceIds []uuid.UUID
+	Keep        []uuid.UUID
+	Portion     int32
+}
+
+// The deletion of an instance clears it in all its sessions in one statement, and a
+// million take 12 s. This takes a portion of them before. The instance can stay after all,
+// so a session keeps it for as long as its gateway may send something: while it runs or is
+// lost, for an hour after its end, and until its real end and its recording are there.
+// keep are those that the removal still waits for: some have no row of a recording yet.
+func (q *Queries) ClearEndedSessions(ctx context.Context, arg ClearEndedSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearEndedSessions, arg.InstanceIds, arg.Keep, arg.Portion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearRemoving = `-- name: ClearRemoving :exec
+UPDATE gateway_instance SET removing_at = NULL
+WHERE org_id = $1 AND id = ANY($2::uuid[]) AND removing_at = $3::timestamptz
+`
+
+type ClearRemovingParams struct {
+	OrgID      uuid.UUID
+	Ids        []uuid.UUID
+	RemovingAt time.Time
+}
+
+// Leaves the mark of another removal of the same instance.
+func (q *Queries) ClearRemoving(ctx context.Context, arg ClearRemovingParams) error {
+	_, err := q.db.Exec(ctx, clearRemoving, arg.OrgID, arg.Ids, arg.RemovingAt)
+	return err
+}
+
+const countInstanceSessions = `-- name: CountInstanceSessions :many
+SELECT i.id, ((SELECT count(*) FROM session s WHERE s.gateway_instance_id = i.id AND s.org_id = i.org_id AND s.ended_at IS NULL)
+    + (SELECT count(*) FROM session l WHERE l.gateway_instance_id = i.id AND l.org_id = i.org_id AND l.lost_at IS NOT NULL))::int AS sessions
+FROM gateway_instance i
+WHERE i.org_id = $1
+`
+
+type CountInstanceSessionsRow struct {
+	ID       uuid.UUID
+	Sessions int32
+}
+
+// How many sessions each instance runs, those included that the server gave up as lost.
+func (q *Queries) CountInstanceSessions(ctx context.Context, orgID uuid.UUID) ([]CountInstanceSessionsRow, error) {
+	rows, err := q.db.Query(ctx, countInstanceSessions, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountInstanceSessionsRow
+	for rows.Next() {
+		var i CountInstanceSessionsRow
+		if err := rows.Scan(&i.ID, &i.Sessions); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createGateway = `-- name: CreateGateway :one
 INSERT INTO gateway (org_id, name, host_key_ciphertext, host_key_key_id)
 VALUES ($1, $2, $3, $4)
@@ -437,6 +517,46 @@ func (q *Queries) DeleteResourcePreset(ctx context.Context, arg DeleteResourcePr
 	return result.RowsAffected(), nil
 }
 
+const expiredInstances = `-- name: ExpiredInstances :many
+SELECT id FROM gateway_instance WHERE cert_expires_at < now() - interval '24 hours'
+`
+
+func (q *Queries) ExpiredInstances(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, expiredInstances)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const gatewayServesResources = `-- name: GatewayServesResources :one
+SELECT EXISTS (SELECT 1 FROM resource WHERE gateway_id = $1 AND org_id = $2)
+`
+
+type GatewayServesResourcesParams struct {
+	ID    *uuid.UUID
+	OrgID uuid.UUID
+}
+
+func (q *Queries) GatewayServesResources(ctx context.Context, arg GatewayServesResourcesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, gatewayServesResources, arg.ID, arg.OrgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const getGatewayIDByName = `-- name: GetGatewayIDByName :one
 SELECT id FROM gateway WHERE org_id = $1 AND name = $2
 `
@@ -709,6 +829,19 @@ type InsertLabelsParams struct {
 func (q *Queries) InsertLabels(ctx context.Context, arg InsertLabelsParams) error {
 	_, err := q.db.Exec(ctx, insertLabels, arg.ResourceID, arg.OrgID, arg.Labels)
 	return err
+}
+
+const instanceExists = `-- name: InstanceExists :one
+SELECT (EXISTS (SELECT 1 FROM gateway_instance i WHERE i.id = $1) OR NOT EXISTS (SELECT 1 FROM installation))::bool AS found
+`
+
+// Also true when the row of the installation is missing: a database that is empty, or that
+// a restore fills at the moment, says nothing about an instance.
+func (q *Queries) InstanceExists(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, instanceExists, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const instanceModules = `-- name: InstanceModules :one
@@ -1056,6 +1189,48 @@ SELECT pg_advisory_xact_lock_shared(1464160834, hashtext(CAST($1::uuid AS text))
 func (q *Queries) LockOrgPoolsShared(ctx context.Context, orgID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockOrgPoolsShared, orgID)
 	return err
+}
+
+const markRemoving = `-- name: MarkRemoving :many
+UPDATE gateway_instance SET removing_at = now()
+WHERE id IN (
+    SELECT i.id FROM gateway_instance i
+    WHERE i.org_id = $1 AND (i.id = $2::uuid OR i.gateway_id = $3::uuid)
+    ORDER BY i.id FOR UPDATE)
+RETURNING id, removing_at::timestamptz AS removing_at
+`
+
+type MarkRemovingParams struct {
+	OrgID      uuid.UUID
+	InstanceID *uuid.UUID
+	GatewayID  *uuid.UUID
+}
+
+type MarkRemovingRow struct {
+	ID         uuid.UUID
+	RemovingAt time.Time
+}
+
+// Closes one instance, or all of a pool, for new sessions. FOR UPDATE waits for the
+// sessions that are starting on them: the statements after this one see those.
+func (q *Queries) MarkRemoving(ctx context.Context, arg MarkRemovingParams) ([]MarkRemovingRow, error) {
+	rows, err := q.db.Query(ctx, markRemoving, arg.OrgID, arg.InstanceID, arg.GatewayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MarkRemovingRow
+	for rows.Next() {
+		var i MarkRemovingRow
+		if err := rows.Scan(&i.ID, &i.RemovingAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const notifyHostKeyChanged = `-- name: NotifyHostKeyChanged :exec

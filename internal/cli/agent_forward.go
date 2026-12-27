@@ -105,7 +105,8 @@ func (f *forwarder) accept(ctx context.Context, ln net.Listener, ep connectcli.E
 }
 
 // forward dials ep once and relays local and the new connection until one of
-// them or ctx ends.
+// them or ctx ends. A gateway connection that takes no more input ends with its
+// output: the client gets that whole, and what it still sends is dropped.
 func (f *forwarder) forward(ctx context.Context, local net.Conn, ep connectcli.Endpoint) {
 	defer local.Close() //nolint:errcheck // closed either way
 	gw, err := f.dial(ctx, ep)
@@ -124,7 +125,11 @@ func (f *forwarder) forward(ctx context.Context, local net.Conn, ep connectcli.E
 	up.Go(func() {
 		src := &source{Reader: local}
 		_, _ = io.Copy(gw, src)
-		left.Store(src.err != nil)
+		if src.err == nil { // the write ended it
+			_, _ = io.Copy(io.Discard, local)
+			return
+		}
+		left.Store(true)
 		_ = gw.Close()
 	})
 	src := &source{Reader: gw}

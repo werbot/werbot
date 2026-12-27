@@ -2,18 +2,17 @@ package identity
 
 import (
 	"context"
-	"fmt"
+	"crypto/rand"
 	"strconv"
 	"strings"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
-	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
 // signupLogin derives the login of a user an IdP provisions from the local
 // part of email, or from all of a hint without "@" (users.login CHECK
 // ^[a-z0-9][a-z0-9_-]{1,31}$): lowercased, other characters as "-", leading
-// non-alphanumerics dropped, cut to 28 (room for a "-NNN" suffix); shorter
+// non-alphanumerics dropped, cut to 28 (room for a "-N" suffix); shorter
 // than 2 gives "user".
 func signupLogin(email string) string {
 	local := email
@@ -37,21 +36,28 @@ func signupLogin(email string) string {
 	return login
 }
 
-// maxLoginSuffix bounds the "-2", "-3", … tries of uniqueLogin.
-const maxLoginSuffix = 100
+// maxLoginSuffix is the last of the "-2", "-3", … that uniqueLogin tries.
+const maxLoginSuffix = 5
 
-// uniqueLogin is base, or base with the first free "-N" suffix; a reserved
+// uniqueLogin is base, or base with the first free suffix: "-2" to "-5", then random ones
+// (randomLogin), so that it ends however many people have the login base. A reserved
 // login counts as taken.
 func uniqueLogin(ctx context.Context, st *dbq.Queries, base string) (string, error) {
 	login := base
-	for n := 2; n <= maxLoginSuffix; n++ {
+	for n := 2; ; n++ {
 		if !reservedLogin(login) {
 			taken, err := st.LoginTaken(ctx, login)
 			if err != nil || !taken {
 				return login, err
 			}
 		}
-		login = base + "-" + strconv.Itoa(n)
+		if login = base + "-" + strconv.Itoa(n); n > maxLoginSuffix {
+			login = randomLogin(base)
+		}
 	}
-	return "", fmt.Errorf("no free login for %s: %w", base, apperr.ErrAlreadyExists)
+}
+
+// randomLogin is base with a random suffix of 6 characters, at most 32 in all (the CHECK).
+func randomLogin(base string) string {
+	return base[:min(len(base), 25)] + "-" + strings.ToLower(rand.Text()[:6])
 }

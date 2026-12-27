@@ -31,7 +31,7 @@ func (s *deleteLog) Delete(ctx context.Context, org, sess uuid.UUID, objects []r
 func TestRecordingRetentionDeletesRolledBackChunk(t *testing.T) {
 	e, _ := finishedEnv(t) // 3 chunks of e.sid
 	e.exec(t, "UPDATE org_setting SET recording_retention = '1 day' WHERE org_id = $1", e.f.OrgID)
-	e.exec(t, "UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", e.sid)
+	e.endedTwoDaysAgo(t)
 	store := &deleteLog{RecordingStore: e.store}
 
 	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, session.StaticStores(store, "fs"), e.keys, nil, nil, time.Now(), nil)

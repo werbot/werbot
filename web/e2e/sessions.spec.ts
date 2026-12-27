@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fromBinary, toBinary } from '@bufbuild/protobuf';
 import { expect, test } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
+import { SessionServiceGetSessionResponseSchema } from '../src/lib/gen/werbot/v1/session_pb';
 import { loginAsOwner } from './support/auth';
 import { rpc } from './support/rpc';
 
@@ -73,6 +75,23 @@ test('ssh session is listed, replayed and audited', async ({ page }) => {
 	await page.reload();
 	await expect(page.getByText(en.sessions_recording_load_error)).toBeVisible();
 	await page.unroute(recordings);
+
+	// a recording that lost chunks says so, also when its check says more
+	const card = '**/werbot.v1.SessionService/GetSession';
+	await page.route(card, async (r) => {
+		const answer = fromBinary(SessionServiceGetSessionResponseSchema, await (await r.fetch()).body());
+		answer.session!.recording!.incomplete = true;
+		await r.fulfill({ status: 200, contentType: 'application/proto', body: Buffer.from(toBinary(SessionServiceGetSessionResponseSchema, answer)) });
+	});
+	await page.reload();
+	await expect(page.getByText(en.sessions_recording_incomplete)).toBeVisible();
+	await expect(page.getByTestId('cast-player').locator('.ap-player')).toBeVisible();
+	await expect(page.getByText(en.sessions_recording_verified)).toHaveCount(0);
+	const wide = page.viewportSize()!;
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.getByText(en.sessions_recording_incomplete).click({ trial: true }); // nothing covers it
+	await page.setViewportSize(wide);
+	await page.unroute(card);
 
 	await page.goto('/audit?action=session');
 	await expect(page.getByText('session.start').first()).toBeVisible();

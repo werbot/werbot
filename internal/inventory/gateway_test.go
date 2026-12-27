@@ -133,7 +133,7 @@ func TestResourceRejectsForeignGateway(t *testing.T) {
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, "23503", pgErr.Code, "the database rejects a pool of another organization")
-	assert.NoError(t, e.gw.Delete(ctxB, poolB), "org A cannot pin org B's pool")
+	assert.NoError(t, failure(e.gw.Delete(ctxB, poolB)), "org A cannot pin org B's pool")
 }
 
 func TestListGateways(t *testing.T) {
@@ -192,17 +192,17 @@ func TestDeleteGateway(t *testing.T) {
 	g := e.newPool(t, "edge")
 	r := e.create(t, "web", nil)
 	require.Equal(t, &g.ID, r.GatewayID)
-	assert.ErrorIs(t, e.gw.Delete(e.ctx, g.ID), apperr.ErrFailedPrecondition)
+	assert.ErrorIs(t, failure(e.gw.Delete(e.ctx, g.ID)), apperr.ErrFailedPrecondition)
 
 	require.NoError(t, e.svc.Delete(e.ctx, e.org, r.ID))
 	dbtest.Instance(t, e.pool, e.org, g.ID)
 	_, _, _, err := e.gw.CreateJoinToken(e.ctx, g.ID, 0, 0)
 	require.NoError(t, err)
-	require.NoError(t, e.gw.Delete(e.ctx, g.ID))
+	require.NoError(t, failure(e.gw.Delete(e.ctx, g.ID)))
 	assert.Equal(t, 0, e.count(t, "SELECT count(*) FROM gateway_instance WHERE gateway_id = $1", g.ID))
 	assert.Equal(t, 0, e.count(t, "SELECT count(*) FROM gateway_join_token WHERE gateway_id = $1", g.ID))
 	assert.Equal(t, 1, e.count(t, "SELECT count(*) FROM audit_event WHERE action = 'gateway.delete' AND target_id = $1", g.ID.String()))
-	assert.ErrorIs(t, e.gw.Delete(e.ctx, g.ID), apperr.ErrNotFound)
+	assert.ErrorIs(t, failure(e.gw.Delete(e.ctx, g.ID)), apperr.ErrNotFound)
 
 	// Deleting an organization cascades past the RESTRICT of its own resources.
 	g2 := e.newPool(t, "edge")
@@ -218,13 +218,13 @@ func TestDeleteInstance(t *testing.T) {
 	en := e.enroll(t, e.token(t, g.ID, 0), "gw-a")
 	serial := parseCert(t, en.CertPEM).SerialNumber.Text(16)
 
-	require.NoError(t, e.gw.DeleteInstance(e.ctx, en.InstanceID))
+	require.NoError(t, failure(e.gw.DeleteInstance(e.ctx, en.InstanceID)))
 	assert.Equal(t, 0, e.count(t, "SELECT count(*) FROM gateway_instance WHERE id = $1", en.InstanceID))
 	assert.Equal(t, 1, e.count(t,
 		"SELECT count(*) FROM audit_event WHERE action = 'gateway.instance.delete' AND target_id = $1", en.InstanceID.String()))
 	_, err := e.gw.Authenticate(context.Background(), g.ID, en.InstanceID, serial)
 	assert.ErrorIs(t, err, apperr.ErrUnauthenticated)
-	assert.ErrorIs(t, e.gw.DeleteInstance(e.ctx, en.InstanceID), apperr.ErrNotFound)
+	assert.ErrorIs(t, failure(e.gw.DeleteInstance(e.ctx, en.InstanceID)), apperr.ErrNotFound)
 }
 
 func TestGatewaysIsolatedByOrg(t *testing.T) {
@@ -244,8 +244,8 @@ func TestGatewaysIsolatedByOrg(t *testing.T) {
 	tokens, err := e.gw.ListJoinTokens(e.ctx, gB.ID)
 	require.NoError(t, err)
 	assert.Empty(t, tokens)
-	assert.ErrorIs(t, e.gw.Delete(e.ctx, gB.ID), apperr.ErrNotFound)
-	assert.ErrorIs(t, e.gw.DeleteInstance(e.ctx, instB), apperr.ErrNotFound)
+	assert.ErrorIs(t, failure(e.gw.Delete(e.ctx, gB.ID)), apperr.ErrNotFound)
+	assert.ErrorIs(t, failure(e.gw.DeleteInstance(e.ctx, instB)), apperr.ErrNotFound)
 	assert.ErrorIs(t, e.gw.RevokeJoinToken(e.ctx, tokBID), apperr.ErrNotFound)
 	_, _, _, err = e.gw.CreateJoinToken(e.ctx, gB.ID, 0, 0)
 	assert.ErrorIs(t, err, apperr.ErrNotFound)
@@ -267,7 +267,7 @@ func TestGatewayRequiresAdmin(t *testing.T) {
 	ctx := principal.With(context.Background(), principal.Principal{UserID: member, OrgID: e.org, Role: "member"})
 	_, err := e.gw.List(ctx)
 	assert.ErrorIs(t, err, apperr.ErrPermissionDenied)
-	assert.ErrorIs(t, e.gw.Delete(ctx, g.ID), apperr.ErrPermissionDenied)
+	assert.ErrorIs(t, failure(e.gw.Delete(ctx, g.ID)), apperr.ErrPermissionDenied)
 	_, _, _, err = e.gw.CreateJoinToken(ctx, g.ID, 0, 0)
 	assert.ErrorIs(t, err, apperr.ErrPermissionDenied)
 	_, err = e.gw.List(context.Background())

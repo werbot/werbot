@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
@@ -59,11 +60,17 @@ func newChannelRig(t *testing.T, mods ...sdk.Module) channelRig {
 // channelHost is the module host of mods, every feature granted, started on River.
 func channelHost(t *testing.T, pool *pgxpool.Pool, acc *access.Service, mods ...sdk.Module) *hostmodules.Host {
 	t.Helper()
+	host, _ := channelServer(t, pool, acc, river.NewWorkers(), mods...)
+	return host
+}
+
+// channelServer is channelHost beside the workers of the core, with its River client.
+func channelServer(t *testing.T, pool *pgxpool.Pool, acc *access.Service, workers *river.Workers, mods ...sdk.Module) (*hostmodules.Host, *river.Client[pgx.Tx]) {
+	t.Helper()
 	logger := slog.New(slog.DiscardHandler)
 	host := hostmodules.New(hostmodules.Config{Pool: pool, Logger: logger, Mutating: map[string]bool{}, Access: acc,
 		Metrics: metrics.NewRegistry(), Grant: func(string) (bool, bool) { return true, true },
 		Subscribe: func(string, string, func(context.Context, string)) {}}, mods)
-	workers := river.NewWorkers()
 	require.NoError(t, host.Init(t.Context(), http.NewServeMux(), workers))
 	client, err := jobs.NewClient(pool, workers, nil, logger)
 	require.NoError(t, err)
@@ -73,7 +80,7 @@ func channelHost(t *testing.T, pool *pgxpool.Pool, acc *access.Service, mods ...
 		t.Cleanup(func() { cancel(); _ = client.Stop(context.Background()) })
 	}
 	require.NoError(t, host.Start(t.Context(), client))
-	return host
+	return host, client
 }
 
 // request creates a pending access request of the member with reason.

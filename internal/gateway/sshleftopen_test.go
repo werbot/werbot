@@ -23,7 +23,7 @@ func TestLeftWaitRefusedSessions(t *testing.T) {
 	}{
 		"a limit":                {wait: waitLimit},
 		"access taken":           {taken: true, wait: waitGrace},
-		"a limit, access denied": {revoked: true, wait: leftCheck},
+		"a limit, access denied": {revoked: true, wait: leftAccessCheck},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

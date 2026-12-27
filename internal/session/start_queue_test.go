@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -59,7 +60,7 @@ func (e env) waits(t *testing.T, n int) {
 // TestStartOfSupportQueues: a start of support locks the account, then stands in the
 // queue, and has not locked the membership yet. It passes nobody who waits there,
 // although it could share the lock with whoever has it, and it sees what happened
-// before its turn. A regular member does not queue.
+// before its turn. A regular member queues as well.
 func TestStartOfSupportQueues(t *testing.T) {
 	e := setupSupport(t)
 	dbtest.GrantSupport(t, e.pool, e.request)
@@ -89,12 +90,18 @@ func TestStartOfSupportQueues(t *testing.T) {
 	require.NoError(t, <-ended)
 	assert.Empty(t, started, "the end has the queue")
 	queue(t, end, "", e.org, e.user)
-	e.started(t, e.user) // a regular member
+	member := make(chan error, 1)
+	go func() {
+		_, err := e.tryStart(t, e.user, nil)
+		member <- err
+	}()
+	e.waits(t, 2)
 
 	_, err := end.Exec(bg, "WITH m AS (DELETE FROM membership WHERE support_request_id = $1) UPDATE support_access_request SET status = 'revoked' WHERE id = $1", e.request)
 	require.NoError(t, err)
 	require.NoError(t, end.Commit(bg))
 	require.ErrorIs(t, <-started, errNotMember)
+	require.NoError(t, <-member)
 	var sessions int
 	require.NoError(t, e.sys.QueryRow(bg, "SELECT count(*) FROM session").Scan(&sessions))
 	assert.Equal(t, 3, sessions, "the start that waited left none")
@@ -144,4 +151,49 @@ func TestWaitedStartSeesMember(t *testing.T) {
 	require.ErrorIs(t, <-started, ErrSessionsRevoked)
 	require.NoError(t, member.Rollback(bg))
 	e.started(t, e.support) // control: a new sign-in does
+}
+
+// TestStartQueuesAlways: a start waits in the queue of the account and in that of the
+// organization, also when the gateway does not say when its user signed in, and reads the
+// membership after that.
+func TestStartQueuesAlways(t *testing.T) {
+	e := setup(t)
+	now, err := e.svc.Now(bg)
+	require.NoError(t, err)
+	for name, at := range map[string]time.Time{"signed in now": now, "no time": {}} {
+		for what, org := range map[string]uuid.UUID{"account": uuid.Nil, "organization": e.org} {
+			t.Run(name+", "+what, func(t *testing.T) {
+				start := func() error {
+					_, err := e.svc.Start(bg, Start{OrgID: e.org, UserID: e.user, ResourceID: e.res, GatewayID: e.gw, InstanceID: e.a,
+						ClientIP: netip.MustParseAddr("10.0.0.1"), AuthAt: at})
+					return err
+				}
+				require.NoError(t, start(), "control")
+				end := e.openTx(t)
+				queue(t, end, "", org, e.user)
+				started := make(chan error, 1)
+				go func() { started <- start() }()
+				e.waits(t, 1)
+				_, err := end.Exec(bg, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", e.user)
+				require.NoError(t, err)
+				require.NoError(t, end.Commit(bg))
+				require.ErrorIs(t, <-started, errNotMember)
+				e.exec(t, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE user_id = $1", e.user)
+			})
+		}
+	}
+}
+
+// TestSignInBeforeMembership: a sign-in from before the person joined, for example from an
+// earlier membership that was removed, opens no session. A new one does.
+func TestSignInBeforeMembership(t *testing.T) {
+	e := setup(t)
+	before, err := e.svc.Now(bg)
+	require.NoError(t, err)
+	e.exec(t, "DELETE FROM membership WHERE user_id = $1", e.user)
+	e.exec(t, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", e.org, e.user)
+	_, err = e.svc.Start(bg, Start{OrgID: e.org, UserID: e.user, ResourceID: e.res, GatewayID: e.gw, InstanceID: e.a,
+		ClientIP: netip.MustParseAddr("10.0.0.1"), AuthAt: before})
+	require.ErrorIs(t, err, ErrSessionsRevoked)
+	e.started(t, e.user)
 }

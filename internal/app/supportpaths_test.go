@@ -70,6 +70,7 @@ var otherMuxes = map[string]string{
 	"internal/identity/sso/handler.go":       "under /api/sso/",
 	"internal/session/samlhttp.go":           "under /saml/",
 	"internal/relay/ws.go":                   "the same three patterns as in serve_routes.go",
+	"internal/app/testdata/logprobe/":        "a module for TestProcessLog, not in the product",
 }
 
 // sourceFiles calls fn with every file of the server that is no test.

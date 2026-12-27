@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
@@ -67,7 +70,7 @@ func (s *S3) Retain(ctx context.Context, o recordings.Object, mode string, until
 		Key:       aws.String(o.Key),
 		VersionId: versionID(o.Version),
 		Retention: &types.ObjectLockRetention{Mode: types.ObjectLockRetentionMode(mode), RetainUntilDate: aws.Time(until.UTC())},
-	})
+	}, func(o *s3.Options) { o.HTTPClient = &sends{HTTPClient: o.HTTPClient} })
 	if err != nil {
 		return fmt.Errorf("recstore: retain %s: %w", o.Key, s.codeOnly(err))
 	}
@@ -77,7 +80,9 @@ func (s *S3) Retain(ctx context.Context, o recordings.Object, mode string, until
 // LegalHold turns the legal hold of the object version on or off. Off is sent once:
 // when its answer is lost it can have worked, and by the time of a second request the
 // legal hold can be somebody else's. When one request was sent and its answer proves that
-// nothing changed, the error is recordings.ErrSentOnce.
+// nothing changed, the error is recordings.ErrSentOnce. When no request got a connection, as
+// while the storage restarts, it is recordings.ErrNotSent, unless the time of ctx or of the
+// dialer was over.
 func (s *S3) LegalHold(ctx context.Context, o recordings.Object, on bool) error {
 	status, attempts := types.ObjectLockLegalHoldStatusOff, 1
 	if on {
@@ -95,7 +100,11 @@ func (s *S3) LegalHold(ctx context.Context, o recordings.Object, on bool) error 
 	})
 	if err != nil {
 		failed := s.codeOnly(err)
-		if failed.is == nil && sent.n == 1 && changedNothing(err) {
+		switch {
+		case failed.is != nil: // it was cut off or got no answer in time
+		case !sent.connected.Load():
+			failed.is = recordings.ErrNotSent
+		case sent.n == 1 && changedNothing(err):
 			failed.is = recordings.ErrSentOnce
 		}
 		return fmt.Errorf("recstore: legal hold %s: %w", o.Key, failed)
@@ -116,15 +125,23 @@ func changedNothing(err error) bool {
 	return status >= 300 && status < 500 && status != http.StatusRequestTimeout && code != "RequestTimeout"
 }
 
-// sends counts the requests of one call, with its repetitions.
+// sends sends the requests of one call that sets a lock, and counts them with its
+// repetitions. In the installation's bucket too, a success of such a call has the mark of
+// its operation: the page of a proxy says nothing of the lock.
 type sends struct {
 	s3.HTTPClient
-	n int
+	n         int
+	connected atomic.Bool // a request had a connection, so it can have reached the storage
 }
 
 func (c *sends) Do(r *http.Request) (*http.Response, error) {
 	c.n++
-	return c.HTTPClient.Do(r)
+	res, err := c.HTTPClient.Do(r.WithContext(httptrace.WithClientTrace(r.Context(),
+		&httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { c.connected.Store(true) }})))
+	if err != nil || res.StatusCode/100 != 2 {
+		return res, err
+	}
+	return wholeAnswer(res, awsmiddleware.GetOperationName(r.Context()), maxAnswer)
 }
 
 // LegalHoldOf reports whether the object version has a legal hold.

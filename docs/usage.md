@@ -2,7 +2,7 @@
 
 Werbot records which people and agents are active in each organization. Where an organization has a plan with limits, Werbot also refuses new members, agents, gateway pools and relayed SSH connections once a limit is full, and can shorten how long it keeps the organization's data. Owners and admins see the numbers in **Organization, Usage** (`/settings/usage`).
 
-Plans come from a module ([sdk.md](sdk.md#organizations-grants-plans-limits)). Neither `werbot-server` nor `werbot-ee` includes a source of plans, so a self-hosted installation has [no limits](#without-plans).
+Plans come from a module ([sdk.md](sdk.md#organizations-grants-plans-limits)). `werbot-server` includes no source of plans. `werbot-ee` includes one for [Werbot Cloud](https://docs.werbot.com/cloud/plans/), which acts only with the feature `cloud` in the license. The license of a self-hosted installation does not have it, so there are [no limits](#without-plans).
 
 ## Who is active
 
@@ -62,7 +62,7 @@ When the count cannot be read, the creation is refused too. When the plan itself
 
 ### Relayed connections
 
-The limit is checked when a relayed connection opens, against two numbers: the organization's open sessions of any kind over relayed SSH connections (web terminals do not count), counted in the database, and the connections this server replica is relaying. The open is refused when either has reached the limit.
+The limit is checked when a relayed connection opens, against two numbers: the organization's open sessions of any kind over relayed SSH connections (web terminals do not count), counted in the database, and the connections this server replica is relaying. The open is refused when either has reached the limit. Sessions on a gateway [without a link](failure-modes.md#a-gateway-without-a-link-to-the-server) count again once it is back.
 
 Every session takes a place, also each of several sessions over one shared connection, so sharing a connection (`ControlMaster`) saves no places. Ten parallel `ssh_exec` calls of one agent fill a limit of 10. A session opened over a connection that is already there is not checked; it counts for the next open. An idle connection takes a place only on its own replica, so with several replicas the limit can be exceeded. The refused open gets `429`, and `werbot` prints `plan limit reached: relay connections of the organization`.
 
@@ -79,13 +79,13 @@ When a plan lowers the limit to 0 while a bucket is set, the settings stay. New 
 A plan that shortens retention makes the next daily run delete the organization's older data. Deleted data cannot be restored.
 
 - Audit and query events: `audit.retention` deletes this organization's events by whole UTC days, the oldest first. Other organizations are not touched. A sink that had not received them gets `export.gap` ([audit-export.md](audit-export.md#retention)).
-- Recordings: `recording.retention` counts from the end of the session. A recording with a later `retain_until`, set by a WORM rule, stays until then.
+- Recordings: `recording.retention` counts from the end of the session, or from the finish of the recording when that came later. A recording with a later `retain_until`, set by a WORM rule, stays until then.
 - Legal holds always win. A held recording stays, and events from the start of a hold's window on stay until the hold is released, also events after the window ends, as long as the organization still has events from the window.
 - Nothing is deleted because of a plan unless the source of plans answers at that moment ([failure-modes.md](failure-modes.md#plans-of-organizations)).
-- AI summaries, risk texts and policy drafts (Enterprise) follow only `WERBOT_AUDIT_RETENTION`, so they can stay after the events they describe are gone. The compliance report shows the installation's retention.
+- AI summaries, risk texts, policy drafts and the daily token usage (Enterprise) follow the same value as audit events: `ai.retention` deletes older ones once a day. It does not look at legal holds, and it waits while the organization is pending deletion. The compliance report shows that value, not the setting of the installation.
 
 ## Without plans
 
-Without a source of plans every organization has every licensed feature and no limits. The usage page shows who was active, and the plan limits table reads **Unlimited** in every row, or **Included** for the own recording bucket. Retention follows the settings alone.
+Without plans every organization has every licensed feature and no limits. The usage page shows who was active, and the plan limits table reads **Unlimited** in every row, or **Included** for the own recording bucket. Retention follows the settings alone.
 
 The user and agent limits of a license are a different thing: they never refuse anything ([enterprise.md](enterprise.md#usage-and-limits)). The purge of a deleted organization deletes its activity marks with the rest ([organization-data.md](organization-data.md#delete-the-organization)), so the count of the license can fall then. A person who is also active elsewhere still counts once.

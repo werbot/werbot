@@ -12,6 +12,9 @@ import (
 // parent's, for the module requirements too. The parent has the credentials:
 // a child gets none, neither the primary nor the admin one.
 func (h *Handler) startChild(ctx context.Context, g Gateway, s SessionStart) (*connect.Response[gatewayv1.StartSessionResponse], error) {
+	if _, err := h.ownResource(ctx, g, s.ResourceID); err != nil {
+		return nil, err
+	}
 	run, err := h.d.Sessions.ParentRun(ctx, g.OrgID, g.InstanceID, s.UserID, s.ResourceID, *s.ParentID)
 	if err != nil {
 		return nil, h.fail(ctx, "parent session", err)

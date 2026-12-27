@@ -84,4 +84,6 @@ func TestSetupCommand(t *testing.T) {
 	_, err = run(operatorPassword, with("eve@example.com")...)
 	require.ErrorContains(t, err, "the installation has an account")
 	assert.Equal(t, 1, accounts())
+	bound, stopped := recordedMarks(t, sys)
+	assert.Empty(t, bound+stopped, "only a server records where it runs")
 }

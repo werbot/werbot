@@ -30,6 +30,7 @@ const (
 // step to the token step. resources are the resource parameters (RFC 8707);
 // cimd is the document of a URL client and app the application client on
 // /oauth/authorize; proof is the callbackProof an application's callback brings.
+// busy is set by the storage for busyAnswer.
 type reqInfo struct {
 	hostname       string
 	orgHint        string
@@ -42,6 +43,7 @@ type reqInfo struct {
 	cimd           *ClientMetadata
 	app            *AppClient
 	proof          string
+	busy           bool
 }
 
 type reqInfoKey struct{}

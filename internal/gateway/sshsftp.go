@@ -30,7 +30,7 @@ func (h *sshHandler) sftp(s ssh.Session) {
 // serveSFTP opens and runs the SFTP session of s like an exec without a PTY
 // and returns its exit status, -1 when the gateway ended it.
 func (h *sshHandler) serveSFTP(s ssh.Session) int {
-	sctx, notice := s.Context(), s.Stderr()
+	sctx, notice := s.Context(), &oneWriter{w: s.Stderr()} // Run may still write to it when it returns
 	if handshakeUser(sctx) == nil {
 		say(notice, openText(h.p.reject(ErrNotReady), "", "", nil))
 		return 1

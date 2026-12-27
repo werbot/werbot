@@ -85,7 +85,7 @@ func (s *Stand) ComposeIn(ctx context.Context, stdin string, args ...string) (st
 // command is docker compose args on both compose files of the stand (the
 // phase-3 targets are under the profile p3) and Options.Files after them,
 // with the Up interpolation environment and env over it. down always covers
-// the profile p3: an earlier phase-3 run never leaves its containers behind.
+// the profiles p3 and copy: an earlier run never leaves its containers behind.
 func (s *Stand) command(ctx context.Context, env map[string]string, args []string) *exec.Cmd {
 	full := []string{"compose", "-p", s.project, "-f", filepath.Join(standDir, "docker-compose.yaml"),
 		"-f", filepath.Join(standDir, "..", "targets", "phase3.yaml")}
@@ -93,7 +93,7 @@ func (s *Stand) command(ctx context.Context, env map[string]string, args []strin
 		full = append(full, "-f", f)
 	}
 	if len(args) > 0 && args[0] == "down" {
-		full = append(full, "--profile", "p3")
+		full = append(full, "--profile", "p3", "--profile", "copy")
 	}
 	cmd := exec.CommandContext(ctx, "docker", append(full, args...)...) //nolint:gosec // fixed binary, arguments from the harness
 	cmd.Env = append(os.Environ(), "CLUSTER_BIN_DIR="+binDir)

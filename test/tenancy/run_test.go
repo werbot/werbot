@@ -76,6 +76,7 @@ func digestScope(t *testing.T, srv *werbottest.Server, e Env) {
 		t.Helper()
 		for sql, id := range map[string]uuid.UUID{
 			"UPDATE resource SET name = name || 'x' WHERE id = $1":          tn.Resource,
+			"UPDATE audit_sink SET name = name || 'x' WHERE id = $1":        tn.AuditSink,
 			"UPDATE user_ssh_key SET name = name || 'x' WHERE user_id = $1": tn.Member,
 			"UPDATE users SET name = name || 'x' WHERE id = $1":             tn.Member,
 			`INSERT INTO one_time_token (kind, user_id, token_hash, expires_at)
@@ -90,7 +91,7 @@ func digestScope(t *testing.T, srv *werbottest.Server, e Env) {
 	require.NoError(t, Changed(before, Digest(t, srv.Pool, e.B.ID)), "A's writes")
 	write(e.B)
 	assert.EqualError(t, Changed(before, Digest(t, srv.Pool, e.B.ID)),
-		"tenancy: B's data changed in one_time_token, resource, river_job, user_ssh_key, users")
+		"tenancy: B's data changed in audit_sink, one_time_token, resource, river_job, user_ssh_key, users")
 }
 
 // simulatedLeaks: the Auto check fails when B's owner gets B's resource

@@ -113,6 +113,9 @@ func (w *QuerylogWorker) Work(ctx context.Context, job *river.Job[QuerylogIngest
 	if err != nil {
 		return err
 	}
+	// The server ends the session of a silent gateway, which goes on: what counts then is
+	// how long the next chunk is missing.
+	rec.Abandoned = rec.Abandoned && time.Since(job.CreatedAt) >= 24*time.Hour
 	raw, err := w.ownedLines(ctx, a, rec, chunks)
 	if err != nil {
 		return err
@@ -166,8 +169,8 @@ func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, r
 // at most maxQuerylogLine bytes of the line. A missing next chunk snoozes the
 // job while the recording may still get it: the gateway uploads the rest of a
 // long line at recorder close and retries it through server outages. Once the
-// recording is finished (final_hash) or the session ended 24 h ago
-// (abandoned), the line is lost and dropped (Ruling T4-c).
+// recording is finished (final_hash), or the session ended and this chunk came
+// 24 h ago (abandoned), the line is lost and dropped (Ruling T4-c).
 func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, chunks *chunkReader, raw []byte) ([]byte, error) {
 	start := bytes.LastIndexByte(raw, '\n') + 1
 	for next := a.Chunk + 1; next < int(rec.Chunks); next++ {

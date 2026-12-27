@@ -30,6 +30,7 @@ func TestKeyStoreInUse(t *testing.T) {
 	admin := func(f dbtest.Fixture) principal.Principal {
 		p := f.Principal(f.OwnerID)
 		p.InstanceAdmin = true
+		setInstanceAdmin(t, pool, f.OwnerID, true)
 		return p
 	}
 	rotate := func(p dbtest.Fixture, purpose, keyStore string) {

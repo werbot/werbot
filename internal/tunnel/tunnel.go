@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -18,6 +19,7 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/gen/gateway/v1/gatewayv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 )
@@ -72,8 +74,10 @@ type Handler struct {
 	log     *slog.Logger
 	streams *metrics.Gauge
 	pushes  *metrics.Counter
-	gz      gzipCache // Connect messages, gzipped once for all streams
+	cuts    *metrics.Counter // builds that ran into refreshTimeout
+	gz      gzipCache        // Connect messages, gzipped once for all streams
 
+	reads     *reads    // the places of the reads before a session
 	newBuilds newBuilds // snapshot builds shared by new streams
 }
 
@@ -85,9 +89,13 @@ func New(d Deps, hub *Hub) *Handler {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
-	h := &Handler{d: d, hub: hub, log: d.Logger,
+	if d.Reads == nil {
+		d.Reads = dbx.ReadPlaces(nil)
+	}
+	h := &Handler{d: d, hub: hub, log: d.Logger, reads: newReads(d.Reads),
 		streams: d.Metrics.Gauge("werbot_tunnel_streams", "Open gateway tunnel streams on this replica."),
-		pushes:  d.Metrics.Counter("werbot_snapshot_pushes_total", "Policy snapshots sent to gateways.")}
+		pushes:  d.Metrics.Counter("werbot_snapshot_pushes_total", "Policy snapshots sent to gateways."),
+		cuts:    d.Metrics.Counter("werbot_snapshot_builds_cut_total", "Policy snapshot builds cut at their time limit.")}
 	hub.attach(h)
 	return h
 }
@@ -151,9 +159,12 @@ func (h *Handler) mtls(next http.Handler) http.Handler {
 		if !ok {
 			if g, err = h.d.Gateways.Authenticate(r.Context(), gatewayID, instanceID, serial); err != nil {
 				h.log.Warn("tunnel: gateway rejected", "gateway_id", gatewayID, "instance_id", instanceID, "error", err)
-				if revoked(err) {
+				switch {
+				case errors.Is(err, ErrNoInstance): // with words that no proxy uses: the gateway ends its sessions
+					_ = connect.NewErrorWriter().Write(w, r, authError(err))
+				case revoked(err):
 					http.Error(w, "unknown gateway", http.StatusUnauthorized)
-				} else {
+				default:
 					http.Error(w, "try again later", http.StatusServiceUnavailable)
 				}
 				return
@@ -171,8 +182,16 @@ func revoked(err error) bool {
 	return errors.Is(err, apperr.ErrUnauthenticated) || errors.Is(err, apperr.ErrNotFound)
 }
 
-// authError is the stream error for a failed re-authentication.
+// ErrNoInstance is what Gateways.Authenticate returns when the database was read and has
+// no such instance.
+var ErrNoInstance = fmt.Errorf("gateway instance does not exist: %w", apperr.ErrUnauthenticated)
+
+// authError is the stream error for a failed re-authentication. The gateway knows the
+// text of ErrNoInstance (noInstance in internal/gateway).
 func authError(err error) error {
+	if errors.Is(err, ErrNoInstance) {
+		return connect.NewError(connect.CodeUnauthenticated, errors.New("gateway instance does not exist"))
+	}
 	if revoked(err) {
 		return connect.NewError(connect.CodeUnauthenticated, errors.New("gateway is not authenticated"))
 	}

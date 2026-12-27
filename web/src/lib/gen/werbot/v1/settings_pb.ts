@@ -127,7 +127,9 @@ export type OrgSettings = Message<"werbot.v1.OrgSettings"> & {
   /**
    * Whether support can start an emergency access without the approval of an
    * owner (SupportAccessService): "allowed" (default) or "disabled". Only an
-   * owner may change it.
+   * owner may change it. In a suspended organization and with a frozen plan it
+   * is the only setting that can be changed: in the web UI, and by a request
+   * that names no other one.
    *
    * @generated from field: string support_emergency_access = 16;
    */

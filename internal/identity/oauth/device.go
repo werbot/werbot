@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode"
@@ -52,8 +53,8 @@ func (s *storage) StoreDeviceAuthorization(ctx context.Context, clientID, device
 
 // GetDeviceAuthorizatonState implements op.DeviceAuthorizationStorage (op's
 // spelling). A used or ended code reads as expired (expired_token); only an
-// unknown code or a store failure is an error (access_denied, R11), and a
-// pending code polled too fast is errSlowDown (slow_down).
+// unknown code is an error (access_denied, R11); a pending code polled too fast,
+// and one that the database does not tell, are errSlowDown (slow_down).
 func (s *storage) GetDeviceAuthorizatonState(ctx context.Context, clientID, deviceCode string) (*op.DeviceAuthorizationState, error) {
 	r, err := s.pollDevice(ctx, clientID, deviceCode)
 	if err != nil {
@@ -87,8 +88,9 @@ func (s *storage) pollDevice(ctx context.Context, clientID, deviceCode string) (
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return r, errUnknownDevice
-	case err != nil:
-		return r, err
+	case err != nil: // any answer but slow_down ends the polling (RFC 8628 §3.5)
+		slog.WarnContext(ctx, "oauth: device code not read, the client goes on polling", "err", err)
+		return r, fmt.Errorf("%w: %w", errSlowDown, err)
 	case r.Status == "pending" && r.Live && r.PrevPollAt != nil && r.LastPollAt.Sub(*r.PrevPollAt) < DevicePollInterval:
 		return r, errSlowDown
 	}
@@ -96,16 +98,23 @@ func (s *storage) pollDevice(ctx context.Context, clientID, deviceCode string) (
 }
 
 // exchangeDevice consumes the approved code the poll found and opens its
-// cli_session: of concurrent polls exactly one wins, the others get invalid_grant.
+// cli_session: of concurrent polls exactly one wins, the others get invalid_grant. One that
+// others hold up, or that has no database, answers slow_down, so the client goes on polling and
+// the approval is not lost; op gives a poll 4 s, less than the tries of orgstate.SignIn take
+// together.
 func (s *storage) exchangeDevice(ctx context.Context) (string, string, time.Time, error) {
 	d := requestInfo(ctx).device
 	if d == nil {
 		return "", "", time.Time{}, oidc.ErrInvalidGrant()
 	}
-	return s.openSession(ctx, "device", d.orgID, d.userID, func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
+	id, refresh, expires, err := s.openSession(ctx, "device", d.orgID, d.userID, func(ctx context.Context, q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
 		r, err := q.ConsumeDeviceCode(ctx, d.id)
 		return dbq.ConsumeAuthRequestRow(r), err
 	})
+	if databaseAway(err) {
+		err = oidc.ErrSlowDown().WithParent(err)
+	}
+	return id, refresh, expires, err
 }
 
 // LookupDeviceCode returns the pending (live) code the person typed.
@@ -149,10 +158,7 @@ func (p *Provider) ApproveDeviceCode(ctx context.Context, pr principal.Principal
 	if err := p.limitApproval(ctx, pr.UserID); err != nil {
 		return err
 	}
-	return p.update(ctx, errNoDevice, func(tx pgx.Tx) (int64, error) {
-		if err := lockCaller(ctx, tx, pr); err != nil {
-			return 0, err
-		}
+	return p.approve(ctx, pr, errNoDevice, func(ctx context.Context, tx pgx.Tx) (int64, error) {
 		return dbq.New(tx).ApproveDeviceCode(ctx, dbq.ApproveDeviceCodeParams{UserCode: code, UserID: &pr.UserID, OrgID: &pr.OrgID,
 			IdpBound: pr.IdPBound, SessionID: &pr.SessionID})
 	})

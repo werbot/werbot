@@ -32,11 +32,17 @@ const (
 	// organizations; a bucket that does not give its chunks back cannot occupy
 	// the workers of export.
 	QueueQuerylogOwn = "querylog_own"
-	// QueueRecordings runs recording.lock and recording.retention, which take up to
-	// 9 minutes when the buckets of organizations are slow; they cannot occupy
-	// other queues' workers. An older server queued them in maintenance, where
-	// they are still worked.
+	// QueueRecordings runs recording.retention, which takes up to 9 minutes when the
+	// buckets of organizations are slow, and recording.lock of recordings in the
+	// storage of the installation; they cannot occupy other queues' workers. An older
+	// server queued them in maintenance, and locks in own buckets here, where they are
+	// still worked.
 	QueueRecordings = "recordings"
+	// QueueRecordingsOwn runs recording.lock of recordings in the own buckets of
+	// organizations, up to 9 minutes each when a bucket is slow; it cannot hold up the
+	// locks and the retention of the others. An organization has half of its workers
+	// (session.ownLocksEach).
+	QueueRecordingsOwn = "recordings_own"
 	// QueueOrgExport runs orglife.export, for up to 6 hours, of organizations
 	// without an own bucket.
 	QueueOrgExport = "org_export"
@@ -68,14 +74,15 @@ const SoftStopTimeout = 5 * time.Second
 
 // queues is the only place for MaxWorkers.
 var queues = map[string]river.QueueConfig{
-	QueueDefault:     {MaxWorkers: 10},
-	QueueEmail:       {MaxWorkers: 2},
-	QueueFeeds:       {MaxWorkers: 1},
-	QueueMaintenance: {MaxWorkers: 2},
-	QueueIdP:         {MaxWorkers: 2},
-	QueueExport:      {MaxWorkers: 4},
-	QueueQuerylogOwn: {MaxWorkers: 2},
-	QueueRecordings:  {MaxWorkers: 2},
+	QueueDefault:       {MaxWorkers: 10},
+	QueueEmail:         {MaxWorkers: 2},
+	QueueFeeds:         {MaxWorkers: 1},
+	QueueMaintenance:   {MaxWorkers: 2},
+	QueueIdP:           {MaxWorkers: 2},
+	QueueExport:        {MaxWorkers: 4},
+	QueueQuerylogOwn:   {MaxWorkers: 2},
+	QueueRecordings:    {MaxWorkers: 2},
+	QueueRecordingsOwn: {MaxWorkers: 4},
 
 	QueueOrgExport:    {MaxWorkers: 1},
 	QueueOrgExportOwn: {MaxWorkers: 2},

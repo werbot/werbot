@@ -64,9 +64,10 @@ type ExpireArgs struct{}
 // Kind implements river.JobArgs.
 func (ExpireArgs) Kind() string { return "approval.expire" }
 
-// InsertOpts runs the job in the maintenance queue.
+// InsertOpts runs the job in the maintenance queue, once: the job of the next
+// minute is its retry, so what stays blocked leaves no retries behind.
 func (ExpireArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueMaintenance}
+	return river.InsertOpts{Queue: jobs.QueueMaintenance, MaxAttempts: 1}
 }
 
 type expireWorker struct {
@@ -79,10 +80,13 @@ func (w *expireWorker) Work(ctx context.Context, _ *river.Job[ExpireArgs]) error
 	return err
 }
 
-// RegisterApprovalJobs adds the approval.expire worker and returns its
-// periodic job (every minute, run by the River leader) for jobs.NewClient.
+// RegisterApprovalJobs adds the workers of approval.expire and of the mails of
+// requests and returns the periodic job of the first (every minute, run by the
+// River leader) for jobs.NewClient.
 func RegisterApprovalJobs(workers *river.Workers, s *Service) []*river.PeriodicJob {
 	river.AddWorker(workers, &expireWorker{s: s})
+	river.AddWorker(workers, &requestMailWorker{s: s})
+	river.AddWorker(workers, &summaryMailWorker{s: s})
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(river.PeriodicInterval(time.Minute),
 			func() (river.JobArgs, *river.InsertOpts) { return ExpireArgs{}, nil },

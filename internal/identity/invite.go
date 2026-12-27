@@ -31,8 +31,10 @@ type AcceptInput struct {
 }
 
 // InviteMember emails an invitation to join the caller's organization with
-// role, if the plan has a place left. The invitation takes none: AcceptInvite
-// checks again.
+// role, if the plan has a place left, email is no member's and the names in it may be shown
+// (inviteNames). The invitation takes none: AcceptInvite checks again. Past the
+// limits of the organization and of the mailbox (limitInvite), which count last,
+// it returns apperr.ErrResourceExhausted.
 func (s *Service) InviteMember(ctx context.Context, email, role string) error {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
 	if err != nil {
@@ -43,17 +45,15 @@ func (s *Service) InviteMember(ctx context.Context, email, role string) error {
 	}
 	email = normalizeEmail(email)
 	org := s.cfg.PlanLimits.For(ctx, p.OrgID)
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		if err := org.Check(ctx, tx, sdk.LimitActiveHumans); err != nil {
-			return err
-		}
-		inviter, err := newStore(tx).GetSessionInfo(ctx, dbq.GetSessionInfoParams{OrgID: p.OrgID, UserID: p.UserID})
-		if err != nil {
-			return err
-		}
-		return s.sendInvite(ctx, tx, invitation{orgID: p.OrgID, inviterID: p.UserID,
-			orgName: inviter.OrgName, inviter: inviter.Name, email: email, role: role})
-	})
+	in := invitation{orgID: p.OrgID, inviterID: p.UserID, email: email, role: role}
+	if in.orgName, in.inviter, err = s.inviteNames(ctx, p, org, email); err != nil {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx) // a caller who hangs up must not use up a letter that does not go out
+	if err := s.limitInvite(ctx, p.OrgID, org, email); err != nil {
+		return err
+	}
+	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error { return s.sendInvite(ctx, tx, in) })
 }
 
 // InviteOwner emails an invitation to own orgID from the caller, who need not
@@ -81,25 +81,36 @@ type invitation struct {
 	orgName, inviter, email, role string
 }
 
-// sendInvite issues the invite token of in, emails it and audits member.invite
-// in the organization; a member's email is ErrAlreadyExists.
+// sendInvite is emailInvite that audits member.invite by the inviter in the organization.
 func (s *Service) sendInvite(ctx context.Context, tx pgx.Tx, in invitation) error {
-	st := newStore(tx)
-	switch member, err := st.IsMemberEmail(ctx, dbq.IsMemberEmailParams{OrgID: in.orgID, Email: in.email}); {
-	case err != nil:
+	if err := s.emailInvite(ctx, tx, in); err != nil {
 		return err
-	case member:
-		return fmt.Errorf("already a member: %w", apperr.ErrAlreadyExists)
+	}
+	return writeMemberAudit(ctx, tx, "member.invite", in.orgID, in.inviterID, uuid.Nil, map[string]any{"email": in.email, "role": in.role})
+}
+
+// emailInvite issues the invite token of in and emails it; a member's email is
+// ErrAlreadyExists.
+func (s *Service) emailInvite(ctx context.Context, tx pgx.Tx, in invitation) error {
+	st := newStore(tx)
+	if err := refuseMember(ctx, st, in.orgID, in.email); err != nil {
+		return err
 	}
 	raw, err := issueToken(ctx, st, tokenInvite, tokenClaims{OrgID: &in.orgID, Email: in.email, Role: in.role})
 	if err != nil {
 		return err
 	}
 	data := map[string]string{"url": s.cfg.WebURL + "/invite/" + raw, "org": in.orgName, "inviter": in.inviter}
-	if err := s.emails.EnqueueTx(ctx, tx, in.email, "invite", data); err != nil {
-		return err
+	return s.emails.EnqueueTx(ctx, tx, in.email, "invite", data)
+}
+
+// refuseMember is ErrAlreadyExists when email is that of a member of orgID.
+func refuseMember(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) error {
+	member, err := st.IsMemberEmail(ctx, dbq.IsMemberEmailParams{OrgID: orgID, Email: email})
+	if err == nil && member {
+		err = fmt.Errorf("already a member: %w", apperr.ErrAlreadyExists)
 	}
-	return writeMemberAudit(ctx, tx, "member.invite", in.orgID, in.inviterID, uuid.Nil, map[string]any{"email": in.email, "role": in.role})
+	return err
 }
 
 // AcceptInvite joins the invited organization. A signed-in user must own the
@@ -116,6 +127,9 @@ func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent st
 	if err != nil {
 		return "", err
 	}
+	if err := s.learnPlans(ctx, orgID, uuid.Nil); err != nil { // for checkPlace
+		return "", err
+	}
 	org := s.cfg.PlanLimits.For(ctx, orgID)
 	var token string
 	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
@@ -127,7 +141,7 @@ func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent st
 		if c.OrgID == nil || *c.OrgID != orgID { // org has the limits of orgID
 			return errInvalidToken
 		}
-		userID, err := joinInvitee(ctx, tx, org, c, in)
+		userID, err := s.joinInvitee(ctx, tx, org, c, in)
 		if err != nil {
 			return err
 		}
@@ -161,13 +175,13 @@ func (s *Service) inviteOrg(ctx context.Context, raw string) (uuid.UUID, error) 
 // joinInvitee makes the invitee of c a member and returns the user, who is
 // created only after the limit check. The organization, which must be active, is
 // asked last: user, limit, membership, organization. A refusal undoes the rest.
-func joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, in AcceptInput) (uuid.UUID, error) {
+func (s *Service) joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, in AcceptInput) (uuid.UUID, error) {
 	st := newStore(tx)
-	userID, create, err := invitee(ctx, st, c.Email, in)
+	userID, create, err := s.invitee(ctx, st, c.Email, in)
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := checkInvited(ctx, tx, org, userID, c); err != nil {
+	if err := s.checkPlace(ctx, tx, org, userID, c); err != nil {
 		return uuid.Nil, err
 	}
 	if create != nil {
@@ -181,6 +195,20 @@ func joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, 
 		return uuid.Nil, err
 	}
 	return userID, orgstate.RequireActive(ctx, tx, *c.OrgID)
+}
+
+// checkPlace is checkInvited that also lets an owner in when no owner can sign in
+// (InviteOwnerByOperator), as it lets the first one in: the locks of the refused check are
+// held, so of two of them only one passes.
+func (s *Service) checkPlace(ctx context.Context, tx pgx.Tx, org limits.Org, userID uuid.UUID, c tokenClaims) error {
+	full := checkInvited(ctx, tx, org, userID, c)
+	if !errors.Is(full, sdk.ErrLimitReached) || c.Role != principal.RoleOwner {
+		return full
+	}
+	if signsIn, err := s.ownerSignsIn(ctx, tx, *c.OrgID, lostSignIn{}); err != nil || !signsIn {
+		return err
+	}
+	return full
 }
 
 // inviteSession opens the session of an invitee who is not signed in; a user
@@ -200,13 +228,13 @@ func (s *Service) inviteSession(ctx context.Context, st *dbq.Queries, userID uui
 // invitee returns the user with the invited email, locked: the signed-in
 // caller, or whoever in.Password proves (a user without a password never
 // passes). When no user has that email it returns the one to create from in.
-func invitee(ctx context.Context, st *dbq.Queries, email string, in AcceptInput) (uuid.UUID, *dbq.CreateUserParams, error) {
+func (s *Service) invitee(ctx context.Context, st *dbq.Queries, email string, in AcceptInput) (uuid.UUID, *dbq.CreateUserParams, error) {
 	if p, signedIn := principal.From(ctx); signedIn {
 		return p.UserID, nil, lockSignedInInvitee(ctx, st, p.UserID, email)
 	}
 	u, err := st.GetLoginUser(ctx, email)
 	if errors.Is(err, pgx.ErrNoRows) {
-		create, err := newInvitee(ctx, email, in)
+		create, err := s.newInvitee(ctx, email, in)
 		return uuid.Nil, create, err
 	}
 	if err != nil {
@@ -235,9 +263,9 @@ func lockSignedInInvitee(ctx context.Context, st *dbq.Queries, userID uuid.UUID,
 }
 
 // newInvitee is the user in describes, validated, with email.
-func newInvitee(ctx context.Context, email string, in AcceptInput) (*dbq.CreateUserParams, error) {
-	if in.Name == "" {
-		return nil, fmt.Errorf("name is required: %w", apperr.ErrInvalidArgument)
+func (s *Service) newInvitee(ctx context.Context, email string, in AcceptInput) (*dbq.CreateUserParams, error) {
+	if err := s.checkName("name", in.Name); err != nil {
+		return nil, err
 	}
 	if err := validateLogin(in.Login); err != nil {
 		return nil, err

@@ -40,6 +40,10 @@ func (q emailQueue) EnqueueTx(ctx context.Context, tx pgx.Tx, to, template strin
 	return notify.NewQueue(q.s.Jobs, q.box).EnqueueTx(ctx, tx, to, template, data)
 }
 
+func (q emailQueue) RehearseTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error {
+	return notify.NewQueue(q.s.Jobs, q.box).RehearseTx(ctx, tx, to, template, data)
+}
+
 func (q emailQueue) EnqueueRefTx(ctx context.Context, tx pgx.Tx, to, template string, ref uuid.UUID, data map[string]string) error {
 	return notify.NewQueue(q.s.Jobs, q.box).EnqueueRefTx(ctx, tx, to, template, ref, data)
 }

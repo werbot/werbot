@@ -29,7 +29,7 @@ func (t tunnelSnapshots) Org(ctx context.Context, orgID uuid.UUID) (*gatewayv1.S
 	if err != nil {
 		return nil, err
 	}
-	snap, err := t.s.Policy.Snapshot(ctx, orgID)
+	snap, err := t.s.Policy.Snapshot(ctx, orgID, userIDs(members)...)
 	if err != nil {
 		return nil, err
 	}

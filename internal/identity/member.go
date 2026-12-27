@@ -44,24 +44,45 @@ func checkRole(p principal.Principal, role string) error {
 	return nil
 }
 
+// ChangingMembers runs fn, whose transaction changes a member or an account of who, an
+// organization or a person. Such a change waits for the locks of others with a connection
+// of the pool, so only a few run at once and the next ones wait here, before fn takes a
+// connection: whoever ends an access finds one. A transaction that fn opens with the ctx
+// that it gets gives up a wait for a lock after changeLockWait, so that the place is soon
+// free for others. Never call it in a transaction. What ends a support access does not need it.
+func (s *Service) ChangingMembers(ctx context.Context, who uuid.UUID, fn func(ctx context.Context) error) error {
+	return s.changes.Do(ctx, []uuid.UUID{who}, func() error { return dbx.WithLockWait(ctx, changeLockWait, fn) })
+}
+
+// ChangingGroups is ChangingMembers for a transaction that changes a group of the directory of
+// orgID with the teams and roles of its people: it has places of its own (dbx.GroupPlaces).
+func (s *Service) ChangingGroups(ctx context.Context, orgID uuid.UUID, fn func(ctx context.Context) error) error {
+	return s.groups.Do(ctx, []uuid.UUID{orgID}, func() error { return dbx.WithLockWait(ctx, changeLockWait, fn) })
+}
+
+// changeMembers is dbx.InOrg for a transaction that changes a member (ChangingMembers).
+func (s *Service) changeMembers(ctx context.Context, orgID, userID uuid.UUID, fn func(pgx.Tx) error) error {
+	return s.ChangingMembers(ctx, orgID, func(ctx context.Context) error { return dbx.InOrg(ctx, s.pool, orgID, userID, fn) })
+}
+
 // lockTarget returns userID's role in p's organization; only an owner may
 // change an owner. Owner rows are locked first, as ensureNotLastOwner does,
-// so concurrent role changes take their locks in one order. Under that lock
-// an owner principal must still be an owner: the session role may be stale.
+// so concurrent role changes take their locks in one order. After the last
+// wait p must still have its right (stillManages).
 // Nobody changes a temporary member (errSupportMember).
 func lockTarget(ctx context.Context, st *dbq.Queries, p principal.Principal, userID uuid.UUID) (string, error) {
-	owners, err := st.LockOrgOwners(ctx, p.OrgID)
+	owners, err := lockOwners(ctx, st, p.OrgID, userID)
 	if err != nil {
 		return "", err
-	}
-	if p.Role == principal.RoleOwner && !slices.Contains(owners, p.UserID) {
-		return "", fmt.Errorf("no longer an owner: %w", apperr.ErrPermissionDenied)
 	}
 	r, err := st.LockMemberRole(ctx, dbq.LockMemberRoleParams{OrgID: p.OrgID, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("member not found: %w", apperr.ErrNotFound)
 	}
 	if err != nil {
+		return "", err
+	}
+	if err := stillManages(ctx, st, p, owners); err != nil {
 		return "", err
 	}
 	if r.Support {
@@ -72,6 +93,24 @@ func lockTarget(ctx context.Context, st *dbq.Queries, p principal.Principal, use
 		return "", fmt.Errorf("only an owner changes an owner: %w", apperr.ErrPermissionDenied)
 	}
 	return role, nil
+}
+
+// stillManages refuses p, whose role is that of the sign-in, when it is no enabled owner or
+// admin any more. owners are locked, as by everybody who removes or disables an admin or changes
+// the role on the Members page (lockOwners). A role mapping only has the queue and the row of the
+// admin: only after the last wait of the caller is it seen here in any case.
+func stillManages(ctx context.Context, st *dbq.Queries, p principal.Principal, owners []uuid.UUID) error {
+	if p.Role == principal.RoleOwner {
+		if !slices.Contains(owners, p.UserID) {
+			return fmt.Errorf("no longer an owner: %w", apperr.ErrPermissionDenied)
+		}
+		return nil
+	}
+	m, err := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: p.OrgID, UserID: p.UserID})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (m.Disabled || m.Role == principal.RoleMember) {
+		return fmt.Errorf("no longer an admin: %w", apperr.ErrPermissionDenied)
+	}
+	return err
 }
 
 // writeMemberAudit records action on the user target; uuid.Nil means no target.
@@ -128,14 +167,17 @@ func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role s
 	if err := checkRole(p, role); err != nil {
 		return err
 	}
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	if err := s.learnPlans(ctx, p.OrgID, userID); err != nil {
+		return err
+	}
+	return s.changeMembers(ctx, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		from, err := lockTarget(ctx, st, p, userID)
 		if err != nil {
 			return err
 		}
-		if role != principal.RoleOwner {
-			if err := ensureNotLastOwner(ctx, st, p.OrgID, userID); err != nil {
+		if from == principal.RoleOwner && role != principal.RoleOwner {
+			if err := s.ensureOwnerMayGo(ctx, tx, p.OrgID, userID); err != nil {
 				return err
 			}
 		}
@@ -146,39 +188,5 @@ func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role s
 			return err
 		}
 		return writeMemberAudit(ctx, tx, "member.role_update", p.OrgID, p.UserID, userID, map[string]any{"from": from, "to": role})
-	})
-}
-
-// errNotRemoved: others hold the locks of the member (dbx.Again).
-var errNotRemoved = fmt.Errorf("the member has not been removed, try again later: %w", apperr.ErrUnavailable)
-
-// RemoveMember removes userID from the caller's organization; the user's
-// sessions and team memberships there go with it, and the email change link
-// asked for there is void. It tries again when the database is busy (dbx.Again).
-func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
-	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
-	if err != nil {
-		return err
-	}
-	return dbx.Again(ctx, errNotRemoved, func(ctx context.Context, fn func(pgx.Tx) error) error {
-		return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, fn)
-	}, func(ctx context.Context, tx pgx.Tx) error {
-		st := newStore(tx)
-		if _, err := lockTarget(ctx, st, p, userID); err != nil {
-			return err
-		}
-		if err := ensureNotLastOwner(ctx, st, p.OrgID, userID); err != nil {
-			return err
-		}
-		if err := st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: userID, Kind: tokenEmailChange, OrgID: &p.OrgID}); err != nil {
-			return err
-		}
-		if err := st.LockMemberAgents(ctx, dbq.LockMemberAgentsParams{OrgID: p.OrgID, UserID: userID}); err != nil {
-			return err
-		}
-		if err := st.DeleteMembership(ctx, dbq.DeleteMembershipParams{OrgID: p.OrgID, UserID: userID}); err != nil {
-			return err
-		}
-		return writeMemberAudit(ctx, tx, "member.remove", p.OrgID, p.UserID, userID, nil)
 	})
 }

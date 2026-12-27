@@ -150,6 +150,25 @@ func TestPlansSource(t *testing.T) {
 	assert.Equal(t, "a", name(t, p, a), "the first source stays")
 }
 
+// TestPlansAddSource: the source of a module answers unless SetSource gave one
+// before; each of the two takes only one.
+func TestPlansAddSource(t *testing.T) {
+	org := uuid.New()
+	named := func(name string) sdk.OrgPlans {
+		return sourceFunc(func(context.Context, uuid.UUID) (sdk.Plan, error) { return sdk.Plan{Name: name}, nil })
+	}
+	for want, set := range map[string]sdk.OrgPlans{"module": nil, "set": named("set")} {
+		p, _ := newPlans(t, set)
+		require.NoError(t, p.AddSource(named("module")), want)
+		assert.True(t, p.HasSource())
+		assert.Equal(t, want, name(t, p, org))
+		require.ErrorIs(t, p.AddSource(named("second")), errPlansRegistered, want)
+		require.ErrorIs(t, p.SetSource(named("late")), errPlansRegistered, want)
+		p.InvalidateAll()
+		assert.Equal(t, want, name(t, p, org), "a refused source changes nothing")
+	}
+}
+
 // TestPlansKeyedByOrg: each organization gets its own plan, and an
 // invalidation of one leaves the other cached.
 func TestPlansKeyedByOrg(t *testing.T) {
@@ -236,4 +255,30 @@ func TestPlansCachedNoAlloc(t *testing.T) {
 	for desc, p := range map[string]*Plans{"cached": cached, "no source": open} {
 		assert.Zero(t, testing.AllocsPerRun(100, func() { _, _ = p.Get(t.Context(), a) }), desc)
 	}
+}
+
+// TestPlansKnownOnly: under KnownOnly the source is never asked; the last known plan
+// applies, also an outdated one, and none is known before somebody has asked.
+func TestPlansKnownOnly(t *testing.T) {
+	a, src := uuid.New(), newSource()
+	src.set(a, sdk.Plan{Name: "one"})
+	p, _ := newPlans(t, src)
+	held := KnownOnly(t.Context())
+	_, known := p.Get(held, a)
+	assert.False(t, known)
+	assert.Zero(t, src.count(a))
+
+	assert.Equal(t, "one", name(t, p, a))
+	src.set(a, sdk.Plan{Name: "two"})
+	p.Invalidate(a)
+	plan, known := p.Get(held, a)
+	assert.True(t, known)
+	assert.Equal(t, "one", plan.Name)
+	assert.Equal(t, 1, src.count(a))
+	assert.Equal(t, "two", name(t, p, a), "control: without it the source is asked")
+
+	open, _ := newPlans(t, nil)
+	plan, known = open.Get(held, a)
+	assert.True(t, known)
+	assert.Equal(t, defaultPlan(), plan)
 }

@@ -39,6 +39,8 @@ func (s *limitStand) joins(org uuid.UUID, idp uuid.UUID, logins ...string) map[s
 	if org == s.b {
 		admin = s.olga
 	}
+	domain := org.String() + ".example.test"
+	verifyDomain(s.t, s.pool, org, domain)
 	invited, disabled := map[string]string{}, map[string]uuid.UUID{}
 	for _, login := range logins {
 		invited[login] = invite(admin, s.t, s.svc, s.mails, "invited-"+login+"@example.com", principal.RoleMember)
@@ -51,11 +53,11 @@ func (s *limitStand) joins(org uuid.UUID, idp uuid.UUID, logins ...string) map[s
 	return map[string]wayIn{
 		"invitation": func(login string) error { return s.accept(invited[login], "invited-"+login) },
 		"provider login": func(login string) error {
-			_, err := extLogin(s.t, s.svc, signupRef(s.pool, org, idp), externalIn("sub-"+login, "ext-"+login+"@example.com"))
+			_, err := extLogin(s.t, s.svc, signupRef(s.pool, org, idp), externalIn("sub-"+login, "ext-"+login+"@"+domain))
 			return err
 		},
 		"provisioning": func(login string) error {
-			_, _, err := provision(s.t, s.svc, s.pool, org, ProvisionInput{Email: "scim-" + login + "@example.com"})
+			_, _, err := provision(s.t, s.svc, s.pool, org, ProvisionInput{Email: "scim-" + login + "@" + domain})
 			return err
 		},
 		"reactivation by a module": func(login string) error {
@@ -130,22 +132,29 @@ func TestInactiveOrgKeepsMembers(t *testing.T) {
 // TestJoinDuringSuspension: a suspension and a way in meet. Who comes first
 // ends first: a join that began before is there when the suspension commits, one
 // that began after it is refused. An invitation asks for the state last, so the
-// suspension may overtake it: then it is refused and leaves nothing, too.
+// suspension may overtake it: then it is refused and leaves nothing, too. For the same
+// reason the suspension has the organization already when the second way in begins: of two
+// that wait for one gate, an invitation can ask for the state before the suspension has it.
 func TestJoinDuringSuspension(t *testing.T) {
 	s := newLimitStand(t)
 	idp := seedProvider(t, s.pool, s.a, "corp", true)
 	ways := s.joins(s.a, idp, "before", "after")
-	suspend := func() error {
+	const lastGate = "SELECT pg_advisory_xact_lock(49)"
+	suspendAnd := func(last string) error {
 		return dbx.System(t.Context(), s.svc.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(t.Context(), setState, s.a, orgstate.Suspended); err != nil {
 				return err
 			}
-			return s.svc.RevokeOrgSessions(t.Context(), tx, s.a)
+			if err := s.svc.RevokeOrgSessions(t.Context(), tx, s.a); err != nil {
+				return err
+			}
+			_, err := tx.Exec(t.Context(), last)
+			return err
 		})
 	}
 	for way, enter := range ways {
 		before := count(t, s.pool, enabled, s.a)
-		joined, suspended := dbtest.InOrder(t, s.pool, func() error { return enter("before") }, suspend, orgGate, "acme")
+		joined, suspended := dbtest.InOrder(t, s.pool, func() error { return enter("before") }, func() error { return suspendAnd("SELECT 1") }, orgGate, "acme")
 		require.NoError(t, suspended, way)
 		there := before + 1
 		if way == "invitation" && joined != nil {
@@ -157,7 +166,7 @@ func TestJoinDuringSuspension(t *testing.T) {
 		assert.Equal(t, there, count(t, s.pool, enabled, s.a), way)
 		s.setState(s.a, orgstate.Active)
 
-		suspended, joined = dbtest.InOrder(t, s.pool, suspend, func() error { return enter("after") }, orgGate, "acme")
+		suspended, joined = dbtest.InOrder(t, s.pool, func() error { return suspendAnd(lastGate) }, func() error { return enter("after") }, lastGate)
 		require.NoError(t, suspended, way)
 		require.ErrorIs(t, joined, orgstate.ErrSuspended, way)
 		assert.Equal(t, there, count(t, s.pool, enabled, s.a), way)

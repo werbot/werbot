@@ -36,6 +36,7 @@ func init() {
 		require.NoError(t, e.Srv.Pool.QueryRow(t.Context(), "SELECT email FROM users WHERE id = $1", e.A.Owner).Scan(&email))
 		return `{"name": "renamed", "email": "` + email + `"}`
 	}})
+	profile("CancelEmailChange", spec{})
 	// The owner is A's sole owner: the member deletes their account, with
 	// B's member's token in the attack.
 	profile("RequestAccountDeletion", spec{as: asMember})

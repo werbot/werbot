@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -58,7 +59,7 @@ func (h *Handler) record(ctx context.Context, g Gateway, s SessionStart) (*gatew
 		}
 		return nil, h.fail(ctx, "start session", err)
 	}
-	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {
+	if err := cmp.Or(h.d.Recordings.Begin(ctx, g.OrgID, id), ctx.Err()); err != nil { // a gateway that went gets no answer
 		return nil, h.unrecorded(ctx, g, id, err)
 	}
 	res := &gatewayv1.StartSessionResponse{SessionId: id.String()}

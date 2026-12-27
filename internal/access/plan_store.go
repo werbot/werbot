@@ -49,7 +49,7 @@ func (s *Service) createPlan(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a 
 	if err := s.pendingEvent(ctx, tx, *a, to); err != nil {
 		return err
 	}
-	return s.mail(ctx, tx, to, "access_request", s.planMail(e, *a))
+	return s.mailRequest(ctx, tx, e, *a, to)
 }
 
 // stepApproval is the command approval a step of plan a stands for.

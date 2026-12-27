@@ -13,6 +13,7 @@ import (
 
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
 // Old test data lives in 2020: Run with the real now and 720h drops it and
@@ -78,7 +79,7 @@ func (e retEnv) exists(t *testing.T, table string) bool {
 
 func (e retEnv) run(t *testing.T, retention time.Duration, now time.Time) error {
 	t.Helper()
-	return audit.NewRetention(e.pool, retention, nil, slog.New(slog.DiscardHandler)).Run(t.Context(), now)
+	return audit.NewRetention(e.pool, retention, nil, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Run(t.Context(), now)
 }
 
 type gapData struct {

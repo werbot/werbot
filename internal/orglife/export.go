@@ -24,7 +24,8 @@ const (
 	// ExportTTL is how long a finished export can be downloaded.
 	ExportTTL = 7 * 24 * time.Hour
 	// ExportTimeout bounds one attempt at an export. One that needs longer
-	// fails: another attempt would need as long.
+	// fails: another attempt would need as long. One that stands still ends
+	// earlier (exportProgress).
 	ExportTimeout = 6 * time.Hour
 
 	// recordingTries is how often an attempt reads one recording, recordingPause
@@ -40,7 +41,7 @@ var exportWaits = [...]time.Duration{time.Minute, 10 * time.Minute, time.Hour, 3
 
 var (
 	errOtherQueue = errors.New("orglife: export: the job belongs to the other queue")
-	errTooSlow    = fmt.Errorf("orglife: export: not done after %s", ExportTimeout)
+	errTooSlow    = errors.New("orglife: export: too slow")
 )
 
 // ExportArgs is the orglife.export job of the row ExportID of org_export. Insert
@@ -154,7 +155,7 @@ func (e *Exports) attempt(ctx context.Context, job *river.Job[ExportArgs]) error
 		err = e.run(ctx, job)
 	}
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("%w: %w", errTooSlow, err)
+		return fmt.Errorf("%w: not done after %s: %w", errTooSlow, e.timeout, err)
 	}
 	return err
 }

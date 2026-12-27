@@ -28,6 +28,7 @@ func TestRelayCloseText(t *testing.T) {
 		{1000, "closed", "the gateway closed the relayed connection; if you were logging in, the login must finish within 10 seconds"},
 		{4004, "not_found", "the gateway is no longer reachable through the server"},
 		{4008, "limit", "the server has too many open connections; try again later"},
+		{4008, "user_limit", "you have too many connections open through the server; close some and try again"},
 		{1011, "error", "the server lost the gateway or could not reach it; try again later"},
 	} {
 		relay := startRelay(t, false, upgraded(func(ws *websocket.Conn) { _ = ws.Close(c.code, c.reason) }))

@@ -226,7 +226,7 @@ func TestFullWindowEndsWithAccess(t *testing.T) {
 		wait   time.Duration // 0: the connection stays
 	}{
 		"a limit":                             {reason: "max_duration"},
-		"a limit, then the access is revoked": {reason: "max_duration", revoke: true, wait: leftCheck},
+		"a limit, then the access is revoked": {reason: "max_duration", revoke: true, wait: leftAccessCheck},
 		"terminated":                          {reason: "terminated", wait: stuckGraceTest},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -242,7 +242,7 @@ func TestFullWindowEndsWithAccess(t *testing.T) {
 				forbid(t, e)
 			}
 			if tc.wait == 0 {
-				require.Never(t, func() bool { return closed(gone) }, leftCheck+time.Second, 100*time.Millisecond)
+				require.Never(t, func() bool { return closed(gone) }, leftAccessCheck+time.Second, 100*time.Millisecond)
 				assert.NotContains(t, e.log.String(), stuckLine)
 				return
 			}

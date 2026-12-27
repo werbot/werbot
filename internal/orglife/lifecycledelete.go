@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -79,7 +80,7 @@ func (l *Lifecycle) DeleteByAdmin(ctx context.Context, admin principal.Principal
 // the transaction.
 func (l *Lifecycle) delete(ctx context.Context, orgID, askedBy uuid.UUID, byOwner bool, lock func(pgx.Tx) (lockedOrg, error),
 	changed func(pgx.Tx, lockedOrg, *time.Time) error) (purgeAfter time.Time, err error) {
-	if err := l.notHeld(ctx, orgID); err != nil {
+	if err := l.notHeld(ctx, l.system, orgID); err != nil {
 		return time.Time{}, err
 	}
 	byDefault, err := l.stores.installRetention(ctx)
@@ -106,10 +107,14 @@ func (l *Lifecycle) delete(ctx context.Context, orgID, askedBy uuid.UUID, byOwne
 		if tx, err = dbx.EndingSupport(ctx, tx, orgID, uuid.Nil); err != nil {
 			return err
 		}
-		if err := l.support.OrgDeleted(ctx, tx, orgID); err != nil {
+		ending := ctx
+		if !byOwner { // the log of the organization shows no address of an instance admin
+			ending = clientip.Hide(ctx)
+		}
+		if err := l.support.OrgDeleted(ending, tx, orgID); err != nil {
 			return err // as it is: a client reads the refusal
 		}
-		if err := l.signOut(ctx, tx, orgID); err != nil {
+		if err := l.signOut(ending, tx, orgID); err != nil {
 			return fmt.Errorf("orglife: sign out: %w", err)
 		}
 		return changed(tx, o, &purgeAfter)
@@ -140,7 +145,7 @@ func (l *Lifecycle) lockDeletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUI
 	if err := deletable(ctx, tx, orgID); err != nil {
 		return o, err
 	}
-	return o, l.notHeld(ctx, orgID)
+	return o, l.notHeld(ctx, in(tx), orgID)
 }
 
 // deletable refuses, whoever asks, when no other organization that is not being
@@ -196,11 +201,17 @@ func markDeleted(ctx context.Context, tx pgx.Tx, orgID, askedBy uuid.UUID, byOwn
 // keptUntil is when the storage of the installation lets the last recording of
 // orgID go; nil without one there. byDefault is installRetention: the bucket keeps
 // each object that long, also of a recording without retain_until. Only one of a
-// live session still gets objects; one that no gateway finished got the last at the
-// end of its session. Own buckets do not count: a purge leaves them alone.
+// session that is live, or may be at a gateway that is away (lost_at), still gets objects;
+// one that no gateway finished got the last at the end of its session, or up to two days
+// later when the server ended that (gateway_lost): the certificate of a gateway lives a day,
+// and then its rest is refused. A purge that is due counts one at a gateway that is away as
+// ended, too: that gateway could move the date for ever. Own buckets do not count: a purge
+// leaves them alone.
 func keptUntil(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, byDefault time.Duration) (until *time.Time, err error) {
-	if err := tx.QueryRow(ctx, `SELECT greatest(max(r.retain_until), max(coalesce(r.verified_at, s.ended_at, now())) + $2::interval)
-		FROM recording r JOIN session s ON s.id = r.session_id WHERE r.org_id = $1 AND r.store NOT LIKE 'org:%'`, orgID, byDefault).Scan(&until); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT greatest(max(r.retain_until), max(coalesce(r.verified_at,
+			CASE WHEN s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL AND o.state <> 'pending_deletion' THEN now()
+				WHEN s.end_reason = 'gateway_lost' THEN least(s.ended_at + interval '2 days', now()) ELSE s.ended_at END, now())) + $2::interval)
+		FROM recording r JOIN session s ON s.id = r.session_id JOIN organization o ON o.id = r.org_id WHERE r.org_id = $1 AND r.store NOT LIKE 'org:%'`, orgID, byDefault).Scan(&until); err != nil {
 		return nil, fmt.Errorf("orglife: retention of the recordings: %w", err)
 	}
 	return until, nil
@@ -228,8 +239,8 @@ func (s *Stores) installRetention(ctx context.Context) (time.Duration, error) {
 
 // notHeld refuses an organization with an active legal hold, and any while the
 // holds cannot be read.
-func (l *Lifecycle) notHeld(ctx context.Context, orgID uuid.UUID) error {
-	held, err := heldNow(ctx, l.system, l.holds, l.holdsWait, orgID)
+func (l *Lifecycle) notHeld(ctx context.Context, system inSystem, orgID uuid.UUID) error {
+	held, err := heldNow(ctx, system, l.holds, l.holdsWait, orgID)
 	switch {
 	case err != nil:
 		l.logger.ErrorContext(ctx, "delete organization: the legal holds cannot be read", "org_id", orgID, "err", err)

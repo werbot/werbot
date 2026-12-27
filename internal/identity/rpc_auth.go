@@ -13,13 +13,14 @@ import (
 )
 
 // GetSetupState is public: the UI shows the setup page until the installation is set
-// up, and on the login page of one without accounts what an operator has to do.
+// up, and on the login page of one without accounts what an operator has to do. In a
+// cloud the login page also looks for the sign-up.
 func (h *Handler) GetSetupState(ctx context.Context, _ *connect.Request[werbotv1.GetSetupStateRequest]) (*connect.Response[werbotv1.GetSetupStateResponse], error) {
 	needs, noAccounts, err := h.svc.SetupState(ctx)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.GetSetupStateResponse{NeedsSetup: needs, NoAccounts: noAccounts}), nil
+	return connect.NewResponse(&werbotv1.GetSetupStateResponse{NeedsSetup: needs, NoAccounts: noAccounts, Cloud: h.svc.cfg.PlanLimits.Cloud()}), nil
 }
 
 // SetupInputOf is the setup that m asks for.

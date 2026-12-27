@@ -10,7 +10,8 @@ A session works in one organization. A password login opens the organization the
 - `mfa required`, if the user has a second factor and the session has not passed one: confirm it, then switch;
 - `sign in again to open another organization`, if an identity provider opened the session and its organization has not verified the domain of the user's email: sign in another way, or have the domain verified and sign in again;
 - `membership disabled`, if the user's membership there is disabled: an owner or admin of that organization can reactivate it, an owner's only an owner;
-- `too many requests`, after 30 switches of the user within a minute: wait a minute.
+- `too many requests`, after 30 switches of the user within a minute: wait a minute;
+- `busy, try again later`, as any sign-in ([When the account is busy](sso.md#when-the-account-is-busy)).
 
 A switch into a [support access](support-access.md) always needs a second factor passed within the last 5 minutes, and starts only from an organization of one's own.
 
@@ -18,7 +19,7 @@ A CLI token stays in the organization it was issued for; `werbot login --org` an
 
 ## Web UI
 
-- **Login page.** It asks for the email first and then offers what [`StartLogin`](sso.md#sign-in-by-email-address) answers for it: the password field, a button for each identity provider, or both. **Use another email** goes back to the first step. When the organization requires SSO, only the buttons show, with the link **Owner? Sign in with your password**. With one organization the buttons also appear after the email step, no longer on the first one.
+- **Login page.** It asks for the email first and then offers what [`StartLogin`](sso.md#sign-in-by-email-address) answers for it: the password field, a button for each identity provider, or both. **Use another email** goes back to the first step. When the organization requires SSO, only the buttons show, with the link **Sign in with a password**. It opens the password field for everybody. The password works for an owner, and for whoever belongs to another organization that allows passwords; anybody else is told that the password is wrong or that the organization takes only its identity provider. With one organization the buttons also appear after the email step, no longer on the first one.
 - **Organization switcher.** The profile menu lists the user's organizations and marks the current one; choosing another one switches to it. It is hidden for a user with one organization who may not create another. **Create organization** shows when `org_creation` allows it and opens the new organization. An organization that requires SSO sends the browser to its identity provider, and a missing fresh second factor opens the step-up dialog first. After a switch the other tabs of the browser reload.
 - **Instance.** Instance admins get the section **Instance**: **Organizations** (list, create, suspend, resume and delete), **Settings** (`org_creation`), **Audit log** (the events of the installation), **Users** (the instance admins, delete an account), **My support requests** ([support access](support-access.md#my-support-requests)) and, in Enterprise, **License**. A user without the flag who opens these pages is sent to the start page.
 - **Email domains.** **Organization, Security, Email domains** (`/settings/domains`) adds, verifies and deletes the organization's [verified domains](sso.md#verified-domains) and shows the TXT record of each.
@@ -74,7 +75,10 @@ Over the API, `InstanceService/ListInstanceAdmins` lists the instance admins, th
 
 - The last instance admin who can manage the installation keeps the right.
 - What the right opened ends at once: the console at the next request, every [support access](support-access.md) of that person with its live sessions, and their support requests that wait.
+- A change of the installation that they have already sent and that still waits is refused with `you are no longer an instance admin`.
 - Their memberships and sign-ins stay.
+
+Sign-ins of that person that go on wait behind the call, so it waits only for those that came before it. When others keep the account busy, the server tries again for up to 8 seconds in all. After that it answers `the right has not been taken away, try again later`, and nothing has changed.
 
 ### Offboard a person of support
 
@@ -102,14 +106,41 @@ With the compose files: `docker compose exec werbot /werbot-server setup …`. T
 It creates a new organization and does not bring back those that remain. The new instance admin sees them under **Instance, Organizations** and can suspend, resume or delete them, but is no member of them: their resources, sessions, recordings and audit log stay closed. People get into an active organization that remains in these ways only, also while nobody has an account:
 
 - an invitation that was sent before, until it expires;
+- the command [`invite-owner`](#invite-an-owner-on-the-server) on the server, while no owner can sign in;
 - an identity provider of that organization with [**Create a member on first sign-in**](sso.md#provisioning-and-linking): somebody whose email has no account yet becomes a member;
 - SCIM (Enterprise), when the directory adds the person.
 
-Through a provider or SCIM a person gets the role `member`, or `admin` when the [mapping](sso.md#claims-mapping) says so, never `owner`. An admin can invite more people, also the new instance admin. To get back in with the data of an organization, restore a backup from the time when it had an owner ([upgrading.md](upgrading.md#backup)).
+Through a provider or SCIM a person gets the role `member`, or `admin` when the [mapping](sso.md#claims-mapping) says so, never `owner`. An admin can invite more people, also the new instance admin. To get back in with the data of an organization, restore a backup from the time when it had an owner ([steps](failure-modes.md#a-restored-backup-and-a-copy-of-the-database)).
+
+## Invite an owner on the server
+
+When no owner of an organization can sign in any more, for example because the plan lost the only identity provider or the directory disabled every owner, whoever runs the server invites a new one:
+
+```sh
+werbot-server invite-owner --organization <id> --email nina@example.com
+```
+
+With the compose files: `docker compose exec werbot /werbot-server invite-owner …`. The Enterprise binary is `werbot-ee`; use the one that runs the server, because its modules, license and plans decide which providers count. An instance admin finds the id under **Instance, Organizations**.
+
+The command opens an organization of somebody else, so it has conditions. There is no flag to pass them, no API and no button. It is refused
+
+- while an active owner can sign in: with a password, or through an enabled identity provider that counts ([The last provider](sso.md#the-last-provider)). An outage of the provider changes nothing, and when the server cannot tell, the command is refused too;
+- while an active owner has an open session in the browser or the CLI: that owner can invite somebody;
+- while the organization is suspended or being deleted. A frozen plan does not matter;
+- when the server sends no emails (`email delivery is not configured`);
+- for a member of the organization, and for the address of an account without a password, which could not accept.
+
+What happens:
+
+- The address gets an ordinary [invitation](#create-an-organization) as owner, valid for 7 days. A new person sets a password when they accept and signs in with it, also while the organization [requires SSO](sso.md#requiring-sso), which stays on. The invitation does not need a free place in the plan as long as no owner can sign in. It stays valid for its 7 days also when an owner can sign in again before that.
+- Everybody who is an owner, also a disabled one, gets an email at once: who was invited, when and why. While the [installation waits for its confirmation](failure-modes.md#confirm-the-installation), these emails and the invitation wait in the queue, and the command says so. They stay owners, and nobody who was disabled is enabled.
+- The audit log of the organization has `member.invite` by the system with `email`, `role`, `via` `werbot-server` and the `reason`: `owners_disabled`, `no_sign_in` (an owner is active but has no way to sign in) or `no_owner`.
+
+The new owner sees the event in the audit log, and enables the others again or invites them.
 
 ## Create an organization
 
-An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization: create the organization again and [delete](#suspend-delete-and-restore-an-organization) the empty one.
+An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization: whoever runs the server [invites one there](#invite-an-owner-on-the-server), or you create the organization again and [delete](#suspend-delete-and-restore-an-organization) the empty one.
 
 `OrganizationService/CreateOrganization` (`{"name": "Globex"}`) creates an organization owned by the caller. The setting `org_creation` decides who may call it:
 
@@ -121,6 +152,14 @@ An instance admin creates an organization for somebody else with `InstanceServic
 An instance admin changes it with `InstanceService/UpdateInstanceSettings` (`{"settings": {"orgCreation": "users"}, "updateMask": "orgCreation"}`).
 
 Before you create a second organization, check the accounts of the existing one. SSH keys and second factors added while there was one organization stay valid in every organization the person joins later. An account that an organization's identity provider created for an address under another organization's domain has no password and cannot get one, so the person signs in only through that provider. The organization that verified the domain takes the person in only by an invitation accepted from such a session; its SCIM (Enterprise) answers `409`. When the organization needs the address, an instance admin deletes the account and the organization provisions the person again.
+
+## Names and invitations
+
+The name of a person and the name of an organization stand in letters to people who may know neither. A name has 1 to 128 characters and at least one of them is visible. Control characters, line breaks and characters that show nothing or turn the direction of the text are refused: `name contains invisible characters`. Accents, joined emoji and the joiners of Persian and Indian languages are fine. A name that comes from an identity provider or SCIM is not refused: Werbot removes such characters, and uses the login when nothing is left or, in the cloud, when the name contains a web address. Names that exist already stay as they are.
+
+In the cloud, a name cannot contain a web address either: `name contains a web address`. An invitation from such a person or organization is refused. Your own installation, Community or Enterprise, has no such rule.
+
+An organization sends at most 500 invitations an hour, or 10 on the plan Free. One mailbox gets at most 3 invitations an hour and 6 a day from all organizations together, and organizations on the plan Free have a count of their own. In the cloud, `alice@example.com` and `alice+work@example.com` are one mailbox, and so are the spellings of a Gmail address; on your own installation each address counts for itself. The answer names the time from which the next invitation is possible, and the UI shows it in your time zone. An instance admin who creates an organization for somebody, `invite-owner`, SCIM and sign-ins through an identity provider have no such limit. All limits are in [mfa.md](mfa.md#rate-limits).
 
 ## Accounts shared by several organizations
 
@@ -154,7 +193,7 @@ First end the [support access](support-access.md), then delete. The deletion end
 
 All of these need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). A suspension and a deletion sign everybody out of the organization at once. CLI sessions, agent profiles and MCP clients of the organization end, with the agent runs they opened. What works afterwards is in [failure-modes.md](failure-modes.md#an-organization-that-is-not-active).
 
-**Suspend** takes an active organization. Members can sign in again and read what their role allows. Nobody can change anything, except that the owners still decide about [support access](support-access.md), and no session runs. **Resume** makes it active again. A suspension does not stop the owner from reading and exporting the data of the organization.
+**Suspend** takes an active organization. Members can sign in again and read what their role allows. Nobody can change anything, except that the owners still decide about [support access](support-access.md) and can turn its [emergency access](support-access.md#emergency-access) off or on, and no session runs. **Resume** makes it active again. A suspension does not stop the owner from reading and exporting the data of the organization.
 
 **Delete** by an owner takes an active organization, and the name typed exactly. Then only owners can open it, to read, export or restore it. **Delete** by an instance admin takes an active or suspended one. No owner can restore that deletion, also when the instance admin is an owner: an instance admin does, with **Resume**.
 
@@ -171,13 +210,19 @@ A deletion, by an owner or by an instance admin, is refused with:
 | `organization holds the installation signing key; rotate it to built-in keys first` | [Rotate the OAuth signing key](ssh-ca.md#rotation) to a built-in key. |
 | `this organization cannot be deleted: no other organization that is not being deleted has an active owner` | Another organization needs an owner who is not disabled ([Instance admins](#instance-admins)). |
 | `the last organization of an instance admin cannot be deleted: …` | An instance admin must be able to manage the installation from another organization. Verify the domain of the admin's email there, or make a member there an instance admin who signs in with a password. |
-| `the legal holds cannot be read, try again later` | The server log names the cause. |
+| `the legal holds cannot be read, try again later` | The server log names the cause. A module that keeps legal holds is asked over a second database connection while the organization is locked, so with a small [`pool_max_conns`](scaling.md) this can also happen when many calls wait at once. Nothing has changed then: try again. |
 | `the retention of the recordings cannot be read, try again later` | Check that the access key of the recording storage has `s3:GetBucketObjectLockConfiguration`. The server log names the cause. |
 | `the organization has not been deleted, try again later` | The server was busy and nothing has changed. End an open support access first, then repeat the deletion. |
 
 ### Legal holds after a move back to Community
 
-A legal hold of Werbot Enterprise stays in the database when you move back to Community. While it is active, the deletion of its organization is refused and a purge waits. For this alone the core reads the table `ee_legal_hold`. If the table cannot be read, the deletion is refused with `the legal holds cannot be read, try again later`, and the server log names the table. A table that was dropped or moved to another schema counts as no table, and then nothing is held. Recording retention and audit retention in Community do not see these holds.
+A legal hold of Werbot Enterprise stays in the database when you move back to Community. While it is active:
+
+- The deletion of its organization is refused and a purge waits.
+- `recording.retention` deletes no recording of the organization. Which recordings the hold names only Enterprise knows, so Community keeps all of them.
+- `audit.retention` keeps the months that overlap the window of the hold or have an event of it, for all organizations. The retention of a plan also keeps the events of the organization from the start of the window on ([audit-export.md](audit-export.md#retention)).
+
+For this alone the core reads the table `ee_legal_hold`. If the table cannot be read, the deletion is refused with `the legal holds cannot be read, try again later`, both retentions delete nothing, and the server log names the table. The job `recording.retention` fails then, and `audit.retention` too when `WERBOT_AUDIT_RETENTION` is set. A table that was dropped or moved to another schema counts as no table, and then nothing is held.
 
 Whoever placed the hold decides whether it may end. Ask that person first. Then release it in one of two ways.
 
@@ -192,7 +237,7 @@ UPDATE ee_legal_hold SET released_at = now() WHERE org_id = '<organization id>' 
 COMMIT;
 ```
 
-The script ends every active hold of that organization and changes nothing else. `released_by` stays empty and no event is written, so write down who decided it, when and why. The S3 legal holds stay on the objects. The purge cannot delete those objects and counts them in `objects_locked`. The owner of the bucket removes their legal holds ([Legal holds that stay](https://docs.werbot.com/enterprise/worm/#legal-holds-that-stay)). A purge that waited goes on at its next date, at most a day later.
+The script ends every active hold of that organization and changes nothing else. `released_by` stays empty and no event is written, so write down who decided it, when and why. The S3 legal holds stay on the objects. The purge cannot delete those objects and counts them in `objects_locked`. The owner of the bucket removes their legal holds ([Legal holds that stay](https://docs.werbot.com/enterprise/worm/#legal-holds-that-stay)). A purge that waited goes on at its next date, at most a day later. The daily retention then deletes what is due.
 
 ## Delete a user account
 
@@ -203,6 +248,7 @@ If the person is an instance admin, first take that right away: this ends the [s
 The call is refused with
 
 - `sole owner of an organization`, if the user is the only enabled owner of one: make somebody else an owner first;
+- `no active owner could sign in after this`, if no other owner of an organization has a password or an enabled identity provider ([sso.md](sso.md#the-last-provider));
 - `last instance admin`, if no other instance admin can sign in with those rights: a restricted session has none.
 
 Two things outlast the account:
@@ -227,6 +273,7 @@ Events of the installation belong to no organization. Only instance admins read 
 | `organization.purge_storage_left` | An operator [gave up a former storage](failure-modes.md#a-former-storage). |
 | `organization.purged` | A purge ended; data has `org_id`, `name`, `deleted_by` and `deleted_at` (the id of the account that asked for the deletion, and when it asked), `rows`, `objects`, `objects_locked`, `accounts`, `hooks_failed`, `modules_left`, `modules_left_complete` and `left`, the places where something stayed. |
 | `instance.setup` | An operator [set the installation up on the server](#set-up-on-the-server); the target is the account, data has `email`, and `org_id` and `name` of its organization. |
+| `installation.confirm` | An operator [confirmed the installation](failure-modes.md#confirm-the-installation) on the server; the actor is the instance admin named with `--by`, and data has `from` and `to`, the values before and after. |
 | `instance.settings.update` | The installation settings changed; data has `org_creation`. |
 | `instance.user.delete` | An instance admin deleted an account; data has `email`. |
 | `instance.admin.remove` | An instance admin took the right of an instance admin away; data has `email`. |
@@ -234,4 +281,4 @@ Events of the installation belong to no organization. Only instance admins read 
 | `license.set`, `license.delete` | The license was uploaded or removed. |
 | `auth.password_reset_request`, `auth.password_reset` | A user without any membership reset the password. |
 
-The organizations see their side in their own audit log: `organization.create` when a user created it for themselves, `member.invite` for the invited owner, and `member.remove` with the reason `account_deleted` when an account was deleted. The actor of that `member.remove` is the system; the instance admin is named only in the event of the installation. Suspending, resuming, deleting and restoring write `organization.suspend`, `.resume`, `.delete` and `.restore` there; the actor is the system when an instance admin did it. These events go with the organization when it is purged. An organization also records `auth.login` with the method `switch` when a user switches into it, and `org_domain.add`, `org_domain.verify`, `org_domain.delete` and `org_domain.unverify` with the `domain`. The system writes `org_domain.unverify` with the `reason` `txt_missing` (no record) or `dns_unavailable` (no answer from DNS).
+The organizations see their side in their own audit log: `organization.create` when a user created it for themselves, `member.invite` for the invited owner (by the system when [the operator invited](#invite-an-owner-on-the-server) one), and `member.remove` with the reason `account_deleted` when an account was deleted. The actor of that `member.remove` is the system; the instance admin is named only in the event of the installation. Suspending, resuming, deleting and restoring write `organization.suspend`, `.resume`, `.delete` and `.restore` there; the actor is the system when an instance admin did it. These events and what else such an act of an instance admin causes there have no client address: the event of the installation has it. In a cloud a new plan by the operator writes `cloud.plan.change` there, by the system, with `plan` and `from`. These events go with the organization when it is purged. An organization also records `auth.login` with the method `switch` when a user switches into it, and `org_domain.add`, `org_domain.verify`, `org_domain.delete` and `org_domain.unverify` with the `domain`. The system writes `org_domain.unverify` with the `reason` `txt_missing` (no record) or `dns_unavailable` (no answer from DNS). In a cloud the system also writes `member.create.deny` with the `method`, the `idp_id` and the `domain` when an identity provider or SCIM brings in a person outside the [verified domains](sso.md#provisioning-and-linking), at most 10 an hour for each method.

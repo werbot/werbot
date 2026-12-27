@@ -26,6 +26,10 @@ var (
 	writing = answers{key: apperr.ErrResourceExhausted, store: apperr.ErrResourceExhausted}
 )
 
+// failures has the log lines of all answers of the server: a gateway sends what waits
+// again and again.
+var failures quietLog
+
 // storesFailure is the error of a caller of Stores for orgID. An
 // apperr.ErrUnavailable of Stores has a text for the caller; of any other err the
 // caller learns nothing, except that the data key failed.
@@ -33,7 +37,7 @@ func (a answers) storesFailure(ctx context.Context, orgID uuid.UUID, err error) 
 	if errors.Is(err, context.Canceled) || errors.Is(err, orgkey.ErrNoKey) || errors.Is(err, secretbox.ErrUnknownKey) {
 		return a.keyFailure(ctx, orgID, err)
 	}
-	slog.ErrorContext(ctx, "recording: no store for the organization", "org_id", orgID, "err", err)
+	failures.log(ctx, slog.LevelError, orgID, "recording: no store for the organization", "err", err)
 	switch {
 	case errors.Is(err, apperr.ErrUnavailable):
 		return &storeError{"recording store: " + err.Error(), a.store}
@@ -47,7 +51,7 @@ func (a answers) storesFailure(ctx context.Context, orgID uuid.UUID, err error) 
 func (a answers) requestFailure(ctx context.Context, orgID uuid.UUID, kind string, err error) error {
 	code := apperr.ErrUnavailable
 	if strings.HasPrefix(kind, storeOrg) && !errors.Is(err, context.Canceled) {
-		slog.ErrorContext(ctx, "recording: the own bucket of the organization failed", "org_id", orgID, "err", err)
+		failures.log(ctx, slog.LevelError, orgID, "recording: the own bucket of the organization failed", "err", err)
 		code = a.store
 	}
 	return &requestError{storeError{"recording store: unavailable: " + err.Error(), code}, err}
@@ -59,7 +63,7 @@ func (a answers) keyFailure(ctx context.Context, orgID uuid.UUID, err error) err
 	if errors.Is(err, context.Canceled) {
 		return err
 	}
-	slog.ErrorContext(ctx, "recording: the encryption key of the organization cannot be read", "org_id", orgID, "err", err)
+	failures.log(ctx, slog.LevelError, orgID, "recording: the encryption key of the organization cannot be read", "err", err)
 	if orgkey.Unavailable(err) {
 		return &keyError{"the encryption key of the organization cannot be read now, try again", apperr.ErrUnavailable, err}
 	}

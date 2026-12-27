@@ -43,7 +43,6 @@ func (s *supportServer) quiet(t *testing.T, orgs ...uuid.UUID) {
 	t.Helper()
 	s.exec(t, "UPDATE ssh_host SET expiry_notice_for = cert_expires_at WHERE org_id = ANY($1)", orgs)
 	s.exec(t, "UPDATE gateway_instance SET last_seen_at = now() + interval '1 day' WHERE org_id = ANY($1)", orgs)
-	s.exec(t, "UPDATE audit_sink SET enabled = false WHERE org_id = ANY($1)", orgs)
 }
 
 func (s *supportServer) exec(t *testing.T, sql string, args ...any) {
@@ -170,7 +169,7 @@ func TestSupportServerFollowsDecisions(t *testing.T) {
 		}
 		return true
 	})
-	assert.Len(t, refused, 148)
+	assert.Len(t, refused, 149)
 	_, body := s.ask(t, s.support, "/werbot.v1.ResourceService/NewMethod", "{}")
 	assert.Contains(t, body, supportRefused)
 }

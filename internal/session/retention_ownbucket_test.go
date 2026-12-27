@@ -82,7 +82,7 @@ func TestRetentionOwnBucketRefuses(t *testing.T) {
 			ofA.Intercept = func(w http.ResponseWriter, _ *http.Request) bool { return answer(w, stop) }
 			requests := len(ofA.Lines())
 
-			n, err := session.ApplyRecordingRetentionTurns(t.Context(), a.pool, p, a.keys, nil, 2*time.Second)
+			n, err := session.ApplyRecordingRetentionTurns(t.Context(), a.pool, p, a.keys, nil, nil, 2*time.Second)
 			close(stop)
 			require.NoError(t, err)
 			assert.Equal(t, 2, n)
@@ -176,7 +176,7 @@ func TestRetentionRefusalsUseUpTheTurn(t *testing.T) {
 	a.oldMany(t, bucketA, 90)
 	inFS := a.old(t, p, "fs", 1, "2 days")
 	a.keep1Day(t)
-	n, err := session.ApplyRecordingRetentionTurns(t.Context(), a.pool, slowRefusal{p}, a.keys, nil, 500*time.Millisecond)
+	n, err := session.ApplyRecordingRetentionTurns(t.Context(), a.pool, slowRefusal{p}, a.keys, nil, nil, 500*time.Millisecond)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 	assert.False(t, inFS.hasRecording(t))

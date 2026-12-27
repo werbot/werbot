@@ -105,8 +105,9 @@ DELETE FROM user_session WHERE user_id = @user_id AND id <> @keep_id;
 
 -- name: LockOrgOwners :many
 -- The enabled owners: a disabled owner never counts as the remaining one.
--- Fixed lock order (user_id) keeps concurrent owner changes deadlock-free.
-SELECT user_id FROM membership WHERE org_id = @org_id AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR UPDATE;
+-- Fixed lock order (user_id) keeps concurrent owner changes deadlock-free. NO KEY: what
+-- refers to the membership of an owner, such as an open access request, goes on meanwhile.
+SELECT user_id FROM membership WHERE org_id = @org_id AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR NO KEY UPDATE;
 
 -- name: DeleteUser :exec
 DELETE FROM users WHERE id = @id;
@@ -179,9 +180,25 @@ SELECT EXISTS (
 
 -- name: LockMemberRole :one
 -- Callers lock the org's owners first (LockOrgOwners): one lock order for all role changes.
--- support: a temporary member, also an expired one.
+-- support: a temporary member, also an expired one. NO KEY: a change of the role and a
+-- disabling keep the key, so an open access request of the member (KEY SHARE) does not hold
+-- them up. A session start and a sign-in (SHARE) wait. Who deletes or enables the member
+-- goes on with LockMemberAlone.
 SELECT role, (disabled_at IS NOT NULL)::bool AS disabled, (support_request_id IS NOT NULL)::bool AS support FROM membership
-WHERE org_id = @org_id AND user_id = @user_id FOR UPDATE;
+WHERE org_id = @org_id AND user_id = @user_id FOR NO KEY UPDATE;
+
+-- name: LockMemberAlone :exec
+-- After LockMemberRole, in lockAlone: waits also for every transaction that refers to the
+-- membership, such as an open access request, so that nothing of it appears afterwards.
+SELECT user_id FROM membership WHERE org_id = @org_id AND user_id = @user_id FOR UPDATE;
+
+-- name: SwapLockWait :one
+-- Sets how long the transaction waits for each lock from now on, and returns the limit before.
+SELECT current_setting('lock_timeout')::text AS was, set_config('lock_timeout', @wait::text, true)::text AS now;
+
+-- name: SwapStatementLimit :one
+-- Sets how long each statement of the transaction may take from now on, and returns the limit before.
+SELECT current_setting('statement_timeout')::text AS was, set_config('statement_timeout', @wait::text, true)::text AS now;
 
 -- name: UpdateMemberRole :exec
 -- Never of a temporary member (errSupportMember).
@@ -282,8 +299,8 @@ WHERE org_id = @org_id;
 SELECT llm_base_url, llm_model, llm_api_key_ciphertext, llm_key_id FROM org_setting WHERE org_id = @org_id;
 
 -- name: GetMemberRole :one
--- An expired member is no row.
-SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership
+-- An expired member is no row. removed: the first step of a removal is done (BeginRemoval).
+SELECT role, (disabled_at IS NOT NULL)::bool AS disabled, coalesce(disabled_reason = 'removed', false)::bool AS removed FROM membership
 WHERE org_id = @org_id AND user_id = @user_id AND (expires_at IS NULL OR expires_at > now());
 
 -- name: IsSharedAccount :one

@@ -22,7 +22,7 @@ import (
 // the credentials, so callers may show, log and store it.
 type requestError struct {
 	code string
-	is   error // context.Canceled, DeadlineExceeded, ErrRefused or recordings.ErrSentOnce, for errors.Is
+	is   error // context.Canceled, DeadlineExceeded, ErrRefused, recordings.ErrSentOnce or ErrNotSent, for errors.Is
 }
 
 func (e *requestError) Error() string     { return e.code }
@@ -86,12 +86,10 @@ func transportWord(err error) string {
 	switch {
 	case errors.Is(err, context.Canceled):
 		return "canceled"
-	case errors.Is(err, safehttp.ErrAddressNotAllowed):
-		return "address not allowed"
+	case errors.Is(err, safehttp.ErrAddressNotAllowed), errors.As(err, &dns):
+		return "address not usable" // one word: the owner of a bucket learns no name and no address of the network
 	case errors.Is(err, errNotS3):
 		return "not an S3 answer"
-	case errors.As(err, &dns):
-		return "dns"
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return "refused"
 	case isTLS(err):

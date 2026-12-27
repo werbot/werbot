@@ -11,6 +11,26 @@ import (
 	"github.com/google/uuid"
 )
 
+const beginRemoval = `-- name: BeginRemoval :execrows
+UPDATE membership SET disabled_at = coalesce(disabled_at, now()), disabled_reason = 'removed', sessions_revoked_at = clock_timestamp()
+WHERE org_id = $1 AND user_id = $2 AND disabled_reason IS DISTINCT FROM 'removed'
+`
+
+type BeginRemovalParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// The first step of RemoveMember: DisableMembership with a reason that nobody enables again
+// (ErrRemoving). No row: the step is done. A member who is disabled already keeps the time.
+func (q *Queries) BeginRemoval(ctx context.Context, arg BeginRemovalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beginRemoval, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const disableMembership = `-- name: DisableMembership :exec
 UPDATE membership SET disabled_at = now(), disabled_reason = $1::text, sessions_revoked_at = clock_timestamp()
 WHERE org_id = $2 AND user_id = $3

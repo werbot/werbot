@@ -13,6 +13,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/werbot/werbot/internal/connectcli"
 )
 
 const dnsPort = 53
@@ -111,7 +113,8 @@ func accept(req *tcp.ForwarderRequest) *gonet.TCPConn {
 }
 
 // pipe copies both ways, passing each EOF on as a half-close, and closes
-// both once both directions ended.
+// both once both directions ended. When the local side a takes no more output,
+// its program has left: b closes after connectcli.LeaveDrain at the latest.
 func pipe(a, b io.ReadWriteCloser) {
 	done := make(chan struct{})
 	go func() {
@@ -119,7 +122,9 @@ func pipe(a, b io.ReadWriteCloser) {
 		closeWrite(b)
 		close(done)
 	}()
-	_, _ = io.Copy(a, b)
+	if _, err := io.Copy(a, b); err != nil {
+		defer time.AfterFunc(connectcli.LeaveDrain, func() { _ = b.Close() }).Stop() // ends a write that waits
+	}
 	closeWrite(a)
 	<-done
 	_ = a.Close()

@@ -46,6 +46,7 @@ func (s *chanStream) Write(p []byte) error {
 
 func (*chanStream) Resize(int, int) error                     { return nil }
 func (*chanStream) Command(*gatewayv1.ModeratorCommand) error { return nil }
+func (*chanStream) Taken(int) error                           { return nil }
 
 func (s *chanStream) Close(string) error {
 	s.once.Do(func() { close(s.done) })

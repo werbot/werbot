@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,6 +36,7 @@ func newBusyStand(t *testing.T) busyStand {
 	app := shortWaits(t, pool)
 	s := busyStand{svc: New(app, nil, Config{}), app: app, sys: dbtest.SystemPool(t, pool),
 		a: dbtest.NewFullTenant(t, pool, "a"), b: dbtest.NewFullTenant(t, pool, "b")}
+	s.svc.SetDeprovisionDeps((&fakeDeps{}).deps())
 	s.bob = s.a.Member
 	_, err := s.sys.Exec(t.Context(), "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", s.b.ID, s.bob)
 	require.NoError(t, err)
@@ -67,17 +69,25 @@ func (s busyStand) rows(t *testing.T, org uuid.UUID) (out string) {
 	return out
 }
 
+// changed returns the rows of before that after has not, and the other way round.
+func changed(before, after string) (gone, added []string) {
+	old, now := strings.Split(before, "\n"), strings.Split(after, "\n")
+	in := func(rows []string) func(string) bool { return func(r string) bool { return slices.Contains(rows, r) } }
+	return slices.DeleteFunc(slices.Clone(old), in(now)), slices.DeleteFunc(slices.Clone(now), in(old))
+}
+
 func (s busyStand) users(t *testing.T) int {
 	t.Helper()
 	return count(t, s.sys, "SELECT count(*) FROM users WHERE id = $1", s.bob)
 }
 
 // removal is a way by which bob goes: its call, the event of it and what the caller
-// reads when it does not get through after tries.
+// reads when it does not get through after tries. steps is its number of transactions, and
+// unfinished what the caller reads when the last one does not get through.
 type removal struct {
-	run            func(s busyStand) error
-	event, refusal string
-	tries          int
+	run                        func(s busyStand) error
+	event, refusal, unfinished string
+	tries, steps               int
 }
 
 func removals(t *testing.T, s busyStand) map[string]removal {
@@ -89,9 +99,11 @@ func removals(t *testing.T, s busyStand) map[string]removal {
 	}))
 	return map[string]removal{
 		"an owner removes the member": {func(s busyStand) error { return s.svc.RemoveMember(s.owner, s.bob) },
-			"member.remove", "the member has not been removed, try again later: unavailable", 3},
+			"member.remove", "the member has not been removed, try again later: unavailable",
+			"the access of the member is closed, but the removal is not finished, try again: unavailable", 3, 2},
 		"the member deletes the account": {func(s busyStand) error { return s.svc.ConfirmAccountDeletion(s.me, token) },
-			"profile.delete", "the account has not been deleted, try again later: unavailable", 1},
+			"profile.delete", "the account has not been deleted, try again later: unavailable",
+			"the account has not been deleted, try again later: unavailable", 1, 1},
 	}
 }
 
@@ -107,7 +119,7 @@ func eachRemoval(t *testing.T, check func(t *testing.T, s busyStand, r removal))
 }
 
 // TestRemovalTriesAgain: the locks are taken during the first try only. The second one
-// removes the member, with one event. Without anybody in the way it is one transaction.
+// removes the member, with one event. Without anybody in the way each step is one transaction.
 func TestRemovalTriesAgain(t *testing.T) {
 	s := newBusyStand(t)
 	held := s.hold(t)
@@ -118,14 +130,14 @@ func TestRemovalTriesAgain(t *testing.T) {
 	lockWaits(t, s.sys, false)
 	require.NoError(t, held.Rollback(t.Context()))
 	require.NoError(t, <-done)
-	assert.EqualValues(t, 2, s.app.Stat().AcquireCount()-before, "tries")
+	assert.EqualValues(t, 3, s.app.Stat().AcquireCount()-before, "two tries of the first step, one of the second")
 	assert.Less(t, time.Since(start), 5*time.Second)
 	assert.Zero(t, count(t, s.sys, "SELECT count(*) FROM membership WHERE org_id = $1 AND user_id = $2", s.a.ID, s.bob))
 	assert.Equal(t, 1, count(t, s.sys, "SELECT count(*) FROM audit_event WHERE action = 'member.remove'"))
 	eachRemoval(t, func(t *testing.T, s busyStand, r removal) {
 		before := s.app.Stat().AcquireCount()
 		require.NoError(t, r.run(s))
-		assert.EqualValues(t, 1, s.app.Stat().AcquireCount()-before, "nobody in the way: one transaction")
+		assert.EqualValues(t, r.steps, s.app.Stat().AcquireCount()-before, "nobody in the way: one transaction for each step")
 	})
 }
 
@@ -189,8 +201,9 @@ func TestRemovalEndsWithTheCall(t *testing.T) {
 }
 
 // TestRemovalBusyAtCommit: a deferred trigger gives up its wait, so the COMMIT fails with
-// 55P03 and not a statement. Once: the second try removes the member. In every try: the
-// answer says that the person is still there, and nothing has changed.
+// 55P03 and not a statement. Once: the second try removes the member. In every try: nothing
+// is deleted. The answer says that, and of a member whom an owner removes that the access is
+// closed, as it is.
 func TestRemovalBusyAtCommit(t *testing.T) {
 	failing := func(t *testing.T, s busyStand, commits int) {
 		owner := dbtest.OwnerPool(t, s.sys)
@@ -209,8 +222,16 @@ func TestRemovalBusyAtCommit(t *testing.T) {
 	eachRemoval(t, func(t *testing.T, s busyStand, r removal) {
 		failing(t, s, r.tries)
 		a, b := s.rows(t, s.a.ID), s.rows(t, s.b.ID)
-		require.EqualError(t, r.run(s), r.refusal)
-		assert.Equal(t, a, s.rows(t, s.a.ID))
+		require.EqualError(t, r.run(s), r.unfinished)
+		gone, added := changed(a, s.rows(t, s.a.ID))
+		if r.steps == 1 {
+			assert.Empty(t, append(gone, added...))
+		} else {
+			assert.Len(t, gone, 1, "the membership is written, nothing is deleted")
+			require.Len(t, added, 2)
+			assert.Regexp(t, `^audit_event .*"member.deprovision"`, added[0])
+			assert.Regexp(t, `^membership .*"disabled_reason": "removed"`, added[1])
+		}
 		assert.Equal(t, b, s.rows(t, s.b.ID))
 		require.NoError(t, r.run(s), "control: the same call later")
 	})

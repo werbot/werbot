@@ -43,15 +43,15 @@ var plainNames = map[string]string{
 	"internal/audit/export": "[auditlog.SupportKey] status",
 	"internal/credential": "address aud audience auth_method exp iat iss jti kind name org_id reason ref resource_id slot sub " +
 		"username werbot_instance werbot_org werbot_pool", // address: eventFor cuts it
-	"internal/identity": "challenge_id email email_change_requested email_changed fields fingerprint force from generation groups " +
-		"hosts_pending idp_id key_store kind llm_api_key method mfa name org_id purpose reason role source subject " +
-		"support_emergency_access team_id teams_added teams_removed to user_id", // llm_api_key: what happened to it
+	"internal/identity": "challenge_id domain email email_change_canceled email_change_requested email_changed fields fingerprint force from gateway_away generation groups " +
+		"hosts_pending idp_id key_store kind llm_api_key method mfa name org_id purpose reason role sessions source subject " +
+		"support_emergency_access team_id teams_added teams_removed to user_id via", // llm_api_key: what happened to it
 	"internal/identity/oauth": "[claimOrg] [claimRun] act agent_id client_id expires_at flow hostname label pkce reason " +
 		"redirect_uris resource_id scope sub", // redirect_uris: eventFor cuts them
 	"internal/identity/oidclogin": "allow_signup enabled idp_id issuer name subject",
 	"internal/instance":           "email name org_creation org_id",
-	"internal/inventory": "base_type ca_generation cert_sha256 client_ip detail domain expires_at fingerprint gateway_id hash host_id hostname " +
-		"instance_id instances max_uses minimum name new new_hash not_after old_hash relay serial ssh_address status token_id tool type ws_url",
+	"internal/inventory": "at base_type ca_generation cert_sha256 client_ip detail domain expires_at fingerprint gateway_id hash host_id hostname " +
+		"instance_id instances max_uses minimum name new new_hash not_after old_hash relay serial sessions sessions_unconfirmed ssh_address status token_id tool type ws_url",
 	"internal/modules":   "aud exp iat iss jti nbf sub",
 	"internal/orgdomain": "domain reason",
 	"internal/orglife": "accounts bucket by bytes code complete deleted_at deleted_by emptied endpoint exports hooks_failed left " +
@@ -63,7 +63,7 @@ var plainNames = map[string]string{
 		"failed front gateway_instance_id header_sso_unverified held key_fingerprint key_id kind left_out mode mount parent_id path paths reason reasons refetch " +
 		"resource_id rows session_id sp stage store t tables transport version version_id", // path: of a secret in a store; acs_url: eventFor cuts it
 	"internal/supportaccess": "access_lost duration expires_at method object org_id reason requester_name role session_id ticket user_id",
-	"internal/system":        "customer expires_at features from license_id to",
+	"internal/system":        "customer expires_at features from license_id to via",
 }
 
 // TestSupportTextIsDecided asks for a decision about every name in the data of an event,

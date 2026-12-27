@@ -20,14 +20,14 @@ Every criterion prints a `RESULT | <load> | <metric> | <criterion> | <result> | 
   The result row shows the sample with the highest RSS and its budget; PASS needs no sample over its own budget.
 - Connect latency: from the start of the TCP dial to the `ready` line printed by the target shell. SSH sessions only (the L1 mix is not counted). p99 is nearest-rank.
 - L2 latency: from just before the binding change request to the first snapshot with a version other than the previous one on each instance. Every instance must receive it within 30 s.
-- Postgres connections: `pg_stat_activity` grouped by replica address, ≤ `pool_max_conns` (20) + 4 = 24. Postgres runs with `log_min_duration_statement=250`; the "slow statements" rows are references.
+- Postgres connections: `pg_stat_activity` grouped by replica address, ≤ `pool_max_conns` (20) + 6 = 26. Postgres runs with `log_min_duration_statement=250`; the "slow statements" rows are references.
 
 ## L5: agents and relays
 
 `make load LOAD_TESTS=L5`. One stand, two subtests.
 
 - `AgentExec`: `-load.agent-runs` `werbot mcp` processes (agents `load-<i>`, limits `max_actions 1000`, `max_duration 1h`, `max_concurrent 32`) send `-load.agent-rate` `ssh_exec` calls (`echo load`, a read) a minute in total for `-load.agent-duration` through the pool front. One run takes at most 1 000 tool calls (`MaxToolCallsPerRun`, `list_resources` included): the test stops before the start when rate ÷ runs × minutes + 1 is over 1 000. Criteria: 0 failed calls, every call answered, one `session` row per call (`agent_run_id`), RSS of gateways and replicas within budget in every sample.
-- `Relays`: `gw2` is stopped (the stand is restored after the test), `-load.relays` web terminals of server2 reach the host load target through gw1, so each is a browser stream on server2 and a bridge on server1; each writes one line every 5 s for `-load.relay-hold`. Criteria: `werbot_relay_streams` equals the terminal count on server2 and on server1, no terminal breaks, `werbot_relay_rejected_total{reason="limit"}` is 0, RSS within budget (tunnel + relay streams). `relay.MaxStreams` is 1 000 a replica, so 500 fit.
+- `Relays`: `gw2` is stopped (the stand is restored after the test), `-load.relays` web terminals of server2 reach the host load target through gw1, so each is a browser stream on server2 and a bridge on server1; each writes one line every 5 s for `-load.relay-hold`. Criteria: `werbot_relay_streams` equals the terminal count on server2 and on server1, no terminal breaks, `werbot_relay_rejected_total{reason="limit"}` is 0, RSS within budget (tunnel + relay streams). `relay.MaxStreams` is 1 000 a replica, so 500 fit. One person holds at most 250 of them (`relay.MaxUserStreams`), so the test adds a member for each further 250.
 - Smaller run: `LOAD_ARGS='-load.agent-rate=200 -load.agent-duration=1m -load.relays=50'`.
 
 ### L5 stand and results

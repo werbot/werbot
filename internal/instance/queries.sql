@@ -22,3 +22,6 @@ UPDATE installation SET org_creation = @org_creation RETURNING org_creation;
 -- A page of the instance admins, the oldest account first.
 SELECT id, name, login, email FROM users WHERE instance_admin
 ORDER BY created_at, id LIMIT @row_limit OFFSET @row_offset;
+
+-- name: HasEmail :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = @id AND lower(email) = lower(@email::text));

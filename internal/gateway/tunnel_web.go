@@ -39,12 +39,14 @@ type WebTicket struct {
 // relayStream is a browser stream through the server: Read returns data, a
 // window size when cols > 0, or a moderator's command when cmd is not nil;
 // a close by the other side is a streamCloseError. Command sends an event
-// to a moderator. Close is idempotent.
+// to a moderator, Taken reports input that the session took. Close is
+// idempotent.
 type relayStream interface {
 	Read() (data []byte, cols, rows int, cmd *gatewayv1.ModeratorCommand, err error)
 	Write(p []byte) error
 	Resize(cols, rows int) error
 	Command(c *gatewayv1.ModeratorCommand) error
+	Taken(n int) error
 	Close(reason string) error
 }
 
@@ -209,6 +211,11 @@ func (s *tunnelStream) Resize(cols, rows int) error {
 // Command sends c to the moderator of the stream.
 func (s *tunnelStream) Command(c *gatewayv1.ModeratorCommand) error {
 	return s.send(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Moderator{Moderator: c}}, false)
+}
+
+// Taken reports that the session took n more bytes of input.
+func (s *tunnelStream) Taken(n int) error {
+	return s.send(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_InputTaken{InputTaken: uint32(n)}}, false) //nolint:gosec // the server sends less than 1 MiB ahead of the reports
 }
 
 // Close sends the close frame with reason and ends the request side.

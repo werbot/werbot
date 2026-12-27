@@ -63,6 +63,24 @@ func (q *Queries) DeleteOrgUserSessions(ctx context.Context, arg DeleteOrgUserSe
 	return result.RowsAffected(), nil
 }
 
+const findMemberByEmail = `-- name: FindMemberByEmail :one
+SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
+WHERE m.org_id = $1 AND m.support_request_id IS NULL AND lower(u.email) = $2
+`
+
+type FindMemberByEmailParams struct {
+	OrgID uuid.UUID
+	Email string
+}
+
+// GetMemberByEmail without the lock: whose sign-in it is, before it begins.
+func (q *Queries) FindMemberByEmail(ctx context.Context, arg FindMemberByEmailParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, findMemberByEmail, arg.OrgID, arg.Email)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getMemberByEmail = `-- name: GetMemberByEmail :one
 SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
 WHERE m.org_id = $1 AND m.support_request_id IS NULL AND lower(u.email) = $2 FOR NO KEY UPDATE OF u
@@ -179,4 +197,46 @@ func (q *Queries) SetExternalRole(ctx context.Context, arg SetExternalRoleParams
 	var role string
 	err := row.Scan(&role)
 	return role, err
+}
+
+const setExternalRoles = `-- name: SetExternalRoles :many
+WITH old AS MATERIALIZED (
+    SELECT user_id, role FROM membership WHERE org_id = $2 AND user_id = ANY($3::uuid[])
+        AND role NOT IN ('owner', $1) AND support_request_id IS NULL
+    ORDER BY user_id FOR NO KEY UPDATE
+)
+UPDATE membership m SET role = $1 FROM old WHERE m.org_id = $2 AND m.user_id = old.user_id
+RETURNING m.user_id, old.role
+`
+
+type SetExternalRolesParams struct {
+	Role  string
+	OrgID uuid.UUID
+	Users []uuid.UUID
+}
+
+type SetExternalRolesRow struct {
+	UserID uuid.UUID
+	Role   string
+}
+
+// SetExternalRole for each of users, by user_id: those whose role it changed, with the old one.
+func (q *Queries) SetExternalRoles(ctx context.Context, arg SetExternalRolesParams) ([]SetExternalRolesRow, error) {
+	rows, err := q.db.Query(ctx, setExternalRoles, arg.Role, arg.OrgID, arg.Users)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SetExternalRolesRow
+	for rows.Next() {
+		var i SetExternalRolesRow
+		if err := rows.Scan(&i.UserID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

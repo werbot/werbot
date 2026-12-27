@@ -22,7 +22,8 @@ func (e env) terminate(tx pgx.Tx) error {
 	if _, err := tx.Exec(bg, "UPDATE membership SET sessions_revoked_at = clock_timestamp() WHERE org_id = $1 AND user_id = $2", e.org, e.user); err != nil {
 		return err
 	}
-	return e.svc.TerminateUserSessions(bg, tx, e.org, e.user, "session_revoked")
+	_, _, err := e.svc.TerminateUserSessions(bg, tx, e.org, e.user, "session_revoked")
+	return err
 }
 
 // revokeSessions runs terminate in its own transaction; inTx runs inside it,
@@ -95,7 +96,8 @@ func TestStartOfDisabledMember(t *testing.T) {
 			return err
 		}
 		meanwhile = now()
-		return e.svc.TerminateUserSessions(bg, tx, e.org, e.user, "deprovision")
+		_, _, err := e.svc.TerminateUserSessions(bg, tx, e.org, e.user, "deprovision")
+		return err
 	}))
 
 	st := Start{OrgID: e.org, UserID: e.user, ResourceID: e.res, GatewayID: e.gw, InstanceID: e.a, ClientIP: netip.MustParseAddr("10.0.0.1")}

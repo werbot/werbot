@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,6 +58,7 @@ type Instance struct {
 	LastSeenAt                    *time.Time
 	Online                        bool
 	VersionStatus                 version.Status // set by List
+	Sessions                      int            // that it runs; set by List
 }
 
 // Gateways manages gateway pools, their instances and join tokens.
@@ -67,13 +69,17 @@ type Gateways struct {
 	webURL string // WERBOT_WEB_URL: the relay URL of a pool starts with it
 	broken hourly // pools whose host key cannot be opened, for the log
 
+	portion     int32                  // clearPortion
+	systemToken atomic.Pointer[[]byte] // hash of the last system token, see IsSystemToken
+
 	PlanLimits *limits.Service // nil: no limit of pools; set before the first Create
+	Sessions   SessionEnder    // nil: Delete and DeleteInstance leave the sessions alone; set before the first one
 }
 
 // NewGateways creates Gateways; keys seals the pool host keys with the key of
 // their organization, webURL is WERBOT_WEB_URL (RelayURL).
 func NewGateways(pool *pgxpool.Pool, ca CertIssuer, keys *orgkey.Keys, webURL string) *Gateways {
-	return &Gateways{pool: pool, ca: ca, keys: keys, webURL: webURL}
+	return &Gateways{pool: pool, ca: ca, keys: keys, webURL: webURL, portion: clearPortion}
 }
 
 // gatewayAdmin is the caller when it may manage gateways: an owner or admin.
@@ -165,13 +171,21 @@ func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 		if apps, err = loadApps(ctx, tx, p.OrgID); err != nil {
 			return err
 		}
+		counts, err := st.CountInstanceSessions(ctx, p.OrgID)
+		if err != nil {
+			return err
+		}
+		running := make(map[uuid.UUID]int, len(counts))
+		for _, c := range counts {
+			running[c.ID] = int(c.Sessions)
+		}
 		policy, err := versionPolicy(ctx, st)
 		if err != nil {
 			return err
 		}
 		for _, r := range rows {
 			in := toInstance(r)
-			in.VersionStatus = policy.Status(in.Version)
+			in.VersionStatus, in.Sessions = policy.Status(in.Version), running[in.ID]
 			byPool[r.GatewayID] = append(byPool[r.GatewayID], in)
 		}
 		return nil
@@ -191,39 +205,6 @@ func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 		out = append(out, gw)
 	}
 	return out, nil
-}
-
-// Delete removes a pool with its instances and join tokens; a pool that
-// still serves resources is ErrFailedPrecondition.
-func (g *Gateways) Delete(ctx context.Context, id uuid.UUID) error {
-	return g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
-		n, err := st.DeleteGateway(ctx, dbq.DeleteGatewayParams{ID: id, OrgID: p.OrgID})
-		if isConstraintViolation(err, "resource_gateway_fk") { // RESTRICT: SQLSTATE 23001
-			return fmt.Errorf("%w: gateway still serves resources", apperr.ErrFailedPrecondition)
-		}
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return errGatewayNotFound
-		}
-		return userActor(ctx, p).audit(ctx, tx, p.OrgID, "gateway.delete", "gateway", id, nil)
-	})
-}
-
-// DeleteInstance removes one instance; its certificate stops authenticating.
-func (g *Gateways) DeleteInstance(ctx context.Context, id uuid.UUID) error {
-	return g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
-		gatewayID, err := st.DeleteInstance(ctx, dbq.DeleteInstanceParams{ID: id, OrgID: p.OrgID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("gateway instance not found: %w", apperr.ErrNotFound)
-		}
-		if err != nil {
-			return err
-		}
-		return userActor(ctx, p).audit(ctx, tx, p.OrgID, "gateway.instance.delete", "gateway_instance", id,
-			map[string]any{"gateway_id": gatewayID.String()})
-	})
 }
 
 // InstanceModules returns the modules an instance of orgID runs, as its last

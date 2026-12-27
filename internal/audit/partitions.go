@@ -16,11 +16,17 @@ import (
 // next after identity's setupLock.
 const partitionsLock int64 = 0x574552424f540003
 
-// partitionAttempts bounds the retries of EnsurePartitions after a lock timeout.
-const partitionAttempts = 3
+// lockAttempts bounds the retries of retryLocks.
+const lockAttempts = 3
 
 // lockNotAvailable is SQLSTATE lock_not_available (lock_timeout).
 const lockNotAvailable = "55P03"
+
+// deadlockDetected is SQLSTATE deadlock_detected.
+const deadlockDetected = "40P01"
+
+// queryCanceled is SQLSTATE query_canceled (statement_timeout).
+const queryCanceled = "57014"
 
 // EnsurePartitions creates the missing monthly partitions of audit_event and
 // query_event from the current UTC month through three months ahead.
@@ -32,16 +38,20 @@ const lockNotAvailable = "55P03"
 // concurrent callers (bootstrap and the job on several replicas) are
 // serialized by an advisory lock.
 func EnsurePartitions(ctx context.Context, pool *pgxpool.Pool) error {
-	var err error
-	for range partitionAttempts {
-		if err = ensurePartitions(ctx, pool); !isLockTimeout(err) {
-			break
-		}
-	}
-	if err != nil {
+	if err := retryLocks(func() error { return ensurePartitions(ctx, pool) }); err != nil {
 		return fmt.Errorf("audit partitions: %w", err)
 	}
 	return nil
+}
+
+// retryLocks repeats fn after a lock timeout or a deadlock, at most lockAttempts times in all.
+func retryLocks(fn func() error) (err error) {
+	for range lockAttempts {
+		if err = fn(); !isLockTimeout(err) && !hasCode(err, deadlockDetected) {
+			break
+		}
+	}
+	return err
 }
 
 func ensurePartitions(ctx context.Context, pool *pgxpool.Pool) error {
@@ -58,7 +68,11 @@ SELECT werbot_month_partitions('query_event', now(), now() + interval '3 months'
 	})
 }
 
-func isLockTimeout(err error) bool {
+func isLockTimeout(err error) bool { return hasCode(err, lockNotAvailable) }
+
+func isStatementTimeout(err error) bool { return hasCode(err, queryCanceled) }
+
+func hasCode(err error, code string) bool {
 	pe, ok := errors.AsType[*pgconn.PgError](err)
-	return ok && pe.Code == lockNotAvailable
+	return ok && pe.Code == code
 }

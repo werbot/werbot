@@ -35,7 +35,8 @@ func (e *LimitError) Unwrap() []error {
 // Service gives the limits of organizations (For). A nil Service has none.
 type Service struct {
 	plans   *Plans
-	ignored sync.Map // ignoredKey → struct{}: the warnings given
+	cloud   func() bool // whether the license has the feature cloud; nil: no
+	ignored sync.Map    // ignoredKey → struct{}: the warnings given
 }
 
 type ignoredKey struct {
@@ -46,13 +47,26 @@ type ignoredKey struct {
 // New returns the limits set by plans and by org_limit.
 func New(plans *Plans) *Service { return &Service{plans: plans} }
 
+// HasSource reports whether plans come from a source, for which For can wait.
+func (s *Service) HasSource() bool { return s != nil && s.plans.HasSource() }
+
+// SetCloud gives Cloud the answer of the license, before the server serves.
+func (s *Service) SetCloud(licensed func() bool) { s.cloud = licensed }
+
+// Cloud reports whether this installation is a cloud, where anybody may sign up and every
+// organization has a plan of its own: plans come from a source and the license has the
+// feature cloud. A source alone is no sign of it, for every server with the module cloud has
+// one. It asks no source, so it can be called in a transaction.
+func (s *Service) Cloud() bool { return s.HasSource() && s.cloud != nil && s.cloud() }
+
 // Org is an organization with the limits of its plan, as For found them. The
 // zero Org has no limits, whatever org_limit says; a nil Service and an
-// unknown plan give one.
+// unknown plan give one, in a cloud with Free.
 type Org struct {
 	svc    *Service // nil: no limits
 	id     uuid.UUID
 	limits map[sdk.Limit]int64
+	free   bool
 	err    error // the caller of For gave up: no limit can be read
 
 	invalidated func() bool // of ForDeletion: the plan is out of date by now
@@ -81,10 +95,14 @@ func (s *Service) For(ctx context.Context, orgID uuid.UUID) Org {
 		return Org{svc: s, err: fmt.Errorf("limits: read plan: %w", err)}
 	}
 	if !known {
-		return Org{}
+		return Org{free: s.Cloud()}
 	}
-	return Org{svc: s, id: orgID, limits: plan.Limits}
+	return Org{svc: s, id: orgID, limits: plan.Limits, free: plan.State == sdk.PlanFree}
 }
+
+// Free reports whether the plan of the organization has the state free. In a cloud an
+// unknown plan counts as free too: a stranger may be on it. Elsewhere it does not.
+func (o Org) Free() bool { return o.free }
 
 // Value returns the limit l: the smaller of the plan and org_limit. limited
 // is false when neither sets one. A value of a counting limit is at least 0,

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -50,6 +51,7 @@ func NewRootCommand(env cli.Env, opts Options) *cobra.Command {
 					return err
 				}
 				logger := logging.New(env.Stdout, level, format)
+				setDefaultLog(cmd.Context(), logger)
 				if err := initGatewayModules(cmd.Context(), &gcfg, sdk.Modules(), logger); err != nil {
 					return err
 				}
@@ -63,12 +65,16 @@ func NewRootCommand(env cli.Env, opts Options) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return webui.Run(cmd.Context(), cfg, uiFS(), logging.New(env.Stdout, cfg.LogLevel, cfg.LogFormat))
+				logger := logging.New(env.Stdout, cfg.LogLevel, cfg.LogFormat)
+				setDefaultLog(cmd.Context(), logger)
+				return webui.Run(cmd.Context(), cfg, uiFS(), logger)
 			},
 		},
 		migrateCommand(env),
 		setupCommand(env),
 		purgeLeaveStorageCommand(env),
+		installationCommand(env),
+		inviteOwnerCommand(env, opts),
 		cli.VersionCommand(env),
 		&cobra.Command{
 			Use: "healthcheck", Short: "Probe /healthz of the local server", Args: cobra.NoArgs,
@@ -96,6 +102,7 @@ func runServer(ctx context.Context, args []string, env cli.Env, opts Options) er
 		return err
 	}
 	logger := logging.New(env.Stdout, cfg.LogLevel, cfg.LogFormat)
+	setDefaultLog(ctx, logger)
 	box, err := secretbox.New(cfg.SecretKey, cfg.PreviousSecretKeys)
 	if err != nil {
 		return err
@@ -112,6 +119,21 @@ func runServer(ctx context.Context, args []string, env cli.Env, opts Options) er
 		return err
 	}
 	defer pool.Close()
+	inst := newInstallation(cfg, pool, logger)
+	defer inst.remind(ctx)()
 	return serve(ctx, cfg, logger, pool, mods, uiFS(), serveOpts{CA: boot.CA, Signer: boot.Signer, Box: box,
-		WithGateway: withGateway, Getenv: env.Getenv, LicenseKeys: opts.LicenseKeys, OrgPlans: opts.OrgPlans})
+		WithGateway: withGateway, Getenv: env.Getenv, LicenseKeys: opts.LicenseKeys, OrgPlans: opts.OrgPlans, Hold: inst.hold, Standing: inst.standing.Load})
+}
+
+// setDefaultLog makes logger the default of slog, for the calls without a
+// logger of their own, and of the log package at level Error: net/http reports
+// a panic there, which no log level may hide. Only a role that runs as its
+// binary does it: a server inside another process, as in a test, leaves the
+// default of that process alone.
+func setDefaultLog(ctx context.Context, logger *slog.Logger) {
+	if cli.Name(ctx) == "" {
+		return
+	}
+	slog.SetLogLoggerLevel(slog.LevelError)
+	slog.SetDefault(logger)
 }

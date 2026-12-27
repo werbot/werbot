@@ -87,14 +87,32 @@ func Start(t testing.TB, o Options) *DB {
 	d.wg.Go(func() { d.accept(ln) })
 	t.Cleanup(func() {
 		_ = ln.Close()
-		d.mu.Lock()
-		for c := range d.open {
-			_ = c.Close()
-		}
-		d.mu.Unlock()
+		d.CloseConns(nil)
 		d.wg.Wait()
 	})
 	return d
+}
+
+// CloseConns closes the open connections, as a server that shuts down does or
+// one whose wait_timeout is over; goodbye, when not nil, goes out before.
+func (d *DB) CloseConns(goodbye []byte) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for c := range d.open {
+		if goodbye != nil {
+			_, _ = c.Write(goodbye)
+		}
+		_ = c.Close()
+	}
+}
+
+// WriteOnly writes b to the open connections and leaves them open.
+func (d *DB) WriteOnly(b []byte) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for c := range d.open {
+		_, _ = c.Write(b)
+	}
 }
 
 // Conns is the number of connections the database accepted.

@@ -62,6 +62,9 @@ func TestHoldDenied(t *testing.T) {
 		assert.Equal(t, "werbot: query denied: "+msg, pe.Message)
 		assert.Equal(t, "1", value(t, conn, "select a from t"), "the session lives; the row is unchanged")
 	}
+	rec.approveErr = gateway.ErrTooManyApprovals
+	_, qerr := conn.Exec(t.Context(), "UPDATE t SET a = 2 WHERE id = 1").ReadAll()
+	assert.Equal(t, "werbot: query not run: too many approval requests, try again in a minute", pgErr(t, qerr).Message)
 	assert.Equal(t, "1", value(t, owner, "select a from t"))
 }
 

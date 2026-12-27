@@ -17,7 +17,7 @@ func (g *gateRun) await(ctx context.Context, s *Session, c Connector) error {
 		started, refused, text := g.started, g.refused, g.waitText
 		g.mu.Unlock()
 		switch {
-		case refused != nil:
+		case errors.Is(refused, ErrGateDenied): // else the client left, and ctx ends as well
 			return refused
 		case started:
 			return nil

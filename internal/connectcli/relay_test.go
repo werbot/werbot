@@ -64,13 +64,16 @@ func TestDialStepTimeout(t *testing.T) {
 
 // The end of ctx stops the search: the later ways are not tried.
 func TestDialCanceled(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0") // connects, never answers the upgrade
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = silent.Close() })
 	relay := startRelay(t, false, upgraded(greets))
 	ep := relay.endpoint(relay.srv.URL)
-	ep.SSHAddress = "192.0.2.1:2222" // TEST-NET-1
+	ep.WSURL = "ws://" + silent.Addr().String()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer time.AfterFunc(100*time.Millisecond, cancel).Stop()
-	_, err := Dial(ctx, ep)
-	require.Error(t, err)
+	_, err = Dial(ctx, ep)
+	require.ErrorIs(t, err, context.Canceled)
 	assert.NotContains(t, err.Error(), "relay")
 	assert.Empty(t, relay.seen())
 }
@@ -91,6 +94,8 @@ func TestDialRelayErrors(t *testing.T) {
 		{429, testToken, "soon", "too many relayed connections; try again later (429)"},
 		{429, testToken, "", "too many relayed connections; try again later (429)"},
 		{503, "try again later", "", "the server cannot open the relay now; try again later (503)"},
+		{503, testToken + heldText, "", "the server cannot open the relay now; try again later (503)"},
+		{502, heldText, "", "the server answered 502 Bad Gateway"},
 		{502, testToken, "", "the server answered 502 Bad Gateway"},
 	} {
 		relay := startRelay(t, false, func(w http.ResponseWriter, _ *http.Request) {
@@ -187,4 +192,15 @@ func TestDialRelayNeedsTLS(t *testing.T) {
 		assert.EqualError(t, err, "relay "+ep.RelayURL+": relay needs https: the server is https", server)
 	}
 	assert.Len(t, plain.seen(), 1, "nothing was sent")
+}
+
+// A held server says so in its 503, and the user reads that.
+func TestAnswerTextHeld(t *testing.T) {
+	const want = "Werbot is waiting for its operator to confirm this installation, contact your administrator"
+	relay := startRelay(t, false, func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, want, http.StatusServiceUnavailable)
+	})
+	ep := relay.endpoint(relay.srv.URL)
+	_, err := Dial(t.Context(), ep)
+	assert.EqualError(t, err, "relay "+ep.RelayURL+": "+want)
 }

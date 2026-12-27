@@ -2364,7 +2364,8 @@ type EndSessionRequest struct {
 	// gate_denied: a session gate refused the session before it started;
 	// pii_filter_failed: the session's output filter failed;
 	// support_access: the support access of the user has ended (access_left);
-	// logout: the user logged out of an application (http sessions)
+	// logout: the user logged out of an application (http sessions);
+	// gateway_removed: the server said that the instance does not exist
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	// final totals; unset keeps the stored ones; session_id must equal session_id above
 	Counters *SessionCounters `protobuf:"bytes,3,opt,name=counters,proto3" json:"counters,omitempty"`
@@ -3900,12 +3901,12 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"credential\x18\x01 \x01(\v2\x16.gateway.v1.CredentialR\n" +
 	"credential\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xfa\x05\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x8b\x06\n" +
 	"\x11EndSessionRequest\x12'\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\xfa\x01\n" +
-	"\x06reason\x18\x02 \x01(\tB\xe1\x01\xbaH\xdd\x01r\xda\x01R\x06closedR\x05errorR\x0einternal_errorR\x10gateway_shutdownR\x15recording_unavailableR\fidle_timeoutR\fmax_durationR\x0eaccess_revokedR\fpolicy_staleR\n" +
-	"terminatedR\x12module_unavailableR\vgate_deniedR\x11pii_filter_failedR\x0esupport_accessR\x06logoutR\x06reason\x127\n" +
+	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\x8b\x02\n" +
+	"\x06reason\x18\x02 \x01(\tB\xf2\x01\xbaH\xee\x01r\xeb\x01R\x06closedR\x05errorR\x0einternal_errorR\x10gateway_shutdownR\x15recording_unavailableR\fidle_timeoutR\fmax_durationR\x0eaccess_revokedR\fpolicy_staleR\n" +
+	"terminatedR\x12module_unavailableR\vgate_deniedR\x11pii_filter_failedR\x0esupport_accessR\x06logoutR\x0fgateway_removedR\x06reason\x127\n" +
 	"\bcounters\x18\x03 \x01(\v2\x1b.gateway.v1.SessionCountersR\bcounters\x12 \n" +
 	"\texit_code\x18\x04 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12/\n" +
 	"\routput_sha256\x18\x05 \x01(\fB\n" +

@@ -10,6 +10,7 @@ import (
 	"github.com/werbot/werbot/internal/instance/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rpcid"
@@ -58,8 +59,8 @@ func (s *Service) ListAdmins(ctx context.Context, page, pageSize int) ([]Admin, 
 // it anew, the support access of that person ends at the commit and the requests that
 // wait now. The memberships and sessions stay. Somebody without the right and an unknown
 // id are apperr.ErrNotFound; the last one who can manage the installation is
-// apperr.ErrFailedPrecondition. When the database gave up a wait, nothing has changed
-// (errNotTaken).
+// apperr.ErrFailedPrecondition. While others hold the account it tries again a few times
+// and leaves the installation free meanwhile; after that nothing has changed (errNotTaken).
 func (s *Service) RemoveAdmin(ctx context.Context, userID string) error {
 	p, err := browserAdmin(ctx)
 	if err != nil {
@@ -69,7 +70,10 @@ func (s *Service) RemoveAdmin(ctx context.Context, userID string) error {
 	if err != nil {
 		return err
 	}
-	err = s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) error {
+	begin := func(ctx context.Context, fn func(pgx.Tx) error) error {
+		return dbx.System(ctx, s.pool, dbx.ReasonInstance, fn)
+	}
+	return dbx.Again(ctx, errNotTaken, begin, func(ctx context.Context, tx pgx.Tx) error {
 		email, err := s.orgs.RemoveInstanceAdmin(ctx, tx, p.UserID, id)
 		if err != nil {
 			return err
@@ -80,5 +84,4 @@ func (s *Service) RemoveAdmin(ctx context.Context, userID string) error {
 		return audit(ctx, tx, p, auditlog.Event{Action: "instance.admin.remove", TargetType: "user", TargetID: id.String(),
 			Data: map[string]any{"email": email}})
 	})
-	return orBusy(ctx, err, "taking the right of an instance admin away", errNotTaken)
 }

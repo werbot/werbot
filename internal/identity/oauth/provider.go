@@ -92,7 +92,7 @@ func New(pool *pgxpool.Pool, keys *Keys, users Users, agents Agents, cfg Config)
 	mux.HandleFunc("/.well-known/oauth-authorization-server", meta)
 	logins := []string{st.client.LoginURL(""), appClient{webURL: cfg.WebURL}.LoginURL("")}
 	return &Provider{
-		handler: postOnly(withReqInfo(clients, st, refuseNonObjectClaims(withIss(cfg.Issuer, logins, limitToken(pool, mux))))),
+		handler: postOnly(withReqInfo(clients, st, refuseNonObjectClaims(withIss(cfg.Issuer, logins, limitToken(pool, busyAnswer(mux)))))),
 		pool:    pool, users: users, agents: agents, clients: clients, webURL: cfg.WebURL, mcpResource: st.mcpResource,
 		apps: cfg.Apps, appKeys: cfg.AppKeys, issuer: cfg.Issuer,
 		verifier: op.NewAccessTokenVerifier(cfg.Issuer, kidKeySet{keys}, op.WithSupportedAccessTokenSigningAlgorithms(string(jose.ES256))),

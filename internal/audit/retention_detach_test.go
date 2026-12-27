@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
 // waitLock waits until a statement of this database LIKE query waits for a lock.
@@ -74,7 +75,7 @@ func (e retEnv) runAsync(t *testing.T) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		done <- audit.NewRetention(e.pool, 720*time.Hour, nil, slog.New(slog.DiscardHandler)).Run(context.Background(), time.Now())
+		done <- audit.NewRetention(e.pool, 720*time.Hour, nil, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Run(context.Background(), time.Now())
 	}()
 	return done
 }

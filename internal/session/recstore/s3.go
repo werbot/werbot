@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -48,9 +49,12 @@ type S3 struct {
 
 // triedOnce ends the attempts at an address that safehttp refuses, and at an
 // answer that ownClient refuses: the next one fails too, and the pauses between
-// them would use up the time of the caller, who would read a timeout.
+// them would use up the time of the caller, who would read a timeout. A name that
+// does not resolve is tried once too, also when the resolver only failed: more
+// attempts would tell it from a refused address by the time they take.
 var triedOnce = retry.IsErrorRetryableFunc(func(err error) aws.Ternary {
-	if _, long := errors.AsType[*http.MaxBytesError](err); long || errors.Is(err, errNotS3) || errors.Is(err, safehttp.ErrAddressNotAllowed) {
+	_, long := errors.AsType[*http.MaxBytesError](err)
+	if _, dns := errors.AsType[*net.DNSError](err); long || dns || errors.Is(err, errNotS3) || errors.Is(err, safehttp.ErrAddressNotAllowed) {
 		return aws.FalseTernary
 	}
 	return aws.UnknownTernary
@@ -60,8 +64,9 @@ var triedOnce = retry.IsErrorRetryableFunc(func(err error) aws.Ternary {
 // AWS credential chain. hc, when not nil, is the HTTP client of a bucket that is
 // not the operator's; it needs static keys, so the credentials of the server
 // never sign a request to another party. logger gets the cause of a failed
-// request of the operator's bucket, never of one with hc.
-func NewS3(ctx context.Context, cfg config.RecordingsS3, hc *http.Client, logger *slog.Logger) (*S3, error) {
+// request of the operator's bucket, never of one with hc. opts are the last to change
+// the options of the client, when it has its HTTP client.
+func NewS3(ctx context.Context, cfg config.RecordingsS3, hc *http.Client, logger *slog.Logger, opts ...func(*s3.Options)) (*S3, error) {
 	if hc != nil && cfg.AccessKey == "" {
 		return nil, errors.New("recstore: a bucket with its own HTTP client needs static keys")
 	}
@@ -83,15 +88,15 @@ func NewS3(ctx context.Context, cfg config.RecordingsS3, hc *http.Client, logger
 	}
 	var client *s3.Client
 	if cfg.AccessKey != "" {
-		opts := s3.Options{Credentials: credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, "")}
-		apply(&opts)
-		client = s3.New(opts)
+		static := s3.Options{Credentials: credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, "")}
+		apply(&static)
+		client = s3.New(static, opts...)
 	} else {
 		awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.Region))
 		if err != nil {
 			return nil, fmt.Errorf("load aws config: %w", err)
 		}
-		client = s3.NewFromConfig(awsCfg, apply)
+		client = s3.NewFromConfig(awsCfg, append([]func(*s3.Options){apply}, opts...)...)
 	}
 	if hc != nil {
 		logger = nil // the other party writes the cause, and it names the customer's endpoint

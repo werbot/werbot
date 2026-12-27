@@ -75,7 +75,7 @@ func (h *Handler) UpdateMemberRole(ctx context.Context, req *connect.Request[wer
 		return nil, apperr.ToConnect(err)
 	}
 	if err := h.svc.UpdateMemberRole(ctx, id, roleFromProto(req.Msg.GetRole())); err != nil {
-		return nil, apperr.ToConnect(err)
+		return nil, apperr.Busy(err)
 	}
 	return connect.NewResponse(&werbotv1.UpdateMemberRoleResponse{}), nil
 }
@@ -106,7 +106,7 @@ func (h *Handler) ReactivateMember(ctx context.Context, req *connect.Request[wer
 		return nil, apperr.ToConnect(err)
 	}
 	if err := h.svc.ReactivateMember(ctx, p, id); err != nil {
-		return nil, apperr.ToConnect(err)
+		return nil, apperr.Busy(err)
 	}
 	return connect.NewResponse(&werbotv1.ReactivateMemberResponse{}), nil
 }

@@ -44,14 +44,17 @@ const unavailable: Partial<Record<string, () => string>> = {
 	'the organization has not been changed, try again later': m.error_org_not_changed,
 	'the organization has not been deleted, try again later': m.error_org_not_deleted,
 	'the member has not been removed, try again later': m.error_member_not_removed,
+	'the access of the member is closed, but the removal is not finished, try again': m.error_member_removal_unfinished,
 	'the account has not been deleted, try again later': m.error_account_not_deleted,
 	'the account of a support requester is in use, try again later': m.error_support_requester_busy,
 	'busy, try again later': m.error_busy,
+	'too many calls of this kind at the moment, nothing has changed, try again later': m.error_busy,
 	'the right has not been taken away, try again later': m.error_admin_not_removed
 };
 
-// refusals of support access and of what a person of support does: the general text of their code says too little
+// refusals of support access, of what a person of support does and of a member who is being removed: the general text of their code says too little
 const refusedState: Partial<Record<string, () => string>> = {
+	'the removal of the member is not finished: finish it first': m.error_member_removing,
 	'request is not pending': m.error_request_not_pending,
 	'access is not active': m.error_support_not_active,
 	'requester is no longer an instance admin': m.error_support_requester_not_admin,
@@ -65,7 +68,10 @@ const refusedState: Partial<Record<string, () => string>> = {
 	'email delivery is not configured': m.error_no_mail_delivery,
 	'no enabled owner to notify': m.error_support_no_owner,
 	'last instance admin: another one must be able to manage the installation; that takes an enabled membership in an organization that is not being deleted, and there a sign-in with a password or a verified email domain':
-		m.error_last_admin
+		m.error_last_admin,
+	'your name contains a web address, change it in your profile to invite people': m.error_invite_name_web_address,
+	'the name of the organization contains a web address, so it cannot invite people': m.error_invite_org_web_address,
+	'no active owner could sign in after this: an owner needs a password or an enabled identity provider': m.error_no_owner_sign_in
 };
 const denied: Partial<Record<string, () => string>> = {
 	'not allowed for support access': m.error_support_not_allowed,
@@ -73,10 +79,23 @@ const denied: Partial<Record<string, () => string>> = {
 	'you are no longer an instance admin': m.instance_admins_removed_self,
 	// the step-up dialog was closed
 	'mfa required': m.error_mfa_required,
-	'membership disabled': m.error_member_disabled
+	'membership disabled': m.error_member_disabled,
+	'the domain is not verified by the organization, verify it or invite the person': m.auth_domain_not_verified
 };
 const exists: Partial<Record<string, () => string>> = { 'support request already open': m.error_support_open_request };
-const exhausted: Partial<Record<string, () => string>> = { 'too many support requests': m.error_support_too_many };
+const exhausted: Partial<Record<string, () => string>> = {
+	'too many support requests': m.error_support_too_many,
+	'too many requests for approval, try again in a minute': m.error_too_many_asks
+};
+// names that the server refuses: blank, too long, or not fit for the letters to strangers that carry them
+const badName: Partial<Record<string, () => string>> = {
+	'name must be 1 to 128 characters and not blank': m.error_name_length,
+	'name contains invisible characters': m.error_name_invisible,
+	'name contains a web address': m.error_name_web_address,
+	'organization name must be 1 to 128 characters and not blank': m.error_org_name_length,
+	'organization name contains invisible characters': m.error_org_name_invisible,
+	'organization name contains a web address': m.error_org_name_web_address
+};
 const missing: Partial<Record<string, () => string>> = { 'organization not found': m.error_org_gone };
 
 // when an emergency access is possible again: the server names the time in UTC, the reader gets it in their own zone
@@ -89,20 +108,35 @@ function emergencyLater(text: string): string {
 	return why === 'support access was denied' ? m.error_support_emergency_denied(params) : m.error_support_emergency_used(params);
 }
 
+// limits that name the time from which the next call is allowed, in UTC; the reader gets it in their own zone
+const limitedUntil = /^(.+), possible again at (\S+)$/;
+const limited: Partial<Record<string, (params: { time: string }) => string>> = {
+	'too many invitations': m.error_invite_too_many,
+	'too many letters to this address': m.error_letters_too_many,
+	'too many changes of the email': m.error_email_change_too_many
+};
+
+function laterText(text: string): string {
+	const [, what, at] = limitedUntil.exec(text) ?? [];
+	return (what && limited[what]?.({ time: new Date(at).toLocaleString() })) || '';
+}
+
 const precondition = /: failed precondition$/;
 
 export function errorMessage(e: unknown): string {
 	const c = ConnectError.from(e);
 	const limit = c.code === Code.FailedPrecondition ? planLimitName(c.rawMessage) : null;
 	if (limit) return m.error_plan_limit_reached({ limit: limitLabel(limit) });
+	const exhaustedReason = reason(e, Code.ResourceExhausted, /: too many requests$/);
 	const own =
 		unavailable[reason(e, Code.Unavailable, /: unavailable$/)] ??
 		refusedState[reason(e, Code.FailedPrecondition, precondition)] ??
 		denied[reason(e, Code.PermissionDenied, /: permission denied$/)] ??
 		exists[reason(e, Code.AlreadyExists, /: already exists$/)] ??
-		exhausted[reason(e, Code.ResourceExhausted, /: too many requests$/)] ??
+		exhausted[exhaustedReason] ??
+		badName[reason(e, Code.InvalidArgument, /: invalid argument$/)] ??
 		missing[reason(e, Code.NotFound, /: not found$/)];
-	return orgStateText(e) || emergencyLater(reason(e, Code.FailedPrecondition, precondition)) || (own ?? messages[c.code] ?? m.error_unknown)();
+	return orgStateText(e) || emergencyLater(reason(e, Code.FailedPrecondition, precondition)) || laterText(exhaustedReason) || (own ?? messages[c.code] ?? m.error_unknown)();
 }
 
 /** What the server says when the organization is not active or its plan is frozen; '' for any other error. A page that has its own text for a FailedPrecondition asks here first. */

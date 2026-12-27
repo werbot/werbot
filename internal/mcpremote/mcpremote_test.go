@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -214,6 +215,7 @@ func TestPausedRunIsToolError(t *testing.T) {
 	for err, want := range map[error]string{
 		fmt.Errorf("agent run is paused: %w", apperr.ErrFailedPrecondition): "agent run is paused: failed precondition",
 		errors.New("pgx: connection refused"):                               "internal error",
+		fmt.Errorf("start: %w", &pgconn.PgError{Code: "55P03"}):             "busy, try again later",
 	} {
 		s.runs.err = err
 		res, cerr := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "ssh_exec", Arguments: map[string]any{"resource": "web1", "command": "id"}})

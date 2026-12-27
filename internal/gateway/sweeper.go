@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 
@@ -29,6 +30,23 @@ const (
 	causeMax     endCause = "max_duration"
 	causeRevoked endCause = "access_revoked"
 )
+
+// accessTaken reports whether cause ended a session because its access is gone: revoked
+// or over, over with the support access, terminated (by an administrator, the server or a
+// gate), not to be confirmed in a strict organization or by a removed gateway, or without
+// its recording. An end cause that is not listed here takes the access too. A session that
+// ended by itself or whose client left has none.
+func accessTaken(cause error) bool {
+	c, ok := errors.AsType[endCause](cause)
+	if !ok {
+		return false
+	}
+	switch c {
+	case causeIdle, causeMax, causeShutdown, causeInternal, causeLost, EndReasonFilterFailed:
+		return false
+	}
+	return true
+}
 
 // sweep ends sessions past their idle timeout or max duration, and every session
 // of a strict organization whose policy is stale, every sweepEvery. It
@@ -137,9 +155,9 @@ func (p *Pipeline) granted(id uuid.UUID) func() bool {
 		if pol == nil {
 			return true
 		}
-		_, stale := p.stale(now)
+		_, cause := p.stale(now)
 		_, ok := recheck(pol, e, now)
-		return ok && !stale
+		return ok && cause == nil
 	}
 }
 

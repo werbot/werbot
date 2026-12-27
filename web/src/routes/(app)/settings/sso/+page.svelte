@@ -10,6 +10,7 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { selectOpen } from '#lib/selectOpen.js';
+	import DomainNeeded from '#lib/orgdomains/DomainNeeded.svelte';
 	import ClaimsMappingEditor from '#lib/sso/ClaimsMappingEditor.svelte';
 	import IdpForm from '#lib/sso/IdpForm.svelte';
 	import { fromDraft, toDraft, type IdpDraft } from '#lib/sso/idpDraft.js';
@@ -113,6 +114,7 @@
 </PageHeader>
 <PageBody flush>
 	{#if !owner}<Banner tone="info">{m.sso_owner_only()}</Banner>{/if}
+	<DomainNeeded />
 	{#if failed}
 		<LoadFailed onretry={load} />
 	{:else if !loaded}

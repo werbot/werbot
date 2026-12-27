@@ -64,7 +64,10 @@ type GetSetupStateResponse struct {
 	NeedsSetup bool                   `protobuf:"varint,1,opt,name=needs_setup,json=needsSetup,proto3" json:"needs_setup,omitempty"`
 	// The installation was set up and nobody has an account any more: an operator
 	// runs `werbot-server setup` on the server.
-	NoAccounts    bool `protobuf:"varint,2,opt,name=no_accounts,json=noAccounts,proto3" json:"no_accounts,omitempty"`
+	NoAccounts bool `protobuf:"varint,2,opt,name=no_accounts,json=noAccounts,proto3" json:"no_accounts,omitempty"`
+	// The installation is a cloud, where people may sign up themselves. The login
+	// page asks only there whether the sign-up is open.
+	Cloud         bool `protobuf:"varint,3,opt,name=cloud,proto3" json:"cloud,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -109,6 +112,13 @@ func (x *GetSetupStateResponse) GetNeedsSetup() bool {
 func (x *GetSetupStateResponse) GetNoAccounts() bool {
 	if x != nil {
 		return x.NoAccounts
+	}
+	return false
+}
+
+func (x *GetSetupStateResponse) GetCloud() bool {
+	if x != nil {
+		return x.Cloud
 	}
 	return false
 }
@@ -1970,12 +1980,13 @@ var File_werbot_v1_auth_proto protoreflect.FileDescriptor
 const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\n" +
 	"\x14werbot/v1/auth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14werbot/v1/user.proto\"\x16\n" +
-	"\x14GetSetupStateRequest\"Y\n" +
+	"\x14GetSetupStateRequest\"o\n" +
 	"\x15GetSetupStateResponse\x12\x1f\n" +
 	"\vneeds_setup\x18\x01 \x01(\bR\n" +
 	"needsSetup\x12\x1f\n" +
 	"\vno_accounts\x18\x02 \x01(\bR\n" +
-	"noAccounts\"\xea\x01\n" +
+	"noAccounts\x12\x14\n" +
+	"\x05cloud\x18\x03 \x01(\bR\x05cloud\"\xea\x01\n" +
 	"\fSetupRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\x127\n" +

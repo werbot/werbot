@@ -25,6 +25,7 @@ type item struct {
 	synth []byte
 	entry dbproxy.Entry
 	start time.Time
+	end   int64         // the bytes sent to the database up to the end of the message; 0: it is not sent
 	made  *atomic.Int32 // a Parse's or Bind's: the name it made
 	// desc is what a filtered Describe's reply describes, or a filtered
 	// Execute's portal; stmtDesc the Execute's statement (rowsDesc).

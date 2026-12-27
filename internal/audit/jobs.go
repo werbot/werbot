@@ -10,7 +10,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/werbot/werbot/internal/platform/jobs"
-	"github.com/werbot/werbot/sdk/recordings"
+	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
 // PartitionsArgs is the audit.partitions job (EnsurePartitions).
@@ -76,10 +76,10 @@ func (w *retentionWorker) Timeout(*river.Job[RetentionArgs]) time.Duration { ret
 // returns their daily periodic jobs for jobs.NewClient; audit.partitions also
 // runs at start. retention is config.AuditRetention (0 keeps everything) and
 // keep the plans of the organizations, which can keep less (nil: none); holds
-// returns the legal hold windows that keep events (nil: none).
-func RegisterJobs(workers *river.Workers, pool *pgxpool.Pool, retention time.Duration, keep PlanKeep, holds func(context.Context) ([]recordings.Window, error), logger *slog.Logger) []*river.PeriodicJob {
+// are the legal holds that keep events (nil: none); reg counts the months kept.
+func RegisterJobs(workers *river.Workers, pool *pgxpool.Pool, retention time.Duration, keep PlanKeep, holds *Holds, reg *metrics.Registry, logger *slog.Logger) []*river.PeriodicJob {
 	river.AddWorker(workers, &partitionsWorker{pool: pool})
-	river.AddWorker(workers, &retentionWorker{r: NewRetention(pool, retention, holds, logger), orgs: NewOrgRetention(pool, retention, keep, holds, logger)})
+	river.AddWorker(workers, &retentionWorker{r: NewRetention(pool, retention, holds, reg, logger), orgs: NewOrgRetention(pool, retention, keep, holds, logger)})
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(dailySchedule,
 			func() (river.JobArgs, *river.InsertOpts) { return PartitionsArgs{}, nil },

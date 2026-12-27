@@ -34,7 +34,8 @@ func TestStalledBrowserReleasesReplica(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			httpB, tunnelB, metricsB := freeAddr(t), freeAddr(t), freeAddr(t)
 			b := startRun(t, []string{"server"}, env(map[string]string{
-				"WERBOT_DATABASE_URL": s.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpB, "WERBOT_PUBLIC_URL": "http://" + httpB,
+				"WERBOT_DATABASE_URL": s.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpB, "WERBOT_PUBLIC_URL": s.url,
+				"WERBOT_WEB_URL":    "http://" + httpB, // the origin of its browsers
 				"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": tunnelB, "WERBOT_METRICS_ADDR": metricsB,
 				"WERBOT_DATA_DIR": t.TempDir(), "WERBOT_ENV": "development",
 			})).healthy(t)

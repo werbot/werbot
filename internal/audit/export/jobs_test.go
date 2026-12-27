@@ -91,7 +91,8 @@ func TestScheduleEnqueuesEnabled(t *testing.T) {
 	e, client := scheduleEnv(t)
 	h := newHook(t)
 	a := e.webhookSink(t, h, "native")
-	b := e.webhookSink(t, h, "native")
+	other := e.otherOrg(t)
+	b := other.webhookSink(t, h, "native")
 	off := e.webhookSink(t, h, "native")
 	_, err := e.sys.Exec(t.Context(), "UPDATE audit_sink SET enabled = false WHERE id = $1", off)
 	require.NoError(t, err)
@@ -99,8 +100,8 @@ func TestScheduleEnqueuesEnabled(t *testing.T) {
 	require.NoError(t, schedule(t.Context(), e.deps, client))
 	got := exportJobs(t, e, "available")
 	require.Len(t, got, 2)
-	for i, id := range []uuid.UUID{a, b} {
-		assert.JSONEq(t, `{"org_id":"`+e.org.String()+`","sink_id":"`+id.String()+`"}`, got[i], "ids only")
+	for i, want := range [][2]uuid.UUID{{e.org, a}, {other.org, b}} {
+		assert.JSONEq(t, `{"org_id":"`+want[0].String()+`","sink_id":"`+want[1].String()+`"}`, got[i], "ids only, of the sink's organization")
 	}
 	require.NoError(t, schedule(t.Context(), e.deps, client))
 	assert.Len(t, exportJobs(t, e, "available"), 2, "unique while queued")

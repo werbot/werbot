@@ -21,6 +21,10 @@ func New(addr string, h http.Handler) *http.Server {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		Protocols:         p,
+		// Ends a connection that takes no byte of what waits for it, after one to two times
+		// this: a write that has moved a part begins again. The reset of a stream (Pace)
+		// cannot: it waits behind the frame that is being written.
+		HTTP2: &http.HTTP2Config{WriteByteTimeout: 2 * time.Minute},
 	}
 }
 

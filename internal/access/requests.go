@@ -156,12 +156,7 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	if err != nil {
 		return Approval{}, err
 	}
-	done, err := s.supportPlace(ctx, p)
-	if err != nil {
-		return Approval{}, err
-	}
-	defer done()
-	if err := s.limitSupport(ctx, p); err != nil {
+	if err := s.limitRequest(ctx, p, in.BreakGlass); err != nil {
 		return Approval{}, err
 	}
 	set, err := s.settings.AccessSettings(ctx, p.OrgID)
@@ -175,8 +170,10 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	if err != nil {
 		return Approval{}, err
 	}
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
-		return s.createTx(ctx, st, tx, &a, in, set, attrs)
+	err = s.placed(ctx, p, in.BreakGlass, func() error {
+		return s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
+			return s.createTx(ctx, st, tx, &a, in, set, attrs)
+		})
 	})
 	if err != nil {
 		return Approval{}, err

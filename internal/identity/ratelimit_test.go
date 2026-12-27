@@ -95,6 +95,23 @@ func TestResetRateLimit(t *testing.T) {
 	require.ErrorIs(t, svc.RequestPasswordReset(ctx, " ALICE@example.com "), apperr.ErrResourceExhausted, "normalized email")
 }
 
+// TestResetRateLimitPerIP: one client asks for resets of LoginPerIP addresses a minute,
+// whether or not they have accounts; another client goes on.
+func TestResetRateLimitPerIP(t *testing.T) {
+	svc, pool, q := newTestService(t)
+	seedUser(t, pool, seedOrg(t, pool, "Acme"), "alice", principal.RoleOwner)
+	dbtest.OneRateWindow(t, pool)
+	a := ipCtx("203.0.113.40")
+	for i := range LoginPerIP {
+		require.NoError(t, svc.RequestPasswordReset(a, fmt.Sprintf("u%d@example.com", i)))
+	}
+	require.ErrorIs(t, svc.RequestPasswordReset(a, "alice@example.com"), apperr.ErrResourceExhausted)
+	require.ErrorIs(t, svc.RequestPasswordReset(a, "nobody@example.com"), apperr.ErrResourceExhausted)
+	assert.Empty(t, q.Sent())
+	require.NoError(t, svc.RequestPasswordReset(ipCtx("203.0.113.41"), "alice@example.com"))
+	assert.Len(t, q.Sent(), 1)
+}
+
 // TestSwitchRateLimit: past SwitchPerUser switches of a user in a minute the next one,
 // from whichever session, is refused and changes nothing. What is refused before and the
 // organization of the session cost nothing, and another user has a count of their own.

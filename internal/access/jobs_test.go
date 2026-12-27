@@ -105,4 +105,5 @@ func TestRegisterApprovalJobs(t *testing.T) {
 	assert.Len(t, periodic, 1)
 	assert.Equal(t, "approval.expire", access.ExpireArgs{}.Kind())
 	assert.Equal(t, jobs.QueueMaintenance, access.ExpireArgs{}.InsertOpts().Queue)
+	assert.Equal(t, 1, access.ExpireArgs{}.InsertOpts().MaxAttempts, "the next period is the retry")
 }

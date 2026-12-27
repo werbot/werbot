@@ -3,6 +3,7 @@ package orglife
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"runtime/debug"
@@ -24,8 +25,8 @@ var errUploadPanic = errors.New("orglife: export: internal error of the upload")
 // The file store has the whole of it on the disk of the server, beside the exports
 // that are ready. Without the whole archive there is no object.
 func (e *Exports) upload(ctx context.Context, a ExportArgs, t *exportTarget, ownQueue bool) (size int64, skipped int, err error) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	archived, sink := io.Pipe()
 	type result struct {
 		size int64
@@ -35,7 +36,7 @@ func (e *Exports) upload(ctx context.Context, a ExportArgs, t *exportTarget, own
 	go func() {
 		n, err := e.put(ctx, a, t.bucket, archived)
 		_ = archived.CloseWithError(err) // ends the writer
-		cancel()                         // and what it reads now, which has no place to go
+		cancel(nil)                      // and what it reads now, which has no place to go
 		stored <- result{n, err}
 	}()
 	defer func() {
@@ -45,9 +46,13 @@ func (e *Exports) upload(ctx context.Context, a ExportArgs, t *exportTarget, own
 		if object.err != nil {
 			err = object.err // it has the error of the writer, and that of the abort
 		}
+		if err != nil && errors.Is(context.Cause(ctx), errStandsStill) {
+			err = fmt.Errorf("%w: %w", errStandsStill, err)
+		}
 	}()
-	x := newArchive(sink, t.aead, a.ExportID, e.tmpDir)
-	x.temp = e.temp
+	progress := &exportProgress{stop: func() { cancel(errStandsStill) }}
+	x := newArchive(io.MultiWriter(sink, progress), t.aead, a.ExportID, e.tmpDir)
+	x.temp, x.progress = e.temp, progress
 	skipped, err = e.writeArchive(ctx, a, x, ownQueue)
 	_ = sink.CloseWithError(err)
 	return 0, skipped, err // the size comes with the end of the upload

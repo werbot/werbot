@@ -1,7 +1,9 @@
 package identity
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -75,4 +77,26 @@ func TestOrphanJoinsMeanwhile(t *testing.T) {
 	assert.Zero(t, n)
 	assert.True(t, s.exists(t))
 	assert.Equal(t, 1, count(t, s.pool, "SELECT count(*) FROM membership WHERE org_id = $1 AND user_id = $2", other, s.alice))
+}
+
+// TestOrphansWaitForNobodyElse: the purge of an organization does not wait for the
+// account of a member who has another one, which a session start there keeps.
+func TestOrphansWaitForNobodyElse(t *testing.T) {
+	s := newDeletionStand(t)
+	other := seedOrg(t, s.pool, "Other")
+	member := seedUser(t, s.pool, s.org, "member", principal.RoleMember)
+	_, err := s.pool.Exec(t.Context(), "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'owner')", other, member)
+	require.NoError(t, err)
+	start, err := s.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer start.Rollback(t.Context()) //nolint:errcheck // ends the lock
+	_, err = start.Exec(t.Context(), "SELECT FROM users WHERE id = $1 FOR KEY SHARE", member)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second) // less than the statement timeout
+	defer cancel()
+	s.ctx = ctx
+	n, err := s.purged(s.org, member, s.alice)
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
 }

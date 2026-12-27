@@ -23,8 +23,11 @@ import (
 //
 // A recording that was deleted meanwhile, because its retention ended, is neither
 // in the archive nor skipped: nothing of the organization is missing without it.
-// ownQueue says that the job may wait for the own bucket of the organization.
+// ownQueue says that the job may wait for the own bucket of the organization. It is
+// the part of an attempt that must not stand still: before it the database works, and
+// after it the storage has timeouts of its own for the rest of the archive.
 func (e *Exports) writeRecordings(ctx context.Context, a *archive, org uuid.UUID, sessions []uuid.UUID, ownQueue bool) ([]SkippedRecording, error) {
+	defer a.progress.watch()()
 	var tried []SkippedRecording
 	deleted := 0
 	for _, id := range sessions {
@@ -38,6 +41,7 @@ func (e *Exports) writeRecordings(ctx context.Context, a *archive, org uuid.UUID
 		case reason != "":
 			tried = append(tried, SkippedRecording{SessionID: id, Reason: reason})
 		}
+		a.progress.add(0, 0, 1, 0)
 	}
 	skipped, err := e.withoutDeleted(ctx, a, org, tried)
 	if err != nil {

@@ -27,11 +27,11 @@ import (
 )
 
 // newRelay is the relay of this replica under a new instance id; newServices
-// builds it before jobs.NewClient, which takes its GC job.
-func newRelay(cfg config.Config, pool *pgxpool.Pool, ca *tlsca.CA, tickets relay.Tickets, plans *limits.Service, reg *metrics.Registry, logger *slog.Logger) *relay.Relay {
+// builds it before jobs.NewClient, which takes its GC job. held is relay.Config.Held.
+func newRelay(cfg config.Config, pool *pgxpool.Pool, ca *tlsca.CA, tickets relay.Tickets, plans *limits.Service, held func() string, reg *metrics.Registry, logger *slog.Logger) *relay.Relay {
 	return relay.New(pool, ca, tickets, relay.Config{InstanceID: uuid.Must(uuid.NewV7()), InternalAddr: cfg.InternalAddr,
 		InternalURL: cfg.InternalURL, Version: version.Version, WebURL: cfg.WebURL, Metrics: reg,
-		Admit: relayLimit(pool, plans)}, logger)
+		Admit: relayLimit(pool, plans), Held: held}, logger)
 }
 
 // relayLimit is relay.Config.Admit by the plan of the organization. The relay

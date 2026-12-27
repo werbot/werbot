@@ -32,7 +32,7 @@ type background struct {
 	// takes without an organization.
 	periodicKinds []string
 
-	client atomic.Pointer[river.Client[pgx.Tx]] // set by Start
+	client atomic.Pointer[river.Client[pgx.Tx]] // set by Attach
 
 	mu      sync.Mutex
 	ctx     context.Context // Start's; nil before Start
@@ -59,8 +59,8 @@ func (m *module) OnLicenseChange(fn func(ctx context.Context)) {
 // leaders stop and a background wait logs those still running after 10 s;
 // client stops the queues itself. It returns the errors of starting.
 func (h *Host) Start(ctx context.Context, client *river.Client[pgx.Tx]) error {
+	h.Attach(client)
 	for _, m := range h.mods {
-		m.bg.client.Store(client)
 		m.bg.mu.Lock()
 		m.bg.ctx = ctx
 		m.bg.mu.Unlock()

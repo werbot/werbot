@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -113,6 +114,24 @@ func TestHostServices(t *testing.T) {
 		require.NoError(t, sys.QueryRow(ctx, "SELECT actor_kind, org_id FROM audit_event WHERE action = 't.tick'").Scan(&kind, &org))
 		assert.Equal(t, "system", kind)
 		assert.Nil(t, org, "uuid.Nil: no organization")
+	})
+
+	t.Run("audit address", func(t *testing.T) {
+		write := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			assert.NoError(t, dbx.InOrg(r.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+				if err := h.Audit(r.Context(), tx, sdk.AuditEvent{OrgID: f.OrgID, Action: "t.ip.shown"}); err != nil {
+					return err
+				}
+				return h.Audit(r.Context(), tx, sdk.AuditEvent{OrgID: f.OrgID, Action: "t.ip.hidden", HideIP: true})
+			}))
+		})
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/", nil)
+		req.RemoteAddr = "203.0.113.7:1234"
+		clientip.Middleware(nil)(write).ServeHTTP(httptest.NewRecorder(), req)
+		var got string
+		require.NoError(t, sys.QueryRow(ctx, `SELECT string_agg(action || ' ' || coalesce(host(ip), 'none'), ', ' ORDER BY action)
+			FROM audit_event WHERE action LIKE 't.ip.%'`).Scan(&got))
+		assert.Equal(t, "t.ip.hidden none, t.ip.shown 203.0.113.7", got)
 	})
 
 	t.Run("seal", func(t *testing.T) {

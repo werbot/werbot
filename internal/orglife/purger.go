@@ -141,7 +141,7 @@ func (p *Purger) purge(parent context.Context, org uuid.UUID) (again bool) {
 		if err != nil {
 			break
 		}
-		if err = r.notHeld(ctx); err != nil {
+		if err = r.notHeld(ctx, r.system); err != nil {
 			break
 		}
 		err = errors.Join(step(ctx), r.save(ctx)) // also what a step did before it failed

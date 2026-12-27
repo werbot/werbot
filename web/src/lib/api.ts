@@ -34,12 +34,14 @@ import { UsageService } from '#lib/gen/werbot/v1/usage_pb.js';
 import { SupportAccessService } from '#lib/gen/werbot/v1/support_access_pb.js';
 import { AppService } from '#lib/gen/werbot/v1/app_pb.js';
 import { stepUpInterceptor } from '#lib/stepup.svelte.js';
+import { undeliveredInterceptor } from '#lib/undelivered.js';
 
 // Same origin in all-in-one mode and behind `werbot web`.
 // Binary format keeps google.protobuf.Any connector configs opaque, so an
 // unknown resource type still decodes without a type registry.
 // An "mfa required" refusal opens the step-up dialog and repeats the request once.
-export const transport: Transport = createConnectTransport({ baseUrl: '/', useBinaryFormat: true, interceptors: [stepUpInterceptor()] });
+// A change that has not reached the gateways on other hosts shows a warning.
+export const transport: Transport = createConnectTransport({ baseUrl: '/', useBinaryFormat: true, interceptors: [stepUpInterceptor(), undeliveredInterceptor()] });
 
 export const system: Client<typeof SystemService> = createClient(SystemService, transport);
 export const auth: Client<typeof AuthService> = createClient(AuthService, transport);

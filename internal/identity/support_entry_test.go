@@ -132,7 +132,7 @@ func TestExpiredSupportMemberEntryPoints(t *testing.T) {
 	s.checkOpen(t, entries, "control")
 	require.Equal(t, []string{"Customer", "Home"}, s.organizations(t))
 	denied := func() []uuid.UUID {
-		ids, err := s.svc.DisabledMembers(t.Context(), s.customer)
+		ids, err := s.svc.DisabledMembers(t.Context(), s.customer, nil)
 		require.NoError(t, err)
 		return ids
 	}

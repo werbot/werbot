@@ -117,11 +117,10 @@ func TestBucketErrorsNameTheTransportCause(t *testing.T) {
 		endpoint string
 		client   *http.Client
 	}{
-		"dns":                 {"http://bucket.example.test", &http.Client{Transport: failing{&net.DNSError{Err: "no such host", Name: "bucket.example.test", IsNotFound: true}}}},
-		"refused":             {closed, &http.Client{}},
-		"tls":                 {untrusted.URL, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: x509.NewCertPool(), MinVersion: tls.VersionTLS12}}}},
-		"timeout":             {stall.URL, &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: 50 * time.Millisecond}}},
-		"address not allowed": {stall.URL, safehttp.NewStreamClient(time.Second)},
+		"address not usable": {"http://bucket.example.test", &http.Client{Transport: failing{&net.DNSError{Err: "no such host", Name: "bucket.example.test", IsNotFound: true}}}},
+		"refused":            {closed, &http.Client{}},
+		"tls":                {untrusted.URL, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: x509.NewCertPool(), MinVersion: tls.VersionTLS12}}}},
+		"timeout":            {stall.URL, &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: 50 * time.Millisecond}}},
 	} {
 		t.Run(word, func(t *testing.T) {
 			s := bucketAt(t, c.endpoint, c.client, io.Discard)
@@ -273,7 +272,7 @@ func TestRefusedAddressOnce(t *testing.T) {
 		client *http.Client
 		code   string
 		many   bool
-	}{{safehttp.NewStreamClient(5 * time.Second), "address not allowed", false}, {f.Client(), "SlowDown", true}} {
+	}{{safehttp.NewStreamClient(5 * time.Second), "address not usable", false}, {f.Client(), "SlowDown", true}} {
 		c := &tries{RoundTripper: tt.client.Transport}
 		tt.client.Transport = c
 		_, err := bucketAt(t, f.URL, tt.client, io.Discard).PutObject(t.Context(), "x", strings.NewReader("x"))

@@ -13,7 +13,9 @@ A member asks for access in the web UI (**Requests**, **New request**) or with [
 
 A request is possible only when an approval policy matches it. `werbot ls` and the API (`ListAccessibleResources`) mark such resources: `ACCESS` is `yes` for resources you can open now and `request` for resources you can ask for. `werbot ssh`, `ssh-config` and `connect` use only the resources you can open.
 
-Where a module of an Enterprise build takes part in new requests (ITSM, on-call), a person of support and their agents create one request at a time; another one meanwhile is refused with `another request of yours is still being created, try again`.
+Where a module of an Enterprise build takes part in new requests (ITSM, on-call), only some requests are created at the same time ([scaling.md](scaling.md#postgresql)). The next ones wait up to 5 seconds and are then refused with `too many calls of this kind at the moment, nothing has changed, try again later`. Break-glass requests do not wait for the others; a person creates one of them at a time.
+
+One person can make 300 requests a minute in an organization ([mfa.md](mfa.md#rate-limits)); the next one is refused with `too many requests for approval, try again in a minute`.
 
 A request of a person with [support access](support-access.md) always waits for a person of the organization, also where the policy would approve it by itself. Break-glass is refused to them.
 
@@ -24,8 +26,9 @@ With a module of an Enterprise build that computes risk, a request carries `risk
 Emails:
 
 - `access_request` goes to every possible approver of a new request, with a link to `<WERBOT_WEB_URL>/requests?id=<id>`.
+- After 5 `access_request` emails from one requester to one approver within 10 minutes, the approver gets one `access_requests_waiting` email every 2 minutes instead of one for each further request. It says how many requests of the requester wait for the approver at that moment; when none does, there is no email. The requests of an agent count for its sponsor. All requests are on **Requests** at once.
 - `access_decision` goes to the requester when a request is approved or denied.
-- `break_glass` goes to every owner and admin when someone uses break-glass.
+- `break_glass` goes to every owner and admin when someone uses break-glass, always at once.
 
 ## Request ticket
 
@@ -127,6 +130,8 @@ An Enterprise build with the `chatops` feature posts approvals to Slack, Microso
 
 Without `chat_approve` the vote is refused with `chat approval is disabled by policy` before every other eligibility check (`internal/access/decide.go:74`), so an owner or admin cannot deny from a chat either; the message then carries only a link to the request. A refused vote changes nothing. A person votes once per request, so whoever approved from a chat cannot deny the same request later, in the chat or on **Requests**.
 
+After 5 messages about the requests of one person to one approver, or to the shared chat, within 10 minutes, a channel sends that approver or chat one summary every 2 minutes instead of a message for each further request. It names the requester, says how many requests wait at that moment and links to the list on **Requests**; when none waits, or the organization is not active, there is no summary. Requests in a summary have no buttons in the chat. The requests of an agent count for its sponsor, and each channel counts by itself. Break-glass always has its own message at once.
+
 Owners and admins turn `chat_approve` on in the policy form on **Policies**, **Approvals**. The checkbox shows only with the `chatops` feature; turning it on asks for a confirmation that approvers will decide without MFA, and saving needs fresh MFA like every policy change. `approval_policy.create` and `approval_policy.update` audit its value.
 
 ## Plan approvals
@@ -158,6 +163,7 @@ Break-glass is emergency access without waiting for an approver. It needs a poli
 - The reason is required; the grant lasts at most 1 hour (1 hour when no duration is given).
 - The request is approved at once and audited as `access.break_glass`; owners and admins get the `break_glass` email.
 - Sessions under a break-glass grant are recorded as usual, and their `session.start` audit event carries `data.break_glass = true`.
+- One person can make 30 break-glass requests a minute in an organization, apart from the 300 other requests ([mfa.md](mfa.md#rate-limits)). All agents of a person share 30 more. The next one is refused with `too many requests for approval, try again in a minute`. The first refusal of a minute is audited as `access.request.limit`, the others are not.
 - The grant is marked `needs_review`. An owner or admin reviews it on **Requests** (`ReviewBreakGlass`, audited as `access.break_glass.review`). The grant owner never reviews their own break-glass.
 
 ## Grants
@@ -195,12 +201,15 @@ The gateway checks every open session again whenever its policy changes and when
 | Event | Session ends within | `end_reason` |
 | --- | --- | --- |
 | A grant expires | 1 s after `expires_at` | `access_revoked` |
-| A grant is revoked | 2 s | `access_revoked` |
-| A lock is created | 2 s | `access_revoked` |
+| A grant is revoked | usually 2 s | `access_revoked` |
+| A lock is created | usually 2 s | `access_revoked` |
 | `strict` lock mode, tunnel down | 60 to 65 s after the gateway notices the tunnel loss (checked every 5 s) | `policy_stale` |
+| The [installation waits for its confirmation](failure-modes.md#gateways-and-sessions-while-the-installation-waits) | The same, with both lock modes | `policy_stale` |
 | A [support access](support-access.md) ends at its time | At that time, also without the tunnel | `support_access` |
 | A support access is revoked | 2 s | `terminated` or `access_revoked` |
 
+- When the access ends, the gateway closes its connection to the target and sends no more input. It cannot take back what the machine of the target has already received: a program there that reads slowly can go on reading such input for some tens of seconds.
+- A revoked grant and a new lock reach the gateway with the next policy snapshot; in a very large organization this can take more than 10 seconds ([scaling.md](scaling.md#postgresql)).
 - Expiry uses a timer on the gateway, set from the last snapshot. It fires even when the server is unreachable.
 - The gateway compares whole seconds: a grant ends at the second of its `expires_at`, never later.
 - Expiry is measured by the gateway clock. Keep the gateway hosts on NTP ([gateway.md](gateway.md#lock-mode-and-clock)).
@@ -211,6 +220,8 @@ Revokes and locks reach a gateway through its tunnel. While the tunnel is down, 
 
 - `best_effort` (default): open sessions keep running on the last snapshot until the tunnel is back. Grant expiry still ends sessions on time.
 - `strict`: when the tunnel has been down for more than 60 seconds, the gateway ends every session with `policy_stale`. The gateway checks every 5 seconds, so sessions end 60 to 65 seconds after it notices the loss: at once when the connection closes, within 25 seconds when the line goes silent. A reconnect resets the wait.
+
+While the server waits for the [confirmation of the installation](failure-modes.md#gateways-and-sessions-while-the-installation-waits), gateways on other hosts have no tunnel either, and open sessions end as with `strict`. A revoke or a lock from this time is stored, and the web UI says that these gateways do not have it yet.
 
 New sessions are refused while the tunnel is down in both modes ([failure-modes.md](failure-modes.md)).
 

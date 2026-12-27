@@ -89,8 +89,11 @@ func (l *Lifecycle) Suspend(ctx context.Context, admin principal.Principal, orgI
 		if _, err := tx.Exec(ctx, "UPDATE organization SET state = $2 WHERE id = $1", orgID, orgstate.Suspended); err != nil {
 			return fmt.Errorf("orglife: suspend: %w", err)
 		}
-		if err := l.signOut(ctx, tx, orgID); err != nil {
+		if err := l.signOut(clientip.Hide(ctx), tx, orgID); err != nil {
 			return fmt.Errorf("orglife: sign out: %w", err)
+		}
+		if err := orgstate.RequireAdmin(ctx, tx, admin.UserID); err != nil { // the sign-out can have waited
+			return err
 		}
 		return changedByAdmin(ctx, tx, admin, o, "suspend", nil)
 	})

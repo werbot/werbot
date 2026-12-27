@@ -28,9 +28,10 @@ type Member struct {
 	User     *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
 	Role     Role                   `protobuf:"varint,2,opt,name=role,proto3,enum=werbot.v1.Role" json:"role,omitempty"`
 	JoinedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=joined_at,json=joinedAt,proto3" json:"joined_at,omitempty"`
-	// Set only for a disabled membership (SCIM, SSF or an IdP recheck).
+	// Set only for a disabled membership.
 	DisabledAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=disabled_at,json=disabledAt,proto3" json:"disabled_at,omitempty"`
-	// The source that disabled the membership ("scim", "ssf", "idp"); "" when enabled.
+	// The source that disabled the membership ("scim", "ssf", "idp", "inactive"),
+	// or "removed" while its removal is not finished; "" when enabled.
 	DisabledReason string `protobuf:"bytes,5,opt,name=disabled_reason,json=disabledReason,proto3" json:"disabled_reason,omitempty"`
 	// Until when the membership lasts, and the support access request that gives it;
 	// both are empty for a regular member.

@@ -50,7 +50,8 @@ func (r *rig) named(t *testing.T, org uuid.UUID) map[string]int {
 // name.
 func (r *rig) lastMonth(t *testing.T, table string, org uuid.UUID, rows int) string {
 	t.Helper()
-	at := time.Now().UTC().AddDate(0, -1, 0)
+	now := time.Now().UTC()
+	at := now.AddDate(0, 0, -now.Day()) // the last day of the month before; a month ago can be this month on the 29th to 31st
 	r.exec(t, "SELECT werbot_month_partitions($1, $2::timestamptz, $2::timestamptz)", table, at)
 	sql := "INSERT INTO audit_event (org_id, actor_kind, action, created_at) SELECT $1, 'system', 'test', $2 FROM generate_series(1, $3)"
 	if table == "query_event" {

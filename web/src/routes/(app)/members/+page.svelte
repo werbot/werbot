@@ -147,7 +147,9 @@
 						<span class="role">
 							<RoleLabel role={member.role} />
 							{#if until}<Badge tone="upcoming">{until}</Badge>{/if}
-							{#if status.disabled}
+							{#if status.removing}
+								<Chip size={20}>{m.members_status_removing()}</Chip>
+							{:else if status.disabled}
 								<Tooltip text={m.members_disabled_reason({ reason: status.reason })}><Chip size={20}>{m.members_status_disabled()}</Chip></Tooltip>
 							{/if}
 						</span>

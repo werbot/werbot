@@ -1,4 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
+import { TerminalInput } from './input.js';
 
 /** Close reason the server sends with 1011 when no gateway instance is online. */
 const GATEWAY_DOWN = 'Gateway is unavailable';
@@ -19,10 +20,11 @@ export function hasTerminal(types: readonly { name: string; kinds: readonly stri
 
 export const resizeFrame = (cols: number, rows: number): string => JSON.stringify({ type: 'resize', cols, rows });
 
-/** The window of a server resize frame; anything else (not JSON, other type, bad numbers) is null. */
-export function parseServerText(data: string): { cols: number; rows: number } | null {
+/** The window of a server resize frame, or how many bytes of input the program took; anything else (not JSON, other type, bad numbers) is null. */
+export function parseServerText(data: string): { cols: number; rows: number } | { taken: number } | null {
 	try {
 		const v = JSON.parse(data);
+		if (v?.type === 'taken' && Number.isInteger(v.bytes) && v.bytes >= 0) return { taken: v.bytes };
 		if (v?.type === 'resize' && Number.isInteger(v.cols) && Number.isInteger(v.rows) && v.cols > 0 && v.rows > 0) return { cols: v.cols, rows: v.rows };
 	} catch {
 		// not JSON: ignored
@@ -41,8 +43,10 @@ export function closeMessage(code: number, reason = ''): string {
 		case 4004:
 			return m.terminal_not_found();
 		case 4008:
-			return m.terminal_limit();
+			return reason === 'user_limit' ? m.terminal_user_limit() : m.terminal_limit();
 		case 1011:
+			if (reason === 'input_blocked') return m.terminal_input_blocked();
+			if (reason === 'installation_unconfirmed') return m.terminal_installation_unconfirmed();
 			return reason === GATEWAY_DOWN ? m.terminal_unavailable() : m.terminal_error();
 		default:
 			return m.terminal_error();
@@ -53,10 +57,14 @@ export interface SocketHandlers {
 	ondata: (d: Uint8Array) => void;
 	onresize: (cols: number, rows: number) => void;
 	onclose: (code: number, reason: string) => void;
+	/** whether the program leaves input of the terminal waiting */
+	onwaiting?: (waiting: boolean) => void;
 }
 
 export interface Socket {
 	send: (d: Uint8Array<ArrayBuffer>) => void;
+	/** Ctrl+C from the keyboard; returns whether it dropped input that was still waiting */
+	interrupt: () => boolean;
 	resize: (cols: number, rows: number) => void;
 	close: () => void;
 }
@@ -67,16 +75,22 @@ export function connect(url: string, h: SocketHandlers, WS: typeof WebSocket = W
 	ws.binaryType = 'arraybuffer';
 	ws.onmessage = (e) => {
 		if (typeof e.data === 'string') {
-			const w = parseServerText(e.data);
-			if (w) h.onresize(w.cols, w.rows);
+			const msg = parseServerText(e.data);
+			if (msg && 'taken' in msg) input.taken(msg.taken);
+			else if (msg) h.onresize(msg.cols, msg.rows);
 		} else {
 			h.ondata(new Uint8Array(e.data as ArrayBuffer));
 		}
 	};
-	ws.onclose = (e) => h.onclose(e.code, e.reason);
+	ws.onclose = (e) => {
+		input.stop();
+		h.onclose(e.code, e.reason);
+	};
 	const open = () => ws.readyState === WS.OPEN;
+	const input = new TerminalInput((d) => ws.send(d), (waiting) => h.onwaiting?.(waiting));
 	return {
-		send: (d) => open() && ws.send(d),
+		send: (d) => open() && input.send(d),
+		interrupt: () => open() && input.interrupt(),
 		resize: (cols, rows) => open() && ws.send(resizeFrame(cols, rows)),
 		close: () => ws.close()
 	};

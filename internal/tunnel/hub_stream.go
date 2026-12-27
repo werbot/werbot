@@ -35,8 +35,7 @@ func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1
 	defer hd.streams.Add(-1)
 
 	// Registered first: a change during this build gets a newer generation.
-	gen := hd.hub.gen.Add(1)
-	snap, err := hd.newSnapshot(ctx, g.OrgID, g.ID)
+	snap, gen, err := hd.newSnapshot(ctx, g.OrgID, g.ID)
 	if err != nil {
 		return hd.fail(ctx, "build snapshot", err)
 	}
@@ -65,9 +64,12 @@ func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1
 				hd.pushes.Inc()
 				if ctl == nil {
 					ctl = s.ctl
-					if err := hd.resend(ctx, st, g); err != nil {
-						return err
-					}
+					s.missed.Store(true) // a new stream: what came before it
+				}
+			}
+			if s.missed.Swap(false) {
+				if err := hd.resend(ctx, st, s); err != nil {
+					return err
 				}
 			}
 			if pool != nil {
@@ -122,9 +124,10 @@ func (hd *Handler) receive(ctx context.Context, st *connectStream, s *stream, fi
 	}
 }
 
-// heartbeat marks the instance alive, ends its sessions the gateway no
-// longer reports and stores the counters, denials and probe results it
-// carries; a deleted instance loses its stream, a failed store only logs.
+// heartbeat marks the instance alive, settles its sessions with those that the
+// gateway reports, asks again to end the ones that somebody asked to end, and
+// stores the counters, denials and probe results it carries; a deleted
+// instance loses its stream, a failed store only logs.
 func (hd *Handler) heartbeat(ctx context.Context, s *stream, hb *gatewayv1.Heartbeat) {
 	g := s.gw
 	if err := hd.d.Gateways.Heartbeat(ctx, g.InstanceID, hb.GetVersion(), hb.GetConnectors(), hb.GetModules()); err != nil {
@@ -134,18 +137,11 @@ func (hd *Handler) heartbeat(ctx context.Context, s *stream, hb *gatewayv1.Heart
 			return
 		}
 	}
-	active := make([]uuid.UUID, 0, len(hb.GetActiveSessionIds()))
-	for _, v := range hb.GetActiveSessionIds() {
-		id, err := uuid.Parse(v)
-		if err != nil {
-			hd.log.Warn("tunnel: heartbeat with a malformed session id", "instance_id", g.InstanceID)
-			continue
-		}
-		active = append(active, id)
+	asked, err := hd.d.Sessions.Settle(ctx, g.OrgID, g.InstanceID, hd.activeSessions(g, hb))
+	if err != nil {
+		hd.log.Warn("tunnel: settle sessions", "instance_id", g.InstanceID, "error", err)
 	}
-	if _, err := hd.d.Sessions.EndMissing(ctx, g.OrgID, g.InstanceID, active, "gateway_lost"); err != nil {
-		hd.log.Warn("tunnel: end missing sessions", "instance_id", g.InstanceID, "error", err)
-	}
+	s.terminate(asked)
 	if cs := heartbeatCounters(hb.GetCounters()); len(cs) > 0 {
 		if err := hd.d.Sessions.UpdateCounters(ctx, g.OrgID, g.InstanceID, cs); err != nil {
 			hd.log.Warn("tunnel: update session counters", "instance_id", g.InstanceID, "error", err)
@@ -169,6 +165,20 @@ func (hd *Handler) heartbeat(ctx context.Context, s *stream, hb *gatewayv1.Heart
 			hd.log.Warn("tunnel: store resource health", "instance_id", g.InstanceID, "error", err)
 		}
 	}
+}
+
+// activeSessions are the sessions that g runs by its heartbeat hb.
+func (hd *Handler) activeSessions(g Gateway, hb *gatewayv1.Heartbeat) []uuid.UUID {
+	active := make([]uuid.UUID, 0, len(hb.GetActiveSessionIds()))
+	for _, v := range hb.GetActiveSessionIds() {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			hd.log.Warn("tunnel: heartbeat with a malformed session id", "instance_id", g.InstanceID)
+			continue
+		}
+		active = append(active, id)
+	}
+	return active
 }
 
 func heartbeatCounters(in []*gatewayv1.SessionCounters) []Counters {

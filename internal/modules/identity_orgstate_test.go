@@ -26,6 +26,9 @@ func TestHostIdentityOrgInactive(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	sys := dbtest.SystemPool(t, pool)
 	svc := identity.New(pool, nil, identity.Config{Logger: slog.New(slog.DiscardHandler)})
+	noop := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
+	svc.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: noop, EndAgentRuns: noop,
+		TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) (int, int, error) { return 0, 0, nil }})
 	id := keepHost(t, Config{Pool: pool, Identity: svc}, sdk.Module{Name: "t"}).Identity()
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
 	inOrg := func(org uuid.UUID, fn func(tx pgx.Tx) error) error {
@@ -48,6 +51,13 @@ func TestHostIdentityOrgInactive(t *testing.T) {
 		"ApplyRoleMapping": func(ctx context.Context, tx pgx.Tx, f dbtest.Fixture) error {
 			ref := sdk.IdPRef{OrgID: f.OrgID, IdPID: uuid.New(), Mapping: []sdk.ClaimMapping{{Claim: "groups", Regex: "a", Role: "admin"}}}
 			return id.ApplyRoleMapping(ctx, tx, ref, f.MemberID, []string{"a"})
+		},
+		"ApplyRoleMappings": func(ctx context.Context, tx pgx.Tx, f dbtest.Fixture) error {
+			ref := sdk.IdPRef{OrgID: f.OrgID, IdPID: uuid.New(), Mapping: []sdk.ClaimMapping{{Claim: "groups", Regex: "a", Role: "admin"}}}
+			return id.ApplyRoleMappings(ctx, tx, ref, map[uuid.UUID][]string{f.MemberID: {"a"}})
+		},
+		"SetTeamMembers": func(ctx context.Context, tx pgx.Tx, f dbtest.Fixture) error {
+			return id.SetTeamMembers(ctx, tx, f.OrgID, teams[f.OrgID], []uuid.UUID{f.MemberID}, true)
 		},
 		"SetTeamMember": func(ctx context.Context, tx pgx.Tx, f dbtest.Fixture) error {
 			return id.SetTeamMember(ctx, tx, f.OrgID, teams[f.OrgID], f.MemberID, true)

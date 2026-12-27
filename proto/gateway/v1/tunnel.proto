@@ -426,9 +426,10 @@ message EndSessionRequest {
   // gate_denied: a session gate refused the session before it started;
   // pii_filter_failed: the session's output filter failed;
   // support_access: the support access of the user has ended (access_left);
-  // logout: the user logged out of an application (http sessions)
+  // logout: the user logged out of an application (http sessions);
+  // gateway_removed: the server said that the instance does not exist
   string reason = 2 [(buf.validate.field).string = {
-    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable", "gate_denied", "pii_filter_failed", "support_access", "logout"]
+    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable", "gate_denied", "pii_filter_failed", "support_access", "logout", "gateway_removed"]
   }];
   // final totals; unset keeps the stored ones; session_id must equal session_id above
   SessionCounters counters = 3;

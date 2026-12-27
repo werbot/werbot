@@ -90,10 +90,10 @@ func (f teamsFunc) UserTeams(ctx context.Context, orgID, userID uuid.UUID) ([]uu
 }
 
 // membersFunc adapts a function to policy.MemberSource.
-type membersFunc func(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
+type membersFunc func(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error)
 
-func (f membersFunc) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
-	return f(ctx, orgID)
+func (f membersFunc) DisabledMembers(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error) {
+	return f(ctx, orgID, people)
 }
 
 // services are the domain services of werbot server, the installation
@@ -133,6 +133,9 @@ type services struct {
 	pool       *pgxpool.Pool        // the login rate limits of /api/sso/
 	modules    *hostmodules.Host    // the approval channels of accessChannels, agenticChannels and supportChannels; initModules sets it
 	registries moduleRegistries     // the key stores the modules add in Init
+	hold       *hold                // nil: the server acts from its start; serve sets it
+
+	standing func() *system.Standing // how the server stands to its installation; nil: nobody compared
 }
 
 // newServices wires the services and this replica's relay (not started),
@@ -146,7 +149,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	if err != nil {
 		return nil, err
 	}
-	store, kind, err := recstore.Open(ctx, cfg.RecordingsS3, cfg.DataDir, logger)
+	store, kind, err := recstore.Open(ctx, cfg.RecordingsS3, cfg.DataDir, logger, reg)
 	if err != nil {
 		return nil, err
 	}
@@ -159,14 +162,14 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		Box: box, Keys: keys, CA: ca, Gateways: inventory.NewGateways(pool, ca, keys, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.orgGrant
-	s.Gateways.PlanLimits = s.Limits
+	s.Gateways.PlanLimits, s.Gateways.Sessions = s.Limits, s.Sessions
 	s.Stores = orglife.NewStores(keys, store, kind, safehttp.NewStreamClient(ownBucketConnect), s.allowOwnStorage)
 	s.Recordings = session.NewRecordings(pool, s.Stores, keys, signer, jobInserter{s}, s.registries.Locks)
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
 	s.Sinks = audit.NewSinks(pool, keys, formats, s.SinkKinds, s.orgGrant)
 	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
-		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}, Maskers: []access.ExplainMasker{s.maskText}, ValidateCondition: policy.ValidateApprovalCondition, EvalCondition: policy.EvalApprovalCondition})
+		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}, Jobs: jobInserter{s}, Maskers: []access.ExplainMasker{s.maskText}, ValidateCondition: policy.ValidateApprovalCondition, EvalCondition: policy.EvalApprovalCondition})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles,
 		Channels: agenticChannels{s}, PlanLimits: s.Limits})
 	// teams and members read s.Identity, which is set below, before any request is served.
@@ -174,14 +177,15 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		Teams: teamsFunc(func(ctx context.Context, orgID, userID uuid.UUID) ([]uuid.UUID, error) {
 			return s.Identity.UserTeams(ctx, orgID, userID)
 		}), Grants: policyGrants{s.Access}, Locks: policyLocks{s.Access}, Agents: policyAgents{s.Agents},
-		Members: membersFunc(func(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
-			return s.Identity.DisabledMembers(ctx, orgID)
+		Members: membersFunc(func(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error) {
+			return s.Identity.DisabledMembers(ctx, orgID, people)
 		}), Logger: logger})
 	if err := s.Policy.ReloadGeoIP(ctx); err != nil {
 		logger.Warn("geoip reload failed", "err", err)
 	}
 
-	s.Relay = newRelay(cfg, pool, ca, ticketsAdapter{s.Sessions}, s.Limits, reg, logger)
+	// serve decides s.hold later, before the first request
+	s.Relay = newRelay(cfg, pool, ca, ticketsAdapter{s.Sessions}, s.Limits, func() string { return s.hold.text() }, reg, logger)
 
 	workers := river.NewWorkers()
 	mails := notify.NewWorker(mailer, box)
@@ -219,7 +223,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)
 	inventory.RegisterVersionNotice(workers, inventory.NewVersionNotices(pool, emailQueue{s, box}, cfg.WebURL))
 	periodic = append(periodic, registerVersionFanout(workers, pool)...)
-	s.IdPs, s.OIDC = oidclogin.NewStore(pool, keys), oidcConfig(cfg)
+	s.IdPs, s.OIDC = oidclogin.NewStore(pool, keys, s.Identity), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Keys: keys, Formats: formats,
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},

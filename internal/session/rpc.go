@@ -52,12 +52,12 @@ func (h *SessionHandler) ListSessions(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	items, next, total, err := h.svc.ListSessionsPage(ctx, p, f)
+	page, err := h.svc.ListSessionsPage(ctx, p, f)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	res := &werbotv1.ListSessionsResponse{NextPage: int32(next), Total: int32(total)} //nolint:gosec // a page number and a row count
-	for _, s := range items {
+	res := &werbotv1.ListSessionsResponse{NextPage: int32(page.Next), Total: int32(page.Total), GatewayAway: int32(page.GatewayAway)} //nolint:gosec // a page number and row counts
+	for _, s := range page.Sessions {
 		res.Sessions = append(res.Sessions, protoFor(p, s))
 	}
 	return connect.NewResponse(res), nil
@@ -117,7 +117,7 @@ func (h *SessionHandler) VerifyRecording(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(&werbotv1.VerifyRecordingResponse{Verified: v.Verified, Reason: v.Reason}), nil
 }
 
-// TerminateSession asks the gateway serving an open session to end it.
+// TerminateSession asks the gateway serving a session to end it and answers whether it has.
 func (h *SessionHandler) TerminateSession(ctx context.Context, req *connect.Request[werbotv1.TerminateSessionRequest]) (*connect.Response[werbotv1.TerminateSessionResponse], error) {
 	p, id, err := h.authID(ctx, req.Msg.GetId())
 	if err != nil {
@@ -126,7 +126,11 @@ func (h *SessionHandler) TerminateSession(ctx context.Context, req *connect.Requ
 	if err := h.svc.TerminateSession(ctx, p, id, req.Msg.GetReason()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.TerminateSessionResponse{}), nil
+	outcome := werbotv1.TerminateOutcome_TERMINATE_OUTCOME_PENDING
+	if h.svc.Confirmed(ctx, p.OrgID, id) {
+		outcome = werbotv1.TerminateOutcome_TERMINATE_OUTCOME_ENDED
+	}
+	return connect.NewResponse(&werbotv1.TerminateSessionResponse{Outcome: outcome}), nil
 }
 
 // ModerateSession issues a moderate ticket of a live session the caller may
@@ -217,8 +221,8 @@ func toProto(s Summary) *werbotv1.Session {
 		ClientIp: s.ClientIP.String(), StartedAt: timestamppb.New(s.StartedAt), EndReason: s.EndReason,
 		Kind: s.Kind, Target: s.Target, Command: s.Command, Front: s.Front, Live: s.Live, Classes: s.Classes, Paths: s.Paths, BytesUp: s.BytesUp, BytesDown: s.BytesDown,
 		DatagramsUp: s.DatagramsUp, DatagramsDown: s.DatagramsDown, Queries: s.Queries, RecordFormat: s.RecordFormat,
-		Recording:        &werbotv1.Recording{Chunks: int32(s.Chunks), Bytes: s.Bytes, Finished: s.Finished}, //nolint:gosec // chunk count is small
-		SupportRequestId: idString(s.SupportRequestID),
+		Recording:        &werbotv1.Recording{Chunks: int32(s.Chunks), Bytes: s.Bytes, Finished: s.Finished, Incomplete: s.Incomplete}, //nolint:gosec // chunk count is small
+		SupportRequestId: idString(s.SupportRequestID), GatewayAway: s.GatewayAway, EndRequested: s.EndRequested,
 	}
 	if s.EndedAt != nil {
 		out.EndedAt = timestamppb.New(*s.EndedAt)

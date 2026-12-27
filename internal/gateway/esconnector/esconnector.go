@@ -28,6 +28,7 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/httpstream"
+	"github.com/werbot/werbot/internal/platform/logging"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
@@ -62,7 +63,7 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	h := gateway.HooksFrom(ctx)
 	c, err := newSession(s, h)
 	if err != nil {
-		_ = serve(ctx, s.Stream, unstarted(s.Resource.Name), errorLog())
+		_ = serve(ctx, s.Stream, unstarted(s.Resource.Name), errorLog(s))
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -89,8 +90,10 @@ func unstarted(resource string) http.Handler {
 	})
 }
 
-// errorLog is the log of a session's HTTP server and proxy, to slog.
-func errorLog() *log.Logger { return slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug) }
+// errorLog is the log of the HTTP server and the proxy of s, to slog without its credential.
+func errorLog(s *gateway.Session) *log.Logger {
+	return logging.HTTP(slog.Default(), func(text string) string { return s.Secret.Redact(text) })
+}
 
 // Bounds of the HTTP server of one session.
 const (
@@ -125,7 +128,7 @@ func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &session{s: s, cfg: cfg, h: h, t0: time.Now(), errLog: errorLog()}
+	c := &session{s: s, cfg: cfg, h: h, t0: time.Now(), errLog: errorLog(s)}
 	if c.auth, err = c.login(s.Secret); err != nil {
 		return nil, err
 	}

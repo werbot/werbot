@@ -79,8 +79,8 @@ The `sdk` packages are frozen for `1.x`; [sdk.md](sdk.md) lists every exported n
 
 ### Configuration and CLI
 
-- The 52 `WERBOT_*` variables of [configuration.md](configuration.md): names, meaning and defaults.
-- The commands and flags of both binaries: `werbot` ([cli.md](cli.md#commands), [connect.md](connect.md)) and `werbot-server` (`server`, `gateway`, `web`, `migrate`, `setup`, `purge-leave-storage`, `healthcheck`, `version`; [configuration.md](configuration.md)). `werbot-server` is supported on Linux and macOS only; `werbot` runs on Linux, macOS and Windows.
+- The 54 `WERBOT_*` variables of [configuration.md](configuration.md): names, meaning and defaults.
+- The commands and flags of both binaries: `werbot` ([cli.md](cli.md#commands), [connect.md](connect.md)) and `werbot-server` (`server`, `gateway`, `web`, `migrate`, `setup`, `invite-owner`, `purge-leave-storage`, `installation confirm`, `healthcheck`, `version`; [configuration.md](configuration.md)). `werbot-server` is supported on Linux and macOS only; `werbot` runs on Linux, macOS and Windows.
 - The `--json` output of `werbot ls`, `requests`, `status` and `org list` ([cli.md](cli.md#json-output)): fields and `state` values are only added within `1.x`, so consumers must not match `state` exhaustively.
 - `/etc/ssh/werbot/host.json` written by `werbot host enroll` and `werbot host renew` ([ssh-ca.md](ssh-ca.md#enroll-a-host)).
 
@@ -93,6 +93,7 @@ The `sdk` packages are frozen for `1.x`; [sdk.md](sdk.md) lists every exported n
 - `GET /api/terminal`: the web terminal WebSocket ([web-terminal.md](web-terminal.md)).
 - `GET /api/sessions/{id}/moderate?ticket=<id>`: the moderator WebSocket of a moderated session ([web-terminal.md](web-terminal.md#moderation)).
 - `GET /api/sso/<kind>/<idp_id>/start?next=<path>` and `GET` or `POST /api/sso/<kind>/callback`: the browser login through a module connector (`AuthConnector`; [sso.md](sso.md)). A failed login redirects to `/login?error=sso`.
+- The response header `Werbot-Not-Delivered: gateways` of the Connect protocol: the change is stored, and gateways on other hosts get it later, because the [installation waits for its confirmation](failure-modes.md#gateways-and-sessions-while-the-installation-waits). During that time every successful change that could take an access away has it, also when it took none away. gRPC answers do not have it.
 - Module namespaces: Connect `/werbot.ee.v1.<Service>/` and HTTP `/api/ee/<module>/` belong to modules. The prefixes are reserved; the services and routes under them are not covered here.
 - `/v1/ssh` on a gateway: the WebSocket input for `werbot connect` ([gateway.md](gateway.md#websocket-input)).
 - `GET /v1/ssh/{pool_id}` on the server: the SSH relay WebSocket, opened with a Bearer token of the CLI or an agent run ([gateway.md](gateway.md#relay)).

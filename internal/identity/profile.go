@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
@@ -49,15 +51,25 @@ func (s *Service) Profile(ctx context.Context) (User, error) {
 // UpdateProfile sets the caller's name. A new email needs the current
 // password and mail delivery; it changes nothing on the user but mails a link
 // to the new address (requestEmailChange), and only the link sets it
-// (ConfirmEmailChange). An email used by another user is ErrAlreadyExists.
+// (ConfirmEmailChange). The answer is the same when another user has the email.
+// Past the limits of limitEmailChange it is apperr.ErrResourceExhausted.
 func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPassword string) (User, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
 		return User{}, err
 	}
+	if err := s.checkName("name", name); err != nil {
+		return User{}, err
+	}
 	newEmail, was, err := s.checkEmailChange(ctx, p, normalizeEmail(email), currentPassword)
 	if err != nil {
 		return User{}, err
+	}
+	if newEmail != nil {
+		ctx = context.WithoutCancel(ctx) // as in InviteMember
+		if err := s.limitEmailChange(ctx, p.UserID, *newEmail); err != nil {
+			return User{}, err
+		}
 	}
 	var u User
 	err = s.profileTx(ctx, p, newEmail != nil, func(tx pgx.Tx) error {
@@ -72,7 +84,7 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 		}
 		var data map[string]any
 		if newEmail != nil {
-			if err := s.requestEmailChange(ctx, tx, p, name, *newEmail); err != nil {
+			if err := s.requestEmailChange(ctx, tx, p, *newEmail); err != nil {
 				return err
 			}
 			data = map[string]any{"email_change_requested": true}
@@ -184,31 +196,55 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 // owner of any organization and the last instance admin cannot delete the
 // account; the checks read every organization of the user, so the
 // transaction runs as werbot_system and every statement is keyed by the
-// caller's user.
+// caller's user. Past its limits (limitDeletion) it is
+// apperr.ErrResourceExhausted; another refusal uses up no letter.
 func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	p, err := principal.Require(ctx)
 	if err != nil {
 		return err
 	}
-	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		if err := ensureDeletable(ctx, tx, p.UserID); err != nil {
+	if err := s.learnPlans(ctx, uuid.Nil, p.UserID); err != nil {
+		return err
+	}
+	// one place from the first check to the letter: a call that waits for a second one can give up
+	return s.ChangingMembers(ctx, p.UserID, func(ctx context.Context) error {
+		if err := dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error { return s.ensureAccountMayGo(ctx, tx, p.UserID) }); err != nil {
 			return err
 		}
-		u, err := readProfile(ctx, st, p)
-		if err != nil {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second) // as in InviteMember, but the place comes free
+		defer cancel()
+		if err := s.limitDeletion(ctx, p); err != nil {
 			return err
 		}
-		raw, err := issueToken(ctx, st, tokenAccountDeletion, tokenClaims{UserID: &p.UserID, OrgID: &p.OrgID})
-		if err != nil {
-			return err
-		}
-		data := map[string]string{"url": s.cfg.WebURL + "/profile/delete/" + raw, "name": u.Name}
-		if err := s.emails.EnqueueTx(ctx, tx, u.Email, "account_deletion", data); err != nil {
-			return err
-		}
-		return writeAudit(ctx, tx, "profile.deletion_request", p.OrgID, p.UserID)
+		return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error { return s.mailDeletion(ctx, tx, p) })
 	})
+}
+
+// mailDeletion mails p the link of RequestAccountDeletion, if the account may still go.
+func (s *Service) mailDeletion(ctx context.Context, tx pgx.Tx, p principal.Principal) error {
+	st := newStore(tx)
+	if err := s.ensureAccountMayGo(ctx, tx, p.UserID); err != nil {
+		return err
+	}
+	u, err := readProfile(ctx, st, p)
+	if err != nil {
+		return err
+	}
+	raw, err := issueToken(ctx, st, tokenAccountDeletion, tokenClaims{UserID: &p.UserID, OrgID: &p.OrgID})
+	if err != nil {
+		return err
+	}
+	data := map[string]string{"url": s.cfg.WebURL + "/profile/delete/" + raw, "name": u.Name}
+	if err := s.emails.EnqueueTx(ctx, tx, u.Email, "account_deletion", data); err != nil {
+		return err
+	}
+	return writeAudit(ctx, tx, "profile.deletion_request", p.OrgID, p.UserID)
+}
+
+// accountTx runs fn, which deletes the account of p, as werbot_system in a place of p
+// (ChangingMembers).
+func (s *Service) accountTx(ctx context.Context, p principal.Principal, fn func(pgx.Tx) error) error {
+	return s.ChangingMembers(ctx, p.UserID, func(ctx context.Context) error { return dbx.System(ctx, s.pool, dbx.ReasonSession, fn) })
 }
 
 // errNotDeleted: others hold the locks of the account.
@@ -228,7 +264,10 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 	if err != nil {
 		return err
 	}
-	err = dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
+	if err := s.learnPlans(ctx, uuid.Nil, p.UserID); err != nil {
+		return err
+	}
+	err = s.accountTx(ctx, p, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		owner, err := tokenUser(ctx, st, tokenAccountDeletion, token)
 		if err != nil {
@@ -237,7 +276,7 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 		if owner == nil || *owner != p.UserID {
 			return errInvalidToken
 		}
-		if err := ensureDeletable(ctx, tx, p.UserID); err != nil {
+		if err := s.ensureAccountMayGo(ctx, tx, p.UserID); err != nil {
 			return err
 		}
 		if _, err := consumeToken(ctx, st, tokenAccountDeletion, token); err != nil {

@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
 	"flag"
@@ -18,6 +20,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	jose "github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,11 +49,11 @@ var (
 type vaultStack struct {
 	*stack
 	hc     *http.Client
-	bao    string       // OpenBao base URL
-	mount  string       // the jwt auth mount of this stack
-	path   string       // the KV v2 path of this stack under the mount secret
-	marker string       // the target password; it must not leak
-	jwks   atomic.Int64 // JWKS requests the forwarder served
+	bao    string                 // OpenBao base URL
+	mount  string                 // the jwt auth mount of this stack
+	path   string                 // the KV v2 path of this stack under the mount secret
+	marker string                 // the target password; it must not leak
+	keys   atomic.Pointer[[]byte] // the JWKS the forwarder serves; nil: the server's
 }
 
 func startVaultStack(t *testing.T) *vaultStack {
@@ -88,10 +91,27 @@ func (v *vaultStack) root(t *testing.T, path string, body any) {
 	require.Less(t, res.StatusCode, 300, "%s: %s", path, out)
 }
 
-// forwardJWKS serves the server's GET /oauth/keys, and nothing else, to the
-// stand, on an address that only this host and its containers reach
-// (dockertest.HostGateway), only with -openbao (Ruling G14); it returns its
-// URL through -vault-host.
+// foreignKeys is the JWKS at url with a new public key under every key ID.
+func foreignKeys(t *testing.T, url string) []byte {
+	t.Helper()
+	_, _, body := httpGet(t, url)
+	var set jose.JSONWebKeySet
+	require.NoError(t, json.Unmarshal([]byte(body), &set))
+	require.NotEmpty(t, set.Keys)
+	for i := range set.Keys {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		require.NoError(t, err)
+		set.Keys[i].Key = key.Public()
+	}
+	b, err := json.Marshal(set)
+	require.NoError(t, err)
+	return b
+}
+
+// forwardJWKS serves the server's GET /oauth/keys, or v.keys in its place, and
+// nothing else, to the stand, on an address that only this host and its
+// containers reach (dockertest.HostGateway), only with -openbao (Ruling G14);
+// it returns its URL through -vault-host.
 func (v *vaultStack) forwardJWKS(t *testing.T) string {
 	t.Helper()
 	host, err := dockertest.HostGateway(t.Context())
@@ -103,7 +123,11 @@ func (v *vaultStack) forwardJWKS(t *testing.T) string {
 			http.NotFound(w, r)
 			return
 		}
-		v.jwks.Add(1)
+		if keys := v.keys.Load(); keys != nil {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(*keys)
+			return
+		}
 		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, v.url+"/oauth/keys", nil)
 		if err != nil {
 			http.Error(w, "bad request", http.StatusInternalServerError)

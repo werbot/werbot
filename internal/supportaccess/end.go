@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
@@ -174,6 +176,28 @@ func (s *Service) closeExpired(ctx context.Context, tx pgx.Tx, orgID, userID uui
 	}
 	_, err = s.close(ctx, tx, fromRow(row.SupportAccessRequest), byTheSystem(row.SupportAccessRequest.Status, row.Reason))
 	return err
+}
+
+// endOver is closeExpired before the transaction of a new request, a portion of the live
+// sessions at a time: that one has no time for very many of them (decideWait). What it
+// does not get done is left to closeExpired.
+func (s *Service) endOver(ctx context.Context, orgID, userID uuid.UUID) {
+	ctx, cancel := context.WithTimeout(ctx, requestWait)
+	defer cancel()
+	var over dbq.ExpiredRequestRow
+	err := dbx.System(ctx, s.cfg.Pool, dbx.ReasonSupport, func(tx pgx.Tx) (err error) {
+		over, err = dbq.New(tx).ExpiredRequest(ctx, dbq.ExpiredRequestParams{OrgID: orgID, RequestedBy: &userID})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return
+	}
+	for more := true; more && err == nil; {
+		more, err = s.turn(ctx, orgID, over.SupportAccessRequest.ID)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "support access: the old one is left to the new request", "org_id", orgID, "err", err)
+	}
 }
 
 // byTheSystem is the end of a request with status that nobody asks for: a pending one

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ type Service struct {
 	apps  appTTLs // zero: AppCodeTTL and AppIdleTimeout; tests shorten them
 	// headerSSO is set by SetHeaderSSOCheck; nil records nothing.
 	headerSSO HeaderSSOCheck
+	jobsClock
 }
 
 // New returns a Service over pool.
@@ -71,7 +73,7 @@ func (s *Service) record(ctx context.Context, p Start) (uuid.UUID, error) {
 		id, err = insertSession(ctx, tx, p)
 		return err
 	})
-	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrSessionsRevoked) || errors.Is(err, errAskSupport) || errors.Is(err, ErrParentNotFound) {
+	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrInstanceRemoving) || errors.Is(err, ErrSessionsRevoked) || errors.Is(err, errAskSupport) || errors.Is(err, ErrParentNotFound) {
 		return uuid.Nil, err
 	}
 	if err != nil {
@@ -138,8 +140,8 @@ func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 // startData is the session.start audit data of p: its kind, target and transport, front
 // "web" or "https" for a session not from ssh, the database asked for, the parent of a child and
 // break_glass under an active break-glass grant.
-// Its query also refuses an organization that is not active and an instance that does not
-// check the resource's host certificates, and returns the agent of p's run, nil without one.
+// Its query also refuses an organization that is not active and an instance that is being
+// removed or does not check the resource's host certificates, and returns the agent of p's run, nil without one.
 func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.UUID, error) {
 	data := map[string]any{"kind": p.Kind, "target": p.Target, "transport": p.Transport}
 	if p.Front != "ssh" {
@@ -151,22 +153,19 @@ func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.U
 	if p.ParentID != nil {
 		data["parent_id"] = p.ParentID.String()
 	}
-	var breakGlass, noHostCert, purging bool
+	var breakGlass, noHostCert, purging, removing bool
 	var agent *uuid.UUID
 	var state string
 	err := tx.QueryRow(ctx, startChecks, p.OrgID, p.UserID, p.ResourceID, p.InstanceID, HostCertCapability, p.AgentRunID).
-		Scan(&breakGlass, &noHostCert, &agent, &state, &purging)
+		Scan(&breakGlass, &noHostCert, &agent, &state, &purging, &removing)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, errNotMember
 	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := orgstate.Check(state, purging); err != nil {
+	if err := cmp.Or(orgstate.Check(state, purging), refusedBy(noHostCert, removing)); err != nil {
 		return nil, nil, err
-	}
-	if noHostCert {
-		return nil, nil, ErrHostCertUnsupported
 	}
 	if breakGlass {
 		data["break_glass"] = true
@@ -200,14 +199,14 @@ const accessLeft = "CASE WHEN m.expires_at IS NOT NULL THEN greatest(m.expires_a
 
 var errNotMember = fmt.Errorf("user not found: %w", apperr.ErrNotFound)
 
-// End closes an open session of instanceID. A repeat call is a no-op; a
-// session of another instance or organization is apperr.ErrNotFound. A
-// non-nil c stores the final counters, never below the current ones. A non-nil
-// r (tunnel passes one only with a command, an exit code, an output hash,
-// queries or secret fetches) stores the command, classes and paths of a
-// console session, the exit code and output hash of an exec and the query
-// count, and audits the secret fetches, in the first close only. The first
-// close tells the session hooks (AddEndHook).
+// End closes an open session of instanceID, also one that the server has ended as
+// gateway_lost meanwhile. A repeat call is a no-op; a session of another instance or
+// organization is apperr.ErrNotFound. A non-nil c stores the final counters, never below
+// the current ones. A non-nil r (tunnel passes one only with a command, an exit code, an
+// output hash, queries or secret fetches) stores the command, classes and paths of a
+// console session, the exit code and output hash of an exec and the query count, and
+// audits the secret fetches, in the first close by the gateway only. That tells the
+// session hooks (AddEndHook), again after a gateway_lost.
 func (s *Service) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *Counters, r *Result) error {
 	if c == nil {
 		c = &Counters{}
@@ -249,14 +248,14 @@ func (s *Service) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reas
 }
 
 // EndMissing closes the open sessions of instanceID that are absent from
-// active and started over a minute ago, tells the session hooks about each,
+// active and started over listDelay ago, tells the session hooks about each,
 // and returns how many it closed.
 func (s *Service) EndMissing(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error) {
 	var n int64
 	hooks := s.activeHooks(ctx, orgID)
 	err := dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		rows, err := newStore(tx).EndMissingSessions(ctx, dbq.EndMissingSessionsParams{
-			OrgID: orgID, InstanceID: instanceID, Active: active, Reason: reason})
+			OrgID: orgID, InstanceID: instanceID, Active: active, Reason: reason, ListDelaySecs: listDelay.Seconds()})
 		if err != nil {
 			return err
 		}

@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-kind e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso redteam-kube load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade tenancy
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-kind e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso redteam-kube load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade tenancy test-app
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -10,8 +10,16 @@ build: web
 	go build -ldflags "$(LDFLAGS)" -o bin/werbot ./cmd/werbot
 	go build -ldflags "$(LDFLAGS)" -o bin/werbot-server ./cmd/werbot-server
 
+# internal/app alone runs longer than go test's default limit of 10 minutes
 test:
-	go test -count=1 ./...
+	go test -count=1 -timeout 45m ./...
+
+# internal/app takes more than 20 minutes on one runner: APP_SHARD=i/n runs only
+# the tests of shard i of n (scripts/test-shard.sh), without it all of them.
+APP_SHARD ?=
+
+test-app:
+	sh scripts/test-shard.sh "$(APP_SHARD)" ./internal/app/ -count=1 -timeout 40m -skip '^TestExecDecisionP99$$'
 
 lint:
 	golangci-lint run ./...
@@ -114,7 +122,7 @@ e2e-databases:
 	sh deploy/e2e/databases/test.sh $(DB)
 
 CLUSTER_PROJECT ?= werbot-cluster
-CLUSTER = docker compose -p $(CLUSTER_PROJECT) -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
+CLUSTER = docker compose -p $(CLUSTER_PROJECT) -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3 --profile copy
 CLUSTER_LOG = test/cluster/compose.log
 CLUSTER_LOGS = $(CLUSTER) logs --no-color --timestamps
 
@@ -338,13 +346,15 @@ packages:
 # The checks of the packages and of the repository build run in a tool image (apt-ftparchive, createrepo_c,
 # rpmsign and gpg are not on a developer machine) and, with the package scripts, only in throwaway containers.
 # PKG_SRC is the directory of the package scripts and checks, PKG_REPO_SH and PKG_PUBLISH_SH the scripts under test;
-# a mutation check points them at a changed copy.
+# a mutation check points them at a changed copy. PKG_BASE=ubuntu:24.04 takes the tools of the runner that builds the
+# published repository; the versions differ from those of Debian.
 PKG_TOOLS ?= werbot-pkg-tools
+PKG_BASE ?= debian:13
 PKG_SRC ?= deploy/pkg
 PKG_REPO_SH ?= deploy/pkg-repo.sh
 PKG_PUBLISH_SH ?= deploy/pkg-publish.sh
 pkg-tools:
-	docker build -q -t $(PKG_TOOLS) - < test/install/Dockerfile.repo
+	docker build -q --build-arg BASE=$(PKG_BASE) -t $(PKG_TOOLS) - < test/install/Dockerfile.repo
 
 # Behaviour of the package scripts, the order of the upload script, then (make packages first) the content of the
 # four packages in dist/.

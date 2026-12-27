@@ -5,11 +5,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"math/rand/v2"
 	"os"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,7 +15,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -38,8 +35,7 @@ import (
 //   - somebody can manage the installation, when it has instance admins. An owner or a
 //     provider may take the membership of the last one away (docs/organizations.md), so
 //     the operations leave their memberships enabled;
-//   - nothing fails without a reason, and neither the purge nor a change of the state of
-//     an organization deadlocks with another operation (memberDeadlock is the exception).
+//   - nothing fails without a reason, and no operation deadlocks with another one.
 //
 // The second round has no instance admin and fewer organizations: nothing but the rule
 // about another owner protects the last one there. WERBOT_TEST_SEED sets the seed of the
@@ -87,35 +83,9 @@ func (x *orgRaces) work(ctx context.Context, r *rand.Rand) {
 	}
 }
 
-// refusedByDatabase reports whether err only says that somebody else came first: the
-// account or the organization went meanwhile, or two changes of members had a deadlock. A
-// deletion of an organization locks the account of its owner first, so that one cannot go.
-func (x *orgRaces) refusedByDatabase(err error) bool {
-	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	if !ok {
-		return errors.Is(err, pgx.ErrNoRows)
-	}
-	return pgErr.Code == "23503" && pgErr.ConstraintName != "organization_deleted_by_fkey" || pgErr.Code == "40P01" && x.memberDeadlock(pgErr)
-}
-
-// memberDeadlock reports whether a deadlock is the known one of two changes of members:
-// they lock the owners and then the member, and somebody became an owner between the two.
-// PostgreSQL ends one of them and nothing of it is stored, so it counts as refused until
-// these locks have one order. The purge locks the members too, so it can wait among them,
-// but never for the organization. A change of the state locks no member but support, after
-// the account of that person: it has no part in it. The detail of pgErr names every process.
-func (x *orgRaces) memberDeadlock(pgErr *pgconn.PgError) bool {
-	return !strings.Contains(pgErr.Where, `relation "organization"`) && !slices.ContainsFunc(x.lifePIDs(), func(pid uint32) bool {
-		return strings.Contains(pgErr.Detail, fmt.Sprintf("rocess %d waits", pid))
-	})
-}
-
 // ended counts the operation op, which ended with err.
 func (x *orgRaces) ended(op string, err error) {
-	refused := x.refusedByDatabase(err)
-	if _, ok := errors.AsType[*pgconn.PgError](err); ok && refused {
-		op += ", by the database"
-	}
+	refused := false
 	for _, known := range []error{apperr.ErrNotFound, apperr.ErrFailedPrecondition, apperr.ErrPermissionDenied, apperr.ErrAlreadyExists, apperr.ErrUnavailable, identity.ErrLastOwner} {
 		refused = refused || errors.Is(err, known)
 	}
@@ -185,16 +155,13 @@ func (x *orgRaces) broken(ctx context.Context) (rule string, err error) {
 // ended with a deadlock and waits with the reason "error" after one it does not know.
 type purgeLog struct{ x *orgRaces }
 
-// purgeDeadlock is one of a transaction of the purge that locks the organization. Two
+// purgeDeadlock is one of a transaction of the purge that locks something. Two
 // purges that delete the same rows of a table can deadlock too ("orglife: purge <table>"),
-// which harms nobody. memberSteps lock members, so they can end by a memberDeadlock.
-var (
-	purgeDeadlock = regexp.MustCompile(`orglife: purge: [a-z ]+: database error 40P01`)
-	memberSteps   = regexp.MustCompile(`orglife: purge: (lock the members|accounts): `)
-)
+// which harms nobody.
+var purgeDeadlock = regexp.MustCompile(`orglife: purge: [a-z ]+: database error 40P01`)
 
 func (l purgeLog) Write(line []byte) (int, error) {
-	if purgeDeadlock.Match(line) && !memberSteps.Match(line) || bytes.Contains(line, []byte("reason=error ")) {
+	if purgeDeadlock.Match(line) || bytes.Contains(line, []byte("reason=error ")) {
 		l.x.fail("purge", "it failed: "+string(line))
 	}
 	return len(line), nil

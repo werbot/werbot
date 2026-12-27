@@ -1,6 +1,7 @@
 package instance_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/cookiejar"
 	"slices"
@@ -16,7 +17,10 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/instance"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // TestListOrganizationsMetadata: every organization, oldest first, with the
@@ -265,4 +269,31 @@ func TestInstanceDeleteUserBusy(t *testing.T) {
 	require.NoError(t, held.Rollback(t.Context()))
 	require.NoError(t, del(), "control: the same call later")
 	assert.Zero(t, s.count(t, "users WHERE id = $1", a.Member))
+}
+
+// fullOrgs has no place for a change of an account.
+type fullOrgs struct {
+	instance.Orgs
+	who     uuid.UUID
+	learned []string // whose plans were asked for before that
+}
+
+func (o *fullOrgs) LearnAccountPlans(_ context.Context, email string) error {
+	o.learned = append(o.learned, email)
+	return nil
+}
+
+func (o *fullOrgs) ChangingMembers(_ context.Context, who uuid.UUID, _ func(context.Context) error) error {
+	o.who = who
+	return dbx.ErrNoPlace
+}
+
+// TestInstanceDeleteUserTakesAPlace: a deletion without a place of its caller does not begin and
+// says that the account is still there.
+func TestInstanceDeleteUserTakesAPlace(t *testing.T) {
+	orgs, me := &fullOrgs{}, principal.Principal{UserID: uuid.New(), InstanceAdmin: true}
+	err := instance.New(nil, orgs, nil, nil, nil).DeleteUser(principal.With(t.Context(), me), "mia@example.test")
+	require.ErrorContains(t, err, "the account has not been deleted, try again later")
+	assert.Equal(t, me.UserID, orgs.who)
+	assert.Equal(t, []string{"mia@example.test"}, orgs.learned, "the plans are asked for outside the place")
 }

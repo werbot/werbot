@@ -27,6 +27,7 @@ type replies struct {
 	lim    *replyLimit  // the session's limit and masking; nil: plain copy
 	resp3  *atomic.Bool // the session's protocol
 	log    func(dbproxy.Entry)
+	in     *gateway.Input // the commands sent
 	secret gateway.Secret // removed from the database errors logged
 	pass   bool
 	drop   *bufio.Writer // where swapped replies go
@@ -87,7 +88,7 @@ func (r *replies) marks() error {
 		}
 		r.pass = true
 		sl.e.DurationUS = time.Since(sl.start).Microseconds()
-		r.log(sl.e)
+		r.logSent(sl.end, sl.e)
 		if err := r.q.done(nil); err != nil {
 			return err
 		}
@@ -118,8 +119,15 @@ func (r *replies) answer(sl slot, first byte) error {
 	}
 	r.pass = r.pass || sl.pass
 	e.DurationUS = time.Since(sl.start).Microseconds()
-	r.log(e)
+	r.logSent(sl.end, e)
 	return r.q.done(head)
+}
+
+// logSent logs e unless the database did not take its command, which ends at end.
+func (r *replies) logSent(end int64, e dbproxy.Entry) {
+	if r.in.Took(end) {
+		r.log(e)
+	}
 }
 
 // copy copies the next frame to w through the session's limit.

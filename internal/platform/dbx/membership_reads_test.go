@@ -77,6 +77,7 @@ var membershipReads = map[string]membershipRead{
 	"internal/orglife/lifecycledelete.go errLastOfAdmin": {noQuery, "a refusal"},
 	"internal/orglife/purgelast.go deleteOrg":            {anyMember, "the purge takes every row"},
 	"internal/orglife/purgelast.go lockMembers":          {anyMember + twice, "the purge takes every row"},
+	"internal/orglife/purgelast.go queueAccounts":        {anyMember, "the purge takes every row"},
 	"internal/orglife/purgesteps.go rows":                {anyMember, "the purge takes every row"},
 	"internal/platform/auditlog/support.go actorSQL":     {anyMember, "reads the request itself, for the mark of an event"},
 	"internal/platform/db/roles.go checkRolesSQL":        {noQuery, "membership in a role of PostgreSQL"},
@@ -90,6 +91,7 @@ var membershipReads = map[string]membershipRead{
 	"internal/session/queries/core.sql MembersAmong":      {anyMember, "a denial names its person"},
 	"internal/session/queries/core.sql SupportAccessLeft": {anyMember, "reads how long the access lasts"},
 	"internal/session/service.go startSession":            {unexpired, "no session starts after the end"},
+	"internal/session/start_member.go memberNow":          {unexpired, "no start waits for a place after the end"},
 	"internal/session/start_revoked.go checkRevoked":      {permanent, "support that became a member while its start waited"},
 	"internal/session/start_revoked.go revokedSince":      {told, "a temporary member only after queueStart; compares times only: startSession decides"},
 

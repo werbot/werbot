@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { Button, SettingsCard, Skeleton, Toggle, toast } from '#lib/ui/index.js';
 	import { instance } from '#lib/api.js';
 	import { failToast, refusal, serverText } from '#lib/errors.js';
+	import InstallationCard from '#lib/instance/InstallationCard.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
@@ -45,6 +47,9 @@
 
 <PageHeader title={m.instance_settings_title()} />
 <PageBody width={720}>
+	{#if page.data.features.outbound?.installation}
+		<InstallationCard installation={page.data.features.outbound.installation} stopped={page.data.features.outbound.stopped} email={page.data.session.user?.email ?? ''} />
+	{/if}
 	<SettingsCard icon="workspace_add" title={m.instance_settings_org_creation()}>
 		{#if failed}
 			<LoadFailed onretry={load} />

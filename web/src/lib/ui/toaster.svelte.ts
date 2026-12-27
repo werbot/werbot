@@ -75,7 +75,20 @@ function armTimer(id: number, duration: number): void {
 	}
 }
 
+// the toast that stands for the next message of success, while it shows; 0: none
+let instead = 0;
+
+/** Shows a toast in the place of the next success toast, which would say less about the same action. */
+export function toastInstead(options: ToastOptions): number {
+	return (instead = toast(options));
+}
+
 export function toast(options: ToastOptions = {}): number {
+	if (options.tone === 'success' && instead) {
+		const id = instead;
+		instead = 0;
+		if (toasts.some((item) => item.id === id)) return id;
+	}
 	const tone = options.tone ?? 'neutral';
 	const icon = options.icon ?? defaultIcons[tone];
 	// time to read it: 5 s, more for a text of over 83 characters

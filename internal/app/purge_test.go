@@ -67,7 +67,6 @@ func newPurgeStand(t *testing.T) *purgeStand {
 	}
 	r.exec(t, "UPDATE organization SET state = 'pending_deletion', purge_after = now() WHERE id = $1", r.a.ID)
 	// The jobs that every server starts with leave the rows of B alone then.
-	r.exec(t, "UPDATE audit_sink SET enabled = false")
 	r.exec(t, "UPDATE ssh_host SET cert_expires_at = now() + interval '1 year'")
 	r.work(t)
 	return r

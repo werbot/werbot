@@ -16,7 +16,6 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
 	"github.com/werbot/werbot/internal/platform/auditlog"
-	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
@@ -57,9 +56,10 @@ func (s *storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 			return "", "", time.Time{}, errInvalidTarget()
 		}
 		// Of concurrent exchanges of one code exactly one deletes the row.
-		return s.openSession(ctx, "loopback", req.orgID(), req.UserID, func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
+		id, refresh, expires, err := s.openSession(ctx, "loopback", req.orgID(), req.UserID, func(ctx context.Context, q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
 			return q.ConsumeAuthRequest(ctx, dbq.ConsumeAuthRequestParams{ID: req.ID, CodeHash: req.codeHash})
 		})
+		return id, refresh, expires, notDone(ctx, err)
 	case *op.DeviceAuthorizationState:
 		return s.exchangeDevice(ctx)
 	case *refreshRequest:
@@ -76,11 +76,14 @@ func (s *storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 // cli_session, audited as cli.login of flow, in one transaction; a grant
 // already consumed (or ended with the session that approved it) is
 // invalid_grant, and so is one of a disabled member or of an organization that is
-// not active, which stays unspent.
-func (s *storage) openSession(ctx context.Context, flow string, orgID uuid.UUID, userID *uuid.UUID, consume func(*dbq.Queries) (dbq.ConsumeAuthRequestRow, error)) (string, string, time.Time, error) {
+// not active, which stays unspent, as it does with orgstate.ErrSignInBusy.
+func (s *storage) openSession(ctx context.Context, flow string, orgID uuid.UUID, userID *uuid.UUID, consume func(context.Context, *dbq.Queries) (dbq.ConsumeAuthRequestRow, error)) (string, string, time.Time, error) {
+	if userID == nil {
+		return "", "", time.Time{}, oidc.ErrInvalidGrant().WithDescription("invalid code")
+	}
 	raw, hash := newRefreshToken()
 	var id uuid.UUID
-	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
+	err := signIn(ctx, s.pool, *userID, func(ctx context.Context, tx pgx.Tx) error {
 		q := dbq.New(tx)
 		var row dbq.ConsumeAuthRequestRow
 		_, err := q.LockMember(ctx, dbq.LockMemberParams{OrgID: orgID, UserID: userID})
@@ -91,7 +94,7 @@ func (s *storage) openSession(ctx context.Context, flow string, orgID uuid.UUID,
 			return errInactiveOrg()
 		}
 		if err == nil {
-			row, err = consume(q)
+			row, err = consume(ctx, q)
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return oidc.ErrInvalidGrant().WithDescription("invalid code")

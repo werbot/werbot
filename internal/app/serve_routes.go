@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync/atomic"
+	"time"
 
 	"connectrpc.com/connect"
 	"connectrpc.com/validate"
@@ -61,12 +62,18 @@ func poolMetrics(pool *pgxpool.Pool) *metrics.Registry {
 	return reg
 }
 
+// clientLimits are the times for a client that is slow. A tool call of /mcp may bring a
+// file, every other body is small. The download of an export has a longer limit of its own.
+var clientLimits = httpserver.Limits{Body: time.Minute, Gap: 30 * time.Second, Answer: 2 * time.Minute,
+	Steady: func(r *http.Request) bool { return r.URL.Path == mcpPath }}
+
 // handlerOptions are the options of every public Connect handler.
 func handlerOptions(s *services, logger *slog.Logger) connect.HandlerOption {
 	return connect.WithHandlerOptions(
-		// RequireFreshMFA comes last: agent tokens keep RestrictAgentTokens'
+		// GuardSettings comes first, as an answer of orglife.Gate, and
+		// RequireFreshMFA last: agent tokens keep RestrictAgentTokens'
 		// answers, and no factor is asked for a change GuardSharedAccount refuses.
-		connect.WithInterceptors(validate.NewInterceptor(), logInternalErrors(logger), agentic.RestrictAgentTokens(s.Agents),
+		connect.WithInterceptors(orglife.GuardSettings(), validate.NewInterceptor(), answerErrors(logger), agentic.RestrictAgentTokens(s.Agents),
 			identity.GuardSharedAccount(s.Identity), identity.RequireFreshMFA(freshMFAProcedures())),
 		connect.WithReadMaxBytes(1<<20), // public RPCs: no body is read past 1 MiB
 	)
@@ -102,7 +109,8 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	support := supportaccess.Gate(mux, hostmodules.SupportProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes),
 		s.Sessions.RecordedSession, s.Sessions.SupportLeft, pool, logger)
 	gated := orglife.Gate(support, hostmodules.MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes), s.planFrozen, logger)
-	api, err := crossOrigin(cfg, identity.Middleware(s.Identity, bearer)(agentRoutes(gated)))
+	signedIn := supportaccess.Recheck(agentRoutes(gated), identity.StillSignedIn(s.Identity, bearer), logger)
+	api, err := crossOrigin(cfg, identity.Middleware(s.Identity, bearer)(signedIn))
 	if err != nil {
 		return routes{}, err
 	}
@@ -115,7 +123,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	// the masked cause of CodeInternal.
 	gw := inventory.NewGatewayRPC(s.Gateways, turl)
 	mux.Handle(werbotv1connect.NewGatewayServiceHandler(gw, opts))
-	mux.Handle(werbotv1connect.NewGatewayEnrollServiceHandler(gw, opts))
+	mux.Handle(werbotv1connect.NewGatewayEnrollServiceHandler(gw, opts, s.holdEnroll()))
 	if r.host, err = initModules(ctx, mux, pool, s, modules, r.subs, reg, cfg.AuditRetention, cfg.SafeHTTPAllow, logger); err != nil {
 		_ = mcp.Close()
 		return routes{}, err
@@ -126,7 +134,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 		mux.Handle("/", http.NotFoundHandler())
 	}
 	r.mcp, r.bearer = mcp, bearer
-	r.handler = clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, api))
+	r.handler = httpserver.Pace(clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, s.warnUndelivered(api))), clientLimits)
 	return r, nil
 }
 
@@ -141,7 +149,8 @@ func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterp
 	// no method: POST would reach the SPA on "/"
 	mux.Handle("/install.sh", installScriptHandler(cfg.WebURL, installVersion(version.Version, enterprise), deploy.PackageKey))
 	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: cfg.GeoIPURL, Enterprise: enterprise,
-		Licenses: s.Licenses, LLMConfigured: s.llmConfigured, OrgPlan: s.orgPlan(pool, uses)}), opts))
+		Licenses: s.Licenses, LLMConfigured: s.llmConfigured, OrgPlan: s.orgPlan(pool, uses),
+		Outbound: s.outbound, GatewaysLeft: system.Installation{Pool: pool}.GatewaysLeft}), opts))
 	mux.Handle(werbotv1connect.NewUsageServiceHandler(uses, opts))
 	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses), opts))
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(idh, opts))

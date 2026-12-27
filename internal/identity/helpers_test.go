@@ -46,7 +46,9 @@ func newTestService(t *testing.T) (*Service, *pgxpool.Pool, *dbtest.Mails) {
 	q := &dbtest.Mails{}
 	box, keys := testKeys(t, app)
 	cfg := Config{WebURL: "https://werbot.test", MailDelivery: true, SecureCookies: true, Box: box, Keys: keys, Metrics: metrics.NewRegistry()}
-	return New(app, q, cfg), dbtest.SystemPool(t, app), q
+	svc := New(app, q, cfg)
+	svc.SetDeprovisionDeps((&fakeDeps{}).deps())
+	return svc, dbtest.SystemPool(t, app), q
 }
 
 // sysOf is the werbot_system pool of the database of svc: raw SQL of a test.

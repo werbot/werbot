@@ -121,6 +121,7 @@ func (p *Pipeline) requireModules(st started) error {
 // endModuleUnavailable ends a started session whose required module is not here.
 const endModuleUnavailable = "module_unavailable"
 
+// reject counts the refusal err and returns it as the user reads it (whyNotReady).
 func (p *Pipeline) reject(err error) error {
 	switch {
 	case errors.Is(err, ErrBusy):
@@ -130,7 +131,7 @@ func (p *Pipeline) reject(err error) error {
 	case errors.Is(err, ErrSpoolMax):
 		p.spoolFull.Inc()
 	}
-	return err
+	return p.whyNotReady(err)
 }
 
 // maxFetches bounds the distinct fetches a session reports (secret_fetches max_items).

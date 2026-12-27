@@ -59,7 +59,7 @@ func TestLeftChannelWait(t *testing.T) {
 			end(causeMax)
 			time.Sleep(time.Hour + time.Second)
 			c.revoked.Store(true)
-			c.requireClosesIn(t, leftCheck-time.Second, lostReason)
+			c.requireClosesIn(t, leftAccessCheck-time.Second, lostReason)
 		},
 		"the access goes after a new session": func(t *testing.T, c *leftConn) {
 			_, end := c.startHeld()
@@ -69,7 +69,7 @@ func TestLeftChannelWait(t *testing.T) {
 			time.Sleep(time.Hour)
 			require.Zero(t, c.conn.Load(), "under a session")
 			next(false, false)
-			c.requireClosesIn(t, leftCheck, lostReason)
+			c.requireClosesIn(t, leftAccessCheck, lostReason)
 		},
 		"a call too, and its answer": func(t *testing.T, c *leftConn) {
 			cl, end := c.startHeld()
@@ -81,7 +81,7 @@ func TestLeftChannelWait(t *testing.T) {
 			time.Sleep(time.Hour + time.Second)
 			require.Zero(t, c.conn.Load())
 			c.revoked.Store(true)
-			c.requireClosesIn(t, leftCheck-time.Second, lostReason)
+			c.requireClosesIn(t, leftAccessCheck-time.Second, lostReason)
 		},
 		"a pager, and a terminated session that answers": func(t *testing.T, c *leftConn) {
 			c.pagerAndTerminated()
@@ -91,7 +91,7 @@ func TestLeftChannelWait(t *testing.T) {
 			c.pagerAndTerminated()
 			time.Sleep(time.Minute + time.Second)
 			c.revoked.Store(true)
-			c.requireClosesIn(t, leftCheck-time.Second, lostReason)
+			c.requireClosesIn(t, leftAccessCheck-time.Second, lostReason)
 		},
 		"a pager, and one of two terminated sessions answers": func(t *testing.T, c *leftConn) {
 			_, older := c.startHeld()

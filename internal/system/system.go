@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/url"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -16,7 +17,8 @@ import (
 
 // Config configures the Service. GeoIPURL is WERBOT_GEOIP_URL; Enterprise
 // reports a build with modules. A nil Licenses answers license status none,
-// a nil LLMConfigured answers false, a nil OrgPlan answers no plan fields.
+// a nil LLMConfigured answers false, a nil OrgPlan answers no plan fields, and a
+// nil Outbound, which goes with GatewaysLeft, answers nothing about it.
 type Config struct {
 	GeoIPURL      string
 	Enterprise    bool
@@ -25,6 +27,11 @@ type Config struct {
 	// OrgPlan returns what the plan of orgID says; details adds the limits
 	// and the usage.
 	OrgPlan func(ctx context.Context, orgID uuid.UUID, details bool) (OrgPlan, error)
+	// Outbound says whether this server is held and how it stands to its
+	// installation, nil when nobody compared.
+	Outbound func() (held bool, s *Standing)
+	// GatewaysLeft is Installation.GatewaysLeft.
+	GatewaysLeft func(ctx context.Context, since time.Time, org *uuid.UUID) (until time.Time, expired int64, err error)
 }
 
 // OrgPlan is what GetFeatures answers about the caller's organization.

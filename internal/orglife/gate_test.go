@@ -27,13 +27,18 @@ type gateRig struct {
 	handler http.Handler
 	a, b    uuid.UUID
 	served  int
+	known   bool        // the last request that was served has its principal
 	asked   []uuid.UUID // whose plan the gate asked for
 	log     *syncLog
 }
 
 func newGateRig() *gateRig {
 	r := &gateRig{a: uuid.New(), b: uuid.New(), log: &syncLog{}}
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { r.served++; w.WriteHeader(http.StatusOK) })
+	next := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.served++
+		_, r.known = principal.From(req.Context())
+		w.WriteHeader(http.StatusOK)
+	})
 	r.handler = Gate(next, map[string]bool{"/werbot.ee.v1.ChainService/SetChain": true}, func(_ context.Context, org uuid.UUID) bool {
 		r.asked = append(r.asked, org)
 		return org == r.a

@@ -137,7 +137,7 @@ func TestE2EGatedPauseResumeTerminate(t *testing.T) {
 // there and the stream works both ways.
 func TestE2EModerateAcrossReplicas(t *testing.T) {
 	s, _, gated, dbURL := gatedStack(t)
-	b := startLicensed(t, dbURL)
+	b := startReplicaOf(t, dbURL, s.url)
 	bob := s.moderator(t)
 	w, sid := gatedTerminal(t, s, gated)
 

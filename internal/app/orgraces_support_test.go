@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/supportaccess"
@@ -65,6 +66,9 @@ func (x *orgRaces) supportOperations() []orgOperation {
 
 func (x *orgRaces) openRequest(ctx context.Context, org uuid.UUID) (id, user uuid.UUID, status string, err error) {
 	err = x.sys.QueryRow(ctx, raceRequest, org).Scan(&id, &user, &status)
+	if errors.Is(err, pgx.ErrNoRows) { // somebody has closed it since
+		err = apperr.ErrNotFound
+	}
 	return id, user, status, err
 }
 

@@ -29,7 +29,7 @@ func (r *purgeStand) waiting(t *testing.T) {
 }
 
 // TestPurgeMeetsDeletionOfAccount: a member of A is deleted while the last step of the purge
-// of A runs. Both lock the accounts first, so one waits for the other and none of them ends
+// of A runs. Both queue for the accounts first, so one waits for the other and none of them ends
 // with a deadlock, whichever comes first, also for a member who belongs to B too.
 func TestPurgeMeetsDeletionOfAccount(t *testing.T) {
 	t.Parallel()
@@ -57,8 +57,10 @@ func TestPurgeMeetsDeletionOfAccount(t *testing.T) {
 			tx, err := r.sys.Begin(t.Context())
 			require.NoError(t, err)
 			defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-			_, err = tx.Exec(t.Context(), "SELECT FROM users WHERE id = $1 FOR UPDATE", r.a.Member) // as DeleteUser begins
-			require.NoError(t, err)
+			for _, lock := range []string{"SELECT pg_advisory_xact_lock(support_end_queue('00000000-0000-0000-0000-000000000000', $1))", "SELECT FROM users WHERE id = $1 FOR UPDATE"} {
+				_, err = tx.Exec(t.Context(), lock, r.a.Member) // as DeleteUser begins
+				require.NoError(t, err)
+			}
 			_, err = r.d.Jobs.Insert(t.Context(), orglife.PurgeArgs{}, nil)
 			require.NoError(t, err)
 			r.waiting(t)

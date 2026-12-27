@@ -82,9 +82,10 @@ func TestCommonBusyAtHome(t *testing.T) {
 		run     func(s commonStand) error
 		refusal error
 		event   string
+		steps   int64 // transactions, when nobody is in the way
 	}{
-		"remove":  {func(s commonStand) error { return s.svc.RemoveMember(s.owner, s.bob) }, errNotRemoved, "member.remove"},
-		"disable": {func(s commonStand) error { return s.svc.RecheckConnectors(context.Background(), time.Hour, 10) }, ErrNotSignedOut, "member.deprovision"},
+		"remove":  {func(s commonStand) error { return s.svc.RemoveMember(s.owner, s.bob) }, errNotRemoved, "member.remove", 2},
+		"disable": {func(s commonStand) error { return s.svc.RecheckConnectors(context.Background(), time.Hour, 10) }, ErrNotSignedOut, "member.deprovision", 1},
 	} {
 		events := func(t *testing.T, s commonStand) int {
 			return count(t, s.sys, "SELECT count(*) FROM audit_event WHERE org_id = $1 AND action = $2", s.a.ID, c.event)
@@ -117,7 +118,7 @@ func TestCommonBusyAtHome(t *testing.T) {
 				require.Eventually(t, func() bool { return s.app.Stat().AcquireCount()-before == 2 }, 10*time.Second, 5*time.Millisecond, "a second try")
 				require.NoError(t, held.Rollback(t.Context()))
 				require.NoError(t, <-done)
-				assert.EqualValues(t, 2, s.app.Stat().AcquireCount()-before, "tries")
+				assert.Equal(t, c.steps+1, s.app.Stat().AcquireCount()-before, "one try more than steps")
 				assert.Equal(t, 1, events(t, s))
 				assert.Zero(t, s.open(t))
 			})

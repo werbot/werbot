@@ -49,6 +49,7 @@ func TestAcceptInviteDuringNewEmail(t *testing.T) {
 // once: exactly one of them gets in, the others hit the limit.
 func TestLastPlaceEveryWay(t *testing.T) {
 	s := newLimitStand(t)
+	verifyDomain(t, s.pool, s.a, "example.com")
 	raw := invite(s.alice, t, s.svc, s.mails, "ann@example.com", principal.RoleMember)
 	ref := signupRef(s.pool, s.a, seedProvider(t, s.pool, s.a, "corp", true))
 	bob, carol := disabledUser(t, s.pool, s.a, "bob", principal.RoleMember), disabledUser(t, s.pool, s.a, "carol", principal.RoleMember)

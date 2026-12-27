@@ -14,6 +14,7 @@ import (
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/jobs"
+	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
 // TestRegisterRetentionJobs: audit.partitions runs at start and recreates a
@@ -23,7 +24,7 @@ func TestRegisterRetentionJobs(t *testing.T) {
 	dropLast(t, pool)
 	ctx := context.Background()
 	workers := river.NewWorkers()
-	c, err := jobs.NewClient(pool, workers, audit.RegisterJobs(workers, pool, 720*time.Hour, nil, nil, slog.New(slog.DiscardHandler)),
+	c, err := jobs.NewClient(pool, workers, audit.RegisterJobs(workers, pool, 720*time.Hour, nil, nil, metrics.NewRegistry(), slog.New(slog.DiscardHandler)),
 		slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	require.NoError(t, c.Start(ctx))

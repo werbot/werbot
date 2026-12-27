@@ -23,6 +23,7 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/httpstream"
+	"github.com/werbot/werbot/internal/platform/logging"
 )
 
 // Bounds of an mcp session.
@@ -68,7 +69,7 @@ func (*Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	c.g = dbproxy.NewGuard(s, c.h, dbproxy.GuardConfig{Type: connmcp.TypeName, Action: callAction, Metrics: s.Metrics})
 	defer c.g.Close()
 	return httpstream.Serve(ctx, s.Stream, &http.Server{Handler: c, ReadHeaderTimeout: readHeaderTimeout,
-		MaxHeaderBytes: maxHeaderBytes, ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug)})
+		MaxHeaderBytes: maxHeaderBytes, ErrorLog: logging.HTTP(slog.Default(), func(text string) string { return c.prev.Redact(c.secret.Redact(text)) })})
 }
 
 // Bounds of the HTTP server of one session.

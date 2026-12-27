@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -33,6 +34,7 @@ type Config struct {
 	Maskers []ExplainMasker                         // run after Mask, in order
 
 	Channels ChannelQueue // nil: no approval channels
+	Jobs     JobQueue     // nil: every new request mails its approvers at once, however many there are
 
 	// Auto-approval conditions of manual policies (policy.ValidateApprovalCondition,
 	// policy.EvalApprovalCondition). Nil ValidateCondition refuses every
@@ -44,6 +46,11 @@ type Config struct {
 // EmailQueue queues an email inside the caller's transaction.
 type EmailQueue interface {
 	EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error
+}
+
+// JobQueue inserts a River job inside the caller's transaction (*river.Client).
+type JobQueue interface {
+	InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) (*rivertype.JobInsertResult, error)
 }
 
 // Settings are the organization settings of approvals and grants.
@@ -63,7 +70,8 @@ type Service struct {
 	settings SettingsSource
 	cfg      Config
 	reg      registry // approval rules and hooks of the modules
-	asking   sync.Map // user ids of support whose access request is being created (supportPlace)
+	// the access requests at once that may ask a vendor (placed)
+	asking, emergencies *dbx.Places
 }
 
 // conditionHolds evaluates the auto condition cond on attrs; without
@@ -74,7 +82,8 @@ func (s *Service) conditionHolds(cond string, attrs map[string]any) bool {
 
 // New creates a Service. Bindings need neither emails nor settings (nil is fine there).
 func New(pool *pgxpool.Pool, emails EmailQueue, settings SettingsSource, cfg Config) *Service {
-	return &Service{pool: pool, emails: emails, settings: settings, cfg: cfg}
+	return &Service{pool: pool, emails: emails, settings: settings, cfg: cfg,
+		asking: dbx.RequestPlaces(pool), emergencies: dbx.EmergencyPlaces(pool)}
 }
 
 // tx runs fn in a transaction of orgID. The gates of the modules' rules and

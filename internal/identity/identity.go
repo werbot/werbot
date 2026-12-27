@@ -33,9 +33,11 @@ type Config struct {
 	PlanLimits    *limits.Service    // the limits of the organizations' plans; nil: none
 }
 
-// EmailQueue enqueues an email in the caller's transaction.
+// EmailQueue enqueues an email in the caller's transaction. RehearseTx does the same work
+// and queues nothing.
 type EmailQueue interface {
 	EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error
+	RehearseTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error
 }
 
 // User is a person who can sign in.

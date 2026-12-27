@@ -1,6 +1,9 @@
 package recorder_test
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -110,6 +113,35 @@ func TestSpoolAlreadyExistsCountsAsUploaded(t *testing.T) {
 	want := []string{fmt.Sprintf("chunk %s 1", id), fmt.Sprintf("finish %s 2", id)}
 	require.Eventually(t, func() bool { return slices.Equal(up.journal(), want) }, 5*time.Second, 5*time.Millisecond)
 	require.Zero(t, sp.Total())
+}
+
+// The log names the session that the server refused and where its data went, also when an
+// earlier copy lies there. It holds nothing of the recording.
+func TestSpoolRejectedLogsPath(t *testing.T) {
+	dir := t.TempDir()
+	id := uuid.New()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "rejected", id.String()), 0o700))
+	up := &fakeUploader{}
+	up.code.Store(uint32(connect.CodeNotFound))
+	var log bytes.Buffer
+	sp, err := recorder.OpenSpool(dir, up, recorder.SpoolOptions{RetryMin: time.Millisecond, RetryMax: time.Millisecond},
+		slog.New(slog.NewJSONHandler(&log, nil)))
+	require.NoError(t, err)
+	_, _ = appendN(t, sp, id, 1)
+	require.NoError(t, sp.Close(id))
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- sp.Run(ctx) }()
+	require.Eventually(t, func() bool { return sp.Total() == 0 }, 5*time.Second, time.Millisecond)
+	cancel()
+	require.NoError(t, <-done) // the log is written
+
+	var line struct{ Level, Msg, Path, SessionID string }
+	require.NoError(t, json.Unmarshal(bytes.ReplaceAll(log.Bytes(), []byte("session_id"), []byte("sessionid")), &line), log.String())
+	require.Equal(t, "ERROR", line.Level)
+	require.Equal(t, id.String(), line.SessionID)
+	require.NotEqual(t, filepath.Join(dir, "rejected", id.String()), line.Path)
+	require.FileExists(t, filepath.Join(line.Path, "00000000.chunk"))
 }
 
 func TestSpoolRejectedMovesAside(t *testing.T) {

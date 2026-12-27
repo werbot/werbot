@@ -20,6 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/httpserver"
+	"github.com/werbot/werbot/internal/platform/logging"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/internal/tunnel"
@@ -88,8 +89,8 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 	defer stopRun()
 	var protos http.Protocols
 	protos.SetHTTP2(true)
-	srv := &http.Server{Handler: mux, TLSConfig: tlsCfg, Protocols: &protos, ReadHeaderTimeout: 10 * time.Second, HTTP2: tunnelHTTP2(),
-		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelDebug)} // failed handshakes of port scanners
+	srv := &http.Server{Handler: s.hold.tunnel(mux), TLSConfig: tlsCfg, Protocols: &protos, ReadHeaderTimeout: 10 * time.Second, HTTP2: tunnelHTTP2(),
+		ErrorLog: logging.HTTP(logger, nil)}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(ln, "", "") }()
 	select {

@@ -4,11 +4,11 @@ import (
 	"crypto/tls"
 	"encoding/pem"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
 
+	"github.com/werbot/werbot/internal/platform/logging"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 )
 
@@ -44,7 +44,7 @@ func (r *Relay) server() (*http.Server, error) {
 		HTTP2: &http.HTTP2Config{SendPingTimeout: 5 * time.Second, PingTimeout: 5 * time.Second,
 			MaxReceiveBufferPerStream: 64 << 10, MaxReceiveBufferPerConnection: 64 << 20,
 			MaxConcurrentStreams: 1000, MaxReadFrameSize: 16 << 10},
-		ErrorLog: slog.NewLogLogger(r.log.Handler(), slog.LevelDebug), // failed handshakes
+		ErrorLog: logging.HTTP(r.log, nil),
 	}, nil
 }
 

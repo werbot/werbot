@@ -114,6 +114,10 @@ func lockForChunk(ctx context.Context, st *dbq.Queries, orgID, sessionID uuid.UU
 	return rec, err
 }
 
+// errDeleting refuses what comes for a recording while recording.retention deletes it.
+// The gateway keeps it and tries again: in the end the recording is gone, or it stays.
+var errDeleting = fmt.Errorf("the recording is being deleted: %w", apperr.ErrResourceExhausted)
+
 // checkChunk is nil when gz with the chain hash hash is the next chunk of rec.
 func checkChunk(rec dbq.LockRecordingRow, seq int, hash, gz []byte) error {
 	switch chunks := int(rec.Chunks); {
@@ -121,6 +125,8 @@ func checkChunk(rec dbq.LockRecordingRow, seq int, hash, gz []byte) error {
 		return fmt.Errorf("recording chunk %d: negative seq: %w", seq, apperr.ErrInvalidArgument)
 	case seq < chunks:
 		return fmt.Errorf("recording chunk %d: %w", seq, apperr.ErrAlreadyExists)
+	case rec.Deleting:
+		return fmt.Errorf("recording chunk %d: %w", seq, errDeleting)
 	case rec.FinalHash != nil:
 		return fmt.Errorf("recording chunk %d: recording finished: %w", seq, apperr.ErrFailedPrecondition)
 	case seq > chunks:
@@ -204,6 +210,8 @@ func checkTotals(rec dbq.LockRecordingRow, chunks int, size int64, finalHash []b
 		return true, nil
 	case rec.FinalHash != nil:
 		return false, fmt.Errorf("recording finished with another hash: %w", apperr.ErrFailedPrecondition)
+	case rec.Deleting:
+		return false, errDeleting
 	case rec.Chunks == 0 || int(rec.Chunks) != chunks || rec.Bytes != size || !bytes.Equal(rec.LastHash, finalHash):
 		return false, fmt.Errorf("recording mismatch: server has %d chunks, %d bytes: %w", rec.Chunks, rec.Bytes, apperr.ErrFailedPrecondition)
 	}
@@ -233,7 +241,8 @@ func (r *Recordings) seal(ctx context.Context, tx pgx.Tx, orgID, instanceID, ses
 	}); err != nil || !r.locks.Any() {
 		return err
 	}
-	_, err = r.jobs.InsertTx(ctx, tx, RecordingLockArgs{OrgID: orgID, SessionID: sessionID}, nil)
+	_, err = r.jobs.InsertTx(ctx, tx, RecordingLockArgs{OrgID: orgID, SessionID: sessionID},
+		&river.InsertOpts{Queue: lockQueue(rec.Store)})
 	return err
 }
 

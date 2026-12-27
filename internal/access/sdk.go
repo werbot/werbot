@@ -230,7 +230,7 @@ func (s *Service) addApprovers(ctx context.Context, tx pgx.Tx, id uuid.UUID, use
 	if err != nil {
 		return err
 	}
-	return s.mail(ctx, tx, e.membersWhere(func(m member) bool { return slices.Contains(added, m.UserID) }), "access_request", s.pendingMail(e, a))
+	return s.mailRequest(ctx, tx, e, a, e.membersWhere(func(m member) bool { return slices.Contains(added, m.UserID) }))
 }
 
 // ResolveSubjects returns the enabled members of orgID that subj names,

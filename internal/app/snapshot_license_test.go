@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -110,12 +111,26 @@ func startLicensed(t *testing.T, dbURL string, args ...string) replica {
 	return startWithOptions(t, dbURL, Options{LicenseKeys: testLicenseKeys}, args...)
 }
 
+// startReplicaOf is startLicensed for one more server on the database of the one at
+// base: the replicas of an installation have one public address.
+func startReplicaOf(t *testing.T, dbURL, base string) replica {
+	t.Helper()
+	return startAt(t, dbURL, base, Options{LicenseKeys: testLicenseKeys})
+}
+
 // startWithOptions is startLicensed with RunWithOptions.
 func startWithOptions(t *testing.T, dbURL string, o Options, args ...string) replica {
 	t.Helper()
+	return startAt(t, dbURL, "", o, args...)
+}
+
+// startAt is startWithOptions under the address publicURL, "" for the one it listens on,
+// which its browsers use in both cases.
+func startAt(t *testing.T, dbURL, publicURL string, o Options, args ...string) replica {
+	t.Helper()
 	httpAddr := freeAddr(t)
 	getenv := env(map[string]string{
-		"WERBOT_DATABASE_URL": dbURL, "WERBOT_HTTP_ADDR": httpAddr, "WERBOT_PUBLIC_URL": "http://" + httpAddr,
+		"WERBOT_DATABASE_URL": dbURL, "WERBOT_HTTP_ADDR": httpAddr, "WERBOT_PUBLIC_URL": cmp.Or(publicURL, "http://"+httpAddr), "WERBOT_WEB_URL": "http://" + httpAddr,
 		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": freeAddr(t), "WERBOT_DATA_DIR": t.TempDir(),
 		"WERBOT_ENV": "development", "WERBOT_GATEWAY_SSH_ADDR": "127.0.0.1:0",
 	})

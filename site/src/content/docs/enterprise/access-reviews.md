@@ -54,11 +54,17 @@ An overdue run with **Revoke undecided** revokes its undecided items as the syst
 
 Overdue revokes fail closed. When the core refuses to remove a right, that item stays undecided and the right stays; the run stays open, and the next hourly pass tries again. Any other failure of a pass is logged and retried the same way.
 
+## After an interruption
+
+The hourly check marks each open run that it can serve. When the last mark, or the start of the run, is more than two hours old, the server was down, had no license with the feature, or did not know the plan of the organization. The next check then adds the whole time since that mark to the deadline of the run before it settles overdue runs, so the reviewers have the time they had left. After more than 24 hours without a mark the new deadline is also at least 24 hours ahead. The audit log has `access_review.run.extend` with `run_id` and `due_at`, by the system. An interruption of up to two hours moves no deadline: a run that fell due in that time is settled.
+
+A run that started before the upgrade to the version with these marks has none until the first check. If it is past its deadline then, it gets 24 hours once.
+
 ## Plans of organizations
 
 When the [plan of an organization](/enterprise/#organizations-and-plans) lacks `access_reviews`, its campaigns start no run and its open runs are paused: reviewers cannot decide, and no overdue rule revokes. The server notices this, and the return of the function, at its hourly check. On the return each deadline moves by the time the run was paused, to at least 24 hours ahead, and the audit log has `access_review.run.extend` with `run_id` and `due_at`, by the system. A function that goes and returns between two checks moves no deadline, so a run that falls due in that time is settled.
 
-While the server does not know the plan, for example when the source of plans fails after a restart, the hourly check leaves the organization out: it settles no run, holds no deadline and starts no campaign. Reviewers can decide. The first check that knows the plan goes on by it.
+While the server does not know the plan, for example when the source of plans fails after a restart, the hourly check leaves the organization out: it settles no run, holds no deadline and starts no campaign. Reviewers can decide. The first check that knows the plan goes on by it, and [adds the time](#after-an-interruption) when that took more than two hours.
 
 ## Suspended and deleted organizations
 
@@ -72,4 +78,4 @@ The sign-off stores a digest: the hex SHA-256 of one line per item, sorted by it
 
 ## License
 
-While the license is expired, campaigns cannot be created or changed. A recurring campaign can still be stopped: **Stop schedule** sets it to run no more and changes nothing else. Deleting a campaign without runs, scheduled and manual runs, decisions, overdue revokes and sign-off keep working. Without the feature every call is refused with `feature not licensed`. A license without the feature holds no deadline: the first check under a new license settles the runs that fell overdue meanwhile, and revokes where the campaign says so. The API is `werbot.ee.v1.AccessReviewService`.
+While the license is expired, campaigns cannot be created or changed. A recurring campaign can still be stopped: **Stop schedule** sets it to run no more and changes nothing else. Deleting a campaign without runs, scheduled and manual runs, decisions, overdue revokes and sign-off keep working. Without the feature every call is refused with `feature not licensed`. While the license lacks the feature no check runs. The first check under a new license [gives the open runs that time back](#after-an-interruption). The API is `werbot.ee.v1.AccessReviewService`.

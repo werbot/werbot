@@ -5,16 +5,18 @@
 
 	interface Props {
 		id: string;
+		/** an open terminal that can be watched */
+		live: boolean;
 		open?: boolean;
 		onterminate: () => void;
 	}
 
-	let { id, open = $bindable(false), onterminate }: Props = $props();
+	let { id, live, open = $bindable(false), onterminate }: Props = $props();
 </script>
 
 <RowMenu bind:open>
 	{#snippet items(close)}
-		<MenuItem icon="eye" href={`/sessions/${id}/live`}>{m.sessions_watch()}</MenuItem>
+		{#if live}<MenuItem icon="eye" href={`/sessions/${id}/live`}>{m.sessions_watch()}</MenuItem>{/if}
 		<MenuItem icon="close" danger onclick={() => (close(), onterminate())}>{m.live_terminate()}</MenuItem>
 	{/snippet}
 </RowMenu>

@@ -65,7 +65,10 @@ const (
 // sessions may wait for a slot (waitOpen), unless maxWaiting others wait or
 // the gateway would not decide the session again afterwards (Rechecks).
 func (s tunnelSessions) startAgent(ctx context.Context, start session.Start) (uuid.UUID, error) {
-	id, err := s.Service.Start(ctx, start)
+	if err := s.CheckMember(ctx, start); err != nil {
+		return uuid.Nil, actionError(err)
+	}
+	id, err := s.startPlaced(ctx, ctx, start)
 	if !errors.Is(err, agentic.ErrTooManyOpen) {
 		return id, actionError(err)
 	}
@@ -78,16 +81,17 @@ func (s tunnelSessions) startAgent(ctx context.Context, start session.Start) (uu
 	if ok, _ := s.Rechecks(ctx, start.OrgID, start.InstanceID); !ok { // also after a failed read
 		return id, actionError(err)
 	}
-	id, err = waitOpen(ctx, s.openWait, func() (uuid.UUID, error) { return s.Service.Start(ctx, start) })
+	id, err = waitOpen(ctx, s.openWait, func(wait context.Context) (uuid.UUID, error) { return s.startPlaced(ctx, wait, start) })
 	return id, actionError(err)
 }
 
 // waitOpen runs start again while the run has too many open sessions, for at
 // most wait or until ctx ends; any other outcome is the answer at once. Each
 // try is a transaction of its own that checks and counts anew: between two
-// nothing is locked and a refused one leaves nothing.
-func waitOpen(ctx context.Context, wait time.Duration, start func() (uuid.UUID, error)) (uuid.UUID, error) {
-	ctx, cancel := context.WithTimeout(ctx, wait)
+// nothing is locked and a refused one leaves nothing. What a try waits for before
+// its transaction ends with the context of start, also as ErrTooManyOpen.
+func waitOpen(ctx context.Context, wait time.Duration, start func(context.Context) (uuid.UUID, error)) (uuid.UUID, error) {
+	ctx, cancel := context.WithTimeoutCause(ctx, wait, agentic.ErrTooManyOpen)
 	defer cancel()
 	for {
 		select {
@@ -95,7 +99,7 @@ func waitOpen(ctx context.Context, wait time.Duration, start func() (uuid.UUID, 
 			return uuid.Nil, agentic.ErrTooManyOpen
 		case <-time.After(openRetry):
 		}
-		id, err := start()
+		id, err := start(ctx)
 		if !errors.Is(err, agentic.ErrTooManyOpen) {
 			return id, err
 		}

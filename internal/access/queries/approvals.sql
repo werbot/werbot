@@ -100,6 +100,10 @@ WHERE org_id = @org_id AND kind = 'command' AND gateway_instance_id = @gateway_i
   AND status IN ('approved', 'denied') AND decided_at > @since::timestamptz
 ORDER BY decided_at, id;
 
+-- name: LockCommand :exec
+-- One call at a time looks for the approval of a command or opens it.
+SELECT pg_advisory_xact_lock(hashtextextended(@lock_key::text, 0));
+
 -- name: ReuseCommandApproval :one
 -- The latest approval of the same command on the same resource by the same
 -- requester and agent run (none: a person), pending within its deadline and

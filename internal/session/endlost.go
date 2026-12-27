@@ -13,13 +13,12 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// endLostPerOrg is how long EndLost works on one organization. A blocked one
-// (a hook that waits, a locked session row) comes first in every run, since its
-// sessions stay the oldest: without a limit of its own it would use up each
-// run, a minute at most, and no other session would end.
+// endLostPerOrg is how long EndLost works on one organization. Without a limit
+// of its own a blocked one (a hook that waits, a locked session row) would use
+// up the run of the job, endLostRun.
 //
-// ponytail: six blocked organizations fill a run; close them in parallel if
-// that ever happens.
+// ponytail: three blocked organizations fill a run, and the others get their
+// turn by the random order only; close them in parallel if that ever happens.
 const endLostPerOrg = 10 * time.Second
 
 // endLostBatch is how many sessions one transaction of EndLost ends. A batch
@@ -31,9 +30,9 @@ const endLostBatch = 100
 // EndLost closes, across all organizations, the open sessions whose instance
 // was deleted or has been silent for lostAfter and tells the session hooks
 // about each. Every organization has its own transactions and endLostPerOrg,
-// the one with the oldest such session first: an error in one does not stop
-// the others. A blocked organization, and those a stopped run did not reach,
-// are tried again in every run.
+// in random order, so none keeps the same others from their turn: an error in
+// one does not stop the others. A blocked organization, and those a stopped run
+// did not reach, are tried again in the next runs.
 func (s *Service) EndLost(ctx context.Context, lostAfter time.Duration) (int64, error) {
 	return s.endLost(ctx, lostAfter, func(uuid.UUID) time.Duration { return endLostPerOrg })
 }
@@ -83,7 +82,7 @@ func (s *Service) endLostBatchOf(ctx context.Context, orgID uuid.UUID, hooks []s
 			return err
 		}
 		for _, r := range rows {
-			if err := auditEnd(ctx, tx, "system", orgID, r.ResourceID, r.ID, reasonGatewayLost); err != nil {
+			if err := auditEnd(ctx, tx, "system", orgID, r.ResourceID, r.ID, r.EndReason); err != nil {
 				return err
 			}
 			runEndHooks(ctx, tx, hooks, orgID, r.ID)

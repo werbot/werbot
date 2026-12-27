@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -17,6 +16,10 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
+// provisionLockWait is how long the transaction of Provision waits for each lock once it has the
+// account of an existing user, for which the sign-ins to other organizations wait.
+const provisionLockWait = "500ms"
+
 // ProvisionInput is a user an identity provider provisions (sdk).
 type ProvisionInput = sdk.ProvisionInput
 
@@ -24,13 +27,14 @@ type ProvisionInput = sdk.ProvisionInput
 // the caller's tx; an existing membership keeps its role and state. A user
 // the organization may not link, also one with a password who never proved the
 // address, or an account it may not create (emailTrust), is ErrAlreadyExists
-// before anything is written; so are the refusal of an organization that is not
+// before anything is written; so are ErrDomainNotVerified for everybody but a member
+// (requireDomain), the refusal of an organization that is not
 // active (requireJoinable) and a limits.LimitError, when the plan has no place
 // left for a new member. The plan is the one cached when the module asked
 // for the grant of orgID, before it opened tx: one that is not cached is asked
 // for while tx holds a connection. A new user (created) has no password, as an IdP
 // signup: its login comes from in.LoginHint, else from the email; its name is
-// in.Name, else the email. The caller audits.
+// in.Name (providerName), else the email. The caller audits.
 func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error) {
 	email := normalizeEmail(in.Email)
 	if at := strings.LastIndexByte(email, '@'); at < 1 || at == len(email)-1 || len(email) > 254 {
@@ -38,7 +42,7 @@ func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in 
 	}
 	org := s.cfg.PlanLimits.For(ctx, orgID)
 	st := newStore(tx)
-	userID, created, err = provisionTarget(ctx, st, orgID, email)
+	userID, created, err = s.provisionTarget(ctx, st, orgID, email)
 	if err == nil {
 		err = requireJoinable(ctx, tx, orgID, userID)
 	}
@@ -46,7 +50,7 @@ func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in 
 		err = checkJoin(ctx, tx, org, orgID, userID)
 	}
 	if err == nil && created {
-		userID, err = createProvisioned(ctx, st, email, in)
+		userID, err = s.createProvisioned(ctx, st, email, in)
 	}
 	if err != nil {
 		return uuid.Nil, false, err
@@ -73,32 +77,65 @@ func requireJoinable(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) er
 // provisionTarget finds the user with email that orgID may make its member;
 // create: nobody has the email and orgID may create the account. The user
 // stays locked, so two organizations cannot both take over a user without one,
-// and the email cannot move to another account after the check.
-func provisionTarget(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) (userID uuid.UUID, create bool, err error) {
+// and the email cannot move to another account after the check. An email outside the
+// verified domains is for a member only: who is none is refused before the account is
+// locked, for which others may wait, and who is none any more under the lock.
+func (s *Service) provisionTarget(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) (userID uuid.UUID, create bool, err error) {
+	outside := s.requireDomain(ctx, st, orgID, email)
+	if err := passMember(ctx, st, orgID, email, outside); err != nil {
+		return uuid.Nil, false, err
+	}
 	userID, err = st.LockUserByEmail(ctx, email)
 	create = errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !create {
 		return uuid.Nil, false, err
 	}
+	if !create {
+		if _, err := st.SwapLockWait(ctx, provisionLockWait); err != nil {
+			return uuid.Nil, false, err
+		}
+	}
 	t, err := trustEmail(ctx, st, orgID, email)
 	if err != nil {
 		return uuid.Nil, false, err
 	}
-	if create && !t.mayCreate() || !create && !t.mayLink() {
-		return uuid.Nil, false, fmt.Errorf("email already in use: %w", apperr.ErrAlreadyExists)
+	if err := t.refusal(create, outside); err != nil {
+		return uuid.Nil, false, err
 	}
 	return userID, create, nil
 }
 
+// refusal is why the organization may not have the person as its member, nil when it may.
+// create: nobody has the email; outside: the answer of requireDomain.
+func (t emailTrust) refusal(create bool, outside error) error {
+	switch {
+	case outside != nil && !t.Member:
+		return outside
+	case create && !t.mayCreate(), !create && !t.mayLink():
+		return fmt.Errorf("email already in use: %w", apperr.ErrAlreadyExists)
+	}
+	return nil
+}
+
+// passMember is outside, the answer of requireDomain, unless it is ErrDomainNotVerified and
+// email belongs to a member of orgID.
+func passMember(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string, outside error) error {
+	if !errors.Is(outside, ErrDomainNotVerified) {
+		return outside
+	}
+	_, err := st.FindMemberByEmail(ctx, dbq.FindMemberByEmailParams{OrgID: orgID, Email: email})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return outside
+	}
+	return err
+}
+
 // createProvisioned creates the user email of in without a password.
-func createProvisioned(ctx context.Context, st *dbq.Queries, email string, in ProvisionInput) (uuid.UUID, error) {
+func (s *Service) createProvisioned(ctx context.Context, st *dbq.Queries, email string, in ProvisionInput) (uuid.UUID, error) {
 	login, err := uniqueLogin(ctx, st, signupLogin(cmp.Or(strings.TrimSpace(in.LoginHint), email)))
 	if err != nil {
 		return uuid.Nil, err
 	}
-	name := cmp.Or(strings.TrimSpace(in.Name), email)
-	if utf8.RuneCountInString(name) > 128 { // users.name CHECK
-		name = login
-	}
+	name := s.providerName(cmp.Or(strings.TrimSpace(in.Name), email), login)
 	return st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: name})
 }

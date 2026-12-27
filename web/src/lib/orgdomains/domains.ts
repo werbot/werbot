@@ -19,3 +19,11 @@ export function domainStatus(d: OrgDomain): { tone: BadgeTone; label: string; de
 	const until = timestampFromMs(timestampMs(d.missingSince) + GRACE_MS);
 	return { tone: 'alert', label: m.domains_status_missing(), detail: m.domains_missing_since({ since: fmtDay(d.missingSince), until: fmtDay(until) }) };
 }
+
+/**
+ * Whether the organization has to verify a domain before an identity provider or SCIM brings in new people. That is so in a
+ * cloud, where the plan of an organization has a name; elsewhere, and while the plan is unknown, nobody asks for the list.
+ */
+export async function domainNeeded(plan: string | undefined, list: () => Promise<{ domains: Pick<OrgDomain, 'verifiedAt'>[] }>): Promise<boolean> {
+	return !!plan && !(await list()).domains.some((d) => d.verifiedAt);
+}

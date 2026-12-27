@@ -72,6 +72,7 @@ func (c *tunnelClient) stream(ctx context.Context, heartbeat func() *gatewayv1.H
 		}
 		if s := msg.GetSnapshot(); s != nil {
 			got = true
+			c.held.Store(false)
 			c.setConnected(c.apply(s))
 			c.graceEnd.Store(0) // the snapshot decides readiness now
 		}

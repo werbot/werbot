@@ -34,6 +34,9 @@ type Service struct {
 	certsIssued *metrics.Counter
 	wa          *webauthn.WebAuthn // nil: passkeys are off (no domain name in WebURL)
 	deprov      DeprovisionDeps    // set by internal/app after the services it calls exist
+	changes     *dbx.Places        // of members and accounts (ChangingMembers)
+	externals   *dbx.Places        // of a person in an organization (signInExternal)
+	groups      *dbx.Places        // of groups of a directory (ChangingGroups)
 	// supportAccess reads what SetSupportAccess says; nil (unit tests): none.
 	supportAccess func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) ([]SupportBanner, error)
 }
@@ -46,7 +49,7 @@ func New(pool *pgxpool.Pool, emails EmailQueue, cfg Config) *Service {
 	if cfg.Connectors == nil {
 		cfg.Connectors = NewConnectors()
 	}
-	return &Service{pool: pool, emails: emails, cfg: cfg, wa: newWebAuthn(cfg),
+	return &Service{pool: pool, emails: emails, cfg: cfg, wa: newWebAuthn(cfg), changes: dbx.MemberPlaces(pool), groups: dbx.GroupPlaces(pool), externals: dbx.DecisionPlaces(pool),
 		certsIssued: cfg.Metrics.Counter("werbot_user_certs_issued_total", "SSH user certificates issued to the CLI.")}
 }
 
@@ -105,6 +108,9 @@ func (s *Service) setUp(ctx context.Context, in SetupInput, again bool, then fun
 		return err
 	}
 	if err := validatePassword(in.Password); err != nil {
+		return err
+	}
+	if err := s.checkName("name", in.Name); err != nil {
 		return err
 	}
 	return dbx.System(ctx, s.pool, dbx.ReasonSetup, func(tx pgx.Tx) error {

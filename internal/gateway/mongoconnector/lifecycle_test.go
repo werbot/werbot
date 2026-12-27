@@ -46,6 +46,24 @@ func captureLog(t *testing.T) *syncBuffer {
 	return buf
 }
 
+// TestDatabaseClosedIdle: a command sent to a database that closed the connection
+// has a line with an error, not one that reads as a success.
+func TestDatabaseClosedIdle(t *testing.T) {
+	db := startDB(t, mongotest.Options{})
+	g := listenGW(t, gwOpts{db: db})
+	nc := g.conn(t)
+	ping := bson.D{{Key: "ping", Value: 1}, {Key: "$db", Value: "app"}}
+	okReply(t, run(t, nc, 1, ping))
+	db.CloseConns()
+	_, err := mongotest.Command(nc, 2, ping)
+	require.Error(t, err)
+	require.Error(t, g.serveErr(t))
+	es := g.entries()
+	require.Len(t, es, 2)
+	require.Empty(t, es[0].Error, "positive control")
+	require.Equal(t, "mongodb: no valid answer from the database", es[1].Error)
+}
+
 func TestConnectorLifecycle(t *testing.T) {
 	logs := captureLog(t)
 	db := startDB(t, mongotest.Options{})

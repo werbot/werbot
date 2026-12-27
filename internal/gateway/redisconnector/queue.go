@@ -37,6 +37,7 @@ type slot struct {
 	barrier bool
 	pass    bool
 	mark    bool
+	end     int64 // the bytes sent to the database up to the end of the command
 }
 
 // queue keeps the order of the replies under pipelining: the session adds

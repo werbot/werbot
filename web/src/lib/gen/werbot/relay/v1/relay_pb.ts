@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/relay/v1/relay.proto.
  */
 export const file_werbot_relay_v1_relay: GenFile = /*@__PURE__*/
-  fileDesc("Cht3ZXJib3QvcmVsYXkvdjEvcmVsYXkucHJvdG8SD3dlcmJvdC5yZWxheS52MSI4CgtQaXBlUmVxdWVzdBIpCgVmcmFtZRgBIAEoCzIaLndlcmJvdC5yZWxheS52MS5QaXBlRnJhbWUiOQoMUGlwZVJlc3BvbnNlEikKBWZyYW1lGAEgASgLMhoud2VyYm90LnJlbGF5LnYxLlBpcGVGcmFtZSK7AQoJUGlwZUZyYW1lEh0KCXRpY2tldF9pZBgBIAEoCUIIukgFcgOwAQFIABIOCgRkYXRhGAIgASgMSAASKQoGcmVzaXplGAMgASgLMhcud2VyYm90LnJlbGF5LnYxLlJlc2l6ZUgAEhgKBWNsb3NlGAQgASgJQge6SARyAhggSAASMQoJbW9kZXJhdG9yGAUgASgLMhwuZ2F0ZXdheS52MS5Nb2RlcmF0b3JDb21tYW5kSABCBwoFZnJhbWUiJAoGUmVzaXplEgwKBGNvbHMYASABKAUSDAoEcm93cxgCIAEoBTJXCgxSZWxheVNlcnZpY2USRwoEUGlwZRIcLndlcmJvdC5yZWxheS52MS5QaXBlUmVxdWVzdBodLndlcmJvdC5yZWxheS52MS5QaXBlUmVzcG9uc2UoATABQrUBChNjb20ud2VyYm90LnJlbGF5LnYxQgpSZWxheVByb3RvUAFaNGdpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3JlbGF5L3YxO3JlbGF5djGiAgNXUliqAg9XZXJib3QuUmVsYXkuVjHKAg9XZXJib3RcUmVsYXlcVjHiAhtXZXJib3RcUmVsYXlcVjFcR1BCTWV0YWRhdGHqAhFXZXJib3Q6OlJlbGF5OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_gateway_v1_tunnel_stream]);
+  fileDesc("Cht3ZXJib3QvcmVsYXkvdjEvcmVsYXkucHJvdG8SD3dlcmJvdC5yZWxheS52MSI4CgtQaXBlUmVxdWVzdBIpCgVmcmFtZRgBIAEoCzIaLndlcmJvdC5yZWxheS52MS5QaXBlRnJhbWUiOQoMUGlwZVJlc3BvbnNlEikKBWZyYW1lGAEgASgLMhoud2VyYm90LnJlbGF5LnYxLlBpcGVGcmFtZSLSAQoJUGlwZUZyYW1lEh0KCXRpY2tldF9pZBgBIAEoCUIIukgFcgOwAQFIABIOCgRkYXRhGAIgASgMSAASKQoGcmVzaXplGAMgASgLMhcud2VyYm90LnJlbGF5LnYxLlJlc2l6ZUgAEhgKBWNsb3NlGAQgASgJQge6SARyAhggSAASMQoJbW9kZXJhdG9yGAUgASgLMhwuZ2F0ZXdheS52MS5Nb2RlcmF0b3JDb21tYW5kSAASFQoLaW5wdXRfdGFrZW4YBiABKA1IAEIHCgVmcmFtZSIkCgZSZXNpemUSDAoEY29scxgBIAEoBRIMCgRyb3dzGAIgASgFMlcKDFJlbGF5U2VydmljZRJHCgRQaXBlEhwud2VyYm90LnJlbGF5LnYxLlBpcGVSZXF1ZXN0Gh0ud2VyYm90LnJlbGF5LnYxLlBpcGVSZXNwb25zZSgBMAFCtQEKE2NvbS53ZXJib3QucmVsYXkudjFCClJlbGF5UHJvdG9QAVo0Z2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvcmVsYXkvdjE7cmVsYXl2MaICA1dSWKoCD1dlcmJvdC5SZWxheS5WMcoCD1dlcmJvdFxSZWxheVxWMeICG1dlcmJvdFxSZWxheVxWMVxHUEJNZXRhZGF0YeoCEVdlcmJvdDo6UmVsYXk6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_gateway_v1_tunnel_stream]);
 
 /**
  * PipeRequest is a frame from the bridging replica.
@@ -83,7 +83,8 @@ export type PipeFrame = Message<"werbot.relay.v1.PipeFrame"> & {
     case: "resize";
   } | {
     /**
-     * "closed", "denied", "not_found", "limit", "support_access" or "error"
+     * "closed", "denied", "not_found", "limit", "support_access",
+     * "input_blocked" or "error"
      *
      * @generated from field: string close = 4;
      */
@@ -95,6 +96,14 @@ export type PipeFrame = Message<"werbot.relay.v1.PipeFrame"> & {
      */
     value: ModeratorCommand;
     case: "moderator";
+  } | {
+    /**
+     * As in StreamFrame of the gateway; only the bridging replica sends it.
+     *
+     * @generated from field: uint32 input_taken = 6;
+     */
+    value: number;
+    case: "inputTaken";
   } | { case: undefined; value?: undefined };
 };
 

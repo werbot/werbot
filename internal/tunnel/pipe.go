@@ -32,11 +32,14 @@ func inWindow(cols, rows int) bool {
 // Pipe is one browser stream: Read returns data, a window size when cols
 // > 0 or a moderator command or event when cmd != nil; a close by the other
 // side is an error with a CloseReason() string method. Close is idempotent.
+// Read calls f of OnTaken, which is set before the first Read, for each report
+// of the gateway that the session took n more bytes of the input.
 type Pipe interface {
 	Read() (data []byte, cols, rows int, cmd *gatewayv1.ModeratorCommand, err error)
 	Write(p []byte) error
 	Resize(cols, rows int) error
 	Command(c *gatewayv1.ModeratorCommand) error
+	OnTaken(f func(n uint32))
 	Close(reason string) error
 }
 
@@ -93,6 +96,7 @@ type streamPipe struct {
 	recv   func() (*gatewayv1.StreamRequest, error)
 	send   func(*gatewayv1.StreamResponse) error
 	limit  func() // called by Close: the stream ends within httpserver.CloseLimit; nil: no limit
+	taken  func(n uint32)
 	mu     sync.Mutex
 	closed bool
 }
@@ -116,6 +120,10 @@ func (p *streamPipe) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, erro
 			}
 		case *gatewayv1.StreamFrame_Moderator:
 			return nil, 0, 0, f.Moderator, nil
+		case *gatewayv1.StreamFrame_InputTaken:
+			if p.taken != nil {
+				p.taken(f.InputTaken)
+			}
 		case *gatewayv1.StreamFrame_Close:
 			return nil, 0, 0, nil, CloseError{Reason: f.Close.GetReason()}
 		}
@@ -142,6 +150,8 @@ func (p *streamPipe) Resize(cols, rows int) error {
 func (p *streamPipe) Command(c *gatewayv1.ModeratorCommand) error {
 	return p.sendFrame(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Moderator{Moderator: c}}, false)
 }
+
+func (p *streamPipe) OnTaken(f func(n uint32)) { p.taken = f }
 
 func (p *streamPipe) Close(reason string) error {
 	if p.limit != nil {

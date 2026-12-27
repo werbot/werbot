@@ -183,7 +183,7 @@ test('the dialog opens only on a fresh list, which has the export that another o
 });
 
 test('no dialog when the fresh list closes the start or does not come', async () => {
-	for (const [now, says] of [[make({ status: 'running' }, 30), /^neutral: An export is not finished yet/], [make({}, 2), /^neutral: One export a day is possible, the next one at/]] as const) {
+	for (const [now, says] of [[make({ status: 'running' }, 30), /^neutral: An export is not finished yet/], [make({}, 2), /^neutral: The next export is possible at/]] as const) {
 		const { model } = await opened();
 		toasts.length = 0;
 		answers(now);
@@ -213,7 +213,7 @@ test('a start closes the dialog and shows the new export', async () => {
 test('a refused second start tells why and is no error', async () => {
 	const { model } = await opened();
 	const refusals = [
-		{ error: new ConnectError('next export possible at 2026-12-23T10:00:00Z: too many requests', Code.ResourceExhausted), now: make({}, 2), says: /^neutral: One export a day is possible, the next one at .*2026/ },
+		{ error: new ConnectError('next export possible at 2026-12-23T10:00:00Z: too many requests', Code.ResourceExhausted), now: make({}, 2), says: /^neutral: The next export is possible at .*2026/ },
 		{ error: new ConnectError('an export of the organization is not finished yet: failed precondition', Code.FailedPrecondition), now: make({ status: 'running' }, 30), says: /^neutral: An export is not finished yet/ }
 	];
 	for (const { error, now, says } of refusals) {
@@ -236,7 +236,7 @@ test('no second start while an export waits or runs, however old, and a failed o
 	const closed = async (...list: OrgExport[]) => (await opened(...list)).model.closed;
 	for (const status of ['pending', 'running']) for (const hours of [1, 30]) expect(await closed(make({ status }, hours)), `${status} ${hours}`).toMatch(/^An export is not finished yet/);
 	expect(await closed(make({ status: 'failed' }, 1), make({ status: 'running' }, 2))).toMatch(/^An export is not finished yet/);
-	expect(await closed(make({}, 1))).toMatch(/^One export a day/);
+	expect(await closed(make({}, 1))).toMatch(/^The next export is possible at/);
 	expect(await closed(make({ status: 'failed' }, 1))).toBe('');
 	expect(await closed(make({}, 30))).toBe('');
 });

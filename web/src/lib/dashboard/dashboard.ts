@@ -15,13 +15,6 @@ export const onlyKind = (slot: Slot<AccessibleResource[]>, kind: string) => only
 /** What opens in the browser as an application: http resources, and cloud consoles, which have no kinds. Support opens none. */
 export const appsOf = (slot: Slot<AccessibleResource[]>, support: boolean) => only(slot, (r) => !support && ((r.kinds.includes('http') && r.type !== 'kubernetes') || isConsole(r.type)));
 
-// one page of active sessions is the most the counter can show
-export const ACTIVE_PAGE = 200;
-
-export function activeLabel(count: number): string {
-	return count >= ACTIVE_PAGE ? `${ACTIVE_PAGE}+` : String(count);
-}
-
 export function unhealthy(list: Resource[]): Resource[] {
 	return list.filter((r) => r.health?.error).sort((a, b) => a.name.localeCompare(b.name));
 }

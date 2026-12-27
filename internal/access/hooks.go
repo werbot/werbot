@@ -12,6 +12,7 @@ import (
 
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -27,6 +28,12 @@ var (
 // as it is: a module's refusal of the request (bad or missing input, a
 // condition not met, its system down).
 var hookCodes = []connect.Code{connect.CodeInvalidArgument, connect.CodeFailedPrecondition, connect.CodeUnavailable}
+
+type inHook struct{}
+
+// InHook reports whether ctx is that of a creation hook, which runs in the transaction of
+// the request.
+func InHook(ctx context.Context) bool { return ctx.Value(inHook{}) != nil }
 
 // started runs the creation hooks on a, just stored as pending and audited,
 // and returns whom of to to mail. A hook may decide a (then no one) or add
@@ -72,10 +79,12 @@ func reload(ctx context.Context, st *dbq.Queries, a *Approval) error {
 // runHooks calls hooks in order with a in its creation tx; the first error
 // or panic fails the creation. A *connect.Error with a code of hookCodes is
 // returned as it is; any other error is logged, never returned; a request
-// context that ended is returned as it is.
+// context that ended is returned as it is, and so is dbx.ErrNoPlace. The context of a hook
+// says that it holds a connection already (InHook).
 // ponytail: a hook may call out (on-call lookup) inside the creation tx;
 // call hooks before the tx if creation gets slow.
 func runHooks(ctx context.Context, tx pgx.Tx, hooks []sdk.ApprovalHook, a Approval) error {
+	ctx = context.WithValue(ctx, inHook{}, true)
 	for _, h := range hooks {
 		if _, err := contained(fmt.Sprintf("%T", h), func() (struct{}, error) { return struct{}{}, h.OnCreate(ctx, tx, a.sdk()) }); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
@@ -83,6 +92,9 @@ func runHooks(ctx context.Context, tx pgx.Tx, hooks []sdk.ApprovalHook, a Approv
 			}
 			if ce := new(connect.Error); errors.As(err, &ce) && slices.Contains(hookCodes, ce.Code()) {
 				return ce
+			}
+			if errors.Is(err, dbx.ErrNoPlace) {
+				return err
 			}
 			slog.ErrorContext(ctx, "approval hook failed", "hook", fmt.Sprintf("%T", h), "err", err)
 			return errHookFailed

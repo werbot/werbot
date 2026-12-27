@@ -13,7 +13,8 @@ import (
 
 // secretError is a secret that could not be sealed or opened. Its text is for
 // the client; the cause is logged and stays for errors.Is. code is never
-// apperr.ErrNotFound, which the gateway paths take for "no credential".
+// apperr.ErrNotFound, which the gateway paths take for "no credential"; the cause
+// is it only when the organization itself is gone.
 type secretError struct {
 	text        string
 	code, cause error

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
 
@@ -70,9 +71,10 @@ type Identity interface {
 }
 
 // Sessions are the live sessions of the gateways (*session.Service). It works in the
-// caller's tx, which runs as werbot_system.
+// caller's tx, which runs as werbot_system. A call asks a portion of the sessions of an
+// ended access to end; more: there can be others.
 type Sessions interface {
-	TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID, requestID uuid.UUID, reason string) error
+	TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID, requestID uuid.UUID, reason string) (more bool, err error)
 }
 
 // EmailQueue queues an email in the caller's tx (*notify.Queue). ref is the request
@@ -106,10 +108,13 @@ type Config struct {
 }
 
 // Service decides who gets support access and until when.
-type Service struct{ cfg Config }
+type Service struct {
+	cfg      Config
+	deciding *dbx.Places // by organization (about)
+}
 
 // New returns a Service.
-func New(cfg Config) *Service { return &Service{cfg: cfg} }
+func New(cfg Config) *Service { return &Service{cfg: cfg, deciding: dbx.DecisionPlaces(cfg.Pool)} }
 
 // Request is a support access request. ExpiresAt is until when an owner can decide,
 // once the access has started when it ends or has ended. RequestedBy is nil and

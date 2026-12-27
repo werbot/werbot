@@ -13,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 // LeaveStorage gives up what the organization orgID has in store, a storage of the
@@ -40,13 +41,9 @@ func LeaveStorage(ctx context.Context, pool *pgxpool.Pool, orgID uuid.UUID, stor
 		if !report.waitsFor(store) || store == report.InUse {
 			return fmt.Errorf("the purge of organization %s does not wait for a storage %q: %w", orgID, store, apperr.ErrFailedPrecondition)
 		}
-		var admin uuid.UUID
-		err = tx.QueryRow(ctx, "SELECT id FROM users WHERE lower(email) = lower($1) AND instance_admin", strings.TrimSpace(email)).Scan(&admin)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("%q is not the email of an instance admin: %w", email, apperr.ErrPermissionDenied)
-		}
+		admin, err := orgstate.AdminByEmail(ctx, tx, email)
 		if err != nil {
-			return fmt.Errorf("orglife: leave storage: %w", err)
+			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE organization SET purge_report = purge_report || jsonb_build_object('left', coalesce(purge_report->'left', '{}')
 			|| jsonb_build_object($2::text, jsonb_build_object('by', $3::uuid, 'at', now()))) WHERE id = $1`, orgID, store, admin); err != nil {

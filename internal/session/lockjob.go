@@ -29,9 +29,19 @@ type RecordingLockArgs struct {
 // Kind is the River job kind.
 func (RecordingLockArgs) Kind() string { return "recording.lock" }
 
-// InsertOpts runs the job in the queue of recordings, once per recording.
+// InsertOpts runs the job in the queue of recordings, unless lockQueue says
+// otherwise, once per recording.
 func (RecordingLockArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueRecordings, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+}
+
+// lockQueue is the queue of recording.lock for a recording in the store kind. A lock
+// takes a request for each object, and an own bucket can be slow with each.
+func lockQueue(kind string) string {
+	if isOwn(kind) {
+		return jobs.QueueRecordingsOwn
+	}
+	return jobs.QueueRecordings
 }
 
 type recordingLockWorker struct {
@@ -39,6 +49,8 @@ type recordingLockWorker struct {
 	chunkAccess
 	pool  *pgxpool.Pool
 	locks *Locks
+	waits quietLog // of the recordings whose store cannot be used
+	own   ownLocks
 }
 
 // lockAgain is when a recording is tried again whose store cannot be used.
@@ -95,23 +107,33 @@ func lockCode(err error) string {
 	return "failed"
 }
 
+// lockNext is when a lock is tried again whose organization has all its ownLocks.
+const lockNext = 5 * time.Second
+
 // lock asks the enforced hooks to lock the recording and keeps it at least
 // until the latest time they return. A hook error fails the job, which River
 // retries. While the own bucket of the recording is removed or cannot be opened,
 // no hook is asked and nothing is marked: the job waits, without using up its
-// attempts, until the bucket is back or the recording is gone.
+// attempts, until the bucket is back or the recording is gone. So it does while
+// ownLocksEach locks in the own bucket of the organization run on this server.
 func (w *recordingLockWorker) lock(ctx context.Context, a RecordingLockArgs) error {
 	found, err := findRecordings(ctx, w.pool, a.OrgID, recordings.Filter{SessionIDs: []uuid.UUID{a.SessionID}})
 	if err != nil || len(found) == 0 {
 		return err // a deleted recording needs no lock
+	}
+	if isOwn(found[0].Store) {
+		if !w.own.begin(a.OrgID) {
+			return river.JobSnooze(lockNext)
+		}
+		defer w.own.end(a.OrgID)
 	}
 	store, err := w.storeOf(ctx, a.OrgID, found[0].Store, found[0].EncVersion)
 	switch {
 	case err != nil && orgkey.Unavailable(err): // the same call may work later
 		return err
 	case err != nil:
-		slog.WarnContext(ctx, "recording lock: the store of the recording cannot be used, it is not locked yet",
-			"org_id", a.OrgID, "session_id", a.SessionID, "err", err)
+		w.waits.log(ctx, slog.LevelWarn, a.OrgID, "recording lock: the store of the recording cannot be used, it is not locked yet",
+			"session_id", a.SessionID, "err", err)
 		return river.JobSnooze(lockAgain)
 	}
 	r, err := toRecording(found[0], store)

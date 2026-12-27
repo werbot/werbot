@@ -21,6 +21,7 @@ type fakeApprovals struct {
 	decided  []Approval             // DecidedSince answer
 	since    []time.Time
 	err      error         // DecidedSince error
+	reqErr   error         // Request error
 	hold     chan struct{} // set: Get waits until it is closed
 }
 
@@ -28,6 +29,9 @@ func (a *fakeApprovals) Request(_ context.Context, r ApprovalRequest) (Approval,
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.requests = append(a.requests, r)
+	if a.reqErr != nil {
+		return Approval{}, a.reqErr
+	}
 	id := uuid.New()
 	return Approval{ID: id, Status: "pending", ExpiresAt: time.Unix(1767225600, 0), URL: "https://werbot.test/requests?id=" + id.String()}, nil
 }

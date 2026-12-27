@@ -168,16 +168,23 @@ UPDATE support_access_request SET mail_failed_at = now() WHERE id = @id AND mail
 RETURNING *;
 
 -- name: ListRequests :many
--- Of an organization, or of a person: without both there is no row. ended_as, ended_at: an
--- owner or the person has ended the active access and nobody has closed it yet
--- (endAccess): it counts as closed.
-SELECT sqlc.embed(r), o.name AS org_name, m.disabled_reason AS ended_as, m.disabled_at AS ended_at
+-- Of an organization, or of a person: without both there is no row. The open ones come
+-- first. shown, ends: the status and the end as CloseRequest leaves them, although nobody
+-- may have closed the request yet that is over (DueRequests): an owner or the person has
+-- ended the access (endAccess), it is disabled for another reason, or the time is over.
+SELECT sqlc.embed(r), o.name AS org_name, effective.status::text AS shown,
+    greatest(r.started_at, least(r.expires_at, m.expires_at, m.disabled_at))::timestamptz AS ends
 FROM support_access_request r JOIN organization o ON o.id = r.org_id
-    LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_reason IN ('revoked', 'ended')
+    LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.granted_to AND m.support_request_id = r.id AND m.support_request_id IS NOT NULL
+    CROSS JOIN LATERAL (SELECT CASE
+        WHEN m.disabled_reason IN ('revoked', 'ended') THEN m.disabled_reason
+        WHEN m.disabled_at IS NOT NULL OR r.status = 'active' AND r.expires_at <= now() THEN 'ended'
+        WHEN r.status = 'pending' AND r.expires_at <= now() THEN 'expired'
+        ELSE r.status END AS status) effective
 WHERE (r.org_id = sqlc.narg(org_id)::uuid OR r.requested_by = sqlc.narg(requested_by)::uuid)
   AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id))
-  AND (@status::text = '' OR coalesce(m.disabled_reason, r.status) = @status)
-ORDER BY r.created_at DESC, r.id DESC LIMIT 200;
+  AND (@status::text = '' OR effective.status = @status)
+ORDER BY effective.status IN ('pending', 'active') DESC, r.created_at DESC, r.id DESC LIMIT 200;
 
 -- name: ActiveAccesses :many
 -- status and granted_to are for the indexes: the banner asks at every page of every
@@ -191,13 +198,11 @@ ORDER BY m.expires_at, r.id;
 -- The open requests whose time is over, and the accesses whose membership is disabled:
 -- the person has lost the right to support others (support_access_over), or the
 -- organization has done it itself (SCIM). reason: expired, or why it is disabled. With
--- id only that one. The order is another one each time: requests that cannot be closed
--- and take the time of a run do not keep it from the same others for good.
-SELECT r.id, (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
+-- id only that one.
+SELECT r.id, r.org_id, (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
 FROM support_access_request r LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id
 WHERE r.status IN ('pending', 'active') AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id))
-  AND (r.expires_at <= now() OR m.disabled_at IS NOT NULL)
-ORDER BY random();
+  AND (r.expires_at <= now() OR m.disabled_at IS NOT NULL);
 
 -- name: LockRequesterOf :one
 -- LockRequester of a request, but without waiting. No row: somebody has the account,
@@ -210,6 +215,7 @@ FOR NO KEY UPDATE SKIP LOCKED;
 -- asked to end: its start crossed the end of the access, or nobody has closed the request
 -- yet whose membership is disabled.
 SELECT r.id, r.org_id FROM session s JOIN support_access_request r ON r.id = s.support_request_id AND r.org_id = s.org_id
-WHERE s.ended_at IS NULL AND s.terminate_requested_at IS NULL AND (r.status <> 'active'
+WHERE (s.ended_at IS NULL OR s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL)
+  AND s.terminate_requested_at IS NULL AND (r.status <> 'active'
     OR EXISTS (SELECT 1 FROM membership m WHERE m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_at IS NOT NULL))
-GROUP BY r.id ORDER BY random();
+GROUP BY r.id;

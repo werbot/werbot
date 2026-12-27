@@ -25,7 +25,7 @@ const repoRoot = "../../.."
 const dbxImport = `"github.com/werbot/werbot/internal/platform/dbx"`
 
 // reasonArg is the index of the reason argument of each pinned function.
-var reasonArg = map[string]int{"System": 2, "SystemAsync": 1}
+var reasonArg = map[string]int{"System": 2, "SystemAsync": 1, "AsSystem": 2}
 
 // skipDirs hold test harnesses that open test-local system transactions.
 // Only this test skips them: the werbot-system-callers lint rule still

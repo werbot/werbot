@@ -119,7 +119,8 @@ func setAgentReadonly(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, in
 			continue
 		}
 		e := auditlog.Event{OrgID: &orgID, ActorKind: "gateway", Action: "resource.agent_readonly.check", TargetType: "resource",
-			TargetID: r.ID.String(), Data: map[string]any{"status": r.AgentReadonlyStatus, "detail": r.AgentReadonlyDetail}}
+			TargetID: r.ID.String(), Data: map[string]any{"status": r.AgentReadonlyStatus, "detail": r.AgentReadonlyDetail,
+				"at": r.CheckedAt.UTC().Format(time.RFC3339)}} // a gateway without a link keeps the result; audit compares it as text
 		if err := auditlog.Write(ctx, tx, e); err != nil {
 			return err
 		}

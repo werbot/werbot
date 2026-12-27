@@ -20,11 +20,11 @@ x-server: &server
   extra_hosts: ["raw.githubusercontent.com:127.0.0.1", "download.db-ip.com:127.0.0.1", "host.docker.internal:host-gateway"]
   volumes: ["${CLUSTER_BIN_DIR:-./.bin}/certs:/certs:ro"]
   ports: ["127.0.0.1::9100"] # HTTP is not published: UI goes through web1/web2, A/B through nginx :8081/:8082
-  environment:
+  environment: &server-env
     WERBOT_ENV: development
     WERBOT_LOG_FORMAT: json
     WERBOT_DATABASE_URL: postgres://werbot:werbot@postgres:5432/werbot?sslmode=disable&pool_max_conns=20
-    WERBOT_PUBLIC_URL: http://nginx # tunnel_url = https://nginx:8443
+    WERBOT_PUBLIC_URL: ${SERVER_PUBLIC_URL:-http://nginx} # tunnel_url = https://nginx:8443; TestScenarioAddressChange has another port
     WERBOT_SECRET_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= # one key for both replicas
     WERBOT_TRUSTED_PROXIES: 10.231.0.10/32,10.231.0.31/32,10.231.0.32/32 # nginx, web1, web2
     WERBOT_WEB_EMBEDDED: "false" # UI only through werbot web (10 §8.3 #13)
@@ -72,6 +72,7 @@ x-gateway-env: &gateway-env
 networks:
   public: { ipam: { config: [{ subnet: 10.231.0.0/24 }] } }
   private: { internal: true, ipam: { config: [{ subnet: 10.231.1.0/24 }] } }
+  copynet: { internal: true, ipam: { config: [{ subnet: 10.231.2.0/24 }] } } # profile copy
   # client metadata documents (test/targets/phase3.yaml, cimd): a subnet outside every special-purpose range
   cimdnet: { internal: true, ipam: { config: [{ subnet: 11.0.0.0/24 }] } }
 
@@ -169,6 +170,40 @@ services:
     command: ["-conf", "/Corefile"]
     configs: [{ source: corefile, target: /Corefile }]
     networks: { private: { ipv4_address: 10.231.1.53 } }
+
+  # TestScenarioAddressChange: `docker compose run --rm operator installation confirm`; server1 and server2 have fixed addresses
+  operator: { <<: *server, profiles: [copy], networks: { public: {} } }
+
+  # TestScenarioDatabaseCopy: a server with the environment of the others on a restored database.
+  # On its network every outside name is the trap, only the audit sink is a receiver of the test.
+  copy:
+    <<: *server
+    profiles: [copy]
+    command: ["server", "--with-gateway"]
+    depends_on: { copydb: { condition: service_healthy } }
+    extra_hosts: ["host.docker.internal:10.231.2.1"] # this host
+    environment:
+      <<: *server-env
+      WERBOT_DATABASE_URL: postgres://werbot:werbot@copydb:5432/werbot?sslmode=disable&pool_max_conns=20
+      WERBOT_SMTP_HOST: smtp.werbot.test
+      WERBOT_SMTP_PORT: "25"
+      WERBOT_SMTP_FROM: werbot@werbot.test
+    networks: { copynet: {} }
+
+  copydb:
+    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    profiles: [copy]
+    environment: { POSTGRES_USER: werbot, POSTGRES_PASSWORD: werbot, POSTGRES_DB: werbot }
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "werbot", "-d", "werbot"], interval: 1s, timeout: 3s, retries: 60 }
+    networks: { copynet: {} }
+
+  trap: # logs "hit <port>" for each connection and closes it
+    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    profiles: [copy]
+    command: ["sh", "-c", 'for p in 25 443 2222 8333; do nc -ll -p $$p -e sh -c "echo hit $$p > /proc/1/fd/1" & done; wait']
+    networks:
+      copynet:
+        aliases: [seaweedfs, smtp.werbot.test, raw.githubusercontent.com, download.db-ip.com, target]
 
 configs:
   s3: # S3 credentials = WERBOT_RECORDINGS_S3_ACCESS_KEY/SECRET_KEY above

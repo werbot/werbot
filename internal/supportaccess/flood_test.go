@@ -224,6 +224,16 @@ func endsBeside(t *testing.T, call func(*flood, context.Context) error) {
 	t.Logf("Revoke took %v beside %d calls and %d refused ones", time.Since(start), done.Load(), refused.Load())
 	require.NoError(t, err, "the access is %s", f.now(t, r.ID).Status)
 	assert.Equal(t, "revoked", got.Status)
-	assert.Zero(t, f.members(t, r), "nobody is let in any more")
+	assert.Zero(t, f.letIn(t, r), "nobody is let in any more")
 	require.Eventually(t, func() bool { return refused.Load() > 0 }, 20*time.Second, time.Millisecond, "the calls went on")
+	stop()
+	workers.Wait()
+	f.cleaned(t, r)
+}
+
+// cleaned waits until the job has done what the clean-up of r left. A cancelled call can
+// still have the account for a moment, and the job then leaves r to its next run.
+func (s *stand) cleaned(t *testing.T, r Request) {
+	t.Helper()
+	require.Eventually(t, func() bool { return s.svc.Expire(t.Context()) == nil && s.members(t, r) == 0 }, 20*time.Second, 10*time.Millisecond)
 }

@@ -116,36 +116,59 @@ func TestEndLostLateOrg(t *testing.T) {
 	assert.NotNil(t, e.ended(t, lateID))
 }
 
-// EndLost takes the organization with the oldest lost session first; a run
-// that is stopped leaves the rest to the next one.
-func TestEndLostOldestFirst(t *testing.T) {
+// EndLost takes the organizations in random order, so blocked ones do not keep
+// the same others from their turn; a run that is stopped leaves the rest to the
+// next one.
+func TestEndLostRandomOrder(t *testing.T) {
 	e := setup(t)
-	orgs, ids := make([]uuid.UUID, 3), make([]uuid.UUID, 3)
+	orgs, ids := make([]uuid.UUID, 4), make([]uuid.UUID, 4)
 	for i := range orgs {
 		orgs[i] = dbtest.Org(t, e.pool)
+		ids[i] = e.lostOf(t, orgs[i], time.Duration(i+1)*time.Hour)
 	}
-	slices.Reverse(orgs)               // neither the order of the ids
-	for _, i := range []int{1, 2, 0} { // nor the one of the inserts
-		ids[i] = e.lostOf(t, orgs[i], time.Duration(3-i)*time.Hour)
-	}
-	ctx, stop := context.WithCancel(bg)
-	var asked []uuid.UUID
+	var (
+		stop  context.CancelFunc
+		asked []uuid.UUID
+		after int // the run stops with this ask
+	)
 	e.svc.AddEndHook(&fakeHook{feature: "ai_assistant"}, func(_ context.Context, orgID uuid.UUID) bool {
-		if asked = append(asked, orgID); orgID == orgs[1] {
+		if asked = append(asked, orgID); len(asked) == after {
 			stop()
 		}
 		return true
 	})
-	n, err := e.svc.EndLost(ctx, time.Minute)
+	run := func(stopAt int) (int64, error) {
+		ctx, cancel := context.WithCancel(bg)
+		defer cancel()
+		asked, after, stop = nil, stopAt, cancel
+		return e.svc.EndLost(ctx, time.Minute)
+	}
+
+	// no session ends in a run stopped with its first organization; 100 runs
+	// leave one of four without a first turn once in 10^12
+	first := map[uuid.UUID]bool{}
+	for range 100 {
+		n, err := run(1)
+		require.ErrorIs(t, err, context.Canceled)
+		require.Zero(t, n)
+		if first[asked[0]] = true; len(first) == len(orgs) {
+			break
+		}
+	}
+	assert.Len(t, first, len(orgs), "every organization gets the first turn")
+
+	n, err := run(2)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.EqualValues(t, 1, n)
-	assert.Equal(t, orgs[:2], asked, "nothing is asked once the run stopped")
-	assert.Equal(t, []bool{true, false, false}, []bool{e.ended(t, ids[0]) != nil, e.ended(t, ids[1]) != nil, e.ended(t, ids[2]) != nil})
+	require.Len(t, asked, 2, "nothing is asked once the run stopped")
+	assert.NotNil(t, e.ended(t, ids[slices.Index(orgs, asked[0])]))
 
-	n, err = e.svc.EndLost(bg, time.Minute)
+	n, err = run(0)
 	require.NoError(t, err)
-	assert.EqualValues(t, 2, n)
-	assert.Equal(t, slices.Concat(orgs[:2], orgs[1:]), asked)
+	assert.EqualValues(t, 3, n)
+	for _, id := range ids {
+		assert.NotNil(t, e.ended(t, id))
+	}
 }
 
 // An organization whose sessions cannot be closed does not keep those of

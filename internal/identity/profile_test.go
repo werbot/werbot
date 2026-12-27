@@ -33,8 +33,9 @@ func TestUpdateProfile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, u, got)
 
-	_, err = svc.UpdateProfile(ctx, "Alice", "BOB@example.com", testPassword)
-	assert.ErrorIs(t, err, apperr.ErrAlreadyExists)
+	u, err = svc.UpdateProfile(ctx, "Alice", "BOB@example.com", testPassword)
+	require.NoError(t, err, "the answer does not say that the address is in use")
+	assert.Equal(t, "alice@example.com", u.Email)
 	assert.Contains(t, dbtest.AuditActions(t, pool), "profile.update")
 }
 

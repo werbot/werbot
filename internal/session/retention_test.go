@@ -53,7 +53,7 @@ func TestRecordingRetention(t *testing.T) {
 	e, _ := finishedEnv(t) // 3 chunks of e.sid
 	b := dbtest.Seed(t, e.pool)
 	e.exec(t, "UPDATE org_setting SET recording_retention = '1 day' WHERE org_id = $1", e.f.OrgID)
-	e.exec(t, "UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", e.sid)
+	e.endedTwoDaysAgo(t)
 	young := e.recorded(t, e.f, "1 hour")
 	otherOrg := e.recorded(t, b, "30 days") // retention NULL: forever
 
@@ -96,7 +96,7 @@ func (deleteFails) Delete(context.Context, uuid.UUID, uuid.UUID, []recordings.Ob
 func TestRecordingRetentionStoreError(t *testing.T) {
 	e, _ := finishedEnv(t)
 	e.exec(t, "UPDATE org_setting SET recording_retention = '1 day' WHERE org_id = $1", e.f.OrgID)
-	e.exec(t, "UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", e.sid)
+	e.endedTwoDaysAgo(t)
 	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, session.StaticStores(deleteFails{e.store}, "fs"), e.keys, nil, nil, time.Now(), nil)
 	require.Error(t, err)
 	assert.Zero(t, n)

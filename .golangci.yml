@@ -17,7 +17,7 @@ linters:
         - pattern: ^stdlib\.OpenDBFromPool$
           pkg: ^github\.com/jackc/pgx/v5/stdlib$
           msg: "werbot-db-direct: use dbx.InOrg or dbx.System"
-        - pattern: ^dbx\.(System|SystemAsync)$
+        - pattern: ^dbx\.(System|SystemAsync|AsSystem)$
           pkg: ^github\.com/werbot/werbot/internal/platform/dbx$
           msg: "werbot-system-callers: package is not in system_callers"
     depguard:
@@ -720,7 +720,7 @@ linters:
       # Ruling C18: advisory lock connection of the module leader, reads no data
       - { path: ^internal/modules/leader\.go$, text: werbot-db-direct }
       # Ruling C8: DETACH CONCURRENTLY runs outside a transaction
-      - { path: ^internal/audit/retention\.go$, text: werbot-db-direct }
+      - { path: ^internal/audit/retention_detach\.go$, text: werbot-db-direct }
       # Ruling C18: e2e seed binaries
       - { path: ^internal/e2e/, text: werbot-db-direct }
       # tests open test-local system transactions; TestSystemCallersList skips tests too
@@ -735,7 +735,7 @@ linters:
       # A new caller or reason needs a plan Task-5 row or a ruling (stage 42, Ruling C17).
       - { path: '^internal/access/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
       - { path: '^internal/agentic/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
-      - { path: '^internal/app/[^/]+$', text: werbot-system-callers } # ReasonBootstrap ReasonFanout
+      - { path: '^internal/app/[^/]+$', text: werbot-system-callers } # ReasonBootstrap ReasonFanout ReasonRetention
       - { path: '^internal/audit/[^/]+$', text: werbot-system-callers } # ReasonPartitions ReasonRetention ReasonInstance
       - { path: '^internal/audit/export/[^/]+$', text: werbot-system-callers } # ReasonFanout
       - { path: '^internal/identity/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonSetup ReasonSession ReasonInstance ReasonMaintenance

@@ -75,9 +75,9 @@ type OrgPlans interface {
 	//
 	// Plan must return when ctx ends: a call that never returns keeps the last
 	// known plan of that organization until the server restarts. Plan must not
-	// call Host.Grant or Limits.Check, which may wait for it. The core logs
-	// only that a source failed, not its error text: a source logs its own
-	// errors.
+	// call Host.Grant or Limits.Check, which may wait for it, nor
+	// Limits.AuditRetention, which asks it again. The core logs only that a
+	// source failed, not its error text: a source logs its own errors.
 	Plan(ctx context.Context, orgID uuid.UUID) (Plan, error)
 }
 
@@ -112,6 +112,16 @@ type Limits interface {
 	// A limit never ends existing access. The retention limits do shorten how
 	// long old audit events and recordings stay.
 	Check(ctx context.Context, orgID uuid.UUID, l Limit) error
+	// AuditRetention is how long audit and query events of orgID stay: the
+	// shorter of the installation's setting (Host.AuditRetention) and the
+	// plan; 0 keeps them for ever. While no plan is known it is an error, and
+	// also when the plan changes during the call: put off what deletes or
+	// reports. The last known plan does not count: every call asks the source,
+	// which takes up to 2 s, so call it before you open a transaction and never
+	// in a Host.Subscribe callback. A later change of the plan does not reach
+	// you: work in several steps asks before each one. orgID need not be the
+	// caller's organization: authorize the caller first.
+	AuditRetention(ctx context.Context, orgID uuid.UUID) (time.Duration, error)
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()
 }

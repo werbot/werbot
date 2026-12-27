@@ -43,6 +43,7 @@ func TestLicenseServiceRequiresInstanceAdmin(t *testing.T) {
 	denied := map[string]principal.Principal{"owner": owner, "other owner": second.Principal(second.OwnerID), "agent": agent}
 	member := e.f.Principal(e.f.MemberID)
 	member.InstanceAdmin = true
+	e.setAdmin(t, e.f.MemberID, true)
 	admin := principal.With(t.Context(), member)
 	next := e.token(t, func(p *license.Payload) { p.ID = "lic-2" })
 	refuse := func() {
@@ -78,6 +79,32 @@ func TestLicenseServiceRequiresInstanceAdmin(t *testing.T) {
 			AND actor_user_id = $2 AND target_id = 'lic-1'`, action, e.f.MemberID), "%s is an event of the installation", action)
 	}
 	assert.Equal(t, 2, e.count(t, "SELECT count(*) FROM audit_event WHERE action LIKE 'license.%'"))
+}
+
+// TestLicenseLostRight: a call that began with the right of an instance admin, which is
+// gone by the time that the installation is locked, stores and deletes nothing and is no
+// event; the same calls with the right get through.
+func TestLicenseLostRight(t *testing.T) {
+	const lost = "you are no longer an instance admin: permission denied"
+	e := newLicEnv(t)
+	admin := e.as(e.f.OwnerID)
+	_, err := e.set(admin, e.token(t, nil))
+	require.NoError(t, err, "control")
+	events := e.count(t, "SELECT count(*) FROM audit_event")
+
+	e.setAdmin(t, e.f.OwnerID, false)
+	next := e.token(t, func(p *license.Payload) { p.ID = "lic-2" })
+	_, err = e.set(admin, next)
+	assertCode(t, err, connect.CodePermissionDenied, lost)
+	assertCode(t, e.del(admin), connect.CodePermissionDenied, lost)
+	assert.Equal(t, 1, e.count(t, "SELECT count(*) FROM license WHERE id = 'lic-1'"))
+	assert.Equal(t, events, e.count(t, "SELECT count(*) FROM audit_event"))
+	assert.Equal(t, "lic-1", e.lic.Current().Payload.ID)
+
+	e.setAdmin(t, e.f.OwnerID, true)
+	_, err = e.set(admin, next)
+	require.NoError(t, err, "control")
+	require.NoError(t, e.del(admin), "control")
 }
 
 // TestGetFeaturesHidesInstanceLicenseDetails: the expiry, the limits and the

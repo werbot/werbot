@@ -54,13 +54,17 @@ func beforeCall(runs Runs, logger *slog.Logger) func(context.Context, mcpserver.
 	}
 }
 
-// toolError is the text the client sees for err: its own for a known kind,
-// "internal error" (logged) for anything else, as on the RPC path.
+// toolError is the text the client sees for err: its own for a known kind, "busy, try again
+// later" when the database gave up a wait (logged), and "internal error" (logged) for anything
+// else, as on the RPC path.
 func toolError(logger *slog.Logger, err error) error {
 	var ce *connect.Error
-	if !errors.As(apperr.ToConnect(err), &ce) || ce.Code() == connect.CodeInternal {
+	if !errors.As(apperr.Busy(err), &ce) || ce.Code() == connect.CodeInternal {
 		logger.Error("mcp: start the run of a client session", "error", err)
 		return errors.New("internal error")
+	}
+	if apperr.IsBusy(err) {
+		logger.Warn("mcp: a tool call is given up, the database is busy", "error", err)
 	}
 	return errors.New(ce.Message())
 }
