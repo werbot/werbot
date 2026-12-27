@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -252,12 +253,21 @@ func (r *running) wait(t *testing.T) error {
 }
 
 // ready waits for the listening line of resource and returns the local address.
+// It fails at once when Run returns without the line.
 func (r *running) ready(t *testing.T, resource string, port uint16, proto string) string {
 	t.Helper()
-	line := resource + " → 127.0.0.1:" + strconv.Itoa(int(port)) + " (" + proto + ")\n"
-	require.Eventually(t, func() bool { return bytes.Contains([]byte(r.stdout.String()), []byte(line)) },
-		5*time.Second, 5*time.Millisecond, "stdout %q, stderr %q", r.stdout.String(), r.stderr.String())
-	return "127.0.0.1:" + strconv.Itoa(int(port))
+	addr := "127.0.0.1:" + strconv.Itoa(int(port))
+	line := resource + " → " + addr + " (" + proto + ")\n"
+	for end := time.Now().Add(5 * time.Second); !strings.Contains(r.stdout.String(), line); {
+		select {
+		case err := <-r.done:
+			r.done <- err
+			require.Contains(t, r.stdout.String(), line, "Run returned %v, stderr %q", err, r.stderr.String())
+		case <-time.After(5 * time.Millisecond):
+			require.True(t, time.Now().Before(end), "no line %q within 5s: stdout %q, stderr %q", line, r.stdout.String(), r.stderr.String())
+		}
+	}
+	return addr
 }
 
 // testSetup is a fake gateway for info and a Config of one key for spec.
@@ -270,20 +280,4 @@ func testSetup(t *testing.T, info *sshdgram.ResourceInfo, spec string) (*fakeGat
 	require.NoError(t, err)
 	return f, Config{Gateway: f.addr, Login: "alice", Identity: filepath.Join(dir, "id"),
 		KnownHosts: filepath.Join(dir, "ssh", "known_hosts"), Specs: []Spec{sp}}
-}
-
-// freePortNum is a TCP and UDP port free on 127.0.0.1 right now.
-func freePortNum(t *testing.T) uint16 {
-	t.Helper()
-	for {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
-		require.NoError(t, err)
-		port := ln.Addr().(*net.TCPAddr).Port
-		pc, err := net.ListenPacket("udp", ln.Addr().String())
-		_ = ln.Close()
-		if err == nil {
-			_ = pc.Close()
-			return uint16(port) //nolint:gosec // a port
-		}
-	}
 }
