@@ -77,7 +77,7 @@ The data directory (`WERBOT_GATEWAY_DATA_DIR`; in `docker-compose.gateway.yaml`,
 
 When a removal fails, the instance takes sessions again at once, or after 30 seconds when the server itself stopped.
 
-**A gateway that is offline** hears of its removal when it is back: the server answers `gateway instance does not exist`. It then ends every session with `gateway_removed`, 60 to about 100 seconds after the first such answer. Until then its sessions can go on, for as long as the link is down and until its certificate expires (up to 24 hours) at the latest, although the list shows them as over. No other answer or error counts, for example of a proxy, of a server that restarts or of one without its database. With `strict` the sessions end after about 60 seconds without a link in any case. To be sure at once, stop the gateway on its host.
+**A gateway that is offline** hears of its removal when it is back: the server answers `gateway instance does not exist`. It then ends every session with `gateway_removed`, 60 to about 100 seconds after the first such answer. Until then its sessions can go on, for as long as the link is down and until its certificate expires (up to 24 hours) at the latest, although the list shows them as over. No other answer or error counts as a removal, for example of a proxy, of a server that restarts or of one without its database. Two things end the sessions earlier, with `policy_stale`: `strict` after about 60 seconds without a link, and, with both lock modes, a server that [waits for the confirmation of the installation](failure-modes.md#gateways-and-sessions-while-the-installation-waits). To be sure at once, stop the gateway on its host.
 
 ## Certificates
 
