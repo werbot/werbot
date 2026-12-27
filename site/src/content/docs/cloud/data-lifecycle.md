@@ -17,9 +17,11 @@ Werbot deletes what is too old once a day. For recordings the period begins at t
 
 A legal hold, a function of the plan Enterprise, keeps the recordings and events that it covers. A recording that a retention rule of that plan locked stays until its date.
 
+A sign-up that nobody finished is removed about a day after its link expired. The operator can see refused sign-ups with the email address and the client address for up to 90 days.
+
 ## Change to a smaller plan
 
-The change itself deletes nothing. The next daily run deletes everything that is older than the new plan allows, also what was recorded under the old plan. This includes recordings in your own bucket. [Export](#export) what you want to keep before the change.
+The change itself deletes nothing. The next daily run deletes everything that is older than the new plan allows, also what was recorded under the old plan. This includes recordings in your own bucket. [Export](#export) what you want to keep before the change. The audit log of the organization shows a change by the operator as `cloud.plan.change`.
 
 The rest stays:
 
