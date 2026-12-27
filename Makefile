@@ -122,7 +122,7 @@ e2e-databases:
 	sh deploy/e2e/databases/test.sh $(DB)
 
 CLUSTER_PROJECT ?= werbot-cluster
-CLUSTER = docker compose -p $(CLUSTER_PROJECT) -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
+CLUSTER = docker compose -p $(CLUSTER_PROJECT) -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3 --profile copy
 CLUSTER_LOG = test/cluster/compose.log
 CLUSTER_LOGS = $(CLUSTER) logs --no-color --timestamps
 
