@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -69,6 +70,9 @@ type tunnelGateways struct{ *inventory.Gateways }
 
 func (g tunnelGateways) Authenticate(ctx context.Context, gatewayID, instanceID uuid.UUID, certSerial string) (tunnel.Gateway, error) {
 	in, err := g.Gateways.Authenticate(ctx, gatewayID, instanceID, certSerial)
+	if errors.Is(err, inventory.ErrNoInstance) {
+		return tunnel.Gateway{}, tunnel.ErrNoInstance
+	}
 	if err != nil {
 		return tunnel.Gateway{}, err
 	}

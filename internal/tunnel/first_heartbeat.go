@@ -73,6 +73,8 @@ func (hd *Handler) firstHeartbeat(ctx context.Context, receive func() (*gatewayv
 // a gateway still tells which of its lost sessions it does not run any more: nothing else
 // would, as long as it renews its certificate.
 func (hd *Handler) checkVersion(ctx context.Context, g Gateway, hb *gatewayv1.Heartbeat) error {
+	ctx, cancel := context.WithTimeout(ctx, hd.hub.hbTimeout) // so that its list is no older than that of an accepted one
+	defer cancel()
 	err := hd.d.Gateways.CheckVersion(ctx, g.OrgID, hb.GetVersion())
 	if err == nil {
 		return nil

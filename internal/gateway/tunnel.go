@@ -41,6 +41,7 @@ type tunnelConn struct {
 type tunnelClient struct {
 	heartbeatEvery, backoffMin, backoffMax, callTimeout time.Duration
 	reconnectGrace                                      time.Duration // readiness kept across a planned reconnect
+	removedAfter                                        time.Duration // how long the server has to say that the instance does not exist before onRemoved
 
 	st        state
 	roots     *x509.CertPool
@@ -63,6 +64,7 @@ type tunnelClient struct {
 	onTerminate  func(sessionID uuid.UUID)
 	onSnapshot   func(s *gatewayv1.Snapshot) // a snapshot that compiled, before its Policy is stored
 	onModules    func(s *gatewayv1.Snapshot) // the same snapshot once its Policy is stored: the module callbacks
+	onRemoved    func()                      // the server has said for removedAfter that the instance does not exist
 
 	mu           sync.Mutex
 	cancelStream context.CancelCauseFunc // the current stream
@@ -71,8 +73,8 @@ type tunnelClient struct {
 func newTunnelClient(st state, roots *x509.CertPool, certs *certStore, reg *metrics.Registry, logger *slog.Logger) *tunnelClient {
 	c := &tunnelClient{
 		heartbeatEvery: 15 * time.Second, backoffMin: time.Second, backoffMax: 30 * time.Second, callTimeout: 10 * time.Second,
-		reconnectGrace: 5 * time.Second,
-		st:             st, roots: roots, certs: certs, log: logger, changed: make(chan struct{}, 1),
+		reconnectGrace: 5 * time.Second, removedAfter: time.Minute,
+		st: st, roots: roots, certs: certs, log: logger, changed: make(chan struct{}, 1),
 		gauge: reg.Gauge("werbot_gateway_tunnel_connected", "1 while the tunnel stream is open and its latest snapshot compiled."),
 	}
 	now := time.Now()
@@ -154,7 +156,8 @@ func (c *tunnelClient) setConnected(v bool) {
 }
 
 // Run keeps the stream open and the certificate fresh until ctx ends, then returns nil.
-// A broken stream leaves active sessions and the last snapshot alone. Once the client
+// A broken stream leaves active sessions and the last snapshot alone, unless the server
+// has said for removedAfter that the instance does not exist (onRemoved). Once the client
 // certificate has expired, the next stream end returns ErrCertExpired. A
 // heartbeat whose send fails goes to undelivered.
 func (c *tunnelClient) Run(ctx context.Context, heartbeat func() *gatewayv1.Heartbeat, undelivered func(*gatewayv1.Heartbeat)) error {
@@ -165,10 +168,14 @@ func (c *tunnelClient) Run(ctx context.Context, heartbeat func() *gatewayv1.Hear
 	defer cancel() // before wg.Wait: renewLoop exits
 	defer func() { c.conn.Load().tr.CloseIdleConnections() }()
 	failures := 0
+	var removed removedSince
 	for {
 		got, err := c.stream(ctx, heartbeat, undelivered)
 		if ctx.Err() != nil {
 			return nil
+		}
+		if removed.ended(err, got, time.Now(), c.removedAfter) && c.onRemoved != nil {
+			c.onRemoved()
 		}
 		if exp := c.certs.Leaf().NotAfter; !time.Now().Before(exp) {
 			c.log.ErrorContext(ctx, "tunnel: client certificate expired", "expired_at", exp, "error", err)

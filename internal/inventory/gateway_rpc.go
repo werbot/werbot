@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
@@ -39,7 +40,7 @@ func gatewayToProto(g Gateway) *werbotv1.Gateway {
 	for i, in := range g.Instances {
 		pi := &werbotv1.GatewayInstance{Id: in.ID.String(), Hostname: in.Hostname, Version: in.Version, Connectors: in.Connectors,
 			Modules: in.Modules, Online: in.Online, LastSeenAt: tsPtr(in.LastSeenAt), CertExpiresAt: timestamppb.New(in.CertExpiresAt),
-			CreatedAt: timestamppb.New(in.CreatedAt), VersionStatus: string(in.VersionStatus)}
+			CreatedAt: timestamppb.New(in.CreatedAt), VersionStatus: string(in.VersionStatus), ActiveSessions: int32(in.Sessions)} //nolint:gosec // an int32 of the database
 		if in.ClientIP.IsValid() {
 			pi.ClientIp = in.ClientIP.String()
 		}
@@ -94,14 +95,24 @@ func (h *GatewayRPC) UpdateGateway(ctx context.Context, req *connect.Request[wer
 
 // DeleteGateway removes a pool that serves no resources.
 func (h *GatewayRPC) DeleteGateway(ctx context.Context, req *connect.Request[werbotv1.DeleteGatewayRequest]) (*connect.Response[werbotv1.DeleteGatewayResponse], error) {
-	id, err := parseID(req.Msg.GetId())
-	if err == nil {
-		err = h.g.Delete(ctx, id)
-	}
+	n, err := deleted(ctx, req.Msg.GetId(), h.g.Delete)
 	if err != nil {
-		return nil, apperr.ToConnect(err)
+		return nil, err
 	}
-	return connect.NewResponse(&werbotv1.DeleteGatewayResponse{}), nil
+	return connect.NewResponse(&werbotv1.DeleteGatewayResponse{SessionsUnconfirmed: n}), nil
+}
+
+// deleted runs remove for id and returns how many sessions had not finished.
+func deleted(ctx context.Context, id string, remove func(context.Context, uuid.UUID) (int, error)) (unconfirmed int32, err error) {
+	parsed, err := parseID(id)
+	if err != nil {
+		return 0, apperr.ToConnect(err)
+	}
+	n, err := remove(ctx, parsed)
+	if err != nil {
+		return 0, apperr.ToConnect(err)
+	}
+	return int32(n), nil //nolint:gosec // sessions of one pool
 }
 
 // CreateJoinToken issues a join token; unset expires_in and zero max_uses take the defaults.
@@ -148,14 +159,11 @@ func (h *GatewayRPC) RevokeJoinToken(ctx context.Context, req *connect.Request[w
 
 // DeleteGatewayInstance removes one instance.
 func (h *GatewayRPC) DeleteGatewayInstance(ctx context.Context, req *connect.Request[werbotv1.DeleteGatewayInstanceRequest]) (*connect.Response[werbotv1.DeleteGatewayInstanceResponse], error) {
-	id, err := parseID(req.Msg.GetId())
-	if err == nil {
-		err = h.g.DeleteInstance(ctx, id)
-	}
+	n, err := deleted(ctx, req.Msg.GetId(), h.g.DeleteInstance)
 	if err != nil {
-		return nil, apperr.ToConnect(err)
+		return nil, err
 	}
-	return connect.NewResponse(&werbotv1.DeleteGatewayInstanceResponse{}), nil
+	return connect.NewResponse(&werbotv1.DeleteGatewayInstanceResponse{SessionsUnconfirmed: n}), nil
 }
 
 // Enroll registers a gateway instance; the join token is the only credential.

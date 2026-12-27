@@ -61,32 +61,39 @@ SELECT EXISTS (SELECT 1 FROM session WHERE id = @id AND org_id = @org_id);
 UPDATE session
 SET ended_at = now(), end_reason = @reason::text
 WHERE org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND ended_at IS NULL
-  AND started_at < now() - interval '1 minute'
+  AND started_at < now() - make_interval(secs => @list_delay_secs::float8) -- listDelay
   -- a hashed subplan, O(rows + ids) under a generic plan too. NULL closes all.
   AND id NOT IN (SELECT unnest(@active::uuid[]))
 RETURNING id, resource_id;
 
 -- name: InstanceSessions :one
 -- What a heartbeat of an instance has to settle: whether it leaves out an open session
--- (EndMissingSessions), whether the instance has lost ones, and which of its sessions
--- somebody asked to end.
+-- (EndMissingSessions), whether the instance has lost ones or names one that counts as
+-- over (FindLostSessions), and which of its sessions somebody asked to end.
 SELECT EXISTS (SELECT 1 FROM session o
         WHERE o.org_id = @org_id AND o.gateway_instance_id = @instance_id::uuid AND o.ended_at IS NULL
-          AND o.started_at < now() - interval '1 minute' AND o.id NOT IN (SELECT unnest(@active::uuid[])))::bool AS missing,
-    EXISTS (SELECT 1 FROM session l
-        WHERE l.org_id = @org_id AND l.gateway_instance_id = @instance_id::uuid AND l.lost_at IS NOT NULL)::bool AS lost,
+          AND o.started_at < now() - make_interval(secs => @list_delay_secs::float8) AND o.id NOT IN (SELECT unnest(@active::uuid[])))::bool AS missing,
+    (EXISTS (SELECT 1 FROM session l
+        WHERE l.org_id = @org_id AND l.gateway_instance_id = @instance_id::uuid AND l.lost_at IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM session f
+        WHERE f.org_id = @org_id AND f.gateway_instance_id = @instance_id::uuid AND f.end_reason = 'gateway_lost'
+          AND f.ended_at > now() - interval '1 hour'
+          AND (f.id IN (SELECT unnest(@active::uuid[]))) IS TRUE))::bool AS lost, -- IS TRUE: a hashed subplan, no join
     ARRAY(SELECT t.id FROM session t
         WHERE t.org_id = @org_id AND t.gateway_instance_id = @instance_id::uuid
           AND t.terminate_requested_at IS NOT NULL AND (t.ended_at IS NULL OR t.lost_at IS NOT NULL))::uuid[] AS asked;
 
 -- name: FindLostSessions :many
--- The lost sessions that their instance still runs are open again. One that somebody else
--- is changing, as a sign-out that asks to end it, is left to the next heartbeat: a wait
--- for it could be a deadlock.
+-- The sessions without a real end that their instance still runs are open again: lost ones,
+-- and those that count as over because an older list left them out. The next list comes
+-- after 15 seconds, so an hour is enough for these, and no recording is deleted that early.
+-- One that somebody else is changing, as a sign-out that asks to end it, is left to the
+-- next heartbeat: a wait for it could be a deadlock.
 UPDATE session s SET ended_at = NULL, end_reason = NULL, lost_at = NULL
 WHERE s.org_id = @org_id AND s.id IN (
     SELECT l.id FROM session l
-    WHERE l.org_id = @org_id AND l.gateway_instance_id = @instance_id::uuid AND l.lost_at IS NOT NULL AND l.id = ANY(@active::uuid[])
+    WHERE l.org_id = @org_id AND l.gateway_instance_id = @instance_id::uuid AND l.id = ANY(@active::uuid[])
+      AND (l.lost_at IS NOT NULL OR l.end_reason = 'gateway_lost' AND l.ended_at > now() - interval '1 hour')
     FOR NO KEY UPDATE SKIP LOCKED)
 RETURNING s.id;
 
@@ -97,7 +104,7 @@ UPDATE session s SET lost_at = NULL
 WHERE s.org_id = @org_id AND s.id IN (
     SELECT l.id FROM session l
     WHERE l.org_id = @org_id AND l.gateway_instance_id = @instance_id::uuid AND l.lost_at IS NOT NULL
-      AND l.started_at < now() - interval '1 minute' AND l.id NOT IN (SELECT unnest(@active::uuid[]))
+      AND l.started_at < now() - make_interval(secs => @list_delay_secs::float8) AND l.id NOT IN (SELECT unnest(@active::uuid[]))
     FOR NO KEY UPDATE SKIP LOCKED);
 
 -- name: LostSessionOrgs :many
@@ -115,7 +122,7 @@ ORDER BY random();
 -- The oldest sessions of a deleted instance, or of an instance silent for lost_after_secs.
 -- The instance may still run them (lost_at), unless it is deleted.
 UPDATE session u
-SET ended_at = now(), end_reason = 'gateway_lost', lost_at = now()
+SET ended_at = now(), end_reason = CASE WHEN gateway_instance_id IS NULL THEN 'gateway_removed' ELSE 'gateway_lost' END, lost_at = now()
 WHERE u.org_id = @org_id AND u.ended_at IS NULL AND u.id IN (
     SELECT s.id FROM session s
     WHERE s.org_id = @org_id AND s.ended_at IS NULL
@@ -125,7 +132,7 @@ WHERE u.org_id = @org_id AND u.ended_at IS NULL AND u.id IN (
               AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => @lost_after_secs::float8)))
     ORDER BY s.started_at
     LIMIT @batch)
-RETURNING u.id, u.resource_id;
+RETURNING u.id, u.resource_id, u.end_reason::text AS end_reason;
 
 -- name: GetSigningKey :one
 SELECT ciphertext, key_id, public_key FROM signing_key WHERE id = 1;
@@ -198,6 +205,7 @@ SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.cli
        -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
        (count(*) OVER ())::int AS total,
        (s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL)::bool AS gateway_away,
+       (s.terminate_requested_at IS NOT NULL AND (s.ended_at IS NULL OR s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL))::bool AS end_requested,
        (count(*) FILTER (WHERE s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL) OVER ())::int AS gateway_away_total
 FROM session s
 LEFT JOIN users u ON u.id = s.user_id
@@ -270,6 +278,7 @@ SELECT r.id AS resource_id,
        (SELECT i.id FROM gateway_instance i
         WHERE r.gateway_id IS NOT NULL AND i.gateway_id = r.gateway_id AND i.org_id = r.org_id
           AND i.last_seen_at > now() - interval '45 seconds' AND r.type = ANY(i.connectors)
+          AND coalesce(i.removing_at < now() - interval '30 seconds', true)
         ORDER BY random() LIMIT 1) AS instance_id
 FROM resource r
 WHERE r.org_id = @org_id AND r.name = @name;
@@ -285,6 +294,7 @@ FROM gateway g
 JOIN gateway_instance gi ON gi.gateway_id = g.id AND gi.org_id = g.org_id
 WHERE g.id = @gateway_id AND g.org_id = @org_id AND g.relay
   AND gi.last_seen_at > now() - interval '45 seconds' AND @capability::text = ANY (gi.connectors)
+  AND coalesce(gi.removing_at < now() - interval '30 seconds', true)
 ORDER BY random() LIMIT 1;
 
 -- name: InsertStreamTicket :one
@@ -374,3 +384,40 @@ WITH asked AS (
 UPDATE session s SET terminate_requested_at = now(), terminate_reason = @reason::text
 FROM asked WHERE s.id = asked.id
 RETURNING s.id, s.gateway_instance_id;
+
+-- name: TerminateInstanceSessions :many
+-- TerminateSupportSessions for the sessions that the instances may still run.
+WITH asked AS (
+    SELECT o.id FROM session o
+    WHERE o.org_id = @org_id AND o.gateway_instance_id = ANY(@instance_ids::uuid[]) AND o.terminate_requested_at IS NULL
+      AND (o.ended_at IS NULL OR o.lost_at IS NOT NULL)
+    LIMIT @portion::int FOR NO KEY UPDATE SKIP LOCKED)
+UPDATE session s SET terminate_requested_at = now(), terminate_reason = @reason::text
+FROM asked WHERE s.id = asked.id
+RETURNING s.id, s.gateway_instance_id;
+
+-- name: UnfinishedSessions :many
+-- The sessions that the instances may still run, and those whose recording has not arrived
+-- yet: of known, or at the first call (no known) of all that ended in the last day. A
+-- recording has no row until its first part arrives; recorded are the "<type>/<kind>" that
+-- always send one. No row and gateway_lost: the session may never have run; it never has
+-- with module_unavailable.
+-- connected: the instance was heard within 45 s.
+SELECT u.id, EXISTS (SELECT 1 FROM gateway_instance i
+    WHERE i.id = u.gateway_instance_id AND i.last_seen_at > now() - interval '45 seconds')::bool AS connected
+FROM (
+    SELECT o.id, o.gateway_instance_id FROM session o
+    WHERE o.org_id = @org_id AND o.gateway_instance_id = ANY(@instance_ids::uuid[]) AND o.ended_at IS NULL
+    UNION ALL
+    SELECT l.id, l.gateway_instance_id FROM session l
+    WHERE l.org_id = @org_id AND l.gateway_instance_id = ANY(@instance_ids::uuid[]) AND l.lost_at IS NOT NULL
+    UNION ALL
+    SELECT e.id, e.gateway_instance_id FROM session e
+    LEFT JOIN recording r ON r.session_id = e.id AND r.org_id = e.org_id
+    LEFT JOIN resource t ON t.id = e.resource_id AND t.org_id = e.org_id
+    WHERE e.org_id = @org_id AND e.gateway_instance_id = ANY(@instance_ids::uuid[]) AND e.ended_at IS NOT NULL AND e.lost_at IS NULL
+      AND e.id IN (SELECT unnest(@known::uuid[])
+        UNION ALL SELECT j.id FROM session j WHERE @first::bool
+          AND j.org_id = @org_id AND j.gateway_instance_id = ANY(@instance_ids::uuid[]) AND j.ended_at > now() - interval '1 day')
+      AND CASE WHEN r.session_id IS NULL THEN e.end_reason NOT IN ('gateway_lost', 'module_unavailable') AND t.type || '/' || e.kind = ANY(@recorded::text[])
+        ELSE r.verified_at IS NULL AND r.incomplete_at IS NULL END) u;

@@ -49,8 +49,7 @@ func TestRecordingOfGoneGateway(t *testing.T) {
 			require.EqualValues(t, 1, n)
 		},
 		"deleted": func(t *testing.T, s agentStage, _ uuid.UUID, _ func(time.Duration) int) {
-			require.NoError(t, s.stage4.d.Gateways.DeleteInstance(principal.With(t.Context(), s.f.Principal(s.f.OwnerID)), s.f.InstanceID))
-			_, err := s.stage4.d.Sessions.EndLost(t.Context(), session.EndLostAfter)
+			_, err := s.stage4.d.Gateways.DeleteInstance(principal.With(t.Context(), s.f.Principal(s.f.OwnerID)), s.f.InstanceID)
 			require.NoError(t, err)
 		},
 		"refused": func(t *testing.T, s agentStage, sid uuid.UUID, retain func(time.Duration) int) {

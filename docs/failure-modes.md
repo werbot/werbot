@@ -95,11 +95,12 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 - `error`: the target or the channel failed, or the target of an `ssh` forward did not take the last input within 60 seconds ([connectors.md](connectors.md#when-the-local-program-leaves-a-forward)).
 - `internal_error`: a panic in a connector or front.
 - `gateway_shutdown`: the gateway drained on SIGTERM.
-- `gateway_lost`: the instance was silent for more than 2 minutes (after all replicas were down together, the check waits 2 minutes after the start), or it is online and does not know the session: it restarted, or its client left while the answer to the start was on its way. Its next heartbeat (every 15 seconds) ends such a session, but not in the first minute after the session start; nothing ran on the target in the second case. This reason is not final: a session whose gateway lost only its link can go on ([below](#a-gateway-without-a-link-to-the-server)), and an end that the gateway reports later replaces it. The recording is complete once the gateway has sent the rest, and a legal hold covers it up to then ([audit-export.md](audit-export.md#retention)).
+- `gateway_lost`: the instance was silent for more than 2 minutes (after all replicas were down together, the check waits 2 minutes after the start), or it is online and does not know the session: it restarted, or its client left while the answer to the start was on its way. Its next heartbeat (every 15 seconds) ends such a session, but not in the first 2 minutes after the session start; nothing ran on the target in the second case. This reason is not final: a session whose gateway lost only its link can go on ([below](#a-gateway-without-a-link-to-the-server)), and an end that the gateway reports later replaces it. The recording is complete once the gateway has sent the rest, and a legal hold covers it up to then ([audit-export.md](audit-export.md#retention)).
+- `gateway_removed`: the instance was [deleted](gateway.md#what-a-removal-does) and had not confirmed the end of the session. The server sets it at the deletion. A gateway that hears only later that its instance is gone ends the session with this reason, which stays in its spool. The recording ends where the server got the last chunk.
 - `recording_unavailable`: the recording cannot be kept. Input that the gateway still holds for the target is dropped.
 - `idle_timeout`: no traffic for the idle timeout.
 - `max_duration`: the maximum duration passed.
-- `terminated`: an owner, an admin or the session's own user ended it with Terminate ([web-terminal.md](web-terminal.md#terminate)), or the user's membership was disabled ([sso.md](sso.md#disabling-a-member)); the user sees `Session closed: terminated`.
+- `terminated`: an owner, an admin or the session's own user ended it with Terminate ([web-terminal.md](web-terminal.md#terminate)), somebody deleted the gateway instance ([gateway.md](gateway.md#what-a-removal-does); the event `session.terminate` has the reason `gateway_removed`), or the user's membership was disabled ([sso.md](sso.md#disabling-a-member)); the user sees `Session closed: terminated`.
 - `access_revoked`: the policy no longer allows the session: a binding, grant or lock changed, a grant or lock expired, or the member was disabled; or a module's rules changed under an agent's warm session ([agents.md](agents.md)).
 - `module_unavailable`: the session requires an Enterprise module the gateway instance does not run or that is unavailable there.
 - `pii_filter_failed`: the session's output filter (Enterprise PII masking) failed; nothing reached the client after it.
@@ -290,6 +291,7 @@ Jobs that waited in the backup run right after the start. So do what follows **b
 2. Start the server. Set the legal holds and the longer retentions that came after the backup again at once. With Werbot Enterprise, the release of a hold, also one that waited in the backup, can turn off an S3 legal hold that somebody else set on the same object after the backup, because Werbot goes by its notes of that day: let the owner of the bucket check these after the release and set them again.
 3. Under **Instance, Organizations**, resume the organizations that were restored after the backup, then set their legal holds and retentions. A purge that had begun in the backup cannot be stopped: it goes on after those 30 days.
 4. An organization that was deleted after the backup is back, with its data key. Delete it again.
+5. A gateway that enrolled after the backup is not in it. It ends its sessions soon after the start of the server ([gateway.md](gateway.md#what-a-removal-does)): enroll it again.
 
 ### Run a copy beside the original
 
@@ -316,7 +318,11 @@ The first heartbeat of the gateway decides about each session. One that still ru
 
 The events of such a session are `session.start`, `session.end` with the reason `gateway_lost`, `session.found`, and `session.end` with the real reason. A second loss adds another pair. A session that ended meanwhile has no `session.found`, only the two `session.end`.
 
+A database that hangs can do the same to a gateway that is online. When the server could not store a heartbeat for more than 2 minutes, sessions that go on end with `gateway_lost`, and the next heartbeat that it stores opens them again, with `session.found`. A session that starts right after the gateway has sent a heartbeat is missing in it. That does not end the session while it is younger than 2 minutes, so a heartbeat may wait that long for the database. Only when several heartbeats in a row are slow, one can wait longer. Then such a session ends with `gateway_lost` although it goes on, and the next heartbeat opens it again, with `session.found`. A gateway whose version is refused opens none: there it counts as over, nobody can terminate it, and its real end replaces `gateway_lost`.
+
 `recording.retention` leaves the recording of such a session alone until the session is over or the instance is deleted.
+
+The deletion of an instance that is offline ends these sessions in the list, not on the gateway, which ends them when it is back ([gateway.md](gateway.md#what-a-removal-does)).
 
 ## How Werbot protects data
 

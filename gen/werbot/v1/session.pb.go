@@ -225,7 +225,9 @@ type Session struct {
 	// The gateway of the session is silent, so the server ended the session with
 	// gateway_lost, but the gateway may still run it: it counts as active and can be
 	// terminated. Output only.
-	GatewayAway   bool `protobuf:"varint,28,opt,name=gateway_away,json=gatewayAway,proto3" json:"gateway_away,omitempty"`
+	GatewayAway bool `protobuf:"varint,28,opt,name=gateway_away,json=gatewayAway,proto3" json:"gateway_away,omitempty"`
+	// Somebody asked to end the session, and its gateway has not ended it yet. Output only.
+	EndRequested  bool `protobuf:"varint,29,opt,name=end_requested,json=endRequested,proto3" json:"end_requested,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -445,6 +447,13 @@ func (x *Session) GetSupportRequestId() string {
 func (x *Session) GetGatewayAway() bool {
 	if x != nil {
 		return x.GatewayAway
+	}
+	return false
+}
+
+func (x *Session) GetEndRequested() bool {
+	if x != nil {
+		return x.EndRequested
 	}
 	return false
 }
@@ -990,7 +999,7 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\bfinished\x18\x03 \x01(\bR\bfinished\x12\x1e\n" +
 	"\n" +
 	"incomplete\x18\x04 \x01(\bR\n" +
-	"incomplete\"\xed\x06\n" +
+	"incomplete\"\x92\a\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1d\n" +
@@ -1026,7 +1035,8 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\vtext_hidden\x18\x1a \x01(\bR\n" +
 	"textHidden\x12,\n" +
 	"\x12support_request_id\x18\x1b \x01(\tR\x10supportRequestId\x12!\n" +
-	"\fgateway_away\x18\x1c \x01(\bR\vgatewayAway\"\xc9\x02\n" +
+	"\fgateway_away\x18\x1c \x01(\bR\vgatewayAway\x12#\n" +
+	"\rend_requested\x18\x1d \x01(\bR\fendRequested\"\xc9\x02\n" +
 	"\x13ListSessionsRequest\x12$\n" +
 	"\auser_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\x12,\n" +
 	"\vresource_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +

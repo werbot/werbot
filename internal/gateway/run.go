@@ -103,7 +103,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 	cfg.Runtime.bindReports(sp, p.cfg.SpoolMax)
 	cfg.Runtime.bindPipeline(p)
 	tc.onTerminate = func(id uuid.UUID) { p.active.Terminate(id, "terminated") } // a gateway cut: no exit status
-	tc.onSnapshot, tc.onModules = p.snapshotApplied, p.modulesApplied
+	tc.onSnapshot, tc.onModules, tc.onRemoved = p.snapshotApplied, p.modulesApplied, p.instanceRemoved
 	relayLn := startWebFront(tc, p, logger)
 	spoolCtx, stopSpool := context.WithCancel(context.WithoutCancel(ctx))
 	spoolDone := make(chan struct{})

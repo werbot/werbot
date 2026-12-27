@@ -145,6 +145,9 @@ FROM gateway WHERE org_id = @org_id ORDER BY name;
 UPDATE gateway SET ssh_address = @ssh_address, ws_url = @ws_url, relay = coalesce(sqlc.narg('relay')::boolean, relay)
 WHERE id = @id AND org_id = @org_id;
 
+-- name: GatewayServesResources :one
+SELECT EXISTS (SELECT 1 FROM resource WHERE gateway_id = @id AND org_id = @org_id);
+
 -- name: DeleteGateway :execrows
 DELETE FROM gateway WHERE id = @id AND org_id = @org_id;
 
@@ -155,6 +158,13 @@ SELECT id, gateway_id, org_id, hostname, version, cert_serial, connectors, clien
 FROM gateway_instance
 WHERE org_id = @org_id
 ORDER BY created_at, id;
+
+-- name: CountInstanceSessions :many
+-- How many sessions each instance runs, those included that the server gave up as lost.
+SELECT i.id, ((SELECT count(*) FROM session s WHERE s.gateway_instance_id = i.id AND s.org_id = i.org_id AND s.ended_at IS NULL)
+    + (SELECT count(*) FROM session l WHERE l.gateway_instance_id = i.id AND l.org_id = i.org_id AND l.lost_at IS NOT NULL))::int AS sessions
+FROM gateway_instance i
+WHERE i.org_id = @org_id;
 
 -- name: AuthenticateInstance :one
 -- The instance id comes from a verified certificate: no org filter. The previous
@@ -168,6 +178,11 @@ SELECT i.id, i.gateway_id, i.org_id, i.hostname, i.version, i.cert_serial, i.con
        coalesce(i.last_seen_at > now() - interval '45 seconds', false)::bool AS online, i.modules
 FROM gateway_instance i
 WHERE i.id = @id AND i.gateway_id = @gateway_id AND @cert_serial IN (i.cert_serial, i.prev_cert_serial);
+
+-- name: InstanceExists :one
+-- Also true when the row of the installation is missing: a database that is empty, or that
+-- a restore fills at the moment, says nothing about an instance.
+SELECT (EXISTS (SELECT 1 FROM gateway_instance i WHERE i.id = @id) OR NOT EXISTS (SELECT 1 FROM installation))::bool AS found;
 
 -- name: GetGatewayMinVersion :one
 SELECT gateway_min_version FROM installation;
@@ -193,8 +208,41 @@ UPDATE gateway_instance SET last_seen_at = now(), version = @version, connectors
 -- The modules the instance runs, as its last heartbeat sent them.
 SELECT modules FROM gateway_instance WHERE id = @id AND org_id = @org_id;
 
+-- name: MarkRemoving :many
+-- Closes one instance, or all of a pool, for new sessions. FOR UPDATE waits for the
+-- sessions that are starting on them: the statements after this one see those.
+UPDATE gateway_instance SET removing_at = now()
+WHERE id IN (
+    SELECT i.id FROM gateway_instance i
+    WHERE i.org_id = @org_id AND (i.id = sqlc.narg(instance_id)::uuid OR i.gateway_id = sqlc.narg(gateway_id)::uuid)
+    ORDER BY i.id FOR UPDATE)
+RETURNING id, removing_at::timestamptz AS removing_at;
+
+-- name: ClearRemoving :exec
+-- Leaves the mark of another removal of the same instance.
+UPDATE gateway_instance SET removing_at = NULL
+WHERE org_id = @org_id AND id = ANY(@ids::uuid[]) AND removing_at = @removing_at::timestamptz;
+
 -- name: DeleteInstance :one
 DELETE FROM gateway_instance WHERE id = @id AND org_id = @org_id RETURNING gateway_id;
+
+-- name: ClearEndedSessions :execrows
+-- The deletion of an instance clears it in all its sessions in one statement, and a
+-- million take 12 s. This takes a portion of them before. The instance can stay after all,
+-- so a session keeps it for as long as its gateway may send something: while it runs or is
+-- lost, for an hour after its end, and until its real end and its recording are there.
+-- keep are those that the removal still waits for: some have no row of a recording yet.
+UPDATE session SET gateway_instance_id = NULL
+WHERE ctid = ANY(ARRAY(
+    SELECT s.ctid FROM session s
+    WHERE s.gateway_instance_id = ANY(@instance_ids::uuid[]) AND s.ended_at < now() - interval '1 hour'
+      AND s.end_reason <> 'gateway_lost'
+      AND NOT EXISTS (SELECT 1 FROM recording r WHERE r.session_id = s.id AND r.verified_at IS NULL)
+      AND s.id NOT IN (SELECT unnest(@keep::uuid[]))
+    LIMIT @portion::int FOR NO KEY UPDATE SKIP LOCKED));
+
+-- name: ExpiredInstances :many
+SELECT id FROM gateway_instance WHERE cert_expires_at < now() - interval '24 hours';
 
 -- name: DeleteExpiredInstances :execrows
 DELETE FROM gateway_instance WHERE cert_expires_at < now() - interval '24 hours';

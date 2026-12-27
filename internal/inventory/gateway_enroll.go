@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"encoding/pem"
@@ -155,15 +156,19 @@ func (g *Gateways) Renew(ctx context.Context, instanceID uuid.UUID, csrDER []byt
 	return certPEM, nil
 }
 
+// ErrNoInstance is ErrUnauthenticated for an instance that the database does not have.
+var ErrNoInstance = fmt.Errorf("gateway instance does not exist: %w", apperr.ErrUnauthenticated)
+
 // Authenticate checks the ids and serial of a verified client certificate
-// against the current instance; any mismatch is ErrUnauthenticated.
+// against the current instance; any mismatch is ErrUnauthenticated, and
+// ErrNoInstance only when the database was read and has no such instance.
 func (g *Gateways) Authenticate(ctx context.Context, gatewayID, instanceID uuid.UUID, certSerial string) (Instance, error) {
 	var out Instance
 	err := dbx.System(ctx, g.pool, dbx.ReasonTunnel, func(tx pgx.Tx) error {
 		r, err := newStore(tx).AuthenticateInstance(ctx, dbq.AuthenticateInstanceParams{
 			ID: instanceID, GatewayID: gatewayID, CertSerial: certSerial})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errUnknownInstance
+			return whyUnknown(ctx, newStore(tx), instanceID)
 		}
 		if err != nil {
 			return err
@@ -175,6 +180,15 @@ func (g *Gateways) Authenticate(ctx context.Context, gatewayID, instanceID uuid.
 		return Instance{}, err
 	}
 	return out, nil
+}
+
+// whyUnknown is ErrNoInstance when there is no instance instanceID, else errUnknownInstance.
+func whyUnknown(ctx context.Context, st *dbq.Queries, instanceID uuid.UUID) error {
+	exists, err := st.InstanceExists(ctx, instanceID)
+	if err == nil && !exists {
+		return ErrNoInstance
+	}
+	return cmp.Or(err, errUnknownInstance)
 }
 
 // Heartbeat marks the instance online and stores its version, connectors and

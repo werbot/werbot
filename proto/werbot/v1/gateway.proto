@@ -34,6 +34,8 @@ message GatewayInstance {
   google.protobuf.Timestamp created_at = 9;
   repeated string modules = 10; // modules the instance initialized, ascending
   string version_status = 11;   // "ok", "deprecated" or "unsupported"
+  // Sessions the instance runs, those of an instance without a link included.
+  int32 active_sessions = 12;
 }
 
 message JoinToken {
@@ -91,7 +93,11 @@ message UpdateGatewayResponse {
 message DeleteGatewayRequest {
   string id = 1 [(buf.validate.field).string.uuid = true];
 }
-message DeleteGatewayResponse {}
+// The answer comes when the sessions of the instances have ended, after 10 seconds at most.
+message DeleteGatewayResponse {
+  // Sessions whose end or recording had not arrived when the instances were deleted.
+  int32 sessions_unconfirmed = 1;
+}
 
 message CreateJoinTokenRequest {
   string gateway_id = 1 [(buf.validate.field).string.uuid = true];
@@ -125,7 +131,11 @@ message RevokeJoinTokenResponse {}
 message DeleteGatewayInstanceRequest {
   string id = 1 [(buf.validate.field).string.uuid = true];
 }
-message DeleteGatewayInstanceResponse {}
+// The answer comes when the sessions of the instance have ended, after 10 seconds at most.
+message DeleteGatewayInstanceResponse {
+  // Sessions whose end or recording had not arrived when the instance was deleted.
+  int32 sessions_unconfirmed = 1;
+}
 
 message EnrollRequest {
   string join_token = 1 [(buf.validate.field).string = {min_len: 1, max_len: 256}];

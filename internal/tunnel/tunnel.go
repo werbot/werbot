@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -152,9 +153,12 @@ func (h *Handler) mtls(next http.Handler) http.Handler {
 		if !ok {
 			if g, err = h.d.Gateways.Authenticate(r.Context(), gatewayID, instanceID, serial); err != nil {
 				h.log.Warn("tunnel: gateway rejected", "gateway_id", gatewayID, "instance_id", instanceID, "error", err)
-				if revoked(err) {
+				switch {
+				case errors.Is(err, ErrNoInstance): // with words that no proxy uses: the gateway ends its sessions
+					_ = connect.NewErrorWriter().Write(w, r, authError(err))
+				case revoked(err):
 					http.Error(w, "unknown gateway", http.StatusUnauthorized)
-				} else {
+				default:
 					http.Error(w, "try again later", http.StatusServiceUnavailable)
 				}
 				return
@@ -172,8 +176,16 @@ func revoked(err error) bool {
 	return errors.Is(err, apperr.ErrUnauthenticated) || errors.Is(err, apperr.ErrNotFound)
 }
 
-// authError is the stream error for a failed re-authentication.
+// ErrNoInstance is what Gateways.Authenticate returns when the database was read and has
+// no such instance.
+var ErrNoInstance = fmt.Errorf("gateway instance does not exist: %w", apperr.ErrUnauthenticated)
+
+// authError is the stream error for a failed re-authentication. The gateway knows the
+// text of ErrNoInstance (noInstance in internal/gateway).
 func authError(err error) error {
+	if errors.Is(err, ErrNoInstance) {
+		return connect.NewError(connect.CodeUnauthenticated, errors.New("gateway instance does not exist"))
+	}
 	if revoked(err) {
 		return connect.NewError(connect.CodeUnauthenticated, errors.New("gateway is not authenticated"))
 	}

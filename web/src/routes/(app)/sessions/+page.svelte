@@ -166,6 +166,7 @@
 						{:else}
 							<Badge tone="accent">{m.sessions_status_active()}</Badge>
 						{/if}
+						{#if s.endRequested}<Badge tone="upcoming">{m.sessions_end_requested()}</Badge>{/if}
 					</td>
 					<td class="muted">↑ {bytes(s.bytesUp)} ↓ {bytes(s.bytesDown)}</td>
 					<td class="more">

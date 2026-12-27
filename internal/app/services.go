@@ -159,7 +159,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		Box: box, Keys: keys, CA: ca, Gateways: inventory.NewGateways(pool, ca, keys, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.orgGrant
-	s.Gateways.PlanLimits = s.Limits
+	s.Gateways.PlanLimits, s.Gateways.Sessions = s.Limits, s.Sessions
 	s.Stores = orglife.NewStores(keys, store, kind, safehttp.NewStreamClient(ownBucketConnect), s.allowOwnStorage)
 	s.Recordings = session.NewRecordings(pool, s.Stores, keys, signer, jobInserter{s}, s.registries.Locks)
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers

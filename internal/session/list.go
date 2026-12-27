@@ -58,6 +58,8 @@ type Summary struct {
 	// GatewayAway: the server ended the session because its gateway was silent
 	// (EndLost), and the gateway, which may still run it, is not back.
 	GatewayAway bool
+	// EndRequested: somebody asked to end the session, and it may still run.
+	EndRequested bool
 }
 
 // Page is one page of sessions. Next is the next page number, 0 after the last. Total
@@ -147,5 +149,5 @@ func summary(r dbq.ListSessionsRow) Summary {
 		ClientIP: r.ClientIp, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
 		Chunks: int(r.Chunks), Bytes: r.Bytes, Finished: r.Finished, Incomplete: r.Incomplete,
 		Kind: r.Kind, Target: r.Target, Command: r.Command, Front: r.Front, Live: r.Live, Classes: r.Classes, Paths: r.Paths, BytesUp: r.BytesUp, BytesDown: r.BytesDown,
-		DatagramsUp: r.DatagramsUp, DatagramsDown: r.DatagramsDown, Queries: r.Queries, RecordFormat: r.RecordFormat, store: r.RecordStore, GatewayAway: r.GatewayAway}
+		DatagramsUp: r.DatagramsUp, DatagramsDown: r.DatagramsDown, Queries: r.Queries, RecordFormat: r.RecordFormat, store: r.RecordStore, GatewayAway: r.GatewayAway, EndRequested: r.EndRequested}
 }

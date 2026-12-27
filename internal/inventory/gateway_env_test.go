@@ -98,3 +98,6 @@ func parseCert(t *testing.T, certPEM []byte) *x509.Certificate {
 	require.NoError(t, err)
 	return c
 }
+
+// failure is the error of a removal, without the number of sessions.
+func failure(_ int, err error) error { return err }

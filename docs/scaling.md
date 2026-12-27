@@ -158,7 +158,7 @@ A download that runs while its archive is deleted ends whole on a local disk. On
 A pool is a name in the UI and the `gateway_id` of a resource; its processes are instances.
 
 - Instances join with the reusable token of the pool (limits and handling: [security.md](security.md#gateway-join-tokens)). For autoscaling set `max_uses` to the number of instances and a short lifetime, keep the token in the orchestrator secret store and revoke it after the rollout.
-- Remove a retired instance with Delete instance (its tunnel closes). Instances whose certificate expired more than 24 h ago and tokens that expired more than 7 days ago are deleted automatically.
+- Remove a retired instance with Delete instance (its sessions end, then its tunnel closes: [gateway.md](gateway.md#what-a-removal-does)). Instances whose certificate expired more than 24 h ago and tokens that expired more than 7 days ago are deleted automatically.
 - The pool has one SSH host key for all instances.
 - Pool connectors are the intersection of the connectors of its online instances; that is how specialised pools work ([connectors.md](connectors.md)).
 - The embedded gateway (`server --with-gateway`) needs no join token from you: [gateway.md](gateway.md#embedded-gateway).

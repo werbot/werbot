@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -66,7 +67,7 @@ func (s *Service) record(ctx context.Context, p Start) (uuid.UUID, error) {
 		id, err = insertSession(ctx, tx, p)
 		return err
 	})
-	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrSessionsRevoked) || errors.Is(err, errAskSupport) {
+	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrInstanceRemoving) || errors.Is(err, ErrSessionsRevoked) || errors.Is(err, errAskSupport) {
 		return uuid.Nil, err
 	}
 	if err != nil {
@@ -131,8 +132,8 @@ func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 
 // startData is the session.start audit data of p: its kind, target and transport, front
 // "web" for a web session, the database asked for and break_glass under an active break-glass grant.
-// Its query also refuses an organization that is not active and an instance that does not
-// check the resource's host certificates, and returns the agent of p's run, nil without one.
+// Its query also refuses an organization that is not active and an instance that is being
+// removed or does not check the resource's host certificates, and returns the agent of p's run, nil without one.
 func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.UUID, error) {
 	data := map[string]any{"kind": p.Kind, "target": p.Target, "transport": p.Transport}
 	if p.Front == "web" {
@@ -141,22 +142,19 @@ func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.U
 	if p.DBName != "" {
 		data["db_name"] = p.DBName
 	}
-	var breakGlass, noHostCert, purging bool
+	var breakGlass, noHostCert, purging, removing bool
 	var agent *uuid.UUID
 	var state string
 	err := tx.QueryRow(ctx, startChecks, p.OrgID, p.UserID, p.ResourceID, p.InstanceID, HostCertCapability, p.AgentRunID).
-		Scan(&breakGlass, &noHostCert, &agent, &state, &purging)
+		Scan(&breakGlass, &noHostCert, &agent, &state, &purging, &removing)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, errNotMember
 	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := orgstate.Check(state, purging); err != nil {
+	if err := cmp.Or(orgstate.Check(state, purging), refusedBy(noHostCert, removing)); err != nil {
 		return nil, nil, err
-	}
-	if noHostCert {
-		return nil, nil, ErrHostCertUnsupported
 	}
 	if breakGlass {
 		data["break_glass"] = true
@@ -235,14 +233,14 @@ func (s *Service) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reas
 }
 
 // EndMissing closes the open sessions of instanceID that are absent from
-// active and started over a minute ago, tells the session hooks about each,
+// active and started over listDelay ago, tells the session hooks about each,
 // and returns how many it closed.
 func (s *Service) EndMissing(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error) {
 	var n int64
 	hooks := s.activeHooks(ctx, orgID)
 	err := dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		rows, err := newStore(tx).EndMissingSessions(ctx, dbq.EndMissingSessionsParams{
-			OrgID: orgID, InstanceID: instanceID, Active: active, Reason: reason})
+			OrgID: orgID, InstanceID: instanceID, Active: active, Reason: reason, ListDelaySecs: listDelay.Seconds()})
 		if err != nil {
 			return err
 		}

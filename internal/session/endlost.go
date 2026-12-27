@@ -82,7 +82,7 @@ func (s *Service) endLostBatchOf(ctx context.Context, orgID uuid.UUID, hooks []s
 			return err
 		}
 		for _, r := range rows {
-			if err := auditEnd(ctx, tx, "system", orgID, r.ResourceID, r.ID, reasonGatewayLost); err != nil {
+			if err := auditEnd(ctx, tx, "system", orgID, r.ResourceID, r.ID, r.EndReason); err != nil {
 				return err
 			}
 			runEndHooks(ctx, tx, hooks, orgID, r.ID)

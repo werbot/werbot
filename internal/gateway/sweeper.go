@@ -25,9 +25,9 @@ const (
 
 // accessTaken reports whether cause ended a session because its access is gone: revoked
 // or over, over with the support access, terminated (by an administrator, the server or a
-// gate), not to be confirmed in a strict organization, or without its recording. An end
-// cause that is not listed here takes the access too. A session that ended by itself or
-// whose client left has none.
+// gate), not to be confirmed in a strict organization or by a removed gateway, or without
+// its recording. An end cause that is not listed here takes the access too. A session that
+// ended by itself or whose client left has none.
 func accessTaken(cause error) bool {
 	c, ok := errors.AsType[endCause](cause)
 	if !ok {

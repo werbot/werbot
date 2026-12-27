@@ -150,6 +150,7 @@ func EndCauses() []EndCause {
 		{Name: "link lost in strict mode", Reason: "policy_stale", After: StaleAfter + 2*sweepEvery,
 			Before: snapshot(plainPolicies, "v2", func(s *gatewayv1.Snapshot) { s.LockMode = "strict" }),
 			Now:    func(_ *testing.T, g *EndGateway) { g.e.f.lose() }},
+		{Name: "gateway removed", Reason: "gateway_removed", Now: func(_ *testing.T, g *EndGateway) { g.e.p.instanceRemoved() }},
 		{Name: "shutdown", Reason: "gateway_shutdown", Now: func(_ *testing.T, g *EndGateway) { g.e.p.active.cancelAll(causeShutdown) }},
 	}
 }

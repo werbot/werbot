@@ -62,7 +62,7 @@ func TestDialWithin(t *testing.T) {
 // Every end of a session either takes the access or does not: an end that nobody has
 // decided about fails here.
 func TestAccessTaken(t *testing.T) {
-	taken := map[string]bool{"support_access": true, "access_revoked": true, "terminated": true, "policy_stale": true,
+	taken := map[string]bool{"support_access": true, "access_revoked": true, "terminated": true, "policy_stale": true, "gateway_removed": true,
 		"max_duration": false, "idle_timeout": false, "gateway_shutdown": false}
 	for _, c := range EndCauses() {
 		want, decided := taken[c.Reason]

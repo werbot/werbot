@@ -283,6 +283,26 @@
 	"gateways_degraded": "Degraded",
 	"gateways_delete": "Delete pool",
 	"gateways_delete_confirm": "Delete this pool? Its instances and join tokens are removed.",
+	"gateways_delete_sessions": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} session is going on and will end. This can take up to 10 seconds.",
+				"countPlural=other": "{count} sessions are going on and will end. This can take up to 10 seconds."
+			}
+		}
+	],
+	"gateways_delete_unconfirmed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "The gateway did not confirm the end of {count} session. Its recording can be incomplete.",
+				"countPlural=other": "The gateway did not confirm the end of {count} sessions. Their recordings can be incomplete."
+			}
+		}
+	],
 	"gateways_delete_has_resources": "The pool still has resources. Move or delete them first.",
 	"gateways_instances_title": "Instances",
 	"gateways_instances_empty": "No instances enrolled yet",
@@ -346,6 +366,7 @@
 	"sessions_gateway_away": "Gateway offline",
 	"sessions_gateway_away_hint": "The server lost the gateway at {time}. This session may still run there. If you terminate it, the gateway ends it as soon as it is online again. To end it sooner, stop the gateway on its host: this ends all its sessions.",
 	"sessions_end_unconfirmed": "Not confirmed",
+	"sessions_end_requested": "End requested",
 	"sessions_filter_user_all": "All users",
 	"sessions_filter_resource_all": "All resources",
 	"sessions_col_user": "User",

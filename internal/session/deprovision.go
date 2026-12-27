@@ -35,8 +35,8 @@ func (s *Service) TerminateUserSessions(ctx context.Context, tx pgx.Tx, orgID, u
 	return len(rows), away, askedToEnd(ctx, tx, orgID, rows, reason)
 }
 
-// supportPortion is how many sessions TerminateSupportSessions asks to end at once.
-const supportPortion = 2000
+// askPortion is how many sessions TerminateSupportSessions and EndOnInstances ask to end at once.
+const askPortion = 2000
 
 // TerminateSupportSessions is TerminateUserSessions for the sessions that the
 // support access requestID started in orgID, whoever they belong to now. It is for an
@@ -44,7 +44,7 @@ const supportPortion = 2000
 // them, so that the caller can commit it and give others a turn; more: call it again.
 func (s *Service) TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID, requestID uuid.UUID, reason string) (more bool, err error) {
 	rows, err := dbq.New(tx).TerminateSupportSessions(ctx, dbq.TerminateSupportSessionsParams{OrgID: orgID, SupportRequestID: requestID,
-		Reason: reason, Portion: supportPortion})
+		Reason: reason, Portion: askPortion})
 	if err != nil {
 		return false, err
 	}
@@ -52,7 +52,7 @@ func (s *Service) TerminateSupportSessions(ctx context.Context, tx pgx.Tx, orgID
 	for i, r := range rows {
 		asked[i] = dbq.TerminateUserSessionsRow{ID: r.ID, GatewayInstanceID: r.GatewayInstanceID}
 	}
-	return len(rows) == supportPortion, askedToEnd(ctx, tx, orgID, asked, reason)
+	return len(rows) == askPortion, askedToEnd(ctx, tx, orgID, asked, reason)
 }
 
 // askedToEnd audits the terminate requests of sessions by the system and tells their

@@ -301,6 +301,7 @@ type GatewayInstance struct {
 	ClientIp       *netip.Addr
 	CreatedAt      time.Time
 	Modules        []string
+	RemovingAt     *time.Time
 }
 
 type GatewayJoinToken struct {

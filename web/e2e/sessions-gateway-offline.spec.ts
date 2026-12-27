@@ -12,13 +12,14 @@ const SVC = '**/werbot.v1.SessionService/';
 test('a session of an offline gateway may still run and can be terminated', async ({ page }) => {
 	await loginAsOwner(page);
 	const open = { id: '019d0000-0000-7000-8000-000000000001', userLogin: 'alice', resourceName: 'open', kind: 'terminal', startedAt: timestampFromMs(Date.now() - 60_000), live: true };
-	const lost = { ...open, id: '019d0000-0000-7000-8000-000000000002', resourceName: 'lost', live: false, endedAt: timestampFromMs(Date.now()), endReason: 'gateway_lost', gatewayAway: true };
+	const lost = { ...open, id: '019d0000-0000-7000-8000-000000000002', resourceName: 'lost', live: false, endedAt: timestampFromMs(Date.now()), endReason: 'gateway_lost', gatewayAway: true, endRequested: false };
 	let list: MessageInitShape<typeof SessionSchema>[] = [open, lost];
 	let outcome = TerminateOutcome.PENDING;
 	await answer(page, SVC + 'ListSessions', ListSessionsResponseSchema, () => ({ sessions: list, total: list.length, gatewayAway: 1 }));
 	await answer(page, SVC + 'GetSession', SessionServiceGetSessionResponseSchema, () => ({ session: lost }));
 	await answer(page, SVC + 'TerminateSession', TerminateSessionResponseSchema, () => {
 		if (outcome === TerminateOutcome.ENDED) list = [lost];
+		else lost.endRequested = true;
 		return { outcome };
 	});
 	const terminate = async () => {
@@ -42,7 +43,7 @@ test('a session of an offline gateway may still run and can be terminated', asyn
 	await page.getByRole('menuitem', { name: en.live_terminate }).click();
 	await terminate();
 	await expect(page.getByText(en.live_terminate_pending)).toBeVisible();
-	await expect(row('lost')).toBeVisible();
+	await expect(row('lost').getByText(en.sessions_end_requested, { exact: true })).toBeVisible();
 
 	// the list is read again: a session that has ended does not stay in it as active
 	outcome = TerminateOutcome.ENDED;
@@ -52,6 +53,8 @@ test('a session of an offline gateway may still run and can be terminated', asyn
 	await expect(page.getByText(en.live_terminated)).toBeVisible();
 	await expect(row('open')).toHaveCount(0);
 
+	await page.goto(`/sessions/${lost.id}`);
+	await expect(page.getByText(en.sessions_end_requested, { exact: true })).toBeVisible();
 	for (const path of ['', '/live']) {
 		await page.goto(`/sessions/${lost.id}${path}`);
 		await expect(page.getByText(en.sessions_gateway_away_hint.split('{time}')[1])).toBeVisible();

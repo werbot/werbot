@@ -85,7 +85,7 @@ func TestDeleteInstanceRevokesBothSerials(t *testing.T) {
 	renewed, err := e.gw.Renew(context.Background(), en.InstanceID, csr(t))
 	require.NoError(t, err)
 	require.Equal(t, 1, e.count(t, "SELECT count(*) FROM gateway_instance WHERE id = $1 AND prev_cert_serial IS NOT NULL", en.InstanceID))
-	require.NoError(t, e.gw.DeleteInstance(e.ctx, en.InstanceID))
+	require.NoError(t, failure(e.gw.DeleteInstance(e.ctx, en.InstanceID)))
 	for _, c := range [][]byte{en.CertPEM, renewed} {
 		_, err := e.gw.Authenticate(context.Background(), g.ID, en.InstanceID, parseCert(t, c).SerialNumber.Text(16))
 		assert.ErrorIs(t, err, apperr.ErrUnauthenticated)

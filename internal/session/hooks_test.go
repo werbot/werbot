@@ -106,7 +106,7 @@ func TestSessionEndHook(t *testing.T) {
 	orgOf := map[uuid.UUID]uuid.UUID{}
 	for _, s := range h.seen[3:] {
 		orgOf[s.ID] = s.OrgID
-		assert.Equal(t, "gateway_lost", s.EndReason)
+		assert.Equal(t, "gateway_removed", s.EndReason, "no instance has it any more")
 	}
 	assert.Equal(t, map[uuid.UUID]uuid.UUID{lost: e.org, otherLost: other}, orgOf, "EndLost: each row with its own organization")
 

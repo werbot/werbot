@@ -63,6 +63,8 @@ message Session {
   // gateway_lost, but the gateway may still run it: it counts as active and can be
   // terminated. Output only.
   bool gateway_away = 28;
+  // Somebody asked to end the session, and its gateway has not ended it yet. Output only.
+  bool end_requested = 29;
 }
 
 message ListSessionsRequest {

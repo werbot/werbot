@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
+import { DeleteGatewayInstanceResponseSchema, ListGatewaysResponseSchema } from '../src/lib/gen/werbot/v1/gateway_pb';
 import { choose } from './support/select';
 import { loginAsOwner } from './support/auth';
 import { openNew } from './support/resources';
-import { removeNamed, rpc } from './support/rpc';
+import { answer, removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
 
 const procs: ChildProcess[] = [];
@@ -203,4 +204,20 @@ test('pool WebSocket URL is saved and a bad scheme is refused', async ({ page })
 	await page.keyboard.press('Escape');
 	await deletePoolFromRow(page, 'e2e-ws-pool');
 	await expect(poolRow(page, 'e2e-ws-pool')).toHaveCount(0);
+});
+
+test('deleting an instance names its sessions and the ends that are missing', async ({ page }) => {
+	await loginAsOwner(page);
+	const id = (n: number) => `019d0000-0000-7000-8000-00000000000${n}`;
+	const instances = [{ id: id(2), hostname: 'busy', online: true, activeSessions: 3 }];
+	await answer(page, '**/werbot.v1.GatewayService/ListGateways', ListGatewaysResponseSchema, () => ({ gateways: [{ id: id(1), name: 'mocked', online: true, instances }] }));
+	await answer(page, '**/werbot.v1.GatewayService/DeleteGatewayInstance', DeleteGatewayInstanceResponseSchema, () => ({ sessionsUnconfirmed: 2 }));
+	await page.goto('/gateways');
+	await page.getByRole('button', { name: 'mocked', exact: true }).click();
+	await page.getByRole('row', { name: /busy/ }).getByRole('button', { name: en.common_more }).click();
+	await page.getByRole('menuitem', { name: en.gateways_instance_delete }).click();
+	const confirm = page.getByRole('dialog', { name: en.gateways_instance_delete, exact: true });
+	await expect(confirm.getByText('3 sessions are going on and will end.')).toBeVisible();
+	await confirm.getByRole('button', { name: en.gateways_instance_delete }).click();
+	await expect(page.getByText('The gateway did not confirm the end of 2 sessions.')).toBeVisible();
 });

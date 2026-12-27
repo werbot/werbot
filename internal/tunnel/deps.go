@@ -17,6 +17,7 @@ import (
 
 // Gateways authenticates instances by their verified client certificate.
 type Gateways interface {
+	// Authenticate returns ErrNoInstance only when the database was read and has no such instance.
 	Authenticate(ctx context.Context, gatewayID, instanceID uuid.UUID, certSerial string) (Gateway, error)
 	// Heartbeat marks the instance online with its version, connectors and initialized modules.
 	Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors, modules []string) error
