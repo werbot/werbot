@@ -371,5 +371,8 @@ func (c *windowChannel) evictDrain(grace time.Duration) {
 	if c.cw != nil {
 		conn = c.cw.conn
 	}
-	gracefulChannelClose(c.Channel, conn, grace, release)
+	gracefulChannelClose(struct {
+		io.Reader // counts what the drain reads
+		io.Closer // not the one of c: that tells that the session is over
+	}{c, c.Channel}, conn, grace, release)
 }

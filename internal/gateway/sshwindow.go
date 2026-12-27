@@ -3,6 +3,7 @@ package gateway
 import (
 	"io"
 	"net"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -131,6 +132,7 @@ type windowChannel struct {
 	gossh.Channel
 	cw      *connWindow
 	budget  *windowBudget
+	reading sync.Mutex   // held for a Read: at the end x/crypto wakes one that waits, not the others
 	seq     uint64       // creation order, the deterministic eviction tie-break
 	read    atomic.Int64 // total payload this channel read
 	slotted atomic.Bool  // the channel holds a session slot (bounded by MaxSessions): no base cost
@@ -172,7 +174,7 @@ func (s windowDrainSink) Write(p []byte) (int, error) {
 func newWindowChannel(ch gossh.Channel, cw *connWindow, b *windowBudget, person uuid.UUID) *windowChannel {
 	wc := &windowChannel{Channel: ch, cw: cw, budget: b, seq: windowSeq.Add(1)}
 	if cw != nil {
-		wc.baseline.Store(cw.wireIn.Load())
+		wc.startBaseline()
 	}
 	if ch != nil {
 		var sink io.Writer
@@ -191,8 +193,11 @@ func newWindowChannel(ch gossh.Channel, cw *connWindow, b *windowBudget, person 
 
 // Read counts the payload read and resets the baseline when the buffer empties:
 // buffer.Read returns short (n < len(p)) exactly when it drained the buffer, so a short
-// read means the channel is now empty and nothing is unread.
+// read means the channel is now empty and nothing is unread. A shed channel has two readers,
+// its session and the discard; one at a time reads, and the state below is that of its read.
 func (c *windowChannel) Read(p []byte) (int, error) {
+	c.reading.Lock()
+	defer c.reading.Unlock()
 	c.readSeq.Add(1)
 	c.inRead.Store(true)
 	n, err := c.Channel.Read(p)
@@ -216,6 +221,12 @@ func (c *windowChannel) Read(p []byte) (int, error) {
 // discount the wire that neighbours (a big scp sharing the connection) drained after this
 // point without charging it to this channel.
 func (c *windowChannel) resetBaseline() {
+	c.startBaseline()
+	c.lastEmpty.Store(time.Now().UnixNano())
+}
+
+// startBaseline is resetBaseline without the time, for a channel that was never read.
+func (c *windowChannel) startBaseline() {
 	c.readSinceEmpty.Store(0)
 	others := c.cw.chans.Load() - 1 // this channel is counted in chans
 	if others < 0 {
@@ -224,7 +235,6 @@ func (c *windowChannel) resetBaseline() {
 	c.others0.Store(others)
 	c.connRead0.Store(c.cw.payloadRead.Load())
 	c.baseline.Store(c.cw.wireIn.Load()) // baseline no older than connRead0, so a race leaves the later gap non-negative
-	c.lastEmpty.Store(time.Now().UnixNano())
 }
 
 // isStuck reports whether the buffer has NOT been empty within the last windowTick: the
