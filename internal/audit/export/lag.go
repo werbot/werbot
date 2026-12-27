@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/audit/dbq"
@@ -18,7 +19,7 @@ const lagScrapeTimeout = 5 * time.Second
 // the current value and a disabled or deleted sink has no series. A failed
 // read exports no series rather than a stale one.
 func registerLagMetric(d Deps) {
-	d.Metrics.GaugeVecFunc("werbot_audit_sink_lag_seconds", "Seconds since the audit sink last completed a delivery run.",
+	d.Metrics.GaugeVecFunc("werbot_audit_sink_lag_seconds", "Seconds the audit sink is behind: since its last run without an error, or the age of the first event that waits if that is more.",
 		"sink", func() map[string]int64 {
 			ctx, cancel := context.WithTimeout(context.Background(), lagScrapeTimeout)
 			defer cancel()
@@ -27,19 +28,30 @@ func registerLagMetric(d Deps) {
 				d.Logger.WarnContext(ctx, "audit sink lag not read", "error", err)
 				return nil
 			}
-			return lags
+			series := make(map[string]int64, len(lags))
+			for id, lag := range lags {
+				series[id.String()] = lag
+			}
+			return series
 		})
 }
 
-// sinkLags is the lag in seconds of every enabled sink by sink id.
-func sinkLags(ctx context.Context, d Deps) (map[string]int64, error) {
-	lags := map[string]int64{}
-	err := dbx.System(ctx, d.Pool, dbx.ReasonFanout, func(tx pgx.Tx) error {
-		sinks, err := dbq.New(tx).ListEnabledSinks(ctx)
-		for _, s := range sinks {
-			lags[s.ID.String()] = s.LagSeconds
-		}
+// sinkLags is SinkLags of every enabled sink.
+func sinkLags(ctx context.Context, d Deps) (lags map[uuid.UUID]int64, err error) {
+	err = dbx.System(ctx, d.Pool, dbx.ReasonFanout, func(tx pgx.Tx) (err error) {
+		lags, err = SinkLags(ctx, dbq.New(tx), nil)
 		return err
 	})
+	return lags, err
+}
+
+// SinkLags is by how many seconds the sinks of org, nil: every enabled one, are behind,
+// by sink id.
+func SinkLags(ctx context.Context, q *dbq.Queries, org *uuid.UUID) (map[uuid.UUID]int64, error) {
+	rows, err := q.SinkLags(ctx, org)
+	lags := make(map[uuid.UUID]int64, len(rows))
+	for _, r := range rows {
+		lags[r.ID] = r.LagSeconds
+	}
 	return lags, err
 }

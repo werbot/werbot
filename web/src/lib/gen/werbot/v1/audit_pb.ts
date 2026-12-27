@@ -270,7 +270,8 @@ export type AuditSink = Message<"werbot.v1.AuditSink"> & {
   failingSince?: Timestamp | undefined;
 
   /**
-   * seconds since the last success, else since creation
+   * seconds since the last run without an error, else since creation, or the age of
+   * the first event that waits for the sink, if that is more
    *
    * @generated from field: int64 lag_seconds = 12;
    */

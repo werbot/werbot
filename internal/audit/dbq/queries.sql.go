@@ -398,16 +398,15 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 
 const listEnabledSinks = `-- name: ListEnabledSinks :many
 
-SELECT id, org_id, extract(epoch FROM now() - coalesce(last_success_at, created_at))::bigint AS lag_seconds
+SELECT id, org_id
 FROM audit_sink
 WHERE enabled
 ORDER BY id
 `
 
 type ListEnabledSinksRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	LagSeconds int64
+	ID    uuid.UUID
+	OrgID uuid.UUID
 }
 
 // Export schedule (audit.export.schedule). A system job over every
@@ -421,7 +420,7 @@ func (q *Queries) ListEnabledSinks(ctx context.Context) ([]ListEnabledSinksRow, 
 	var items []ListEnabledSinksRow
 	for rows.Next() {
 		var i ListEnabledSinksRow
-		if err := rows.Scan(&i.ID, &i.OrgID, &i.LagSeconds); err != nil {
+		if err := rows.Scan(&i.ID, &i.OrgID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -607,8 +606,7 @@ func (q *Queries) ListSinkCursors(ctx context.Context) ([]ListSinkCursorsRow, er
 
 const listSinks = `-- name: ListSinks :many
 SELECT id, name, kind, format, categories, config, (secret_ciphertext IS NOT NULL)::bool AS has_secret, enabled,
-       last_success_at, last_error, failing_since,
-       extract(epoch FROM now() - coalesce(last_success_at, created_at))::bigint AS lag_seconds, created_at
+       last_success_at, last_error, failing_since, created_at
 FROM audit_sink
 WHERE org_id = $1 AND ($2::uuid IS NULL OR id = $2)
 ORDER BY name
@@ -631,7 +629,6 @@ type ListSinksRow struct {
 	LastSuccessAt *time.Time
 	LastError     *string
 	FailingSince  *time.Time
-	LagSeconds    int64
 	CreatedAt     time.Time
 }
 
@@ -656,7 +653,6 @@ func (q *Queries) ListSinks(ctx context.Context, arg ListSinksParams) ([]ListSin
 			&i.LastSuccessAt,
 			&i.LastError,
 			&i.FailingSince,
-			&i.LagSeconds,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -1030,6 +1026,46 @@ type SinkHealthyParams struct {
 func (q *Queries) SinkHealthy(ctx context.Context, arg SinkHealthyParams) error {
 	_, err := q.db.Exec(ctx, sinkHealthy, arg.ID, arg.OrgID)
 	return err
+}
+
+const sinkLags = `-- name: SinkLags :many
+SELECT k.id, extract(epoch FROM now() - least(coalesce(k.last_success_at, k.created_at),
+    (SELECT e.created_at FROM audit_event e
+     WHERE e.org_id = k.org_id AND (e.xid, e.id) > (k.cursor_xid, k.cursor_id) ORDER BY e.xid, e.id LIMIT 1),
+    (SELECT q.created_at FROM query_event q
+     WHERE k.categories && '{queries,tool_calls}' AND q.org_id = k.org_id
+       AND (q.xid, q.id) > (k.query_cursor_xid, k.query_cursor_id) ORDER BY q.xid, q.id LIMIT 1)))::bigint AS lag_seconds
+FROM audit_sink k
+WHERE ($1::uuid IS NULL AND k.enabled) OR k.org_id = $1::uuid
+ORDER BY k.id
+`
+
+type SinkLagsRow struct {
+	ID         uuid.UUID
+	LagSeconds int64
+}
+
+// The time since the last run without an error, or the age of the first event after the
+// cursor when that is more: a run finds nothing while an older transaction is open. Every
+// event after the cursor waits, as a run also moves it over those the sink does not take.
+func (q *Queries) SinkLags(ctx context.Context, orgID *uuid.UUID) ([]SinkLagsRow, error) {
+	rows, err := q.db.Query(ctx, sinkLags, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SinkLagsRow
+	for rows.Next() {
+		var i SinkLagsRow
+		if err := rows.Scan(&i.ID, &i.LagSeconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sinkManagerEmails = `-- name: SinkManagerEmails :many

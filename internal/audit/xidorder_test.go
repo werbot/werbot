@@ -262,6 +262,23 @@ func TestExportAheadOfCounter(t *testing.T) {
 	assert.Empty(t, e.sink(t).LastError)
 }
 
+// TestSinkLagWaitingEvent: the page shows the age of the first event that waits for the sink.
+func TestSinkLagWaitingEvent(t *testing.T) {
+	t.Parallel()
+	e := newMoveEnv(t)
+	first := e.pair(t)
+	e.deliver(t, first)
+	assert.Less(t, e.sink(t).LagSeconds, int64(60))
+	for table, age := range map[string]int64{"query_event": 300, "audit_event": 600} {
+		e.change(t, "SELECT werbot_month_partitions($1, now() - interval '1 hour', now())", table)
+		p := e.pair(t)
+		e.change(t, "UPDATE "+table+" SET created_at = now() - make_interval(secs => $1) WHERE id = ANY($2)", age, p[:])
+		assert.GreaterOrEqual(t, e.sink(t).LagSeconds, age, table)
+		e.deliver(t, p)
+		assert.Less(t, e.sink(t).LagSeconds, int64(60), table)
+	}
+}
+
 func (e moveEnv) sink(t *testing.T) audit.Sink {
 	t.Helper()
 	all, err := e.sinks.List(t.Context(), e.admin())

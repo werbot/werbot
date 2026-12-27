@@ -98,7 +98,8 @@ message AuditSink {
   google.protobuf.Timestamp last_success_at = 9;
   string last_error = 10;
   google.protobuf.Timestamp failing_since = 11;
-  // seconds since the last success, else since creation
+  // seconds since the last run without an error, else since creation, or the age of
+  // the first event that waits for the sink, if that is more
   int64 lag_seconds = 12;
   google.protobuf.Timestamp created_at = 13;
   // the JSON object configuring a module kind; empty for a core kind

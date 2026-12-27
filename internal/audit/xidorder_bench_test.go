@@ -8,6 +8,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/audit"
+	"github.com/werbot/werbot/internal/audit/dbq"
+	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
@@ -21,7 +23,8 @@ func benchExec(b *testing.B, pool *pgxpool.Pool, sql string, args ...any) {
 
 // BenchmarkKeepOrder is what KeepOrder adds to the start of a server with 10,000
 // organizations, 100 of them with a sink, and 36 months with events of each: on the known
-// cluster, on one whose number cannot be read, and once after a move.
+// cluster, on one whose number cannot be read, and once after a move. On the same
+// database: the lag of the 100 sinks.
 func BenchmarkKeepOrder(b *testing.B) {
 	pool, _ := dbtest.New(b)
 	sys := dbtest.SystemPool(b, pool)
@@ -50,6 +53,13 @@ func BenchmarkKeepOrder(b *testing.B) {
 			}
 		})
 	}
+	b.Run("lags", func(b *testing.B) { // what a scrape of the metrics reads
+		for b.Loop() {
+			if lags, err := export.SinkLags(b.Context(), dbq.New(sys), nil); err != nil || len(lags) != 100 {
+				b.Fatal(len(lags), err)
+			}
+		}
+	})
 	b.Run("moved", func(b *testing.B) {
 		for b.Loop() {
 			b.StopTimer()

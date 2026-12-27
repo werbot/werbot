@@ -191,10 +191,24 @@ WHERE id = @id AND org_id = @org_id;
 -- organization's sinks.
 
 -- name: ListEnabledSinks :many
-SELECT id, org_id, extract(epoch FROM now() - coalesce(last_success_at, created_at))::bigint AS lag_seconds
+SELECT id, org_id
 FROM audit_sink
 WHERE enabled
 ORDER BY id;
+
+-- name: SinkLags :many
+-- The time since the last run without an error, or the age of the first event after the
+-- cursor when that is more: a run finds nothing while an older transaction is open. Every
+-- event after the cursor waits, as a run also moves it over those the sink does not take.
+SELECT k.id, extract(epoch FROM now() - least(coalesce(k.last_success_at, k.created_at),
+    (SELECT e.created_at FROM audit_event e
+     WHERE e.org_id = k.org_id AND (e.xid, e.id) > (k.cursor_xid, k.cursor_id) ORDER BY e.xid, e.id LIMIT 1),
+    (SELECT q.created_at FROM query_event q
+     WHERE k.categories && '{queries,tool_calls}' AND q.org_id = k.org_id
+       AND (q.xid, q.id) > (k.query_cursor_xid, k.query_cursor_id) ORDER BY q.xid, q.id LIMIT 1)))::bigint AS lag_seconds
+FROM audit_sink k
+WHERE (sqlc.narg(org_id)::uuid IS NULL AND k.enabled) OR k.org_id = sqlc.narg(org_id)::uuid
+ORDER BY k.id;
 
 -- name: MarkFailingSinksAlerted :many
 -- One alert per failing episode: a success clears alerted_at.
@@ -220,8 +234,7 @@ SELECT EXISTS (SELECT 1 FROM audit_sink WHERE id = @id AND org_id = @org_id) AS 
 
 -- name: ListSinks :many
 SELECT id, name, kind, format, categories, config, (secret_ciphertext IS NOT NULL)::bool AS has_secret, enabled,
-       last_success_at, last_error, failing_since,
-       extract(epoch FROM now() - coalesce(last_success_at, created_at))::bigint AS lag_seconds, created_at
+       last_success_at, last_error, failing_since, created_at
 FROM audit_sink
 WHERE org_id = @org_id AND (sqlc.narg(id)::uuid IS NULL OR id = sqlc.narg(id))
 ORDER BY name;

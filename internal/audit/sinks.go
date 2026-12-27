@@ -53,7 +53,7 @@ type Sink struct {
 	LastSuccessAt      *time.Time
 	LastError          string
 	FailingSince       *time.Time
-	LagSeconds         int64 // since the last success, else since creation
+	LagSeconds         int64 // export.SinkLags
 	CreatedAt          time.Time
 }
 
@@ -225,10 +225,14 @@ func listSinks(ctx context.Context, q *dbq.Queries, org uuid.UUID, id *uuid.UUID
 	if err != nil {
 		return nil, err
 	}
+	lags, err := export.SinkLags(ctx, q, &org)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Sink, len(rows))
 	for i, r := range rows {
 		out[i] = Sink{ID: r.ID, Name: r.Name, Kind: r.Kind, Format: r.Format, Categories: r.Categories, Enabled: r.Enabled,
-			HasSecret: r.HasSecret, LastSuccessAt: r.LastSuccessAt, FailingSince: r.FailingSince, LagSeconds: r.LagSeconds,
+			HasSecret: r.HasSecret, LastSuccessAt: r.LastSuccessAt, FailingSince: r.FailingSince, LagSeconds: lags[r.ID],
 			CreatedAt: r.CreatedAt}
 		if r.LastError != nil {
 			out[i].LastError = *r.LastError
