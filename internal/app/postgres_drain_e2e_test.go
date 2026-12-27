@@ -152,7 +152,8 @@ func costlyTexts() (texts []string) {
 // drainedLines stops a gateway while a session with the database at addr has
 // sent texts, once ready returns, and returns the lines of the session at the
 // server. extra goes behind texts. The end must be written within 5 s: the
-// gateway waits 10, and a loaded host is slower.
+// gateway waits 10, and a loaded host is slower. The race detector makes the
+// many lines about four times slower, so the time counts only without it.
 func drainedLines(t *testing.T, addr string, texts []string, extra string, ready func(f *pgproto3.Frontend)) []querylogLine {
 	t.Helper()
 	require.NoError(t, pg.Warmup()) // else nothing is classified
@@ -202,7 +203,9 @@ func drainedLines(t *testing.T, addr string, texts []string, extra string, ready
 	}, 20*time.Second, 5*time.Millisecond)
 	took := time.Since(start)
 	t.Logf("the session ended after %v", took.Round(time.Millisecond))
-	assert.Less(t, took, 5*time.Second, "the gateway waits 10s")
+	if !raceEnabled {
+		assert.Less(t, took, 5*time.Second, "the gateway waits 10s")
+	}
 	<-stopped
 	require.NotContains(t, logs.String(), "sessions did not end after cancel")
 
