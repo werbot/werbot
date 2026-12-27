@@ -2,11 +2,12 @@ package supportaccess
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,12 +16,12 @@ import (
 
 const manySessions = 20000
 
-// overWithMany is an access of staff to a whose time is over, with manySessions live ones.
-func (s *stand) overWithMany(t *testing.T) Request {
+// overWithMany is an access of staff to a whose time is over, with many live sessions.
+func (s *stand) overWithMany(t *testing.T, many int) Request {
 	t.Helper()
 	r := s.active(t)
 	s.exec(t, `INSERT INTO session (org_id, user_id, gateway_instance_id, client_ip, support_request_id)
-		SELECT $1, $2, $3, '203.0.113.7', $4 FROM generate_series(1, $5::int)`, r.OrgID, r.RequestedBy, s.a.Instance, r.ID, manySessions)
+		SELECT $1, $2, $3, '203.0.113.7', $4 FROM generate_series(1, $5::int)`, r.OrgID, r.RequestedBy, s.a.Instance, r.ID, many)
 	s.timeUp(t, r)
 	return r
 }
@@ -48,7 +49,7 @@ func (s *stand) othersDue(t *testing.T) (due []Request) {
 // in each transaction, and closes what is due of others.
 func TestExpireManySessions(t *testing.T) {
 	s := newStand(t)
-	r, others := s.overWithMany(t), s.othersDue(t)
+	r, others := s.overWithMany(t, manySessions), s.othersDue(t)
 	require.Equal(t, manySessions, s.notAsked(t, r), "control")
 	require.NoError(t, s.svc.Expire(t.Context()))
 	assert.Equal(t, "ended", s.now(t, r.ID).Status)
@@ -100,18 +101,37 @@ func TestExpireTakesTurns(t *testing.T) {
 	}
 }
 
+// statements counts what a pool sends, BEGIN and COMMIT too.
+type statements struct{ atomic.Int64 }
+
+func (n *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	n.Add(1)
+	return ctx
+}
+
+func (*statements) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
 // TestNewRequestAfterManySessions: a new request of the person closes the old access
-// first, in portions: its own transaction has two seconds (decideWait).
+// first, in portions: its own transaction has two seconds (decideWait). It takes a few
+// statements for each portion and none for each session: the round trips would take most of
+// the time. A limit of the time itself would measure the machine.
 func TestNewRequestAfterManySessions(t *testing.T) {
 	s := newStand(t)
-	old := s.overWithMany(t)
-	began := time.Now()
-	r, err := s.svc.RequestAccess(s.as(s.staff), s.ask())
-	took := time.Since(began)
+	const portion = 2000
+	old := s.overWithMany(t, 3*portion)
+	var sent statements
+	cfg := s.pool.Config()
+	cfg.ConnConfig.Tracer = &sent
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	require.NoError(t, err)
+	defer pool.Close()
+	s.svc.cfg.Pool = pool
+	r, err := s.svc.RequestAccess(s.as(s.staff), s.ask())
+	require.NoError(t, err)
+	t.Logf("statements: %d", sent.Load())
 	assert.Equal(t, statusPending, r.Status)
 	assert.Equal(t, "ended", s.now(t, old.ID).Status)
 	assert.Zero(t, s.notAsked(t, old))
-	assert.Less(t, took, 5*time.Second)
-	assert.LessOrEqual(t, one[int](t, s, "SELECT max(n) FROM (SELECT count(*) AS n FROM audit_event WHERE action = 'session.terminate' GROUP BY xid) x"), manySessions/10, "in one transaction")
+	assert.LessOrEqual(t, one[int](t, s, "SELECT max(n) FROM (SELECT count(*) AS n FROM audit_event WHERE action = 'session.terminate' GROUP BY xid) x"), portion, "in one transaction")
+	assert.Less(t, sent.Load(), int64(200))
 }
