@@ -204,6 +204,7 @@ type scope struct {
 	noRel   bool   // relative paths are unresolved
 	priv    bool   // a privilege wrapper runs the command
 	depth   int
+	again   bool // inside a clause that is walked again with an unknown cwd
 }
 
 // resolve normalizes a path word's text from the scope; ok is false when the

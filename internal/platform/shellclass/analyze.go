@@ -111,9 +111,10 @@ func (w *pathWalk) binary(b *syntax.BinaryCmd, sc scope) string {
 
 // clause walks if, while, for and case; a cwd change in any of its lists
 // makes the cwd unknown for the whole clause, which is then walked again with
-// it unknown. A first walk with a known cwd goes to a separate pathWalk and is
-// kept only when no list changes the cwd, so each clause is walked at most
-// twice and only once with a known cwd. Any other command is unresolved.
+// it unknown. The clauses inside it start with an unknown cwd then, or a cd in
+// front of every inner clause would double the walks with each of them. A
+// first walk with a known cwd goes to a separate pathWalk and is kept only when
+// no list changes the cwd. Any other command is unresolved.
 func (w *pathWalk) clause(cmd syntax.Command, sc scope) string {
 	lists, words, ok := clauseParts(cmd)
 	if !ok {
@@ -123,14 +124,15 @@ func (w *pathWalk) clause(cmd syntax.Command, sc scope) string {
 	for _, x := range words {
 		w.substs(x, sc)
 	}
-	if sc.cwd != "" {
+	if sc.cwd != "" && !sc.again {
 		probe := pathWalk{hidden: w.hidden}
 		if probe.lists(lists, sc) {
 			w.merge(&probe)
 			return sc.cwd
 		}
-		sc.cwd = ""
+		sc.again = true
 	}
+	sc.cwd = ""
 	w.lists(lists, sc)
 	return ""
 }
