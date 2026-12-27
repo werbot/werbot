@@ -59,7 +59,8 @@ func TestConnectReconnects(t *testing.T) {
 		5*time.Second, 5*time.Millisecond, "a failed redial is shown")
 	f.down.Store(false)
 	pingEventually(t, addr)
-	assert.Contains(t, r.stderr.String(), "pg: reconnected\n")
+	require.Eventually(t, func() bool { return strings.Contains(r.stderr.String(), "pg: reconnected\n") },
+		5*time.Second, 5*time.Millisecond, "the line comes after the connection")
 	assert.GreaterOrEqual(t, f.dials.Load(), int64(2))
 	assert.Equal(t, 1, strings.Count(r.stdout.String(), "→"), "the listener stays the same")
 	assert.NoError(t, r.stop(t))

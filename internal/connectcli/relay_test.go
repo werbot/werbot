@@ -64,13 +64,16 @@ func TestDialStepTimeout(t *testing.T) {
 
 // The end of ctx stops the search: the later ways are not tried.
 func TestDialCanceled(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0") // connects, never answers the upgrade
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = silent.Close() })
 	relay := startRelay(t, false, upgraded(greets))
 	ep := relay.endpoint(relay.srv.URL)
-	ep.SSHAddress = "192.0.2.1:2222" // TEST-NET-1
+	ep.WSURL = "ws://" + silent.Addr().String()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer time.AfterFunc(100*time.Millisecond, cancel).Stop()
-	_, err := Dial(ctx, ep)
-	require.Error(t, err)
+	_, err = Dial(ctx, ep)
+	require.ErrorIs(t, err, context.Canceled)
 	assert.NotContains(t, err.Error(), "relay")
 	assert.Empty(t, relay.seen())
 }
