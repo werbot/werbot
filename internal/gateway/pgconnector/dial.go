@@ -8,6 +8,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
@@ -22,7 +23,7 @@ import (
 
 // fixedSettings pin every connection setting the PG* environment of the
 // gateway could otherwise supply; quoted empty values clear a key.
-// connect_timeout bounds the whole connect to the database.
+// connect_timeout bounds the login alone; connect has connectTimeout.
 const fixedSettings = "sslmode=disable sslcertmode=allow sslnegotiation=postgres connect_timeout=10 " +
 	"target_session_attrs=any min_protocol_version=3.0 max_protocol_version=3.0 channel_binding=prefer " +
 	"require_auth='' passfile=/dev/null sslrootcert='' sslcert='' sslkey=''"
@@ -82,9 +83,14 @@ func runtimeParams(params map[string]string) map[string]string {
 	return out
 }
 
-// connect logs in to the database with pc and takes over the connection;
-// its PgConn stays only as the sender of cancel requests.
+// connectTimeout bounds connect up to the takeover; tests shrink it.
+var connectTimeout = 10 * time.Second
+
+// connect logs in to the database with pc and takes over the connection, all
+// within connectTimeout; its PgConn stays only as the sender of cancel requests.
 func connect(ctx context.Context, pc *pgconn.Config) (*pgconn.HijackedConn, *pgconn.PgConn, error) {
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
 	conn, err := pgconn.ConnectConfig(ctx, pc)
 	if err != nil {
 		return nil, nil, err

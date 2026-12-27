@@ -31,9 +31,10 @@ func servePostgres(ran func(query string)) func(net.Conn) {
 	return func(c net.Conn) { postgresBackend(pgproto3.NewBackend(c, c), ran) }
 }
 
-func postgresBackend(b *pgproto3.Backend, ran func(query string)) {
+// admitPostgres sends the answer to a login without flushing it.
+func admitPostgres(b *pgproto3.Backend) error {
 	if _, err := b.ReceiveStartupMessage(); err != nil {
-		return
+		return err
 	}
 	b.Send(&pgproto3.AuthenticationOk{})
 	b.Send(&pgproto3.ParameterStatus{Name: "server_version", Value: "18.0 (fake)"})
@@ -41,6 +42,13 @@ func postgresBackend(b *pgproto3.Backend, ran func(query string)) {
 	b.Send(&pgproto3.ParameterStatus{Name: "standard_conforming_strings", Value: "on"})
 	b.Send(&pgproto3.BackendKeyData{ProcessID: 1, SecretKey: []byte{1, 2, 3, 4}})
 	b.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+	return nil
+}
+
+func postgresBackend(b *pgproto3.Backend, ran func(query string)) {
+	if admitPostgres(b) != nil {
+		return
+	}
 	for b.Flush() == nil {
 		m, err := b.Receive()
 		q, ok := m.(*pgproto3.Query)
