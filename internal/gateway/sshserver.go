@@ -35,6 +35,7 @@ type sshFront struct {
 	keepalive        time.Duration // keepalive@openssh.com period while a session waits to open
 	stuckGrace       time.Duration // how long a client holds a session after its end (sshClient.watch)
 	window           *windowBudget // of the unread input of its connections; tests have their own
+	logins           *loginLimit   // of its connections whose sign-in is not finished
 	leftWait         time.Duration // how long a connection without a session waits for a client that still reads (connIdle.waitLeft)
 
 	once   sync.Once
@@ -43,7 +44,7 @@ type sshFront struct {
 }
 
 func newSSHFront(cfg Config, hostKey gossh.Signer, logger *slog.Logger) *sshFront {
-	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: 5 * time.Minute, window: sshWindow}
+	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: 5 * time.Minute, window: sshWindow, logins: newLoginLimit(cfg.Metrics, logger)}
 }
 
 // Serve accepts SSH connections on ln until ctx ends, then closes ln. It may run
@@ -93,7 +94,7 @@ func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 		},
 		RequestHandlers:   map[string]ssh.RequestHandler{sshdgram.ResourceRequest: h.guardRequest(h.resourceInfo), tcpipForward: h.guardRequest(h.remoteForward), cancelTCPIPForward: h.guardRequest(h.cancelRemoteForward)},
 		SubsystemHandlers: map[string]ssh.SubsystemHandler{"sftp": h.sftp}, // any other name is refused at request level
-		ConnCallback: func(ctx ssh.Context, conn net.Conn) net.Conn {
+		ConnCallback: f.logins.guard(func(ctx ssh.Context, conn net.Conn) net.Conn {
 			transport, timeout := transportOf(conn), f.handshakeTimeout
 			if transport == transportRelay {
 				timeout = min(timeout, relayHandshakeTimeout)
@@ -104,8 +105,8 @@ func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 			conn = windowConn{Conn: conn, cw: cw}
 			idle := newConnIdle(f.cfg.IdleTimeout, leftCalls{conn: conn, people: people, log: f.log, grace: f.stuckGrace, limit: f.leftWait, by: map[*sshClient]int{}})
 			ctx.SetValue(connIdleKey{}, idle)
-			return newHandshakeConn(ctx, conn, timeout, func() { idle.stop(); h.authFailed(ctx) })
-		},
+			return newHandshakeConn(ctx, conn, timeout, func() { loginOver(ctx); idle.stop(); h.authFailed(ctx) })
+		}),
 		ServerConfigCallback: h.verified,
 	}
 	srv.AddHostKey(f.hostKey)

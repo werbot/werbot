@@ -24,7 +24,7 @@ type mfaMethodKey struct{}
 // plane could not check (no user) keeps the timer: every channel gets only
 // the not ready text, so the limit closes it.
 func (h *sshHandler) verified(ctx ssh.Context) *gossh.ServerConfig {
-	return &gossh.ServerConfig{VerifiedPublicKeyCallback: func(_ gossh.ConnMetadata, key gossh.PublicKey, perms *gossh.Permissions, _ string) (_ *gossh.Permissions, err error) {
+	return &gossh.ServerConfig{AuthLogCallback: loginDone(ctx), VerifiedPublicKeyCallback: func(_ gossh.ConnMetadata, key gossh.PublicKey, perms *gossh.Permissions, _ string) (_ *gossh.Permissions, err error) {
 		defer recoverConn(ctx, &err)
 		ctx.SetValue(verifiedKey{}, true)
 		if !h.verifiedUser(ctx, key) {

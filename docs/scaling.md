@@ -246,6 +246,7 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_gateway_sessions_rejected_total{reason}` | gateway | Refused new sessions; `reason` is `busy`, `spool_full` or `not_ready`. |
 | `werbot_gateway_ssh_window_bytes` | gateway | Estimated unread SSH channel-window memory charged across all connections (gauge). |
 | `werbot_gateway_ssh_window_refused_total` | gateway | SSH holders evicted because the window budget was full. |
+| `werbot_gateway_ssh_logins_refused_total` | gateway | SSH connections refused because too many sign-ins were not finished ([gateway.md](gateway.md#readiness-shutdown-and-limits)). |
 | `werbot_gateway_observer_drops_total` | gateway | Live view events an observer lost because it fell behind. |
 | `werbot_gateway_panics_total` | gateway | Panics recovered by the gateway. |
 | `werbot_gateway_spool_bytes` | gateway | Unsent recording bytes in the spool (gauge). |
