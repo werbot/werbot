@@ -4,8 +4,10 @@ package cluster
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os/exec"
 	"slices"
@@ -30,8 +32,8 @@ import (
 const quiet = 45 * time.Second
 
 // ahead is far more transactions than the stand or a restore makes. An export reads in the
-// order of their numbers: the counter of the installation goes this far before the sink is
-// created, that of the copy twice as far, above the position of the sink.
+// order of their numbers, and a new cluster counts from the start again: the counter of the
+// installation goes this far before the sink is created, so that of the copy is below.
 const ahead = 20000
 
 // dbCopy is the server `copy` on a dump of the stand's database. It has the environment of
@@ -39,14 +41,17 @@ const ahead = 20000
 type dbCopy struct {
 	api  API
 	host string
+	sink p3stand.Receiver // takes the place of the installation's
+	old  []uuid.UUID      // the events that wait for the sink in the dump, in order
 }
 
 // startCopy restores a dump into an empty cluster and starts the server on it, with jobs
-// that waited when the dump was made. ports are those of the trap.
-func startCopy(t *testing.T, ports ...string) *dbCopy {
+// that waited when the dump was made. The new cluster has made n transactions more. sink is
+// the address of the installation's audit sink.
+func startCopy(t *testing.T, n int, sink *url.URL, secret string) *dbCopy {
 	t.Helper()
 	ctx := context.Background()
-	st.env["TRAP_PORTS"] = strings.Join(ports, " ")
+	c := &dbCopy{}
 	t.Cleanup(func() {
 		_, err := st.Compose(context.Background(), "rm", "-sfv", "copy", "copydb", "trap")
 		assert.NoError(t, err)
@@ -62,8 +67,18 @@ func startCopy(t *testing.T, ports ...string) *dbCopy {
 	require.NoError(t, err)
 	psql(t, "copydb", `UPDATE session SET started_at = started_at - interval '400 days', ended_at = ended_at - interval '400 days' WHERE ended_at IS NOT NULL;
 UPDATE org_setting SET recording_retention = '1 day';
+UPDATE audit_sink SET enabled = true;
 INSERT INTO river_job (kind, queue, args, max_attempts) VALUES ('recording.retention', 'recordings', '{}', 1);`)
-	transactions(t, "copydb", 2*ahead)
+	transactions(t, "copydb", n)
+	c.old = c.events(t, "(e.xid, e.id) > (s.cursor_xid, s.cursor_id)")
+	c.sink.SetSecret(secret)
+	cfg, err := p3stand.ServerTLS(CertDir, p3stand.FakeHost)
+	require.NoError(t, err)
+	ln, err := tls.Listen("tcp", net.JoinHostPort("10.231.2.1", sink.Port()), cfg) // of the network of the copy
+	require.NoError(t, err)
+	srv := &http.Server{Handler: &c.sink, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
 
 	_, err = st.Compose(ctx, "up", "-d", "copy")
 	require.NoError(t, err)
@@ -71,18 +86,43 @@ INSERT INTO river_job (kind, queue, args, max_attempts) VALUES ('recording.reten
 	require.NoError(t, err)
 	ip, err := exec.CommandContext(ctx, "docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", strings.TrimSpace(id)).Output() //nolint:gosec // container id from compose
 	require.NoError(t, err)
-	c := &dbCopy{host: strings.TrimSpace(string(ip))} // an internal network publishes no port: only this host reaches it
+	c.host = strings.TrimSpace(string(ip)) // an internal network publishes no port: only this host reaches it
 	edge, err := url.Parse(st.Edge.BaseURL)
 	require.NoError(t, err)
 	c.api = st.NewAPI("http://"+net.JoinHostPort(c.host, "8080"), st.Edge.HTTP.Jar.Cookies(edge)[0].Value)
-	require.Eventually(t, func() bool { return Ready(net.JoinHostPort(c.host, "8080")) == 200 }, time.Minute, 500*time.Millisecond)
+	c.ready(t)
 	return c
 }
 
-func psql(t *testing.T, service, sql string) {
+func (c *dbCopy) ready(t *testing.T) {
 	t.Helper()
-	_, err := st.ComposeIn(context.Background(), sql, "exec", "-T", service, "psql", "-U", "werbot", "-d", "werbot", "-qv", "ON_ERROR_STOP=1")
+	require.Eventually(t, func() bool { return Ready(net.JoinHostPort(c.host, "8080")) == http.StatusOK }, time.Minute, 500*time.Millisecond)
+}
+
+// events are those that the sink s takes and that fulfil where, in the order they were written.
+func (*dbCopy) events(t *testing.T, where string) []uuid.UUID {
+	t.Helper()
+	out := psql(t, "copydb", `SELECT e.id FROM audit_event e JOIN audit_sink s ON s.org_id = e.org_id
+WHERE e.action NOT LIKE 'session.%' AND e.action NOT LIKE 'recording.%' AND `+where+" ORDER BY e.created_at, e.id")
+	var ids []uuid.UUID
+	for id := range strings.FieldsSeq(out) {
+		ids = append(ids, uuid.MustParse(id))
+	}
+	return ids
+}
+
+func (*dbCopy) log(t *testing.T) string {
+	t.Helper()
+	out, err := st.Compose(context.Background(), "logs", "--no-log-prefix", "copy")
 	require.NoError(t, err)
+	return out
+}
+
+func psql(t *testing.T, service, sql string) string {
+	t.Helper()
+	out, err := st.ComposeIn(context.Background(), sql, "exec", "-T", service, "psql", "-U", "werbot", "-d", "werbot", "-qtAv", "ON_ERROR_STOP=1")
+	require.NoError(t, err)
+	return out
 }
 
 // transactions moves the transaction counter of a cluster n on.
@@ -150,20 +190,40 @@ func (c *dbCopy) exec() string {
 // TestScenarioDatabaseCopy: a dump of the database in another cluster, started with the
 // environment of the installation while that works. The copy says that it is one and does
 // not reach the storage, a target, a mail server, an audit sink or a feed; the installation
-// does not notice it. Once the operator confirms the copy, all of that happens.
+// does not notice it. Once the operator confirms the copy, all of that happens, and the sink
+// gets first the events that waited in the dump, then the new ones, each once.
 func TestScenarioDatabaseCopy(t *testing.T) {
 	st.Healthy(t)
-	ctx := context.Background()
 	transactions(t, "postgres", ahead)
+	t.Run("transaction counter below the installation's", func(t *testing.T) {
+		assert.Equal(t, 1, databaseCopy(t, 0), "the export goes on from another counter")
+	})
+	t.Run("transaction counter above it", func(t *testing.T) {
+		assert.Zero(t, databaseCopy(t, 2*ahead))
+	})
+}
+
+// databaseCopy runs the scenario with a cluster that has made n transactions more, and
+// returns how often its server put the export in order.
+func databaseCopy(t *testing.T, n int) int {
+	t.Helper()
+	ctx := context.Background()
 	rcv := p3stand.StartReceiver(t, CertDir, 0)
 	secret := export.NewWebhookSecret()
 	rcv.SetSecret(secret)
-	sink, err := st.Edge.AuditSinks.Create(ctx, connect.NewRequest(&werbotv1.AuditSinkServiceCreateRequest{Sink: sinkOf(rcv, true), Secret: secret}))
+	res, err := st.Edge.AuditSinks.Create(ctx, connect.NewRequest(&werbotv1.AuditSinkServiceCreateRequest{Sink: sinkOf(rcv, true), Secret: secret}))
 	require.NoError(t, err)
+	sink := res.Msg.GetSink()
 	t.Cleanup(func() {
-		_, err := st.Edge.AuditSinks.Delete(context.Background(), connect.NewRequest(&werbotv1.AuditSinkServiceDeleteRequest{Id: sink.Msg.GetSink().GetId()}))
+		_, err := st.Edge.AuditSinks.Delete(context.Background(), connect.NewRequest(&werbotv1.AuditSinkServiceDeleteRequest{Id: sink.GetId()}))
 		assert.NoError(t, err)
 	})
+	enable := func(on bool) {
+		upd := sinkOf(rcv, on)
+		upd.Id = sink.GetId()
+		_, err := st.Edge.AuditSinks.Update(ctx, connect.NewRequest(&werbotv1.AuditSinkServiceUpdateRequest{Sink: upd}))
+		require.NoError(t, err)
+	}
 	session := func() uuid.UUID { // of the installation, with its recording
 		out, code := Exec(t, st.Dial(t, st.Addr(t, "nginx", 2201), "alice+target"), "hostname")
 		require.Equal(t, "target\n", out)
@@ -174,35 +234,59 @@ func TestScenarioDatabaseCopy(t *testing.T) {
 		return id
 	}
 	before := session()
+	require.Eventually(t, func() bool { return len(rcv.UIDs()) > 0 }, time.Minute, time.Second)
+	enable(false) // from here events wait for the sink
+	st.UpdateLabels(t, []uuid.UUID{st.Resources["target2"]}, 1)
 	sinkURL, err := url.Parse(rcv.URL)
 	require.NoError(t, err)
 
-	c := startCopy(t, "25", "443", "2222", "8333", sinkURL.Port())
+	c := startCopy(t, n, sinkURL, secret)
+	require.NotEmpty(t, c.old)
+	enable(true)
 	out := c.stopped(t)
 	assert.True(t, out.GetStopped())
 	assert.Contains(t, out.GetInstallation().GetChanged(), "cluster")
-	log, err := st.Compose(ctx, "logs", "--no-log-prefix", "copy")
-	require.NoError(t, err)
-	assert.Contains(t, log, "installation is not confirmed: sessions, mail, background jobs and deletions are stopped")
+	assert.Contains(t, c.log(t), "installation is not confirmed: sessions, mail, background jobs and deletions are stopped")
 	c.addTarget(t) // an audit event for the sink too
 	_, err = c.api.Auth.RequestPasswordReset(ctx, connect.NewRequest(&werbotv1.RequestPasswordResetRequest{Email: "alice@example.com"}))
 	require.NoError(t, err)
 	assert.Equal(t, heldText+"\r\n", c.exec())
-	exported := len(rcv.UIDs())
 	after := session()
-	st.UpdateLabels(t, []uuid.UUID{st.Resources["target2"]}, 1) // an event for the sink
 	time.Sleep(quiet)
 	assert.Empty(t, c.hits(t), "the ports that the copy connected to")
-	require.Eventually(t, func() bool { return len(rcv.UIDs()) > exported }, time.Minute, time.Second, "the installation exports its events")
+	assert.Empty(t, c.sink.UIDs())
+	assert.Zero(t, c.sink.Rejected())
+	assert.Subset(t, rcv.UIDs(), c.old, "the installation exports its events")
 
 	change := confirm(t, "copy")
 	t.Log(change)
 	assert.Contains(t, change, "emails in the queue: 1\n")
 	assert.Eventually(t, func() bool { return !c.stopped(t).GetStopped() }, 30*time.Second, time.Second)
 	require.Eventually(t, func() bool { return strings.Contains(c.exec(), "Connection to outside failed") }, time.Minute, time.Second)
-	assert.Eventually(t, func() bool { return len(c.hits(t)) == 5 }, time.Minute, time.Second, "positive control")
+	assert.Eventually(t, func() bool { return len(c.hits(t)) == 4 }, time.Minute, time.Second, "positive control")
 	t.Logf("the confirmed copy connected to %v", c.hits(t))
+	c.exports(t)
 	for _, id := range []uuid.UUID{before, after} {
 		st.WaitVerified(t, id, UploadDrain)
 	}
+	return strings.Count(c.log(t), "the audit export goes on from another counter of PostgreSQL")
+}
+
+// exports writes one more event and requires that the sink got what waited in the dump, then
+// what the copy wrote, each once, also after another start.
+func (c *dbCopy) exports(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := c.api.Gateways.CreateGateway(ctx, connect.NewRequest(&werbotv1.CreateGatewayRequest{Name: "after"}))
+	require.NoError(t, err)
+	want := c.events(t, "e.created_at >= (SELECT created_at FROM audit_event WHERE id = '"+c.old[0].String()+"')")
+	require.Greater(t, len(want), len(c.old))
+	require.Equal(t, c.old, want[:len(c.old)])
+	assert.Eventually(t, func() bool { return len(c.sink.UIDs()) >= len(want) }, time.Minute, time.Second)
+	_, err = st.Compose(ctx, "restart", "copy")
+	require.NoError(t, err)
+	c.ready(t)
+	time.Sleep(15 * time.Second) // three exports
+	assert.Equal(t, want, c.sink.UIDs())
+	t.Logf("the sink got %d events of the dump, then %d new ones", len(c.old), len(want)-len(c.old))
 }

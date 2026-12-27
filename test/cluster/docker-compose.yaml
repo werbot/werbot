@@ -175,13 +175,13 @@ services:
   operator: { <<: *server, profiles: [copy], networks: { public: {} } }
 
   # TestScenarioDatabaseCopy: a server with the environment of the others on a restored database.
-  # On its network every outside name is the trap.
+  # On its network every outside name is the trap, only the audit sink is a receiver of the test.
   copy:
     <<: *server
     profiles: [copy]
     command: ["server", "--with-gateway"]
     depends_on: { copydb: { condition: service_healthy } }
-    extra_hosts: []
+    extra_hosts: ["host.docker.internal:10.231.2.1"] # this host
     environment:
       <<: *server-env
       WERBOT_DATABASE_URL: postgres://werbot:werbot@copydb:5432/werbot?sslmode=disable&pool_max_conns=20
@@ -200,11 +200,10 @@ services:
   trap: # logs "hit <port>" for each connection and closes it
     image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
     profiles: [copy]
-    command: ["sh", "-c", 'for p in $$TRAP_PORTS; do nc -ll -p $$p -e sh -c "echo hit $$p > /proc/1/fd/1" & done; wait']
-    environment: { TRAP_PORTS: "${TRAP_PORTS:-}" }
+    command: ["sh", "-c", 'for p in 25 443 2222 8333; do nc -ll -p $$p -e sh -c "echo hit $$p > /proc/1/fd/1" & done; wait']
     networks:
       copynet:
-        aliases: [seaweedfs, smtp.werbot.test, host.docker.internal, raw.githubusercontent.com, download.db-ip.com, target]
+        aliases: [seaweedfs, smtp.werbot.test, raw.githubusercontent.com, download.db-ip.com, target]
 
 configs:
   s3: # S3 credentials = WERBOT_RECORDINGS_S3_ACCESS_KEY/SECRET_KEY above
