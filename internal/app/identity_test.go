@@ -195,12 +195,16 @@ func TestServeResetEmailArgsAreSealed(t *testing.T) {
 
 	_, err := auth.Setup(ctx, connect.NewRequest(ownerSetup))
 	require.NoError(t, err)
+	_, err = auth.RequestPasswordReset(ctx, connect.NewRequest(&werbotv1.RequestPasswordResetRequest{Email: "nobody@example.com"}))
+	require.NoError(t, err)
 	_, err = auth.RequestPasswordReset(ctx, connect.NewRequest(&werbotv1.RequestPasswordResetRequest{Email: ownerSetup.GetEmail()}))
 	require.NoError(t, err)
 
 	var args string
-	require.NoError(t, sys.QueryRow(ctx, "SELECT args::text FROM river_job WHERE kind = 'send_email'").Scan(&args))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT string_agg(args::text, ' ') FROM river_job WHERE kind = 'send_email'").Scan(&args))
 	assert.NotContains(t, args, "reset-password/")
+	assert.Contains(t, args, ownerSetup.GetEmail())
+	assert.NotContains(t, args, "nobody@example.com")
 }
 
 func TestServeResetLinkUsesWebURL(t *testing.T) {

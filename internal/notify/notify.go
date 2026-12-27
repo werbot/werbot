@@ -23,7 +23,7 @@ type Mailer interface {
 }
 
 // SendEmailArgs is the send_email job. Template is "invite", "owner_invited", "password_reset",
-// "email_change", "account_deletion", "access_request", "access_requests_waiting", "access_decision", "break_glass",
+// "email_change", "email_taken", "account_deletion", "access_request", "access_requests_waiting", "access_decision", "break_glass",
 // "agent_alert", "host_cert_expiring", "gateway_version_notice", "audit_sink_failing", "license_expiring",
 // "license_over_limit", "support_access_requested" or "support_access_emergency" (or a module template
 // of AddTemplate); SealedData is the secretbox-sealed JSON of the template data, so links with one-time
@@ -62,6 +62,7 @@ var subjects = map[string]func(d map[string]string) string{
 	"owner_invited":    func(d map[string]string) string { return "The operator invited a new owner to " + d["org"] },
 	"password_reset":   func(map[string]string) string { return "Reset your Werbot password" },
 	"email_change":     func(map[string]string) string { return "Confirm your new Werbot email" },
+	"email_taken":      func(map[string]string) string { return "Somebody asked to use your address on Werbot" },
 	"account_deletion": func(map[string]string) string { return "Confirm deletion of your Werbot account" },
 	"access_request":   func(d map[string]string) string { return d["requester"] + " requests access to " + d["resource"] },
 	"access_requests_waiting": func(d map[string]string) string {

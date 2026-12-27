@@ -67,6 +67,10 @@ func uiFS() fs.FS {
 func loadLicenses(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, s *services, keys map[string]ed25519.PublicKey, logger *slog.Logger) error {
 	s.Licenses = system.NewLicenses(system.LicenseConfig{Pool: pool, Keys: keys, Emails: emailQueue{s, s.Box},
 		WebURL: cfg.WebURL, Logger: logger})
+	s.Limits.SetCloud(func() bool {
+		enforce, _ := s.Licenses.Grant(string(sdk.FeatureCloud))
+		return enforce
+	})
 	return s.Licenses.Load(ctx)
 }
 

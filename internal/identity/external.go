@@ -65,7 +65,7 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 	err = s.signInExternal(ctx, ref.OrgID, who, func(ctx context.Context, tx pgx.Tx) (err error) {
 		st := newStore(tx)
 		if !ok {
-			if userID, err = externalUser(ctx, tx, org, ref, id); err != nil {
+			if userID, err = s.externalUser(ctx, tx, org, ref, id); err != nil {
 				return err
 			}
 		}
@@ -165,7 +165,7 @@ func (s *Service) externalSession(ctx context.Context, tx pgx.Tx, ref IdPRef, us
 // externalUser finds or provisions the member of id, which ref links to no
 // user; org has the limits for a new one. A member found by the email is
 // locked (GetMemberByEmail).
-func externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
+func (s *Service) externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
 	if !id.EmailVerified || id.Email == "" { // an unverified email never links nor signs up
 		return uuid.Nil, ErrNoAccount
 	}
@@ -177,13 +177,13 @@ func externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, ref IdPRef, id
 	if !ref.AllowSignup {
 		return uuid.Nil, ErrNoAccount
 	}
-	return signupUser(ctx, tx, org, ref.OrgID, id.Name, email)
+	return s.signupUser(ctx, tx, org, ref.OrgID, id.Name, email)
 }
 
 // signupUser creates a member without a password (owner decision O2). An email
 // that may not sign up (checkSignup) is ErrNoAccount also when the plan has no
 // place left or orgID is not active: only who would get an account hears of it.
-func signupUser(ctx context.Context, tx pgx.Tx, org limits.Org, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
+func (s *Service) signupUser(ctx context.Context, tx pgx.Tx, org limits.Org, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
 	st := newStore(tx)
 	if err := checkSignup(ctx, st, orgID, email); err != nil {
 		return uuid.Nil, err
@@ -198,7 +198,7 @@ func signupUser(ctx context.Context, tx pgx.Tx, org limits.Org, orgID uuid.UUID,
 	if err != nil {
 		return uuid.Nil, err
 	}
-	id, err := st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: providerName(name, login)})
+	id, err := st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: s.providerName(name, login)})
 	if isUniqueViolation(err) { // somebody took the email meanwhile
 		return uuid.Nil, ErrNoAccount
 	}

@@ -21,12 +21,25 @@ var (
 	errEmailInUse     = fmt.Errorf("email already in use: %w", apperr.ErrAlreadyExists)
 )
 
+// limitEmailChange counts a request of userID for email: for the account and for the mailbox,
+// before anything asks whether email is free, so that a refusal says nothing about it.
+func (s *Service) limitEmailChange(ctx context.Context, userID uuid.UUID, email string) error {
+	if err := s.limitHourly(ctx, "email_change:"+userID.String(), "too many changes of the email", EmailChanges); err != nil {
+		return err
+	}
+	return s.limitLetter(ctx, lettersOpen, email)
+}
+
 // requestEmailChange mails to email a link that sets it as p's email
-// (ConfirmEmailChange); name greets. It voids p's older link. tx runs as
+// (ConfirmEmailChange), or, when p cannot have email (emailFree), a letter that
+// says so to its owner. p learns of no difference: both take the same steps, and
+// the address waits for its link in the profile, which nobody gets for one that
+// is taken. No letter names p. It voids p's older link. tx runs as
 // werbot_system and holds p's user (lockPassword).
-func (s *Service) requestEmailChange(ctx context.Context, tx pgx.Tx, p principal.Principal, name, email string) error {
+func (s *Service) requestEmailChange(ctx context.Context, tx pgx.Tx, p principal.Principal, email string) error {
 	st := newStore(tx)
-	if err := checkNewEmail(ctx, st, p.OrgID, email); err != nil {
+	free, err := emailFree(ctx, st, p.OrgID, email)
+	if err != nil {
 		return err
 	}
 	if err := st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: p.UserID, Kind: tokenEmailChange}); err != nil {
@@ -36,24 +49,55 @@ func (s *Service) requestEmailChange(ctx context.Context, tx pgx.Tx, p principal
 	if err != nil {
 		return err
 	}
-	return s.emails.EnqueueTx(ctx, tx, email, "email_change", map[string]string{"url": s.cfg.WebURL + "/confirm-email/" + raw, "name": name})
+	if !free {
+		return s.emails.EnqueueTx(ctx, tx, email, "email_taken", nil)
+	}
+	return s.emails.EnqueueTx(ctx, tx, email, "email_change", map[string]string{"url": s.cfg.WebURL + "/confirm-email/" + raw})
 }
 
-// checkNewEmail refuses email when a user has it, or when an organization
-// other than orgID verified its domain: accounts under that domain are that
-// organization's to make (emailTrust.mayCreate). Both answer errEmailInUse, as
-// Provision does, so the answer tells nobody which domains another
-// organization verified. tx of st runs as werbot_system.
-func checkNewEmail(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) error {
-	taken, err := st.EmailInUse(ctx, email)
+// CancelEmailChange voids the caller's waiting email change link of their organization, if
+// there is one, whether or not the address could be used.
+func (s *Service) CancelEmailChange(ctx context.Context) error {
+	p, err := principal.Require(ctx)
 	if err != nil {
 		return err
 	}
-	if taken {
-		return errEmailInUse
+	return s.profileTx(ctx, p, true, func(tx pgx.Tx) error {
+		st := newStore(tx)
+		if err := st.LockUser(ctx, p.UserID); err != nil { // a link that is being followed comes first
+			return err
+		}
+		if _, err := st.GetPendingEmail(ctx, dbq.GetPendingEmailParams{UserID: p.UserID, OrgID: p.OrgID}); errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if err := st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: p.UserID, Kind: tokenEmailChange, OrgID: &p.OrgID}); err != nil {
+			return err
+		}
+		return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: "profile.update",
+			IP: clientip.From(ctx), Data: map[string]any{"email_change_canceled": true}})
+	})
+}
+
+// emailFree reports whether an account of orgID can take email: no user has it, and no other
+// organization verified its domain, for accounts under that domain are that organization's to
+// make (emailTrust.mayCreate). It asks both always, for the same work. tx of st runs as
+// werbot_system.
+func emailFree(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) (bool, error) {
+	taken, err := st.EmailInUse(ctx, email)
+	if err != nil {
+		return false, err
 	}
 	t, err := trustEmail(ctx, st, orgID, email)
-	if err == nil && !t.mayCreate() {
+	return err == nil && !taken && t.mayCreate(), err
+}
+
+// checkNewEmail is errEmailInUse for an email that is not free (emailFree): one answer for
+// both reasons, so it tells nobody which domains another organization verified.
+func checkNewEmail(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) error {
+	free, err := emailFree(ctx, st, orgID, email)
+	if err == nil && !free {
 		err = errEmailInUse
 	}
 	return err

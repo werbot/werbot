@@ -9,30 +9,38 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/net/idna"
 
+	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rate"
 )
 
 // Limits of letters to addresses whose owners may not have asked for them, each in every
-// window of its length: letters to one mailbox and, in an hour, invitations of one
-// organization by its plan.
+// window of its length: letters to one mailbox, invitations of one organization by its plan
+// and changes of the email one account asks for in an hour.
 const (
 	LettersPerHour = 3
 	LettersPerDay  = 6
 
-	InvitesFree = 10
-	InvitesPaid = 500
+	InvitesFree  = 10
+	InvitesPaid  = 500
+	EmailChanges = 5
 )
+
+// tooManyLetters is the refusal of a letter.
+const tooManyLetters = "too many letters to this address"
 
 // letterCount names a count of letters to a mailbox. What strangers can send has one count
 // together, so that it keeps no invitation of an organization back that has its own.
 type letterCount string
 
 const (
-	lettersOpen   letterCount = "open"   // the sign-up, invitations on the plan Free
+	lettersOpen   letterCount = "open"   // the sign-up, a change of the own email, the deletion of an account that has not proved its email, invitations on the plan Free
 	lettersMember letterCount = "member" // invitations on other plans and without plans
 )
 
@@ -54,7 +62,7 @@ func (s *Service) allowLetter(ctx context.Context, count letterCount, address st
 // limitLetter is allowLetter that returns the refusal.
 func (s *Service) limitLetter(ctx context.Context, count letterCount, address string) error {
 	ok, again, err := s.allowLetter(ctx, count, address)
-	return refuseUntil("too many letters to this address", ok, again, err)
+	return refuseUntil(tooManyLetters, ok, again, err)
 }
 
 // limitHourly refuses with text more than n calls of key in an hour.
@@ -73,6 +81,24 @@ func (s *Service) limitInvite(ctx context.Context, orgID uuid.UUID, org limits.O
 		return err
 	}
 	return s.limitLetter(ctx, count, email)
+}
+
+// limitDeletion counts a letter about the deletion of the account of p. A proved email has the
+// count of its account alone, so nobody else can keep the letter back. Any other one may be
+// that of a stranger, whom an identity provider named: it counts with what strangers send.
+func (s *Service) limitDeletion(ctx context.Context, p principal.Principal) error {
+	var u dbq.GetEmailProofRow
+	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) (err error) {
+		u, err = newStore(tx).GetEmailProof(ctx, p.UserID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.limitHourly(ctx, "account_deletion:"+p.UserID.String(), tooManyLetters, LettersPerHour); err != nil || u.Proved {
+		return err
+	}
+	return s.limitLetter(ctx, lettersOpen, u.Email)
 }
 
 // refuseUntil is the refusal of a limit with the time from which it allows the next call,

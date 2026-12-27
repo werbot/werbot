@@ -35,7 +35,8 @@ func (e *LimitError) Unwrap() []error {
 // Service gives the limits of organizations (For). A nil Service has none.
 type Service struct {
 	plans   *Plans
-	ignored sync.Map // ignoredKey → struct{}: the warnings given
+	cloud   func() bool // whether the license has the feature cloud; nil: no
+	ignored sync.Map    // ignoredKey → struct{}: the warnings given
 }
 
 type ignoredKey struct {
@@ -48,6 +49,15 @@ func New(plans *Plans) *Service { return &Service{plans: plans} }
 
 // HasSource reports whether plans come from a source, for which For can wait.
 func (s *Service) HasSource() bool { return s != nil && s.plans.HasSource() }
+
+// SetCloud gives Cloud the answer of the license, before the server serves.
+func (s *Service) SetCloud(licensed func() bool) { s.cloud = licensed }
+
+// Cloud reports whether this installation is a cloud, where anybody may sign up and every
+// organization has a plan of its own: plans come from a source and the license has the
+// feature cloud. A source alone is no sign of it, for every server with the module cloud has
+// one. It asks no source, so it can be called in a transaction.
+func (s *Service) Cloud() bool { return s.HasSource() && s.cloud != nil && s.cloud() }
 
 // Org is an organization with the limits of its plan, as For found them. The
 // zero Org has no limits, whatever org_limit says; a nil Service and an

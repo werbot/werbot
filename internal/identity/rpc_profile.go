@@ -35,6 +35,17 @@ func (h *Handler) UpdateProfile(ctx context.Context, req *connect.Request[werbot
 	return connect.NewResponse(&werbotv1.UpdateProfileResponse{User: userToProto(u), PendingEmail: u.PendingEmail}), nil
 }
 
+// CancelEmailChange ends the caller's email change that waits for its link.
+func (h *Handler) CancelEmailChange(ctx context.Context, _ *connect.Request[werbotv1.CancelEmailChangeRequest]) (*connect.Response[werbotv1.CancelEmailChangeResponse], error) {
+	if _, err := principal.Require(ctx); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	if err := h.svc.CancelEmailChange(ctx); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.CancelEmailChangeResponse{}), nil
+}
+
 // ChangePassword sets a new password and ends the caller's other sessions.
 func (h *Handler) ChangePassword(ctx context.Context, req *connect.Request[werbotv1.ChangePasswordRequest]) (*connect.Response[werbotv1.ChangePasswordResponse], error) {
 	if _, err := principal.Require(ctx); err != nil {

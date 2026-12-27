@@ -66,6 +66,16 @@
 		}
 	}
 
+	async function cancelEmail() {
+		try {
+			await profile.cancelEmailChange({});
+			pending = '';
+			toast({ tone: 'success', text: m.profile_email_canceled() });
+		} catch (e) {
+			failToast(refusal(e));
+		}
+	}
+
 	async function changePassword(e: SubmitEvent) {
 		e.preventDefault();
 		try {
@@ -132,7 +142,10 @@
 					<FilledField type="email" label={m.field_email()} bind:value={email} required autocomplete="email" />
 				</FieldRow>
 				{#if pending}
-					<p class="muted">{m.profile_email_pending({ email: pending })}</p>
+					<div class="stack">
+						<p class="muted">{m.profile_email_pending({ email: pending })}</p>
+						<div><Button size={40} scheme="g" variant="plain" onclick={cancelEmail}>{m.profile_email_cancel()}</Button></div>
+					</div>
 				{/if}
 				{#if emailChanged}
 					<FieldRow even>

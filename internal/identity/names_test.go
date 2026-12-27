@@ -113,7 +113,13 @@ func TestNamesWithWebAddress(t *testing.T) {
 	}
 	require.EqualError(t, create(), "organization name contains a web address: invalid argument")
 
-	s.svc.cfg.PlanLimits = nil // an own installation
+	person, _, err := provision(t, s.svc, s.pool, s.b, ProvisionInput{Email: "eva@corp.com", Name: bad})
+	require.NoError(t, err)
+	nameless, _, err := provision(t, s.svc, s.pool, s.b, ProvisionInput{Email: "ann@corp.com"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"eva", "ann"}, []string{nameOf(t, s.pool, person), nameOf(t, s.pool, nameless)}, "a directory: the login")
+
+	s.svc.cfg.PlanLimits.SetCloud(nil) // an own installation: a source of plans alone makes no cloud
 	require.NoError(t, create())
 	_, err = s.svc.UpdateProfile(s.alice, bad, "alice@example.com", "")
 	require.NoError(t, err)

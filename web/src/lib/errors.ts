@@ -109,7 +109,8 @@ function emergencyLater(text: string): string {
 const limitedUntil = /^(.+), possible again at (\S+)$/;
 const limited: Partial<Record<string, (params: { time: string }) => string>> = {
 	'too many invitations': m.error_invite_too_many,
-	'too many letters to this address': m.error_letters_too_many
+	'too many letters to this address': m.error_letters_too_many,
+	'too many changes of the email': m.error_email_change_too_many
 };
 
 function laterText(text: string): string {

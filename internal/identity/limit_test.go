@@ -78,6 +78,7 @@ func (s *limitStand) forgetPlans() {
 	s.plans = limits.NewPlans(slog.New(slog.DiscardHandler))
 	require.NoError(s.t, s.plans.SetSource(s))
 	s.svc.cfg.PlanLimits = limits.New(s.plans)
+	s.svc.cfg.PlanLimits.SetCloud(func() bool { return true })
 }
 
 func newLimitStand(t *testing.T) *limitStand {

@@ -14,33 +14,61 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
+// errNobody takes back what RequestPasswordReset did for an address without an account.
+var errNobody = errors.New("no such account")
+
 // RequestPasswordReset emails a reset link when the address belongs to a
 // user. It returns nil either way, so the answer never reveals an account;
-// the rate limit is counted before the lookup, so it answers alike too.
+// the rate limits are counted before the lookup, so they answer alike too. That
+// of the address is its own: no other letter to the address keeps a reset back. For an
+// address of nobody it does the same work and takes it back, so the time of the
+// answer reveals nothing either.
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
 	email = normalizeEmail(email)
+	if err := s.limitLoginIP(ctx); err != nil {
+		return err
+	}
 	if err := s.limit(ctx, "reset:"+email, ResetPerEmail, time.Hour); err != nil {
 		return err
 	}
 	return dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		u, err := st.GetResetUser(ctx, email)
-		if errors.Is(err, pgx.ErrNoRows) {
+		nobody := errors.Is(err, pgx.ErrNoRows)
+		if err != nil && !nobody {
+			return err
+		}
+		err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { //nolint:forbidigo // savepoint on the caller's tx, not a pool
+			if err := s.sendReset(ctx, sp, u, email); err != nil {
+				return err
+			}
+			if nobody {
+				return errNobody
+			}
+			return nil
+		})
+		if errors.Is(err, errNobody) {
 			return nil
 		}
-		if err != nil {
-			return err
-		}
-		raw, err := issueToken(ctx, st, tokenPasswordReset, tokenClaims{UserID: &u.ID, Email: email})
-		if err != nil {
-			return err
-		}
-		data := map[string]string{"url": s.cfg.WebURL + "/reset-password/" + raw, "name": u.Name}
-		if err := s.emails.EnqueueTx(ctx, tx, email, "password_reset", data); err != nil {
-			return err
-		}
-		return writeUserAudit(ctx, tx, "auth.password_reset_request", u.OrgID, u.ID)
+		return err
 	})
+}
+
+// sendReset emails u a reset link to email and writes the event; the zero u is nobody.
+func (s *Service) sendReset(ctx context.Context, tx pgx.Tx, u dbq.GetResetUserRow, email string) error {
+	claims, send := tokenClaims{UserID: &u.ID, Email: email}, s.emails.EnqueueTx
+	if u.ID == uuid.Nil {
+		claims.UserID, send = nil, s.emails.RehearseTx // the token table refuses an unknown user
+	}
+	raw, err := issueToken(ctx, newStore(tx), tokenPasswordReset, claims)
+	if err != nil {
+		return err
+	}
+	data := map[string]string{"url": s.cfg.WebURL + "/reset-password/" + raw, "name": u.Name}
+	if err := send(ctx, tx, email, "password_reset", data); err != nil {
+		return err
+	}
+	return writeUserAudit(ctx, tx, "auth.password_reset_request", u.OrgID, u.ID)
 }
 
 // ResetPassword sets a new password with a reset token and signs the user out

@@ -66,6 +66,14 @@ func TestRenderOtherTemplates(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Reset your Werbot password", subj)
 	assert.Contains(t, html, `href="https://w.example/x"`)
+	subj, html, err = Render("email_change", map[string]string{"url": "https://w.example/x"})
+	require.NoError(t, err, "the letter needs no name: a stranger may have asked for it")
+	assert.Equal(t, "Confirm your new Werbot email", subj)
+	assert.Contains(t, html, `href="https://w.example/x"`)
+	subj, html, err = Render("email_taken", nil)
+	require.NoError(t, err)
+	assert.Equal(t, "Somebody asked to use your address on Werbot", subj)
+	assert.NotContains(t, html, "href", "no link")
 	subj, html, err = Render("account_deletion", data)
 	require.NoError(t, err)
 	assert.Equal(t, "Confirm deletion of your Werbot account", subj)
@@ -210,10 +218,18 @@ func TestQueueEnqueueTx(t *testing.T) {
 		return nil
 	}))
 
-	err = dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error {
-		return q.EnqueueTx(ctx, tx, "a@example.com", "nope", nil)
-	})
-	assert.ErrorContains(t, err, "unknown template")
+	send := map[string]func(context.Context, pgx.Tx, string, string, map[string]string) error{"enqueue": q.EnqueueTx, "rehearse": q.RehearseTx}
+	for name, fn := range send {
+		err = dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error { return fn(ctx, tx, "a@example.com", "nope", nil) })
+		assert.ErrorContains(t, err, "unknown template", name)
+	}
+	queued := func() (n int) {
+		require.NoError(t, dbtest.SystemPool(t, pool).QueryRow(ctx, "SELECT count(*) FROM river_job WHERE kind = 'send_email'").Scan(&n))
+		return n
+	}
+	require.Equal(t, 1, queued(), "control")
+	require.NoError(t, dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error { return q.RehearseTx(ctx, tx, "a@example.com", "invite", data) }))
+	assert.Equal(t, 1, queued(), "a rehearsal queues nothing")
 }
 
 func TestLogMailer(t *testing.T) {

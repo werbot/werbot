@@ -61,7 +61,9 @@ func (*GetProfileRequest) Descriptor() ([]byte, []int) {
 type GetProfileResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	User  *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	// The new email that waits for its confirmation link; empty for none.
+	// The new email that waits for its confirmation link; empty for none. It
+	// waits in the same way when no link was sent, because the address is in use
+	// or belongs to the domain of another organization.
 	PendingEmail  string `protobuf:"bytes,2,opt,name=pending_email,json=pendingEmail,proto3" json:"pending_email,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -117,6 +119,9 @@ type UpdateProfileRequest struct {
 	Email string                 `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
 	// Required, and checked, only when email changes. A new email takes effect
 	// only when the link mailed to it is followed (AuthService.ConfirmEmailChange).
+	// The answer does not say whether the address can be used: its owner gets a
+	// letter, with the link or with the news that somebody asked. At most 5
+	// requests an hour for an account, and 3 an hour and 6 a day for a mailbox.
 	CurrentPassword string `protobuf:"bytes,3,opt,name=current_password,json=currentPassword,proto3" json:"current_password,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -226,6 +231,78 @@ func (x *UpdateProfileResponse) GetPendingEmail() string {
 	return ""
 }
 
+type CancelEmailChangeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelEmailChangeRequest) Reset() {
+	*x = CancelEmailChangeRequest{}
+	mi := &file_werbot_v1_profile_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelEmailChangeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelEmailChangeRequest) ProtoMessage() {}
+
+func (x *CancelEmailChangeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_profile_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelEmailChangeRequest.ProtoReflect.Descriptor instead.
+func (*CancelEmailChangeRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{4}
+}
+
+type CancelEmailChangeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelEmailChangeResponse) Reset() {
+	*x = CancelEmailChangeResponse{}
+	mi := &file_werbot_v1_profile_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelEmailChangeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelEmailChangeResponse) ProtoMessage() {}
+
+func (x *CancelEmailChangeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_profile_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelEmailChangeResponse.ProtoReflect.Descriptor instead.
+func (*CancelEmailChangeResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{5}
+}
+
 type ChangePasswordRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	CurrentPassword string                 `protobuf:"bytes,1,opt,name=current_password,json=currentPassword,proto3" json:"current_password,omitempty"`
@@ -236,7 +313,7 @@ type ChangePasswordRequest struct {
 
 func (x *ChangePasswordRequest) Reset() {
 	*x = ChangePasswordRequest{}
-	mi := &file_werbot_v1_profile_proto_msgTypes[4]
+	mi := &file_werbot_v1_profile_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -248,7 +325,7 @@ func (x *ChangePasswordRequest) String() string {
 func (*ChangePasswordRequest) ProtoMessage() {}
 
 func (x *ChangePasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_profile_proto_msgTypes[4]
+	mi := &file_werbot_v1_profile_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -261,7 +338,7 @@ func (x *ChangePasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangePasswordRequest.ProtoReflect.Descriptor instead.
 func (*ChangePasswordRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{4}
+	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ChangePasswordRequest) GetCurrentPassword() string {
@@ -286,7 +363,7 @@ type ChangePasswordResponse struct {
 
 func (x *ChangePasswordResponse) Reset() {
 	*x = ChangePasswordResponse{}
-	mi := &file_werbot_v1_profile_proto_msgTypes[5]
+	mi := &file_werbot_v1_profile_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -298,7 +375,7 @@ func (x *ChangePasswordResponse) String() string {
 func (*ChangePasswordResponse) ProtoMessage() {}
 
 func (x *ChangePasswordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_profile_proto_msgTypes[5]
+	mi := &file_werbot_v1_profile_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -311,7 +388,7 @@ func (x *ChangePasswordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangePasswordResponse.ProtoReflect.Descriptor instead.
 func (*ChangePasswordResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{5}
+	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{7}
 }
 
 type RequestAccountDeletionRequest struct {
@@ -322,7 +399,7 @@ type RequestAccountDeletionRequest struct {
 
 func (x *RequestAccountDeletionRequest) Reset() {
 	*x = RequestAccountDeletionRequest{}
-	mi := &file_werbot_v1_profile_proto_msgTypes[6]
+	mi := &file_werbot_v1_profile_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -334,7 +411,7 @@ func (x *RequestAccountDeletionRequest) String() string {
 func (*RequestAccountDeletionRequest) ProtoMessage() {}
 
 func (x *RequestAccountDeletionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_profile_proto_msgTypes[6]
+	mi := &file_werbot_v1_profile_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -347,7 +424,7 @@ func (x *RequestAccountDeletionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestAccountDeletionRequest.ProtoReflect.Descriptor instead.
 func (*RequestAccountDeletionRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{6}
+	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{8}
 }
 
 type RequestAccountDeletionResponse struct {
@@ -358,7 +435,7 @@ type RequestAccountDeletionResponse struct {
 
 func (x *RequestAccountDeletionResponse) Reset() {
 	*x = RequestAccountDeletionResponse{}
-	mi := &file_werbot_v1_profile_proto_msgTypes[7]
+	mi := &file_werbot_v1_profile_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -370,7 +447,7 @@ func (x *RequestAccountDeletionResponse) String() string {
 func (*RequestAccountDeletionResponse) ProtoMessage() {}
 
 func (x *RequestAccountDeletionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_profile_proto_msgTypes[7]
+	mi := &file_werbot_v1_profile_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -383,7 +460,7 @@ func (x *RequestAccountDeletionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestAccountDeletionResponse.ProtoReflect.Descriptor instead.
 func (*RequestAccountDeletionResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{7}
+	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{9}
 }
 
 type ConfirmAccountDeletionRequest struct {
@@ -395,7 +472,7 @@ type ConfirmAccountDeletionRequest struct {
 
 func (x *ConfirmAccountDeletionRequest) Reset() {
 	*x = ConfirmAccountDeletionRequest{}
-	mi := &file_werbot_v1_profile_proto_msgTypes[8]
+	mi := &file_werbot_v1_profile_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -407,7 +484,7 @@ func (x *ConfirmAccountDeletionRequest) String() string {
 func (*ConfirmAccountDeletionRequest) ProtoMessage() {}
 
 func (x *ConfirmAccountDeletionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_profile_proto_msgTypes[8]
+	mi := &file_werbot_v1_profile_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -420,7 +497,7 @@ func (x *ConfirmAccountDeletionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmAccountDeletionRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmAccountDeletionRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{8}
+	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ConfirmAccountDeletionRequest) GetToken() string {
@@ -438,7 +515,7 @@ type ConfirmAccountDeletionResponse struct {
 
 func (x *ConfirmAccountDeletionResponse) Reset() {
 	*x = ConfirmAccountDeletionResponse{}
-	mi := &file_werbot_v1_profile_proto_msgTypes[9]
+	mi := &file_werbot_v1_profile_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -450,7 +527,7 @@ func (x *ConfirmAccountDeletionResponse) String() string {
 func (*ConfirmAccountDeletionResponse) ProtoMessage() {}
 
 func (x *ConfirmAccountDeletionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_profile_proto_msgTypes[9]
+	mi := &file_werbot_v1_profile_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -463,7 +540,7 @@ func (x *ConfirmAccountDeletionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmAccountDeletionResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmAccountDeletionResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{9}
+	return file_werbot_v1_profile_proto_rawDescGZIP(), []int{11}
 }
 
 var File_werbot_v1_profile_proto protoreflect.FileDescriptor
@@ -483,7 +560,9 @@ const file_werbot_v1_profile_proto_rawDesc = "" +
 	"\x10current_password\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\x18\x80\x02R\x0fcurrentPassword\"a\n" +
 	"\x15UpdateProfileResponse\x12#\n" +
 	"\x04user\x18\x01 \x01(\v2\x0f.werbot.v1.UserR\x04user\x12#\n" +
-	"\rpending_email\x18\x02 \x01(\tR\fpendingEmail\"}\n" +
+	"\rpending_email\x18\x02 \x01(\tR\fpendingEmail\"\x1a\n" +
+	"\x18CancelEmailChangeRequest\"\x1b\n" +
+	"\x19CancelEmailChangeResponse\"}\n" +
 	"\x15ChangePasswordRequest\x125\n" +
 	"\x10current_password\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x0fcurrentPassword\x12-\n" +
@@ -495,11 +574,12 @@ const file_werbot_v1_profile_proto_rawDesc = "" +
 	"\x1dConfirmAccountDeletionRequest\x12 \n" +
 	"\x05token\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\x05token\" \n" +
-	"\x1eConfirmAccountDeletionResponse2\xe4\x03\n" +
+	"\x1eConfirmAccountDeletionResponse2\xc4\x04\n" +
 	"\x0eProfileService\x12I\n" +
 	"\n" +
 	"GetProfile\x12\x1c.werbot.v1.GetProfileRequest\x1a\x1d.werbot.v1.GetProfileResponse\x12R\n" +
-	"\rUpdateProfile\x12\x1f.werbot.v1.UpdateProfileRequest\x1a .werbot.v1.UpdateProfileResponse\x12U\n" +
+	"\rUpdateProfile\x12\x1f.werbot.v1.UpdateProfileRequest\x1a .werbot.v1.UpdateProfileResponse\x12^\n" +
+	"\x11CancelEmailChange\x12#.werbot.v1.CancelEmailChangeRequest\x1a$.werbot.v1.CancelEmailChangeResponse\x12U\n" +
 	"\x0eChangePassword\x12 .werbot.v1.ChangePasswordRequest\x1a!.werbot.v1.ChangePasswordResponse\x12m\n" +
 	"\x16RequestAccountDeletion\x12(.werbot.v1.RequestAccountDeletionRequest\x1a).werbot.v1.RequestAccountDeletionResponse\x12m\n" +
 	"\x16ConfirmAccountDeletion\x12(.werbot.v1.ConfirmAccountDeletionRequest\x1a).werbot.v1.ConfirmAccountDeletionResponseB\x93\x01\n" +
@@ -518,35 +598,39 @@ func file_werbot_v1_profile_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_profile_proto_rawDescData
 }
 
-var file_werbot_v1_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_werbot_v1_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_werbot_v1_profile_proto_goTypes = []any{
 	(*GetProfileRequest)(nil),              // 0: werbot.v1.GetProfileRequest
 	(*GetProfileResponse)(nil),             // 1: werbot.v1.GetProfileResponse
 	(*UpdateProfileRequest)(nil),           // 2: werbot.v1.UpdateProfileRequest
 	(*UpdateProfileResponse)(nil),          // 3: werbot.v1.UpdateProfileResponse
-	(*ChangePasswordRequest)(nil),          // 4: werbot.v1.ChangePasswordRequest
-	(*ChangePasswordResponse)(nil),         // 5: werbot.v1.ChangePasswordResponse
-	(*RequestAccountDeletionRequest)(nil),  // 6: werbot.v1.RequestAccountDeletionRequest
-	(*RequestAccountDeletionResponse)(nil), // 7: werbot.v1.RequestAccountDeletionResponse
-	(*ConfirmAccountDeletionRequest)(nil),  // 8: werbot.v1.ConfirmAccountDeletionRequest
-	(*ConfirmAccountDeletionResponse)(nil), // 9: werbot.v1.ConfirmAccountDeletionResponse
-	(*User)(nil),                           // 10: werbot.v1.User
+	(*CancelEmailChangeRequest)(nil),       // 4: werbot.v1.CancelEmailChangeRequest
+	(*CancelEmailChangeResponse)(nil),      // 5: werbot.v1.CancelEmailChangeResponse
+	(*ChangePasswordRequest)(nil),          // 6: werbot.v1.ChangePasswordRequest
+	(*ChangePasswordResponse)(nil),         // 7: werbot.v1.ChangePasswordResponse
+	(*RequestAccountDeletionRequest)(nil),  // 8: werbot.v1.RequestAccountDeletionRequest
+	(*RequestAccountDeletionResponse)(nil), // 9: werbot.v1.RequestAccountDeletionResponse
+	(*ConfirmAccountDeletionRequest)(nil),  // 10: werbot.v1.ConfirmAccountDeletionRequest
+	(*ConfirmAccountDeletionResponse)(nil), // 11: werbot.v1.ConfirmAccountDeletionResponse
+	(*User)(nil),                           // 12: werbot.v1.User
 }
 var file_werbot_v1_profile_proto_depIdxs = []int32{
-	10, // 0: werbot.v1.GetProfileResponse.user:type_name -> werbot.v1.User
-	10, // 1: werbot.v1.UpdateProfileResponse.user:type_name -> werbot.v1.User
+	12, // 0: werbot.v1.GetProfileResponse.user:type_name -> werbot.v1.User
+	12, // 1: werbot.v1.UpdateProfileResponse.user:type_name -> werbot.v1.User
 	0,  // 2: werbot.v1.ProfileService.GetProfile:input_type -> werbot.v1.GetProfileRequest
 	2,  // 3: werbot.v1.ProfileService.UpdateProfile:input_type -> werbot.v1.UpdateProfileRequest
-	4,  // 4: werbot.v1.ProfileService.ChangePassword:input_type -> werbot.v1.ChangePasswordRequest
-	6,  // 5: werbot.v1.ProfileService.RequestAccountDeletion:input_type -> werbot.v1.RequestAccountDeletionRequest
-	8,  // 6: werbot.v1.ProfileService.ConfirmAccountDeletion:input_type -> werbot.v1.ConfirmAccountDeletionRequest
-	1,  // 7: werbot.v1.ProfileService.GetProfile:output_type -> werbot.v1.GetProfileResponse
-	3,  // 8: werbot.v1.ProfileService.UpdateProfile:output_type -> werbot.v1.UpdateProfileResponse
-	5,  // 9: werbot.v1.ProfileService.ChangePassword:output_type -> werbot.v1.ChangePasswordResponse
-	7,  // 10: werbot.v1.ProfileService.RequestAccountDeletion:output_type -> werbot.v1.RequestAccountDeletionResponse
-	9,  // 11: werbot.v1.ProfileService.ConfirmAccountDeletion:output_type -> werbot.v1.ConfirmAccountDeletionResponse
-	7,  // [7:12] is the sub-list for method output_type
-	2,  // [2:7] is the sub-list for method input_type
+	4,  // 4: werbot.v1.ProfileService.CancelEmailChange:input_type -> werbot.v1.CancelEmailChangeRequest
+	6,  // 5: werbot.v1.ProfileService.ChangePassword:input_type -> werbot.v1.ChangePasswordRequest
+	8,  // 6: werbot.v1.ProfileService.RequestAccountDeletion:input_type -> werbot.v1.RequestAccountDeletionRequest
+	10, // 7: werbot.v1.ProfileService.ConfirmAccountDeletion:input_type -> werbot.v1.ConfirmAccountDeletionRequest
+	1,  // 8: werbot.v1.ProfileService.GetProfile:output_type -> werbot.v1.GetProfileResponse
+	3,  // 9: werbot.v1.ProfileService.UpdateProfile:output_type -> werbot.v1.UpdateProfileResponse
+	5,  // 10: werbot.v1.ProfileService.CancelEmailChange:output_type -> werbot.v1.CancelEmailChangeResponse
+	7,  // 11: werbot.v1.ProfileService.ChangePassword:output_type -> werbot.v1.ChangePasswordResponse
+	9,  // 12: werbot.v1.ProfileService.RequestAccountDeletion:output_type -> werbot.v1.RequestAccountDeletionResponse
+	11, // 13: werbot.v1.ProfileService.ConfirmAccountDeletion:output_type -> werbot.v1.ConfirmAccountDeletionResponse
+	8,  // [8:14] is the sub-list for method output_type
+	2,  // [2:8] is the sub-list for method input_type
 	2,  // [2:2] is the sub-list for extension type_name
 	2,  // [2:2] is the sub-list for extension extendee
 	0,  // [0:2] is the sub-list for field type_name
@@ -564,7 +648,7 @@ func file_werbot_v1_profile_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_profile_proto_rawDesc), len(file_werbot_v1_profile_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -29,15 +29,15 @@ var (
 const maxName = 128
 
 // checkName refuses what cannot be the name of a person or an organization, which what
-// says: it goes into letters to people who do not know either. Where a source gives
-// organizations their plans, anybody may sign up, so there a name has no web address.
+// says: it goes into letters to people who do not know either. On a cloud anybody may sign
+// up, so there a name has no web address.
 func (s *Service) checkName(what, name string) error {
 	switch n := utf8.RuneCountInString(name); {
 	case strings.ContainsFunc(name, isInvisible):
 		return fmt.Errorf("%s contains invisible characters: %w", what, apperr.ErrInvalidArgument)
 	case n > maxName || !strings.ContainsFunc(name, isVisible):
 		return fmt.Errorf("%s must be 1 to %d characters and not blank: %w", what, maxName, apperr.ErrInvalidArgument)
-	case s.cfg.PlanLimits.HasSource() && hasWebAddress(name):
+	case s.cfg.PlanLimits.Cloud() && hasWebAddress(name):
 		return fmt.Errorf("%s contains a web address: %w", what, apperr.ErrInvalidArgument)
 	}
 	return nil
@@ -55,15 +55,16 @@ func isInvisible(r rune) bool {
 func isVisible(r rune) bool { return unicode.IsGraphic(r) && !unicode.IsSpace(r) && !unicode.IsMark(r) }
 
 // providerName is the name an identity provider gives a new account, without the characters
-// that checkName refuses; login when nothing is left of it or it is too long.
-func providerName(name, login string) string {
+// that checkName refuses; login when nothing is left of it, it is too long or, on a cloud,
+// has a web address.
+func (s *Service) providerName(name, login string) string {
 	name = strings.TrimSpace(strings.Map(func(r rune) rune {
 		if isInvisible(r) {
 			return -1
 		}
 		return r
 	}, name))
-	if utf8.RuneCountInString(name) > maxName || !strings.ContainsFunc(name, isVisible) {
+	if utf8.RuneCountInString(name) > maxName || !strings.ContainsFunc(name, isVisible) || s.cfg.PlanLimits.Cloud() && hasWebAddress(name) {
 		return login
 	}
 	return name
@@ -98,20 +99,24 @@ func isDomain(word string) bool {
 	return suffix != word && (icann || strings.Contains(suffix, ".")) // a suffix without either is unknown to the list
 }
 
-// inviteNames reads the names that an invitation of p shows, unless the plan of the
-// organization has no place left. Where a source gives organizations their plans, neither
-// has a web address: an old one or one of an identity provider may.
-func (s *Service) inviteNames(ctx context.Context, p principal.Principal, org limits.Org) (orgName, inviter string, err error) {
+// inviteNames reads the names that an invitation of p to email shows, unless the plan of the
+// organization has no place left or email is a member's. On a cloud neither has a web
+// address: an old one may.
+func (s *Service) inviteNames(ctx context.Context, p principal.Principal, org limits.Org, email string) (orgName, inviter string, err error) {
 	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		if err := org.Check(ctx, tx, sdk.LimitActiveHumans); err != nil {
 			return err
 		}
-		info, err := newStore(tx).GetSessionInfo(ctx, dbq.GetSessionInfoParams{OrgID: p.OrgID, UserID: p.UserID})
+		st := newStore(tx)
+		if err := refuseMember(ctx, st, p.OrgID, email); err != nil {
+			return err
+		}
+		info, err := st.GetSessionInfo(ctx, dbq.GetSessionInfoParams{OrgID: p.OrgID, UserID: p.UserID})
 		orgName, inviter = info.OrgName, info.Name
 		return err
 	})
 	switch {
-	case err != nil || !s.cfg.PlanLimits.HasSource():
+	case err != nil || !s.cfg.PlanLimits.Cloud():
 		return orgName, inviter, err
 	case hasWebAddress(inviter):
 		return "", "", errInviterName

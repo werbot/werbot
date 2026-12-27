@@ -31,8 +31,8 @@ type AcceptInput struct {
 }
 
 // InviteMember emails an invitation to join the caller's organization with
-// role, if the plan has a place left and the names in it have no web address
-// (invitationOf). The invitation takes none: AcceptInvite checks again. Past the
+// role, if the plan has a place left, email is no member's and the names in it may be shown
+// (inviteNames). The invitation takes none: AcceptInvite checks again. Past the
 // limits of the organization and of the mailbox (limitInvite), which count last,
 // it returns apperr.ErrResourceExhausted.
 func (s *Service) InviteMember(ctx context.Context, email, role string) error {
@@ -46,9 +46,10 @@ func (s *Service) InviteMember(ctx context.Context, email, role string) error {
 	email = normalizeEmail(email)
 	org := s.cfg.PlanLimits.For(ctx, p.OrgID)
 	in := invitation{orgID: p.OrgID, inviterID: p.UserID, email: email, role: role}
-	if in.orgName, in.inviter, err = s.inviteNames(ctx, p, org); err != nil {
+	if in.orgName, in.inviter, err = s.inviteNames(ctx, p, org, email); err != nil {
 		return err
 	}
+	ctx = context.WithoutCancel(ctx) // a caller who hangs up must not use up a letter that does not go out
 	if err := s.limitInvite(ctx, p.OrgID, org, email); err != nil {
 		return err
 	}
@@ -92,11 +93,8 @@ func (s *Service) sendInvite(ctx context.Context, tx pgx.Tx, in invitation) erro
 // ErrAlreadyExists.
 func (s *Service) emailInvite(ctx context.Context, tx pgx.Tx, in invitation) error {
 	st := newStore(tx)
-	switch member, err := st.IsMemberEmail(ctx, dbq.IsMemberEmailParams{OrgID: in.orgID, Email: in.email}); {
-	case err != nil:
+	if err := refuseMember(ctx, st, in.orgID, in.email); err != nil {
 		return err
-	case member:
-		return fmt.Errorf("already a member: %w", apperr.ErrAlreadyExists)
 	}
 	raw, err := issueToken(ctx, st, tokenInvite, tokenClaims{OrgID: &in.orgID, Email: in.email, Role: in.role})
 	if err != nil {
@@ -104,6 +102,15 @@ func (s *Service) emailInvite(ctx context.Context, tx pgx.Tx, in invitation) err
 	}
 	data := map[string]string{"url": s.cfg.WebURL + "/invite/" + raw, "org": in.orgName, "inviter": in.inviter}
 	return s.emails.EnqueueTx(ctx, tx, in.email, "invite", data)
+}
+
+// refuseMember is ErrAlreadyExists when email is that of a member of orgID.
+func refuseMember(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) error {
+	member, err := st.IsMemberEmail(ctx, dbq.IsMemberEmailParams{OrgID: orgID, Email: email})
+	if err == nil && member {
+		err = fmt.Errorf("already a member: %w", apperr.ErrAlreadyExists)
+	}
+	return err
 }
 
 // AcceptInvite joins the invited organization. A signed-in user must own the

@@ -21,6 +21,7 @@ var errSharedAccount = fmt.Errorf("this sign-in cannot change an account shared 
 // factors. All are unary.
 var accountProcedures = map[string]bool{
 	werbotv1connect.ProfileServiceUpdateProfileProcedure:          true,
+	werbotv1connect.ProfileServiceCancelEmailChangeProcedure:      true,
 	werbotv1connect.ProfileServiceChangePasswordProcedure:         true,
 	werbotv1connect.ProfileServiceRequestAccountDeletionProcedure: true,
 	werbotv1connect.ProfileServiceConfirmAccountDeletionProcedure: true,

@@ -56,7 +56,6 @@ func requireTooMany(t *testing.T, err error, text string, wait time.Duration) {
 
 const (
 	tooManyInvites = "too many invitations"
-	tooManyLetters = "too many letters to this address"
 )
 
 func (s *limitStand) inviteAs(ctx context.Context, email string) error {
@@ -239,4 +238,94 @@ func TestInviteLimitLeavesProvisioning(t *testing.T) {
 	ref := signupRef(s.pool, s.a, seedProvider(t, s.pool, s.a, "corp", true))
 	_, err = extLogin(t, s.svc, ref, externalIn("sub-carol", "carol@example.com"))
 	require.NoError(t, err)
+}
+
+// TestInviteOfMemberUsesNoLetter: whoever invites a member again leaves the letters of the
+// mailbox and the invitations of the organization alone.
+func TestInviteOfMemberUsesNoLetter(t *testing.T) {
+	s := newLimitStand(t)
+	s.planState(s.a, sdk.PlanFree)
+	s.planState(s.b, sdk.PlanFree)
+	_, _, err := provision(t, s.svc, s.pool, s.a, ProvisionInput{Email: "victim@example.com"})
+	require.NoError(t, err)
+	for range LettersPerHour + 1 {
+		require.ErrorIs(t, s.inviteAs(s.alice, "victim@example.com"), apperr.ErrAlreadyExists)
+	}
+	assert.Zero(t, count(t, s.pool, "SELECT count(*) FROM rate_limit WHERE key LIKE 'sliding:%'"))
+	require.NoError(t, s.inviteAs(s.olga, "victim@example.com"), "the other organization")
+}
+
+// TestDeletionLetterLimit: accounts that a provider made for the mailbox of a stranger get
+// three letters about their deletion in an hour together, with no web address in the name. The
+// letter to a proved address has a count of its own, which nobody else uses up.
+func TestDeletionLetterLimit(t *testing.T) {
+	s := newLimitStand(t)
+	ref := signupRef(s.pool, s.a, seedProvider(t, s.pool, s.a, "corp", true))
+	person := func(email string) context.Context {
+		in := externalIn("sub-"+email, email)
+		in.Name = "Visit evil.com"
+		token, err := extLogin(t, s.svc, ref, in)
+		require.NoError(t, err)
+		return principal.With(t.Context(), sessionOf(t, s.svc, token))
+	}
+	first, second := person("victim@example.com"), person("victim+2@example.com")
+	for range LettersPerHour {
+		require.NoError(t, s.svc.RequestAccountDeletion(first))
+	}
+	requireTooMany(t, s.svc.RequestAccountDeletion(second), tooManyLetters, time.Hour)
+	sent := s.mails.Of("account_deletion")
+	require.Len(t, sent, LettersPerHour)
+	assert.Equal(t, "victim", sent[0].Data["name"])
+	require.NoError(t, s.inviteAs(s.olga, "victim@example.com"), "the other organization")
+
+	_, err := s.pool.Exec(t.Context(), "UPDATE users SET email_verified_at = now() WHERE email = 'victim+2@example.com'")
+	require.NoError(t, err)
+	for range LettersPerHour - 1 { // the refused one has counted for the account
+		require.NoError(t, s.svc.RequestAccountDeletion(second), "a proved address")
+	}
+	requireTooMany(t, s.svc.RequestAccountDeletion(second), tooManyLetters, time.Hour)
+}
+
+// TestRefusedDeletionUsesNoLetter: a sole owner, who cannot delete the account, can ask again
+// right after another owner has come.
+func TestRefusedDeletionUsesNoLetter(t *testing.T) {
+	s := newLimitStand(t)
+	for range LettersPerHour + 1 {
+		require.ErrorIs(t, s.svc.RequestAccountDeletion(s.alice), apperr.ErrFailedPrecondition)
+	}
+	assert.Zero(t, count(t, s.pool, "SELECT count(*) FROM rate_limit WHERE key LIKE 'sliding:%'"))
+	seedUser(t, s.pool, s.a, "bob", principal.RoleOwner)
+	require.NoError(t, s.svc.RequestAccountDeletion(s.alice))
+}
+
+// hangUp is a queue whose caller goes away while the letter is queued.
+type hangUp struct {
+	dbtest.Mails
+	cancel context.CancelFunc
+}
+
+func (q *hangUp) EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error {
+	q.cancel()
+	return q.Mails.EnqueueTx(ctx, tx, to, template, data)
+}
+
+// TestCountedLetterGoes: a caller who hangs up after the letter has counted does not keep it
+// from going out.
+func TestCountedLetterGoes(t *testing.T) {
+	s := newLimitStand(t)
+	seedUser(t, s.pool, s.a, "bob", principal.RoleOwner)
+	for kind, ask := range map[string]func(ctx context.Context) error{
+		"invite": func(ctx context.Context) error { return s.inviteAs(ctx, "new@example.com") },
+		"email_change": func(ctx context.Context) error {
+			_, err := s.svc.UpdateProfile(ctx, "Alice", "alice2@example.com", testPassword)
+			return err
+		},
+		"account_deletion": s.svc.RequestAccountDeletion,
+	} {
+		ctx, cancel := context.WithCancel(s.alice)
+		s.svc.emails = &hangUp{cancel: cancel}
+		require.NoError(t, ask(ctx), kind)
+		require.Error(t, ctx.Err(), "control")
+		assert.Equal(t, 1, count(t, s.pool, "SELECT count(*) FROM one_time_token WHERE kind = $1 AND used_at IS NULL", kind), kind)
+	}
 }

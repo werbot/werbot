@@ -9,7 +9,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/rate"
 )
 
-// Rate limits (contract §3.6): StartLogin and Login together per client IP and
+// Rate limits (contract §3.6): StartLogin, Login and password reset requests together per client IP and
 // Login per client IP and email each minute, password reset requests per email
 // each hour, TOTP and recovery code attempts (successful ones too) per user in
 // MFAWindow, switches to another organization per user each minute: a switch
@@ -49,7 +49,7 @@ func (s *Service) limitLogin(ctx context.Context, email string) error {
 	return s.limit(ctx, "login:ipemail:"+clientip.From(ctx).String()+":"+email, LoginPerIPEmail, time.Minute)
 }
 
-// limitLoginIP counts a step of any login from the client IP.
+// limitLoginIP counts a step of any login, a password reset request included, from the client IP.
 func (s *Service) limitLoginIP(ctx context.Context) error {
 	return s.limit(ctx, "login:ip:"+clientip.From(ctx).String(), LoginPerIP, time.Minute)
 }

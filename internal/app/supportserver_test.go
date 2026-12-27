@@ -169,7 +169,7 @@ func TestSupportServerFollowsDecisions(t *testing.T) {
 		}
 		return true
 	})
-	assert.Len(t, refused, 137)
+	assert.Len(t, refused, 138)
 	_, body := s.ask(t, s.support, "/werbot.v1.ResourceService/NewMethod", "{}")
 	assert.Contains(t, body, supportRefused)
 }

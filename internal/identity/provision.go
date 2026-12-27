@@ -49,7 +49,7 @@ func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in 
 		err = checkJoin(ctx, tx, org, orgID, userID)
 	}
 	if err == nil && created {
-		userID, err = createProvisioned(ctx, st, email, in)
+		userID, err = s.createProvisioned(ctx, st, email, in)
 	}
 	if err != nil {
 		return uuid.Nil, false, err
@@ -99,11 +99,11 @@ func provisionTarget(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, emai
 }
 
 // createProvisioned creates the user email of in without a password.
-func createProvisioned(ctx context.Context, st *dbq.Queries, email string, in ProvisionInput) (uuid.UUID, error) {
+func (s *Service) createProvisioned(ctx context.Context, st *dbq.Queries, email string, in ProvisionInput) (uuid.UUID, error) {
 	login, err := uniqueLogin(ctx, st, signupLogin(cmp.Or(strings.TrimSpace(in.LoginHint), email)))
 	if err != nil {
 		return uuid.Nil, err
 	}
-	name := providerName(cmp.Or(strings.TrimSpace(in.Name), email), login)
+	name := s.providerName(cmp.Or(strings.TrimSpace(in.Name), email), login)
 	return st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: name})
 }

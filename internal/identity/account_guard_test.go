@@ -99,6 +99,7 @@ func (s accountStand) calls(t *testing.T, token string) []accountCall {
 		call(werbotv1connect.MFAServiceGenerateRecoveryCodesProcedure, token, s.mfa.GenerateRecoveryCodes, &werbotv1.GenerateRecoveryCodesRequest{}),
 		call(werbotv1connect.ProfileServiceChangePasswordProcedure, token, s.profile.ChangePassword,
 			&werbotv1.ChangePasswordRequest{CurrentPassword: testPassword, NewPassword: "new correct horse"}),
+		call(werbotv1connect.ProfileServiceCancelEmailChangeProcedure, token, s.profile.CancelEmailChange, &werbotv1.CancelEmailChangeRequest{}),
 		call(werbotv1connect.ProfileServiceRequestAccountDeletionProcedure, token, s.profile.RequestAccountDeletion, &werbotv1.RequestAccountDeletionRequest{}),
 		call(werbotv1connect.ProfileServiceConfirmAccountDeletionProcedure, token, s.profile.ConfirmAccountDeletion,
 			&werbotv1.ConfirmAccountDeletionRequest{Token: deletionToken(ctx, t, s.svc, s.q)}),

@@ -50,7 +50,8 @@ func (s *Service) Profile(ctx context.Context) (User, error) {
 // UpdateProfile sets the caller's name. A new email needs the current
 // password and mail delivery; it changes nothing on the user but mails a link
 // to the new address (requestEmailChange), and only the link sets it
-// (ConfirmEmailChange). An email used by another user is ErrAlreadyExists.
+// (ConfirmEmailChange). The answer is the same when another user has the email.
+// Past the limits of limitEmailChange it is apperr.ErrResourceExhausted.
 func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPassword string) (User, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -62,6 +63,12 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 	newEmail, was, err := s.checkEmailChange(ctx, p, normalizeEmail(email), currentPassword)
 	if err != nil {
 		return User{}, err
+	}
+	if newEmail != nil {
+		ctx = context.WithoutCancel(ctx) // as in InviteMember
+		if err := s.limitEmailChange(ctx, p.UserID, *newEmail); err != nil {
+			return User{}, err
+		}
 	}
 	var u User
 	err = s.profileTx(ctx, p, newEmail != nil, func(tx pgx.Tx) error {
@@ -76,7 +83,7 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 		}
 		var data map[string]any
 		if newEmail != nil {
-			if err := s.requestEmailChange(ctx, tx, p, name, *newEmail); err != nil {
+			if err := s.requestEmailChange(ctx, tx, p, *newEmail); err != nil {
 				return err
 			}
 			data = map[string]any{"email_change_requested": true}
@@ -188,13 +195,21 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 // owner of any organization and the last instance admin cannot delete the
 // account; the checks read every organization of the user, so the
 // transaction runs as werbot_system and every statement is keyed by the
-// caller's user.
+// caller's user. Past its limits (limitDeletion) it is
+// apperr.ErrResourceExhausted; another refusal uses up no letter.
 func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	p, err := principal.Require(ctx)
 	if err != nil {
 		return err
 	}
 	if err := s.learnPlans(ctx, uuid.Nil, p.UserID); err != nil {
+		return err
+	}
+	if err := s.accountTx(ctx, p, func(tx pgx.Tx) error { return s.ensureAccountMayGo(ctx, tx, p.UserID) }); err != nil {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx) // as in InviteMember
+	if err := s.limitDeletion(ctx, p); err != nil {
 		return err
 	}
 	return s.accountTx(ctx, p, func(tx pgx.Tx) error {

@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -27,6 +28,24 @@ func NewQueue(client *river.Client[pgx.Tx], box *secretbox.Box) *Queue {
 // queued only if the transaction commits.
 func (q *Queue) EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error {
 	return q.enqueue(ctx, tx, to, template, nil, data)
+}
+
+// errRehearsed takes back what RehearseTx did.
+var errRehearsed = errors.New("notify: rehearsed")
+
+// RehearseTx does the work of EnqueueTx and queues nothing: the time of an answer then does
+// not tell whether somebody gets an email.
+func (q *Queue) RehearseTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error {
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { //nolint:forbidigo // savepoint on the caller's tx, not a pool
+		if err := q.EnqueueTx(ctx, sp, to, template, data); err != nil {
+			return err
+		}
+		return errRehearsed
+	})
+	if errors.Is(err, errRehearsed) {
+		return nil
+	}
+	return err
 }
 
 // EnqueueRefTx is EnqueueTx of an email about ref: when it cannot be sent,

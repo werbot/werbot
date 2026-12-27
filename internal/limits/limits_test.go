@@ -164,3 +164,25 @@ func TestOrgFree(t *testing.T) {
 	unknown, _ := newPlans(t, broken)
 	assert.False(t, New(unknown).For(t.Context(), e.a.ID).Free(), "unknown plan")
 }
+
+// TestCloud: a cloud has a source of plans and the license for it; a source that fails
+// changes nothing.
+func TestCloud(t *testing.T) {
+	yes, no := func() bool { return true }, func() bool { return false }
+	broken := newSource()
+	broken.fail(assert.AnError)
+	planned, _ := newPlans(t, broken)
+	for name, c := range map[string]struct {
+		plans    *Plans
+		licensed func() bool
+		want     bool
+	}{
+		"cloud": {planned, yes, true}, "own installation with the module": {planned, no, false}, "no license": {planned, nil, false},
+		"no source": {NewPlans(nil), yes, false},
+	} {
+		s := New(c.plans)
+		s.SetCloud(c.licensed)
+		assert.Equal(t, c.want, s.Cloud(), name)
+	}
+	assert.False(t, (*Service)(nil).Cloud())
+}

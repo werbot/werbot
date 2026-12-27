@@ -103,7 +103,7 @@ closed OrganizationService AddDomain VerifyDomain DeleteDomain DeleteOrganizatio
 closed PolicyService SetResourceRules CreateCommandRule UpdateCommandRule DeleteCommandRule CreateClassRule DeleteClassRule CreateCustomPolicy
 closed PolicyService UpdateCustomPolicy DeleteCustomPolicy CreatePathRule UpdatePathRule DeletePathRule CreateTerminalRule DeleteTerminalRule
 closed PolicyService CreateMFARule UpdateMFARule DeleteMFARule
-closed ProfileService UpdateProfile ChangePassword RequestAccountDeletion ConfirmAccountDeletion
+closed ProfileService UpdateProfile CancelEmailChange ChangePassword RequestAccountDeletion ConfirmAccountDeletion
 closed ResourcePresetService CreateResourcePreset UpdateResourcePreset DeleteResourcePreset
 closed ResourceService UpdateResource CreateResource DeleteResource SetCredential ClearCredential ClearHostKey
 closed SSHKeyService AddSSHKey UpdateSSHKey DeleteSSHKey
@@ -142,7 +142,7 @@ func post(path string) *http.Request { return httptest.NewRequest(http.MethodPos
 // gate follows it. A method that nobody decided about fails here, and the gate refuses it.
 func TestSupportDecidesEveryProcedure(t *testing.T) {
 	want, lines := decided(t)
-	assert.Equal(t, map[string]int{"open": 67, "test": 1, "own": 16, "field": 1, "closed": 137}, lines,
+	assert.Equal(t, map[string]int{"open": 67, "test": 1, "own": 16, "field": 1, "closed": 138}, lines,
 		"a changed count changes what docs/support-access.md promises")
 	seen := map[string]bool{}
 	protoregistry.GlobalFiles.RangeFilesByPackage("werbot.v1", func(fd protoreflect.FileDescriptor) bool {

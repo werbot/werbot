@@ -181,6 +181,7 @@ test('a limit that names a time shows it in the zone of the reader', () => {
 	const shown = (text: string, code = Code.ResourceExhausted) => errorMessage(new ConnectError(`${text}: too many requests`, code));
 	expect(shown(`too many invitations, possible again at ${at}`)).toBe(m.error_invite_too_many({ time }));
 	expect(shown(`too many letters to this address, possible again at ${at}`)).toBe(m.error_letters_too_many({ time }));
+	expect(shown(`too many changes of the email, possible again at ${at}`)).toBe(m.error_email_change_too_many({ time }));
 	expect(shown(`too many of something, possible again at ${at}`)).toBe(m.error_resource_exhausted());
 	expect(shown(`too many invitations, possible again at ${at}`, Code.Unavailable)).toBe(m.error_unavailable());
 });

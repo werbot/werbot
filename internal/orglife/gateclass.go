@@ -120,6 +120,7 @@ var procedures = map[string]served{
 	werbotv1connect.MFAChallengeServiceConfirmChallengeProcedure:   always,
 	werbotv1connect.ProfileServiceGetProfileProcedure:              always,
 	werbotv1connect.ProfileServiceUpdateProfileProcedure:           always,
+	werbotv1connect.ProfileServiceCancelEmailChangeProcedure:       always,
 	werbotv1connect.ProfileServiceChangePasswordProcedure:          always,
 	werbotv1connect.ProfileServiceRequestAccountDeletionProcedure:  always,
 	werbotv1connect.ProfileServiceConfirmAccountDeletionProcedure:  always,
