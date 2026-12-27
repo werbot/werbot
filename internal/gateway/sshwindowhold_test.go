@@ -84,19 +84,19 @@ func theConn(t *testing.T, b *windowBudget) *connWindow {
 // input. MaxSessions does not bound them, so the budget and the channel count must.
 func TestWindowHoldsEndedChannels(t *testing.T) {
 	const channels = 40
-	run := func(t *testing.T, limit int64) (*windowBudget, *connWindow, int64, *gossh.Client) {
-		b := newTestBudget(limit)
+	run := func(t *testing.T, b *windowBudget, input int) (*connWindow, int64, *gossh.Client) {
 		e := holdSSH(t, b)
 		c, _ := e.deafClient(t)
 		cw := theConn(t, b)
 		before := sshWindowHeap()
 		for range channels {
-			e.endMuted(t, e.startMuted(t, c, "wait", windowChannelWindowSize), "max_duration")
+			e.endMuted(t, e.startMuted(t, c, "wait", input), "max_duration")
 		}
-		return b, cw, sshWindowHeap() - before, c
+		return cw, sshWindowHeap() - before, c
 	}
 	t.Run("counted", func(t *testing.T) {
-		b, cw, held, c := run(t, 1<<40)
+		b := newTestBudget(1 << 40)
+		cw, held, c := run(t, b, windowChannelWindowSize)
 		require.Greater(t, held, int64(channels*windowChannelWindowSize), "the channels hold their input")
 		assert.Greater(t, b.total(), held, "the budget shows it")
 		assert.EqualValues(t, channels, cw.chans.Load())
@@ -110,12 +110,22 @@ func TestWindowHoldsEndedChannels(t *testing.T) {
 	})
 	t.Run("evicted", func(t *testing.T) {
 		const limit = 48 << 20
-		b, cw, held, c := run(t, limit)
-		b.drainVictims(b.recomputeAndEvict(time.Now()))
+		b := newTestBudget(limit)
+		cw, held, c := run(t, b, windowChannelWindowSize)
 		assert.Less(t, held, int64(limit), "eviction frees the input")
-		require.Eventually(t, func() bool { return b.draining.Load() == 0 }, 5*time.Second, 5*time.Millisecond, "freed without the answer of the client")
-		assert.LessOrEqual(t, b.total(), int64(limit))
+		b.drainVictims(b.recomputeAndEvict(time.Now()))
+		require.Eventually(t, func() bool { return b.draining.Load() == 0 && b.total() <= limit }, 5*time.Second, 5*time.Millisecond, "freed without the answer of the client")
 		assert.EqualValues(t, channels, cw.chans.Load(), "x/crypto still has them all")
+		requireAlive(t, c)
+	})
+	t.Run("one pass starts the next", func(t *testing.T) { // it sheds less than is enough, and no input comes any more
+		const limit = 48 << 20
+		b := newTestBudget(limit)
+		b.lastReco.Store(time.Now().Add(time.Hour).UnixNano()) // no pass by the input itself
+		_, _, c := run(t, b, limit*7/10/channels)              // under the ceiling: it does not wait
+		require.Greater(t, b.total(), int64(limit))
+		b.drainVictims(b.recomputeAndEvict(time.Now()))
+		require.Eventually(t, func() bool { return b.draining.Load() == 0 && b.total() <= limit }, 5*time.Second, 5*time.Millisecond)
 		requireAlive(t, c)
 	})
 }

@@ -87,6 +87,32 @@ func TestDrainEnds(t *testing.T) {
 	}
 }
 
+// inputChannel is a channel with input.
+type inputChannel struct {
+	gossh.Channel
+	in *slowInput
+}
+
+func (c inputChannel) Read(p []byte) (int, error) { return c.in.Read(p) }
+func (c inputChannel) Close() error               { return nil }
+
+// What the drain of a shed channel reads leaves the live estimate at once, before a pass.
+func TestDrainCountsAsRead(t *testing.T) {
+	const input = 1000 * 1000
+	b := newTestBudget(1 << 20)
+	cw := &connWindow{}
+	ch := &windowChannel{Channel: inputChannel{in: &slowInput{left: input, size: 1000}}, cw: cw, budget: b}
+	b.register(cw, ch, uuid.New())
+	cw.wireIn.Store(input)
+	channels, _ := b.recomputeAndEvict(time.Now())
+	require.Len(t, channels, 1)
+	require.Positive(t, b.draining.Load())
+	b.recomputing.Store(true) // holds back the pass after the drain: it starts the count anew
+	b.drainVictims(channels, nil)
+	require.Eventually(t, func() bool { return b.draining.Load() == 0 && b.payloadReadSince.Load() == input }, 5*time.Second, time.Millisecond)
+	assert.Less(t, b.live(), b.limit)
+}
+
 // stderrChannel tells the size of the buffer that waits for its extended data.
 type stderrChannel struct {
 	gossh.Channel

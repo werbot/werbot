@@ -123,6 +123,7 @@ type deafConn struct {
 	net.Conn
 	deaf  atomic.Bool
 	slow  atomic.Bool   // 1 KiB every 2 ms: what is on its way needs far more than stuckGraceTest
+	pause atomic.Int64  // slow: wait so much longer before each
 	got   atomic.Int64  // bytes read
 	awake chan struct{} // closed: a deaf client reads on
 	gone  chan struct{}
@@ -132,7 +133,7 @@ type deafConn struct {
 func (c *deafConn) Read(p []byte) (int, error) {
 	if c.slow.Load() {
 		p = p[:min(len(p), 1<<10)]
-		<-time.After(2 * time.Millisecond)
+		<-time.After(2*time.Millisecond + time.Duration(c.pause.Load()))
 	}
 	n, err := c.Conn.Read(p)
 	c.got.Add(int64(n))
@@ -153,8 +154,9 @@ func (c *deafConn) wake() {
 }
 
 func (c *deafConn) Close() error {
+	err := c.Conn.Close() // first: the reader that wakes closes it too, and the second one gets an error
 	c.once.Do(func() { close(c.gone) })
-	return c.Conn.Close()
+	return err
 }
 
 // openKinds opens a session of each kind on a client of a resource "flood"; the

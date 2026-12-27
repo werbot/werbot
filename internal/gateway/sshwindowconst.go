@@ -45,7 +45,11 @@ const (
 	// Charged to EVERY tracked connection so Λ and the eviction basis stay conservative; small
 	// against a 2 MiB window, so it barely moves the throttle.
 	windowConnXfer   = 20 << 10
-	windowDrainGrace = 10 * time.Second      // time a wedged channel Close may block before the connection is force-closed
+	windowDrainGrace = 10 * time.Second      // time a wedged channel Close may block before the connection is force-closed, unless its client takes output
+	windowDrainMin   = 160 << 10             // what a client takes at least in each windowDrainGrace to keep it
+	windowDrainMax   = 4 * time.Minute       // the end of that
+	windowStallMax   = 5 * time.Second       // time a client may take nothing while its connection lost a channel and the budget is over the ceiling
+	windowStallAll   = time.Second           // time to give a shed channel back while everybody waits, over the highest ceiling
 	windowDrainIdle  = 50 * time.Millisecond // a drain that got nothing for that long has emptied the buffer
 	windowTick       = time.Second           // sweeper period
 	// windowStuckMin is what a channel holds at least to count as stuck. Below it there is no

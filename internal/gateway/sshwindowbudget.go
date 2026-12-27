@@ -49,9 +49,11 @@ type windowBudget struct {
 
 	mu         sync.Mutex
 	conns      map[*connWindow]*connTrack
-	lastLog    time.Time           // under mu: last time the "budget full" log fired
-	evicted    map[uuid.UUID]int64 // under mu: per-person eviction tally (diagnosis; nil disables)
-	drainingBy map[uuid.UUID]int64 // under mu: per-person share of b.draining (evicted memory not yet freed); keeps the hot aggregation complete
+	lastLog    time.Time                    // under mu: last time the "budget full" log fired
+	evicted    map[uuid.UUID]int64          // under mu: per-person eviction tally (diagnosis; nil disables)
+	drainingBy map[uuid.UUID]int64          // under mu: per-person share of b.draining (evicted memory not yet freed); keeps the hot aggregation complete
+	shed       map[*windowChannel]struct{}  // under mu: evicted channels whose memory is not freed yet
+	stalls     map[*connWindow]*windowStall // under mu: their connections (stalledLocked)
 }
 
 // evictedOf reports how many of person's holders eviction has shed (diagnosis for the honest-break
@@ -66,31 +68,44 @@ func (b *windowBudget) evictedOf(person uuid.UUID) int64 {
 }
 
 func newWindowBudget() *windowBudget {
-	b := &windowBudget{limit: windowLimit(), conns: map[*connWindow]*connTrack{}, relief: make(chan struct{}), evicted: map[uuid.UUID]int64{}, drainingBy: map[uuid.UUID]int64{}}
+	b := &windowBudget{limit: windowLimit(), conns: map[*connWindow]*connTrack{}, relief: make(chan struct{}), evicted: map[uuid.UUID]int64{}, drainingBy: map[uuid.UUID]int64{}, shed: map[*windowChannel]struct{}{}}
 	b.invMargin.Store(1 << 62) // starts high; each recompute lowers it to the min Λ−T margin seen
 	return b
 }
 
-// basisLocked is the TOTAL memory the budget decides eviction on: the live estimate of every
-// connection PLUS the evicted memory still draining. The per-person aggregation (hotLocked)
-// sums to exactly this, so with the budget over its limit and few people one person must hold
-// more than a quarter — the hot filter then always engages and never sheds an honest holder
-// under the global fallback. Caller holds b.mu.
-func (b *windowBudget) basisLocked() int64 {
-	return b.totalLocked() + b.draining.Load()
+// chargeShedLocked charges ch, an evicted channel, with bytes to the total and to its owner,
+// both under b.mu so that they move together (hotLocked). Caller holds b.mu.
+func (b *windowBudget) chargeShedLocked(ch *windowChannel, bytes int64) {
+	d := bytes - ch.drainBytes
+	ch.drainBytes = bytes
+	ch.cw.shed += d
+	b.draining.Add(d)
+	if b.drainingBy[ch.drainPerson] += d; b.drainingBy[ch.drainPerson] <= 0 {
+		delete(b.drainingBy, ch.drainPerson)
+	}
 }
 
-// releaseDrain frees the per-person and total draining accounting when an evicted channel has
-// finished draining. person is the owner recorded at eviction. Takes b.mu briefly.
-func (b *windowBudget) releaseDrain(person uuid.UUID, bytes int64) {
-	b.mu.Lock()
-	b.draining.Add(-bytes) // under b.mu so the total and the per-person split move together (strict basisLocked invariant)
-	if b.drainingBy != nil {
-		if b.drainingBy[person] -= bytes; b.drainingBy[person] <= 0 {
-			delete(b.drainingBy, person)
+// measureShedLocked charges the shed channels. Each sees all input of its connection since it
+// was last empty, so their sum would count the same input many times. Caller holds b.mu.
+func (b *windowBudget) measureShedLocked() {
+	left := map[*connWindow]int64{}
+	for ch := range b.shed {
+		if _, seen := left[ch.cw]; !seen {
+			left[ch.cw] = ch.cw.unread() * windowKNum / windowKDen
 		}
+		n := min(ch.occupancy(), left[ch.cw])
+		left[ch.cw] -= n
+		b.chargeShedLocked(ch, n)
 	}
-	b.mu.Unlock()
+}
+
+// releaseDrain takes ch, an evicted channel that is drained, out of the accounting. Takes
+// b.mu briefly.
+func (b *windowBudget) releaseDrain(ch *windowChannel) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.chargeShedLocked(ch, 0)
+	delete(b.shed, ch)
 }
 
 // attachMetrics wires the budget's gauge, eviction counter and logger to m once the front
@@ -196,8 +211,8 @@ func (b *windowBudget) estimate(t *connTrack) int64 {
 		if !ch.slotted.Load() {
 			sum += windowChannelBase
 		}
-		sum += ch.occupancy()
 	}
+	sum += t.held()
 	if !hasSession(t) {
 		// The sessionless base is the measured idle cost plus the transport/bufio bytes the
 		// connection has pulled off the wire beyond its channel windows, capped.

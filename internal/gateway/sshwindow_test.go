@@ -168,18 +168,22 @@ func TestWindowBudgetDrainedResetStaysZero(t *testing.T) {
 	require.Equal(t, int64(windowConnXfer+windowConnBase+windowConnWireCap+windowChannelBase), b.total())
 }
 
-// the blocked-read reset — a Read that has been waiting since the
+// the blocked-read reset — a Read that has been waiting for data since the
 // previous tick means the buffer is empty, so the baseline resets.
 func TestWindowBudgetBlockedReadResets(t *testing.T) {
 	cw := &connWindow{}
-	ch := &windowChannel{cw: cw}
+	ch := &windowChannel{cw: cw, Channel: freeChannel{}}
 	cw.wireIn.Store(50 << 20)
 	ch.readSeq.Store(7)
 	ch.inRead.Store(true) // a Read is blocking (empty buffer)
 	ch.lastTickSeq.Store(7)
 	ch.maybeResetBlocked()
+	require.Eventually(t, func() bool { return !ch.asking.Load() }, 5*time.Second, time.Millisecond)
 	require.Equal(t, int64(50<<20), ch.baseline.Load(), "a blocked read resets the baseline")
 	require.Zero(t, ch.occupancy())
+	last := ch.lastEmpty.Load()
+	require.Eventually(t, func() bool { ch.maybeResetBlocked(); return ch.lastEmpty.Load() > last }, 5*time.Second, time.Millisecond, "it stays LIVE while nothing comes")
+	require.False(t, ch.asking.Load(), "and nothing is asked for it")
 
 	// a stuck channel is NOT in a Read: its relay is blocked downstream, so no reset
 	ch2 := &windowChannel{cw: cw}
@@ -524,7 +528,7 @@ func TestWindowBudgetEvictionLogsTopHolders(t *testing.T) {
 // is seeded to now so registerConn does not fire a surprise async recompute during setup;
 // tests drive recomputeAndEvict explicitly.
 func newTestBudget(limit int64) *windowBudget {
-	b := &windowBudget{limit: limit, conns: map[*connWindow]*connTrack{}, relief: make(chan struct{}), evicted: map[uuid.UUID]int64{}, drainingBy: map[uuid.UUID]int64{}}
+	b := &windowBudget{limit: limit, conns: map[*connWindow]*connTrack{}, relief: make(chan struct{}), evicted: map[uuid.UUID]int64{}, drainingBy: map[uuid.UUID]int64{}, shed: map[*windowChannel]struct{}{}}
 	b.invMargin.Store(1 << 62)
 	b.lastReco.Store(time.Now().UnixNano())
 	return b
@@ -669,7 +673,10 @@ func TestWindowBudgetEvictsBiggestAndDrains(t *testing.T) {
 	// ~a window in flight, which would make it an eviction candidate; stopping the feed lets its
 	// own-connection wire catch up so the stuck channel is the sole over-limit holder.
 	close(stopSib)
-	require.Eventually(t, func() bool { return wcSib.occupancy() < 1<<20 }, 5*time.Second, 50*time.Millisecond, "sibling did not drain")
+	require.Eventually(t, func() bool {
+		wcSib.maybeResetBlocked() // as the sweeper: the last read may have filled its buffer, the question tells that nothing is left
+		return wcSib.occupancy() < 1<<20
+	}, 5*time.Second, 2*windowDrainIdle, "sibling did not drain")
 
 	runtime.GC()
 	h0 := sshWindowHeap()
@@ -912,12 +919,12 @@ func TestWindowEvictionShedsLiveWhenStuckInsufficient(t *testing.T) {
 	require.LessOrEqual(t, b.total(), b.limit*windowLowNum/windowLowDen, "reached the low-water mark")
 }
 
-// the per-person aggregation (hotLocked) sums EXACTLY to the eviction basis
-// (live estimate of every connection + all draining memory). This is what guarantees that,
-// with the budget over its limit and few people, someone always exceeds a quarter — so the hot
-// filter engages and an honest holder is never swept up by the global fallback. Draining must
-// be attributed per person (drainingBy) for the equality to hold.
-func TestWindowPerPersonSumsToBasis(t *testing.T) {
+// the per-person aggregation (hotLocked) sums EXACTLY to the live estimate of every connection
+// + all draining memory. This is what guarantees that, with the budget over its limit and few
+// people, someone always exceeds a quarter — so the hot filter engages and an honest holder is
+// never swept up by the global fallback. Draining must be attributed per person (drainingBy)
+// for the equality to hold.
+func TestWindowPerPersonSumsToTotal(t *testing.T) {
 	alice, bob := uuid.New(), uuid.New()
 	b := newTestBudget(40 << 20)
 	mk := func(p uuid.UUID, wire int64) {
@@ -935,38 +942,39 @@ func TestWindowPerPersonSumsToBasis(t *testing.T) {
 	for _, v := range perPerson {
 		sum += v
 	}
-	basis := b.basisLocked()
+	total := b.totalLocked() + b.draining.Load()
 	b.mu.Unlock()
-	require.Equal(t, basis, sum, "per-person sum must equal the eviction basis (estimate + draining)")
+	require.Equal(t, total, sum, "per-person sum must equal the estimate + draining")
 }
 
-// after alice's channels are mass-evicted their memory is still draining. The
-// next eviction pass must keep alice HOT (through drainingBy) so the honest bob stream is not
-// swept up by the global fallback. With ONE attacker, bob must survive. Proven red by dropping
-// the drainingBy term from hotLocked (then anyHot=false and bob is evicted).
+// after alice's channels are mass-evicted their memory is still draining. When live input is
+// over the limit again, the next pass must keep alice HOT (through drainingBy) so the honest
+// streams beside her are not swept up by the global fallback. Proven red by dropping the
+// drainingBy term from hotLocked (then anyHot=false and an honest stream is evicted).
 func TestWindowDrainingKeepsAttackerHotBobSurvives(t *testing.T) {
-	alice, bob := uuid.New(), uuid.New()
+	alice := uuid.New()
 	b := newTestBudget(40 << 20) // quarter = 10 MiB
-	bobCw := &connWindow{}
-	bobCw.wireIn.Store(3 << 20) // ~5 MiB live honest stream, under a quarter
-	bobCh := &windowChannel{cw: bobCw}
-	bobCh.lastEmpty.Store(time.Now().UnixNano()) // LIVE
-	b.register(bobCw, bobCh, bob)
-	aliceCw := &connWindow{}
-	aliceCw.wireIn.Store(3 << 20) // alice's few remaining live channels, also under a quarter on their own
-	b.register(aliceCw, &windowChannel{cw: aliceCw}, alice)
-	b.draining.Store(100 << 20) // alice's mass-evicted channels, still draining (well over a quarter)
-	b.drainingBy[alice] = 100 << 20
-	require.Greater(t, b.basisLocked(), b.limit, "the budget is over its limit counting draining")
-
-	chV, _ := b.recomputeAndEvict(time.Now())
-	for _, v := range chV {
-		require.NotSame(t, bobCh, v, "bob's live stream must NOT be evicted while alice drains")
+	stream := func(p uuid.UUID, wire int64) *windowChannel {
+		cw := &connWindow{}
+		cw.wireIn.Store(wire)
+		ch := &windowChannel{cw: cw}
+		ch.lastEmpty.Store(time.Now().UnixNano()) // LIVE
+		b.register(cw, ch, p)
+		return ch
 	}
-	b.mu.Lock()
-	_, ok := b.conns[bobCw]
-	b.mu.Unlock()
-	require.True(t, ok, "bob's connection survives the eviction pass")
+	for range 5 {
+		stream(uuid.New(), 5<<20) // ~8 MiB live honest stream, under a quarter
+	}
+	hers := stream(alice, 3<<20) // alice's few remaining live channels, also under a quarter on their own
+	b.draining.Store(100 << 20)  // alice's mass-evicted channels, still draining (well over a quarter)
+	b.drainingBy[alice] = 100 << 20
+	require.Greater(t, b.total(), b.limit, "the budget is over its limit without draining")
+
+	chV, connV := b.recomputeAndEvict(time.Now())
+	require.Equal(t, []*windowChannel{hers}, chV, "no honest stream is evicted while alice drains")
+	for _, cw := range connV {
+		require.Same(t, hers.cw, cw)
+	}
 }
 
 // checks the computed memory ratio holds with the current library version.

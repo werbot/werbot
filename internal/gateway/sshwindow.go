@@ -18,7 +18,11 @@ import (
 // read path stays cheap.
 type connWindow struct {
 	wireIn      atomic.Int64
+	written     atomic.Int64   // bytes of the writes to the socket that returned
 	payloadRead atomic.Int64   // total payload the gateway read on this connection
+	dropped     atomic.Int64   // total extended data of its client, which nobody gets
+	overhead    atomic.Int64   // framing and control messages up to the last time that all its channels were empty
+	shed        int64          // what its shed channels are charged with, under b.mu
 	chans       atomic.Int64   // channel opens in flight on this connection, counted from arrival by guardChannel and by takeForwarded (the per-connection cap)
 	forwarded   atomic.Int64   // of chans: connections to remote forwards
 	refusals    rate.Sometimes // limits the log of refused connections to remote forwards
@@ -144,6 +148,9 @@ type windowChannel struct {
 	readSeq        atomic.Uint64 // bumped before each underlying Read
 	lastTickSeq    atomic.Uint64 // readSeq seen at the previous sweeper tick
 	inRead         atomic.Bool   // a Read is in progress (blocked when the seq does not move)
+	mark           windowMark    // of an earlier Read, under reading
+	asking         atomic.Bool   // resetIfEmpty runs
+	ending         sync.Mutex    // CloseWrite or writeNothing runs
 	lastEmpty      atomic.Int64  // UnixNano of the last time the buffer was seen empty (resetBaseline); eviction prefers STUCK channels (not empty within windowTick) over LIVE ones
 
 	// for leave (sshwindowhold.go); set before the channel is used
@@ -154,15 +161,19 @@ type windowChannel struct {
 	ended   atomic.Bool // x/crypto ended the channel
 	left    atomic.Bool // leave ran
 
-	drainBytes  int64     // occupancy charged to b.draining at eviction, released when drained (under b.mu / own goroutine)
+	drainBytes  int64     // occupancy charged to b.draining since the eviction, measured by every pass until it is drained (under b.mu)
 	drainPerson uuid.UUID // the owner at eviction, whom drainBytes are charged to
 }
 
 // windowDrainSink discards the client's extended data and counts it as payload relayed out, so
 // the live counter Λ does not treat drained stderr as still held.
-type windowDrainSink struct{ b *windowBudget }
+type windowDrainSink struct {
+	b  *windowBudget
+	cw *connWindow
+}
 
 func (s windowDrainSink) Write(p []byte) (int, error) {
+	s.cw.dropped.Add(int64(len(p)))
 	s.b.payloadReadSince.Add(int64(len(p)))
 	return len(p), nil
 }
@@ -179,7 +190,7 @@ func newWindowChannel(ch gossh.Channel, cw *connWindow, b *windowBudget, person 
 	if ch != nil {
 		var sink io.Writer
 		if b != nil {
-			sink = windowDrainSink{b} // Λ: drained extended data counts as payload relayed out
+			sink = windowDrainSink{b, cw} // Λ: drained extended data counts as payload relayed out
 		} else {
 			sink = io.Discard
 		}
@@ -204,7 +215,9 @@ func (c *windowChannel) Read(p []byte) (int, error) {
 	c.inRead.Store(false)
 	if n > 0 {
 		c.read.Add(int64(n))
-		c.cw.payloadRead.Add(int64(n))
+		if !c.left.Load() { // else it is out of chans, and a new channel would take it for its own input that a neighbour read
+			c.cw.payloadRead.Add(int64(n))
+		}
 		c.readSinceEmpty.Add(int64(n))
 		if c.budget != nil {
 			c.budget.payloadReadSince.Add(int64(n)) // Λ: payload relayed out lowers the live counter
@@ -213,6 +226,7 @@ func (c *windowChannel) Read(p []byte) (int, error) {
 	if n < len(p) { // the read drained the buffer: the channel is empty
 		c.resetBaseline()
 	}
+	c.moveBaseline()
 	return n, err
 }
 
@@ -233,29 +247,19 @@ func (c *windowChannel) startBaseline() {
 		others = 0
 	}
 	c.others0.Store(others)
+	wire := c.cw.wireIn.Load() // before the reads: what is read meanwhile is not taken off later
 	c.connRead0.Store(c.cw.payloadRead.Load())
-	c.baseline.Store(c.cw.wireIn.Load()) // baseline no older than connRead0, so a race leaves the later gap non-negative
+	c.baseline.Store(wire)
 }
 
-// isStuck reports whether the buffer has NOT been empty within the last windowTick: the
+// isStuck reports whether the buffer has NOT been empty within the last windowTick and the time a
+// proof takes (an idle channel gets one with each tick, resetIfEmpty): the
 // relay has been held downstream (target.Write blocked) and the channel is accruing memory.
 // Eviction prefers stuck channels over LIVE ones (emptied recently), so a transient honest
 // burst is not shed before a genuinely jammed channel. A channel never emptied (lastEmpty
 // zero) reads as stuck. now comes from the caller so one recompute classifies consistently.
 func (c *windowChannel) isStuck(now time.Time) bool {
-	return now.Sub(time.Unix(0, c.lastEmpty.Load())) > windowTick
-}
-
-// maybeResetBlocked resets the baseline when a Read has been blocking since the previous
-// tick: the relay is waiting on data, so the buffer is empty. A STUCK channel is NOT in
-// a Read (its relay is blocked downstream on target.Write), so this does not fire for it
-// and it is charged. Called from the sweeper tick.
-func (c *windowChannel) maybeResetBlocked() {
-	seq := c.readSeq.Load()
-	if seq == c.lastTickSeq.Load() && c.inRead.Load() {
-		c.resetBaseline()
-	}
-	c.lastTickSeq.Store(seq)
+	return now.Sub(time.Unix(0, c.lastEmpty.Load())) > windowTick+4*windowDrainIdle
 }
 
 // occupancy is the charged unread memory of the channel: k*(wire received since the last
@@ -283,8 +287,9 @@ func (c *windowChannel) occupancy() int64 {
 	// A packet carries at most windowMaxPacketPayload payload bytes, so reading `read`
 	// bytes implies at least read/windowMaxPacketPayload packets, whose framing is wire
 	// but not occupancy. Subtract that lower bound: it cannot exceed the real read
-	// framing, so occupancy is never undercounted (no evasion).
-	gap -= read / windowMaxPacketPayload * windowMinFrame
+	// framing, so occupancy is never undercounted (no evasion). The same for neighbour:
+	// all of it came after the baseline.
+	gap -= (read/windowMaxPacketPayload + neighbour/windowMaxPacketPayload) * windowMinFrame
 	if gap <= 0 {
 		return 0
 	}

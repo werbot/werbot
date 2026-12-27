@@ -13,23 +13,25 @@ import (
 // gracefulChannelClose closes ch without stalling the caller, then drains it so x/crypto
 // reclaims the buffered packets, running done once the buffer is empty. Close
 // runs on its own goroutine; if it does not return within grace — the client stopped reading
-// its socket, so the close packet cannot be written — the whole connection (conn, may be
-// nil) is force-closed to unblock it.
-func gracefulChannelClose(ch io.ReadCloser, conn io.Closer, grace time.Duration, done func()) {
+// its socket, so the close packet cannot be written — cut (may be nil) force-closes the whole
+// connection to unblock it, or returns false and is asked again after another grace.
+func gracefulChannelClose(ch io.ReadCloser, cut func() bool, grace time.Duration, done func()) {
 	go func() {
 		closed := make(chan struct{})
 		go func() { _ = ch.Close(); close(closed) }() // may block if the client stopped reading its socket
-		select {
-		case <-closed: // Close written: let the drain finish in peace, do not kill the connection
-		case <-time.After(grace): // Close wedged: force-close the connection to unblock it
-			if conn != nil {
-				_ = conn.Close()
+		for waits := true; waits; {
+			select {
+			case <-closed: // Close written: let the drain finish in peace, do not kill the connection
+				waits = false
+			case <-time.After(grace): // Close wedged: force-close the connection to unblock it
+				waits = cut != nil && !cut()
 			}
 		}
 		// reclaim the buffered packets and what the client still sends, until it answers the
 		// close. It may never do that: the buffer is empty after a short read, at once, and when a
-		// read waits. After grace only what arrived since is in it. The size is one that no window
-		// is a multiple of; it stays as long as the client does not answer.
+		// read waits: Close is written, so no read sends a window adjust any more
+		// (sshwindowempty.go). After grace only what arrived since is in it. The size is one that
+		// no window is a multiple of; it stays as long as the client does not answer.
 		empty := sync.OnceFunc(done)
 		defer empty()
 		waits := time.AfterFunc(windowDrainIdle, empty)
@@ -37,14 +39,15 @@ func gracefulChannelClose(ch io.ReadCloser, conn io.Closer, grace time.Duration,
 		defer time.AfterFunc(grace, empty).Stop()
 		buf := make([]byte, 1000)
 		for {
+			waits.Reset(windowDrainIdle)
 			n, err := ch.Read(buf)
+			waits.Stop()
 			if err != nil {
 				return
 			}
 			if n < len(buf) {
 				empty()
 			}
-			waits.Reset(windowDrainIdle)
 		}
 	}()
 }

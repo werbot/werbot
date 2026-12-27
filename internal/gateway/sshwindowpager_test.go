@@ -98,6 +98,7 @@ func TestPausedPagerIsNotFirstVictim(t *testing.T) {
 	})
 	t.Run("the channels of a hot person are not enough", func(t *testing.T) {
 		b := newTestBudget(100 << 20)
+		b.recomputing.Store(true) // the passes are those of the test, not the ones that a discard starts
 		pager := pagerChannel(b, uuid.New(), 8<<10)
 		flood(b, uuid.New(), 17<<20, false) // 27 MiB: hot
 		for range 9 {
