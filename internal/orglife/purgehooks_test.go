@@ -3,6 +3,8 @@ package orglife
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -74,10 +76,9 @@ func TestPurgeHooks(t *testing.T) {
 func TestPurgeHookHangs(t *testing.T) {
 	t.Parallel()
 	r := newPurgerRig(t)
-	r.purger.hookTimeout = 50 * time.Millisecond
 	forever, next := make(chan struct{}), 0
 	defer close(forever)
-	r.hooks = []purgeTestHook{{module: "a", do: func(context.Context, uuid.UUID) error { <-forever; return nil }},
+	r.hooks = []purgeTestHook{{module: "a", limit: 50 * time.Millisecond, do: func(context.Context, uuid.UUID) error { <-forever; return nil }},
 		{module: "b", do: func(ctx context.Context, _ uuid.UUID) error { next++; return ctx.Err() }}}
 	begun := time.Now()
 	require.False(t, r.run(t))
@@ -87,6 +88,7 @@ func TestPurgeHookHangs(t *testing.T) {
 	assert.Equal(t, 6, r.ofA())
 	data := one[map[string]any](t, r.rig, "SELECT purge_report FROM organization WHERE id = $1", r.a.ID)
 	assert.Equal(t, false, data["hooks_done"])
+	assert.Equal(t, []string{"a"}, slices.Collect(maps.Keys(data["hooks_failing"].(map[string]any))))
 
 	r.hooks = r.hooks[1:]
 	require.False(t, r.run(t))

@@ -1,6 +1,7 @@
 package orglife
 
 import (
+	"cmp"
 	"context"
 	"iter"
 	"log/slog"
@@ -45,6 +46,7 @@ type purgeTestHook struct {
 	module string
 	do     func(ctx context.Context, org uuid.UUID) error
 	named  func() map[string]any // what it leaves; nil: the number of the look, under that of the hook
+	limit  time.Duration         // of a call; 0: HookTimeout. Only a hook that hangs has a short one
 }
 
 func newPurgerRig(t *testing.T) *purgerRig {
@@ -89,7 +91,8 @@ func (r *purgerRig) replica(t *testing.T, kind string) *Stores {
 }
 
 func (r *purgerRig) newPurger(stores *Stores) *Purger {
-	return NewPurger(r.pool, stores, PurgeDeps{
+	var p *Purger
+	p = NewPurger(r.pool, stores, PurgeDeps{
 		Holds: func(context.Context) ([]recordings.Window, error) {
 			r.looks++
 			if r.holds == nil {
@@ -100,6 +103,7 @@ func (r *purgerRig) newPurger(stores *Stores) *Purger {
 		Hooks: func() iter.Seq2[string, PurgeHook] {
 			return func(yield func(string, PurgeHook) bool) {
 				for i, h := range r.hooks {
+					p.hookTimeout = cmp.Or(h.limit, HookTimeout)
 					if !yield(h.module, func(ctx context.Context, org uuid.UUID) (map[string]any, error) {
 						err := h.do(ctx, org)
 						if h.named != nil {
@@ -119,6 +123,7 @@ func (r *purgerRig) newPurger(stores *Stores) *Purger {
 			return int(tag.RowsAffected()), err
 		},
 	}, slog.New(slog.NewTextHandler(r.log, nil)))
+	return p
 }
 
 // put stores an object without the client of the server.

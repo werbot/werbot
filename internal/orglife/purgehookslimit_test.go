@@ -101,7 +101,6 @@ func TestPurgeHookFailuresInARow(t *testing.T) {
 	run := func(want ...string) {
 		t.Helper()
 		r.purger = r.newPurger(r.stores) // the server started again
-		r.purger.hookTimeout = time.Second
 		require.False(t, r.run(t))
 		if r.gone(t) {
 			data = r.purged(t)
@@ -116,7 +115,7 @@ func TestPurgeHookFailuresInARow(t *testing.T) {
 	errA = nil
 	run(blocked + "module_hook") // b
 	r.later(t, day)
-	hang = true
+	hang, r.hooks[0].limit = true, 50*time.Millisecond
 	run(blocked + "module_hook") // both, day 6
 	r.fails(t, 2*day)
 	r.events(t)
