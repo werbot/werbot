@@ -45,7 +45,7 @@ func (c Connector) serveSFTP(ctx context.Context, s *gateway.Session) error {
 		return err
 	}
 	defer closeClient()
-	sess, target, err := openSFTP(client)
+	sess, target, err := openSFTP(ctx, client)
 	if err != nil {
 		return err
 	}
@@ -76,15 +76,16 @@ func sessionError(err error) error {
 }
 
 // openSFTP opens a target session running the sftp subsystem. The stream's
-// Close is EOF to the target and closes client (the session's own
-// connection): a target that ignores EOF cannot hold the session. The
-// target's stderr is discarded: unread, it would use up the channel window.
-func openSFTP(client *gossh.Client) (*gossh.Session, io.ReadWriteCloser, error) {
+// Close is EOF to the target, unless the gateway ended the session of ctx, and
+// closes client (the session's own connection): a target that ignores EOF
+// cannot hold the session. The target's stderr is discarded: unread, it would
+// use up the channel window.
+func openSFTP(ctx context.Context, client *gossh.Client) (*gossh.Session, io.ReadWriteCloser, error) {
 	sess, err := client.NewSession()
 	if err != nil {
 		return nil, nil, fmt.Errorf("ssh: open session: %w", err)
 	}
-	target, err := subsystem(sess, client)
+	target, err := subsystem(ctx, sess, client)
 	if err != nil {
 		_ = sess.Close()
 		return nil, nil, err
@@ -92,7 +93,7 @@ func openSFTP(client *gossh.Client) (*gossh.Session, io.ReadWriteCloser, error) 
 	return sess, target, nil
 }
 
-func subsystem(sess *gossh.Session, client io.Closer) (io.ReadWriteCloser, error) {
+func subsystem(ctx context.Context, sess *gossh.Session, client io.Closer) (io.ReadWriteCloser, error) {
 	stdin, err := sess.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -109,7 +110,12 @@ func subsystem(sess *gossh.Session, client io.Closer) (io.ReadWriteCloser, error
 		return nil, fmt.Errorf("%w: %w", errNoSubsystem, err)
 	}
 	go func() { _, _ = io.Copy(io.Discard, stderr) }() // ends with the channel
-	return stream{stdout, stdin, closeFunc(func() error { _ = stdin.Close(); return client.Close() })}, nil
+	return stream{stdout, stdin, closeFunc(func() error {
+		if cause := context.Cause(ctx); cause == nil || errors.Is(cause, context.Canceled) {
+			_ = stdin.Close()
+		}
+		return client.Close()
+	})}, nil
 }
 
 // closeFunc is a func as an io.Closer.

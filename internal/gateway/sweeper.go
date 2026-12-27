@@ -24,6 +24,10 @@ const (
 // causeSupport ends a session with the support access of its user (activeSessions.add).
 const causeSupport endCause = "support_access"
 
+// causeOverflow ends a session whose channel was shed: the gateway holds too much input that
+// nobody read, and drops that of the session.
+const causeOverflow endCause = "input_overflow"
+
 // End reasons set by the sweeper.
 const (
 	causeIdle    endCause = "idle_timeout"
@@ -34,7 +38,8 @@ const (
 // accessTaken reports whether cause ended a session because its access is gone: revoked
 // or over, over with the support access, terminated (by an administrator, the server or a
 // gate), not to be confirmed in a strict organization or by a removed gateway, or without
-// its recording. An end cause that is not listed here takes the access too. A session that
+// its recording. A session whose input was dropped counts as one: nothing more of it may
+// reach the target. An end cause that is not listed here takes the access too. A session that
 // ended by itself or whose client left has none; who signs out keeps the access.
 func accessTaken(cause error) bool {
 	c, ok := errors.AsType[endCause](cause)

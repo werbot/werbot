@@ -190,6 +190,7 @@ func EndCauses() []EndCause {
 		{Name: "time of a grant", Reason: "access_revoked", After: time.Minute,
 			Before: func(t *testing.T, g *EndGateway) { g.GrantUntil(t, time.Now().Add(time.Minute)) }},
 		{Name: "terminate", Reason: "terminated", Now: func(_ *testing.T, g *EndGateway) { g.Terminate() }},
+		{Name: "input dropped", Reason: "input_overflow", Now: func(_ *testing.T, g *EndGateway) { g.End("input_overflow") }},
 		{Name: "access revoked", Reason: "access_revoked", Now: snapshot(`forbid (principal, action, resource);`, "v2", nil)},
 		{Name: "person disabled", Reason: "access_revoked", Now: func(t *testing.T, g *EndGateway) {
 			g.snapshot(t, plainPolicies, "v2", func(s *gatewayv1.Snapshot) { s.Members = []*gatewayv1.Member{g.e.member("u2")} })

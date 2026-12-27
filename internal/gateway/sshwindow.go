@@ -154,12 +154,14 @@ type windowChannel struct {
 	lastEmpty      atomic.Int64  // UnixNano of the last time the buffer was seen empty (resetBaseline); eviction prefers STUCK channels (not empty within windowTick) over LIVE ones
 
 	// for leave (sshwindowhold.go); set before the channel is used
-	uncount func()      // out of cw.chans; nil: it is not in it
-	client  *sshClient  // of the session, held in idle
-	idle    *connIdle   // nil in tests
-	closed  atomic.Bool // Close was called
-	ended   atomic.Bool // x/crypto ended the channel
-	left    atomic.Bool // leave ran
+	uncount func()                    // out of cw.chans; nil: it is not in it
+	client  atomic.Pointer[sshClient] // of the session, held in idle; a pass may shed the channel before it is set
+	idle    *connIdle                 // nil in tests
+	closed  atomic.Bool               // Close was called
+	ended   atomic.Bool               // x/crypto ended the channel
+	left    atomic.Bool               // leave ran
+	shed    atomic.Bool               // the discard takes the rest of the input, set before it reads
+	origin  atomic.Value              // of a connection to a remote forward: its address at the target
 
 	drainBytes  int64     // occupancy charged to b.draining since the eviction, measured by every pass until it is drained (under b.mu)
 	drainPerson uuid.UUID // the owner at eviction, whom drainBytes are charged to
@@ -202,11 +204,23 @@ func newWindowChannel(ch gossh.Channel, cw *connWindow, b *windowBudget, person 
 	return wc
 }
 
-// Read counts the payload read and resets the baseline when the buffer empties:
+// Read is the Read of the session. What the session got when the channel is shed is a start of
+// the input without a gap: from then on it gets an error, never the end of the input, and a Read
+// that already waited drops what it brings.
+func (c *windowChannel) Read(p []byte) (int, error) {
+	n, err := c.take(p)
+	if c.shed.Load() {
+		c.client.Load().cut() // before the error can end the session for another reason
+		return 0, causeOverflow
+	}
+	return n, err
+}
+
+// take counts the payload read and resets the baseline when the buffer empties:
 // buffer.Read returns short (n < len(p)) exactly when it drained the buffer, so a short
 // read means the channel is now empty and nothing is unread. A shed channel has two readers,
 // its session and the discard; one at a time reads, and the state below is that of its read.
-func (c *windowChannel) Read(p []byte) (int, error) {
+func (c *windowChannel) take(p []byte) (int, error) {
 	c.reading.Lock()
 	defer c.reading.Unlock()
 	c.readSeq.Add(1)

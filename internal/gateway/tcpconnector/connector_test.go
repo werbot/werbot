@@ -3,6 +3,7 @@ package tcpconnector_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -278,3 +279,48 @@ func TestTCPRelayPanic(t *testing.T) {
 type panicStream struct{ io.ReadWriteCloser }
 
 func (panicStream) Read([]byte) (int, error) { panic("fault injected") }
+
+// An input that breaks off is not its end: the target is told only of an end. The gateway
+// ends the session before the connector sees the break.
+func TestTCPBrokenInput(t *testing.T) {
+	addr, _ := listen(t, echo)
+	for input, told := range map[error]bool{io.EOF: true, errors.New("broken off"): false} {
+		s, _ := session(t, addr)
+		ctx, end := context.WithCancel(t.Context())
+		defer end()
+		s.Stream = readErrStream{s.Stream, func() error {
+			if input != io.EOF {
+				end()
+			}
+			return input
+		}}
+		var target *halfCloser
+		dial := s.Dial
+		s.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := dial(ctx, network, addr)
+			target = &halfCloser{Conn: c}
+			return target, err
+		}
+		require.NoError(t, tcpconnector.Connector{}.Serve(ctx, s))
+		require.Equal(t, told, target.told, "%v", input)
+	}
+}
+
+// readErrStream is a stream whose Read returns what err returns.
+type readErrStream struct {
+	io.ReadWriteCloser
+	err func() error
+}
+
+func (s readErrStream) Read([]byte) (int, error) { return 0, s.err() }
+
+// halfCloser notes CloseWrite and then ends.
+type halfCloser struct {
+	net.Conn
+	told bool
+}
+
+func (c *halfCloser) CloseWrite() error {
+	c.told = true
+	return c.Close()
+}

@@ -34,7 +34,7 @@ func holdWindow(ctx ssh.Context, ch gossh.Channel, cl *sshClient) *windowChannel
 		b = cw.budget
 	}
 	wc := newWindowChannel(ch, cw, b, personOf(ctx))
-	wc.client = cl
+	wc.client.Store(cl)
 	wc.idle, _ = ctx.Value(connIdleKey{}).(*connIdle)
 	wc.idle.hold(cl)
 	return wc
@@ -66,7 +66,7 @@ func (c *windowChannel) leave() {
 	if c.uncount != nil {
 		c.uncount()
 	}
-	c.idle.free(c.client)
+	c.idle.free(c.client.Load())
 }
 
 // takeForwarded counts one more connection to a remote forward among the channels of the

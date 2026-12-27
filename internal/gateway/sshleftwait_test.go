@@ -18,7 +18,7 @@ import (
 
 func TestClientCutOff(t *testing.T) {
 	for cause, want := range map[error]bool{
-		causeRevoked: true, causeSupport: true, causeStale: true, endCause("terminated"): true, ErrStaleHeld: true, causeRemoved: true,
+		causeRevoked: true, causeSupport: true, causeStale: true, endCause("terminated"): true, ErrStaleHeld: true, causeRemoved: true, causeOverflow: true,
 		causeIdle: false, causeMax: false, causeShutdown: false, errServed: false, io.EOF: false, nil: false,
 		endCause("recording_unavailable"): false, endCause(EndReasonFilterFailed): false, endCause(endGateDenied): false,
 		causeLost: false, causeInternal: false, ErrLogout: false, context.Canceled: false, endCause("a new one"): false,

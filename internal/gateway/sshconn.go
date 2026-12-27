@@ -163,7 +163,8 @@ type channelContext struct {
 
 func newChannelContext(ctx ssh.Context) *channelContext {
 	c := &channelContext{Context: ctx, ptyTaken: make(chan struct{}), served: make(chan struct{}), client: newSSHClient()}
-	c.done, c.cancel = context.WithCancel(ctx)
+	c.done, c.client.end = context.WithCancelCause(ctx)
+	c.cancel = func() { c.client.end(nil) }
 	return c
 }
 

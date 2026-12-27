@@ -14,13 +14,21 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 )
 
-// readersSSH is a front on b whose command "read" reads its input; "wait" does nothing.
+// readersSSH is a front on b whose command "read" reads its input and "lost" drops it, because
+// its target takes nothing; "wait" does nothing.
 func readersSSH(t *testing.T, b *windowBudget) *sshEnv {
 	t.Helper()
 	cfg := Config{MaxSessions: 10}
 	withConnector(t, funcConn{typ: "flood", kinds: []Kind{KindExec, KindStream}, serve: func(ctx context.Context, s *Session) error {
-		if s.Exec.Command == "read" {
+		switch s.Exec.Command {
+		case "read":
 			go func() { _, _ = io.Copy(io.Discard, s.Exec.Stdin) }()
+		case "lost":
+			target := goneTarget{make(chan struct{})}
+			close(target.gone)
+			in := NewInput(target)
+			_, _ = CopyBuffer(in, s.Exec.Stdin)
+			_ = in.Lost(s.Exec.Stdin)
 		}
 		<-ctx.Done()
 		return nil
@@ -32,8 +40,15 @@ func readersSSH(t *testing.T, b *windowBudget) *sshEnv {
 }
 
 // A session still reads a channel that is shed, so its discard is a second reader. At the end
-// of the connection both end, and nothing keeps the input of the connection.
+// of the connection both end, and nothing keeps the input of the connection. So it is with
+// Input.Lost, which reads for a session whose target is gone.
 func TestReadersOfShedChannelEnd(t *testing.T) {
+	for _, reader := range []string{"read", "lost"} {
+		t.Run(reader, func(t *testing.T) { readersEnd(t, reader) })
+	}
+}
+
+func readersEnd(t *testing.T, reader string) {
 	b := newTestBudget(1 << 40)
 	e := readersSSH(t, b)
 	heap := sshWindowHeap()
@@ -41,13 +56,17 @@ func TestReadersOfShedChannelEnd(t *testing.T) {
 	func() { // so that nothing here keeps the connection
 		c, _ := e.deafClient(t)
 		var ins []io.Writer
-		for _, cmd := range []string{"read", "read", "read", "wait", "wait"} {
+		for _, cmd := range []string{reader, reader, reader, "wait", "wait"} {
 			s, err := c.NewSession()
 			require.NoError(t, err)
 			in, err := s.StdinPipe()
 			require.NoError(t, err)
 			require.NoError(t, s.Start(cmd))
 			ins = append(ins, in)
+			if cmd == "lost" { // the write that fails
+				_, err = in.Write([]byte("x"))
+				require.NoError(t, err)
+			}
 		}
 		for _, in := range ins[3:] {
 			_, err := in.Write(make([]byte, windowChannelWindowSize))
@@ -78,7 +97,7 @@ func TestReadersOfShedChannelEnd(t *testing.T) {
 	}()
 	stacks := make([]byte, 4<<20)
 	assert.Eventually(t, func() bool {
-		return !bytes.Contains(stacks[:runtime.Stack(stacks, true)], []byte("gateway.(*windowChannel).Read"))
+		return !bytes.Contains(stacks[:runtime.Stack(stacks, true)], []byte("gateway.(*windowChannel).take"))
 	}, 5*time.Second, 20*time.Millisecond, "a reader waits for ever")
 	assert.Eventually(t, func() bool { return sshWindowHeap()-heap < input/4 }, 5*time.Second, 20*time.Millisecond, "the input is still held")
 }

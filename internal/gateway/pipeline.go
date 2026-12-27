@@ -238,6 +238,9 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	if reason == "error" && err != nil && s.gate.closeText(reason) == "" { // a lost web stream is "error" without a connector error; a failed gate logs itself
 		p.log.Warn("session: connector failed", "session_id", s.ID, "type", c.Type(), "error", s.redact(err.Error()))
 	}
+	if reason == string(causeOverflow) {
+		p.log.Warn("session: ended, its unread input was over the memory limit of the gateway", "session_id", s.ID)
+	}
 	p.finish(ctx, s, reason)
 	if text := cmp.Or(s.gate.closeText(reason), closedText(sctx, reason)); text != "" && term != nil {
 		say(term, text) // after Serve: never concurrent with the connector's writes

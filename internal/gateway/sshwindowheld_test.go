@@ -228,7 +228,8 @@ func inputSSH(t *testing.T, b *windowBudget, sessions int) *sshEnv {
 	e := newSSHEnv(t, cfg)
 	e.m["rflood"] = uuid.New()
 	e.f.setPolicy(compileTest(t, e.m, sshPolicies, nil, res{"rflood", "flood", "flood"}))
-	return e.serveBudget(t, cfg, stuckGraceTest, b)
+	// The grace is the real one: a session whose input was dropped gives its client that long.
+	return e.serveBudget(t, cfg, 10*time.Second, b)
 }
 
 // startInput starts cmd on c, which takes its output, and returns its input.

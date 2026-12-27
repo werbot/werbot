@@ -243,10 +243,12 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.Prohibited, usageText)
 		return
 	}
-	ec := &earlyChannel{nc: nc, ctx: ctx, client: newSSHClient(), gone: make(chan struct{})}
+	cctx := newChannelContext(ctx)
+	defer cctx.cancel()
+	ec := &earlyChannel{nc: nc, ctx: cctx, client: cctx.client, gone: make(chan struct{})}
 	r := h.request(ctx, resource, kind, Window{}, net.JoinHostPort(d.Host, strconv.FormatUint(uint64(d.Port), 10)))
 	r.Accept = ec.accept
-	sess, done, err := h.open(ctx, ec.client, r)
+	sess, done, err := h.open(cctx, ec.client, r)
 	if err != nil {
 		ec.reject(openText(err, resource, kind, h.p.ctl.Policy()))
 		return
@@ -266,8 +268,8 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 	defer recoverConn(ctx, nil) // before the close, which may wait for the client
 	attach(sess, kind, ch)
 	sess.Gone = ec.gone
-	_ = h.run(ctx, ec.client, sess, c) // the pipeline logs connector errors
-	done()                             // before the close, which may wait for the client
+	_ = h.run(cctx, ec.client, sess, c) // the pipeline logs connector errors
+	done()                              // before the close, which may wait for the client
 }
 
 // request is the OpenRequest of the key that signed the handshake; a

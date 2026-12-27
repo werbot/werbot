@@ -25,7 +25,8 @@ type sshClient struct {
 	left   chan struct{} // closed by watch: no call waits for the client any more
 	once   sync.Once     // closes left: a session and its children share a client
 	grace  time.Duration
-	conn   *connIdle // the SSH connection
+	conn   *connIdle               // the SSH connection
+	end    context.CancelCauseFunc // ends the session; nil: a remote forward, which goes on without one of its channels
 	id     uuid.UUID
 	person uuid.UUID
 	ended  chan struct{} // closed once Run returned
@@ -42,6 +43,13 @@ type sshClient struct {
 }
 
 func newSSHClient() *sshClient { return &sshClient{left: make(chan struct{})} }
+
+// cut ends the session of cl because its channel was shed.
+func (cl *sshClient) cut() {
+	if cl != nil && cl.end != nil {
+		cl.end(causeOverflow)
+	}
+}
 
 // sshClientKey holds the *sshClient of a session on the context of its Run.
 type sshClientKey struct{}

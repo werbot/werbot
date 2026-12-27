@@ -358,6 +358,11 @@ var sshWindow = newWindowBudget()
 // sweepWindow starts the sweeper of sshWindow with the first gateway of the process.
 var sweepWindow = sync.OnceFunc(func() { go sshWindow.run(make(chan struct{})) })
 
+// readFunc is a Read as an io.Reader.
+type readFunc func(p []byte) (int, error)
+
+func (f readFunc) Read(p []byte) (int, error) { return f(p) }
+
 // evictDrain closes ch and drains its Read into io.Discard so the x/crypto buffer is
 // reclaimed even when the client never replies to the close (Close() alone does not free
 // it), then decrements the budget's draining counter as soon as the buffer is empty: the
@@ -384,6 +389,11 @@ func (c *windowChannel) evictDrain(grace time.Duration) {
 		release()
 		return
 	}
+	c.shed.Store(true) // before the first read of the discard
+	c.client.Load().cut()
+	if o := c.origin.Load(); o != nil && c.cw.h != nil { // its session goes on and logs nothing
+		c.cw.h.log.Warn("ssh: connection to a remote forward ended, its unread input was over the memory limit of the gateway", "session_id", c.client.Load().id, "origin", o)
+	}
 	var cut func() bool
 	if c.cw != nil {
 		cut = c.cw.cutSlow()
@@ -391,5 +401,5 @@ func (c *windowChannel) evictDrain(grace time.Duration) {
 	gracefulChannelClose(struct {
 		io.Reader // counts what the drain reads
 		io.Closer // not the one of c: that tells that the session is over
-	}{c, c.Channel}, cut, grace, release)
+	}{readFunc(c.take), c.Channel}, cut, grace, release)
 }

@@ -137,6 +137,7 @@ func openForwarded(ctx ssh.Context, conn gossh.Conn, client *sshClient, b bindAd
 		}
 		ch = holdWindow(ctx, raw, client)
 		ch.uncount = cw.leaveForwarded
+		ch.origin.Store(bindAddr{addr, port}.String())
 		ch.slotted.Store(true) // it runs under the slot of the remote forward
 		go ch.discard(reqs)
 	}

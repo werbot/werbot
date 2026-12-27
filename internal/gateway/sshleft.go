@@ -71,13 +71,14 @@ type leftCalls struct {
 // clientCutOff reports whether the client of a session that ended with cause gets only
 // the short wait, because its access is gone: revoked, over with the support access,
 // terminated (by an administrator, the server or a gate), or not to be confirmed in a
-// strict organization or by a held or removed gateway. Any other end is false, an unknown
-// one too: to close early costs a user output, to wait costs calls that are bounded. A
-// drain closes every connection itself. What still reaches the target: accessTaken.
+// strict organization or by a held or removed gateway. A session whose input was dropped
+// counts as one. Any other end is false, an unknown one too: to close early costs a user
+// output, to wait costs calls that are bounded. A drain closes every connection itself.
+// What still reaches the target: accessTaken.
 func clientCutOff(cause error) bool {
 	c, _ := errors.AsType[endCause](cause)
 	switch c {
-	case causeRevoked, causeSupport, causeStale, causeRemoved, endCause("terminated"):
+	case causeRevoked, causeSupport, causeStale, causeRemoved, causeOverflow, endCause("terminated"):
 		return true
 	}
 	return false
