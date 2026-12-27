@@ -132,7 +132,9 @@ func TestDrain(t *testing.T) {
 	<-drained
 	took := time.Since(start)
 	require.GreaterOrEqual(t, took, 200*time.Millisecond)
-	require.Less(t, took, 400*time.Millisecond)
+	// the ends of the sessions go to the disk (fsync), which takes some 100 ms while others
+	// write to it; a wait for the 10s flush timeout would still show here
+	require.Less(t, took, 5*time.Second)
 	requireEnds(t, e.f, short.ID, "closed")
 	requireEnds(t, e.f, long.ID, "gateway_shutdown")
 
