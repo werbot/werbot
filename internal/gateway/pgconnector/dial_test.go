@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -175,6 +176,43 @@ func TestDBAuthCleartextMD5(t *testing.T) {
 
 // tlsDB is a fake database presenting a certificate of ca for localhost; it
 // reports the common name of a client certificate on cn.
+// slowConn returns from its first write only once the answer is here, as on a busy host.
+type slowConn struct {
+	net.Conn
+	writes atomic.Int32
+}
+
+func (c *slowConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	if c.writes.Add(1) == 1 {
+		time.Sleep(100 * time.Millisecond)
+	}
+	return n, err
+}
+
+// After a slow write pgx reads in the background: connect ends that with a
+// ping before it takes the connection over.
+func TestConnectAfterSlowWrite(t *testing.T) {
+	f := newFakeDB(t, nil, func(b *pgproto3.Backend, _ net.Conn, _ *pgproto3.StartupMessage) {
+		if fakeLogin(b) {
+			fakeLoop(b, func(pgproto3.FrontendMessage) {})
+		}
+	})
+	cfg := &postgresv1.Config{Host: "127.0.0.1", Port: f.port, Database: "main", Username: "app", Sslmode: "disable"}
+	slow := &slowConn{}
+	pc, err := dialConfig(cfg, passwordSecret(marker), "app", nil, "main", func(ctx context.Context, network, address string) (_ net.Conn, err error) {
+		slow.Conn, err = probeDial(ctx, network, address)
+		return slow, err
+	})
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	hc, _, err := connect(ctx, pc)
+	require.NoError(t, err)
+	defer hc.Conn.Close()
+	assert.Equal(t, int32(2), slow.writes.Load(), "the login and the ping")
+}
+
 func tlsDB(t *testing.T, ca *testCert, cn chan<- string) *fakeDB {
 	t.Helper()
 	srv := newCert(t, ca, "localhost")

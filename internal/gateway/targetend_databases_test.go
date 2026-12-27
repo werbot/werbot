@@ -25,7 +25,7 @@ import (
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
 
-// servePostgres lets every client in, tells ran each query, and answers endless with rows
+// servePostgres lets every client in, tells ran each query of a session, and answers endless with rows
 // without end and every other query with no row.
 func servePostgres(ran func(query string)) func(net.Conn) {
 	return func(c net.Conn) { postgresBackend(pgproto3.NewBackend(c, c), ran) }
@@ -47,7 +47,9 @@ func postgresBackend(b *pgproto3.Backend, ran func(query string)) {
 		if err != nil || !ok {
 			return
 		}
-		ran(q.String)
+		if q.String != "-- ping" { // pgx sends it after a slow write of the login
+			ran(q.String)
+		}
 		b.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{{Name: []byte("x"), DataTypeOID: 25, DataTypeSize: -1, TypeModifier: -1}}})
 		row := &pgproto3.DataRow{Values: [][]byte{bytes.Repeat([]byte("x"), 1000)}}
 		for q.String == endless && b.Flush() == nil {

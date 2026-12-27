@@ -30,7 +30,8 @@ func fakeProxy(ctx context.Context, t *testing.T, handle func(b *pgproto3.Backen
 	return serveProxy(ctx, t, testResource(t, cfg), passwordSecret(marker), opts...)
 }
 
-// fakeLoop hands each client message to on until Terminate or the end.
+// fakeLoop hands each client message to on until Terminate or the end. It
+// answers the ping of pgx itself: after a slow write connect sends one.
 func fakeLoop(b *pgproto3.Backend, on func(pgproto3.FrontendMessage)) {
 	for {
 		msg, err := b.Receive()
@@ -39,6 +40,12 @@ func fakeLoop(b *pgproto3.Backend, on func(pgproto3.FrontendMessage)) {
 		}
 		if _, ok := msg.(*pgproto3.Terminate); ok {
 			return
+		}
+		if q, ok := msg.(*pgproto3.Query); ok && q.String == "-- ping" {
+			b.Send(&pgproto3.EmptyQueryResponse{})
+			b.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+			_ = b.Flush()
+			continue
 		}
 		on(msg)
 	}
