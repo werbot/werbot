@@ -3,6 +3,9 @@ package redisconnector
 import (
 	"context"
 	"net"
+	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -41,6 +44,56 @@ func TestLineOfAWrittenCommand(t *testing.T) {
 		_ = g.ended(t)
 		require.Equal(t, want, linesOf(g), "%d bytes short", short)
 	}
+}
+
+// TestLineOfAWrittenLongCommand: the same for a command longer than the write buffer, which
+// goes out in several writes, alone or behind another.
+func TestLineOfAWrittenLongCommand(t *testing.T) {
+	for _, first := range []string{"", enc("MULTI")} {
+		for short, want := range map[int]int{0: 1, 1: 0} {
+			conn := &longCut{left: len(first) + len(enc("SET", "cut", strings.Repeat("v", 4*bufSize))) - short}
+			g := startGW(t, startFake(t).addr, gwOpts{dial: conn.dial})
+			c := g.client(t)
+			require.Equal(t, "+PONG\r\n", c.do(t, "PING"))
+			conn.on.Store(true)
+			c.send(t, first+enc("SET", "cut", strings.Repeat("v", 4*bufSize))+enc("GET", "k"))
+			_ = g.ended(t)
+			n := 0
+			for _, e := range g.rec.Entries() {
+				require.NotEqual(t, "GET k", e.Text)
+				if strings.HasPrefix(e.Text, "SET cut v") {
+					n++
+					require.Equal(t, dbproxy.NoReply, e.Error)
+				}
+			}
+			require.Equal(t, want, n, "%d bytes short behind %q", short, first)
+		}
+	}
+}
+
+// longCut is a connection that, once on, takes left bytes more, gives them to nobody and breaks.
+type longCut struct {
+	net.Conn
+	on   atomic.Bool
+	left int
+}
+
+func (c *longCut) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	nc, err := tcpDial(ctx, network, addr)
+	c.Conn = nc
+	return c, err
+}
+
+func (c *longCut) Write(p []byte) (int, error) {
+	if !c.on.Load() {
+		return c.Conn.Write(p)
+	}
+	n := min(len(p), c.left)
+	if c.left -= n; n == len(p) {
+		return n, nil
+	}
+	_ = c.Close()
+	return n, syscall.EPIPE
 }
 
 // TestLineOfAWrittenCommandPassing: the same where frames pass through and a line does not

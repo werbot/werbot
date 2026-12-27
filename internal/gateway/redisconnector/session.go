@@ -168,35 +168,32 @@ func (c *session) settle() ([]byte, error) {
 	return c.q.idle()
 }
 
-// send writes args to the database as their canonical RESP (Ruling G4) and
-// queues sl for the reply; once frames pass through, it logs sl's line.
+// send queues sl for the reply and writes args to the database as their
+// canonical RESP (Ruling G4). sl comes first: a command longer than the write
+// buffer goes out at once, and its reply may come before Write returns. Once
+// frames pass through, no reply is waited for: send logs sl's line itself.
 func (c *session) send(args [][]byte, sl slot) error {
 	c.out = connredis.AppendCommand(c.out[:0], args)
+	sl.end = c.db.in.Sent() + int64(c.db.w.Buffered()+len(c.out))
+	if !c.pass {
+		if err := c.room(); err != nil {
+			return err
+		}
+		if err := c.q.add(sl); err != nil {
+			return err
+		}
+	}
 	_, err := c.db.w.Write(c.out)
-	sl.end = c.db.in.Sent() + int64(c.db.w.Buffered())
 	if cap(c.out) > keepBuf {
 		c.out = nil
 	}
-	switch {
-	case err != nil:
-		return err
-	case c.pass: // its line needs no reply, but the database must have it
-		if err := c.flushDB(); err != nil {
-			return err
+	if err == nil && c.pass { // its line needs no reply, but the database must have it
+		if err = c.flushDB(); err == nil {
+			c.g.Log(sl.e)
 		}
-		c.g.Log(sl.e)
-		return nil
 	}
-	if err := c.room(); err != nil {
-		return err
-	}
-	if err := c.q.add(sl); err != nil {
-		return err
-	}
-	if sl.pass {
-		c.pass = true
-	}
-	return nil
+	c.pass = c.pass || sl.pass
+	return err
 }
 
 // reply sends the gateway's reply p in its turn.
