@@ -1358,6 +1358,7 @@
 	"instance_held_reason_never": "Up to now the installation has only run with WERBOT_OUTBOUND=off, so no database and address are confirmed. Removing the variable is not enough: confirm the installation too.",
 	"instance_held_reason_off": "WERBOT_OUTBOUND=off keeps this server stopped. Remove the variable and restart the server.",
 	"instance_held_reason_off_unconfirmed": "The installation has to be confirmed as well, or the server stays stopped without the variable too.",
+	"instance_held_restored": "If you restored a backup, first set again the legal holds and the longer retentions that came after it: once the server goes on, it deletes recordings by what this database says.",
 	"instance_held_changed": "Changed",
 	"instance_held_mark_cluster": "PostgreSQL cluster",
 	"instance_held_mark_database": "database",

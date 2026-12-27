@@ -31,6 +31,7 @@
 		{#if stopped}
 			<p>{reasons[installation.reason]?.()}</p>
 			{#if installation.reason === 'switched_off' && installation.unconfirmed}<p>{m.instance_held_reason_off_unconfirmed()}</p>{/if}
+			<p>{m.instance_held_restored()}</p>
 		{/if}
 		<div class="facts">
 			<PropertyRow label={m.instance_held_address()}><span class="any">{installation.address}</span></PropertyRow>

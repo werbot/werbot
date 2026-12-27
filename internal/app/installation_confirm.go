@@ -68,7 +68,7 @@ func confirmInstallation(ctx context.Context, marks system.Installation, by, acc
 	}
 	switch {
 	case s.First:
-		return "No server of this version has run on this database yet. The first one that starts without WERBOT_OUTBOUND=off records the database and the address by itself.\n", nil
+		return "No server of this version has run on this database yet. The first one that starts without WERBOT_OUTBOUND=off records the database and the address by itself. On a restored backup or a copy start it with WERBOT_OUTBOUND=off.\n", nil
 	case code == "" && len(s.Changed) > 0:
 		return "Nothing to confirm: nobody has set up the installation yet. The next server that starts without WERBOT_OUTBOUND=off records the new values by itself:\n" + changesText(s) + off, nil
 	case code == "":

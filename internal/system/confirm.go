@@ -17,7 +17,7 @@ import (
 )
 
 // errOldSchema: the database has no marks yet.
-var errOldSchema = errors.New("the database has not been updated to this version: start the server once first, it records the database and the address by itself")
+var errOldSchema = errors.New("the database has not been updated to this version: start the server once first, on a restored backup or a copy only with WERBOT_OUTBOUND=off")
 
 // Confirm makes the marks of i those of the installation, for the instance admin with
 // the email by. Only the code of exactly this change does it (done): without it, or with

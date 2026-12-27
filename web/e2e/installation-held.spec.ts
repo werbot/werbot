@@ -83,7 +83,7 @@ test('the card says why the installation is stopped and what to do', async ({ pa
 		await page.setViewportSize(wide);
 		await page.goto('/instance/settings');
 		await expect(card.getByText(en.instance_held_stopped, { exact: true })).toBeVisible();
-		for (const text of texts) await expect(card).toContainText(text);
+		for (const text of [...texts, en.instance_held_restored]) await expect(card).toContainText(text);
 		await expect(card.getByText(command, { exact: true })).toHaveCount(confirm ? 1 : 0);
 		await expect(card.getByText(en.instance_held_changed, { exact: true })).toHaveCount(name === 'changed' ? 1 : 0);
 		await screen(page, `card-${name}`);
@@ -95,6 +95,7 @@ test('the card says why the installation is stopped and what to do', async ({ pa
 	await page.goto('/instance/settings');
 	await expect(card.getByText(en.instance_held_running, { exact: true })).toBeVisible();
 	await expect(card).toContainText(en.instance_held_cluster);
+	await expect(card).not.toContainText(en.instance_held_restored);
 	await expect(card.getByText(en.instance_held_since, { exact: true })).toHaveCount(0);
 	await expect(banner(page)).toHaveCount(0);
 	await screen(page, 'card-running');
