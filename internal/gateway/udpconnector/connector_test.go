@@ -197,10 +197,8 @@ func TestUDPMemory(t *testing.T) {
 		for f := byte(1); f <= 32; f++ {
 			ds[i].send(f, []byte("x"))
 		}
-	}
-	for _, d := range ds {
-		for range 32 {
-			d.recv(t)
+		for range 32 { // before the next session: the socket of the target drops what is too much at once
+			ds[i].recv(t)
 		}
 	}
 	runtime.GC()
