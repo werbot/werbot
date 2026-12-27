@@ -14,7 +14,7 @@ A binding (or a grant) lets a user open a resource; on an `ssh` resource it allo
 - `ssh -t user+resource@gateway <command>` is a terminal with a command: it runs only where a plain shell would open. Under a terminal rule it is refused with `Interactive shell is not allowed on <resource>`; an exec without `-t` is not affected.
 - The decision runs on the gateway, from the policy snapshot it already holds; the server is asked only for approvals.
 
-The check fails closed: a command that cannot be parsed, an empty one or one longer than 64 KiB is `opaque`, and an error while a policy is evaluated denies.
+The check fails closed: a command that cannot be parsed, an empty one or one longer than 64 KiB is `opaque`, and an error while a policy is evaluated denies. A command whose text can be read in more than one way, such as a script with Windows line ends (CR LF), keeps the classes and paths the gateway found and is `opaque` besides, with an unknown path. Send scripts with LF line ends, start a here-document on a line that opens no group or loop, give it a plain end word that its text does not contain, and write `$(…)` in place of nested backquotes. End no comment with a backslash, put a text with quotes and special characters into a variable of its own rather than inside `${…}`, and write `&>` behind the last word of a command.
 
 ## Classes
 
@@ -31,6 +31,8 @@ The gateway parses the command as a bash command line (pipes, lists, `$(…)`, r
 | `opaque` | Scripts and unknown programs or paths (`./deploy.sh`, `/opt/app/bin/x`), `python`, `perl`, `node` and other interpreters, `bash` without `-c` or with a non-literal `-c`, `awk` and `sed` scripts that run commands or write files, `git diff --ext-diff`, `eval`, `source`, `base64 -d`, `kubectl exec`, `docker run`, an unknown subcommand of a listed tool, shell functions, and anything that does not parse |
 | `admin` | No shell command has it by itself: it is the class of administration paths of web applications ([apps-presets.md](apps-presets.md#request-classes)), and a [class override](#class-overrides) may give it to a command. |
 
+A rule that refuses classes such as `destructive` should list `opaque` too, because a command that cannot be read in full may be only `opaque`.
+
 Examples: `tail -n 50 /var/log/syslog | grep error` is `read`; `sudo systemctl restart nginx` is `privilege` and `write`; `cat ~/.ssh/id_ed25519` is `read` and `secrets`.
 
 ### Normalization
@@ -40,7 +42,7 @@ Before the table is consulted the classifier:
 - removes quotes and escapes (`r''m` and `"rm"` are `rm`);
 - strips wrappers and classifies the command they run: `env`, `command`, `busybox`, `exec`, `nohup`, `nice`, `time`, `timeout`, `stdbuf`, `xargs`, `find -exec`, and `bash -c '<literal>'` (and `sh`, `zsh`, `dash`, `ksh`), up to 8 levels deep;
 - reduces a binary in `/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, `/usr/local/bin` or `/usr/local/sbin` to its name (`/usr/bin/rm` is `rm`); any other path stays as typed and is `opaque` unless an override names it;
-- marks as `opaque` a command whose name is not literal (`$CMD`, `$(…)`) and an assignment to `PATH`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `BASH_ENV`, `ENV` or `IFS`.
+- marks as `opaque` a command whose name is not literal (`$CMD`, `$(…)`) and an assignment to `PATH`, `LD_PRELOAD`, `LD_AUDIT`, `LD_LIBRARY_PATH`, `BASH_ENV`, `ENV` or `IFS`.
 
 ### Limits of the classifier
 
@@ -48,6 +50,7 @@ The classifier is a heuristic. It reads the command line, not what the programs 
 
 - A script or an unknown program is `opaque`: the classifier cannot see inside it. Treat `opaque` as "may do anything".
 - Some `read` programs can still write files or run other programs. `git` runs programs named in the repository configuration (`diff.external`, textconv drivers, `core.fsmonitor`, `core.pager`) whatever its options; changing that configuration already needs `write`. `vi` and `vim` are `write`, yet they can run other programs too. The table knows the common writing options (`sort -o`, `date -s`, `curl -o`, …), not every one. Rule out such programs with an override or a custom policy where it matters.
+- Every command is read as bash. If the login shell of the target is another one (`dash` or another `sh`, `zsh`, `ksh`, `fish`), its meaning can differ.
 - A raw interactive shell is not checked per command; use the [command console](#command-console) where that matters.
 - A path the classifier cannot compute (a variable, a command substitution, `~user`) adds `opaque` to the command. A rule on `opaque` (such as the `opaque` → `approval` preset) therefore also catches commands whose paths are unknown.
 

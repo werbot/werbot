@@ -13,12 +13,13 @@ const fuzzMax = 1 << 16
 const fuzzHost = "db.internal"
 
 // edgeCommands are the ruled edge inputs (Ruling C12): empty, bad UTF-8, NUL,
-// 64 KiB, deep nesting, long lists and pipelines.
+// 64 KiB, deep nesting, long lists and pipelines, a name with CR.
 func edgeCommands() []string {
 	return []string{
 		"", "\xff\xfe cat x", "cat \x00 /etc/passwd", strings.Repeat("a", fuzzMax),
 		strings.Repeat("(", 200) + "ls" + strings.Repeat(")", 200),
 		strings.Repeat("ls; ", 500), strings.Repeat("cat x | ", 300) + "cat",
+		"'\r\r\n'",
 	}
 }
 
@@ -27,6 +28,9 @@ func addCommands(f *testing.F) {
 		f.Add(r.command)
 	}
 	for _, c := range edgeCommands() {
+		f.Add(c)
+	}
+	for c := range ambiguousTexts {
 		f.Add(c)
 	}
 }
@@ -136,14 +140,18 @@ func addAnalyzeSeeds(f *testing.F) {
 	for _, c := range edgeCommands() {
 		f.Add(c, "~")
 	}
+	for c := range ambiguousTexts {
+		f.Add(c, "/srv")
+	}
 }
 
 // checkNormalize: a name read back from its quoted form is the same name. A
-// quoted name over maxCommand is opaque by design, so it is not read back.
+// quoted name over maxCommand is opaque by design, so it is not read back, nor is
+// one with a CR, which the parser drops.
 func checkNormalize(t *testing.T, cmd string) {
 	t.Helper()
 	n := Normalize(cmd)
-	if n == "" || len(quote(n)) > maxCommand {
+	if n == "" || strings.Contains(n, "\r") || len(quote(n)) > maxCommand {
 		return
 	}
 	if back := Normalize(quote(n)); back != n {

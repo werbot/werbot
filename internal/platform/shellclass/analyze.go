@@ -17,11 +17,12 @@ func (c *Classifier) Analyze(command, resourceHost, cwd string) Analysis {
 
 // analyze is Analyze with the path walk w.
 func (c *Classifier) analyze(command, resourceHost, cwd string, w pathWalk) Analysis {
-	f, ok := parse(command, 0)
+	f, exact, ok := parse(command, 0)
 	if !ok {
 		return Analysis{Classes: opaque.list(), Unresolved: true}
 	}
 	s := c.classes(f, resourceHost, 0)
+	w.unresolved = !exact
 	w.file(f, scope{cwd: startCwd(cwd)})
 	if w.unresolved {
 		s |= opaque

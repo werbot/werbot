@@ -160,11 +160,15 @@ func (c *Classifier) Classify(command, resourceHost string) []Class {
 
 // script classifies a whole command line at the given nesting depth.
 func (c *Classifier) script(src, host string, depth int) set {
-	f, ok := parse(src, depth)
+	f, exact, ok := parse(src, depth)
 	if !ok {
 		return of(Opaque)
 	}
-	return c.classes(f, host, depth)
+	s := c.classes(f, host, depth)
+	if !exact {
+		s |= of(Opaque)
+	}
+	return s
 }
 
 // classes classifies a parsed command line.
@@ -185,16 +189,21 @@ func (c *Classifier) classes(f *syntax.File, host string, depth int) set {
 	return out
 }
 
-func parse(src string, depth int) (*syntax.File, bool) {
+// parse returns the syntax tree of a command line. exact is false when a shell
+// may read more commands in src than the tree holds (ambiguous).
+func parse(src string, depth int) (f *syntax.File, exact, ok bool) {
 	if depth > maxDepth || len(src) > maxCommand || strings.TrimSpace(src) == "" {
-		return nil, false
+		return nil, false, false
 	}
-	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(src), "")
-	return f, err == nil
+	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash), syntax.KeepComments(true)).Parse(strings.NewReader(src), "")
+	if err != nil {
+		return nil, false, false
+	}
+	return f, !ambiguous(src, f), true
 }
 
 // hijackVars change how later commands are found or loaded.
-var hijackVars = []string{"PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "ENV", "IFS"}
+var hijackVars = []string{"PATH", "LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "BASH_ENV", "ENV", "IFS"}
 
 func hijack(name string) set {
 	if slices.Contains(hijackVars, name) {

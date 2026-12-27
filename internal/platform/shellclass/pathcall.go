@@ -202,11 +202,12 @@ func (w *pathWalk) script(cmd word, sc scope) {
 		w.unresolved = true
 		return
 	}
-	f, ok := parse(cmd.text, sc.depth+1)
+	f, exact, ok := parse(cmd.text, sc.depth+1)
 	if !ok {
 		w.unresolved = true
 		return
 	}
+	w.unresolved = w.unresolved || !exact
 	sc.depth++
 	sc.noTilde = sc.noTilde || sc.priv
 	w.file(f, sc)

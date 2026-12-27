@@ -182,7 +182,7 @@ func normalizeName(s string) string {
 // and a binary in a system directory reduced to its base name. Other paths
 // are returned as they are; "" means the name is not literal.
 func Normalize(argv0 string) string {
-	f, ok := parse(argv0, 0)
+	f, _, ok := parse(argv0, 0)
 	if !ok {
 		return ""
 	}
