@@ -15,5 +15,6 @@ export function ssoStartHref(p: Pick<IdentityProviderRef, 'id' | 'kind'>, next: 
 /** What to say about the `?error=` that a failed identity provider callback redirects to /login with; '' for any other value. */
 export function ssoErrorText(param: string | null): string {
 	if (param === 'busy') return m.error_busy();
+	if (param === 'domain') return m.auth_domain_not_verified();
 	return param === 'oidc' || param === 'sso' ? m.auth_oidc_failed() : '';
 }

@@ -198,3 +198,8 @@ test('a refused name says what is wrong with it', () => {
 	for (const [code, said, shown] of texts) expect(errorMessage(new ConnectError(said, code))).toBe(shown);
 	expect(errorMessage(new ConnectError('something else: invalid argument', Code.InvalidArgument))).toBe(m.error_invalid_argument());
 });
+
+test('the refusal of a new person outside the verified domains says what helps', () => {
+	const e = new ConnectError('the domain is not verified by the organization, verify it or invite the person: permission denied', Code.PermissionDenied);
+	expect(errorMessage(e)).toBe(m.auth_domain_not_verified());
+});

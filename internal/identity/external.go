@@ -37,7 +37,7 @@ var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenie
 // email; else, with AllowSignup and a verified email, a new member without a
 // password. Otherwise it is ErrNoAccount, also when ref.Link refuses the
 // link as a duplicate, for a temporary member (lockProviderLogin),
-// or for a new member the refusal of an organization that
+// or for a new member ErrDomainNotVerified (requireDomain), the refusal of an organization that
 // is not active or a limits.LimitError when the plan has no place left. A
 // disabled member is ErrMembershipDisabled before anything is written. In an
 // organization that is not active the mapping of ref only takes away (syncMapping).
@@ -83,7 +83,7 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 		return err
 	})
 	if err != nil || res.MFAToken == "" {
-		return res, err
+		return res, s.externalRefused(ctx, ref, id, err)
 	}
 	return s.offerFactors(ctx, res, ref.OrgID, userID, f)
 }
@@ -163,8 +163,8 @@ func (s *Service) externalSession(ctx context.Context, tx pgx.Tx, ref IdPRef, us
 }
 
 // externalUser finds or provisions the member of id, which ref links to no
-// user; org has the limits for a new one. A member found by the email is
-// locked (GetMemberByEmail).
+// user; org has the limits for a new one, who passes requireDomain first. A
+// member found by the email is locked (GetMemberByEmail).
 func (s *Service) externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
 	if !id.EmailVerified || id.Email == "" { // an unverified email never links nor signs up
 		return uuid.Nil, ErrNoAccount
@@ -176,6 +176,9 @@ func (s *Service) externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, r
 	}
 	if !ref.AllowSignup {
 		return uuid.Nil, ErrNoAccount
+	}
+	if err := s.requireDomain(ctx, newStore(tx), ref.OrgID, email); err != nil {
+		return uuid.Nil, err
 	}
 	return s.signupUser(ctx, tx, org, ref.OrgID, id.Name, email)
 }

@@ -219,6 +219,7 @@ func TestLetterLimitStoreError(t *testing.T) {
 // provider and the operator go on: the first two send no letter.
 func TestInviteLimitLeavesProvisioning(t *testing.T) {
 	s := newLimitStand(t)
+	verifyDomain(t, s.pool, s.a, "example.com")
 	s.planState(s.a, sdk.PlanFree)
 	for i := range InvitesFree {
 		require.NoError(t, s.inviteAs(s.alice, fmt.Sprintf("p%d@example.com", i)))
@@ -244,6 +245,7 @@ func TestInviteLimitLeavesProvisioning(t *testing.T) {
 // mailbox and the invitations of the organization alone.
 func TestInviteOfMemberUsesNoLetter(t *testing.T) {
 	s := newLimitStand(t)
+	verifyDomain(t, s.pool, s.a, "example.com")
 	s.planState(s.a, sdk.PlanFree)
 	s.planState(s.b, sdk.PlanFree)
 	_, _, err := provision(t, s.svc, s.pool, s.a, ProvisionInput{Email: "victim@example.com"})
@@ -260,6 +262,7 @@ func TestInviteOfMemberUsesNoLetter(t *testing.T) {
 // letter to a proved address has a count of its own, which nobody else uses up.
 func TestDeletionLetterLimit(t *testing.T) {
 	s := newLimitStand(t)
+	verifyDomain(t, s.pool, s.a, "example.com")
 	ref := signupRef(s.pool, s.a, seedProvider(t, s.pool, s.a, "corp", true))
 	person := func(email string) context.Context {
 		in := externalIn("sub-"+email, email)
@@ -269,6 +272,9 @@ func TestDeletionLetterLimit(t *testing.T) {
 		return principal.With(t.Context(), sessionOf(t, s.svc, token))
 	}
 	first, second := person("victim@example.com"), person("victim+2@example.com")
+	// the verified domain has proved the addresses with the sign-in; SCIM makes accounts without that
+	_, err := s.pool.Exec(t.Context(), "UPDATE users SET email_verified_at = NULL WHERE email LIKE 'victim%'")
+	require.NoError(t, err)
 	for range LettersPerHour {
 		require.NoError(t, s.svc.RequestAccountDeletion(first))
 	}
@@ -278,7 +284,7 @@ func TestDeletionLetterLimit(t *testing.T) {
 	assert.Equal(t, "victim", sent[0].Data["name"])
 	require.NoError(t, s.inviteAs(s.olga, "victim@example.com"), "the other organization")
 
-	_, err := s.pool.Exec(t.Context(), "UPDATE users SET email_verified_at = now() WHERE email = 'victim+2@example.com'")
+	_, err = s.pool.Exec(t.Context(), "UPDATE users SET email_verified_at = now() WHERE email = 'victim+2@example.com'")
 	require.NoError(t, err)
 	for range LettersPerHour - 1 { // the refused one has counted for the account
 		require.NoError(t, s.svc.RequestAccountDeletion(second), "a proved address")

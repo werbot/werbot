@@ -36,6 +36,10 @@ var (
 	// removing from the organization: the access is closed, the rest of the removal is not
 	// done. After the removal the user is no member and may be provisioned again.
 	ErrRemoving = errors.New("sdk: the member is being removed")
+	// ErrDomainNotVerified refuses a new person whose email is outside the verified domains
+	// of the organization, in a cloud. It is the same whether or not the email has an
+	// account; the organization verifies the domain or invites the person.
+	ErrDomainNotVerified = errors.New("sdk: the domain is not verified by the organization")
 )
 
 // The reasons Identity.Deprovision and Identity.RevokeSessions accept.
@@ -110,8 +114,8 @@ type Identity interface {
 	// ExternalLogin signs in the user id that ref vouched for: the user linked
 	// to the subject, else the member with the verified email, else a new
 	// member when ref allows signup. Anything else is a permission error, or,
-	// for a new member, ErrOrgInactive when the organization is not active and
-	// ErrLimitReached when its plan has no place left. The mapping of ref
+	// for a new member, ErrDomainNotVerified in a cloud, ErrOrgInactive when the
+	// organization is not active and ErrLimitReached when its plan has no place left. The mapping of ref
 	// syncs the user's teams and role (an owner keeps the role). A form login
 	// (ref.Password) of a user with a second factor answers MFAToken instead
 	// of Token.
@@ -180,7 +184,8 @@ type Identity interface {
 	// looks up users of the whole installation: call it with the tx of
 	// Host.System("module:<Name>:provision").
 	// A new member is ErrOrgInactive when orgID is not active, and
-	// ErrLimitReached without a place left in its plan.
+	// ErrLimitReached without a place left in its plan. In a cloud everybody but a member is
+	// ErrDomainNotVerified before that, unless orgID verified the domain of the email.
 	// Call Host.Grant for orgID before you open tx: a plan
 	// that is not cached is asked for while tx holds a connection, and a
 	// limit that cannot be read in time does not apply. In one transaction it

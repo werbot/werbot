@@ -142,5 +142,5 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, kind string, idpI
 		args = append(args, "idp_id", idpID)
 	}
 	slog.Default().Warn("sso login failed", append(args, "step", step, "err", err)...)
-	http.Redirect(w, r, identity.LoginPage(loginFailed, err), http.StatusFound) //nolint:gosec // LoginPage is one of two fixed pages of this origin
+	http.Redirect(w, r, identity.LoginPage(loginFailed, err), http.StatusFound) //nolint:gosec // LoginPage is one of three fixed pages of this origin
 }

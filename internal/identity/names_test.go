@@ -102,6 +102,7 @@ func TestNamesRefusedWhereTyped(t *testing.T) {
 // TestNamesWithWebAddress: where organizations have plans, a typed name has no web address.
 func TestNamesWithWebAddress(t *testing.T) {
 	s := newLimitStand(t)
+	verifyDomain(t, s.pool, s.b, "corp.com")
 	const bad = "Visit evil.com"
 	_, err := s.svc.UpdateProfile(s.alice, bad, "alice@example.com", "")
 	require.EqualError(t, err, "name contains a web address: invalid argument")

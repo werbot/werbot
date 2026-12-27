@@ -73,7 +73,7 @@ The syslog `MSGID`, the CEF name and the OTLP `EventName` are the OCSF class nam
 | 3003 Authorize Session | `session.deny`, `access.grant.create`, `access.grant.revoke`, `access.request.*`, `access.break_glass.review`, `approval.*` |
 | 3004 Entity Management | `*.create`, `*.add`, `*.update`, `*.delete` and similar of other objects; `resource.host_key.pin`, `agent.run.start`/`end`/`resume`, `ca.rotation.*`, `audit_sink.disabled` |
 | 3006 Group Management | `team.*` |
-| 3007 User Management | `auth.setup`, `auth.password_reset`, `member.accept`, `member.invite`, `member.remove`, `member.role_update`, `profile.*`, `mfa.factor.*`, `ssh_key.*` |
+| 3007 User Management | `auth.setup`, `auth.password_reset`, `member.accept`, `member.create.deny`, `member.invite`, `member.remove`, `member.role_update`, `profile.*`, `mfa.factor.*`, `ssh_key.*` |
 | 3008 Role Management | `access.binding.create`, `access.binding.delete` |
 | 4001 Network Activity | `session.start`/`end`/`terminate` of `telnet`, `tcp`, `udp` and other resources |
 | 4007 SSH Activity | sessions of `ssh` resources |

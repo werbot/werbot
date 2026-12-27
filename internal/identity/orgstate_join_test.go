@@ -39,6 +39,8 @@ func (s *limitStand) joins(org uuid.UUID, idp uuid.UUID, logins ...string) map[s
 	if org == s.b {
 		admin = s.olga
 	}
+	domain := org.String() + ".example.test"
+	verifyDomain(s.t, s.pool, org, domain)
 	invited, disabled := map[string]string{}, map[string]uuid.UUID{}
 	for _, login := range logins {
 		invited[login] = invite(admin, s.t, s.svc, s.mails, "invited-"+login+"@example.com", principal.RoleMember)
@@ -51,11 +53,11 @@ func (s *limitStand) joins(org uuid.UUID, idp uuid.UUID, logins ...string) map[s
 	return map[string]wayIn{
 		"invitation": func(login string) error { return s.accept(invited[login], "invited-"+login) },
 		"provider login": func(login string) error {
-			_, err := extLogin(s.t, s.svc, signupRef(s.pool, org, idp), externalIn("sub-"+login, "ext-"+login+"@example.com"))
+			_, err := extLogin(s.t, s.svc, signupRef(s.pool, org, idp), externalIn("sub-"+login, "ext-"+login+"@"+domain))
 			return err
 		},
 		"provisioning": func(login string) error {
-			_, _, err := provision(s.t, s.svc, s.pool, org, ProvisionInput{Email: "scim-" + login + "@example.com"})
+			_, _, err := provision(s.t, s.svc, s.pool, org, ProvisionInput{Email: "scim-" + login + "@" + domain})
 			return err
 		},
 		"reactivation by a module": func(login string) error {

@@ -30,6 +30,7 @@ var sdkErrs = []struct{ core, sdk error }{
 	{identity.ErrLastOwner, sdk.ErrLastOwner},
 	{identity.ErrRemoving, sdk.ErrRemoving},
 	{identity.ErrNoOwnerSignIn, sdk.ErrNoOwnerSignIn},
+	{identity.ErrDomainNotVerified, sdk.ErrDomainNotVerified},
 	{orgstate.ErrSuspended, sdk.ErrOrgInactive},
 	{orgstate.ErrPendingDeletion, sdk.ErrOrgInactive},
 	{orgstate.ErrPurging, sdk.ErrOrgInactive},

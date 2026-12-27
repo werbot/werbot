@@ -144,6 +144,8 @@ The callback links an IdP identity to a Werbot member in this order:
 3. The IdP has `allow_signup` on (**Create a member on first sign-in**), the email is verified, no user of the installation has it and no other organization verified its domain: Werbot creates a member with the role `member` and a login made from the local part of the email. A user of another organization joins by an invitation, or through SCIM (Enterprise).
 4. Anything else: the login fails with `Sign-in with the identity provider failed.`
 
+In a cloud, where every organization has a plan of its own, an identity provider (OIDC, SAML, LDAP) and SCIM bring in a new person only when the organization [verified the domain](#verified-domains) of the address. Every other address is refused, whether it has an account or not (`the domain is not verified by the organization`), and the audit log gets `member.create.deny`, at most 10 times an hour for each kind of provider. Members keep signing in with any address. Invite a person with another address, also somebody who was removed from the organization and comes back through SCIM.
+
 Only a verified email links or creates an account. An IdP that omits the `email_verified` claim, such as Entra ID, never links by email and never provisions; users of such an IdP need an account that is linked another way, or a different IdP setup that returns the claim. A user already linked keeps signing in.
 
 A member created by signup has no password (see [Passwords](#no-password-for-idp-users)).

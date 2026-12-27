@@ -56,10 +56,14 @@ func (s *Service) admitExternal(ctx context.Context, ref IdPRef, linked uuid.UUI
 }
 
 // LoginPage is where a failed sign-in through a redirect provider ends: failed, or the page
-// that says that the server is busy, as the person can try again at once.
+// that says that the server is busy, as the person can try again at once, or that the
+// organization has to verify the domain of the email or invite the person.
 func LoginPage(failed string, err error) string {
-	if errors.Is(err, orgstate.ErrSignInBusy) {
+	switch {
+	case errors.Is(err, orgstate.ErrSignInBusy):
 		return "/login?error=busy"
+	case errors.Is(err, ErrDomainNotVerified):
+		return "/login?error=domain"
 	}
 	return failed
 }

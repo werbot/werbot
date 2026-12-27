@@ -2,12 +2,28 @@ package identity
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/domainname"
+	"github.com/werbot/werbot/internal/platform/rate"
 )
+
+// DenialsPerHour is how many refusals with ErrDomainNotVerified the audit log of an organization
+// gets in an hour for each way in: strangers cause them, and directories repeat them for ever.
+const DenialsPerHour = 10
+
+// ErrDomainNotVerified refuses a new person of an identity provider or SCIM whose
+// address is outside the verified domains of the organization (requireDomain).
+var ErrDomainNotVerified = fmt.Errorf("the domain is not verified by the organization, verify it or invite the person: %w", apperr.ErrPermissionDenied)
 
 // emailTrust is what an organization may say about an email through its
 // identity provider or SCIM: whether it or another one verified the domain of
@@ -45,3 +61,41 @@ func (t emailTrust) mayLink() bool {
 // for the whole installation: only by the domain it verified, or as the only
 // organization (owner decision O4 of stage 43).
 func (t emailTrust) mayVerify() bool { return t.DomainHere || t.OnlyOrg }
+
+// requireDomain refuses with ErrDomainNotVerified a new person whom an identity provider or
+// SCIM of the organization brings in with an email outside its verified domains. Only in a
+// cloud, where anybody can have an organization that names any address: elsewhere nobody asks.
+// Ask it before anything about the account of the email, so that the refusal is the same
+// whether there is one or not. Who changes the own email is not asked (mayCreate).
+func (s *Service) requireDomain(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) error {
+	if !s.cfg.PlanLimits.Cloud() {
+		return nil
+	}
+	ok, err := st.DomainVerified(ctx, dbq.DomainVerifiedParams{Domain: domainname.OfEmail(email), OrgID: orgID})
+	if err == nil && !ok {
+		err = ErrDomainNotVerified
+	}
+	return err
+}
+
+// externalRefused is err of ExternalLogin after the audit event of an ErrDomainNotVerified. The
+// refusal stands without the event, which has no address: the person is a stranger, who may hang
+// up before it is written.
+func (s *Service) externalRefused(ctx context.Context, ref IdPRef, id ExternalIdentity, err error) error {
+	if !errors.Is(err, ErrDomainNotVerified) {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	ok, werr := rate.Allow(ctx, s.pool, "member.create.deny:"+ref.Kind+":"+ref.OrgID.String(), DenialsPerHour, time.Hour)
+	if ok {
+		werr = dbx.InOrg(ctx, s.pool, ref.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+			return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &ref.OrgID, ActorKind: "system", Action: "member.create.deny",
+				TargetType: "identity_provider", TargetID: ref.IdPID.String(),
+				Data: map[string]any{"method": ref.Kind, "idp_id": ref.IdPID, "domain": domainname.OfEmail(normalizeEmail(id.Email))}})
+		})
+	}
+	if werr != nil {
+		s.logger().WarnContext(ctx, "the refusal of a new person is not in the audit log", "org_id", ref.OrgID, "err", werr)
+	}
+	return err
+}

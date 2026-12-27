@@ -83,6 +83,7 @@ func classCases() []classCase {
 		{"access.grant.revoke", auditNative("access.grant.revoke"), 3003, 99}, {"access.request.create", auditNative("access.request.create"), 3003, 99},
 		{"access.request.deny", auditNative("access.request.deny"), 3003, 99}, {"approval.decide", auditNative("approval.decide"), 3003, 99},
 		{"auth.setup", user("auth.setup"), 3007, 1}, {"member.accept", user("member.accept"), 3007, 1},
+		{"member.create.deny", withTarget(auditNative("member.create.deny"), "identity_provider", "p1"), 3007, 1},
 		{"member.remove", withTarget(auditNative("member.remove"), "member", testUser.String()), 3007, 3}, {"profile.delete", user("profile.delete"), 3007, 3},
 		{"member.role_update", user("member.role_update"), 3007, 16}, {"auth.password_reset", user("auth.password_reset"), 3007, 9},
 		{"profile.password_change", user("profile.password_change"), 3007, 8}, {"mfa.factor.add", user("mfa.factor.add"), 3007, 12},

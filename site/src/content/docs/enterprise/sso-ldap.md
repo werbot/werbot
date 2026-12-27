@@ -30,7 +30,7 @@ Open **Organization, LDAP** (owners change directories and are asked for their s
 | **User filter** | Finds the entry of a sign-in name; must contain `{login}`. **Active Directory** and **OpenLDAP** fill in a preset. |
 | **Group base DN**, **Resolve nested groups** | See [groups](#groups). |
 | **Enabled** | Off hides the button. |
-| **Create a member on first sign-in** | A user whose email matches no member becomes a new member. |
+| **Create a member on first sign-in** | A user whose email matches no member becomes a new member. In a cloud only under a [verified domain](/sso/#verified-domains). |
 | **Claim mapping** | Rules from groups to teams and roles. |
 
 The presets:
@@ -93,6 +93,7 @@ The core adds a suffix with the error code to each message; the web UI shows its
 | `invalid credentials: unauthenticated` | Wrong login or password, no entry or more than one entry for the login, or a disabled account. The answer is the same in every case. |
 | `identity provider unavailable: unavailable` | The directory did not answer, or TLS or the service bind failed. |
 | `no linked account: permission denied` | The user is not linked, no member has the email, and **Create a member on first sign-in** is off. |
+| `the domain is not verified by the organization, verify it or invite the person: permission denied` | Only in a cloud: the user would be a new member, and the domain of the email is not [verified](/sso/#verified-domains). |
 | `identity provider not found: not found` | The directory is disabled, deleted or not licensed. |
 | `too many requests` | More than 100 sign-in attempts a minute from one address, or more than 10 for one login from one address. |
 

@@ -14,6 +14,7 @@ test('ssoErrorText', () => {
 	expect(ssoErrorText('sso')).toBe(m.auth_oidc_failed());
 	expect(ssoErrorText('oidc')).toBe(m.auth_oidc_failed());
 	expect(ssoErrorText('busy')).toBe(m.error_busy());
+	expect(ssoErrorText('domain')).toBe(m.auth_domain_not_verified());
 	expect(ssoErrorText('other')).toBe('');
 	expect(ssoErrorText('')).toBe('');
 	expect(ssoErrorText(null)).toBe('');

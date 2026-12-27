@@ -79,7 +79,8 @@ const denied: Partial<Record<string, () => string>> = {
 	'you are no longer an instance admin': m.instance_admins_removed_self,
 	// the step-up dialog was closed
 	'mfa required': m.error_mfa_required,
-	'membership disabled': m.error_member_disabled
+	'membership disabled': m.error_member_disabled,
+	'the domain is not verified by the organization, verify it or invite the person': m.auth_domain_not_verified
 };
 const exists: Partial<Record<string, () => string>> = { 'support request already open': m.error_support_open_request };
 const exhausted: Partial<Record<string, () => string>> = {

@@ -89,6 +89,7 @@ func TestSeverityOf(t *testing.T) {
 		{"mfa fail", Native{Action: "auth.mfa.fail"}, 3},
 		{"request deny", Native{Action: "access.request.deny"}, 3},
 		{"request limit", Native{Action: "access.request.limit"}, 3},
+		{"new person refused", Native{Action: "member.create.deny"}, 3},
 		{"query deny", Native{Action: "query.query", Query: &NativeQuery{Kind: "query", Decision: "deny"}}, 3},
 		{"query allow", Native{Action: "query.query", Query: &NativeQuery{Kind: "query", Decision: "allow"}}, 1},
 		{"agent deny secrets", Native{Action: "session.deny", Actor: NativeActor{AgentRunID: &run},

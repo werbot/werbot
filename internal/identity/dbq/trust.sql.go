@@ -11,6 +11,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const domainVerified = `-- name: DomainVerified :one
+SELECT EXISTS (SELECT 1 FROM org_domain WHERE domain = $1 AND verified_at IS NOT NULL AND org_id = $2)
+`
+
+type DomainVerifiedParams struct {
+	Domain string
+	OrgID  uuid.UUID
+}
+
+// It reads no account, so its answer and its time are the same whether or not an address
+// under domain has one.
+func (q *Queries) DomainVerified(ctx context.Context, arg DomainVerifiedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, domainVerified, arg.Domain, arg.OrgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const getEmailTrust = `-- name: GetEmailTrust :one
 SELECT EXISTS (SELECT 1 FROM org_domain d WHERE d.domain = $1 AND d.verified_at IS NOT NULL AND d.org_id = $2) AS domain_here,
     EXISTS (SELECT 1 FROM org_domain d WHERE d.domain = $1 AND d.verified_at IS NOT NULL AND d.org_id <> $2) AS domain_elsewhere,

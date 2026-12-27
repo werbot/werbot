@@ -3,6 +3,7 @@ package oidclogin
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oidclogin/oidctest"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -36,6 +38,8 @@ type stand struct {
 	org   uuid.UUID
 	admin principal.Principal
 	idp   IdP
+	plans *limits.Plans   // without a source
+	limit *limits.Service // of plans
 }
 
 func newStand(t *testing.T) *stand {
@@ -52,7 +56,9 @@ func newStand(t *testing.T) *stand {
 	var h http.Handler
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
 	t.Cleanup(s.srv.Close)
-	s.svc = identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: box, Keys: keys})
+	s.plans = limits.NewPlans(slog.New(slog.DiscardHandler))
+	s.limit = limits.New(s.plans)
+	s.svc = identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: box, Keys: keys, PlanLimits: s.limit})
 	s.store = NewStore(app, keys, s.svc)
 	s.cfg = Config{WebURL: s.srv.URL, HashKey: bytes.Repeat([]byte{1}, 32), BlockKey: bytes.Repeat([]byte{2}, 32), HTTPClient: s.op.Client()}
 	h = Handler(s.svc, s.store, s.cfg)

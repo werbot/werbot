@@ -18,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
 func TestOIDCLoginAppliesMapping(t *testing.T) {
@@ -197,6 +198,45 @@ func TestOIDCBusySignIn(t *testing.T) {
 	require.NoError(t, tx.Rollback(t.Context()))
 	_, ok := s.session(s.login("/", nil))
 	assert.True(t, ok, "control: later")
+}
+
+// free is a source of plans in which every organization is on the plan Free.
+type free struct{}
+
+func (free) Plan(context.Context, uuid.UUID) (sdk.Plan, error) {
+	return sdk.Plan{Name: "free", State: sdk.PlanFree}, nil
+}
+
+// TestOIDCDomain: in a cloud the login page tells a new person that the domain is not verified,
+// the same whether or not the address has an account. Elsewhere, also with a source of plans,
+// the person gets an account.
+func TestOIDCDomain(t *testing.T) {
+	s := newStand(t)
+	require.NoError(t, s.plans.SetSource(free{}))
+	exec := func(query string, args ...any) {
+		t.Helper()
+		_, err := s.pool.Exec(t.Context(), query, args...)
+		require.NoError(t, err)
+	}
+	exec("UPDATE idp_oidc SET allow_signup = true")
+	other := dbtest.Org(t, s.pool)
+	exec("UPDATE users SET email = 'olga@out.example.test', email_verified_at = now() WHERE id = $1", dbtest.User(t, s.pool, other, principal.RoleMember))
+	enter := func(email string) reply {
+		s.op.SetUser("sub-"+email, map[string]any{"email": email, "email_verified": true})
+		return s.login("/", nil)
+	}
+	_, ok := s.session(enter("first@out.example.test"))
+	require.True(t, ok, "not a cloud")
+
+	s.limit.SetCloud(func() bool { return true })
+	for _, email := range []string{"free@out.example.test", "olga@out.example.test"} {
+		assert.Equal(t, "/login?error=domain", enter(email).Location, email)
+	}
+	_, ok = s.session(enter("first@out.example.test"))
+	assert.True(t, ok, "a member")
+	exec("INSERT INTO org_domain (org_id, domain, token, verified_at) VALUES ($1, 'out.example.test', repeat('x', 43), now())", s.org)
+	_, ok = s.session(enter("free@out.example.test"))
+	assert.True(t, ok, "the domain is verified")
 }
 
 // A refresh token Link cannot seal is logged as step seal.

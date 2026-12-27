@@ -52,7 +52,8 @@ var exact = map[string]mapping{
 	"access.grant.revoke": {authorizeSession, activityOther},
 
 	"auth.setup": {userManagement, 1}, "member.accept": {userManagement, 1},
-	"member.remove": {userManagement, 3}, "profile.delete": {userManagement, 3},
+	"member.create.deny": {userManagement, 1},
+	"member.remove":      {userManagement, 3}, "profile.delete": {userManagement, 3},
 	"member.role_update": {userManagement, 16}, "auth.password_reset": {userManagement, 9},
 	"profile.password_change": {userManagement, 8}, "mfa.factor.add": {userManagement, 12},
 	"mfa.factor.delete": {userManagement, 13}, "ssh_key.add": {userManagement, 18}, "ssh_key.delete": {userManagement, 19},
