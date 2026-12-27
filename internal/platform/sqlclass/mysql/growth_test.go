@@ -28,6 +28,9 @@ func TestClassifyTimeGrowsWithTheText(t *testing.T) {
 			repeated("with a as(select 1)", ",a as(select 1)", size/2) + repeated(" select 1", ",(select 1 from b)", size/2),
 			repeated("select 1", ",(select 1 from b)", size),
 		},
+		"joins":                   {repeated("select 1 from a", " join a", size/2), repeated("select 1 from a", ",a", size/2)},
+		"joins of a list":         {joins(900) + " join (" + repeated("a", ",a", size/2) + ") join a", repeated("select 1 from a", ",a", size/2)},
+		"joins of STRAIGHT_JOINs": {repeated(joins(900), " straight_join a", size), repeated("select 1 from a", " straight_join a", size)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			took := func(sql string) time.Duration {

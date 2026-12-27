@@ -3,6 +3,7 @@
 package mysql
 
 import (
+	"errors"
 	"slices"
 	"sync"
 
@@ -46,8 +47,10 @@ func classifyText(sql string) sqlclass.Result {
 	return classes(stmts, sql)
 }
 
-// parse recovers a panic of the parser: the value driver panics on some
-// long numeric literals. The parse is a pure function of sql, so the
+var errDearJoins = errors.New("mysql: too many joins")
+
+// parse recovers a panic of the parser and its lexer: the value driver panics
+// on some long numeric literals. The parse is a pure function of sql, so the
 // fallback result is deterministic.
 func parse(p *parser.Parser, sql string) (stmts []ast.StmtNode, panicked bool, err error) {
 	defer func() {
@@ -55,6 +58,9 @@ func parse(p *parser.Parser, sql string) (stmts []ast.StmtNode, panicked bool, e
 			stmts, panicked = nil, true
 		}
 	}()
+	if dearJoins(sql) {
+		return nil, false, errDearJoins
+	}
 	stmts, _, err = p.Parse(sql, "", "")
 	return stmts, false, err
 }
