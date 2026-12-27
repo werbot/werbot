@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,6 +36,7 @@ func (i Installation) Look(ctx context.Context) (s Standing, unread, err error) 
 		_, s, err = i.standing(ctx, q, cluster)
 		return err
 	})
+	s.ClusterUnread = unread != nil
 	return s, unread, err
 }
 
@@ -52,6 +54,7 @@ func (i Installation) Start(ctx context.Context) (s Standing, unread, err error)
 	if err == nil && differs {
 		s, _, err = i.settle(ctx, cluster, at, true)
 	}
+	s.ClusterUnread = unread != nil
 	return s, unread, err
 }
 
@@ -82,19 +85,24 @@ func (i Installation) settle(ctx context.Context, cluster string, at time.Time, 
 	return s, differs, err
 }
 
-// GatewaysLeft says how long the gateways on other hosts can come back to a server that
-// is held since: until the first end of a certificate that is still valid (zero: there
-// is none), and for how many it is over.
-func (i Installation) GatewaysLeft(ctx context.Context, since time.Time) (until time.Time, expired int64, err error) {
+// GatewaysLeft says how long the gateways of org on other hosts, nil: of all organizations,
+// can come back to a server that is held since: until the first end of a certificate that
+// is still valid (zero: there is none), and for how many it is over.
+func (i Installation) GatewaysLeft(ctx context.Context, since time.Time, org *uuid.UUID) (until time.Time, expired int64, err error) {
 	var r dbq.GatewaysLeftRow
 	err = i.inTx(ctx, func(q *dbq.Queries) (err error) {
-		r, err = q.GatewaysLeft(ctx, since)
+		r, err = q.GatewaysLeft(ctx, dbq.GatewaysLeftParams{Since: since, OrgID: org})
 		return err
 	})
-	if err != nil || r.Until.Unix() == 0 {
-		return time.Time{}, r.Expired, err
+	return untilOf(r), r.Expired, err
+}
+
+// untilOf is r.Until, zero for the epoch.
+func untilOf(r dbq.GatewaysLeftRow) time.Time {
+	if r.Until.Unix() == 0 {
+		return time.Time{}
 	}
-	return r.Until, r.Expired, nil
+	return r.Until
 }
 
 // cluster is the number of the PostgreSQL cluster. unread is why it cannot be read: a

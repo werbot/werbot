@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/system.proto.
  */
 export const file_werbot_v1_system: GenFile = /*@__PURE__*/
-  fileDesc("ChZ3ZXJib3QvdjEvc3lzdGVtLnByb3RvEgl3ZXJib3QudjEiEwoRR2V0VmVyc2lvblJlcXVlc3QiZAoSR2V0VmVyc2lvblJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSDgoGY29tbWl0GAIgASgJEhIKCmJ1aWxkX2RhdGUYAyABKAkSGQoRZ2VvaXBfYXR0cmlidXRpb24YBCABKAgiFgoUTGlzdENvdW50cmllc1JlcXVlc3QiJQoHQ291bnRyeRIMCgRjb2RlGAEgASgJEgwKBG5hbWUYAiABKAkiPgoVTGlzdENvdW50cmllc1Jlc3BvbnNlEiUKCWNvdW50cmllcxgBIAMoCzISLndlcmJvdC52MS5Db3VudHJ5IhQKEkdldENsaWVudElQUmVxdWVzdCIhChNHZXRDbGllbnRJUFJlc3BvbnNlEgoKAmlwGAEgASgJIhQKEkdldEZlYXR1cmVzUmVxdWVzdCKqAwoTR2V0RmVhdHVyZXNSZXNwb25zZRIPCgdlZGl0aW9uGAEgASgJEg4KBnN0YXR1cxgCIAEoCRIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghmZWF0dXJlcxgEIAMoCRIoCgZsaW1pdHMYBSABKAsyGC53ZXJib3QudjEuTGljZW5zZUxpbWl0cxImCgV1c2FnZRgGIAEoCzIXLndlcmJvdC52MS5MaWNlbnNlVXNhZ2USFgoObGxtX2NvbmZpZ3VyZWQYByABKAgSDAoEcGxhbhgIIAEoCRISCgpwbGFuX3N0YXRlGAkgASgJEkMKC3BsYW5fbGltaXRzGAogAygLMi4ud2VyYm90LnYxLkdldEZlYXR1cmVzUmVzcG9uc2UuUGxhbkxpbWl0c0VudHJ5EiwKDHVzYWdlX3BlcmlvZBgLIAEoCzIWLndlcmJvdC52MS5Vc2FnZUNvdW50cxoxCg9QbGFuTGltaXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgDOgI4ASJsCgxMaWNlbnNlVXNhZ2USFAoMYWN0aXZlX3VzZXJzGAEgASgFEhUKDWFjdGl2ZV9hZ2VudHMYAiABKAUSLwoLY29tcHV0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wMsoCCg1TeXN0ZW1TZXJ2aWNlEkkKCkdldFZlcnNpb24SHC53ZXJib3QudjEuR2V0VmVyc2lvblJlcXVlc3QaHS53ZXJib3QudjEuR2V0VmVyc2lvblJlc3BvbnNlElIKDUxpc3RDb3VudHJpZXMSHy53ZXJib3QudjEuTGlzdENvdW50cmllc1JlcXVlc3QaIC53ZXJib3QudjEuTGlzdENvdW50cmllc1Jlc3BvbnNlEkwKC0dldENsaWVudElQEh0ud2VyYm90LnYxLkdldENsaWVudElQUmVxdWVzdBoeLndlcmJvdC52MS5HZXRDbGllbnRJUFJlc3BvbnNlEkwKC0dldEZlYXR1cmVzEh0ud2VyYm90LnYxLkdldEZlYXR1cmVzUmVxdWVzdBoeLndlcmJvdC52MS5HZXRGZWF0dXJlc1Jlc3BvbnNlQpIBCg1jb20ud2VyYm90LnYxQgtTeXN0ZW1Qcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_werbot_v1_license, file_werbot_v1_usage]);
+  fileDesc("ChZ3ZXJib3QvdjEvc3lzdGVtLnByb3RvEgl3ZXJib3QudjEiEwoRR2V0VmVyc2lvblJlcXVlc3QiZAoSR2V0VmVyc2lvblJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSDgoGY29tbWl0GAIgASgJEhIKCmJ1aWxkX2RhdGUYAyABKAkSGQoRZ2VvaXBfYXR0cmlidXRpb24YBCABKAgiFgoUTGlzdENvdW50cmllc1JlcXVlc3QiJQoHQ291bnRyeRIMCgRjb2RlGAEgASgJEgwKBG5hbWUYAiABKAkiPgoVTGlzdENvdW50cmllc1Jlc3BvbnNlEiUKCWNvdW50cmllcxgBIAMoCzISLndlcmJvdC52MS5Db3VudHJ5IhQKEkdldENsaWVudElQUmVxdWVzdCIhChNHZXRDbGllbnRJUFJlc3BvbnNlEgoKAmlwGAEgASgJIhQKEkdldEZlYXR1cmVzUmVxdWVzdCLRAwoTR2V0RmVhdHVyZXNSZXNwb25zZRIPCgdlZGl0aW9uGAEgASgJEg4KBnN0YXR1cxgCIAEoCRIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghmZWF0dXJlcxgEIAMoCRIoCgZsaW1pdHMYBSABKAsyGC53ZXJib3QudjEuTGljZW5zZUxpbWl0cxImCgV1c2FnZRgGIAEoCzIXLndlcmJvdC52MS5MaWNlbnNlVXNhZ2USFgoObGxtX2NvbmZpZ3VyZWQYByABKAgSDAoEcGxhbhgIIAEoCRISCgpwbGFuX3N0YXRlGAkgASgJEkMKC3BsYW5fbGltaXRzGAogAygLMi4ud2VyYm90LnYxLkdldEZlYXR1cmVzUmVzcG9uc2UuUGxhbkxpbWl0c0VudHJ5EiwKDHVzYWdlX3BlcmlvZBgLIAEoCzIWLndlcmJvdC52MS5Vc2FnZUNvdW50cxIlCghvdXRib3VuZBgMIAEoCzITLndlcmJvdC52MS5PdXRib3VuZBoxCg9QbGFuTGltaXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgDOgI4ASJ2CghPdXRib3VuZBIPCgdzdG9wcGVkGAEgASgIEioKCGdhdGV3YXlzGAIgASgLMhgud2VyYm90LnYxLkdhdGV3YXlSZXR1cm4SLQoMaW5zdGFsbGF0aW9uGAMgASgLMhcud2VyYm90LnYxLkluc3RhbGxhdGlvbiJhCg1HYXRld2F5UmV0dXJuEikKBXVudGlsGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdleHBpcmVkGAIgASgDEhQKDGhvc3RfY2hhbmdlZBgDIAEoCCLqAQoMSW5zdGFsbGF0aW9uEg8KB2FkZHJlc3MYASABKAkSGQoRY2x1c3Rlcl91bmNoZWNrZWQYAiABKAgSDgoGcmVhc29uGAMgASgJEhMKC3VuY29uZmlybWVkGAQgASgIEg8KB2NoYW5nZWQYBSADKAkSGQoRY29uZmlybWVkX2FkZHJlc3MYBiABKAkSMQoNc3RvcHBlZF9zaW5jZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoIZ2F0ZXdheXMYCCABKAsyGC53ZXJib3QudjEuR2F0ZXdheVJldHVybiJsCgxMaWNlbnNlVXNhZ2USFAoMYWN0aXZlX3VzZXJzGAEgASgFEhUKDWFjdGl2ZV9hZ2VudHMYAiABKAUSLwoLY29tcHV0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wMsoCCg1TeXN0ZW1TZXJ2aWNlEkkKCkdldFZlcnNpb24SHC53ZXJib3QudjEuR2V0VmVyc2lvblJlcXVlc3QaHS53ZXJib3QudjEuR2V0VmVyc2lvblJlc3BvbnNlElIKDUxpc3RDb3VudHJpZXMSHy53ZXJib3QudjEuTGlzdENvdW50cmllc1JlcXVlc3QaIC53ZXJib3QudjEuTGlzdENvdW50cmllc1Jlc3BvbnNlEkwKC0dldENsaWVudElQEh0ud2VyYm90LnYxLkdldENsaWVudElQUmVxdWVzdBoeLndlcmJvdC52MS5HZXRDbGllbnRJUFJlc3BvbnNlEkwKC0dldEZlYXR1cmVzEh0ud2VyYm90LnYxLkdldEZlYXR1cmVzUmVxdWVzdBoeLndlcmJvdC52MS5HZXRGZWF0dXJlc1Jlc3BvbnNlQpIBCg1jb20ud2VyYm90LnYxQgtTeXN0ZW1Qcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_werbot_v1_license, file_werbot_v1_usage]);
 
 /**
  * @generated from message werbot.v1.GetVersionRequest
@@ -165,6 +165,7 @@ export const GetFeaturesRequestSchema: GenMessage<GetFeaturesRequest> = /*@__PUR
  * With status "none" fields 3-5 are empty. Only instance admins get
  * expires_at, limits and usage. Fields 8-11 are about the caller's
  * organization; only its owners and admins get plan_limits and usage_period.
+ * Field 12 is about the installation; Outbound says who gets which part.
  *
  * @generated from message werbot.v1.GetFeaturesResponse
  */
@@ -239,6 +240,11 @@ export type GetFeaturesResponse = Message<"werbot.v1.GetFeaturesResponse"> & {
    * @generated from field: werbot.v1.UsageCounts usage_period = 11;
    */
   usagePeriod?: UsageCounts | undefined;
+
+  /**
+   * @generated from field: werbot.v1.Outbound outbound = 12;
+   */
+  outbound?: Outbound | undefined;
 };
 
 /**
@@ -247,6 +253,151 @@ export type GetFeaturesResponse = Message<"werbot.v1.GetFeaturesResponse"> & {
  */
 export const GetFeaturesResponseSchema: GenMessage<GetFeaturesResponse> = /*@__PURE__*/
   messageDesc(file_werbot_v1_system, 8);
+
+/**
+ * Whether the server acts by itself. A stopped one answers the API and the web
+ * interface, but sessions, mail and background jobs wait for its operator.
+ *
+ * @generated from message werbot.v1.Outbound
+ */
+export type Outbound = Message<"werbot.v1.Outbound"> & {
+  /**
+   * @generated from field: bool stopped = 1;
+   */
+  stopped: boolean;
+
+  /**
+   * While stopped, for owners and admins of an organization with gateways on
+   * other hosts, not for support access: the gateways of the organization.
+   *
+   * @generated from field: werbot.v1.GatewayReturn gateways = 2;
+   */
+  gateways?: GatewayReturn | undefined;
+
+  /**
+   * Only for instance admins.
+   *
+   * @generated from field: werbot.v1.Installation installation = 3;
+   */
+  installation?: Installation | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.Outbound.
+ * Use `create(OutboundSchema)` to create a new message.
+ */
+export const OutboundSchema: GenMessage<Outbound> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_system, 9);
+
+/**
+ * How gateways on other hosts come back to a server that is stopped.
+ *
+ * @generated from message werbot.v1.GatewayReturn
+ */
+export type GatewayReturn = Message<"werbot.v1.GatewayReturn"> & {
+  /**
+   * By themselves until then: the first of their certificates that is still
+   * valid ends. unset: none is valid.
+   *
+   * @generated from field: google.protobuf.Timestamp until = 1;
+   */
+  until?: Timestamp | undefined;
+
+  /**
+   * Gateways whose certificate has ended since the stop: they have to be
+   * connected again.
+   *
+   * @generated from field: int64 expired = 2;
+   */
+  expired: bigint;
+
+  /**
+   * The server has another host name than before: all of them have to be
+   * connected again.
+   *
+   * @generated from field: bool host_changed = 3;
+   */
+  hostChanged: boolean;
+};
+
+/**
+ * Describes the message werbot.v1.GatewayReturn.
+ * Use `create(GatewayReturnSchema)` to create a new message.
+ */
+export const GatewayReturnSchema: GenMessage<GatewayReturn> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_system, 10);
+
+/**
+ * Installation compares this server with the confirmed installation. Fields 3 to
+ * 8 are only set while the server is stopped.
+ *
+ * @generated from message werbot.v1.Installation
+ */
+export type Installation = Message<"werbot.v1.Installation"> & {
+  /**
+   * The address of this server, host[:port].
+   *
+   * @generated from field: string address = 1;
+   */
+  address: string;
+
+  /**
+   * The server cannot read the number of its PostgreSQL cluster, so it does
+   * not notice a copy of the whole cluster under the same address.
+   *
+   * @generated from field: bool cluster_unchecked = 2;
+   */
+  clusterUnchecked: boolean;
+
+  /**
+   * changed: another database or address than the confirmed one.
+   * never_confirmed: only started with WERBOT_OUTBOUND=off yet.
+   * switched_off: WERBOT_OUTBOUND=off.
+   *
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+
+  /**
+   * The installation has to be confirmed with the command, also when reason is
+   * switched_off.
+   *
+   * @generated from field: bool unconfirmed = 4;
+   */
+  unconfirmed: boolean;
+
+  /**
+   * What differs from the confirmed installation: cluster, database, table,
+   * address.
+   *
+   * @generated from field: repeated string changed = 5;
+   */
+  changed: string[];
+
+  /**
+   * @generated from field: string confirmed_address = 6;
+   */
+  confirmedAddress: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp stopped_since = 7;
+   */
+  stoppedSince?: Timestamp | undefined;
+
+  /**
+   * All gateways on other hosts. unset: there are none to wait for.
+   *
+   * @generated from field: werbot.v1.GatewayReturn gateways = 8;
+   */
+  gateways?: GatewayReturn | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.Installation.
+ * Use `create(InstallationSchema)` to create a new message.
+ */
+export const InstallationSchema: GenMessage<Installation> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_system, 11);
 
 /**
  * The last count of active people and agents over 30 days.
@@ -277,7 +428,7 @@ export type LicenseUsage = Message<"werbot.v1.LicenseUsage"> & {
  * Use `create(LicenseUsageSchema)` to create a new message.
  */
 export const LicenseUsageSchema: GenMessage<LicenseUsage> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_system, 9);
+  messageDesc(file_werbot_v1_system, 12);
 
 /**
  * @generated from service werbot.v1.SystemService

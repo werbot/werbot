@@ -26,8 +26,10 @@ const heldPoll = 10 * time.Second
 type installation struct {
 	marks  system.Installation
 	logger *slog.Logger
-	every  time.Duration             // between two looks of remind
-	since  atomic.Pointer[time.Time] // of the stop; nil: the server acts
+	every  time.Duration // between two looks of remind
+	// how the server stands to the installation: since its start, and a held one since
+	// its last look. nil: before the start
+	standing atomic.Pointer[system.Standing]
 }
 
 func newInstallation(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) *installation {
@@ -55,6 +57,7 @@ func (i *installation) hold(ctx context.Context) (*hold, error) {
 	if unread != nil {
 		i.logger.Warn("cannot read the PostgreSQL cluster number, a copy of the database is harder to notice", "error", unread)
 	}
+	i.standing.Store(&s)
 	if s.Held == "" {
 		switch {
 		case s.First:
@@ -65,7 +68,6 @@ func (i *installation) hold(ctx context.Context) (*hold, error) {
 		}
 		return nil, nil
 	}
-	i.since.Store(&s.Since)
 	i.report(ctx, s)
 	h := newHold(func(ctx context.Context) bool { return i.wait(ctx, unread != nil) })
 	h.since = s.Since
@@ -87,11 +89,15 @@ func (i *installation) wait(ctx context.Context, unread bool) bool {
 // has read and that cannot be read now confirms nothing: it may be the one that differs.
 func (i *installation) confirmed(ctx context.Context, unread bool) bool {
 	s, now, err := i.marks.Look(ctx)
-	if err != nil || s.Held != "" || now != nil && !unread {
+	if err != nil || now != nil && !unread {
+		return false
+	}
+	s.Since = i.standing.Load().Since
+	i.standing.Store(&s)
+	if s.Held != "" {
 		return false
 	}
 	i.logger.Info("installation confirmed", "address", s.Now.Address)
-	i.since.Store(nil)
 	return true
 }
 
@@ -128,13 +134,13 @@ func (i *installation) report(ctx context.Context, s system.Standing) {
 	if s.Unconfirmed {
 		attrs = append(attrs, "confirm", confirmCommand)
 	}
-	since := i.since.Load()
-	if since == nil {
+	stop := i.standing.Load()
+	if stop == nil || stop.Held == "" {
 		i.logger.Warn("this is not the confirmed installation any more: the next start of the server will stop", attrs...)
 		return
 	}
-	attrs = append(attrs, "stopped_since", *since)
-	until, expired, err := i.marks.GatewaysLeft(ctx, *since)
+	attrs = append(attrs, "stopped_since", stop.Since)
+	until, expired, err := i.marks.GatewaysLeft(ctx, stop.Since, nil)
 	if err != nil {
 		attrs = append(attrs, "gateways_error", err)
 	}

@@ -15,8 +15,9 @@ type Awaiting struct {
 	Emails, Jobs  int64 // in the queue; Jobs without the emails
 	Passwords     int64 // resources that can get a new password, at most
 	Deletions     []dbq.OrganizationsToDeleteRow
-	Gateways      int64 // on other hosts
-	GatewaysEnded int64 // of them, with a certificate that has ended
+	Gateways      int64     // on other hosts
+	GatewaysEnded int64     // of them, with a certificate that has ended
+	GatewaysUntil time.Time // the first of the other certificates ends then; zero: there is none
 }
 
 // selectQueue and selectRotating are no sqlc queries: river_job is not in its schema.
@@ -42,8 +43,8 @@ func (i Installation) Awaiting(ctx context.Context) (a Awaiting, err error) {
 		if a.Deletions, err = q.OrganizationsToDelete(ctx); err != nil {
 			return err
 		}
-		g, err := q.GatewaysLeft(ctx, time.Time{})
-		a.Gateways, a.GatewaysEnded = g.Total, g.Expired
+		g, err := q.GatewaysLeft(ctx, dbq.GatewaysLeftParams{})
+		a.Gateways, a.GatewaysEnded, a.GatewaysUntil = g.Total, g.Expired, untilOf(g)
 		return err
 	})
 	if err != nil {

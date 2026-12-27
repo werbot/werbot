@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/tunnel"
 	"github.com/werbot/werbot/sdk"
 )
@@ -25,7 +26,7 @@ import (
 // gateway. CIMDClient fetches client ID metadata documents and makes the
 // upstream OAuth calls of mcp resources (nil: safehttp clients; tests trust
 // local servers). LicenseKeys and OrgPlans come from Options. Hold decides whether
-// the server is held.
+// the server is held, Standing says why.
 type serveOpts struct {
 	CA          *tlsca.CA
 	Signer      *session.Signer
@@ -36,6 +37,7 @@ type serveOpts struct {
 	LicenseKeys map[string]ed25519.PublicKey         // trusted license issuers; nil trusts none
 	OrgPlans    sdk.OrgPlans                         // nil: only a module adds a source
 	Hold        func(context.Context) (*hold, error) // nil: the server acts from its start
+	Standing    func() *system.Standing              // what Hold has found; nil: nobody compared
 }
 
 // serve runs the main HTTP server (and the metrics server when cfg.MetricsAddr
@@ -59,6 +61,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		return err
 	}
 	defer s.Keys.Close() // after everything below stopped
+	s.standing = o.Standing
 	if err := loadLicenses(ctx, cfg, pool, s, o.LicenseKeys, logger); err != nil {
 		return err
 	}

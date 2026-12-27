@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"slices"
 	"strings"
 	"time"
@@ -81,7 +80,7 @@ func confirmInstallation(ctx context.Context, marks system.Installation, by, acc
 	if err != nil {
 		return "", err
 	}
-	text := changeText(s) + awaitingText(a, hostOf(s.Recorded.Address) != hostOf(s.Now.Address) && s.Recorded.Address != "") + off +
+	text := changeText(s) + awaitingText(a, s.HostChanged()) + off +
 		fmt.Sprintf("Do not confirm a copy beside the installation. To confirm:\n  %s --by %s --accept %s\n", command, by, code)
 	if accept != "" {
 		return text, fmt.Errorf("the code %q is for another change: nothing was confirmed", accept)
@@ -102,6 +101,8 @@ func confirmMarks(ctx context.Context, marks system.Installation, by, accept str
 	}
 	return marks.Confirm(ctx, by, accept)
 }
+
+const utcMinute = "2006-01-02 15:04 UTC"
 
 func changeText(s system.Standing) string {
 	if len(s.Changed) == 0 {
@@ -138,21 +139,17 @@ func awaitingText(a system.Awaiting, hostChanged bool) string {
 	line(a.Jobs, "other jobs in the queue: %d")
 	line(a.Passwords, "resources that can get a new password (rotation is on, and a session was open or an attempt waits): at most %d")
 	for _, o := range a.Deletions {
-		fmt.Fprintf(&b, "  organization %q is deleted for good from %s on\n", o.Name, o.Due.UTC().Format("2006-01-02 15:04 UTC"))
+		fmt.Fprintf(&b, "  organization %q is deleted for good from %s on\n", o.Name, o.Due.UTC().Format(utcMinute))
 	}
 	if hostChanged {
 		line(a.Gateways, "gateways on other hosts that you have to connect again, as the host name has changed: %d")
 	} else {
 		line(a.Gateways-a.GatewaysEnded, "gateways on other hosts that connect again by themselves, with the certificate that this database knows: %d")
+		if !a.GatewaysUntil.IsZero() {
+			fmt.Fprintf(&b, "  the first of these certificates ends on %s. After that, the end and the last part of the recording of each session that was open at the stop are lost.\n",
+				a.GatewaysUntil.UTC().Format(utcMinute))
+		}
 		line(a.GatewaysEnded, "gateways on other hosts that you have to connect again, as their certificate has ended: %d")
 	}
 	return "A confirmation sets off:\n  the deletions by age (recordings, audit events), where a retention is set\n" + b.String()
-}
-
-// hostOf is address without its port.
-func hostOf(address string) string {
-	if host, _, err := net.SplitHostPort(address); err == nil {
-		return host
-	}
-	return strings.Trim(address, "[]")
 }

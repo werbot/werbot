@@ -1,7 +1,9 @@
 package system
 
 import (
+	"net"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -68,9 +70,24 @@ type Standing struct {
 	Changed []string
 	// Unconfirmed: the installation has to be confirmed, also when Held is
 	// HeldSwitchedOff.
-	Unconfirmed bool
-	Since       time.Time // of the stop, once Start has recorded it
-	First       bool      // no marks were recorded before
+	Unconfirmed   bool
+	Since         time.Time // of the stop, once Start has recorded it
+	First         bool      // no marks were recorded before
+	ClusterUnread bool      // the cluster number cannot be read: only the other marks count
+}
+
+// HostChanged reports whether the server has another host name than the confirmed one: the
+// gateways on other hosts know it under a name that is no more.
+func (s Standing) HostChanged() bool {
+	return s.Recorded.Address != "" && hostOf(s.Recorded.Address) != hostOf(s.Now.Address)
+}
+
+// hostOf is address without its port.
+func hostOf(address string) string {
+	if host, _, err := net.SplitHostPort(address); err == nil {
+		return host
+	}
+	return strings.Trim(address, "[]")
 }
 
 // compare says how a server with the marks now stands to the recorded ones; off is

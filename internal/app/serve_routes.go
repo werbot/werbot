@@ -130,7 +130,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 		mux.Handle("/", http.NotFoundHandler())
 	}
 	r.mcp = mcp
-	r.handler = httpserver.Pace(clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, api)), clientLimits)
+	r.handler = httpserver.Pace(clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, s.warnUndelivered(api))), clientLimits)
 	return r, nil
 }
 
@@ -145,7 +145,8 @@ func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterp
 	// no method: POST would reach the SPA on "/"
 	mux.Handle("/install.sh", installScriptHandler(cfg.WebURL, installVersion(version.Version, enterprise), deploy.PackageKey))
 	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: cfg.GeoIPURL, Enterprise: enterprise,
-		Licenses: s.Licenses, LLMConfigured: s.llmConfigured, OrgPlan: s.orgPlan(pool, uses)}), opts))
+		Licenses: s.Licenses, LLMConfigured: s.llmConfigured, OrgPlan: s.orgPlan(pool, uses),
+		Outbound: s.outbound, GatewaysLeft: system.Installation{Pool: pool}.GatewaysLeft}), opts))
 	mux.Handle(werbotv1connect.NewUsageServiceHandler(uses, opts))
 	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses), opts))
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(idh, opts))

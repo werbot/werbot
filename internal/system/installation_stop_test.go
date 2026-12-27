@@ -68,7 +68,7 @@ func TestGatewaysUntil(t *testing.T) {
 	since := time.Now().Add(-time.Hour).Truncate(time.Second)
 	left := func() (time.Time, int64) {
 		t.Helper()
-		until, expired, err := d.inst.GatewaysLeft(t.Context(), since)
+		until, expired, err := d.inst.GatewaysLeft(t.Context(), since, nil)
 		require.NoError(t, err)
 		return until, expired
 	}

@@ -38,6 +38,7 @@ const (
 	closedMethod = "the method is closed"
 	memberDials  = "every member connects there; its writer refuses a login, query and fragment"
 	ownPlace     = "a page of this server"
+	instanceOnly = "only instance admins get it, and it is of their server, not of the organization"
 )
 
 // answerFields are the fields of answers whose name is that of a text or an address,
@@ -80,6 +81,8 @@ var answerFields = map[string]string{ //nolint:gosec // names of fields, no cred
 	"OrgExport.download_url":                  closedMethod,
 	"GetWorkloadIdentityResponse.issuer":      closedMethod,
 	"GetWorkloadIdentityResponse.jwks_uri":    closedMethod,
+	"Installation.address":                    instanceOnly,
+	"Installation.confirmed_address":          instanceOnly,
 }
 
 // apiFields are the fields of the listing requests of werbot.v1 by method, and the

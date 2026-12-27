@@ -54,8 +54,13 @@ SELECT coalesce(min(i.cert_expires_at) FILTER (WHERE i.cert_expires_at > now()),
        count(*) AS total
 FROM gateway_instance i
 JOIN gateway g ON g.id = i.gateway_id
-WHERE g.name <> 'local'
+WHERE g.name <> 'local' AND ($2::uuid IS NULL OR g.org_id = $2::uuid)
 `
+
+type GatewaysLeftParams struct {
+	Since time.Time
+	OrgID *uuid.UUID
+}
 
 type GatewaysLeftRow struct {
 	Until   time.Time
@@ -63,10 +68,11 @@ type GatewaysLeftRow struct {
 	Total   int64
 }
 
-// For the gateways outside the servers, so without the pool "local": when the first
-// certificate that is still valid ends (the epoch: there is none), and how many have ended since.
-func (q *Queries) GatewaysLeft(ctx context.Context, since time.Time) (GatewaysLeftRow, error) {
-	row := q.db.QueryRow(ctx, gatewaysLeft, since)
+// For the gateways outside the servers, so without the pool "local", of one organization or
+// of all: when the first certificate that is still valid ends (the epoch: there is none), and
+// how many have ended since.
+func (q *Queries) GatewaysLeft(ctx context.Context, arg GatewaysLeftParams) (GatewaysLeftRow, error) {
+	row := q.db.QueryRow(ctx, gatewaysLeft, arg.Since, arg.OrgID)
 	var i GatewaysLeftRow
 	err := row.Scan(&i.Until, &i.Expired, &i.Total)
 	return i, err

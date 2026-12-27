@@ -76,7 +76,7 @@ func TestInstallationConfirm(t *testing.T) {
 	require.ErrorContains(t, err, "nothing was confirmed yet")
 	assert.Contains(t, out, "The installation was never confirmed.")
 	assert.Contains(t, out, "  address: localhost:8080\n")
-	assert.Contains(t, out, "A confirmation sets off:\n  the deletions by age (recordings, audit events), where a retention is set\n  gateways on other hosts that connect again by themselves, with the certificate that this database knows: 1\n"+stays, "nothing else waits")
+	assert.Regexp(t, `A confirmation sets off:\n  the deletions by age \(recordings, audit events\), where a retention is set\n  gateways on other hosts that connect again by themselves, with the certificate that this database knows: 1\n  the first of these certificates ends on .* are lost\.\n`+regexp.QuoteMeta(stays), out, "nothing else waits")
 	assert.Contains(t, out, stays)
 
 	assert.NotContains(t, changeText(system.Standing{Now: system.Binding{Database: 1}}), "cluster:", "its number cannot be read")
@@ -100,11 +100,13 @@ func TestInstallationConfirm(t *testing.T) {
 	assert.NotContains(t, out, "new password", "no module rotation")
 	assert.Contains(t, out, `organization "Acme\x1b[2J" is deleted for good from 2027-02-03 04:05 UTC on`)
 	assert.Contains(t, out, "connect again by themselves, with the certificate that this database knows: ")
+	assert.Regexp(t, `  the first of these certificates ends on 20\d\d-\d\d-\d\d \d\d:\d\d UTC\. After that, the end and the last part of the recording of each session that was open at the stop are lost\.\n`, out)
 	code := codeIn(t, out)
 
 	out, err = s.confirm(t, otherPublicURL, nil, "--accept", code)
 	require.EqualError(t, err, `the code "`+code+`" is for another change: nothing was confirmed`)
 	assert.Contains(t, out, "that you have to connect again, as the host name has changed: ")
+	assert.NotContains(t, out, "the first of these certificates", "it does not matter under another name")
 	assert.NotEqual(t, code, codeIn(t, out))
 	after, _ := recordedMarks(t, s.sys)
 	assert.Equal(t, before, after)

@@ -23,14 +23,15 @@ SELECT system_identifier::text FROM pg_control_system();
 SELECT name, purge_after::timestamptz AS due FROM organization WHERE state = 'pending_deletion' AND purge_after IS NOT NULL ORDER BY purge_after, id;
 
 -- name: GatewaysLeft :one
--- For the gateways outside the servers, so without the pool "local": when the first
--- certificate that is still valid ends (the epoch: there is none), and how many have ended since.
+-- For the gateways outside the servers, so without the pool "local", of one organization or
+-- of all: when the first certificate that is still valid ends (the epoch: there is none), and
+-- how many have ended since.
 SELECT coalesce(min(i.cert_expires_at) FILTER (WHERE i.cert_expires_at > now()), 'epoch')::timestamptz AS until,
        count(*) FILTER (WHERE i.cert_expires_at > @since AND i.cert_expires_at <= now()) AS expired,
        count(*) AS total
 FROM gateway_instance i
 JOIN gateway g ON g.id = i.gateway_id
-WHERE g.name <> 'local';
+WHERE g.name <> 'local' AND (sqlc.narg(org_id)::uuid IS NULL OR g.org_id = sqlc.narg(org_id)::uuid);
 
 -- name: InstallationUsage :one
 SELECT active_users, active_agents, usage_at FROM installation;

@@ -7,6 +7,7 @@ import (
 
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/tunnel"
 )
 
@@ -111,4 +112,12 @@ func (h *hold) settle(ctx context.Context) {
 	case <-h.settled:
 	case <-ctx.Done():
 	}
+}
+
+// outbound is what GetFeatures says about the hold (system.Config).
+func (s *services) outbound() (held bool, st *system.Standing) {
+	if s.standing != nil {
+		st = s.standing()
+	}
+	return s.hold.held(), st
 }
