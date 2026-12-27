@@ -30,7 +30,7 @@ func (h *Handler) takeCommand(w http.ResponseWriter, r *http.Request) (release f
 	if !ok {
 		return nil, false
 	}
-	leave, ok := running.enter(h.session, h.commandCost(r))
+	leave, ok := running.enter(h.session, commandCost(r))
 	if !ok {
 		free()
 		h.refuse(w, r, http.StatusServiceUnavailable, reasonUnavailable, errTooManyCommands)

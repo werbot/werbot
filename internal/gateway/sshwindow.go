@@ -23,6 +23,7 @@ type connWindow struct {
 	dropped     atomic.Int64   // total extended data of its client, which nobody gets
 	overhead    atomic.Int64   // framing and control messages up to the last time that all its channels were empty
 	shed        int64          // what its shed channels are charged with, under b.mu
+	ended       atomic.Int64   // what the channels hold whose close its client has not answered (chargeEnded)
 	chans       atomic.Int64   // channel opens in flight on this connection, counted from arrival by guardChannel and by takeForwarded (the per-connection cap)
 	forwarded   atomic.Int64   // of chans: connections to remote forwards
 	refusals    rate.Sometimes // limits the log of refused connections to remote forwards
@@ -156,12 +157,15 @@ type windowChannel struct {
 	// for leave (sshwindowhold.go); set before the channel is used
 	uncount func()                    // out of cw.chans; nil: it is not in it
 	client  atomic.Pointer[sshClient] // of the session, held in idle; a pass may shed the channel before it is set
-	idle    *connIdle                 // nil in tests
+	idle    atomic.Pointer[connIdle]  // nil in tests; as client
 	closed  atomic.Bool               // Close was called
 	ended   atomic.Bool               // x/crypto ended the channel
 	left    atomic.Bool               // leave ran
 	shed    atomic.Bool               // the discard takes the rest of the input, set before it reads
 	origin  atomic.Value              // of a connection to a remote forward: its address at the target
+	answer  *time.Timer               // from the close to the end of windowAnswerGrace; under idle.mu
+	late    bool                      // counted in idle.late; under idle.mu
+	charge  atomic.Int64              // of cw.ended (chargeEnded)
 
 	drainBytes  int64     // occupancy charged to b.draining since the eviction, measured by every pass until it is drained (under b.mu)
 	drainPerson uuid.UUID // the owner at eviction, whom drainBytes are charged to
@@ -316,8 +320,10 @@ func (c *windowChannel) occupancy() int64 {
 // Close closes the channel. It stays charged, now without a session slot, until x/crypto
 // ended it too (leave): a client that does not answer the close can still hold a full window.
 func (c *windowChannel) Close() error {
+	c.chargeEnded() // before the slot: a channel is never without a charge
 	c.slotted.Store(false)
 	c.closed.Store(true)
 	c.leave()
+	c.idle.Load().awaitAnswer(c)
 	return c.Channel.Close()
 }

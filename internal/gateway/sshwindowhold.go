@@ -35,8 +35,9 @@ func holdWindow(ctx ssh.Context, ch gossh.Channel, cl *sshClient) *windowChannel
 	}
 	wc := newWindowChannel(ch, cw, b, personOf(ctx))
 	wc.client.Store(cl)
-	wc.idle, _ = ctx.Value(connIdleKey{}).(*connIdle)
-	wc.idle.hold(cl)
+	idle, _ := ctx.Value(connIdleKey{}).(*connIdle)
+	wc.idle.Store(idle)
+	idle.hold(cl)
 	return wc
 }
 
@@ -49,6 +50,8 @@ func (c *windowChannel) discard(reqs <-chan *gossh.Request) {
 // over tells that x/crypto ended the channel; unused: no handler will close it.
 func (c *windowChannel) over(unused bool) {
 	c.ended.Store(true)
+	c.releaseEnded()
+	c.idle.Load().closeAnswered(c)
 	if unused {
 		c.closed.Store(true)
 	}
@@ -66,7 +69,7 @@ func (c *windowChannel) leave() {
 	if c.uncount != nil {
 		c.uncount()
 	}
-	c.idle.free(c.client.Load())
+	c.idle.Load().free(c.client.Load())
 }
 
 // takeForwarded counts one more connection to a remote forward among the channels of the

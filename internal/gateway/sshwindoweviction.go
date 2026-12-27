@@ -30,6 +30,8 @@ type windowHolder struct {
 // SESSIONLESS connections. Both phases take, among the people over a quarter of the budget
 // (the throttle-order THRESHOLD), the biggest holder; the global biggest when no person is
 // over it, with a deterministic tie-break — never Go's map order.
+// Before both, connections close for their ended channels when those hold more than a quarter
+// of the budget (sshwindowended.go).
 // What was shed and is still draining does not make a pass shed more: it is on its way out.
 // It stays in pinned, so the throttle keeps new input from taking its place before it is gone.
 // Its client can still fill the rest of the window, so every pass measures it again. When the
@@ -61,7 +63,7 @@ func (b *windowBudget) recomputeAndEvict(now time.Time) ([]*windowChannel, []*co
 	start := b.wireSince.Load() // SNAPSHOT INPUT BEFORE the channel walk: input during the pass is kept
 	var chVictims []*windowChannel
 	var connVictims []*connWindow
-	var stalled []*connWindow
+	var stalled, unanswered []*connWindow
 	var pinned int64
 	var logNow bool
 	var topHolders []windowHolder
@@ -78,7 +80,9 @@ func (b *windowBudget) recomputeAndEvict(now time.Time) ([]*windowChannel, []*co
 			for p, d := range b.drainingBy {
 				preHolders[p] += d
 			}
+			unanswered = b.closeEndedLocked()
 			chVictims, connVictims = b.evictToLowWaterLocked(now)
+			connVictims = append(connVictims, unanswered...)
 		}
 		for _, v := range chVictims { // evicted window memory is still held until its drain frees it
 			b.shed[v] = struct{}{}
@@ -139,7 +143,8 @@ func (b *windowBudget) recomputeAndEvict(now time.Time) ([]*windowChannel, []*co
 			g.Set(pinned)
 		}
 	}()
-	b.logStalled(stalled)
+	b.logClosed(stalled, "the window budget is over its ceiling, they lost a channel that did not empty in time")
+	b.logClosed(unanswered, "the window budget is over its limit and their client has not answered the end of the most channels")
 	connVictims = append(connVictims, stalled...)
 	evicted := len(chVictims) + len(connVictims)
 	b.broadcastRelief() // every recompute wakes waiters so they re-check admit
@@ -324,10 +329,7 @@ func (b *windowBudget) hotLocked() (perPerson map[uuid.UUID]int64, threshold int
 // so a connection that pins memory by opening many empty slotless channels is
 // sheddable; an idle slotted session channel scores 0 and is kept.
 func chScore(ch *windowChannel, s int64) int64 {
-	if !ch.slotted.Load() {
-		s += windowChannelBase
-	}
-	return s
+	return s + ch.base()
 }
 
 // removeConnLocked forgets a whole connection (and all its channels) from the budget. The
@@ -398,6 +400,8 @@ func (c *windowChannel) evictDrain(grace time.Duration) {
 	if c.cw != nil {
 		cut = c.cw.cutSlow()
 	}
+	c.chargeEnded()
+	c.idle.Load().awaitAnswer(c)
 	gracefulChannelClose(struct {
 		io.Reader // counts what the drain reads
 		io.Closer // not the one of c: that tells that the session is over

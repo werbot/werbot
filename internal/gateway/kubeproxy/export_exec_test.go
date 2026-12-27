@@ -45,7 +45,6 @@ var Busiest = busiest
 const (
 	SPDYCommand      = spdyCommand
 	WebSocketCommand = webSocketCommand
-	SSHWindow        = sshWindow
 )
 
 // SetCommands gives the commands of t a limit of its own, of which used is taken, by live

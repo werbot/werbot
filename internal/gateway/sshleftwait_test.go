@@ -34,7 +34,7 @@ const (
 
 func newLeftCalls(conn io.Closer, log slog.Handler) leftCalls {
 	return leftCalls{conn: conn, people: &leftByPerson{n: map[uuid.UUID]int{}}, log: slog.New(log),
-		grace: waitGrace, limit: waitLimit, by: map[*sshClient]int{}}
+		grace: waitGrace, limit: waitLimit, answer: windowAnswerGrace, by: map[*sshClient]int{}}
 }
 
 // leftConn is a connection whose sessions leave calls behind.

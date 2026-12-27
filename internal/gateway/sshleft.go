@@ -16,7 +16,8 @@ import (
 // and 2.5 MiB for a person. A channel without a waiting call is not among them: it counts
 // in held, in the window budget and among the windowMaxChannelsPerConn channels of its
 // connection. Besides its input it holds up to 96 KiB (16 KiB of its own and two packet
-// buffers of x/crypto, for the output and for stderr), 48 MiB for the channels of a connection.
+// buffers of x/crypto, for the output and for stderr). windowMaxUnanswered of them may stay
+// longer than windowAnswerGrace, 6 MiB for a connection.
 const (
 	maxLeftConn   = 16
 	maxLeftPerson = 64
@@ -55,8 +56,10 @@ type leftCalls struct {
 	log    *slog.Logger
 	grace  time.Duration // the wait after an end that took the access away
 	limit  time.Duration // the wait after any other end
+	answer time.Duration // the wait for the answer to the close of a channel
 
 	held  map[*sshClient]int // channels that count in the window budget, by session (windowChannel.leave)
+	late  int                // of held: the client has not answered their close within answer
 	left  int
 	by    map[*sshClient]int // left by session
 	last  *sshClient         // that left the last call or channel

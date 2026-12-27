@@ -84,6 +84,11 @@ func newTunnelClient(st state, roots *x509.CertPool, certs *certStore, reg *metr
 	return c
 }
 
+// tunnelStreamBuffer is what a stream of the tunnel holds at most when the gateway does not
+// read it. Go's default is 4 MiB. The connection has no bound of its own, or one stream that
+// waits would hold back the others.
+const tunnelStreamBuffer = 1 << 20
+
 // newTransport is the HTTP/2-only mTLS transport of the tunnel: TLS 1.3, the pinned CA
 // only, the live client certificate and HTTP/2 pings that detect a dead connection.
 func newTransport(roots *x509.CertPool, certs *certStore, serverName string) *http.Transport {
@@ -98,7 +103,7 @@ func newTransport(roots *x509.CertPool, certs *certStore, serverName string) *ht
 			NextProtos:           []string{"h2"},
 			GetClientCertificate: certs.GetClientCertificate,
 		},
-		HTTP2:           &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second},
+		HTTP2:           &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second, MaxReceiveBufferPerStream: tunnelStreamBuffer},
 		IdleConnTimeout: 90 * time.Second, // closes the connection left behind by a renewal
 	}
 }

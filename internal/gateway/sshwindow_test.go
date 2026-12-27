@@ -979,10 +979,11 @@ func TestWindowDrainingKeepsAttackerHotBobSurvives(t *testing.T) {
 
 // checks the computed memory ratio holds with the current library version.
 func TestWindowCapHeapWithinKOfWire(t *testing.T) {
-	if os.Getenv("WINDOWHEAP") == "" {
-		t.Skip("memory measurement: set WINDOWHEAP=1 on a load host")
+	sizes := []int{windowMaxPacketPayload}
+	if os.Getenv("WINDOWHEAP") != "" { // the small ones take long: on a load host
+		sizes = append(sizes, 1, 2, 8)
 	}
-	for _, s := range []int{1, 2, 8, windowMaxPacketPayload} {
+	for _, s := range sizes {
 		n := (int64(windowChannelWindowSize) - 64<<10) / int64(s) // just under one window, so the client never blocks
 		if n < 1 {
 			n = 1
@@ -1005,6 +1006,7 @@ func TestWindowCapHeapWithinKOfWire(t *testing.T) {
 		wire := cw.wireIn.Load()
 		require.Positive(t, wire)
 		t.Logf("packet=%d B: heap=%d KiB wire=%d KiB ratio=%.2f", s, heap>>10, wire>>10, float64(heap)/float64(wire))
+		require.Greater(t, heap, n*int64(s)/2, "positive control: the window is full")
 		require.LessOrEqual(t, heap*windowKDen, wire*windowKNum, "packet=%d B: heap/wire exceeds k", s)
 		_ = c.Close()
 	}

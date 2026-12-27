@@ -99,8 +99,8 @@ func (cw *connWindow) cutSlow() func() bool {
 	}
 }
 
-// logStalled tells why conns close, one line for a person.
-func (b *windowBudget) logStalled(conns []*connWindow) {
+// logClosed tells why conns close, one line for a person.
+func (b *windowBudget) logClosed(conns []*connWindow, why string) {
 	lg := b.logger.Load()
 	if lg == nil {
 		return
@@ -112,8 +112,7 @@ func (b *windowBudget) logStalled(conns []*connWindow) {
 	}
 	b.mu.Unlock()
 	for person, n := range people {
-		lg.Warn("ssh: connections closed: the window budget is over its ceiling, they lost a channel that did not empty in time",
-			"user_id", person, "connections", n)
+		lg.Warn("ssh: connections closed: "+why, "user_id", person, "connections", n)
 	}
 }
 

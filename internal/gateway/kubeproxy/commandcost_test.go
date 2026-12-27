@@ -2,19 +2,15 @@ package kubeproxy_test
 
 import (
 	"context"
-	"crypto/ed25519"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
-	gossh "golang.org/x/crypto/ssh"
 	"k8s.io/client-go/tools/remotecommand"
 
 	"github.com/werbot/werbot/internal/gateway"
@@ -22,10 +18,10 @@ import (
 	"github.com/werbot/werbot/internal/gateway/kubeproxy/kubetest"
 )
 
-// A command over werbot connect is counted with the window of its SSH channel, with an
-// input and without one, and the same command over https is not. All of it comes back.
+// A command is counted the same over https and over werbot connect, whose SSH channel the
+// window budget counts, with an input and without one. All of it comes back.
 func TestCommandCost(t *testing.T) {
-	for entrance, more := range map[string]int64{"front": 0, "stream": kubeproxy.SSHWindow} {
+	for _, entrance := range []string{"front", "stream"} {
 		for protocol := range protocols {
 			for _, stdin := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/stdin %t", entrance, protocol, stdin), func(t *testing.T) {
@@ -46,7 +42,7 @@ func TestCommandCost(t *testing.T) {
 					if protocol == "SPDY" {
 						cost = kubeproxy.SPDYCommand
 					}
-					require.Equal(t, []int64{cost + more, 1}, []int64{used(), int64(live())})
+					require.Equal(t, []int64{cost, 1}, []int64{used(), int64(live())})
 					approved()
 					require.NoError(t, wait(t, done, 5*time.Second))
 					e.half().requireEnded(t, 5*time.Second)
@@ -55,77 +51,6 @@ func TestCommandCost(t *testing.T) {
 			}
 		}
 	}
-}
-
-// The window is counted with no less than it takes: what a client sent on a channel that
-// nobody reads.
-func TestSSHWindowCounted(t *testing.T) {
-	const channels = 16
-	accepted := make(chan struct{})
-	conn := sshPair(t, func(c gossh.NewChannel) {
-		_, reqs, err := c.Accept() // reads nothing
-		if err == nil {
-			go gossh.DiscardRequests(reqs)
-			accepted <- struct{}{}
-		}
-	})
-	var writers []io.Writer
-	for range channels {
-		ch, reqs, err := conn.OpenChannel("direct-tcpip", nil)
-		require.NoError(t, err)
-		go gossh.DiscardRequests(reqs)
-		<-accepted
-		writers = append(writers, ch)
-	}
-	piece, before := make([]byte, 32<<10), liveHeap() // as kubectl and werbot connect write
-	var sent atomic.Int64
-	for _, w := range writers {
-		go func() {
-			for {
-				n, err := w.Write(piece)
-				if sent.Add(int64(n)); err != nil {
-					return
-				}
-			}
-		}()
-	}
-	still(t, sent.Load)
-	held := (liveHeap() - before) / channels
-	t.Logf("%d KiB for a channel, counted with %d KiB", held>>10, kubeproxy.SSHWindow>>10)
-	require.Greater(t, held, int64(2<<20), "positive control: the window is full")
-	require.LessOrEqual(t, held, int64(kubeproxy.SSHWindow))
-}
-
-// sshPair is an SSH connection whose other end gives its channels to serve.
-func sshPair(t *testing.T, serve func(gossh.NewChannel)) *gossh.Client {
-	t.Helper()
-	noNewGoroutines(t)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	_, private, err := ed25519.GenerateKey(nil)
-	require.NoError(t, err)
-	key, err := gossh.NewSignerFromKey(private)
-	require.NoError(t, err)
-	go func() {
-		c, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		cfg := &gossh.ServerConfig{NoClientAuth: true}
-		cfg.AddHostKey(key)
-		_, chans, reqs, err := gossh.NewServerConn(c, cfg)
-		if err != nil {
-			return
-		}
-		go gossh.DiscardRequests(reqs)
-		for ch := range chans {
-			serve(ch)
-		}
-	}()
-	c, err := gossh.Dial("tcp", ln.Addr().String(), &gossh.ClientConfig{HostKeyCallback: gossh.FixedHostKey(key.PublicKey()), Timeout: 5 * time.Second})
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = c.Close(); _ = ln.Close() })
-	return c
 }
 
 // A command is over for its memory when its client left: until then the connection and
@@ -156,7 +81,7 @@ func TestLimitsOfProcess(t *testing.T) {
 		fmt.Printf("limits %d %d\n", commands>>20, queues>>20)
 		return
 	}
-	for limit, want := range map[string]string{"off": "limits 640 128\n", "256MiB": "limits 96 32\n"} {
+	for limit, want := range map[string]string{"off": "limits 288 96\n", "256MiB": "limits 72 24\n"} {
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestLimitsOfProcess$") //nolint:gosec // itself
 		cmd.Env = append(os.Environ(), limitsOf+"=1", "GOMEMLIMIT="+limit)
 		out, err := cmd.Output()

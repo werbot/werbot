@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -11,8 +12,8 @@ import (
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
-// windowBudget accounting half: tracking, estimate and totals. Constants and windowLimit
-// are in sshwindowconst.go; eviction, the sweeper and metrics in sshwindoweviction.go.
+// windowBudget accounting half: tracking, estimate and totals. Constants are
+// in sshwindowconst.go, the limit is in memory.go; eviction, the sweeper and metrics in sshwindoweviction.go.
 
 // connTrack is the budget's view of one connection: its channels, the owner (for
 // per-person aggregation), when it was first registered and a monotonic sequence — the
@@ -68,7 +69,8 @@ func (b *windowBudget) evictedOf(person uuid.UUID) int64 {
 }
 
 func newWindowBudget() *windowBudget {
-	b := &windowBudget{limit: windowLimit(), conns: map[*connWindow]*connTrack{}, relief: make(chan struct{}), evicted: map[uuid.UUID]int64{}, drainingBy: map[uuid.UUID]int64{}, shed: map[*windowChannel]struct{}{}}
+	limit, _ := MemoryShares(debug.SetMemoryLimit(-1))
+	b := &windowBudget{limit: limit, conns: map[*connWindow]*connTrack{}, relief: make(chan struct{}), evicted: map[uuid.UUID]int64{}, drainingBy: map[uuid.UUID]int64{}, shed: map[*windowChannel]struct{}{}}
 	b.invMargin.Store(1 << 62) // starts high; each recompute lowers it to the min Λ−T margin seen
 	return b
 }
@@ -203,16 +205,14 @@ func (b *windowBudget) deregisterConn(cw *connWindow) {
 // (charged from the moment it opened, no grace), plus base cost ONLY for the unbounded
 // abuse — a channel WITHOUT a session slot, and a connection WITHOUT any session. Slotted
 // sessions are bounded by MaxSessions, so charging them base would wrongly close
-// thousands of honest idle sessions. evictToLowWaterLocked ranks by the same occupancy, so
+// thousands of honest idle sessions. On top comes what its ended channels hold. evictToLowWaterLocked ranks by the same occupancy, so
 // the eviction target and the stop condition share one basis. Caller holds b.mu.
 func (b *windowBudget) estimate(t *connTrack) int64 {
 	sum := int64(windowConnXfer) // per-connection transport overhead x/crypto holds beyond the occupancy estimate (see the const)
 	for ch := range t.channels {
-		if !ch.slotted.Load() {
-			sum += windowChannelBase
-		}
+		sum += ch.base()
 	}
-	sum += t.held()
+	sum += t.held() + t.cw.ended.Load()
 	if !hasSession(t) {
 		// The sessionless base is the measured idle cost plus the transport/bufio bytes the
 		// connection has pulled off the wire beyond its channel windows, capped.

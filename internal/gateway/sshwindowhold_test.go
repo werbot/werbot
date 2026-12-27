@@ -28,7 +28,7 @@ func holdSSH(t *testing.T, b *windowBudget) *sshEnv {
 func (e *sshEnv) serveBudget(t *testing.T, cfg Config, grace time.Duration, b *windowBudget) *sshEnv {
 	t.Helper()
 	f := e.front(cfg, e.host)
-	f.stuckGrace, f.leftWait, f.window = grace, 6*grace, b
+	f.stuckGrace, f.answerGrace, f.leftWait, f.window = grace, 3*grace, 6*grace, b // the ratio of 10 s and 30 s
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	e.addr = e.serve(t, f, ln)

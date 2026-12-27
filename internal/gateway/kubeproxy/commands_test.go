@@ -25,21 +25,20 @@ import (
 
 const errFull = "werbot: too many commands run on this gateway, try again later"
 
-// The commands and the queues they share take half of GOMEMLIMIT together, whatever it is,
-// or a number that a small machine bears; docs/scaling.md has how many commands that is.
+// The commands and the queues they share take three eighths of GOMEMLIMIT together, whatever
+// it is, or of 1 GiB without one; docs/scaling.md has how many commands that is.
 func TestCommandMemory(t *testing.T) {
-	const stream = kubeproxy.SSHWindow       // more for a command over werbot connect
 	for limit, c := range map[int64]struct { // MiB
-		total    float64
-		commands [4]int64 // over SPDY and WebSocket, and the same over werbot connect
+		total           float64
+		spdy, webSocket int64 // commands
 	}{
-		math.MaxInt64 >> 20: {768, [4]int64{186, 315, 103, 133}}, // none is set
-		64:                  {32, [4]int64{6, 11, 3, 5}},
-		256:                 {128, [4]int64{27, 47, 15, 20}},
-		700:                 {350, [4]int64{76, 129, 42, 54}},
-		920:                 {460, [4]int64{100, 169, 55, 72}},
-		1600:                {800, [4]int64{195, 330, 108, 140}},
-		1843:                {921.5, [4]int64{230, 390, 128, 165}},
+		math.MaxInt64 >> 20: {384, 83, 141}, // none is set
+		64:                  {24, 5, 8},
+		450:                 {168.75, 36, 62},
+		700:                 {262.5, 57, 96},
+		920:                 {345, 75, 127},
+		1600:                {600, 137, 232},
+		1843:                {691.125, 163, 277},
 	} {
 		bytes := limit << 20
 		if limit == math.MaxInt64>>20 {
@@ -48,11 +47,7 @@ func TestCommandMemory(t *testing.T) {
 		commands, queues := kubeproxy.MemoryOf(bytes)
 		require.InDelta(t, c.total*(1<<20), commands+queues, 0, limit)
 		require.LessOrEqual(t, queues, int64(128<<20), limit)
-		var got [4]int64
-		for i, cost := range []int64{kubeproxy.SPDYCommand, kubeproxy.WebSocketCommand, kubeproxy.SPDYCommand + stream, kubeproxy.WebSocketCommand + stream} {
-			got[i] = commands / cost
-		}
-		require.Equal(t, c.commands, got, limit)
+		require.Equal(t, []int64{c.spdy, c.webSocket}, []int64{commands / kubeproxy.SPDYCommand, commands / kubeproxy.WebSocketCommand}, limit)
 	}
 }
 

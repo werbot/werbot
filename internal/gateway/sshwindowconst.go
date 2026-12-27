@@ -1,10 +1,6 @@
 package gateway
 
-import (
-	"math"
-	"runtime/debug"
-	"time"
-)
+import "time"
 
 // Budget accounting (eviction, sweeper and metrics are in
 // sshwindoweviction.go). A connection's charge is the sum of its channels' occupancy
@@ -35,9 +31,13 @@ const (
 	// stream/CTR cipher — smaller than any AEAD's 16-byte tag. Overhead: packet length(4) +
 	// padding length(1) + minimum padding(4) + MAC(12) + msg type(1) + recipient channel(4)
 	// + data-string length(4). A strict lower bound, so subtracting it never undercounts.
-	windowMinFrame    = 4 + 1 + 4 + 12 + 1 + 4 + 4 // = 30
-	windowChannelBase = 16 << 10                   // measured fixed heap+stack of an open channel beyond its window (stacks, channel struct); charged only to a SLOTLESS channel
-	windowConnBase    = 80 << 10                   // measured server-process heap+stack of one idle sessionless connection; the sessionless base is this plus min(wireIn, windowConnWireCap)
+	windowMinFrame = 4 + 1 + 4 + 12 + 1 + 4 + 4 // = 30
+	// windowEndedChannel is the measured heap and stacks of a channel that waits for the client
+	// to answer its close, at most: windowChannelBase and the two packet buffers of x/crypto for
+	// the output and stderr. TestEndedChannelsHoldTheirOutput holds it against the library.
+	windowEndedChannel = 96 << 10
+	windowChannelBase  = 16 << 10 // measured fixed heap+stack of an open channel beyond its window (stacks, channel struct); charged only to a SLOTLESS channel
+	windowConnBase     = 80 << 10 // measured server-process heap+stack of one idle sessionless connection; the sessionless base is this plus min(wireIn, windowConnWireCap)
 	// windowConnXfer is a per-connection transport overhead the occupancy estimate does not
 	// otherwise see: x/crypto holds one accepted-but-not-yet-handed channel-data packet plus a
 	// copy for every active connection, so the real heap exceeds the occupancy estimate by a
@@ -54,11 +54,10 @@ const (
 	windowTick       = time.Second           // sweeper period
 	// windowStuckMin is what a channel holds at least to count as stuck. Below it there is no
 	// jam to end: a session that is over behind a paused pager holds no input, only its base.
-	windowStuckMin     = 64 << 10
-	windowDefaultBasis = 768 << 20        // kubeproxy.defaultMemory when no GOMEMLIMIT
-	windowLogEvery     = 10 * time.Second // rate limit on the "budget full" eviction log
-	windowLowNum       = 85               // eviction drops the budget to windowLowNum/windowLowDen of the limit
-	windowLowDen       = 100
+	windowStuckMin = 64 << 10
+	windowLogEvery = 10 * time.Second // rate limit on the "budget full" eviction log
+	windowLowNum   = 85               // eviction drops the budget to windowLowNum/windowLowDen of the limit
+	windowLowDen   = 100
 	// windowRecomputeDelta is how many NEW unread bytes (wire read minus payload drained,
 	// across all connections) must pile up before the read path schedules a recompute. It
 	// only sets the recompute cadence; it never throttles. Small enough that a real flood is
@@ -90,17 +89,13 @@ const (
 	// to all its remote forwards share the rest: they come from others, and must not keep the
 	// client from a new command.
 	windowOwnChannels = 64
+	// windowMaxUnanswered is how many channels of a connection may wait longer than
+	// windowAnswerGrace for the client to answer their close. A target that restarts closes
+	// many at once, and the client answers those within a round trip, unless its link is busy:
+	// then the close waits behind the output that is on its way.
+	windowMaxUnanswered = 64
+	windowAnswerGrace   = 30 * time.Second
 	// windowGateMaxWait bounds how long a reader blocks on the throttle before a safety
 	// release, so a wedged recompute can never deadlock a connection forever.
 	windowGateMaxWait = 5 * time.Second
 )
-
-// windowLimit is the SSH-window budget: a quarter of GOMEMLIMIT (or of the 768 MiB basis
-// when none is set). 1 GiB -> 256 MiB, 2 GiB -> 512 MiB, none -> 192 MiB.
-func windowLimit() int64 {
-	basis := int64(windowDefaultBasis)
-	if l := debug.SetMemoryLimit(-1); l != math.MaxInt64 {
-		basis = l
-	}
-	return basis / 4
-}

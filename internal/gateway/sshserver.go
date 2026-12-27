@@ -37,6 +37,7 @@ type sshFront struct {
 	window           *windowBudget // of the unread input of its connections; tests have their own
 	logins           *loginLimit   // of its connections whose sign-in is not finished
 	leftWait         time.Duration // how long a connection without a session waits for a client that still reads (connIdle.waitLeft)
+	answerGrace      time.Duration // how long a client may take to answer the close of a channel (connIdle.awaitAnswer)
 
 	once   sync.Once
 	srv    *ssh.Server   // shared by every listener; built by the first Serve
@@ -44,7 +45,7 @@ type sshFront struct {
 }
 
 func newSSHFront(cfg Config, hostKey gossh.Signer, logger *slog.Logger) *sshFront {
-	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: 5 * time.Minute, window: sshWindow, logins: newLoginLimit(cfg.Metrics, logger)}
+	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: 5 * time.Minute, answerGrace: windowAnswerGrace, window: sshWindow, logins: newLoginLimit(cfg.Metrics, logger)}
 }
 
 // Serve accepts SSH connections on ln until ctx ends, then closes ln. It may run
@@ -103,7 +104,7 @@ func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 			cw := &connWindow{conn: conn, h: h, budget: f.window, refusals: rate.Sometimes{Interval: windowLogEvery}}
 			ctx.SetValue(connWindowKey{}, cw)
 			conn = windowConn{Conn: conn, cw: cw}
-			idle := newConnIdle(f.cfg.IdleTimeout, leftCalls{conn: conn, people: people, log: f.log, grace: f.stuckGrace, limit: f.leftWait, by: map[*sshClient]int{}})
+			idle := newConnIdle(f.cfg.IdleTimeout, leftCalls{conn: conn, people: people, log: f.log, grace: f.stuckGrace, limit: f.leftWait, answer: f.answerGrace, by: map[*sshClient]int{}})
 			ctx.SetValue(connIdleKey{}, idle)
 			return newHandshakeConn(ctx, conn, timeout, func() { loginOver(ctx); idle.stop(); h.authFailed(ctx) })
 		}),

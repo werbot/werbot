@@ -263,6 +263,8 @@ The connection and its other sessions stay. A user who reads on in the pager get
 
   a session that opens on the connection, or the client taking the output, ends the wait, and the connection stays. A refused session does not end it. A session that waits for an approval or a second factor is not cut: when the wait is over meanwhile, the connection closes only if that session is refused. One that waits in a [session gate](#session-gates) has opened already. Output the client has not read when the connection closes is lost;
 - the client holds too many of them: 16 waiting calls on one connection or 64 of one person on all connections to the instance. A session leaves two or three;
+- more than 64 channels of the connection wait longer than 30 s for the client's answer to their end, for example after a target with many forwarded connections restarted. The answer comes behind the output that is on its way, so a client loses the connection too when its link is so slow that this takes longer than 30 s, or when its local programs do not read;
+- the unread input of all connections is over the memory limit of the gateway, channels whose end no client has answered hold more than a quarter of that limit, and its user holds the most of them ([scaling.md](scaling.md#resources)). A session that still runs on it ends with `input_overflow`;
 - it runs no session, and the unread input of all connections is still over the memory limit of the gateway after input of channels was discarded ([scaling.md](scaling.md#resources));
 - a remote forward (`ssh -R`) ends that the client did not cancel.
 

@@ -2,7 +2,6 @@ package kubeproxy
 
 import (
 	"maps"
-	"math"
 	"net/http"
 	"runtime/debug"
 	"sync"
@@ -16,32 +15,19 @@ import (
 // What a command takes beside the memory all of them share: as measured with its
 // connections, its recording, its stacks and a command line as long as a request may have,
 // most of it one compressor of spdystream for each SPDY connection, and what it may hold
-// unread in any case.
+// unread in any case. The channel of SSH of a command that comes over a stream is not in it:
+// what waits there counts in the window budget of all SSH connections.
 const (
 	spdyCommand      = 3200<<10 + 2*freeHeld
 	webSocketCommand = 1920<<10 + freeHeld
-
-	// sshWindow is more for a command that comes over a stream, which is a channel of SSH.
-	// golang.org/x/crypto/ssh lets a client send 2 MiB that the gateway did not read, which
-	// is channelWindowSize there; with what it keeps beside them kubectl takes 2.6 MiB. That
-	// happens without an input too, for the answer to a ping waits behind an output the
-	// client does not read, and the gateway reads no further.
-	sshWindow = 2816 << 10
-
-	// defaultMemory is for all commands of the process without a GOMEMLIMIT. The heap may
-	// grow to twice of it before it is collected, so that a machine with 2 GiB bears it.
-	defaultMemory = 768 << 20
 )
 
 var commandMemory, queueMemory = memoryOf(debug.SetMemoryLimit(-1))
 
-// memoryOf splits what the commands of a process with GOMEMLIMIT limit may take together,
-// half of it: the commands themselves, and the queues they share.
+// memoryOf splits what the commands of a process with GOMEMLIMIT limit may take together
+// (gateway.MemoryShares): the commands themselves, and the queues they share.
 func memoryOf(limit int64) (commands, queues int64) {
-	total := int64(defaultMemory)
-	if limit != math.MaxInt64 { // none is set
-		total = limit / 2
-	}
+	_, total := gateway.MemoryShares(limit)
 	queues = min(maxHeldOver, total/4)
 	return total - queues, queues
 }
@@ -123,13 +109,10 @@ func busiest(live map[*gateway.Session]int) (user gateway.User, ofUser int, reso
 }
 
 // commandCost is what the exec or attach r asks for takes.
-func (h *Handler) commandCost(r *http.Request) int64 {
+func commandCost(r *http.Request) int64 {
 	cost := int64(spdyCommand)
 	if httpguts.HeaderValuesContainsToken(r.Header["Upgrade"], webSocket) {
 		cost = webSocketCommand
-	}
-	if h.session.Kind == gateway.KindStream {
-		cost += sshWindow
 	}
 	return cost
 }
