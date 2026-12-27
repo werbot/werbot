@@ -60,7 +60,7 @@
 		{/if}
 	{/snippet}
 </PageHeader>
-<TerminateDrawer id={terminating} onclose={() => ((terminating = null), load())} />
+<TerminateDrawer id={terminating} onclose={() => (terminating = null)} onterminated={load} />
 <PageBody>
 	{#if failed}
 		<LoadFailed onretry={load} />
@@ -69,7 +69,7 @@
 	{:else if session}
 		<div class="detail">
 			<div class="detail__main">
-				{#if session.gatewayAway}<Banner tone="warning">{m.sessions_gateway_away_hint()}</Banner>{/if}
+				{#if session.gatewayAway}<Banner tone="warning">{m.sessions_gateway_away_hint({ time: fmt(session.endedAt) })}</Banner>{/if}
 				{#if !session.recording?.chunks && session.endedAt}
 					<Banner tone="info">{m.sessions_recording_none()}</Banner>
 				{:else if session.recording?.incomplete}
@@ -105,8 +105,8 @@
 				{#if session.paths.length > 0}<PropertyRow label={m.sessions_paths()}><PathChips paths={session.paths} /></PropertyRow>{/if}
 				<PropertyRow label={m.sessions_client_ip()}>{session.clientIp || '—'}</PropertyRow>
 				<PropertyRow label={m.sessions_col_started()}>{fmt(session.startedAt)}</PropertyRow>
-				<PropertyRow label={m.sessions_col_ended()}>{fmt(session.endedAt)}</PropertyRow>
-				<PropertyRow label={m.sessions_end_reason()}>{session.endReason || '—'}</PropertyRow>
+				<PropertyRow label={m.sessions_col_ended()}>{session.gatewayAway ? m.sessions_end_unconfirmed() : fmt(session.endedAt)}</PropertyRow>
+				<PropertyRow label={m.sessions_end_reason()}>{(!session.gatewayAway && session.endReason) || '—'}</PropertyRow>
 				<PropertyRow label={m.sessions_bytes_up()}>{bytes(session.bytesUp)}</PropertyRow>
 				<PropertyRow label={m.sessions_bytes_down()}>{bytes(session.bytesDown)}</PropertyRow>
 				{#if querylog}<PropertyRow label={m.sessions_queries()}>{String(session.queries)}</PropertyRow>{/if}

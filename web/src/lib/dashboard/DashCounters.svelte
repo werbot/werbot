@@ -47,6 +47,18 @@
 		height: 28px;
 		background: var(--miso-line-secondary);
 	}
+	/* four in a row do not fit on a phone */
+	@media (max-width: 767px) {
+		.pills:has(> :nth-child(4)) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			grid-auto-flow: row;
+			row-gap: 12px;
+			border-radius: 24px;
+		}
+		.pills:has(> :nth-child(4)) .pills__item:nth-child(odd)::before {
+			display: none;
+		}
+	}
 	.pills__num {
 		font: var(--miso-font-ui-18-semi);
 		color: var(--miso-txt-primary);

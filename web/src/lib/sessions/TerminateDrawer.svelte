@@ -10,9 +10,11 @@
 		/** session to terminate; null closes the drawer */
 		id: string | null;
 		onclose: () => void;
+		/** the server took the request: the session may have ended */
+		onterminated: () => void;
 	}
 
-	let { id, onclose }: Props = $props();
+	let { id, onclose, onterminated }: Props = $props();
 
 	let reason = $state('');
 	// the answer waits some seconds for the gateway
@@ -20,12 +22,16 @@
 
 	async function terminate(e: SubmitEvent) {
 		e.preventDefault();
-		if (!id) return;
+		const asked = id;
+		if (!asked) return;
 		busy = true;
 		try {
-			const { outcome } = await sessions.terminateSession({ id, reason });
+			const { outcome } = await sessions.terminateSession({ id: asked, reason });
 			if (outcome === TerminateOutcome.ENDED) toast({ tone: 'success', text: m.live_terminated() });
 			else toast({ tone: 'warning', text: m.live_terminate_pending() });
+			onterminated();
+			// closed while it waited, and maybe open again for another session
+			if (id !== asked) return;
 			reason = '';
 			onclose();
 		} catch (err) {

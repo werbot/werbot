@@ -309,7 +309,7 @@ Jobs that waited in the backup run right after the start. So do what follows **b
 
 With `best_effort`, the sessions of a gateway go on while it has no link to the server. After 2 minutes the server ends them with `gateway_lost`, but it does not know whether they are over. Until the gateway is back:
 
-- They stay in the list of the active sessions, marked **Gateway away**, and the dashboard counts them on their own. In the API they have `gateway_away`.
+- They stay in the list of the active sessions, marked **Gateway offline**, and the dashboard counts them on their own. In the API they have `gateway_away`.
 - A person can still terminate them ([web-terminal.md](web-terminal.md#terminate)), and a sign-out by the identity provider, a removal of the member or the end of support access asks for their end too. The server keeps the request and sends it with every heartbeat of the gateway, on any replica, until the gateway has ended the session.
 
 The first heartbeat of the gateway decides about each session. One that still runs is open again: `ended_at` and `end_reason` are empty, and the event `session.found` is written. Any other keeps `gateway_lost`, unless the spool of the gateway still has its end: that end then replaces it, with the reason, the command, the exit code and the counters. A gateway whose version the server refuses opens none again, but those that it does not run any more are over. An instance that never comes back leaves its sessions as they are until it is deleted, which happens by itself 24 hours after its certificate expired.

@@ -158,7 +158,7 @@
 						{/if}
 					</td>
 					<td class="muted"><Ago ts={s.startedAt} /></td>
-					<td>
+					<td class="nowrap">
 						{#if s.gatewayAway}
 							<Badge tone="upcoming">{m.sessions_gateway_away()}</Badge>
 						{:else if s.endedAt}
@@ -179,7 +179,7 @@
 	{/if}
 	<Pager {total} />
 </PageBody>
-<TerminateDrawer id={terminating} onclose={() => (terminating = null)} />
+<TerminateDrawer id={terminating} onclose={() => (terminating = null)} onterminated={() => attempt++} />
 
 <style>
 	.cmd {
@@ -197,6 +197,10 @@
 
 	.muted {
 		color: var(--miso-txt-secondary);
+		white-space: nowrap;
+	}
+
+	.nowrap {
 		white-space: nowrap;
 	}
 
