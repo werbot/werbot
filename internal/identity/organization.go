@@ -10,6 +10,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -47,7 +48,7 @@ func (s *Service) CreateOrganization(ctx context.Context, tx pgx.Tx, name string
 // its id. An unknown email is ErrNotFound; the sole owner of an organization
 // and the last instance admin are ErrFailedPrecondition. Each organization of
 // the user gets a member.remove by the system: its audit log shows that the
-// member is gone, not which instance admin did it. LearnAccountPlans comes before tx.
+// member is gone, not which instance admin did it nor from where. LearnAccountPlans comes before tx.
 func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid.UUID, error) {
 	st := newStore(tx)
 	userID, err := st.UserIDByEmail(ctx, normalizeEmail(email))
@@ -60,7 +61,7 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 	if err := s.ensureAccountMayGo(ctx, tx, userID); err != nil {
 		return uuid.Nil, err
 	}
-	orgs, err := s.deleteAccount(ctx, tx, userID)
+	orgs, err := s.deleteAccount(clientip.Hide(ctx), tx, userID)
 	if err != nil {
 		return uuid.Nil, err
 	}

@@ -24,7 +24,7 @@ There is no `sdk/connector` package: connectors are part of the core ([connector
 - `Host.Handle` mounts a handler only from `Init`, on `/werbot.ee.v1.<Service>/` (Connect) or `/api/ee/<Name>/` (HTTP). The prefixes belong to modules; the services and routes under them are not part of this contract.
 - Job kinds are `<Name>.<kind>` and share River's kind namespace with the core: a kind the core uses (`license.check`, `license.usage`, `notify.channel`) fails `Init`.
 - `Jobs.Insert` args name the job's organization in the JSON key `org_id` (a non-nil uuid); its worker runs in that organization, as with `Host.WithOrg`. Only the kinds of `Jobs.Periodic` run over the whole installation without one; any other is refused (`sdk: job args without org`).
-- `Mail` (with `MailTemplate` text and HTML) is queued with `Host.Mail` in a transaction and sent only if it commits. `AuditEvent` is written with `Host.Audit` in the module's transaction. `InsertOpts` tunes `Jobs.Insert` (`ScheduledAt`, `MaxAttempts`).
+- `Mail` (with `MailTemplate` text and HTML) is queued with `Host.Mail` in a transaction and sent only if it commits. `AuditEvent` is written with `Host.Audit` in the module's transaction, with the client address of the request unless `HideIP` is set. `InsertOpts` tunes `Jobs.Insert` (`ScheduledAt`, `MaxAttempts`).
 - `Implemented` (and `gateway.Implemented`, `recordings.Implemented`, `secrets.Implemented`) is embedded by the Werbot implementations of the interfaces in [Implemented by Werbot](#implemented-by-werbot) and by test fakes of them.
 
 ## Licensing

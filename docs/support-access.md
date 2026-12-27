@@ -38,7 +38,7 @@ While an access runs:
 
 - every member sees the banner `Support access by <name> is active until <time>.`, which begins with `Emergency support access` for an emergency access;
 - **Members** shows the person as `Support until <time>`;
-- the session list and the audit log show what they did under their name and login.
+- the session list and the audit log show what they did under their name and login. Events in the audit log also have their client address.
 
 Where a chat channel of Werbot Enterprise is set up, owners who linked their chat account also get a private message. It has a link to the request and no Approve or Deny buttons, so nobody decides from a chat. Nothing goes to the shared chat.
 

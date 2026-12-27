@@ -109,7 +109,7 @@ func (s *Service) CreateOrganization(ctx context.Context, name, ownerEmail strin
 	err = s.system(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		id, err := s.orgs.CreateOrganization(ctx, tx, name, uuid.Nil)
 		if err == nil {
-			err = s.orgs.InviteOwner(ctx, tx, id, ownerEmail)
+			err = s.orgs.InviteOwner(clientip.Hide(ctx), tx, id, ownerEmail) // its log shows no address of p
 		}
 		if err := stillAdmin(ctx, tx, p, err); err != nil {
 			return err

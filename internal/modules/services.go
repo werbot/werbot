@@ -43,14 +43,17 @@ func (m *module) SafeHTTP() *http.Client {
 }
 
 // Audit writes e as the module's audit event: actor kind user with
-// ActorUserID, else system; the client IP of the request.
+// ActorUserID, else system; the client IP of the request without HideIP.
 func (m *module) Audit(ctx context.Context, tx pgx.Tx, e sdk.AuditEvent) error {
 	data, err := auditData(e.Data)
 	if err != nil {
 		return err
 	}
 	ev := auditlog.Event{ActorUserID: e.ActorUserID, ActorKind: "system", Action: e.Action, TargetType: e.TargetType,
-		TargetID: e.TargetID, IP: clientip.From(ctx), Data: data}
+		TargetID: e.TargetID, Data: data}
+	if !e.HideIP {
+		ev.IP = clientip.From(ctx)
+	}
 	if e.ActorUserID != nil {
 		ev.ActorKind = "user"
 	}

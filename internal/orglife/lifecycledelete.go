@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -106,10 +107,14 @@ func (l *Lifecycle) delete(ctx context.Context, orgID, askedBy uuid.UUID, byOwne
 		if tx, err = dbx.EndingSupport(ctx, tx, orgID, uuid.Nil); err != nil {
 			return err
 		}
-		if err := l.support.OrgDeleted(ctx, tx, orgID); err != nil {
+		ending := ctx
+		if !byOwner { // the log of the organization shows no address of an instance admin
+			ending = clientip.Hide(ctx)
+		}
+		if err := l.support.OrgDeleted(ending, tx, orgID); err != nil {
 			return err // as it is: a client reads the refusal
 		}
-		if err := l.signOut(ctx, tx, orgID); err != nil {
+		if err := l.signOut(ending, tx, orgID); err != nil {
 			return fmt.Errorf("orglife: sign out: %w", err)
 		}
 		return changed(tx, o, &purgeAfter)

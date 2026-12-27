@@ -45,3 +45,9 @@ func From(ctx context.Context) netip.Addr {
 	ip, _ := ctx.Value(ctxKey{}).(netip.Addr)
 	return ip
 }
+
+// Hide returns ctx without the client IP: for what somebody outside of an
+// organization causes in it, whose audit log does not show the address.
+func Hide(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ctxKey{}, netip.Addr{})
+}

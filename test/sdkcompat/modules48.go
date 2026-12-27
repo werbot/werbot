@@ -14,7 +14,8 @@ import (
 )
 
 // compat48 uses the cloud feature, the checks of an instance admin, the client IP, the audit
-// retention of an organization and a sign-up and a smaller plan of stage 48.
+// retention of an organization, an event without the client IP and a sign-up and a smaller
+// plan of stage 48.
 func init() {
 	sdk.Register(sdk.Module{Name: "compat48", Features: []sdk.Feature{sdk.FeatureCloud}, Init: initServer48})
 }
@@ -29,6 +30,9 @@ func initServer48(ctx context.Context, h sdk.Host) error {
 		if err == nil {
 			err = h.System(ctx, "module:compat48:change", func(tx pgx.Tx) error {
 				if err := h.Auth().StillInstanceAdmin(ctx, tx); err != nil {
+					return err
+				}
+				if err := h.Audit(ctx, tx, sdk.AuditEvent{Action: "compat48.change", HideIP: true}); err != nil {
 					return err
 				}
 				return h.Identity().KeepsOwnerSignIn(ctx, tx, uuid.New(), []sdk.Feature{sdk.FeatureSAML})
