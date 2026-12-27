@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Button, EmptyState, Label, MenuItem, Modal, Skeleton, Table, toast, type IconName } from '#lib/ui/index.js';
+	import { Button, EmptyState, Label, MenuItem, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
 	import { instance } from '#lib/api.js';
 	import { failToast, refusal, serverText } from '#lib/errors.js';
 	import type { InstanceOrganization } from '#lib/gen/werbot/v1/instance_pb.js';
@@ -12,35 +12,11 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { fmtDay } from '#lib/format.js';
-	import { orgActions, stateLabel, type OrgAction } from '#lib/orgdata/lifecycle.js';
-	import OrgName from '#lib/orgdata/OrgName.svelte';
+	import { orgActions, stateLabel } from '#lib/orgdata/lifecycle.js';
+	import OrgActionDialog, { actions, type Asking } from '#lib/orgdata/OrgActionDialog.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import { PAGE_SIZE, pageHref, pageParam } from '#lib/pager.js';
 	import { m } from '#lib/paraglide/messages.js';
-
-	const actions: Record<OrgAction, { label: () => string; icon: IconName; confirm: () => string; done: () => string; run: (orgId: string) => Promise<unknown> }> = {
-		suspend: {
-			label: m.instance_orgs_suspend,
-			icon: 'timer-pause',
-			confirm: m.instance_orgs_suspend_confirm,
-			done: m.instance_orgs_suspended,
-			run: (orgId) => instance.suspendOrganization({ orgId })
-		},
-		resume: {
-			label: m.instance_orgs_resume,
-			icon: 'timer-play',
-			confirm: m.instance_orgs_resume_confirm,
-			done: m.instance_orgs_resumed,
-			run: (orgId) => instance.resumeOrganization({ orgId })
-		},
-		delete: {
-			label: m.instance_orgs_delete,
-			icon: 'trash',
-			confirm: m.instance_orgs_delete_confirm,
-			done: m.instance_orgs_deleted,
-			run: (orgId) => instance.deleteOrganization({ orgId })
-		}
-	};
 
 	let list = $state<InstanceOrganization[]>([]);
 	let next = $state(0);
@@ -52,8 +28,7 @@
 	let name = $state('');
 	let ownerEmail = $state('');
 	let menuOpen = $state('');
-	let asking = $state<{ action: OrgAction; org: InstanceOrganization }>();
-	let busy = $state(false);
+	let asking = $state<Asking>();
 	const pageNo = $derived(pageParam(page.url));
 
 	$effect(() => {
@@ -76,28 +51,6 @@
 		);
 		return () => (stale = true);
 	});
-
-	async function act() {
-		if (!asking) return;
-		const { action, org } = asking;
-		busy = true;
-		try {
-			await actions[action].run(org.id);
-			toast({ tone: 'success', text: actions[action].done() });
-			asking = undefined;
-			const own = org.id === page.data.session.organization?.id;
-			// a suspension and a deletion end every sign-in to the organization, this one too when it is the admin's own
-			if (own && action !== 'resume') await goto('/login');
-			else {
-				attempt++;
-				// the banner reads the state from the session
-				if (own) await invalidateAll();
-			}
-		} catch (e) {
-			failToast(refusal(e));
-		}
-		busy = false;
-	}
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
@@ -169,18 +122,7 @@
 	<Pager {next} />
 </PageBody>
 
-<Modal open={!!asking} onclose={() => (asking = undefined)} title={asking && actions[asking.action].label()}>
-	{#if asking}
-		<OrgName name={asking.org.name} />
-		<p>{actions[asking.action].confirm()}</p>
-	{/if}
-	{#snippet footer()}
-		<Button size={40} scheme="g" variant="plain" onclick={() => (asking = undefined)}>{m.common_cancel()}</Button>
-		<Button size={40} scheme={asking?.action === 'resume' ? undefined : 'w'} variant="solid" disabled={busy} onclick={act}>
-			{asking && actions[asking.action].label()}
-		</Button>
-	{/snippet}
-</Modal>
+<OrgActionDialog bind:asking onchanged={() => attempt++} />
 
 <Modal bind:open={creating} title={m.instance_orgs_create()} width={480}>
 	<form id="create-org" onsubmit={create}>
