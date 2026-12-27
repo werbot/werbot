@@ -224,6 +224,9 @@ func (o *oidcApp) cookies(b *http.Client) http.Header {
 // instance that enrolls there; both write a debug log to logs.
 func (a *appsStack) logged(t *testing.T, logs io.Writer) {
 	t.Helper()
+	// the second server has another address: without this it waits for an operator to confirm it
+	_, err := a.sys.Exec(t.Context(), "UPDATE installation SET bound_to = NULL, stopped = NULL")
+	require.NoError(t, err)
 	run := func(role string, vars map[string]string) {
 		vars["WERBOT_LOG_LEVEL"] = "debug"
 		ctx, cancel := context.WithCancel(context.Background())
