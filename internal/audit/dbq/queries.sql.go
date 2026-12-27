@@ -231,10 +231,12 @@ func (q *Queries) EnrichSessions(ctx context.Context, arg EnrichSessionsParams) 
 }
 
 const getSinkForExport = `-- name: GetSinkForExport :one
-SELECT id, kind, format, categories, config, secret_ciphertext, key_id, enabled,
-       cursor_xid, cursor_id, query_cursor_xid, query_cursor_id, chain_hash, chain_event_id
-FROM audit_sink
-WHERE id = $1 AND org_id = $2
+SELECT k.id, k.kind, k.format, k.categories, k.config, k.secret_ciphertext, k.key_id, k.enabled,
+       k.cursor_xid, k.cursor_id, k.query_cursor_xid, k.query_cursor_id, k.chain_hash, k.chain_event_id, coalesce(k.last_error, '')::text AS last_error,
+       (greatest(k.cursor_xid, k.query_cursor_xid)::text::bigint
+           > pg_snapshot_xmax(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::bool AS ahead
+FROM audit_sink k
+WHERE k.id = $1 AND k.org_id = $2
 `
 
 type GetSinkForExportParams struct {
@@ -257,8 +259,11 @@ type GetSinkForExportRow struct {
 	QueryCursorID    uuid.UUID
 	ChainHash        []byte
 	ChainEventID     *uuid.UUID
+	LastError        string
+	Ahead            bool
 }
 
+// ahead: a cursor is above the counter of PostgreSQL, so new events would be behind it.
 func (q *Queries) GetSinkForExport(ctx context.Context, arg GetSinkForExportParams) (GetSinkForExportRow, error) {
 	row := q.db.QueryRow(ctx, getSinkForExport, arg.ID, arg.OrgID)
 	var i GetSinkForExportRow
@@ -277,6 +282,8 @@ func (q *Queries) GetSinkForExport(ctx context.Context, arg GetSinkForExportPara
 		&i.QueryCursorID,
 		&i.ChainHash,
 		&i.ChainEventID,
+		&i.LastError,
+		&i.Ahead,
 	)
 	return i, err
 }
@@ -726,7 +733,7 @@ FROM audit_event e
 LEFT JOIN users u ON u.id = e.actor_user_id
 WHERE e.org_id = $1::uuid
   AND (e.xid, e.id) > ($2::xid8, $3::uuid)
-  AND e.xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND e.xid < (SELECT (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + i.xid_offset)::text::xid8 FROM installation i)
 ORDER BY e.xid, e.id
 LIMIT $4::int
 `
@@ -757,7 +764,9 @@ type ReadAuditEventsRow struct {
 // Export (internal/audit/export.Read). A stream is read after the cursor in
 // (xid, id) order and only below the oldest running transaction: a later
 // commit of an earlier xid is never skipped. The bound is part of the
-// statement's own snapshot. Every join carries org_id.
+// statement's own snapshot, a subquery as a whole so that it is computed once
+// and not for every row; it has the offset that the stored numbers have
+// (KeepOrder). Every join carries org_id.
 // support_name: the name of support as in ListAuditEvents, no element for anybody else.
 // Only a marked event is looked up: an export reads every event.
 func (q *Queries) ReadAuditEvents(ctx context.Context, arg ReadAuditEventsParams) ([]ReadAuditEventsRow, error) {
@@ -816,7 +825,7 @@ LEFT JOIN agent_run ar ON ar.id = s.agent_run_id AND ar.org_id = s.org_id
 LEFT JOIN agent a ON a.id = ar.agent_id AND a.org_id = ar.org_id
 WHERE q.org_id = $1::uuid
   AND (q.xid, q.id) > ($2::xid8, $3::uuid)
-  AND q.xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND q.xid < (SELECT (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + i.xid_offset)::text::xid8 FROM installation i)
 ORDER BY q.xid, q.id
 LIMIT $4::int
 `
@@ -912,10 +921,10 @@ func (q *Queries) ReadQueryEvents(ctx context.Context, arg ReadQueryEventsParams
 const resetSink = `-- name: ResetSink :execrows
 UPDATE audit_sink s SET
     cursor_xid = least((SELECT min(e.xid) FROM audit_event e WHERE e.org_id = $1::uuid AND e.created_at >= $2::timestamptz),
-                       pg_snapshot_xmin(pg_current_snapshot())),
+                       (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::text::xid8),
     cursor_id = '00000000-0000-0000-0000-000000000000',
     query_cursor_xid = least((SELECT min(q.xid) FROM query_event q WHERE q.org_id = $1::uuid AND q.created_at >= $2::timestamptz),
-                             pg_snapshot_xmin(pg_current_snapshot())),
+                             (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::text::xid8),
     query_cursor_id = '00000000-0000-0000-0000-000000000000'
 WHERE s.id = $3 AND s.org_id = $1::uuid
 `

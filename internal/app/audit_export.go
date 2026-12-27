@@ -19,6 +19,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/sdk/recordings"
 )
@@ -97,10 +98,18 @@ func retentionOf(org limits.Org, l sdk.Limit) func(context.Context, pgx.Tx, time
 
 // migrateRest is bootstrap step (2): the River schema, then the monthly
 // partitions of audit_event and query_event from this month through three
-// ahead, which goose created only up to the month the migration ran.
+// ahead, which goose created only up to the month the migration ran, and the
+// order of the export on this cluster.
 func migrateRest(ctx context.Context, bpool *pgxpool.Pool) error {
 	if err := jobs.Migrate(ctx, bpool); err != nil {
 		return fmt.Errorf("river migrate: %w", err)
 	}
-	return audit.EnsurePartitions(ctx, bpool)
+	if err := audit.EnsurePartitions(ctx, bpool); err != nil {
+		return err
+	}
+	cluster, _, err := system.Installation{Pool: bpool}.Cluster(ctx)
+	if err != nil {
+		return err
+	}
+	return audit.KeepOrder(ctx, bpool, cluster)
 }

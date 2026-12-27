@@ -28,7 +28,7 @@ type Installation struct {
 // Look compares and changes nothing. unread says why the cluster number cannot be read:
 // then only the other marks count.
 func (i Installation) Look(ctx context.Context) (s Standing, unread, err error) {
-	cluster, unread, err := i.cluster(ctx)
+	cluster, unread, err := i.Cluster(ctx)
 	if err != nil {
 		return s, nil, err
 	}
@@ -45,7 +45,7 @@ func (i Installation) Look(ctx context.Context) (s Standing, unread, err error) 
 // nothing to record takes no lock; of two replicas on an installation without marks the
 // second one compares itself with the first.
 func (i Installation) Start(ctx context.Context) (s Standing, unread, err error) {
-	cluster, unread, err := i.cluster(ctx)
+	cluster, unread, err := i.Cluster(ctx)
 	if err != nil {
 		return s, nil, err
 	}
@@ -105,10 +105,10 @@ func untilOf(r dbq.GatewaysLeftRow) time.Time {
 	return r.Until
 }
 
-// cluster is the number of the PostgreSQL cluster. unread is why it cannot be read: a
+// Cluster is the number of the PostgreSQL cluster. unread is why it cannot be read: a
 // provider may keep the function from its users. A database that does not answer, not in
 // time or for want of memory or disk is err: that says nothing about the number.
-func (i Installation) cluster(ctx context.Context) (number string, unread, err error) {
+func (i Installation) Cluster(ctx context.Context) (number string, unread, err error) {
 	err = i.inTx(ctx, func(q *dbq.Queries) (err error) {
 		number, err = q.ClusterNumber(ctx)
 		return err

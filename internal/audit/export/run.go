@@ -66,6 +66,10 @@ var (
 	ErrNotLicensed = errors.New("feature not licensed") // also the sink API's text (AuditSinkService)
 )
 
+// errAhead is recorded, not returned: the schedule asks again after 5 s, so
+// the sink goes on right after the restart (audit.KeepOrder).
+var errAhead = errors.New("the database was replaced under the server: restart the server")
+
 // kind is the registered kind name; a module kind needs its feature
 // enforced for the organization of the sink (an expired license or a frozen
 // plan keeps delivering).
@@ -124,6 +128,11 @@ func runOnce(ctx context.Context, d Deps, org, sinkID uuid.UUID, s Stream) (st s
 		switch {
 		case err != nil || !ok:
 			return err
+		case row.Ahead:
+			if row.LastError != errAhead.Error() { // once, not every 5 s
+				d.Logger.WarnContext(ctx, "audit export stopped: "+errAhead.Error(), "org_id", org, "sink", sinkID)
+			}
+			return sinkFailed(ctx, dbq.New(tx), org, row, errAhead)
 		case s == StreamQueries && !readsQueries(row.Categories):
 			st = stepNext
 			return nil

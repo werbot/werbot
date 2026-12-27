@@ -365,6 +365,7 @@ This is for a dump of 1.3 or newer. With `WERBOT_OUTBOUND=off` follow the [next 
 4. An organization that was deleted after the backup is back, with its data key. Delete it again.
 5. [Confirm the installation](#confirm-the-installation). The jobs and the emails that waited in the backup run then.
 6. Connect the gateways on other hosts again that stay offline: each one that renewed its certificate after the backup. When the backup is older than 16 hours, these are all of them ([how](#connect-a-gateway-again)). When it is older than a day, the banner and the log may have no line about them. A gateway that joined after the backup is in no list: about a minute after the confirmation it ends its sessions ([gateway.md](gateway.md#what-a-removal-does)). Connect it again too.
+7. The [audit export](audit-export.md#after-a-move-to-another-postgresql) goes on by itself. If a server ran while the database was replaced, reset every sink to the time of the restore.
 
 ### Restore a snapshot or an older backup
 
@@ -372,7 +373,7 @@ This is for a dump of 1.3 or newer. With `WERBOT_OUTBOUND=off` follow the [next 
 2. Do steps 2 to 4 of [Restore a backup](#restore-a-backup).
 3. After a backup from before 1.3, or when the address has changed as well, [confirm the installation](#confirm-the-installation). Otherwise the command says that there is nothing to confirm.
 4. Remove `WERBOT_OUTBOUND` and start the server again, for example with `docker compose up -d --wait`. The jobs and the emails that waited run then.
-5. Connect the gateways again as in step 6 there.
+5. Do steps 6 and 7 there.
 
 ### Move the installation or change its address
 
@@ -405,7 +406,7 @@ What else knows the old address:
 
 1. When the host name changes too, do step 1 above. Stop the old server and leave it off. Make the [backup](upgrading.md#backup) of the database and the data volume, and take `.env` with you: without `WERBOT_SECRET_KEY` the backup cannot be decrypted.
 2. On the new host start only PostgreSQL, with the compose files `docker compose up -d --wait postgres`. Run the [SQL for the roles](database-roles.md#without-createrole) in the database: the command of step 3 needs them. Restore the database with `pg_restore` and the data volume with the command under [Backup](upgrading.md#backup). Use the same version of Werbot.
-3. Run the [command](#confirm-the-installation) there, then start the server. When the host name has changed, go on with step 5 above.
+3. Run the [command](#confirm-the-installation) there, then start the server. When the host name has changed, go on with step 5 above. The [audit export](audit-export.md#after-a-move-to-another-postgresql) goes on by itself.
 
 Take less than 8 hours from the stop of the old server to the start of the new one, or gateways on other hosts have to be connected again. Within 16 hours after that start they renew their certificates at the new server, and the old one does not know them any more: to go back to it you would have to connect them again.
 

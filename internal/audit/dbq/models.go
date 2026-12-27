@@ -372,6 +372,8 @@ type Installation struct {
 	SetupAt           *time.Time
 	BoundTo           []byte
 	Stopped           []byte
+	XidOffset         int64
+	XidCluster        *string
 }
 
 type IpBlocklist struct {

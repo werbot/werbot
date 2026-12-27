@@ -55,7 +55,9 @@ LIMIT @row_limit::int OFFSET @row_offset::int;
 -- Export (internal/audit/export.Read). A stream is read after the cursor in
 -- (xid, id) order and only below the oldest running transaction: a later
 -- commit of an earlier xid is never skipped. The bound is part of the
--- statement's own snapshot. Every join carries org_id.
+-- statement's own snapshot, a subquery as a whole so that it is computed once
+-- and not for every row; it has the offset that the stored numbers have
+-- (KeepOrder). Every join carries org_id.
 
 -- name: ReadAuditEvents :many
 -- support_name: the name of support as in ListAuditEvents, no element for anybody else.
@@ -72,7 +74,7 @@ FROM audit_event e
 LEFT JOIN users u ON u.id = e.actor_user_id
 WHERE e.org_id = @org_id::uuid
   AND (e.xid, e.id) > (@cursor_xid::xid8, @cursor_id::uuid)
-  AND e.xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND e.xid < (SELECT (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + i.xid_offset)::text::xid8 FROM installation i)
 ORDER BY e.xid, e.id
 LIMIT @lim::int;
 
@@ -95,7 +97,7 @@ LEFT JOIN agent_run ar ON ar.id = s.agent_run_id AND ar.org_id = s.org_id
 LEFT JOIN agent a ON a.id = ar.agent_id AND a.org_id = ar.org_id
 WHERE q.org_id = @org_id::uuid
   AND (q.xid, q.id) > (@cursor_xid::xid8, @cursor_id::uuid)
-  AND q.xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND q.xid < (SELECT (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + i.xid_offset)::text::xid8 FROM installation i)
 ORDER BY q.xid, q.id
 LIMIT @lim::int;
 
@@ -153,10 +155,13 @@ SELECT pg_try_advisory_xact_lock(1464156738, hashtext(sqlc.arg(sink_id)::uuid::t
 SELECT pg_advisory_xact_lock(1464156738, hashtext(sqlc.arg(sink_id)::uuid::text));
 
 -- name: GetSinkForExport :one
-SELECT id, kind, format, categories, config, secret_ciphertext, key_id, enabled,
-       cursor_xid, cursor_id, query_cursor_xid, query_cursor_id, chain_hash, chain_event_id
-FROM audit_sink
-WHERE id = @id AND org_id = @org_id;
+-- ahead: a cursor is above the counter of PostgreSQL, so new events would be behind it.
+SELECT k.id, k.kind, k.format, k.categories, k.config, k.secret_ciphertext, k.key_id, k.enabled,
+       k.cursor_xid, k.cursor_id, k.query_cursor_xid, k.query_cursor_id, k.chain_hash, k.chain_event_id, coalesce(k.last_error, '')::text AS last_error,
+       (greatest(k.cursor_xid, k.query_cursor_xid)::text::bigint
+           > pg_snapshot_xmax(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::bool AS ahead
+FROM audit_sink k
+WHERE k.id = @id AND k.org_id = @org_id;
 
 -- name: SinkDelivered :exec
 -- Moves the cursor of @stream ('audit' or 'queries') and the chain.
@@ -246,9 +251,9 @@ DELETE FROM audit_sink WHERE id = @id AND org_id = @org_id RETURNING name;
 -- the current snapshot; the nil uuid takes every event of that xid.
 UPDATE audit_sink s SET
     cursor_xid = least((SELECT min(e.xid) FROM audit_event e WHERE e.org_id = @org_id::uuid AND e.created_at >= @from_ts::timestamptz),
-                       pg_snapshot_xmin(pg_current_snapshot())),
+                       (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::text::xid8),
     cursor_id = '00000000-0000-0000-0000-000000000000',
     query_cursor_xid = least((SELECT min(q.xid) FROM query_event q WHERE q.org_id = @org_id::uuid AND q.created_at >= @from_ts::timestamptz),
-                             pg_snapshot_xmin(pg_current_snapshot())),
+                             (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::text::xid8),
     query_cursor_id = '00000000-0000-0000-0000-000000000000'
 WHERE s.id = @id AND s.org_id = @org_id::uuid;

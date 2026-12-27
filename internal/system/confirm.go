@@ -24,7 +24,7 @@ var errOldSchema = errors.New("the database has not been updated to this version
 // the one of another change, nothing happens, and code is the right one. code is "" when
 // there is nothing to confirm. The audit log of the installation has installation.confirm.
 func (i Installation) Confirm(ctx context.Context, by, accept string) (s Standing, code string, done bool, err error) {
-	cluster, _, err := i.cluster(ctx)
+	cluster, _, err := i.Cluster(ctx)
 	if err != nil {
 		return s, "", false, err
 	}

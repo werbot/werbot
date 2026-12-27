@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -11,6 +12,7 @@ import (
 	"github.com/werbot/werbot/internal/cli"
 	"github.com/werbot/werbot/internal/platform/db"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
 // runMigrate runs werbot-server migrate args with vars and returns its stdout and stderr.
@@ -65,4 +67,48 @@ func TestMigrateExitsTwoWithoutRoles(t *testing.T) {
 	var owner string
 	require.NoError(t, conn.QueryRow(t.Context(), "SELECT relowner::regrole::text FROM pg_class WHERE oid = 'organization'::regclass").Scan(&owner))
 	assert.Equal(t, db.RoleOwner, owner)
+}
+
+// A login that is only a member of the roles can put the audit export in order after a move:
+// werbot-server migrate does it, and the server at its start.
+func TestStartKeepsExportOrder(t *testing.T) {
+	user, password := dbtest.Role(t, "")
+	dbName, url := dbtest.Database(t, user, password)
+	dbtest.RolesIn(t, dbName, user)
+	vars := map[string]string{"WERBOT_DATABASE_URL": url, "WERBOT_PUBLIC_URL": testPublicURL, "WERBOT_SECRET_KEY": testSecretKey}
+	migrate := func() error {
+		_, _, err := runMigrate(t, vars)
+		return err
+	}
+	require.NoError(t, migrate())
+	conn, err := pgx.Connect(t.Context(), url)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	_, err = conn.Exec(t.Context(), `SET ROLE werbot_system;
+		WITH o AS (INSERT INTO organization (name) VALUES ('test') RETURNING id)
+		INSERT INTO audit_sink (org_id, name, kind, format, categories) SELECT id, 'siem', 'webhook', 'native', '{audit}' FROM o`)
+	require.NoError(t, err)
+	state := func() (offset int64, cluster string) {
+		require.NoError(t, conn.QueryRow(t.Context(), "SELECT xid_offset, xid_cluster FROM installation").Scan(&offset, &cluster))
+		return offset, cluster
+	}
+	offset, cluster := state()
+	assert.Zero(t, offset)
+	assert.NotEmpty(t, cluster)
+
+	box, err := secretbox.New(bytes.Repeat([]byte{1}, 32), nil)
+	require.NoError(t, err)
+	server := func() error {
+		_, err := bootstrap(t.Context(), url, box, nil)
+		return err
+	}
+	for name, start := range map[string]func() error{"migrate": migrate, "server": server} {
+		_, err = conn.Exec(t.Context(), "UPDATE audit_sink SET cursor_xid = (cursor_xid::text::bigint + 1000000000)::text::xid8")
+		require.NoError(t, err)
+		require.NoError(t, start(), name)
+		next, again := state()
+		assert.Greater(t, next, offset, name)
+		assert.Equal(t, cluster, again)
+		offset = next
+	}
 }

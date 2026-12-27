@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/audit/ocsf"
 	"github.com/werbot/werbot/internal/orglife/orgkey"
@@ -21,7 +22,13 @@ import (
 
 // BenchmarkExportWebhook exports 10 000 audit events as OCSF to a loopback
 // webhook and reports events/s (L6 baseline: at least 2 000).
-func BenchmarkExportWebhook(b *testing.B) {
+func BenchmarkExportWebhook(b *testing.B) { benchmarkExport(b, false) }
+
+// BenchmarkExportWebhookMoved is BenchmarkExportWebhook on a database that has
+// moved from a cluster with a higher counter (audit.KeepOrder).
+func BenchmarkExportWebhookMoved(b *testing.B) { benchmarkExport(b, true) }
+
+func benchmarkExport(b *testing.B, moved bool) {
 	const events = 10_000
 	pool, _ := dbtest.New(b)
 	sys := dbtest.SystemPool(b, pool)
@@ -59,6 +66,14 @@ func BenchmarkExportWebhook(b *testing.B) {
 		SELECT $1, 'system', 'member.invite', 'user', g::text, jsonb_build_object('role', 'member', 'n', g)
 		FROM generate_series(1, $2::int) g`, org, events); err != nil {
 		b.Fatal(err)
+	}
+	if moved {
+		if _, err := sys.Exec(ctx, "UPDATE audit_event SET xid = '1000000000'"); err != nil {
+			b.Fatal(err)
+		}
+		if err := audit.KeepOrder(ctx, pool, "other"); err != nil {
+			b.Fatal(err)
+		}
 	}
 	deps := export.Deps{Pool: pool, Keys: keys, Logger: slog.New(slog.DiscardHandler), Formats: map[string]export.Format{
 		"ocsf": func(n export.Native, c *export.Chain) (export.Record, error) { return ocsf.Map(n, c, "bench") },

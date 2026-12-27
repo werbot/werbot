@@ -204,6 +204,16 @@ Werbot writes APP-NAME `werbot`, facility 13 (log audit) and severity informatio
 
 **Move cursor** (`AuditSinkService.Reset{from}`) sends again every event written at or after `from`, in both streams. Events may arrive twice (deduplicate them). A `from` in the future moves the cursor to now and skips the backlog. A new sink starts at the moment it is created (its first event is its own `audit_sink.create`); use Reset to send it the history. **Send test** delivers one `audit.test` event without moving the cursor and without an audit event; the result shows the receiver's error.
 
+## After a move to another PostgreSQL
+
+The position of a sink is a transaction number of PostgreSQL, and another PostgreSQL cluster counts from the start again. At its start the server compares the stored numbers with the counter of the cluster. When the database has come from another cluster, for example as a restored dump, it lets the numbers go on above the stored ones before it writes an event, and logs `the audit export goes on from another counter of PostgreSQL`. The sinks go on where they stopped: first the events that were not delivered, then the new ones. You have nothing to do, also when PostgreSQL does not let Werbot read the number of its cluster.
+
+For this change the server needs the tables of the events for a moment. When something holds them for longer than 15 seconds, for example a backup with `pg_dump`, the start ends with `order of the audit export` and `lock timeout`, and nothing has changed. The next start tries it again, so it succeeds when the backup is over.
+
+Events that were written to the new cluster before this start, also all since the move when a server already ran there, can arrive twice. The server knows these events by their time, so the clock of the new database host must not be behind.
+
+**If a server ran while its database was replaced**, the sinks can stop with `the database was replaced under the server: restart the server`. The server logs it once for each sink. Restart every server. Events that were written between the restore and this restart can be missing at the receiver, also when no sink shows the error. [Reset](#reset) every sink to the time of the restore to send them. Some events arrive twice.
+
 ## Failing sinks
 
 - A failing sink keeps its events queued; nothing is lost unless [retention](#retention) deletes events the sink has not delivered, which writes `export.gap`. The sink shows its last error and the time it started failing.
