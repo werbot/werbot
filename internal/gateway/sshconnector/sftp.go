@@ -63,7 +63,7 @@ func (c Connector) serveSFTP(ctx context.Context, s *gateway.Session) error {
 
 // sessionErrors are the session errors of Proxy the user reads as they
 // are (Ruling T7-c): fixed texts, the version's with the target's number.
-var sessionErrors = []error{sftpproxy.ErrPacketTooLarge, sftpproxy.ErrMalformed, sftpproxy.ErrTooManyRequests,
+var sessionErrors = []error{sftpproxy.ErrPacketTooLarge, sftpproxy.ErrMalformed,
 	sftpproxy.ErrUnsupportedVersion, sftpproxy.ErrNoHome, sftpproxy.ErrUnsafeHome}
 
 // sessionError is err of Proxy: one of sessionErrors is for the user

@@ -40,7 +40,7 @@ var (
 	ErrUnsafeHome = errors.New("sftp: unsupported home directory")
 )
 
-// errClosed ends an own request once the session is closed.
+// errClosed ends a wait of the client reader once the session is closed.
 var errClosed = errors.New("sftp: session closed")
 
 // proxy is the state of one session. The client reader checks requests one
@@ -64,7 +64,8 @@ type proxy struct {
 	handles   map[string]*handle // open handles, by the target's handle string
 	clientEOF bool
 
-	own                 chan reply // the reply to the one own request in flight
+	own                 chan reply    // the reply to the one own request in flight
+	room                chan struct{} // an answer took inflight below MaxInFlight
 	closed, drained     chan struct{}
 	closeOnce, drainOne sync.Once
 }
@@ -112,7 +113,7 @@ func Proxy(ctx context.Context, client, target io.ReadWriteCloser, g Guard) erro
 	p := &proxy{
 		client: client, target: target, g: g, start: time.Now(), cancel: cancel,
 		pending: map[uint32]*call{}, handles: map[string]*handle{},
-		own: make(chan reply, 1), closed: make(chan struct{}), drained: make(chan struct{}),
+		own: make(chan reply, 1), room: make(chan struct{}, 1), closed: make(chan struct{}), drained: make(chan struct{}),
 	}
 	stop := context.AfterFunc(ctx, p.close)
 	defer stop()
@@ -141,7 +142,9 @@ func (p *proxy) run(ctx context.Context) error {
 // close ends both streams and every wait; it is safe to repeat.
 func (p *proxy) close() {
 	p.closeOnce.Do(func() {
+		p.mu.Lock() // orders the close of target after the last write of a reader in awaitRoom
 		close(p.closed)
+		p.mu.Unlock()
 		p.cancel()
 		_ = p.client.Close()
 		_ = p.target.Close()
@@ -193,7 +196,7 @@ func (p *proxy) fromClient(ctx context.Context) error {
 		return err
 	}
 	var buf []byte
-	for {
+	for p.awaitRoom() { // before the read: a request is decided when it can go
 		pk, frame, err := readPacket(p.client, buf)
 		buf = frame
 		switch {
@@ -210,6 +213,7 @@ func (p *proxy) fromClient(ctx context.Context) error {
 			return err
 		}
 	}
+	return errClosed
 }
 
 // request forwards r, a client request with id id in frame, after its
@@ -283,10 +287,6 @@ func (p *proxy) paths(r request, specs []pathSpec, op *Op) error {
 // forward sends a client request to the target under a new id.
 func (p *proxy) forward(c *call, frame []byte) error {
 	p.mu.Lock()
-	if p.inflight == MaxInFlight {
-		p.mu.Unlock()
-		return ErrTooManyRequests
-	}
 	id := p.newID()
 	p.pending[id] = c
 	p.inflight++

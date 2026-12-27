@@ -91,42 +91,6 @@ func TestProxyFullPipeline(t *testing.T) {
 	})
 }
 
-// TestProxyInFlightLimit: 65 requests, as many as an OpenSSH upload keeps open,
-// may await their answers, one more ends the session. For a client that does not
-// read, the answer being written is no longer one of them.
-func TestProxyInFlightLimit(t *testing.T) {
-	silent := func(p packet, r request) []packet {
-		if p.typ == typeRead {
-			return nil
-		}
-		return fakeFS(p, r)
-	}
-	for name, tc := range map[string]struct {
-		target func(packet, request) []packet
-		most   int
-	}{
-		"target does not answer": {silent, 65},
-		"client does not read":   {fakeFS, 66},
-	} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				target, _ := startFake(t, 3, tc.target)
-				s := run(t, &fakeGuard{}, target, "/home/u")
-				s.open(t)
-				for i := range tc.most {
-					_, err := s.cli.Write(readFrame(i))
-					require.NoError(t, err)
-					synctest.Wait()
-				}
-				require.Empty(t, s.done, "Proxy ended within the limit")
-				_, err := s.cli.Write(readFrame(tc.most))
-				require.NoError(t, err)
-				require.ErrorIs(t, s.wait(t), ErrTooManyRequests)
-			})
-		})
-	}
-}
-
 // TestProxyEndBeforeLastAnswer: a client that ends its input while its last
 // answer is due, or being written, still gets all of it.
 func TestProxyEndBeforeLastAnswer(t *testing.T) {

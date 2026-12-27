@@ -34,6 +34,24 @@ func (p *proxy) newID() uint32 {
 	}
 }
 
+// awaitRoom waits while MaxInFlight client requests await their answers; false
+// once the session is closed.
+func (p *proxy) awaitRoom() bool {
+	for {
+		p.mu.Lock()
+		full := p.inflight == MaxInFlight
+		p.mu.Unlock()
+		if !full {
+			return true
+		}
+		select {
+		case <-p.room:
+		case <-p.closed:
+			return false
+		}
+	}
+}
+
 // drain waits until every forwarded client request is answered.
 func (p *proxy) drain() error {
 	p.mu.Lock()
@@ -109,6 +127,10 @@ func (p *proxy) answer(pk packet, frame []byte, r response) error {
 	p.inflight-- // before the write: a client that has the answer may send its next request
 	p.answering = true
 	p.mu.Unlock()
+	select {
+	case p.room <- struct{}{}:
+	default: // the client reader has not taken the last one yet
+	}
 	p.wmu.Lock()
 	_, err := p.client.Write(frame)
 	p.wmu.Unlock()

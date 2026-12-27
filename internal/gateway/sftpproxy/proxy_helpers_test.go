@@ -196,6 +196,8 @@ func write(t *testing.T, p string, data []byte) {
 type fakeTarget struct {
 	mu   sync.Mutex
 	reqs []string
+	side net.Conn    // its end of the stream
+	out  chan packet // what it sends
 }
 
 func (f *fakeTarget) requests() []string {
@@ -208,8 +210,8 @@ func startFake(t *testing.T, version uint32, answer func(packet, request) []pack
 	t.Helper()
 	proxySide, side := net.Pipe()
 	t.Cleanup(func() { _ = side.Close() })
-	f := &fakeTarget{}
 	out := make(chan packet, 4096)
+	f := &fakeTarget{side: side, out: out}
 	go func() {
 		for p := range out {
 			if writePacket(side, p) != nil {

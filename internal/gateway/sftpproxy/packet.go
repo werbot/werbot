@@ -11,8 +11,9 @@ import (
 )
 
 // Protocol limits. MaxPacket bounds the length field (the bytes after it);
-// MaxInFlight the client requests awaiting a reply (an OpenSSH upload keeps 65
-// open, one more than its -R); MaxHandles the open handles of a session.
+// MaxInFlight the client requests awaiting a reply, past which the gateway stops
+// reading the client (an OpenSSH upload keeps 65 open, one more than its -R);
+// MaxHandles the open handles of a session.
 const (
 	MaxPacket       = 256 << 10
 	MaxInFlight     = 65
@@ -21,12 +22,11 @@ const (
 )
 
 // Errors that end the session: a packet over MaxPacket, a packet that does
-// not parse, more than MaxInFlight client requests awaiting a reply, and a
-// target VERSION other than 3 (its text then ends with the version).
+// not parse, and a target VERSION other than 3 (its text then ends with the
+// version).
 var (
 	ErrPacketTooLarge     = errors.New("sftp: packet too large")
 	ErrMalformed          = errors.New("sftp: malformed packet")
-	ErrTooManyRequests    = errors.New("sftp: too many requests in flight")
 	ErrUnsupportedVersion = errors.New("sftp: unsupported protocol version")
 )
 

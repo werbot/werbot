@@ -26,7 +26,7 @@ func TestSFTPSessionErrorText(t *testing.T) {
 // for the user; any other error, "sftp: " text or not, keeps the gateway's
 // text (Ruling T7-c).
 func TestSFTPSessionErrorAllowlist(t *testing.T) {
-	for _, e := range []error{sftpproxy.ErrPacketTooLarge, sftpproxy.ErrMalformed, sftpproxy.ErrTooManyRequests,
+	for _, e := range []error{sftpproxy.ErrPacketTooLarge, sftpproxy.ErrMalformed,
 		sftpproxy.ErrUnsupportedVersion, sftpproxy.ErrNoHome, sftpproxy.ErrUnsafeHome} {
 		requireClientText(t, sessionError(e), e.Error())
 	}
