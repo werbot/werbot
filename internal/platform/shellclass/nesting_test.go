@@ -69,7 +69,8 @@ func nestIn(n int, shape, folder [2]string) string {
 }
 
 // checkGrowth compares the work, counted in allocations, of texts that grow. Work that
-// doubles with a level outgrows the square of the length at once.
+// doubles with a level outgrows twice the square of the length at once; the step over
+// maxClauses, below which every clause around is walked again, stays under it.
 func checkGrowth(t *testing.T, c *Classifier, texts []string) {
 	t.Helper()
 	var last float64
@@ -84,7 +85,7 @@ func checkGrowth(t *testing.T, c *Classifier, texts []string) {
 		}
 		if i > 0 {
 			growth := float64(len(text)) / float64(len(texts[i-1]))
-			if work > 1.5*growth*growth*last {
+			if work > 2*growth*growth*last {
 				t.Errorf("%d bytes: %.0f allocations, %d bytes: %.0f: %.200q", len(texts[i-1]), last, len(text), work, text)
 				return
 			}

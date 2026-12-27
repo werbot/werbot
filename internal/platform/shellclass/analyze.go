@@ -109,12 +109,18 @@ func (w *pathWalk) binary(b *syntax.BinaryCmd, sc scope) string {
 	return sc.cwd
 }
 
+// maxClauses is the depth of clauses inside each other down to which the cwd is
+// followed; below it is unknown.
+const maxClauses = 16
+
 // clause walks if, while, for and case; a cwd change in any of its lists
 // makes the cwd unknown for the whole clause, which is then walked again with
 // it unknown. The clauses inside it start with an unknown cwd then, or a cd in
 // front of every inner clause would double the walks with each of them. A
 // first walk with a known cwd goes to a separate pathWalk and is kept only when
-// no list changes the cwd. Any other command is unresolved.
+// no list changes the cwd. So a clause is walked once with a known cwd and once
+// more for every clause around it that changes the cwd; maxClauses bounds that.
+// Any other command is unresolved.
 func (w *pathWalk) clause(cmd syntax.Command, sc scope) string {
 	lists, words, ok := clauseParts(cmd)
 	if !ok {
@@ -124,15 +130,17 @@ func (w *pathWalk) clause(cmd syntax.Command, sc scope) string {
 	for _, x := range words {
 		w.substs(x, sc)
 	}
-	if sc.cwd != "" && !sc.again {
+	if sc.clauses++; sc.clauses > maxClauses {
+		sc.cwd = ""
+	}
+	if sc.cwd != "" {
 		probe := pathWalk{hidden: w.hidden}
 		if probe.lists(lists, sc) {
 			w.merge(&probe)
 			return sc.cwd
 		}
-		sc.again = true
+		sc.cwd, sc.clauses = "", maxClauses
 	}
-	sc.cwd = ""
 	w.lists(lists, sc)
 	return ""
 }
