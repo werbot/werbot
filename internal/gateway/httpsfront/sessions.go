@@ -147,8 +147,8 @@ func (f *Front) due(e *entry, hash [32]byte, ip netip.Addr) *flight {
 func (f *Front) check(e *entry, fl *flight, hash [32]byte, ip netip.Addr) {
 	err := f.ctl.CheckAppSession(f.stop, hash, ip)
 	switch {
-	case err == nil:
-	case errors.Is(err, ErrNotReady), f.stop.Err() != nil:
+	case err == nil, errors.Is(err, ErrNotReady):
+	case f.stop.Err() != nil:
 		err = ErrNotReady
 	case errors.Is(err, ErrAppSessionEnded):
 		err = ErrAppSessionEnded
@@ -231,10 +231,8 @@ func (f *Front) redeemHeader(rt Route, tok token, ip netip.Addr) error {
 	_, _, err := f.ctl.RedeemAppCode(f.base, Redeem{AccessToken: tok.value, ResourceID: rt.ResourceID, ClientIP: ip})
 	f.fails.done(ip, f.now(), err != nil && !errors.Is(err, ErrNotReady)) // session took the attempt
 	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, ErrNotReady):
-		return ErrNotReady
+	case err == nil, errors.Is(err, ErrNotReady):
+		return err
 	}
 	return errUnauthenticated
 }

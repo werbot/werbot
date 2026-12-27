@@ -81,9 +81,12 @@ func TestChildRefusalTexts(t *testing.T) {
 		{gateway.ErrBusy, busy, denied + "the gateway is busy, try again later"},
 		{gateway.ErrSpoolMax, busy, denied + "the gateway is busy, try again later"},
 		{gateway.ErrNotReady, busy, denied + "the gateway is not ready, try again later"},
+		{gateway.ErrHeld, busy, denied + gateway.HeldText},
+		{gateway.ErrStaleHeld, 403, "werbot: session closed: " + gateway.HeldText},
 		{gateway.ErrDenied, 403, denied + "access denied"},
 		{gateway.ErrApprovalDenied, 403, denied + "approval denied"},
 		{gateway.ErrApprovalTimeout, 403, denied + "the approval timed out"},
+		{&gateway.CommandDeniedError{Err: gateway.ErrTooManyApprovals}, 403, denied + "too many approval requests, try again in a minute"},
 		{errors.New("something else"), 403, denied + "access denied"},
 		{reason("terminated"), 403, "werbot: session closed: terminated"},
 	} {

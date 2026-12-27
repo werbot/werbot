@@ -64,6 +64,7 @@ func TestHumanApprovalWait(t *testing.T) {
 	}{
 		{"denied", gateway.ErrApprovalDenied, http.StatusForbidden, "werbot: approval denied"},
 		{"timed out", gateway.ErrApprovalTimeout, http.StatusForbidden, "werbot: approval timed out"},
+		{"too many", gateway.ErrTooManyApprovals, http.StatusForbidden, "werbot: request not run: too many approval requests, try again in a minute"},
 		{"server away", gateway.ErrNotReady, http.StatusServiceUnavailable, "werbot: approval unavailable, try again later"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

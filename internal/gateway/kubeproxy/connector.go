@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/connector/kubernetes"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/httpstream"
+	"github.com/werbot/werbot/internal/platform/logging"
 )
 
 const (
@@ -72,7 +74,8 @@ func (*Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	if c, ok := h.(io.Closer); ok {
 		defer c.Close() //nolint:errcheck // always nil
 	}
-	return httpstream.Serve(ctx, s.Stream, &http.Server{Handler: h, MaxHeaderBytes: maxHeaderBytes, ReadHeaderTimeout: readHeaderTimeout})
+	return httpstream.Serve(ctx, s.Stream, &http.Server{Handler: h, MaxHeaderBytes: maxHeaderBytes, ReadHeaderTimeout: readHeaderTimeout,
+		ErrorLog: logging.HTTP(cmp.Or(s.Log, slog.Default()), s.Secret.Redact)})
 }
 
 // handlerOf is the handler of either kind of session. A session of an agent, and

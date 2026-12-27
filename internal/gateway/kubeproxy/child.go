@@ -107,7 +107,7 @@ func (h *Handler) endOf(ctx context.Context, verb string, err error) (told, kept
 func cutAtEnd(ctx context.Context, err error) *StatusError {
 	_, exited := errors.AsType[*ExitError](err)
 	cause := context.Cause(ctx)
-	if err != nil && !exited || cause == nil || !endReason.MatchString(cause.Error()) {
+	if err != nil && !exited || endText(cause) == "" {
 		return nil
 	}
 	return closed(cause)
@@ -146,15 +146,26 @@ func withoutWords(verb string, err error) error {
 // other cause may name addresses.
 var endReason = regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 
+// endText is why cause ended a session, in words for its client, "" for any other cause.
+func endText(cause error) string {
+	switch {
+	case errors.Is(cause, gateway.ErrStaleHeld):
+		return gateway.HeldText
+	case cause == nil || !endReason.MatchString(cause.Error()):
+		return ""
+	}
+	return strings.ReplaceAll(cause.Error(), "_", " ")
+}
+
 // closed tells a client that its command was cut by the end of its session.
 func closed(cause error) *StatusError {
 	if errors.Is(cause, gateway.ErrFilterFailed) || cause != nil && cause.Error() == gateway.EndReasonFilterFailed {
 		return filterFailed()
 	}
-	if cause == nil || !endReason.MatchString(cause.Error()) { // the client left, or its request ended
-		return forbidden("the connection was closed")
+	if why := endText(cause); why != "" {
+		return forbidden("session closed: " + why)
 	}
-	return forbidden("session closed: " + strings.ReplaceAll(cause.Error(), "_", " "))
+	return forbidden("the connection was closed") // the client left, or its request ended
 }
 
 func filterFailed() *StatusError { return forbidden("PII filter failed") }
@@ -176,6 +187,7 @@ var childRefusals = []struct {
 	{gateway.ErrShellDenied, false, "an interactive shell is not allowed: a rule closes terminals on this cluster"},
 	{gateway.ErrApprovalDenied, false, "approval denied"},
 	{gateway.ErrApprovalTimeout, false, "the approval timed out"},
+	{gateway.ErrTooManyApprovals, false, gateway.ErrTooManyApprovals.Error()},
 	{gateway.ErrRestricted, false, "file transfer is not allowed in this session"},
 	{gateway.ErrFilterUnsupported, false, "PII masking is not supported for this command"},
 	{gateway.ErrFilterFailed, false, "PII filter failed"},
@@ -185,6 +197,7 @@ var childRefusals = []struct {
 	{gateway.ErrModuleUnavailable, true, "the gateway pool is missing a required module, contact your administrator"},
 	{gateway.ErrBusy, true, "the gateway is busy, try again later"},
 	{gateway.ErrSpoolMax, true, "the gateway is busy, try again later"},
+	{gateway.ErrHeld, true, gateway.HeldText}, // before ErrNotReady, which it wraps
 	{gateway.ErrNotReady, true, "the gateway is not ready, try again later"},
 }
 
@@ -208,7 +221,7 @@ func childRefusal(what string, err error) *StatusError {
 		}
 		return s
 	}
-	if endReason.MatchString(err.Error()) { // cut before it opened
+	if endText(err) != "" { // cut before it opened
 		return closed(err)
 	}
 	return forbidden(what + " denied: access denied")

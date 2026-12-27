@@ -12,7 +12,7 @@ import (
 
 // takenCauses are the ends that take the access away, limitCauses those that do not.
 var (
-	takenCauses = []error{causeRevoked, causeSupport, causeStale, errStaleHeld, causeRemoved, endCause("terminated")}
+	takenCauses = []error{causeRevoked, causeSupport, causeStale, ErrStaleHeld, causeRemoved, endCause("terminated")}
 	limitCauses = []error{causeIdle, causeMax}
 )
 

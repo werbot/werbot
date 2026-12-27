@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/werbot/werbot/internal/platform/logging"
 )
 
 const (
@@ -66,6 +68,14 @@ var (
 	// errUnauthenticated: no token, or one the server does not redeem.
 	errUnauthenticated = errors.New("werbot: authentication required")
 )
+
+// NotReadyError is an ErrNotReady whose text the user reads in the answer.
+type NotReadyError string
+
+func (e NotReadyError) Error() string { return "werbot: " + string(e) }
+
+// Is makes it an ErrNotReady.
+func (NotReadyError) Is(target error) bool { return target == ErrNotReady }
 
 // Route is the resource a host label names. Bearer: its connector takes
 // the app session token as Authorization: Bearer (BearerAppToken), so its
@@ -163,7 +173,7 @@ func (f *Front) Serve(ctx, stop context.Context, ln net.Listener) error {
 		MaxHeaderBytes:    64 << 10,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
-		ErrorLog:          slog.NewLogLogger(f.log.Handler(), slog.LevelDebug),
+		ErrorLog:          logging.HTTP(f.log, nil), // a session takes its credential out of a panic
 	}
 	shut := make(chan struct{})
 	unwatch := context.AfterFunc(ctx, func() {
@@ -248,8 +258,17 @@ func openError(w http.ResponseWriter, err error) {
 	case errors.Is(err, errTooMany):
 		tooMany(w)
 	default:
-		http.Error(w, ErrNotReady.Error(), http.StatusServiceUnavailable)
+		notReady(w, err)
 	}
+}
+
+// notReady answers an outage err, with the words of a NotReadyError if it is one.
+func notReady(w http.ResponseWriter, err error) {
+	text := ErrNotReady.Error()
+	if own, ok := errors.AsType[NotReadyError](err); ok {
+		text = own.Error()
+	}
+	http.Error(w, text, http.StatusServiceUnavailable)
 }
 
 // clientIP is the peer address: the front is the edge.

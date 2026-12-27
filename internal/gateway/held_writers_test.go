@@ -84,7 +84,7 @@ func TestCutSessionRevokedMeanwhile(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newPlainEnv(t)
 		s, client := runStuck(t, e)
-		e.p.active.TerminateAll(errStaleHeld)
+		e.p.active.TerminateAll(ErrStaleHeld)
 		<-client.asked
 		e.p.active.Terminate(s.ID, "terminated")
 		require.Equal(t, []string{"terminated"}, e.endedWith(s.ID))
@@ -104,7 +104,7 @@ func TestCutSessionWritingStderr(t *testing.T) {
 	e.m["rsrv"] = uuid.New()
 	e.f.setPolicy(sftpPolicy(t, e.m, "v2", sftpSSHPolicies))
 	o := openCut(t, e.client(t, "alice+srv"), "session", nil, &gossh.Request{Type: "exec", Payload: gossh.Marshal(struct{ V string }{"make"})})
-	time.AfterFunc(100*time.Millisecond, func() { e.p.active.TerminateAll(errStaleHeld) })
+	time.AfterFunc(100*time.Millisecond, func() { e.p.active.TerminateAll(ErrStaleHeld) })
 	_, errOut, _ := o.read(t)
 	require.Equal(t, 1, strings.Count(errOut, cutLine))
 	for line := range strings.Lines(strings.Replace(errOut, cutLine, "", 1)) {
@@ -129,7 +129,7 @@ func TestCutSessionFailingMeanwhile(t *testing.T) {
 	e.f.setPolicy(sftpPolicy(t, e.m, "v2", sftpSSHPolicies))
 	o := openCut(t, e.client(t, "alice+srv"), "session", nil, &gossh.Request{Type: "subsystem", Payload: gossh.Marshal(struct{ V string }{"sftp"})})
 	<-full
-	e.p.active.TerminateAll(errStaleHeld)
+	e.p.active.TerminateAll(ErrStaleHeld)
 	close(fail)
 	time.Sleep(100 * time.Millisecond) // both wait
 	_, errOut, _ := o.read(t)

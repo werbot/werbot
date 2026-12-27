@@ -186,7 +186,7 @@ func TestNoSnapshotNotReady(t *testing.T) {
 	resp, _ := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
 	require.Equal(t, http.StatusOK, resp.StatusCode, "positive control: the routed app")
 	e.mu.Lock()
-	e.unready = true
+	e.unready = ErrNotReady
 	e.mu.Unlock()
 	resp, body := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
 	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)

@@ -121,7 +121,7 @@ func (e *execEnv) streamSession(c net.Conn) *gateway.Session {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return &gateway.Session{ID: e.session.ID, Kind: gateway.KindStream, User: e.session.User, Resource: e.session.Resource, Secret: e.session.Secret,
-		Dial: e.session.Dial, Recording: e.session.Recording, Child: e.session.Child, Restrictions: e.session.Restrictions,
+		Dial: e.session.Dial, Recording: e.session.Recording, Log: e.session.Log, Child: e.session.Child, Restrictions: e.session.Restrictions,
 		Stream: struct{ io.ReadWriteCloser }{c}}
 }
 

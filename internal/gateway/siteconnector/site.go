@@ -6,9 +6,11 @@
 package siteconnector
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/httpproxy"
 	"github.com/werbot/werbot/internal/gateway/httpstream"
+	"github.com/werbot/werbot/internal/platform/logging"
 )
 
 const (
@@ -69,7 +72,8 @@ func (c *Connector) Serve(ctx context.Context, s *gateway.Session) error {
 		return err
 	}
 	defer p.Close() //nolint:errcheck // always nil
-	srv := &http.Server{Handler: p, MaxHeaderBytes: maxHeaderBytes, ReadHeaderTimeout: readHeaderTimeout}
+	srv := &http.Server{Handler: p, MaxHeaderBytes: maxHeaderBytes, ReadHeaderTimeout: readHeaderTimeout,
+		ErrorLog: logging.HTTP(cmp.Or(s.Log, slog.Default()), s.Secret.Redact)}
 	return httpstream.Serve(ctx, s.Stream, srv)
 }
 

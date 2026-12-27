@@ -133,18 +133,21 @@ func redisTLS(t *testing.T) endTarget {
 	return target
 }
 
+// dialLarge dials a connection that holds all of text.
+func dialLarge(ctx context.Context, network, address string) (net.Conn, error) {
+	nc, err := (&net.Dialer{}).DialContext(ctx, network, address)
+	if err == nil {
+		err = nc.(*net.TCPConn).SetWriteBuffer(1 << 20)
+	}
+	return nc, err
+}
+
 // unsent runs a session of c whose gateway holds most of the input for the target.
 func unsent(t *testing.T, c unsentCase) (l *lateTarget, conn *net.TCPConn, f *front, g *gateway.EndGateway, done <-chan error) {
 	target := c.target(t)
 	l = newLateTarget(t, target.addr)
 	host, port := splitAddr(t, l.addr)
-	g = gateway.NewEndGateway(t, false, func(ctx context.Context, network, address string) (net.Conn, error) {
-		nc, err := (&net.Dialer{}).DialContext(ctx, network, address)
-		if err == nil {
-			err = nc.(*net.TCPConn).SetWriteBuffer(1 << 20)
-		}
-		return nc, err
-	})
+	g = gateway.NewEndGateway(t, false, dialLarge)
 	f = newFront(t)
 	done = g.Run(t.Context(), t, realConnectors[c.typ], func(s *gateway.Session) {
 		f.as(s, gateway.KindStream)

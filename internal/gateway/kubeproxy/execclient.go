@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -28,6 +29,9 @@ type ExecCall struct {
 	Query url.Values
 	As    Identity
 	For   *gateway.Resource // for the log of the gateway
+	// Dial is that of the session the command runs in: once its access is taken, no more
+	// input goes out. nil: that of the cluster.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
 // forUpgrades is c with a transport of its own that speaks HTTP/1.1 only, which
@@ -72,7 +76,11 @@ func (c *Cluster) upgrade(ctx context.Context, call ExecCall) (*peerConn, error)
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.forUpgrades().RoundTrip(req)
+	up := c.forUpgrades()
+	if call.Dial != nil {
+		up.tr.DialContext = call.Dial
+	}
+	res, err := up.RoundTrip(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

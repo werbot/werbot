@@ -69,7 +69,7 @@ func TestAccessTaken(t *testing.T) {
 		require.True(t, decided, "%s: %s", c.Name, c.Reason)
 		require.Equal(t, want, accessTaken(endCause(c.Reason)), "%s: %s", c.Name, c.Reason)
 	}
-	for _, cause := range []error{nil, errServed, context.Canceled, causeInternal, causeLost, errForwardNotReady, endCause(EndReasonFilterFailed)} {
+	for _, cause := range []error{nil, errServed, context.Canceled, causeInternal, causeLost, ErrLogout, errForwardNotReady, endCause(EndReasonFilterFailed)} {
 		require.False(t, accessTaken(cause), "%v", cause)
 	}
 	for _, cause := range []error{endCause(recorder.EndReasonRecordingUnavailable), endCause(endGateDenied), endCause("not listed")} {
@@ -93,6 +93,7 @@ func TestDialWithinUnsent(t *testing.T) {
 		"no recording":    {endCause(recorder.EndReasonRecordingUnavailable), true},
 		"idle":            {causeIdle, false},
 		"shutdown":        {causeShutdown, false},
+		"signed out":      {ErrLogout, false},
 	} {
 		for closer, closes := range map[string]bool{"the session closes": false, "the connector closes": true} {
 			t.Run(name+"/"+closer, func(t *testing.T) {

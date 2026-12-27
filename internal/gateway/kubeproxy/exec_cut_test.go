@@ -50,12 +50,21 @@ func (ticks) Read(p []byte) (int, error) {
 // once, of a copy too, and the client reads why.
 func TestExecCut(t *testing.T) {
 	forms := map[string][]string{"command": {"run"}, "copy out": copyOut, "copy in": copyIn}
-	cuts := map[string]func(e *execEnv, k *child){
-		"child":   func(_ *execEnv, k *child) { k.cut(reason("terminated")) },
-		"session": func(e *execEnv, _ *child) { e.end(reason("terminated")) },
+	ofChild := func(_ *execEnv, k *child) context.CancelCauseFunc { return k.cut }
+	ofSession := func(e *execEnv, _ *child) context.CancelCauseFunc { return e.end }
+	const terminated, held = "werbot: session closed: terminated", "werbot: session closed: " + gateway.HeldText
+	cuts := map[string]struct {
+		cut  func(e *execEnv, k *child) context.CancelCauseFunc
+		why  error
+		told string
+	}{
+		"child":                    {ofChild, reason("terminated"), terminated},
+		"session":                  {ofSession, reason("terminated"), terminated},
+		"child of a held server":   {ofChild, gateway.ErrStaleHeld, held},
+		"session of a held server": {ofSession, gateway.ErrStaleHeld, held},
 	}
 	for form, args := range forms {
-		for of, cut := range cuts {
+		for of, c := range cuts {
 			t.Run(form+"/"+of, func(t *testing.T) {
 				var f flow
 				eachWay(t, f.run, func(t *testing.T, e *execEnv, protocol string) {
@@ -66,13 +75,13 @@ func TestExecCut(t *testing.T) {
 						done <- e.at.stream(t, protocol, execPath, command(args...), remotecommand.StreamOptions{Stdin: ticks{}, Stdout: countTo(&f.fromPod)})
 					}()
 					require.Eventually(t, func() bool { return f.fromPod.Load() > 10 && f.toPod.Load() > 10 }, 10*time.Second, time.Millisecond, "positive control")
-					cut(e, e.kids.only(t))
-					require.EqualError(t, wait(t, done, 5*time.Second), "werbot: session closed: terminated")
+					c.cut(e, e.kids.only(t))(c.why)
+					require.EqualError(t, wait(t, done, 5*time.Second), c.told)
 					exit, err := e.kids.only(t).end(t)
 					require.Error(t, err)
 					require.Equal(t, -1, exit)
 					l := e.lines(t, 1)[0]
-					require.Equal(t, []string{"allow", "werbot: session closed: terminated", ""}, []string{l.Decision, l.Error, l.SHA256})
+					require.Equal(t, []string{"allow", c.told, ""}, []string{l.Decision, l.Error, l.SHA256})
 				})
 			})
 		}

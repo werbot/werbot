@@ -141,7 +141,7 @@ func (in *inbound) refuseVerdict(w http.ResponseWriter, v dbproxy.Verdict) {
 	case dbproxy.RetryMessage(v.ApprovalID, v.ApprovalURL):
 		text = v.Message
 	default:
-		text = "werbot: request denied: " + v.Message
+		text = dbproxy.RefusedText("request", v)
 	}
 	in.refuse(w, status, ErrorBody{Error: text, Classes: v.Classes, ApprovalID: v.ApprovalID, ApprovalURL: v.ApprovalURL})
 }

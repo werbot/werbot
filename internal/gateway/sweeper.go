@@ -35,14 +35,14 @@ const (
 // or over, over with the support access, terminated (by an administrator, the server or a
 // gate), not to be confirmed in a strict organization or by a removed gateway, or without
 // its recording. An end cause that is not listed here takes the access too. A session that
-// ended by itself or whose client left has none.
+// ended by itself or whose client left has none; who signs out keeps the access.
 func accessTaken(cause error) bool {
 	c, ok := errors.AsType[endCause](cause)
 	if !ok {
 		return false
 	}
 	switch c {
-	case causeIdle, causeMax, causeShutdown, causeInternal, causeLost, EndReasonFilterFailed:
+	case causeIdle, causeMax, causeShutdown, causeInternal, causeLost, ErrLogout, EndReasonFilterFailed:
 		return false
 	}
 	return true

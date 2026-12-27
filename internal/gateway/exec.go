@@ -208,7 +208,7 @@ func shellAllowed(pol *Policy, req AccessRequest, shell string) bool {
 // failed check; anything else reads "Access denied".
 func CommandErrorText(err error) string {
 	switch {
-	case errors.Is(err, errHeld):
+	case errors.Is(err, ErrHeld):
 		return HeldText
 	case errors.Is(err, ErrNotReady):
 		return "Gateway is not ready, try again later"

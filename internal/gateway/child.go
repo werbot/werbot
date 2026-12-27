@@ -50,7 +50,8 @@ type ChildRequest struct {
 //
 // The context ends when the child is cut: terminated, idle, access lost, its
 // recording failed, the parent over or ctx done. The text of its cause is the
-// end reason. The caller then stops the command and calls end; a child nobody
+// end reason; for ErrStaleHeld the client reads HeldText. The pipeline tells that
+// only a terminal. The caller then stops the command and calls end; a child nobody
 // ends is over soon after. end(err), called after the last read and write,
 // returns once the held output is written, the end is on its way to the server
 // and the recording is closed. It does not end the context, but for a child that is
@@ -60,12 +61,13 @@ type ChildRequest struct {
 //
 // The text of an error is for the log: it carries what the server and the network
 // said. A caller tells its client by errors.Is: ErrParentEnded,
-// ErrChildUnsupported, ErrMFARequired, ErrNotReady, ErrBusy and ErrSpoolMax (busy
-// too), ErrModuleUnavailable, ErrUnsupportedKind, ErrUnsupportedType,
-// ErrShellDenied, ErrAgentLimit, ErrAgentRunNotActive, ErrApprovalDenied,
-// ErrApprovalTimeout, ErrFilterUnsupported and ErrFilterFailed; the text of a
-// *GateError (ErrGateDenied) is for the client. Everything else, ErrDenied among
-// it, is a denied access. A child cut before it opened is the cause of its context.
+// ErrChildUnsupported, ErrMFARequired, ErrHeld and ErrNotReady, ErrBusy and
+// ErrSpoolMax (busy too), ErrModuleUnavailable, ErrUnsupportedKind,
+// ErrUnsupportedType, ErrShellDenied, ErrAgentLimit, ErrAgentRunNotActive,
+// ErrApprovalDenied, ErrApprovalTimeout, ErrTooManyApprovals,
+// ErrFilterUnsupported and ErrFilterFailed; the text of a *GateError
+// (ErrGateDenied) is for the client. Everything else, ErrDenied among it, is a
+// denied access. A child cut before it opened is the cause of its context.
 type ChildOpener func(ctx context.Context, r ChildRequest) (_ context.Context, child *Session, end func(err error), _ error)
 
 // parentRef is what a child takes from its parent: its id and the request it is

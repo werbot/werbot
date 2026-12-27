@@ -146,7 +146,7 @@ func (h *Handler) runExec(ctx context.Context, client *ClientStreams, x execRequ
 	// that waits for the client.
 	defer client.EndWith(cctx)()
 	e.Impersonated = h.acts
-	call := ExecCall{Path: x.path(), Query: q, As: h.actsIn(child), For: &h.session.Resource}
+	call := ExecCall{Path: x.path(), Query: q, As: h.actsIn(child), For: &h.session.Resource, Dial: child.Dial}
 	tap := newCopyTap(cctx)
 	err, kept := h.endOf(cctx, x.Verb, h.execIn(cctx, child, client, x, call, tap))
 	e.Error = lineError(kept)

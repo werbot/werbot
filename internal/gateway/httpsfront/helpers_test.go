@@ -36,8 +36,8 @@ func (e *env) routes(label string) (Route, error) {
 	e.asked = append(e.asked, label)
 	unready := e.unready
 	e.mu.Unlock()
-	if unready {
-		return Route{}, ErrNotReady
+	if unready != nil {
+		return Route{}, unready
 	}
 	switch label {
 	case "grafana":
@@ -73,7 +73,7 @@ type env struct {
 	addr     string
 	mu       sync.Mutex
 	asked    []string           // labels routed
-	unready  bool               // the pool has no snapshot: routes answer ErrNotReady
+	unready  error              // the pool has no snapshot: every route answers it
 	stop     context.CancelFunc // ends Serve's context: new connections are refused
 	stopAll  context.CancelFunc // ends its stop context: running requests are closed
 	done     <-chan error       // Serve's result

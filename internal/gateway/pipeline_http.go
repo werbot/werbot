@@ -117,7 +117,7 @@ func (h *httpServing) Serve(ctx context.Context, s *Session) error {
 		err = errNoHandler
 	}
 	if err == nil {
-		s.HTTP.Handler = h.wrap(ctx, hd)
+		s.HTTP.Handler = h.wrap(ctx, s.redactPanics(hd))
 		defer h.closeHandler(hd)
 	}
 	s.HTTP.markReady()
@@ -189,6 +189,24 @@ func (h *httpServing) wrap(sctx context.Context, hd http.Handler) http.Handler {
 			r.Body = body
 		}
 		hd.ServeHTTP(mw, r)
+	})
+}
+
+// redactPanics is hd whose panic goes on without the credential of s: the server that
+// logs it serves many sessions.
+func (s *Session) redactPanics(hd http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			v := recover()
+			if v == nil {
+				return
+			}
+			if err, _ := v.(error); !errors.Is(err, http.ErrAbortHandler) {
+				v = s.redact(fmt.Sprint(v))
+			}
+			panic(v)
+		}()
+		hd.ServeHTTP(w, r)
 	})
 }
 

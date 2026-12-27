@@ -84,7 +84,7 @@ func (f *Front) callback(w http.ResponseWriter, r *http.Request, rt Route) {
 	f.fails.done(ip, f.now(), err != nil && !errors.Is(err, ErrNotReady))
 	maxAge := int(expires.Sub(f.now()) / time.Second)
 	if errors.Is(err, ErrNotReady) {
-		http.Error(w, ErrNotReady.Error(), http.StatusServiceUnavailable)
+		notReady(w, err)
 		return
 	}
 	if err != nil || token == "" || maxAge <= 0 {
@@ -114,7 +114,7 @@ func (f *Front) logout(w http.ResponseWriter, r *http.Request, rt Route, st *cer
 	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
 		hash := sha256.Sum256([]byte(c.Value))
 		if _, err := f.ctl.RevokeAppSession(r.Context(), hash); err != nil {
-			http.Error(w, ErrNotReady.Error(), http.StatusServiceUnavailable)
+			notReady(w, err)
 			return
 		}
 		f.endLive(r.Context(), rt, hash, ErrLogout)

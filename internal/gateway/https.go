@@ -21,6 +21,9 @@ var (
 	errAppsOff         = errors.New("apps: the pool has no apps domain")
 )
 
+// errFrontHeld is the front's ErrNotReady of a gateway whose server is held.
+const errFrontHeld = httpsfront.NotReadyError(HeldText)
+
 // httpsApps is the gateway side of the https front: its control plane over
 // the tunnel, its sessions on the pipeline and its routes from the snapshot.
 type httpsApps struct {
@@ -138,7 +141,7 @@ func (a httpsApps) Open(ctx context.Context, rt httpsfront.Route, token string, 
 func (a httpsApps) route(label string) (httpsfront.Route, error) {
 	pol := a.p.ctl.Policy()
 	if pol == nil {
-		return httpsfront.Route{}, httpsfront.ErrNotReady
+		return httpsfront.Route{}, openErr(a.p.whyNotReady(ErrNotReady))
 	}
 	r, ok := pol.AppRoute(label)
 	if !ok {
@@ -154,6 +157,8 @@ func openErr(err error) error {
 	switch {
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrSpoolMax):
 		return httpsfront.ErrBusy
+	case isHeld(err):
+		return errFrontHeld
 	case errors.Is(err, ErrNotReady):
 		return httpsfront.ErrNotReady
 	case errors.Is(err, ErrNoAppSession):
@@ -169,6 +174,8 @@ func callErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case isHeld(err):
+		return errFrontHeld
 	case unreachable(err):
 		return httpsfront.ErrNotReady
 	case errors.Is(err, ErrNoAppSession):

@@ -147,7 +147,8 @@ type fakeSessions struct {
 	ends     []error
 	calls    int // requests the handlers served
 	gate     chan struct{}
-	noStart  bool // the session started without a handler
+	noStart  bool  // the session started without a handler
+	openErr  error // every open fails with it
 	live     []Session
 	headers  []http.Header // of the requests the handlers served
 	ending   chan struct{} // non-nil: End waits for it to close
@@ -172,6 +173,9 @@ func (s *fakeSessions) Open(_ context.Context, rt Route, token string, _ netip.A
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.opens = append(s.opens, rt.Name+" "+token)
+	if s.openErr != nil {
+		return Session{}, s.openErr
+	}
 	if strings.HasPrefix(token, "ended-") {
 		return Session{}, ErrAppSessionEnded
 	}

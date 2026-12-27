@@ -33,6 +33,18 @@ func TakeConnectors() map[string]Connector {
 	return taken
 }
 
+// UseConnector registers c for the test: a child session looks its connector up. It is
+// without SessionInputs, as the resource of an EndGateway changes once the session is open.
+func UseConnector(t *testing.T, c Connector) {
+	t.Helper()
+	RegisterConnector(struct{ Connector }{c})
+	t.Cleanup(func() {
+		connMu.Lock()
+		defer connMu.Unlock()
+		delete(connRegs, c.Type())
+	})
+}
+
 // EndGateway is a pipeline for the tests of real connectors in gateway_test. Its sessions
 // open on the resource "pg", which then takes the type and config of the test.
 type EndGateway struct {
@@ -93,6 +105,9 @@ func (g *EndGateway) Run(ctx context.Context, t *testing.T, c Connector, edit fu
 	if cfg["port"] != nil {
 		cfg["port"] = 5432
 	}
+	if cfg["server"] != nil { // of a cluster
+		cfg["server"] = "https://10.0.0.5:5432"
+	}
 	g.config, err = json.Marshal(cfg)
 	require.NoError(t, err)
 	g.typ = s.Resource.Type
@@ -110,6 +125,33 @@ func (g *EndGateway) Terminate() { g.End("terminated") }
 
 // End ends the session with reason.
 func (g *EndGateway) End(reason string) { g.e.p.active.Terminate(g.id, reason) }
+
+// Child is g for the only child of its session.
+func (g *EndGateway) Child(t *testing.T) *EndGateway {
+	t.Helper()
+	a := g.e.p.active
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c := *g
+	for id := range a.sessions {
+		if id != g.id {
+			c.id = id
+			return &c
+		}
+	}
+	t.Fatal("the session has no child")
+	return nil
+}
+
+// ForbidExec takes from the user the commands in a cluster, and nothing else, at from, a
+// full second. No other snapshot comes then.
+func (g *EndGateway) ForbidExec(t *testing.T, from time.Time) {
+	t.Helper()
+	at := from.Unix()
+	g.snapshot(t, fmt.Sprintf(`%s
+forbid (principal, action == Werbot::Action::"kubernetes.exec", resource) when { context.now >= %d };`, plainPolicies, at), "v2",
+		func(s *gatewayv1.Snapshot) { s.Expirations = []int64{at} })
+}
 
 // Hold loses the server, which is held, and lets the minute of the open sessions pass.
 func (g *EndGateway) Hold() {

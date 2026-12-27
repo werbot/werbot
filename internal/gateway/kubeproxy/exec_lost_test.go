@@ -26,6 +26,7 @@ func TestExecCutAtEnd(t *testing.T) {
 		"no reason": {context.Canceled, ""}, // its client left after all of it
 		"filter":    {reason(gateway.EndReasonFilterFailed), "werbot: PII filter failed"},
 		"recording": {reason("recording_unavailable"), "werbot: session closed: recording unavailable"},
+		"held":      {gateway.ErrStaleHeld, "werbot: session closed: " + gateway.HeldText},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for protocol := range protocols {

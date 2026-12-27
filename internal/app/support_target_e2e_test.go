@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
+	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
 )
 
@@ -42,6 +43,7 @@ func targetConnectionEnds(t *testing.T, revoke bool, r reader) {
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	s := startStack(t, sshtest.Shell(home), sshtest.SFTP(home))
+	logs := s.gatewayOf(t, gateway.Config{MaxSessions: 100})
 	p := s.support(t)
 	login, key := s.sshKeyOf(t, p)
 	kinds := s.kindsOfAccess(t, home)
@@ -85,7 +87,7 @@ func targetConnectionEnds(t *testing.T, revoke bool, r reader) {
 			assert.Less(t, after, terminateWithin, k.name)
 		}
 	}
-	nothingAfter(t, kinds, r)
+	s.nothingAfter(t, logs, kinds, r)
 }
 
 // start opens the channels of k and proves that their input arrives.
@@ -128,7 +130,7 @@ const resent = 50 * time.Second
 
 // nothingAfter proves that the targets get no more input after the end, also once the
 // clients read again, all at the same moment, and no new connection.
-func nothingAfter(t *testing.T, kinds []*kindOfAccess, r reader) {
+func (s *stack) nothingAfter(t *testing.T, logs *syncBuffer, kinds []*kindOfAccess, r reader) {
 	t.Helper()
 	for _, k := range kinds {
 		k.received = k.got()
@@ -143,7 +145,7 @@ func nothingAfter(t *testing.T, kinds []*kindOfAccess, r reader) {
 	}
 	limit := time.Now().Add(resent)
 	for _, k := range kinds {
-		k.isRefused(t, limit)
+		k.isRefused(t, limit, func() bool { return r == connectionUnread && !s.cutAt(t, logs, k).IsZero() })
 	}
 	time.Sleep(200 * time.Millisecond)
 	for _, k := range kinds {
@@ -153,6 +155,9 @@ func nothingAfter(t *testing.T, kinds []*kindOfAccess, r reader) {
 		assert.Zero(t, state.Open, k.name)
 		assert.Equal(t, k.received, k.got(), k.name)
 		assert.NotContains(t, k.got(), "after", k.name)
+		if r == connectionUnread {
+			s.gatewayInTime(t, logs, k)
+		}
 	}
 }
 
@@ -191,8 +196,9 @@ func (k *kindOfAccess) readAgain(r reader) {
 }
 
 // isRefused proves that the gateway refuses one more, and soon: only what the connection
-// had to deliver before the answer may take until limit.
-func (k *kindOfAccess) isRefused(t *testing.T, limit time.Time) {
+// had to deliver before the answer may take until limit. A connection that the gateway cut,
+// because its client had not answered to the end of the access, gives no more answer.
+func (k *kindOfAccess) isRefused(t *testing.T, limit time.Time, cut func() bool) {
 	t.Helper()
 	select {
 	case a := <-k.answers:
@@ -203,6 +209,9 @@ func (k *kindOfAccess) isRefused(t *testing.T, limit time.Time) {
 		t.Logf("%s: one more after %v, %v behind the data: %v", k.name, a.at.Sub(k.asked).Round(time.Millisecond), a.at.Sub(from).Round(time.Millisecond), a.err)
 		exit, ran := errors.AsType[*gossh.ExitError](a.err)
 		open, opened := errors.AsType[*gossh.OpenChannelError](a.err)
+		if a.err != nil && !ran && !opened && cut() {
+			return
+		}
 		assert.True(t, ran && exit.ExitStatus() == 1 || opened && open.Reason == gossh.Prohibited, "%s: one more is not refused after the end: %v", k.name, a.err)
 		assert.Less(t, a.at.Sub(from), wsWait, "%s: the gateway is late", k.name)
 	case <-time.After(max(time.Until(limit), 100*time.Millisecond)): // an answer that is there counts
