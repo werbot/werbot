@@ -58,6 +58,7 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 | `NOTIFY lost (terminate, stream open)` | Live. | A terminate is sent again when the gateway tunnel connects and after a replica reconnects `LISTEN`, so it takes effect, later than 2 s. The sessions of a disabled member also end with the next policy snapshot (`member:disabled`, `access_revoked`; [sso.md](sso.md#disabling-a-member)). A lost stream-open signal is not sent again: the browser gets `1011` after the 10 s wait for the gateway and the user retries. | No loss. |
 | `Gateway without a tunnel, lock_mode = best_effort` | Live on the last snapshot; revokes and locks wait for the reconnect. A grant still ends on time: the gateway timer works from the last snapshot. So does a [support access](support-access.md#limits). | Refused with `Gateway is not ready, try again later`. | No loss. |
 | `Gateway without a tunnel, lock_mode = strict` | End with `policy_stale` once the tunnel has been down for more than 60 s (checked every 5 s: 60 to 65 s after the gateway notices the loss, which is at once for a closed connection and within 25 s for a silent line); a reconnect before that resets the wait. Grant expiry works as in `best_effort`. | Refused with `Gateway is not ready, try again later`. | Session ends wait in the spool. |
+| `The installation waits for its confirmation` (the server found another database or address at its start, or runs with `WERBOT_OUTBOUND=off`; [below](#a-restored-backup-and-a-copy-of-the-database)) | On gateways on other hosts they end with `policy_stale` 60 to 65 s after the gateway lost its connection, with both lock modes; the others ended with the restart of the server. Revokes and locks wait for the confirmation. | Refused with `Werbot is waiting for its operator to confirm this installation, contact your administrator`. | Mail, jobs and deletions wait in the queue, session ends and recordings in the spool of the gateway. After more than 8 hours a gateway may have to be [connected again](#connect-a-gateway-again), and what waits in its spool is then lost for the server. |
 | `Gateway refused by the version policy` (older than N-2 after a server upgrade, [gateway.md](gateway.md#versions)) | As without a tunnel: they go on, and `strict` ends them after 60 s. The server marks them ended with `gateway_lost` within about 2.5 minutes and lists them as [sessions that may still run](#a-gateway-without-a-link-to-the-server). | Refused with `Gateway is not ready, try again later`; the gateway retries after 1 s at first, later about every 30 s. | No loss: recording chunks and session ends still arrive, because those calls check the certificate and not the version. Upgrade the gateway, or set `gateway_min_version`. |
 | `Authorization server unavailable` (the CLI cannot reach the server) | Live. | `werbot login`, the commands that call the API (`ls`, `ssh`, `status`) and certificate renewal fail. OpenSSH through `werbot ssh-config` fails at every new connection too, because `werbot proxy` asks the server for your resources first ([cli.md](cli.md#openssh-config)). | No loss. |
 | `Identity provider unavailable` (OIDC, SAML IdP or LDAP/AD directory; [sso.md](sso.md#idp-unavailable)) | Live. The `idp.recheck` job treats an unreachable IdP or directory, and any error of its check, as no answer, so sessions are not revoked. | A login through it fails: a redirect login returns to the login page with `Sign-in with the identity provider failed.`, a form login answers `identity provider unavailable`; password login still works, in an organization that [requires SSO](sso.md#requiring-sso) only for owners. | No loss. |
@@ -104,7 +105,7 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 - `access_revoked`: the policy no longer allows the session: a binding, grant or lock changed, a grant or lock expired, or the member was disabled; or a module's rules changed under an agent's warm session ([agents.md](agents.md)).
 - `module_unavailable`: the session requires an Enterprise module the gateway instance does not run or that is unavailable there.
 - `pii_filter_failed`: the session's output filter (Enterprise PII masking) failed; nothing reached the client after it.
-- `policy_stale`: the organization uses `strict` lock mode and the gateway lost its tunnel to the server for more than 60 seconds (checked every 5 seconds).
+- `policy_stale`: the gateway lost its tunnel to the server for more than 60 seconds (checked every 5 seconds), and the organization uses `strict` lock mode or the [installation waits for its confirmation](#gateways-and-sessions-while-the-installation-waits).
 - `support_access`: the [support access](support-access.md#when-access-ends) of the user came to the end of its time.
 
 ## Plans of organizations
@@ -269,34 +270,153 @@ So the counter can mean that recordings are not stored. Check what stands betwee
 
 ## A restored backup and a copy of the database
 
-Nothing ties a bucket or a directory to one installation. A server deletes files by what its database says, also when that database is older than the files or a copy:
+Two rules, before you restore or copy anything:
 
-- Recording retention deletes recordings, in own buckets too. It runs a day after the start and then every day. It does not know a legal hold or a longer retention that was set after the backup.
-- The purge runs every hour. It deletes expired exports, in own buckets too, and organizations whose date has come. An organization can be one of them although it was restored after the backup or lives on in the original.
+1. **Stop every server before you restore into its database.** Werbot compares only when it starts. A server that runs goes on with what it finds, and deletes files by what a database of yesterday says.
+2. **If you are not sure which case you have, set [`WERBOT_OUTBOUND=off`](configuration.md#server-werbot-server-server-werbot-server-migrate) before the first start.** It is never wrong; it costs one more start and sometimes the [command](#confirm-the-installation). Versions before 1.3 do not know this variable.
 
-Jobs that waited in the backup run right after the start. So do what follows **before the first start** of the server. Run the SQL in the database as the user of `WERBOT_DATABASE_URL`; with the compose files: `docker compose exec postgres psql -U werbot werbot`. A dump does not have the database roles. On a PostgreSQL server that Werbot has not used yet, run the [SQL for the roles](database-roles.md#without-createrole) in the new database before `pg_restore`. Without them `pg_restore` reports errors and leaves out the row-level security policies.
+**There are copies that Werbot does not notice.** There rule 2 is a must:
+
+- a restored snapshot of a disk or of a managed PostgreSQL, a point-in-time recovery, a clone of a volume or a `pg_basebackup`, when `WERBOT_PUBLIC_URL` stays the same: for Werbot this is the database it knows;
+- only the data of a dump (`pg_restore --data-only`), loaded into the tables that the installation already has;
+- a backup from before the installation ran on 1.3: it has no record to compare with, so the server takes it for the installation.
+
+With the variable the server does nothing by itself until you remove it and start the server again. The steps are in [Restore a snapshot or an older backup](#restore-a-snapshot-or-an-older-backup).
+
+In all other cases the server finds out by itself. It records in the database where it runs: the number of the PostgreSQL cluster, the numbers of the database and of the table `installation`, and the host name and port of `WERBOT_PUBLIC_URL`. When one of them is another one at a start, the server cannot know whether this is the installation, restored or moved, or a copy beside it. It starts stopped and waits until an operator [confirms the installation](#confirm-the-installation).
+
+This holds from the setup on, also when all accounts were deleted later. Until the first account is created there is nothing that a copy could do twice: the server records the new values, logs `installation is not set up yet: another database or address is recorded` with what has changed, and works. `WERBOT_OUTBOUND=off` stops it at any time. If the very first start had this variable, the server also waits without it: create the first account, then confirm the installation.
+
+If PostgreSQL does not let Werbot read the number of its cluster, the server works and logs `cannot read the PostgreSQL cluster number, a copy of the database is harder to notice`. The other values still count. The page **Instance, Settings** says so too. On such a PostgreSQL set `WERBOT_OUTBOUND=off` before you start a server on any copy or restored backup.
+
+### If a server waits right now
+
+Take your time: jobs and mail stay in the queue, nothing is deleted, and for 8 hours most gateways on other hosts can come back by themselves. The page **Instance, Settings** and the log line `installation is not confirmed` (`changed`, `recorded_address`, `address`) say what is different.
+
+A server that runs and logs `this is not the confirmed installation any more: the next start of the server will stop` does not wait: it works and deletes. If somebody has restored a backup under it, stop every server at once and go on with [Restore a backup](#restore-a-backup). After a major upgrade of PostgreSQL confirm.
+
+| What happened | What you do |
+| --- | --- |
+| The address is wrong: a typing error, or one replica has another one | Correct `WERBOT_PUBLIC_URL` and start the server again. Do not confirm |
+| You changed the address on purpose, or moved the installation and turned the old server off for good | [Confirm](#confirm-the-installation) |
+| PostgreSQL got a major upgrade (`changed` is `cluster`) | [Confirm](#confirm-the-installation) |
+| You restored a backup | Steps 2 to 4 of [Restore a backup](#restore-a-backup), then confirm |
+| It is a copy beside the original, or you do not know | Do not confirm. Find out first where the original runs |
+
+### What a stopped server does
+
+| Part | While the server waits |
+| --- | --- |
+| UI, API, sign-in, license | Work. What a person asks for still happens, also outside: a sign-in asks the identity provider, and saving a bucket checks it. |
+| Background jobs | Wait in the queue: mail, chat messages, audit export, tickets, deletions by age and purges. A forgotten password cannot be reset by email. |
+| Checks of identity providers | Wait too: the [recheck](sso.md#disabling-a-member) and the polling of Shared Signals. Somebody whom the provider has disabled keeps the sign-in to the UI until the server goes on. |
+| Sessions | None starts. The user reads `Werbot is waiting for its operator to confirm this installation, contact your administrator`. In the first half minute after a start of the server it can still be `Gateway is not ready, try again later`, until the gateway has asked the server again. Open ones: [below](#gateways-and-sessions-while-the-installation-waits). |
+| Gateways on other hosts | Are refused, also new ones. Their certificates are not renewed. |
+| `werbot host enroll`, `werbot host renew` | Work. |
+| Shared Signals events that are pushed to the server | Are taken with `202` and applied in this database. The sender does not send them again, so the original does not get an event that reached a copy. |
+| `/healthz`, `/readyz` | Answer 200: the server can serve the UI. |
+
+Everybody who is signed in sees a banner. The server logs `installation is not confirmed: sessions, mail, background jobs and deletions are stopped` at the start and once an hour, with what has changed and the command. For an alert use the metric `werbot_outbound_stopped` ([scaling.md](scaling.md#metrics)).
+
+### Confirm the installation
+
+An [instance admin](organizations.md#instance-admins) answers for the confirmation, and whoever has the configuration of the server runs it. The command works in the database, so it needs no running server. With the compose files:
+
+```sh
+docker compose run --rm werbot installation confirm --by <your email>
+```
+
+The first run changes nothing and exits with 1. It shows what has changed and what a confirmation sets off: the emails and jobs in the queue, organizations that are due for their deletion, resources that can get a new password, and gateways that you have to connect again. The last line is the command with a code. Read the list, then run the command again with the code:
+
+```sh
+docker compose run --rm werbot installation confirm --by <your email> --accept <code>
+```
+
+- **Use `run`, not `exec`.** `run` reads `.env` as it is now. A container that runs still has the old address. The line that the command prints begins with `werbot-server`: with Compose write `docker compose run --rm werbot` in its place. In the [cluster example](scaling.md#cluster-example) it is `docker compose -f docker-compose.cluster.yaml run --rm server`, without Docker `werbot-server` with the environment of the server, in Kubernetes a `Job` with the image and the environment of the server, `args: ["installation", "confirm", "--by", "<your email>"]`, `restartPolicy: Never` and `backoffLimit: 0`. The first run ends with exit code 1, and without these two Kubernetes repeats it. The code is in `kubectl logs`. The Enterprise binary is `werbot-ee`.
+- **The code fits this one change.** After another change it is refused, and the command prints the new one. So do not put the command into a start script: it would not confirm the next change anyway.
+- **A stopped server goes on by itself** within 10 seconds, and gateways connect again within about a minute. No restart is needed.
+- **With `WERBOT_OUTBOUND=off`** the command works, but the server waits until you remove the variable and start it again.
+- **An older database.** The command does not apply migrations. If it says that the database has not been updated, the server has to start once first. **On a restored backup or a copy only with `WERBOT_OUTBOUND=off`**: without it that start takes the database for the installation and works at once ([steps](#restore-a-snapshot-or-an-older-backup)).
+- The audit log of the installation has [`installation.confirm`](organizations.md#audit) with the person and the values before and after.
+
+### When a server stops
+
+| Case | What the server does | What you do |
+| --- | --- | --- |
+| Another database or address before the first account is created, without `WERBOT_OUTBOUND=off` | Works | Nothing. Give all replicas the same address before the setup |
+| Restart, update of Werbot, minor update of PostgreSQL, `VACUUM FULL`, `REINDEX` | Works | Nothing |
+| A physical replica of PostgreSQL takes over | Works | Nothing |
+| `http` to `https` on the default ports, another case of the host name, a default port written out, another `WERBOT_WEB_URL` | Works | Nothing |
+| The disk with the database moves to another host, same address | Works | Turn the old server off for good: Werbot does not notice when both run |
+| A dump restored into a new database or a new cluster, a database made from a template | Waits | [Check it, then confirm](#restore-a-backup). Do not confirm a [copy](#run-a-copy-beside-the-original) |
+| `pg_restore --clean` into the same database | Waits | The same. It reports errors for the partitions of the audit log, so a new database is better |
+| Another host name or port in `WERBOT_PUBLIC_URL` | Waits | [Confirm before the start](#move-the-installation-or-change-its-address) |
+| One replica with another `WERBOT_PUBLIC_URL` than the others | Only this replica waits | Give it the same address |
+| `pg_upgrade`, also as the major upgrade of a managed PostgreSQL | Works until its next start, which waits | [Confirm right after the upgrade](upgrading.md#upgrade-postgresql) |
+| A physical copy with the same address, or a backup from before 1.3 | Works | `WERBOT_OUTBOUND=off` before the first start |
 
 ### Restore a backup
 
-1. Put the purges off, and remove the jobs of recording and audit retention that waited in the backup: they would delete before you can set a legal hold again. A backup of 1.2 or older has neither this column nor the role: run only the `DELETE` then.
+This is for a dump of 1.3 or newer. With `WERBOT_OUTBOUND=off` follow the [next section](#restore-a-snapshot-or-an-older-backup) instead. Stop every server, then restore. A dump does not have the database roles. On a PostgreSQL server that Werbot has not used yet, run the [SQL for the roles](database-roles.md#without-createrole) in the new database before `pg_restore`. Without them `pg_restore` reports errors and leaves out the row-level security policies.
 
-   ```sql
-   BEGIN;
-   SET LOCAL ROLE werbot_system;
-   UPDATE organization SET purge_after = greatest(purge_after, now() + interval '30 days') WHERE state = 'pending_deletion';
-   DELETE FROM river_job WHERE kind IN ('recording.retention', 'audit.retention');
-   COMMIT;
+1. Start the server and look at its log. It must say `installation is not confirmed`: the server waits, so nothing is deleted and no mail goes out while you do the next steps. If the line is not there, stop the server at once and go on with [Restore a snapshot or an older backup](#restore-a-snapshot-or-an-older-backup).
+2. Set the legal holds and the longer retentions that came after the backup again. Retention deletes recordings by what this database says, in own buckets too. With Werbot Enterprise, the release of a hold, also one that waited in the backup, can turn off an S3 legal hold that somebody else set on the same object after the backup, because Werbot goes by its notes of that day: let the owner of the bucket check these after the release and set them again.
+3. Under **Instance, Organizations**, resume the organizations that were restored after the backup, then set their legal holds and retentions. The purge runs every hour and deletes an organization whose date has come, although it lives on in the original. A purge that had begun in the backup cannot be stopped: it goes on after the confirmation.
+4. An organization that was deleted after the backup is back, with its data key. Delete it again.
+5. [Confirm the installation](#confirm-the-installation). The jobs and the emails that waited in the backup run then.
+6. Connect the gateways on other hosts again that stay offline: each one that renewed its certificate after the backup. When the backup is older than 16 hours, these are all of them ([how](#connect-a-gateway-again)). When it is older than a day, the banner and the log may have no line about them. A gateway that joined after the backup is in no list: about a minute after the confirmation it ends its sessions ([gateway.md](gateway.md#what-a-removal-does)). Connect it again too.
+
+### Restore a snapshot or an older backup
+
+1. Stop every server before the restore, also when a provider restores in place. Set `WERBOT_OUTBOUND=off` in `.env`, on every replica, and start the server. Its log must say `WERBOT_OUTBOUND is off`.
+2. Do steps 2 to 4 of [Restore a backup](#restore-a-backup).
+3. After a backup from before 1.3, or when the address has changed as well, [confirm the installation](#confirm-the-installation). Otherwise the command says that there is nothing to confirm.
+4. Remove `WERBOT_OUTBOUND` and start the server again, for example with `docker compose up -d --wait`. The jobs and the emails that waited run then.
+5. Connect the gateways again as in step 6 there.
+
+### Move the installation or change its address
+
+Confirm before you start the server, and it does not stop at all.
+
+**Another address, same database**
+
+1. When the host name changes, let the gateways on other hosts deliver their recordings while the old address still works: wait until nobody works on them and [`werbot_gateway_spool_bytes`](gateway.md#recordings) is 0, then stop them. A stop ends their sessions. [What is left](#connect-a-gateway-again) stays on their host and does not reach the server later.
+
+   A gateway from `docker-compose.gateway.yaml` has no metrics unless you set `WERBOT_GATEWAY_HTTP_ADDR`. This command lists what it has not delivered yet, and prints nothing when all of it has arrived:
+
+   ```sh
+   docker run --rm -v werbot-gateway_gateway-data:/data:ro busybox \
+     find /data/gateway-data/spool -type f ! -path '*/rejected/*'
    ```
 
-2. Start the server. Set the legal holds and the longer retentions that came after the backup again at once. With Werbot Enterprise, the release of a hold, also one that waited in the backup, can turn off an S3 legal hold that somebody else set on the same object after the backup, because Werbot goes by its notes of that day: let the owner of the bucket check these after the release and set them again.
-3. Under **Instance, Organizations**, resume the organizations that were restored after the backup, then set their legal holds and retentions. A purge that had begun in the backup cannot be stopped: it goes on after those 30 days.
-4. An organization that was deleted after the backup is back, with its data key. Delete it again.
-5. A gateway that enrolled after the backup is not in it. It ends its sessions soon after the start of the server ([gateway.md](gateway.md#what-a-removal-does)): enroll it again.
+2. Set `WERBOT_PUBLIC_URL`, and `WERBOT_WEB_URL` if you use it, in `.env`. The running server does not notice.
+3. Run the [command](#confirm-the-installation), read what has changed, and run it with the code.
+4. `docker compose up -d --wait`. Replace all replicas at once: one that restarts with the old address stops.
+5. When the host name has changed, [connect](#connect-a-gateway-again) every gateway on another host again. They keep dialing the old name.
+
+What else knows the old address:
+
+- **From `WERBOT_WEB_URL`** (without it, from `WERBOT_PUBLIC_URL`): the redirect URI `/api/oidc/callback` at identity providers and `/api/mcp-upstream/callback` at the OAuth apps of MCP servers. With Werbot Enterprise also the entity ID and the ACS URL of SAML, the base URL of SCIM, the address that Shared Signals events are pushed to, the callbacks of Jira and of [linked accounts](https://docs.werbot.com/enterprise/chatops/#linked-accounts), the messaging endpoint of the Teams bot and the webhooks of Jira and Telegram. Save the Telegram channel again to move its webhook.
+- **Passkeys** belong to the host name of `WERBOT_WEB_URL` and do not work under another one. Whoever has only a passkey needs TOTP or recovery codes before the change ([mfa.md](mfa.md)).
+- **From `WERBOT_PUBLIC_URL`:** the issuer and the key address of the tokens for secret stores and cloud providers ([vault.md](vault.md#jwt), [gateway.md](gateway.md#workload-identity)), and the URL of MCP clients ([mcp-remote.md](mcp-remote.md)). People sign in again with `werbot login --server <new address>`.
+- **SSH hosts** renew their certificates at the address they were enrolled with. Keep the old name pointing at the server, or enroll them again ([ssh-ca.md](ssh-ca.md#enroll-a-host)).
+
+**Another host, with a dump**
+
+1. When the host name changes too, do step 1 above. Stop the old server and leave it off. Make the [backup](upgrading.md#backup) of the database and the data volume, and take `.env` with you: without `WERBOT_SECRET_KEY` the backup cannot be decrypted.
+2. On the new host start only PostgreSQL, with the compose files `docker compose up -d --wait postgres`. Run the [SQL for the roles](database-roles.md#without-createrole) in the database: the command of step 3 needs them. Restore the database with `pg_restore` and the data volume with the command under [Backup](upgrading.md#backup). Use the same version of Werbot.
+3. Run the [command](#confirm-the-installation) there, then start the server. When the host name has changed, go on with step 5 above.
+
+Take less than 8 hours from the stop of the old server to the start of the new one, or gateways on other hosts have to be connected again. Within 16 hours after that start they renew their certificates at the new server, and the old one does not know them any more: to go back to it you would have to connect them again.
 
 ### Run a copy beside the original
 
-1. Give the copy a storage of its own, of the same kind: another `WERBOT_RECORDINGS_S3_BUCKET` or another `WERBOT_DATA_DIR`. With another kind a purge in the copy waits for the [former storage](#a-former-storage).
-2. Take the own buckets of the organizations out of the copy. **Never run this in the original.** Without these settings the copy sends nothing to those buckets. What lies there stays and cannot be opened in the copy, and new recordings go to the storage of the copy. Do not set the same bucket again in the copy. With Werbot Enterprise a purge in the copy can wait seven days for [`worm`](#a-module-that-fails), when recordings of a released hold lie in such a bucket. A copy of a database of 1.2 or older has no such table: leave this step out.
+To look at the data, start the copy and **do not confirm it**. A physical copy with the same address and a backup from before 1.3 need `WERBOT_OUTBOUND=off` before the first start; if you are not sure, set it. What people do in the UI of the copy still goes outside.
+
+If the copy has to run sessions and jobs, do all of this before you confirm it or remove `WERBOT_OUTBOUND`:
+
+1. Give the copy a storage of its own, of the same kind: another `WERBOT_RECORDINGS_S3_BUCKET` or another `WERBOT_DATA_DIR`. A server deletes files by what its database says, and nothing ties a bucket or a directory to one installation. With another kind of storage a purge in the copy waits for the [former storage](#a-former-storage).
+2. Take the own buckets of the organizations out of the copy. **Never run this in the original.** Without these settings the copy sends nothing to those buckets. What lies there stays and cannot be opened in the copy, and new recordings go to the storage of the copy. Do not set the same bucket again in the copy. With Werbot Enterprise a purge in the copy can wait seven days for [`worm`](#a-module-that-fails), when recordings of a released hold lie in such a bucket. Run the SQL in the database of the copy as the user of `WERBOT_DATABASE_URL`; with the compose files: `docker compose exec postgres psql -U werbot werbot`.
 
    ```sql
    BEGIN;
@@ -305,7 +425,54 @@ Jobs that waited in the backup run right after the start. So do what follows **b
    COMMIT;
    ```
 
-3. Start the copy in a network where it reaches only its own database and storage. Elsewhere it delivers to the audit sinks, sends waiting mail and chat messages, uses the refresh tokens of identity providers and takes Shared Signals events away from the original. Its gateway, also the built-in one of the compose file, can change passwords on targets and end dynamic database users of the original.
+3. Put the copy in a network where it reaches only its own database and storage. Elsewhere it delivers to the audit sinks, sends waiting mail and chat messages, uses the refresh tokens of identity providers and takes Shared Signals events away from the original. Its gateway, also the built-in one of the compose file, can change passwords on targets and end dynamic database users of the original.
+
+Never let the address of the original point to a confirmed copy. A gateway that renews its certificate there belongs to the copy, and the original refuses it until you connect it again.
+
+### Gateways and sessions while the installation waits
+
+This is about gateways on other hosts. The sessions of the built-in gateway, web terminals and [relayed](gateway.md#relay) connections end with the restart of the server, as always.
+
+**Open sessions** end with `policy_stale` 60 to 65 seconds after the gateway has lost its connection to the server, with both [lock modes](jit.md#lock-mode). To keep them, confirm within 30 seconds of that moment. A gateway older than 1.3 goes by its lock mode, and so does one that cannot reach the server because the host name has changed.
+
+| Client | What it shows when the session ends |
+| --- | --- |
+| SSH terminal, command, SFTP, `werbot connect` | `Session closed: Werbot is waiting for its operator to confirm this installation, contact your administrator` |
+| A PostgreSQL client, also behind `ssh -L` | `FATAL 57P01` with the same text ([databases.md](databases.md#messages-copy-and-limits)) |
+| Another client behind `ssh -L`, a session through `ssh -R` | No text, only the closed connection |
+| Another database client behind `werbot connect` | The closed connection. The window of `werbot connect` has the text |
+
+**Revoked access** is stored at once and reaches these gateways when the server goes on. The UI says so after each such change, and the API answers with the header [`Werbot-Not-Delivered`](api-stability.md#http).
+
+**Certificates.** Confirm within 8 hours. A gateway renews its certificate 8 hours before it ends, so some can come back for up to 24 hours, but only the first 8 are certain. The banner, the log (`gateways_until`) and the command name the time of the first certificate that ends. A gateway whose certificate has ended stops with `gateway certificate expired`.
+
+#### Connect a gateway again
+
+Do this after the confirmation, for each gateway on another host whose certificate has ended or that stays offline on the page **Gateways**, and for every one after a new host name.
+
+1. Create a join token in the pool and set it as `WERBOT_GATEWAY_JOIN_TOKEN` on the host of the gateway: in `.env` beside the compose file, in `/etc/werbot/gateway.env` with a package. When the host name has changed, set `WERBOT_GATEWAY_SERVER_URL` in the same place to the new address.
+2. Stop the gateway and delete `gateway.json` in its data directory. While the certificate there is valid, the gateway reads neither the token nor the address.
+3. Start the gateway so that it reads the new settings. With Compose use `up -d`, because `restart` keeps the old environment.
+
+With `docker-compose.gateway.yaml`, steps 2 and 3 are these commands. The image has no shell, so `busybox` deletes the file in the volume:
+
+```sh
+docker compose -f docker-compose.gateway.yaml stop
+docker run --rm -v werbot-gateway_gateway-data:/data busybox rm /data/gateway-data/gateway.json
+docker compose -f docker-compose.gateway.yaml up -d
+```
+
+With a package:
+
+```sh
+sudo systemctl stop werbot-gateway
+sudo rm /var/lib/werbot/gateway/gateway.json
+sudo systemctl start werbot-gateway
+```
+
+The old instance disappears from the list by itself a day after its certificate has ended.
+
+The gateway is a new instance then. The server refuses the session ends and the rest of the recordings that it had not delivered as the old one. The gateway moves them to `spool/rejected/<session id>` in its data directory and logs `spool: session refused, moved to rejected` with `session_id` and `path`. They stay on that host. Werbot does not send them again and has no supported way to bring them in, so the end and the last part of the recording of each of these sessions are missing on the server. The list of the active sessions shows them as [**Gateway offline**](#a-gateway-without-a-link-to-the-server) until the old instance disappears.
 
 ## A gateway without a link to the server
 

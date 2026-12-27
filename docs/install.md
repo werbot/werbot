@@ -65,6 +65,7 @@ werbot.example.com {
 2. In `.env` set `WERBOT_PUBLIC_URL=https://werbot.example.com`.
 3. In `.env` set `WERBOT_TRUSTED_PROXIES` to the proxy address as `werbot` sees it, so sessions and audit show the real client IP. For Caddy on the Docker host that is the gateway of the compose network: `docker network inspect werbot_default --format '{{(index .IPAM.Config 0).Gateway}}'` prints for example `172.18.0.1`; set `WERBOT_TRUSTED_PROXIES=172.18.0.1/32`.
 4. Apply: `docker compose up -d --wait`.
+5. If the first account is not created yet, the server records the new address by itself and works: there is nothing to confirm. Otherwise a server that has run with another address before waits now until you confirm the new one, and the log says `installation is not confirmed`. Run `docker compose run --rm werbot installation confirm --by <your email>` and, once you have read what has changed, the same command with the code it prints ([Confirm the installation](failure-modes.md#confirm-the-installation)).
 
 Leave port `8443` (gateway tunnel) out of the proxy: it is mTLS and needs a direct TCP path ([gateway.md](gateway.md#firewall)).
 

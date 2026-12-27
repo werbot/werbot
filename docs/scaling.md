@@ -5,7 +5,8 @@ Werbot scales horizontally and runs highly available in the Community edition. T
 ## Topology
 
 - N replicas of `werbot-server server` behind a load balancer.
-- One PostgreSQL primary.
+- One PostgreSQL primary. When a physical replica takes over, the servers go on; a logical replica is another database, and a server that starts on it waits for the [confirmation of the installation](failure-modes.md#confirm-the-installation).
+- One `WERBOT_PUBLIC_URL` for all server replicas. After the setup, a replica that starts with another host name or port [waits](failure-modes.md#a-restored-backup-and-a-copy-of-the-database), and the others go on.
 - S3-compatible storage for session recordings.
 - Gateway pools: several `werbot-server gateway` instances per pool.
 - The UI is embedded in `werbot-server server` (default), or it runs on its own host and domain as replicas of `werbot-server web` (`WERBOT_WEB_EMBEDDED=false` on the server, `WERBOT_WEB_API_URL` on `werbot-server web`; see [web.md](web.md)). Set `WERBOT_WEB_URL` on the server to the UI address (links in emails) and `WERBOT_TRUSTED_PROXIES` to the `werbot-server web` address (client IPs in sessions and audit).
@@ -196,7 +197,7 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_relay_rejected_total{reason}` | server | Streams refused by this replica; `reason` is `origin`, `limit` (the replica is full), `user_limit` (one person holds 250), `timeout`, `ticket`, `unavailable` or `held` (the installation waits for its confirmation), for an SSH relay also `rate`, `auth`, `not_found` or `plan_limit`. |
 | `werbot_snapshot_pushes_total` | server | Policy snapshots sent to gateways. |
 | `werbot_snapshot_builds_cut_total` | server | Policy snapshot builds of this replica that were cut at their limit of 10 seconds, for all organizations together; the log line `tunnel: build snapshot, cut at the time limit` names the organization ([PostgreSQL](#postgresql)). |
-| `werbot_outbound_stopped` | server | 1 while this replica waits for the confirmation of the installation or runs with `WERBOT_OUTBOUND=off`: no sessions, mail, background jobs or deletions. 0 is normal (gauge). The log says why, at the start and once an hour. |
+| `werbot_outbound_stopped` | server | 1 while this replica waits for the confirmation of the installation or runs with `WERBOT_OUTBOUND=off`: no sessions, mail, background jobs or deletions. 0 is normal (gauge). `/readyz` stays 200, so alert on this metric. The log says why, at the start and once an hour ([what to do](failure-modes.md#a-restored-backup-and-a-copy-of-the-database)). |
 | `werbot_outbound_stopped_seconds` | server | Seconds since the installation was stopped, restarts included; 0 on a replica that works (gauge). |
 | `werbot_db_pool_acquired_conns` | server | Database pool connections in use (gauge). |
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |
@@ -242,7 +243,7 @@ It needs Docker Compose 2.23.1 or newer. The example and the `test/cluster` test
 
 1. Download `docker-compose.cluster.yaml`, `nginx.cluster.conf` and `.env.example` of your tag from `https://raw.githubusercontent.com/werbot/werbot/<tag>/deploy/` into one directory; copy `.env.example` to `.env`.
 2. Fill `WERBOT_VERSION` (your tag), `WERBOT_SECRET_KEY` and `POSTGRES_PASSWORD` in `.env` as in [install.md](install.md#docker-compose).
-3. Set `WERBOT_PUBLIC_URL` in `.env` to a DNS name or IP of this host that containers can reach, for example `http://<host-ip>:8080`. `localhost` does not work: gateways dial the tunnel at that host on port 8443. Find the IP with `hostname -I` (Linux) or `ipconfig getifaddr en0 || ipconfig getifaddr en1` (macOS).
+3. Set `WERBOT_PUBLIC_URL` in `.env` to a DNS name or IP of this host that containers can reach, for example `http://<host-ip>:8080`. `localhost` does not work: gateways dial the tunnel at that host on port 8443. Find the IP with `hostname -I` (Linux) or `ipconfig getifaddr en0 || ipconfig getifaddr en1` (macOS). A change after the setup needs a [confirmation](failure-modes.md#confirm-the-installation).
 4. Append the S3 keys: `echo "WERBOT_RECORDINGS_S3_ACCESS_KEY=$(openssl rand -hex 12)" >> .env` and `echo "WERBOT_RECORDINGS_S3_SECRET_KEY=$(openssl rand -hex 24)" >> .env`.
 5. Start: `docker compose -f docker-compose.cluster.yaml up -d --wait`.
 6. Open the UI (on this host `http://localhost:8080`; from another machine see [install.md](install.md#remote-access)) and complete Setup.

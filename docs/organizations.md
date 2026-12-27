@@ -110,7 +110,7 @@ It creates a new organization and does not bring back those that remain. The new
 - an identity provider of that organization with [**Create a member on first sign-in**](sso.md#provisioning-and-linking): somebody whose email has no account yet becomes a member;
 - SCIM (Enterprise), when the directory adds the person.
 
-Through a provider or SCIM a person gets the role `member`, or `admin` when the [mapping](sso.md#claims-mapping) says so, never `owner`. An admin can invite more people, also the new instance admin. To get back in with the data of an organization, restore a backup from the time when it had an owner ([upgrading.md](upgrading.md#backup)).
+Through a provider or SCIM a person gets the role `member`, or `admin` when the [mapping](sso.md#claims-mapping) says so, never `owner`. An admin can invite more people, also the new instance admin. To get back in with the data of an organization, restore a backup from the time when it had an owner ([steps](failure-modes.md#a-restored-backup-and-a-copy-of-the-database)).
 
 ## Invite an owner on the server
 
@@ -133,7 +133,7 @@ The command opens an organization of somebody else, so it has conditions. There 
 What happens:
 
 - The address gets an ordinary [invitation](#create-an-organization) as owner, valid for 7 days. A new person sets a password when they accept and signs in with it, also while the organization [requires SSO](sso.md#requiring-sso), which stays on. The invitation does not need a free place in the plan as long as no owner can sign in. It stays valid for its 7 days also when an owner can sign in again before that.
-- Everybody who is an owner, also a disabled one, gets an email at once: who was invited, when and why. They stay owners, and nobody who was disabled is enabled.
+- Everybody who is an owner, also a disabled one, gets an email at once: who was invited, when and why. While the [installation waits for its confirmation](failure-modes.md#confirm-the-installation), these emails and the invitation wait in the queue, and the command says so. They stay owners, and nobody who was disabled is enabled.
 - The audit log of the organization has `member.invite` by the system with `email`, `role`, `via` `werbot-server` and the `reason`: `owners_disabled`, `no_sign_in` (an owner is active but has no way to sign in) or `no_owner`.
 
 The new owner sees the event in the audit log, and enables the others again or invites them.
@@ -273,6 +273,7 @@ Events of the installation belong to no organization. Only instance admins read 
 | `organization.purge_storage_left` | An operator [gave up a former storage](failure-modes.md#a-former-storage). |
 | `organization.purged` | A purge ended; data has `org_id`, `name`, `deleted_by` and `deleted_at` (the id of the account that asked for the deletion, and when it asked), `rows`, `objects`, `objects_locked`, `accounts`, `hooks_failed`, `modules_left`, `modules_left_complete` and `left`, the places where something stayed. |
 | `instance.setup` | An operator [set the installation up on the server](#set-up-on-the-server); the target is the account, data has `email`, and `org_id` and `name` of its organization. |
+| `installation.confirm` | An operator [confirmed the installation](failure-modes.md#confirm-the-installation) on the server; the actor is the instance admin named with `--by`, and data has `from` and `to`, the values before and after. |
 | `instance.settings.update` | The installation settings changed; data has `org_creation`. |
 | `instance.user.delete` | An instance admin deleted an account; data has `email`. |
 | `instance.admin.remove` | An instance admin took the right of an instance admin away; data has `email`. |

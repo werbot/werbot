@@ -128,7 +128,7 @@ A license is a signed token issued for one installation. It names the customer, 
 
 Each installation has an ID, created once when the database is first set up. A license is issued for this ID, and a license for another installation is refused with `license: wrong installation`. An instance admin finds the ID on the license page of the Enterprise web UI (**Instance, License**) and in the answer of `LicenseService.GetLicense`.
 
-The ID lives in the database. A restored backup or a copy of the database has the same ID and accepts the same license. Use a copy only as a replacement of the installation, not as a second one.
+The ID lives in the database. A restored backup or a copy of the database has the same ID and accepts the same license. Use a copy only as a replacement of the installation, not as a second one: a server on a copy [waits](failure-modes.md#a-restored-backup-and-a-copy-of-the-database) until an operator confirms that it is the installation.
 
 ### Upload and delete
 

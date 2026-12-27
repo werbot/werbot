@@ -178,7 +178,7 @@ Werbot keeps the IdP refresh token of each linked user (sealed with the [key of 
 
 The same check runs when a CLI session renews its token ([cli.md](cli.md)) and refreshes only links not checked for 50 minutes. If the IdP refuses, the renewal fails and the sessions of the user are revoked. If the IdP is unreachable, the renewal goes on.
 
-Worst case: a user disabled at the IdP keeps access for up to about 1 hour (the 50 minutes of the check interval plus the 10 minutes between job runs), or until the next CLI renewal that finds the link stale. Short-lived CLI certificates (1 hour) end the rest. To cut access at once, lock the user ([jit.md](jit.md#locks)). The check ends the sessions in the IdP's organization only: a session the user switched to another organization stays until that organization removes the member or the session expires.
+Worst case: a user disabled at the IdP keeps access for up to about 1 hour (the 50 minutes of the check interval plus the 10 minutes between job runs), or until the next CLI renewal that finds the link stale. While the [installation waits for its confirmation](failure-modes.md#a-restored-backup-and-a-copy-of-the-database), the job does not run, so it can take longer. Short-lived CLI certificates (1 hour) end the rest. To cut access at once, lock the user ([jit.md](jit.md#locks)). The check ends the sessions in the IdP's organization only: a session the user switched to another organization stays until that organization removes the member or the session expires.
 
 ### No refresh token, no check
 

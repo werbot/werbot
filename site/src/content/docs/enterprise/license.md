@@ -13,7 +13,7 @@ Werbot Enterprise modules work only with a license. A license is a signed token 
 2. Copy the **Installation ID**. A license is issued for this ID and works only on this installation.
 3. Send the ID to Werbot sales or support. You get a license token: one line of text.
 
-The ID is stored in the database. A restored backup or a copy of the database has the same ID and accepts the same license, so use a copy only to replace the installation.
+The ID is stored in the database. A restored backup or a copy of the database has the same ID and accepts the same license, so use a copy only to replace the installation. A server on a copy waits until an operator [confirms the installation](/failure-modes/#a-restored-backup-and-a-copy-of-the-database).
 
 ## Upload
 

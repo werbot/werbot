@@ -192,6 +192,7 @@ The gateway checks every open session again whenever its policy changes and when
 | A grant is revoked | usually 2 s | `access_revoked` |
 | A lock is created | usually 2 s | `access_revoked` |
 | `strict` lock mode, tunnel down | 60 to 65 s after the gateway notices the tunnel loss (checked every 5 s) | `policy_stale` |
+| The [installation waits for its confirmation](failure-modes.md#gateways-and-sessions-while-the-installation-waits) | The same, with both lock modes | `policy_stale` |
 | A [support access](support-access.md) ends at its time | At that time, also without the tunnel | `support_access` |
 | A support access is revoked | 2 s | `terminated` or `access_revoked` |
 
@@ -207,6 +208,8 @@ Revokes and locks reach a gateway through its tunnel. While the tunnel is down, 
 
 - `best_effort` (default): open sessions keep running on the last snapshot until the tunnel is back. Grant expiry still ends sessions on time.
 - `strict`: when the tunnel has been down for more than 60 seconds, the gateway ends every session with `policy_stale`. The gateway checks every 5 seconds, so sessions end 60 to 65 seconds after it notices the loss: at once when the connection closes, within 25 seconds when the line goes silent. A reconnect resets the wait.
+
+While the server waits for the [confirmation of the installation](failure-modes.md#gateways-and-sessions-while-the-installation-waits), gateways on other hosts have no tunnel either, and open sessions end as with `strict`. A revoke or a lock from this time is stored, and the web UI says that these gateways do not have it yet.
 
 New sessions are refused while the tunnel is down in both modes ([failure-modes.md](failure-modes.md)).
 

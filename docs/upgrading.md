@@ -165,6 +165,7 @@ This release adds the SSH relay, a version policy for gateways, one-command gate
 - **Suspend, delete and purge organizations.** An instance admin can suspend an organization, and an owner or an instance admin can delete it. At least 30 days later an hourly job removes its data and destroys its key ([organizations.md](organizations.md#suspend-delete-and-restore-an-organization)). A deletion is refused while the organization has a legal hold, [also in Community after a move back](organizations.md#legal-holds-after-a-move-back-to-community), or while no other organization has an active owner.
 - **Give the S3 key of the installation more rights.** It needs `s3:GetBucketObjectLockConfiguration`, also on a bucket without Object Lock: without it no organization can be deleted. The purge also lists and deletes versions and reads retentions and legal holds, and a failed export removes its unfinished upload. The full list is in [scaling.md](scaling.md#session-recordings).
 - **Do not run 1.2 and 1.3 servers together.** If one still runs, it cannot open the secrets that were moved: sessions, logins and exports through it fail. Secrets it writes with the old key work on 1.3, which moves them later. A 1.2 server that takes a chunk of a recording begun by 1.3 breaks that recording for good: it stores the chunk unencrypted at the old place, and verification reports `chunk_missing`.
+- **The server knows its database and its address.** The first start of 1.3 records them in the table `installation` (`00872` adds the columns), logs `installation recorded` and works; nothing has to be confirmed, also when you change the address in the same step. Once the first account exists, a later start with another database or another `WERBOT_PUBLIC_URL` waits until you [confirm the installation](failure-modes.md#confirm-the-installation). Give every replica the same `WERBOT_PUBLIC_URL` before the upgrade: one with another address waits. A backup from before the upgrade has no such record, so set `WERBOT_OUTBOUND=off` before you start 1.3 on a restored one or on a copy to try the upgrade ([steps](failure-modes.md#restore-a-snapshot-or-an-older-backup)).
 - **How to see that it is done.** The server works normally while it moves the secrets. When `SELECT resealed_key_id FROM installation` is not empty, no secret of an organization with an installation key is left. TOTP secrets, the CA key of the gateway tunnel, the signing key of recordings, the OAuth signing key, queued emails and the state of a login or connection in progress are not moved: they belong to a person or to the installation, or name their organization only once they are opened, and stay encrypted with `WERBOT_SECRET_KEY`, or with the key in `WERBOT_SECRET_KEY_PREVIOUS` that was current when they were written ([organization-data.md](organization-data.md#keys)). It takes about a second for 10,000 secrets and at least a minute until this state is written. Secrets that cannot be moved stay as they are, the log names them, and the state stays empty until they are gone or can be read ([organization-data.md](organization-data.md#secrets-of-version-12-and-older)).
 - **Change `WERBOT_SECRET_KEY` on all replicas at once or in two steps.** A replica that has only the old key cannot use the secrets of organizations once another one runs with the new key; with 1.2 only values written after the change were affected ([organization-data.md](organization-data.md#change-the-installation-key)).
 - **Gateways of 1.0: update them before the servers, and never past the servers.** Server 1.3 accepts gateways of 1.1, 1.2 and 1.3 and refuses every 1.0 gateway when it connects. A gateway newer than its server is not supported, so do not update a gateway to 1.3 while a server is older. An order that works from every start: with servers on 1.0, update the servers to 1.1 first, then the gateways to 1.1. With servers on 1.1 or 1.2, update the gateways to the version of the servers. Then update the servers to 1.3, and last the gateways to 1.3 one instance at a time. Gateways of 1.1 and 1.2 need no step before the servers; for them the order stays servers first.
@@ -191,7 +192,7 @@ This release adds the SSH relay, a version policy for gateways, one-command gate
 
 ## Backup
 
-**A server that runs on a restored backup, or on a copy of the database, deletes files too**: in the storage of the installation and in the own buckets of organizations. Before you start it, read [A restored backup and a copy of the database](failure-modes.md#a-restored-backup-and-a-copy-of-the-database).
+A server on a restored dump waits until you confirm the installation, but there are copies that it does not notice, such as a restored snapshot of a managed PostgreSQL. On those it deletes files, sends mail and changes passwords like the original. Before you start a server on a restored backup or on a copy, read [A restored backup and a copy of the database](failure-modes.md#a-restored-backup-and-a-copy-of-the-database).
 
 Back up before every upgrade. For the Docker Compose quick start, run in its directory (`werbot/`, with `docker-compose.yaml`):
 
@@ -200,6 +201,15 @@ docker compose exec -T postgres pg_dump -U werbot -Fc werbot > werbot-$(date +%F
 docker run --rm -v werbot_werbot-data:/data -v "$PWD":/backup busybox \
   tar -czf /backup/werbot-data-$(date +%F).tar.gz -C /data .
 ```
+
+To restore the data volume, stop the server and run in the same directory, with the date of the backup:
+
+```sh
+docker run --rm -v werbot_werbot-data:/data -v "$PWD":/backup busybox \
+  tar -xzf /backup/werbot-data-2026-11-18.tar.gz -C /data
+```
+
+On a new host Compose then warns that it did not create this volume. It uses the volume all the same.
 
 The cluster example (`docker-compose.cluster.yaml`, run in its directory) keeps recordings in S3 (SeaweedFS), so back up Postgres only:
 
@@ -275,6 +285,10 @@ Replace the `werbot-server` file and restart the process. Replace `werbot` on cl
 
 `werbot-server server` applies migrations (schema and River job queue) at start, under an advisory lock, so replicas do not race. To run them by hand: `werbot-server migrate`. Both prepare the database roles first ([database-roles.md](database-roles.md#what-the-server-does-at-start)).
 
+## Upgrade PostgreSQL
+
+A minor update needs no step in Werbot. A major upgrade with `pg_upgrade`, also one that a provider makes in place, gives the PostgreSQL cluster a new number. A server that runs meanwhile goes on, and its log has `this is not the confirmed installation any more: the next start of the server will stop` once an hour. So [confirm the installation](failure-modes.md#confirm-the-installation) right after the upgrade; Werbot does not have to be restarted for it. With a dump into a new cluster, stop Werbot first and confirm before you start it again ([Move the installation](failure-modes.md#move-the-installation-or-change-its-address)).
+
 ## Downgrade
 
 Not supported: an older server is not built for the newer schema. It may start on it and then fail or damage data. A server older than 1.3 cannot read the secrets that 1.3 has encrypted again. Restore the backup made before the upgrade instead:
@@ -282,7 +296,7 @@ Not supported: an older server is not built for the newer schema. It may start o
 1. Stop the server, `werbot-server web` and every gateway upgraded since, so that only Postgres runs.
 2. Check that the backup reads, and keep a dump of the current database in case the restore goes wrong.
 3. Re-create the database (the newer release added tables that block a plain `pg_restore --clean`) and restore into it.
-4. Set the previous `WERBOT_VERSION`. Before you start, do what [Restore a backup](failure-modes.md#restore-a-backup) says. When you go back to 1.0, restore the 1.0 compose files too: their healthcheck uses `/werbot`.
+4. Set the previous `WERBOT_VERSION`. For a version before 1.3, first remove the jobs of recording and audit retention that waited in the backup, as in the commands below, so that nothing is deleted before you have set the legal holds again. `WERBOT_OUTBOUND` does not exist in these versions. Start the server, and set the legal holds and the longer retentions that came after the backup at once. For 1.3 or newer follow [Restore a backup](failure-modes.md#restore-a-backup). When you go back to 1.0, restore the 1.0 compose files too: their healthcheck uses `/werbot`.
 
 ```sh
 docker compose stop werbot
@@ -292,7 +306,9 @@ docker compose exec -T postgres pg_dump -U werbot -Fc werbot > werbot-before-dow
 docker compose exec -T postgres dropdb -U werbot --force werbot &&
 docker compose exec -T postgres createdb -U werbot werbot &&
 docker compose exec -T postgres pg_restore -U werbot -d werbot < werbot-2026-11-18.dump
-# set the previous WERBOT_VERSION in .env, then follow "Restore a backup" in failure-modes.md
+# back to a version before 1.3 only:
+docker compose exec -T postgres psql -U werbot -d werbot -c "DELETE FROM river_job WHERE kind IN ('recording.retention', 'audit.retention')"
+# set the previous WERBOT_VERSION in .env
 docker compose up -d --wait
 ```
 
@@ -300,4 +316,4 @@ Everything written after the backup is lost, secrets and recordings included. Th
 
 ## Gateways
 
-A gateway runs the server's version or one of the two previous minor releases ([Gateway versions](gateway.md#versions)); a gateway newer than the server is not supported. Upgrade the servers first, then the gateways one instance at a time (see [Upgrade a cluster](#upgrade-a-cluster)). Gateways installed from packages, Docker or Helm: [gateway-install.md](gateway-install.md#upgrade). An instance keeps its identity and pool host key in its data directory, so a new version needs no new join token. A standalone gateway offline until its certificate has expired (8 to 24 hours, depending on its last renewal) needs a new join token ([configuration.md](configuration.md#gateway-werbot-server-gateway)).
+A gateway runs the server's version or one of the two previous minor releases ([Gateway versions](gateway.md#versions)); a gateway newer than the server is not supported. Upgrade the servers first, then the gateways one instance at a time (see [Upgrade a cluster](#upgrade-a-cluster)). Gateways installed from packages, Docker or Helm: [gateway-install.md](gateway-install.md#upgrade). An instance keeps its identity and pool host key in its data directory, so a new version needs no new join token. A standalone gateway offline until its certificate has expired (8 to 24 hours, depending on its last renewal) needs a new join token ([configuration.md](configuration.md#gateway-werbot-server-gateway)); what it had not delivered is then [refused](failure-modes.md#connect-a-gateway-again).

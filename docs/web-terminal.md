@@ -75,6 +75,7 @@ The WebSocket closes with one of these codes and a short reason:
 | `4008` | `user_limit` | You hold 250 streams on this replica. Close some of them and connect again. |
 | `1011` | `error` | The stream failed: the gateway did not open it within 10 seconds, a replica died or is starting or stopping, or the connection was lost. |
 | `1011` | `input_blocked` | Web terminal: the program did not take its input for about a minute, so the server could not read the answers of the browser. |
+| `1011` | `installation_unconfirmed` | The server waits until its operator [confirms the installation](failure-modes.md#confirm-the-installation). Live view and moderation close with it too. |
 | `1011` | `Gateway is unavailable` | The resource exists but its pool has no online instance. |
 | `1009` | | A browser message was larger than 64 KiB. |
 
