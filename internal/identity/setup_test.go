@@ -30,6 +30,23 @@ var (
 	noAccounts = [2]bool{false, true}
 )
 
+// TestSetupStateCloud: the login page learns whether to look for the sign-up. A source of
+// plans alone makes no cloud.
+func TestSetupStateCloud(t *testing.T) {
+	cloud := func(svc *Service) bool {
+		t.Helper()
+		res, err := NewHandler(svc).GetSetupState(t.Context(), connect.NewRequest(&werbotv1.GetSetupStateRequest{}))
+		require.NoError(t, err)
+		return res.Msg.GetCloud()
+	}
+	s := newPlannedService(t)
+	assert.True(t, cloud(s.svc))
+	s.svc.cfg.PlanLimits.SetCloud(nil)
+	assert.False(t, cloud(s.svc), "a source without the license")
+	own, _, _ := newTestService(t)
+	assert.False(t, cloud(own), "no source")
+}
+
 func withoutAccounts(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), "DELETE FROM users")

@@ -129,6 +129,15 @@
 			{/if}
 			<button type="button" class="forgot" onclick={otherEmail}>{m.auth_other_email()}</button>
 		{/if}
+		{#if data.signup}
+			<!-- the line is there before the answer, so nothing moves when the link comes -->
+			<div class="signup">
+				{#await data.signup then link}
+					<!-- the sign-up pages have a policy of their own: the link loads the document -->
+					{#if link}<a class="forgot" href={link.href} data-sveltekit-reload>{link.text}</a>{/if}
+				{/await}
+			</div>
+		{/if}
 	</form>
 {/if}
 
@@ -143,6 +152,13 @@
 		margin: var(--miso-sp-12) 0 0;
 		font: var(--miso-font-ui-14-reg);
 		color: var(--miso-txt-secondary);
+	}
+
+	.signup {
+		display: flex;
+		justify-content: center;
+		min-height: 1lh;
+		font: var(--miso-font-ui-12-med);
 	}
 
 	/* the public layout styles `.forgot` links; the same look for these buttons */
