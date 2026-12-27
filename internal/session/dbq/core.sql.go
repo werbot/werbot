@@ -537,6 +537,7 @@ SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.cli
        coalesce(rec.chunks, 0)::int AS chunks,
        coalesce(rec.bytes, 0)::bigint AS bytes,
        (rec.manifest_signature IS NOT NULL)::bool AS finished,
+       (rec.incomplete_at IS NOT NULL)::bool AS incomplete,
        s.queries, coalesce(rec.format, '')::text AS record_format, coalesce(rec.store, '')::text AS record_store,
        -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
        (count(*) OVER ())::int AS total
@@ -593,6 +594,7 @@ type ListSessionsRow struct {
 	Chunks           int32
 	Bytes            int64
 	Finished         bool
+	Incomplete       bool
 	Queries          int64
 	RecordFormat     string
 	RecordStore      string
@@ -647,6 +649,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.Chunks,
 			&i.Bytes,
 			&i.Finished,
+			&i.Incomplete,
 			&i.Queries,
 			&i.RecordFormat,
 			&i.RecordStore,
@@ -689,7 +692,7 @@ func (q *Queries) LiveAgentRun(ctx context.Context, arg LiveAgentRunParams) (boo
 }
 
 const lockRecording = `-- name: LockRecording :one
-SELECT chunks, bytes, last_hash, final_hash, format, store, enc_version, enc_key
+SELECT chunks, bytes, last_hash, final_hash, format, store, enc_version, enc_key, (deleting_at IS NOT NULL)::bool AS deleting
 FROM recording
 WHERE session_id = $1 AND org_id = $2
 FOR UPDATE
@@ -709,6 +712,7 @@ type LockRecordingRow struct {
 	Store      string
 	EncVersion int16
 	EncKey     *string
+	Deleting   bool
 }
 
 // The row lock orders concurrent ingest of one session across server replicas.
@@ -724,6 +728,7 @@ func (q *Queries) LockRecording(ctx context.Context, arg LockRecordingParams) (L
 		&i.Store,
 		&i.EncVersion,
 		&i.EncKey,
+		&i.Deleting,
 	)
 	return i, err
 }

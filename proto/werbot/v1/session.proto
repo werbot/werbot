@@ -26,6 +26,9 @@ message Recording {
   int32 chunks = 1;
   int64 bytes = 2;
   bool finished = 3;
+  // Some of its chunks were deleted when its retention ended, before it had to stay,
+  // for example because of a legal hold.
+  bool incomplete = 4;
 }
 
 // Session ids of a deleted user, resource or gateway are empty.

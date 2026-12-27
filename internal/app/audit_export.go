@@ -44,6 +44,7 @@ func registerAuditExport(workers *river.Workers, d export.Deps, retention time.D
 		windows, err := left(ctx)
 		return slices.ContainsFunc(windows, func(w recordings.Window) bool { return w.OrgID == orgID }), err
 	})
+	locks.WithHolds(orglife.HoldsOf)
 	holds := &audit.Holds{Lock: orglife.LockHoldWindows, Windows: func(ctx context.Context) ([]recordings.Window, error) {
 		windows, err := left(ctx)
 		if err != nil {

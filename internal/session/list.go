@@ -45,6 +45,7 @@ type Summary struct {
 	Chunks                             int
 	Bytes                              int64
 	Finished                           bool
+	Incomplete                         bool // some of its chunks were deleted before it had to stay
 	Kind, Target, Command, Front       string
 	Live                               bool
 	Classes                            []string
@@ -135,7 +136,7 @@ func summary(r dbq.ListSessionsRow) Summary {
 	return Summary{ID: r.ID, UserID: r.UserID, ResourceID: r.ResourceID, GatewayID: r.GatewayID, SupportRequestID: r.SupportRequestID,
 		UserLogin: r.UserLogin, ResourceName: r.ResourceName, EndReason: r.EndReason,
 		ClientIP: r.ClientIp, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
-		Chunks: int(r.Chunks), Bytes: r.Bytes, Finished: r.Finished,
+		Chunks: int(r.Chunks), Bytes: r.Bytes, Finished: r.Finished, Incomplete: r.Incomplete,
 		Kind: r.Kind, Target: r.Target, Command: r.Command, Front: r.Front, Live: r.Live, Classes: r.Classes, Paths: r.Paths, BytesUp: r.BytesUp, BytesDown: r.BytesDown,
 		DatagramsUp: r.DatagramsUp, DatagramsDown: r.DatagramsDown, Queries: r.Queries, RecordFormat: r.RecordFormat, store: r.RecordStore}
 }

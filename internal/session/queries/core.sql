@@ -113,7 +113,7 @@ WHERE s.id = @id AND s.org_id = @org_id;
 
 -- name: LockRecording :one
 -- The row lock orders concurrent ingest of one session across server replicas.
-SELECT chunks, bytes, last_hash, final_hash, format, store, enc_version, enc_key
+SELECT chunks, bytes, last_hash, final_hash, format, store, enc_version, enc_key, (deleting_at IS NOT NULL)::bool AS deleting
 FROM recording
 WHERE session_id = @session_id AND org_id = @org_id
 FOR UPDATE;
@@ -156,6 +156,7 @@ SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.cli
        coalesce(rec.chunks, 0)::int AS chunks,
        coalesce(rec.bytes, 0)::bigint AS bytes,
        (rec.manifest_signature IS NOT NULL)::bool AS finished,
+       (rec.incomplete_at IS NOT NULL)::bool AS incomplete,
        s.queries, coalesce(rec.format, '')::text AS record_format, coalesce(rec.store, '')::text AS record_store,
        -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
        (count(*) OVER ())::int AS total

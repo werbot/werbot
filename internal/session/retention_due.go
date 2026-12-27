@@ -12,7 +12,8 @@ import (
 
 // dueRecordings are the recordings of @org_id due for deletion at @now, after
 // the (ended_at, session_id) cursor: retain_until passed, or no retain_until and
-// the session ended before the cutoff @before (NULL: none is due by age).
+// the session ended before the cutoff @before (NULL: none is due by age). Those with a
+// stale mark are among them, due or not.
 // @left_out are the stores and data keys whose recordings the pass leaves as they
 // are. A recording whose recording.lock job is not finished is not due yet: its
 // lock rules were not asked (Ruling T7b-b). An organization that is to be deleted
@@ -22,26 +23,33 @@ import (
 // lookup for the page; NOT EXISTS reads the jobs again for each recording and
 // runs into the statement timeout at 10,000 of them. With a NULL among the
 // jobs NOT IN would keep every recording of the organization, without a word.
-const dueRecordings = `
+const (
+	isDue         = `coalesce(r.retain_until <= @now, s.ended_at < @before, false)`
+	isStale       = `coalesce(r.deleting_at < now() - make_interval(secs => @stale), false)`
+	dueRecordings = `
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.org_id = @org_id AND s.ended_at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = @org_id AND o.state = 'pending_deletion')
-  AND ((r.retain_until IS NOT NULL AND r.retain_until <= @now)
-    OR (r.retain_until IS NULL AND s.ended_at < @before))
+  AND (` + isDue + ` OR ` + isStale + `)
   AND r.store <> ALL(@left_out::text[]) AND (r.enc_key IS NULL OR r.enc_key <> ALL(@left_out::text[]))
   AND r.session_id NOT IN (SELECT (j.args->>'session_id')::uuid FROM river_job j
                            WHERE j.kind = 'recording.lock' AND j.finalized_at IS NULL AND j.args->>'org_id' = @org_id::text
                              AND j.args->>'session_id' IS NOT NULL)
   AND (s.ended_at, r.session_id) > (@after_ended::timestamptz, @after_session::uuid)`
+)
 
 // dueRecording is a row of duePage. Its EndedAt is the end of the recording for a
 // hold: not before it was finished, and far ahead until then, for a gateway can send
 // data long after the server ended its session. The age and the cursor go by the
 // end of the session, SessionEnded.
+//
+// Not Due is one that an earlier pass marked before it was cut off, and that has to stay
+// now. Stale is such a mark.
 type dueRecording struct {
 	dbq.FindRecordingsRow
 	SessionEnded time.Time
+	Due, Stale   bool
 }
 
 // duePage is one page of dueRecordings, with the columns of dueRecording.
@@ -50,7 +58,7 @@ SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
        CASE WHEN r.manifest_signature IS NULL THEN '9999-12-31' ELSE greatest(s.ended_at, r.verified_at) END,
        r.chunks, r.chunk_versions, r.manifest_version, r.store, r.enc_version, r.enc_key,
        coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
-                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}'), s.ended_at` + dueRecordings + `
+                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}'), s.ended_at, ` + isDue + `, ` + isStale + dueRecordings + `
 ORDER BY s.ended_at, r.session_id
 LIMIT @lim`
 
@@ -71,7 +79,7 @@ func (p *retentionPass) due(ctx context.Context, o *orgRecordings, planned time.
 			before = &cutoff[0]
 		}
 		args := pgx.NamedArgs{"org_id": o.id, "now": p.now, "before": before, "after_ended": o.afterEnded, "after_session": o.afterSession,
-			"left_out": o.leftOut[:o.counted], "parts": o.leftOut[o.counted:], "lim": expiredPage}
+			"left_out": o.leftOut[:o.counted], "parts": o.leftOut[o.counted:], "lim": expiredPage, "stale": markStale.Seconds()}
 		if len(o.leftOut) > o.counted {
 			var n uint64
 			if err := tx.QueryRow(ctx, dueCount, args).Scan(&n); err != nil {

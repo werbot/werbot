@@ -48,10 +48,21 @@ FROM (SELECT least((SELECT recording_retention FROM org_setting WHERE org_id = @
                    make_interval(secs => nullif(@keep_secs::float8, 0))) AS keep) k
 WHERE k.keep IS NOT NULL;
 
+-- name: MarkRecordingDeleting :execrows
+-- Only a recording that has the chunks and the manifest, or none, that were read
+-- before, and that nobody writes now: later objects need the row.
+UPDATE recording SET deleting_at = now()
+WHERE session_id = (SELECT r.session_id FROM recording r
+                    WHERE r.session_id = @session_id AND r.org_id = @org_id
+                      AND r.chunks = @chunks AND (r.manifest_version IS NOT NULL) = @finished::bool
+                    FOR UPDATE SKIP LOCKED);
+
+-- name: UnmarkRecording :execrows
+-- Only a mark older than stale_secs: a younger one can be that of a pass which deletes now.
+UPDATE recording SET deleting_at = NULL, incomplete_at = CASE WHEN @whole::bool THEN incomplete_at ELSE coalesce(incomplete_at, now()) END
+WHERE session_id = @session_id AND org_id = @org_id AND deleting_at < now() - make_interval(secs => @stale_secs::float8);
+
 -- name: DeleteRecordings :execrows
--- Only recordings that still have the chunks and the manifest, or none, that
--- were read before their objects were deleted: later objects need the row.
-DELETE FROM recording r
-USING (SELECT unnest(@session_ids::uuid[]) AS session_id, unnest(@chunks::int[]) AS chunks, unnest(@finished::bool[]) AS finished) t
-WHERE r.org_id = @org_id AND r.session_id = t.session_id
-  AND r.chunks = t.chunks AND (r.manifest_version IS NOT NULL) = t.finished;
+-- A mark keeps later chunks away, so the objects that were deleted are all there were. A
+-- row without it is kept: another run took the mark because of a hold.
+DELETE FROM recording WHERE org_id = @org_id AND session_id = ANY(@session_ids::uuid[]) AND deleting_at IS NOT NULL;

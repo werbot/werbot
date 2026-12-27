@@ -191,7 +191,7 @@ func TestRetentionBucketIsDown(t *testing.T) {
 			if slices.Contains(tc.errs, errSlow) {
 				limit = 2 * time.Second // the bucket waits for the end of the turn
 			}
-			n, err := session.ApplyRecordingRetentionTurns(t.Context(), a.pool, stores, a.keys, nil, limit)
+			n, err := session.ApplyRecordingRetentionTurns(t.Context(), a.pool, stores, a.keys, nil, nil, limit)
 			require.NoError(t, err)
 			assert.Equal(t, 150-tc.stays, n)
 			assert.Equal(t, tc.stays, a.rows(t, bucketA))

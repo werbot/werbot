@@ -13,28 +13,18 @@ import (
 )
 
 const deleteRecordings = `-- name: DeleteRecordings :execrows
-DELETE FROM recording r
-USING (SELECT unnest($1::uuid[]) AS session_id, unnest($2::int[]) AS chunks, unnest($3::bool[]) AS finished) t
-WHERE r.org_id = $4 AND r.session_id = t.session_id
-  AND r.chunks = t.chunks AND (r.manifest_version IS NOT NULL) = t.finished
+DELETE FROM recording WHERE org_id = $1 AND session_id = ANY($2::uuid[]) AND deleting_at IS NOT NULL
 `
 
 type DeleteRecordingsParams struct {
-	SessionIds []uuid.UUID
-	Chunks     []int32
-	Finished   []bool
 	OrgID      uuid.UUID
+	SessionIds []uuid.UUID
 }
 
-// Only recordings that still have the chunks and the manifest, or none, that
-// were read before their objects were deleted: later objects need the row.
+// A mark keeps later chunks away, so the objects that were deleted are all there were. A
+// row without it is kept: another run took the mark because of a hold.
 func (q *Queries) DeleteRecordings(ctx context.Context, arg DeleteRecordingsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteRecordings,
-		arg.SessionIds,
-		arg.Chunks,
-		arg.Finished,
-		arg.OrgID,
-	)
+	result, err := q.db.Exec(ctx, deleteRecordings, arg.OrgID, arg.SessionIds)
 	if err != nil {
 		return 0, err
 	}
@@ -125,6 +115,36 @@ func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const markRecordingDeleting = `-- name: MarkRecordingDeleting :execrows
+UPDATE recording SET deleting_at = now()
+WHERE session_id = (SELECT r.session_id FROM recording r
+                    WHERE r.session_id = $1 AND r.org_id = $2
+                      AND r.chunks = $3 AND (r.manifest_version IS NOT NULL) = $4::bool
+                    FOR UPDATE SKIP LOCKED)
+`
+
+type MarkRecordingDeletingParams struct {
+	SessionID uuid.UUID
+	OrgID     uuid.UUID
+	Chunks    int32
+	Finished  bool
+}
+
+// Only a recording that has the chunks and the manifest, or none, that were read
+// before, and that nobody writes now: later objects need the row.
+func (q *Queries) MarkRecordingDeleting(ctx context.Context, arg MarkRecordingDeletingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markRecordingDeleting,
+		arg.SessionID,
+		arg.OrgID,
+		arg.Chunks,
+		arg.Finished,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const recordingObject = `-- name: RecordingObject :one
@@ -244,4 +264,30 @@ type SetRecordingRetainUntilParams struct {
 func (q *Queries) SetRecordingRetainUntil(ctx context.Context, arg SetRecordingRetainUntilParams) error {
 	_, err := q.db.Exec(ctx, setRecordingRetainUntil, arg.RetainUntil, arg.SessionID, arg.OrgID)
 	return err
+}
+
+const unmarkRecording = `-- name: UnmarkRecording :execrows
+UPDATE recording SET deleting_at = NULL, incomplete_at = CASE WHEN $1::bool THEN incomplete_at ELSE coalesce(incomplete_at, now()) END
+WHERE session_id = $2 AND org_id = $3 AND deleting_at < now() - make_interval(secs => $4::float8)
+`
+
+type UnmarkRecordingParams struct {
+	Whole     bool
+	SessionID uuid.UUID
+	OrgID     uuid.UUID
+	StaleSecs float64
+}
+
+// Only a mark older than stale_secs: a younger one can be that of a pass which deletes now.
+func (q *Queries) UnmarkRecording(ctx context.Context, arg UnmarkRecordingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, unmarkRecording,
+		arg.Whole,
+		arg.SessionID,
+		arg.OrgID,
+		arg.StaleSecs,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

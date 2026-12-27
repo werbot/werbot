@@ -82,7 +82,9 @@ A legal hold keeps recordings for a case until it is released, whatever their ru
 - **Users**, **resources** and **session IDs**: 1 to 1000 in all. They are not checked: a hold may name a deleted user, resource or session.
 - **From** and **To**: a recording is held when it overlaps this window. It lasts from the start of its session to the end, or until it is finished when that is later: a gateway that lost its link sends the rest afterwards. A recording that is not finished has no end yet. **From** must be before **To**.
 
-**Create** shows how many finished recordings the hold matched. Their sessions stay in the hold, so the hold keeps them after their user or resource is deleted. A recording that finishes later and matches an active hold is added to it too.
+**Create** shows how many finished recordings the hold matched that are complete. The sessions of all that it matched stay in the hold, so the hold keeps them after their user or resource is deleted. A recording that finishes later and matches an active hold is added to it too.
+
+A recording that `recording.retention` is deleting at that moment, or that lost parts in a deletion before, is not counted; what is left of it is kept ([Audit export](/audit-export/#retention)). When a deletion failed before you create the hold, for example because the bucket did not answer, the recording is not counted until the next daily run of `recording.retention`, even if nothing of it is missing. The hold keeps it all the same.
 
 While the hold is active:
 

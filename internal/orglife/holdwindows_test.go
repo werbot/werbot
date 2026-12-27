@@ -99,3 +99,69 @@ func TestLockHoldWindows(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got, "all released")
 }
+
+// TestHoldsOf: the value for A changes with every change of its active holds, also when
+// the window stays the same, and with none of B. With the lock it is as TestLockHoldWindows.
+func TestHoldsOf(t *testing.T) {
+	r := newRig(t)
+	of := func(lock bool) (holds string, err error) {
+		err = r.system(t, func(tx pgx.Tx) (err error) {
+			holds, err = HoldsOf(t.Context(), tx, r.a.ID, lock)
+			return err
+		})
+		return holds, err
+	}
+	none, err := of(true)
+	require.NoError(t, err, "no table")
+	assert.Empty(t, none)
+
+	r.holdsTable(t)
+	r.asOwner(t, "ALTER TABLE ee_legal_hold ADD user_ids uuid[] NOT NULL DEFAULT '{}', ADD id uuid NOT NULL DEFAULT uuidv7()")
+	seen := map[string]string{}
+	for _, step := range []struct {
+		sql     string
+		changes bool
+	}{
+		{"INSERT INTO ee_legal_hold (org_id) VALUES ($1)", true},
+		{"INSERT INTO ee_legal_hold (org_id) VALUES ($1)", true},
+		{"UPDATE ee_legal_hold SET user_ids = ARRAY[uuidv7()] WHERE org_id = $1", true},
+		{"INSERT INTO ee_legal_hold (org_id, released_at) VALUES ($1, now())", false},
+		{"UPDATE ee_legal_hold SET released_at = now() WHERE id = (SELECT min(id::text)::uuid FROM ee_legal_hold WHERE org_id = $1)", true},
+	} {
+		last, err := of(false)
+		require.NoError(t, err)
+		seen[last] = step.sql
+		r.exec(t, step.sql, r.b.ID)
+		now, err := of(true)
+		require.NoError(t, err)
+		assert.Equal(t, last, now, "of B: %s", step.sql)
+		r.exec(t, step.sql, r.a.ID)
+		now, err = of(true)
+		require.NoError(t, err)
+		if !step.changes {
+			assert.Equal(t, last, now, step.sql)
+			continue
+		}
+		assert.NotContains(t, seen, now, step.sql)
+	}
+	r.release(t, r.a.ID)
+	now, err := of(false)
+	require.NoError(t, err)
+	assert.Empty(t, now, "all of A are released")
+
+	require.NoError(t, r.system(t, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), "UPDATE ee_legal_hold SET released_at = NULL")
+		require.NoError(t, err)
+		_, err = of(true)
+		require.ErrorContains(t, err, "55P03")
+		_, err = of(false)
+		require.NoError(t, err)
+		return nil
+	}))
+	for name, sql := range unreadableHolds {
+		r.asOwner(t, sql[0])
+		_, err = of(false)
+		require.ErrorContains(t, err, "legal holds in the table public.ee_legal_hold: ", name)
+		r.asOwner(t, sql[1])
+	}
+}

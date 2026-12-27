@@ -732,6 +732,8 @@ type Recording struct {
 	RetainUntil       *time.Time
 	EncVersion        int16
 	EncKey            *string
+	DeletingAt        *time.Time
+	IncompleteAt      *time.Time
 }
 
 type Resource struct {

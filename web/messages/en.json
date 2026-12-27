@@ -363,6 +363,7 @@
 	"sessions_recording_pending": "Recording is not finished yet",
 	"sessions_recording_load_error": "Recording could not be loaded",
 	"sessions_recording_none": "This session has no recording",
+	"sessions_recording_incomplete": "A part of this recording was deleted at the end of its retention. The rest is kept.",
 	"audit_title": "Audit log",
 	"audit_empty": "No events",
 	"audit_event_title": "Event",

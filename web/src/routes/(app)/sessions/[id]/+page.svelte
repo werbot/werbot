@@ -69,6 +69,8 @@
 			<div class="detail__main">
 				{#if !session.recording?.chunks && session.endedAt}
 					<Banner tone="info">{m.sessions_recording_none()}</Banner>
+				{:else if session.recording?.incomplete}
+					<Banner tone="alert">{m.sessions_recording_incomplete()}</Banner>
 				{:else if !finished}
 					<Banner tone="info">{m.sessions_recording_pending()}</Banner>
 				{:else if querylog}

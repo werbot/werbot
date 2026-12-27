@@ -46,13 +46,32 @@ func HoldWindows(ctx context.Context, tx pgx.Tx) (windows []recordings.Window, e
 // (lock_not_available).
 func LockHoldWindows(ctx context.Context, tx pgx.Tx) (windows []recordings.Window, err error) {
 	err = readHolds(ctx, tx, func() (err error) {
-		if _, err := tx.Exec(ctx, "LOCK TABLE public."+moduleHolds+" IN SHARE MODE NOWAIT"); err != nil {
+		if _, err := tx.Exec(ctx, lockModuleHolds); err != nil {
 			return err
 		}
 		windows, err = activeWindows(ctx, tx)
 		return err
 	})
 	return windows, err
+}
+
+const lockModuleHolds = "LOCK TABLE public." + moduleHolds + " IN SHARE MODE NOWAIT"
+
+// HoldsOf returns what the active legal holds of org in moduleHolds are, in one value: it
+// is another one when a hold was set, changed or released, and "" without a hold. Two
+// holds with the same window can name other people, so the windows do not do. With lock it
+// is as LockHoldWindows.
+func HoldsOf(ctx context.Context, tx pgx.Tx, org uuid.UUID, lock bool) (holds string, err error) {
+	err = readHolds(ctx, tx, func() error {
+		if lock {
+			if _, err := tx.Exec(ctx, lockModuleHolds); err != nil {
+				return err
+			}
+		}
+		return tx.QueryRow(ctx, "SELECT coalesce(encode(sha256(convert_to(string_agg(h::text, chr(10) ORDER BY h::text), 'UTF8')), 'hex'), '') FROM public."+moduleHolds+
+			" h WHERE h.org_id = $1 AND h.released_at IS NULL", org).Scan(&holds)
+	})
+	return holds, err
 }
 
 func activeWindows(ctx context.Context, tx pgx.Tx) ([]recordings.Window, error) {

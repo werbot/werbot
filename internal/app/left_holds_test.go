@@ -185,6 +185,27 @@ func TestHoldsUnreadableDeletesNothing(t *testing.T) {
 	assert.Equal(t, [3]int{}, r.left(t, r.b), "control")
 }
 
+// TestCommunityRecordingRetentionHoldBeingSet: while somebody sets a hold, in whatever build,
+// no recording goes: the lock is that of the table. The next run deletes them when nothing
+// came of it.
+func TestCommunityRecordingRetentionHoldBeingSet(t *testing.T) {
+	r := newLeftRig(t)
+	r.hold(t, r.b)
+	r.exec(t, "UPDATE ee_legal_hold SET released_at = now()")
+	tx, err := r.sys.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	_, err = tx.Exec(t.Context(), "INSERT INTO ee_legal_hold (org_id, from_ts, to_ts) VALUES ($1, now() - interval '1 year', now())", r.a.OrgID)
+	require.NoError(t, err)
+	r.job(t, session.RecordingRetentionArgs{})
+	assert.Equal(t, everything, r.left(t, r.a))
+	assert.Equal(t, everything, r.left(t, r.b))
+	require.NoError(t, tx.Rollback(t.Context()))
+	r.job(t, session.RecordingRetentionArgs{})
+	assert.Equal(t, [3]int{3, 3, 0}, r.left(t, r.a))
+	assert.Equal(t, [3]int{3, 3, 0}, r.left(t, r.b))
+}
+
 // TestHoldsWithoutTable: where no module ever had holds both retentions delete what is due.
 func TestHoldsWithoutTable(t *testing.T) {
 	r := newLeftRig(t)
@@ -200,20 +221,25 @@ func TestHoldsWithoutTable(t *testing.T) {
 
 // TestModuleHookAndTable: a build with a lock hook asks the hook alone which recordings are
 // held: it says that nothing of A is, and all of B. Events are kept by both, the hook
-// and the table, which the deletion locks; so nothing goes while it cannot be read.
+// and the table. Both deletions lock the table, so nothing goes while it cannot be read.
 func TestModuleHookAndTable(t *testing.T) {
 	r := newLeftRig(t)
 	r.hold(t, r.a)
 	r.d.registries.Locks.Add(&holdAll{org: r.b.OrgID}, func(context.Context, uuid.UUID) bool { return false })
-	r.asOwner(t, "REVOKE SELECT ON ee_legal_hold FROM werbot_system")
-	r.job(t, session.RecordingRetentionArgs{}) // does not read it
+	r.job(t, session.RecordingRetentionArgs{})
 	assert.Equal(t, [3]int{3, 3, 0}, r.left(t, r.a))
 	assert.Equal(t, everything, r.left(t, r.b))
 	assert.Equal(t, "2", r.kept(t))
-	assert.Contains(t, r.fails(t, audit.RetentionArgs{}), "legal holds in the table public.ee_legal_hold: ")
-	assert.Equal(t, [3]int{3, 3, 0}, r.left(t, r.a))
+
+	r.recording(t, r.a)
+	r.asOwner(t, "REVOKE SELECT ON ee_legal_hold FROM werbot_system")
+	for _, args := range []river.JobArgs{session.RecordingRetentionArgs{}, audit.RetentionArgs{}} {
+		assert.Contains(t, r.fails(t, args), "legal holds in the table public.ee_legal_hold: ", args.Kind())
+	}
+	assert.Equal(t, [3]int{3, 3, 1}, r.left(t, r.a))
 
 	r.asOwner(t, "GRANT SELECT ON ee_legal_hold TO werbot_system")
+	r.job(t, session.RecordingRetentionArgs{})
 	r.job(t, audit.RetentionArgs{})
 	assert.Equal(t, [3]int{2, 2, 0}, r.left(t, r.a), "from the start of the hold in the table on")
 	assert.Equal(t, everything, r.left(t, r.b))

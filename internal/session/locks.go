@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/sdk/recordings"
 )
@@ -17,11 +18,12 @@ import (
 type Locks struct {
 	hooks []lockHook
 	left  func(ctx context.Context, orgID uuid.UUID) (bool, error)
+	holds func(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lock bool) (string, error)
 }
 
-// ErrLeftHolds means that nobody can say whether a module that is not here left a
-// legal hold: neither a hook nor the database.
-var ErrLeftHolds = errors.New("recording: legal holds of a former module cannot be read")
+// ErrLeftHolds means that the database cannot say whether there is a legal hold, also one
+// that a module left which is not here.
+var ErrLeftHolds = errors.New("recording: the legal holds in the database cannot be read")
 
 type lockHook struct {
 	h       recordings.LockHook
