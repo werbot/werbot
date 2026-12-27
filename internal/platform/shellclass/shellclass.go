@@ -190,7 +190,8 @@ func (c *Classifier) classes(f *syntax.File, host string, depth int) set {
 }
 
 // parse returns the syntax tree of a command line. exact is false when a shell
-// may read more commands in src than the tree holds (ambiguous).
+// may read more commands in src than the tree holds (ambiguous), or run what
+// stands in a value (evaluates).
 func parse(src string, depth int) (f *syntax.File, exact, ok bool) {
 	if depth > maxDepth || len(src) > maxCommand || strings.TrimSpace(src) == "" {
 		return nil, false, false
@@ -199,11 +200,11 @@ func parse(src string, depth int) (f *syntax.File, exact, ok bool) {
 	if err != nil {
 		return nil, false, false
 	}
-	return f, !ambiguous(src, f), true
+	return f, !ambiguous(src, f) && !evaluates(src, f), true
 }
 
 // hijackVars change how later commands are found or loaded.
-var hijackVars = []string{"PATH", "LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "BASH_ENV", "ENV", "IFS"}
+var hijackVars = []string{"PATH", "LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "BASH_ENV", "ENV", "IFS", "BASH_CMDS", "BASH_ALIASES"}
 
 func hijack(name string) set {
 	if slices.Contains(hijackVars, name) {
@@ -215,39 +216,23 @@ func hijack(name string) set {
 // nodeClasses adds the classes of a syntax node other than a command call.
 // Nodes outside the allowlist are opaque; their children are still walked.
 func nodeClasses(n syntax.Node, host string) set {
+	s := hijack(given(n))
 	switch n := n.(type) {
 	case *syntax.Redirect:
-		return redirect(n, host)
-	case *syntax.Assign:
-		if n.Name != nil {
-			return hijack(n.Name.Value)
-		}
-		return 0
-	case *syntax.ParamExp:
-		return paramAssign(n)
+		return s | redirect(n, host)
 	case *syntax.SglQuoted:
 		if n.Dollar {
 			return of(Opaque)
 		}
 		return 0
-	case *syntax.File, *syntax.Stmt, *syntax.CallExpr, *syntax.Word, *syntax.Lit, *syntax.DblQuoted,
+	case *syntax.Assign, *syntax.ParamExp,
+		*syntax.File, *syntax.Stmt, *syntax.CallExpr, *syntax.Word, *syntax.Lit, *syntax.DblQuoted,
 		*syntax.CmdSubst, *syntax.ProcSubst, *syntax.BinaryCmd, *syntax.Subshell, *syntax.Block,
 		*syntax.IfClause, *syntax.WhileClause, *syntax.ForClause, *syntax.WordIter, *syntax.CaseClause,
 		*syntax.CaseItem, *syntax.TimeClause, *syntax.Comment, nil:
-		return 0
+		return s
 	}
 	return of(Opaque)
-}
-
-// paramAssign flags ${NAME=value} and ${NAME:=value} on a hijack variable.
-func paramAssign(p *syntax.ParamExp) set {
-	if p.Exp == nil || p.Param == nil {
-		return 0
-	}
-	if p.Exp.Op == syntax.AssignUnset || p.Exp.Op == syntax.AssignUnsetOrNull {
-		return hijack(p.Param.Value)
-	}
-	return 0
 }
 
 // quietTargets are output redirection targets that write no file.

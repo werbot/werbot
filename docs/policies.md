@@ -42,7 +42,7 @@ Before the table is consulted the classifier:
 - removes quotes and escapes (`r''m` and `"rm"` are `rm`);
 - strips wrappers and classifies the command they run: `env`, `command`, `busybox`, `exec`, `nohup`, `nice`, `time`, `timeout`, `stdbuf`, `xargs`, `find -exec`, and `bash -c '<literal>'` (and `sh`, `zsh`, `dash`, `ksh`), up to 8 levels deep;
 - reduces a binary in `/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, `/usr/local/bin` or `/usr/local/sbin` to its name (`/usr/bin/rm` is `rm`); any other path stays as typed and is `opaque` unless an override names it;
-- marks as `opaque` a command whose name is not literal (`$CMD`, `$(…)`) and an assignment to `PATH`, `LD_PRELOAD`, `LD_AUDIT`, `LD_LIBRARY_PATH`, `BASH_ENV`, `ENV` or `IFS`.
+- marks as `opaque` a command whose name is not literal (`$CMD`, `$(…)`) and anything that gives a value to `PATH`, `LD_PRELOAD`, `LD_AUDIT`, `LD_LIBRARY_PATH`, `BASH_ENV`, `ENV`, `IFS`, `BASH_CMDS` or `BASH_ALIASES`.
 
 ### Limits of the classifier
 
@@ -51,6 +51,8 @@ The classifier is a heuristic. It reads the command line, not what the programs 
 - A script or an unknown program is `opaque`: the classifier cannot see inside it. Treat `opaque` as "may do anything".
 - Some `read` programs can still write files or run other programs. `git` runs programs named in the repository configuration (`diff.external`, textconv drivers, `core.fsmonitor`, `core.pager`) whatever its options; changing that configuration already needs `write`. `vi` and `vim` are `write`, yet they can run other programs too. The table knows the common writing options (`sort -o`, `date -s`, `curl -o`, …), not every one. Rule out such programs with an override or a custom policy where it matters.
 - Every command is read as bash. If the login shell of the target is another one (`dash` or another `sh`, `zsh`, `ksh`, `fish`), its meaning can differ.
+- A value that bash calculates or expands a second time, such as a variable in `$((…))`, in an array index or in `${!name}`, can hold more than the command shows. Such a command keeps the classes and paths found and is `opaque` besides, with an unknown path; a calculation with numbers only changes nothing.
+- Quote variables in `[ … ]` and `test`: an unquoted value can change what is tested, and the classifier does not see that.
 - A raw interactive shell is not checked per command; use the [command console](#command-console) where that matters.
 - A path the classifier cannot compute (a variable, a command substitution, `~user`) adds `opaque` to the command. A rule on `opaque` (such as the `opaque` → `approval` preset) therefore also catches commands whose paths are unknown.
 

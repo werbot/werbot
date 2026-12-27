@@ -28,7 +28,7 @@ var signs = []string{"#", "`", "<<", "${", "$$(", "&>", "\\\n"}
 //     backslashes, which the parser and the shells count differently;
 //   - "${ …}" and "${|…}", which only new shells take for a command substitution;
 //   - words behind "&>" or "&>>", which are a command of their own for a POSIX shell;
-//   - quotes and process substitutions inside "${…}" (unsureParam);
+//   - quotes, process substitutions and here-documents inside "${…}" (unsureParam);
 //   - "$$" before a brace or parenthesis, which bash takes for "$" and "${" or "$(".
 //
 // What f holds is still worth its classes and paths; the rest is unknown.
@@ -159,11 +159,11 @@ var plainParam = regexp.MustCompile(`\$\{\w+\}`)
 var sliceMark = regexp.MustCompile("\\$\\{[^:}]*:[$'\"`\\\\]")
 
 // unsureParam reports a ${…} with a quoted part that holds more than plain text,
-// or with a process substitution: shells disagree on whether they count there,
-// and then on where the ${…} and the text around it end.
+// or with a process substitution or a here-document: shells disagree on whether
+// they count there, and then on where the ${…} and the text around it end.
 func unsureParam(src string, p *syntax.ParamExp) bool {
 	text := src[p.Pos().Offset():p.End().Offset()]
-	found := strings.Contains(text, "<(") || strings.Contains(text, ">(") ||
+	found := strings.Contains(text, "<(") || strings.Contains(text, ">(") || holdsHeredoc(p) ||
 		strings.ContainsAny(text, ";&|\n") && sliceMark.MatchString(text)
 	syntax.Walk(p, func(n syntax.Node) bool {
 		switch n.(type) {

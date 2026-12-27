@@ -108,6 +108,14 @@ var ambiguousTexts = map[string]string{
 	"echo $(cat <<'E'\na\\\nEb\n)\ntouch /srv/x\nE\n)":         "?",
 	"echo \"$(cat <<-E\n\tEb\n)\"\ntouch /srv/x\nE\n)\"":       "?",
 
+	// a here-document in a substitution in braces: a line that only contains the stop word
+	"echo ${x:-$(cat <<E\na\n\tE\n)}\ntouch /srv/x\nE\n)}":        "?",
+	"echo \"${x:-$(cat <<'E'\na\nxE\n)}\"\ntouch /srv/x\nE\n)}\"": "?",
+	"a=${b[$(cat <<E\nxE\n)]}\ntouch /srv/x\nE\n)]}":              "?",
+	"echo ${x#${y:+$(cat <<E\nxE\n)}}\ntouch /srv/x\nE\n)}}":      "?",
+	"echo ${x:=$(cat <<-E\n\txE\n)}\ntouch /srv/x\nE\n)}":         "?",
+	"echo ${x:-$(cat <<E\na\nE\n)}; cat b":                        "? r:/srv/b",
+
 	// a line with a here-document that ends inside something it opens
 	"cat <<E; case x in x) \n: '\nE\ntouch /srv/x\nesac #'\nesac\nE\n":   "?",
 	"cat <<'E'; case x in x) \n: '\nE\ntouch /srv/x\nesac #'\nesac\nE\n": "?",
@@ -177,7 +185,7 @@ func TestClearTextStaysAsItIs(t *testing.T) {
 		"grep 'a # c' \\\n  b":                                          "r:/srv/b",
 		"cat a;# c\necho $(# c\ncat /srv/c)\n(cat d # c\n)":             "r:/srv/a r:/srv/c r:/srv/d",
 		"cat <<E\nend\nE\ncat b":                                        "r:/srv/b",
-		"echo ${x:${#y}:1} ${x:$i}; cat b":                              "r:/srv/b",
+		"echo ${x:${#y}:1} ${x:2}; cat b":                               "r:/srv/b",
 		"(cat <<E)\na\nE\ncat b":                                        "r:/srv/b",
 		"cat <<E; cat <<F\n$(echo a)\nE\na\nF\ncat b":                   "r:/srv/b",
 		"# c\ncat a":                                                    "r:/srv/a",

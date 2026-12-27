@@ -236,8 +236,8 @@ func (w *pathWalk) redirect(r *syntax.Redirect, sc scope) {
 var homeVars = []string{"HOME", "CDPATH"}
 
 // setsHome reports a possible assignment of HOME or CDPATH anywhere in f: a
-// prefix or bare assignment, a declaration, ${HOME:=…}, a NAME=VALUE
-// argument, or the bare name as an argument (read, printf -v, unset).
+// node that gives it a value (given), a NAME=VALUE argument, or the bare name
+// as an argument (read, printf -v, unset).
 func setsHome(f *syntax.File) bool {
 	found := false
 	syntax.Walk(f, func(n syntax.Node) bool {
@@ -248,18 +248,11 @@ func setsHome(f *syntax.File) bool {
 }
 
 func homeNode(n syntax.Node) bool {
-	switch n := n.(type) {
-	case *syntax.Assign:
-		return n.Name != nil && slices.Contains(homeVars, n.Name.Value)
-	case *syntax.ParamExp:
-		return n.Param != nil && slices.Contains(homeVars, n.Param.Value) && paramSets(n)
-	case *syntax.Word:
-		lit, ok := n.Parts[0].(*syntax.Lit)
-		return ok && slices.ContainsFunc(homeVars, func(v string) bool {
-			return lit.Value == v || strings.HasPrefix(lit.Value, v+"=")
-		})
+	name := given(n)
+	if w, ok := n.(*syntax.Word); ok {
+		name, _, _ = strings.Cut(newWord(w).text, "=")
 	}
-	return false
+	return slices.Contains(homeVars, name)
 }
 
 // paramSets reports ${NAME=value} or ${NAME:=value}.
