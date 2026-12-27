@@ -22,7 +22,7 @@ import (
 // the credentials, so callers may show, log and store it.
 type requestError struct {
 	code string
-	is   error // context.Canceled, DeadlineExceeded, ErrRefused or recordings.ErrSentOnce, for errors.Is
+	is   error // context.Canceled, DeadlineExceeded, ErrRefused, recordings.ErrSentOnce or ErrNotSent, for errors.Is
 }
 
 func (e *requestError) Error() string     { return e.code }

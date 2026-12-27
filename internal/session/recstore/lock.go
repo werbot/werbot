@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -78,7 +80,9 @@ func (s *S3) Retain(ctx context.Context, o recordings.Object, mode string, until
 // LegalHold turns the legal hold of the object version on or off. Off is sent once:
 // when its answer is lost it can have worked, and by the time of a second request the
 // legal hold can be somebody else's. When one request was sent and its answer proves that
-// nothing changed, the error is recordings.ErrSentOnce.
+// nothing changed, the error is recordings.ErrSentOnce. When no request got a connection, as
+// while the storage restarts, it is recordings.ErrNotSent, unless the time of ctx or of the
+// dialer was over.
 func (s *S3) LegalHold(ctx context.Context, o recordings.Object, on bool) error {
 	status, attempts := types.ObjectLockLegalHoldStatusOff, 1
 	if on {
@@ -96,7 +100,11 @@ func (s *S3) LegalHold(ctx context.Context, o recordings.Object, on bool) error 
 	})
 	if err != nil {
 		failed := s.codeOnly(err)
-		if failed.is == nil && sent.n == 1 && changedNothing(err) {
+		switch {
+		case failed.is != nil: // it was cut off or got no answer in time
+		case !sent.connected.Load():
+			failed.is = recordings.ErrNotSent
+		case sent.n == 1 && changedNothing(err):
 			failed.is = recordings.ErrSentOnce
 		}
 		return fmt.Errorf("recstore: legal hold %s: %w", o.Key, failed)
@@ -122,12 +130,14 @@ func changedNothing(err error) bool {
 // its operation: the page of a proxy says nothing of the lock.
 type sends struct {
 	s3.HTTPClient
-	n int
+	n         int
+	connected atomic.Bool // a request had a connection, so it can have reached the storage
 }
 
 func (c *sends) Do(r *http.Request) (*http.Response, error) {
 	c.n++
-	res, err := c.HTTPClient.Do(r)
+	res, err := c.HTTPClient.Do(r.WithContext(httptrace.WithClientTrace(r.Context(),
+		&httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { c.connected.Store(true) }})))
 	if err != nil || res.StatusCode/100 != 2 {
 		return res, err
 	}
