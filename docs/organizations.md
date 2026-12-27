@@ -159,7 +159,7 @@ The name of a person and the name of an organization stand in letters to people 
 
 In the cloud, a name cannot contain a web address either: `name contains a web address`. An invitation from such a person or organization is refused. Your own installation, Community or Enterprise, has no such rule.
 
-An organization sends at most 500 invitations an hour, or 10 on the plan Free. One mailbox gets at most 3 invitations an hour and 6 a day from all organizations together, and organizations on the plan Free have a count of their own. `alice@example.com` and `alice+work@example.com` are one mailbox, and so are the spellings of a Gmail address. The answer names the time from which the next invitation is possible, and the UI shows it in your time zone. An instance admin who creates an organization for somebody, `invite-owner`, SCIM and sign-ins through an identity provider have no such limit. All limits are in [mfa.md](mfa.md#rate-limits).
+An organization sends at most 500 invitations an hour, or 10 on the plan Free. One mailbox gets at most 3 invitations an hour and 6 a day from all organizations together, and organizations on the plan Free have a count of their own. In the cloud, `alice@example.com` and `alice+work@example.com` are one mailbox, and so are the spellings of a Gmail address; on your own installation each address counts for itself. The answer names the time from which the next invitation is possible, and the UI shows it in your time zone. An instance admin who creates an organization for somebody, `invite-owner`, SCIM and sign-ins through an identity provider have no such limit. All limits are in [mfa.md](mfa.md#rate-limits).
 
 ## Accounts shared by several organizations
 

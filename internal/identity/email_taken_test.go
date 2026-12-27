@@ -164,6 +164,18 @@ func TestCancelEmailChange(t *testing.T) {
 	}
 }
 
+// TestCancelEmailChangeDuringLink: a cancel beside a link that is being followed waits for it,
+// and then there is nothing to cancel: no event says so.
+func TestCancelEmailChangeDuringLink(t *testing.T) {
+	s := newTakenStand(t)
+	require.NoError(t, s.ask(askedAddresses["free"]))
+	err := lockedDuring(t, s.pool, func() error { return s.svc.CancelEmailChange(s.ctx) }, "the link is spent",
+		lock("SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", s.alice),
+		lock("UPDATE one_time_token SET used_at = now() WHERE kind = 'email_change' AND user_id = $1 AND used_at IS NULL", s.alice))
+	require.NoError(t, err)
+	assert.Zero(t, count(t, s.pool, "SELECT count(*) FROM audit_event WHERE data ? 'email_change_canceled'"))
+}
+
 // TestCancelEmailChangeOfItsOrganization: a session ends the change that its profile shows,
 // not one asked for in another organization of the person.
 func TestCancelEmailChangeOfItsOrganization(t *testing.T) {

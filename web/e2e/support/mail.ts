@@ -5,8 +5,9 @@ const LOG = 'e2e/.server.log';
 
 // Reads the newest LogMailer record for `to` from the server log and returns its first link to `path`.
 // A letter may arrive after the call that sends it: with `older`, the link of a letter before it, it waits for another one.
-export async function latestEmailLink(to: string, path: 'invite' | 'reset-password' | 'profile/delete', older = ''): Promise<string> {
-	const re = new RegExp(`http://localhost:18080/${path}/[A-Za-z0-9_-]{43}`);
+// A letter of mailingReplica gets here too, at the latest with its second try, and its link names that server.
+export async function latestEmailLink(to: string, path: 'invite' | 'reset-password' | 'confirm-email' | 'profile/delete', older = ''): Promise<string> {
+	const re = new RegExp(`http://localhost:180[89]0/${path}/[A-Za-z0-9_-]{43}`);
 	let link = '';
 	await expect
 		.poll(
@@ -22,7 +23,7 @@ export async function latestEmailLink(to: string, path: 'invite' | 'reset-passwo
 				}
 				return '';
 			},
-			{ timeout: 5_000 }
+			{ timeout: 15_000 }
 		)
 		.not.toBe('');
 	return link;

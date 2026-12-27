@@ -50,11 +50,16 @@ func (s *Service) AllowLetter(ctx context.Context, address string) (bool, error)
 	return ok, err
 }
 
-// allowLetter counts a letter to the mailbox of address; when it may not go out, again is
-// when the next one may. Ask last, right before the letter: whoever is refused for another
-// reason must not use up the letters of somebody else.
+// allowLetter counts a letter to the mailbox of address, or, for lettersMember on an own
+// installation, to address itself; when it may not go out, again is when the next one may. Ask
+// last, right before the letter: whoever is refused for another reason must not use up the
+// letters of somebody else.
 func (s *Service) allowLetter(ctx context.Context, count letterCount, address string) (ok bool, again time.Time, err error) {
-	sum := sha256.Sum256([]byte(mailbox(address)))
+	to := mailbox(address)
+	if count == lettersMember && !s.cfg.PlanLimits.Cloud() {
+		to = address // normalized by InviteMember; small teams have team+anna@ and team+ben@
+	}
+	sum := sha256.Sum256([]byte(to))
 	return rate.AllowSliding(ctx, s.pool, "letters:"+string(count)+":"+hex.EncodeToString(sum[:]),
 		rate.Limit{N: LettersPerHour, Window: time.Hour}, rate.Limit{N: LettersPerDay, Window: 24 * time.Hour})
 }

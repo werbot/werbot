@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -205,36 +206,43 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	if err := s.learnPlans(ctx, uuid.Nil, p.UserID); err != nil {
 		return err
 	}
-	if err := s.accountTx(ctx, p, func(tx pgx.Tx) error { return s.ensureAccountMayGo(ctx, tx, p.UserID) }); err != nil {
-		return err
-	}
-	ctx = context.WithoutCancel(ctx) // as in InviteMember
-	if err := s.limitDeletion(ctx, p); err != nil {
-		return err
-	}
-	return s.accountTx(ctx, p, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		if err := s.ensureAccountMayGo(ctx, tx, p.UserID); err != nil {
+	// one place from the first check to the letter: a call that waits for a second one can give up
+	return s.ChangingMembers(ctx, p.UserID, func(ctx context.Context) error {
+		if err := dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error { return s.ensureAccountMayGo(ctx, tx, p.UserID) }); err != nil {
 			return err
 		}
-		u, err := readProfile(ctx, st, p)
-		if err != nil {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second) // as in InviteMember, but the place comes free
+		defer cancel()
+		if err := s.limitDeletion(ctx, p); err != nil {
 			return err
 		}
-		raw, err := issueToken(ctx, st, tokenAccountDeletion, tokenClaims{UserID: &p.UserID, OrgID: &p.OrgID})
-		if err != nil {
-			return err
-		}
-		data := map[string]string{"url": s.cfg.WebURL + "/profile/delete/" + raw, "name": u.Name}
-		if err := s.emails.EnqueueTx(ctx, tx, u.Email, "account_deletion", data); err != nil {
-			return err
-		}
-		return writeAudit(ctx, tx, "profile.deletion_request", p.OrgID, p.UserID)
+		return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error { return s.mailDeletion(ctx, tx, p) })
 	})
 }
 
-// accountTx runs fn, which deletes the account of p or asks whether it may go, as
-// werbot_system in a place of p (ChangingMembers).
+// mailDeletion mails p the link of RequestAccountDeletion, if the account may still go.
+func (s *Service) mailDeletion(ctx context.Context, tx pgx.Tx, p principal.Principal) error {
+	st := newStore(tx)
+	if err := s.ensureAccountMayGo(ctx, tx, p.UserID); err != nil {
+		return err
+	}
+	u, err := readProfile(ctx, st, p)
+	if err != nil {
+		return err
+	}
+	raw, err := issueToken(ctx, st, tokenAccountDeletion, tokenClaims{UserID: &p.UserID, OrgID: &p.OrgID})
+	if err != nil {
+		return err
+	}
+	data := map[string]string{"url": s.cfg.WebURL + "/profile/delete/" + raw, "name": u.Name}
+	if err := s.emails.EnqueueTx(ctx, tx, u.Email, "account_deletion", data); err != nil {
+		return err
+	}
+	return writeAudit(ctx, tx, "profile.deletion_request", p.OrgID, p.UserID)
+}
+
+// accountTx runs fn, which deletes the account of p, as werbot_system in a place of p
+// (ChangingMembers).
 func (s *Service) accountTx(ctx context.Context, p principal.Principal, fn func(pgx.Tx) error) error {
 	return s.ChangingMembers(ctx, p.UserID, func(ctx context.Context) error { return dbx.System(ctx, s.pool, dbx.ReasonSession, fn) })
 }
