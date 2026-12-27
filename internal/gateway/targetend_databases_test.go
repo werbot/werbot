@@ -154,11 +154,7 @@ func mongoTarget(t *testing.T) endTarget {
 }
 
 func redisTarget(t *testing.T) endTarget {
-	return endTarget{request: []byte("*2\r\n$3\r\nGET\r\n$1\r\nk\r\n"),
-		addr: serveRedis(t),
-		session: func(s *gateway.Session, host string, port uint32) {
-			resource(s, "redis", map[string]any{"host": host, "port": port, "tlsMode": "disable", "username": "app"})
-		}}
+	return endTarget{request: []byte(redisGet), addr: serveRedis(t), session: redisSession}
 }
 
 // serveRedis answers GET with a megabyte and everything else with OK.

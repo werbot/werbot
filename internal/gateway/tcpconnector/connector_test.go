@@ -174,17 +174,6 @@ func TestTCPInputAfterLeaving(t *testing.T) {
 	require.Equal(t, int64(size), <-got)
 }
 
-// endedConn is the connection to a target that has closed after its answer: input
-// brings a reset.
-type endedConn struct {
-	net.Conn
-	answer io.Reader
-}
-
-func (c endedConn) Read(p []byte) (int, error) { return c.answer.Read(p) }
-func (endedConn) Write([]byte) (int, error)    { return 0, syscall.EPIPE }
-func (endedConn) Close() error                 { return nil }
-
 // A client that is there gets the whole answer of a target that has closed,
 // however long it takes, also when it still sends. The input that was lost is an error.
 func TestTCPTargetEnds(t *testing.T) {
@@ -193,7 +182,7 @@ func TestTCPTargetEnds(t *testing.T) {
 		addr := "127.0.0.1:1"
 		s := &gateway.Session{Kind: gateway.KindStream, Resource: resource(addr), Stream: client, Target: addr,
 			Dial: func(context.Context, string, string) (net.Conn, error) {
-				return endedConn{answer: bytes.NewReader(answer)}, nil
+				return connectortest.NewEndedTarget(func(net.Conn) {}, answer), nil
 			}}
 		require.ErrorIs(t, tcpconnector.Connector{}.Serve(t.Context(), s), syscall.EPIPE)
 		require.True(t, bytes.Equal(answer, client.Got.Bytes()), "%d bytes of %d", client.Got.Len(), len(answer))

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgproto3"
 
+	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
@@ -21,8 +22,9 @@ import (
 // to the previous one.
 type clientSide struct {
 	ctx     context.Context
-	r       *bufio.Reader // the client stream
-	w       *bufio.Writer // to the database
+	r       *bufio.Reader  // the client stream
+	in      *gateway.Input // to the database
+	w       *bufio.Writer  // to in
 	lr      io.LimitedReader
 	out     *clientWriter
 	q       *queue
@@ -107,9 +109,15 @@ func (c *clientSide) message(typ byte, body []byte) error {
 	return c.send(it, typ, body)
 }
 
+// push queues it before its message with n body bytes goes to the database.
+func (c *clientSide) push(it *item, n int) error {
+	it.end = c.in.Sent() + int64(c.w.Buffered()+len(c.hdr)+n)
+	return c.q.push(it)
+}
+
 // send queues it and forwards its message.
 func (c *clientSide) send(it *item, typ byte, body []byte) error {
-	if err := c.q.push(it); err != nil {
+	if err := c.push(it, len(body)); err != nil {
 		return err
 	}
 	if err := c.header(typ, len(body)); err != nil {
@@ -131,7 +139,7 @@ func (c *clientSide) stream(typ byte, n int, src io.Reader) error {
 	case 'B':
 		return c.bigBind(n)
 	case 'D', 'S', 'c', 'f': // Describe, Sync, CopyDone, CopyFail
-		if err := c.q.push(&item{kind: typ}); err != nil {
+		if err := c.push(&item{kind: typ}, n); err != nil {
 			return err
 		}
 	case 'd': // CopyData
@@ -218,10 +226,11 @@ func (c *clientSide) bigBind(n int) error {
 	if err != nil {
 		return err
 	}
-	if err := c.q.push(it); err != nil {
+	size := n + len(names[0]) + len(names[1]) + 2
+	if err := c.push(it, size); err != nil {
 		return err
 	}
-	if err := c.header('B', n+len(names[0])+len(names[1])+2); err != nil {
+	if err := c.header('B', size); err != nil {
 		return err
 	}
 	for _, s := range names {

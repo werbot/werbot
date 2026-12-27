@@ -76,6 +76,7 @@ A client cancels a query with a new connection that sends a `CancelRequest`. The
 - At most 65 536 client messages per connection wait for a reply from the database (`FATAL 54000 werbot: too many pending messages`).
 - Prepared statements and portals keep at most 16 MiB per connection: their names, logged text and parameters (`FATAL 54000 werbot: prepared statements and portals exceed 16 MiB`). A `Close` gives the bytes back.
 - A malformed protocol message closes the connection without an answer.
+- A server that closes the connection while the client still sends, for example after `pg_terminate_backend`, can cut the end of its last answer: its operating system discards what it has not sent yet. A direct connection has the same limit. The gateway delivers everything that it has received.
 - Logged text is cut at 64 KiB on a UTF-8 boundary and ends with `…[truncated]`. Bind parameters are logged up to 64 KiB in total: the values past that bound are replaced by one `…[truncated]` value. Binary values are logged as `\x<hex>`, NULL as `\N`, and a text value that starts with a backslash gets one more in front, so no two values look the same.
 
 ### Query checks

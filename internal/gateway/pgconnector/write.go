@@ -62,7 +62,7 @@ func (c *clientSide) runApprovedWrite(frames []frame, op dbproxy.Op, v dbproxy.V
 func (c *clientSide) relayWrite(conn io.Writer, r *bufio.Reader, it *item, secret gateway.Secret, cancel func()) error {
 	lim := newLimiter(c.agent.h, cancel)
 	lim.write = true
-	d := &dbSide{r: r, w: c.out.w, out: c.out, lex: &lexing{}, resets: new(atomic.Uint64), q: &queue{items: []*item{it}},
+	d := &dbSide{r: r, w: c.out.w, out: c.out, in: c.in, lex: &lexing{}, resets: new(atomic.Uint64), q: &queue{items: []*item{it}},
 		g: c.g, sess: sessionLog{t0: c.log.t0, db: c.log.db, secret: secret}, lim: lim}
 	for {
 		typ, n, err := readHeader(r)

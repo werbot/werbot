@@ -131,10 +131,11 @@ For `ssh -L`, `ssh -R` and `werbot connect` to an `ssh` resource:
 - While the target sends nothing, such a session ends at its idle timeout.
 - When the access ends, the gateway closes the connection to the target at once, also while input waits, and sends not one byte more ([Ending sessions](jit.md#ending-sessions)).
 
-For a `tcp` resource, when the target has closed its connection:
+For a `tcp`, `telnet`, `postgres` or `redis` resource, when the target has closed its connection:
 
-- The client gets the rest of the answer in its own time, also when it still sends.
-- A client that does not read the answer holds the session until its idle timeout.
+- The client gets the rest of the answer in its own time, also when it still sends. A program behind a local port can still lose the end of it there ([connect.md](connect.md#usage)).
+- Input that the target no longer takes is dropped, and the session ends as `error` after the answer. A query or command in it does not run and has no line in the query log.
+- A client that does not read the answer holds the session until its idle timeout. While it still sends, the session goes on until its maximum duration.
 - When the access ends, the gateway closes the session at once, also while the answer waits.
 
 ## SSH certificates

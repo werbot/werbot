@@ -56,16 +56,18 @@ type sessionLog struct {
 func newRelay(ctx context.Context, cr *bufio.Reader, db io.ReadWriter, client io.Writer, g *dbproxy.Guard, l sessionLog) (*clientSide, *dbSide) {
 	q := &queue{}
 	out := &clientWriter{w: bufio.NewWriterSize(client, ioBuf)}
-	c := &clientSide{ctx: ctx, r: cr, w: bufio.NewWriterSize(db, ioBuf), out: out, q: q, g: g, log: l,
+	in := gateway.NewInput(db)
+	c := &clientSide{ctx: ctx, r: cr, in: in, w: bufio.NewWriterSize(in, ioBuf), out: out, q: q, g: g, log: l,
 		stmts: map[string]named{}, portals: map[string]named{}}
-	d := &dbSide{r: bufio.NewReaderSize(db, ioBuf), w: out.w, out: out, q: q, g: g, sess: l, lex: &c.lex, resets: &c.resets}
+	d := &dbSide{r: bufio.NewReaderSize(db, ioBuf), w: out.w, out: out, in: in, q: q, g: g, sess: l, lex: &c.lex, resets: &c.resets}
 	return c, d
 }
 
 // relay runs the session both ways; a person's messages go on without
 // waiting for replies (pipelining is kept). The first end closes both sides.
 // After a Terminate the database ends the connection itself, so queries in
-// flight still get their lines.
+// flight still get their lines. A database that takes no more messages ends
+// the same way: the client gets the rest of its answer first.
 func relay(ctx context.Context, s *gateway.Session, hc *pgconn.HijackedConn, c *clientSide, d *dbSide) error {
 	sctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -73,8 +75,12 @@ func relay(ctx context.Context, s *gateway.Session, hc *pgconn.HijackedConn, c *
 	closeBoth := func() { _ = s.Stream.Close(); _ = hc.Conn.Close() }
 	defer context.AfterFunc(sctx, closeBoth)()
 	g := gateway.NewGuard(stop, s.Secret)
+	var lost error // of a message that the database did not take
 	g.Go(func() error {
 		err := run(c.next)
+		if lost = c.in.Lost(s.Stream); lost != nil {
+			return nil
+		}
 		if !errors.Is(err, errTerminate) {
 			stop()
 		}
@@ -82,6 +88,9 @@ func relay(ctx context.Context, s *gateway.Session, hc *pgconn.HijackedConn, c *
 	})
 	g.Go(func() error { defer stop(); return endErr(run(d.next)) })
 	err := g.Wait()
+	if err == nil {
+		err = endErr(lost) // read only after Wait
+	}
 	closeBoth()
 	if ctx.Err() != nil {
 		return nil

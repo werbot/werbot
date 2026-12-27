@@ -4,6 +4,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -61,7 +62,7 @@ type Conn struct {
 	wontSent   map[byte]bool
 	dontSent   map[byte]bool
 	sendTTYPE  bool
-	writeErr   error
+	writeErr   atomic.Pointer[error] // of a command; Read takes it without mu, which a Write holds
 
 	// server side: the client answered NAWS and TTYPE; negotiated closes on both
 	nawsAnswered, ttypeAnswered bool
@@ -142,7 +143,8 @@ func (c *Conn) Read(p []byte) (int, error) {
 			return n, nil
 		}
 
-		if err := c.takeWriteError(); err != nil {
+		// A target that takes no more commands may still have output to read.
+		if err := c.takeWriteError(); err != nil && c.role == roleServer {
 			return 0, err
 		}
 

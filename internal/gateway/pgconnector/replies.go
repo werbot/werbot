@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgproto3"
 
+	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
@@ -22,6 +23,7 @@ type dbSide struct {
 	r      *bufio.Reader // the database connection
 	w      *bufio.Writer // to the client: out.w, written under out.mu
 	out    *clientWriter
+	in     *gateway.Input // of the client side
 	lex    *lexing
 	resets *atomic.Uint64 // of the client side: SQL PREPARE, DEALLOCATE and DISCARD that ran
 	lr     io.LimitedReader
