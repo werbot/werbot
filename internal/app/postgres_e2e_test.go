@@ -90,6 +90,43 @@ func TestPostgresThroughGateway(t *testing.T) {
 	})
 }
 
+// The statements a terminated session leaves without a reply are lines of its
+// verified querylog.
+func TestPostgresTerminatedQuerylog(t *testing.T) {
+	s, hc := startStackEnv(t, nil)
+	s.loggedGateway(t)
+	_, url := dbtest.New(t)
+	pc, err := pgconn.ParseConfig(url)
+	require.NoError(t, err)
+	res := s.createResource(t, s.gatewayID, "pg", "postgres", &postgresv1.Config{Host: pc.Host, Port: uint32(pc.Port),
+		Database: pc.Database, Username: pc.User, Sslmode: "disable"}, pc.Password, true)
+	s.resourceReady(t, "pg")
+	conn := s.pgConnect(t, "pg:"+strconv.Itoa(int(pc.Port)), pc.Database)
+	ctx := context.Background()
+	defer conn.Close(ctx) //nolint:errcheck // the session is over
+
+	pl := conn.PgConn().StartPipeline(ctx)
+	pl.SendQueryParams("select pg_sleep(30)", nil, nil, nil, nil)
+	pl.SendQueryParams("select 1", nil, nil, nil, nil)
+	require.NoError(t, pl.Sync())
+	time.Sleep(300 * time.Millisecond) // the first is running
+	var sid uuid.UUID
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id FROM session WHERE resource_id = $1", res).Scan(&sid))
+	require.NoError(t, s.terminate(t, sid, "test"))
+	endedSession(t, s, res)
+	direct, err := pgconn.Connect(ctx, url) // the statement runs on: end it, or the test's database cannot be dropped
+	require.NoError(t, err)
+	defer direct.Close(ctx) //nolint:errcheck // test client
+	_, err = direct.Exec(ctx, "select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and query = 'select pg_sleep(30)'").ReadAll()
+	require.NoError(t, err)
+
+	var got [][3]string
+	for _, l := range s.querylog(t, hc, sid, pc.Password) {
+		got = append(got, [3]string{l.SQL, l.Decision, l.Error})
+	}
+	assert.Equal(t, [][3]string{{"select pg_sleep(30)", "allow", "no reply"}, {"select 1", "allow", "no reply"}}, got)
+}
+
 // pgOperations runs on conn: a simple query, a pgx batch, COPY FROM and a
 // query canceled through a second channel — 4 query, 3 execute and 1 cancel
 // lines.
@@ -228,10 +265,12 @@ func (s *stack) querylog(t *testing.T, hc *http.Client, sid uuid.UUID, secrets .
 	}
 	var lines []querylogLine
 	sc := bufio.NewScanner(bytes.NewReader(body))
+	sc.Buffer(nil, 1<<20) // a text of 64 KiB, escaped
 	for sc.Scan() {
 		var l querylogLine
 		require.NoError(t, json.Unmarshal(sc.Bytes(), &l), "a querylog line is JSON")
 		lines = append(lines, l)
 	}
+	require.NoError(t, sc.Err())
 	return lines
 }

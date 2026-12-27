@@ -34,6 +34,8 @@ type item struct {
 	dataRows, tagRows, bytes int64        // DataRow count, CommandComplete rows, data bytes
 	copyIn                   atomic.Int64 // COPY FROM bytes the client sent
 	err                      string
+	size                     int // of its line while it waits, up to maxWaiting in all
+	kept                     int // of the texts of one without a line, up to maxKept in all
 }
 
 // answered stores the database's answer to the Parse or Bind of it in the
@@ -54,6 +56,58 @@ func (it *item) line() dbproxy.Entry {
 	return e
 }
 
+// lineRest is about how much of a querylog line is not text of the operation.
+const lineRest = 200
+
+// lineSize is about the length of its line in the querylog, 0 without one.
+func (it *item) lineSize() int {
+	if !it.log {
+		return 0
+	}
+	e := &it.entry
+	n := lineRest + lineBytes(e.Text) + lineBytes(e.Statement) + lineBytes(e.DB) + lineBytes(e.Error)
+	for _, vs := range [][]string{e.Params, e.Tables, e.PolicyIDs} {
+		for _, v := range vs {
+			n += lineBytes(v) + len(`"",`)
+		}
+	}
+	return n
+}
+
+// keptSize is the length of what a Parse or a Bind keeps for the line it gets
+// when it fails: the text of a Bind is its statement's.
+func (it *item) keptSize() int {
+	if it.log {
+		return 0
+	}
+	n := len(it.entry.Statement)
+	if it.kind == 'P' {
+		n += len(it.entry.Text)
+	}
+	for _, v := range it.entry.Params {
+		n += len(v)
+	}
+	return n
+}
+
+// lineBytes is at least the length of s in JSON, without the quotes.
+func lineBytes(s string) int {
+	n := len(s)
+	for _, r := range s {
+		switch r {
+		case '"', '\\':
+			n++
+		case '<', '>', '&', '\u2028', '\u2029', utf8.RuneError:
+			n += len(`\u0000`) - 1
+		default:
+			if r < ' ' {
+				n += len(`\u0000`) - 1
+			}
+		}
+	}
+	return n
+}
+
 // copyEnd reports whether kind is a CopyDone or CopyFail: no reply of its
 // own, it bounds the Syncs the database ignores in COPY IN mode.
 func copyEnd(kind byte) bool { return kind == 'c' || kind == 'f' }
@@ -70,12 +124,21 @@ func (it *item) reply(status byte) []byte {
 
 // queue holds the items in the order the database answers them. The client
 // side pushes an item before it writes the message, the database side pops.
-// idle, when set, is closed once no item waits.
+// idle, when set, is closed once no item waits; freed gets a value when one
+// is dropped, unless it holds one.
 type queue struct {
 	mu    sync.Mutex
 	items []*item
+	size  int // of the lines of items
+	kept  int // of the texts of items without a line
 	idle  chan struct{}
+	freed chan struct{}
+	skip  atomic.Bool // an extended message failed: the database skips to the next Sync
 }
+
+// newQueue is an empty queue; its freed keeps a value for a client side that
+// has looked and does not wait yet.
+func newQueue() *queue { return &queue{freed: make(chan struct{}, 1)} }
 
 // waitIdle waits until no item waits for a reply.
 func (q *queue) waitIdle(ctx context.Context) error {
@@ -99,23 +162,45 @@ func (q *queue) waitIdle(ctx context.Context) error {
 
 // drop removes the first item; q.mu is held.
 func (q *queue) drop() {
+	q.size -= q.items[0].size
+	q.kept -= q.items[0].kept
 	q.items[0] = nil
 	q.items = q.items[1:]
+	select {
+	case q.freed <- struct{}{}:
+	default:
+	}
 	if len(q.items) == 0 && q.idle != nil {
 		close(q.idle)
 		q.idle = nil
 	}
 }
 
-// push adds it; more than maxPending waiting items is errPending.
-func (q *queue) push(it *item) error {
+// full is the limit it does not fit into: more than maxPending waiting items
+// is errPending, more than maxWaiting bytes of their lines errWaiting, more
+// than maxKept bytes of the texts of those without a line errKept.
+func (q *queue) full(it *item) error {
+	it.size, it.kept = it.lineSize(), it.keptSize()
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if len(q.items) >= maxPending {
+	switch {
+	case len(q.items) >= maxPending:
 		return errPending
+	case q.size+it.size > maxWaiting:
+		return errWaiting
+	case q.kept+it.kept > maxKept:
+		return errKept
 	}
-	q.items = append(q.items, it)
 	return nil
+}
+
+// push adds it, which the client side found to fit (full).
+func (q *queue) push(it *item) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.size += it.size
+	q.kept += it.kept
+	q.items = append(q.items, it)
 }
 
 // peek is the first item that waits for a reply, nil when none does; a

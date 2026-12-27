@@ -48,6 +48,10 @@ func newClassified(r sqlclass.Result) *classified {
 // opaque is the deterministic fail-closed classification.
 var opaque = newClassified(sqlclass.Opaque())
 
+// unclassified is of a line whose session ended before the writer came to its
+// text: opaque for whoever looks for that, and why it is.
+var unclassified = &classified{res: opaque.res, classes: append(slices.Clone(opaque.classes), "unclassified")}
+
 // toolClassified is the classification of a tool call: the classes the
 // connector gave the tool of its resource, never a shared cache's (one tool
 // name may be classified differently on two resources); none is [opaque].
@@ -130,8 +134,9 @@ func (g *Guard) classify(text string, sha [32]byte, db string) *classified {
 }
 
 // cached is the classification of text (SHA-256 sha): from the shared
-// cache, else from the dialect, cached unless transient. A Guard without a
-// dialect (tool calls) has no texts to classify: opaque.
+// cache, else from the dialect, cached unless transient; once the session's
+// end has no time left for that (End), unclassified. A Guard without a dialect
+// (tool calls) has no texts to classify: opaque.
 func (g *Guard) cached(text string, sha [32]byte) *classified {
 	if g.dialect == nil {
 		return opaque
@@ -139,6 +144,9 @@ func (g *Guard) cached(text string, sha [32]byte) *classified {
 	if c := g.classes.get(sha); c != nil {
 		g.hits.Inc()
 		return c
+	}
+	if g.isLate() {
+		return unclassified
 	}
 	c := newClassified(g.dialect.Classify(text, sqlclass.Options{}))
 	if !c.res.Transient {
@@ -210,8 +218,28 @@ func (g *Guard) logClasses(e *Entry) {
 	if e.Classes != nil || g.dialect == nil || text == "" || !slices.Contains(loggedKinds, e.Kind) {
 		return
 	}
-	c := g.classify(text, sha256.Sum256([]byte(text)), e.DB)
+	c, classify := unclassified, func() *classified { return g.classify(text, sha256.Sum256([]byte(text)), e.DB) }
+	if len(text) < longText || g.isLate() { // late: known, or unclassified
+		c = classify()
+	} else {
+		done := make(chan *classified, 1)
+		go func() { done <- classify() }()
+		select {
+		case c = <-done:
+		case <-g.late: // the parser cannot be stopped: it runs to its end alone
+		}
+	}
 	e.Classes, e.Tables = c.classes, c.tables
+}
+
+// isLate reports whether the session's end has no time left to classify.
+func (g *Guard) isLate() bool {
+	select {
+	case <-g.late:
+		return true
+	default:
+		return false
+	}
 }
 
 // loggedKinds are the querylog kinds the writer classifies.

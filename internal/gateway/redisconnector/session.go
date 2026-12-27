@@ -92,7 +92,9 @@ func (c *session) serve(ctx context.Context) error {
 		}
 		c.shut()
 	}
-	return cmp.Or(quiet(err), quiet(<-dbErr))
+	derr := <-dbErr
+	c.q.unanswered(c.db.in.Sent(), c.g.Log)
+	return cmp.Or(quiet(err), quiet(derr))
 }
 
 // shut closes both sides once.

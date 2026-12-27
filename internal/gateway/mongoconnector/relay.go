@@ -41,12 +41,12 @@ func (b *budget) message() string {
 }
 
 // copied is what frame sent of one reply frame: n bytes, the frame's
-// requestID and moreToCome (an exhaust stream goes on), and whether the
-// budget cut it.
+// requestID and moreToCome (an exhaust stream goes on), whether the
+// budget cut it, and whether the gateway had it whole, sent or not.
 type copied struct {
-	n         int64
-	id        int32
-	more, cut bool
+	n                int64
+	id               int32
+	more, cut, whole bool
 }
 
 // frame copies the next reply frame of up, which must answer id (the
@@ -65,7 +65,9 @@ func (c *session) frame(up *upstream, id int32, lim *budget) (copied, error) {
 	r := copied{n: n, id: i32(h[4:]), more: le.Uint32(h[16:])&mongodb.MoreToCome != 0}
 	if lim == nil && c.h.Mask == nil && c.h.Filter == nil {
 		_, _ = c.cw.Write(h[:]) // a bufio.Writer error repeats at the copy or the flush
-		return r, c.pass(up, n-msgHead)
+		var err error
+		r.whole, err = c.pass(up, n-msgHead)
+		return r, err
 	}
 	return c.bounded(up, h, r, lim)
 }
@@ -73,19 +75,20 @@ func (c *session) frame(up *upstream, id int32, lim *budget) (copied, error) {
 // pass sends the next n bytes of up to the client as they came: those up.r
 // holds through cw, then, cw flushed, the rest straight from the read-ahead
 // buffers to the stream (no copy through up.r and cw); up.r reads on after
-// them.
-func (c *session) pass(up *upstream, n int64) error {
+// them. whole reports whether all n came from up, also when the client did
+// not get them.
+func (c *session) pass(up *upstream, n int64) (whole bool, err error) {
 	k := min(int64(up.r.Buffered()), n)
 	_, _ = io.CopyN(c.cw, up.r, k) // buffered: no read
 	if up.ra == nil {              // a side connection reads directly
 		_, err := io.CopyN(c.cw, up.r, n-k)
-		return cmp.Or(err, c.cw.Flush())
+		return err == nil, cmp.Or(err, c.cw.Flush())
 	}
 	if err := c.cw.Flush(); err != nil || k == n {
-		return err
+		return k == n, err
 	}
-	_, err := up.ra.CopyN(c.s.Stream, n-k)
-	return err
+	_, err = up.ra.CopyN(c.s.Stream, n-k)
+	return err == nil, err
 }
 
 // bounded reads a frame whole, validated (Ruling G10), masks and filters its
@@ -100,6 +103,7 @@ func (c *session) bounded(up *upstream, h [msgHead]byte, r copied, lim *budget) 
 		if err != nil {
 			return r, errMalformedReply
 		}
+		r.whole = true
 		if out, err = c.masked(m); err != nil {
 			return r, err
 		}

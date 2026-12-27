@@ -136,7 +136,7 @@ func TestDatabaseLostAtCommand(t *testing.T) {
 		text  string // the error of the last line
 	}{
 		"before": {func(c *brokenConn) { c.write.Store(true) }, 1, ""},
-		"after":  {func(c *brokenConn) { c.read.Store(true) }, 2, "mysql: no valid answer from the database"},
+		"after":  {func(c *brokenConn) { c.read.Store(true) }, 2, dbproxy.NoReply},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var conn *brokenConn

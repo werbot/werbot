@@ -191,8 +191,8 @@ func (c *session) goodbye(d *dbSide, l *limiter) {
 }
 
 // logReply logs e with what the reply info of an operation started at
-// start told; a database error without the credential. A command that was
-// not sent has no line.
+// start told; a database error without the credential. err is the relay's: a
+// command that was not sent has no line.
 func (c *session) logReply(e dbproxy.Entry, info respInfo, err error, start time.Time) {
 	if errors.Is(err, errNotSent) {
 		return
@@ -203,8 +203,8 @@ func (c *session) logReply(e dbproxy.Entry, info respInfo, err error, start time
 		e.Error = err.Error()
 	case info.ErrCode != 0:
 		e.Error = c.s.Secret.Redact(errText(info.ErrCode, info.ErrState, info.ErrMsg))
-	case err != nil && info.LastSeq == 0 && info.Rows == 0:
-		e.Error = "mysql: no valid answer from the database"
+	case !info.Whole:
+		e.Error = dbproxy.NoReply
 	}
 	c.g.Log(e)
 }

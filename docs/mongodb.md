@@ -95,4 +95,4 @@ An agent session logs in as `agent_username`. The agent baseline allows `read`; 
 
 ## Query log
 
-A `mongodb` session is recorded as a query log as in [databases.md](databases.md#query-log). A line has `kind` `command`, `db` (`$db`) and the command text, cut to 4096 bytes with `…`; `bytes` is the size of the first reply frame.
+A `mongodb` session is recorded as a query log as in [databases.md](databases.md#query-log). A line has `kind` `command`, `db` (`$db`) and the command text, cut to 4096 bytes with `…`; `bytes` is the size of the first reply frame. A command that was sent and whose reply never came has the error `no reply`; one that the gateway did not send whole has no line.

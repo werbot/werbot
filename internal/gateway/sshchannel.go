@@ -55,6 +55,7 @@ type earlyChannel struct {
 	nc     gossh.NewChannel
 	ctx    ssh.Context
 	client *sshClient
+	gone   chan struct{} // closed once the client closed the accepted channel
 	ch     gossh.Channel // nil until accepted
 	err    error
 	done   bool // Accept ran
@@ -67,7 +68,10 @@ func (e *earlyChannel) open() (gossh.Channel, error) {
 		ch, reqs, err := acceptWindow(e.ctx, e.nc, e.client)
 		if e.err = err; err == nil {
 			ch.slotted.Store(true) // stream/datagram channels are accepted only after Open reserved a slot
-			go ch.discard(reqs)
+			go func() {
+				defer close(e.gone)
+				ch.discard(reqs)
+			}()
 			e.client.ch = e.client.channel(ch)
 			e.ch = e.client.ch
 		}

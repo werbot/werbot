@@ -35,7 +35,6 @@ type dbSide struct {
 	copy   *copyGuard // nil: COPY runs (no NoBulkCopy)
 	cur    *item      // the head of q once looked up
 	copyIn bool       // cur runs a COPY FROM STDIN
-	skip   bool       // an extended message failed: the database skips to the next Sync
 	buf    []byte
 	er     pgproto3.ErrorResponse
 }

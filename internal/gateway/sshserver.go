@@ -243,7 +243,7 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.Prohibited, usageText)
 		return
 	}
-	ec := &earlyChannel{nc: nc, ctx: ctx, client: newSSHClient()}
+	ec := &earlyChannel{nc: nc, ctx: ctx, client: newSSHClient(), gone: make(chan struct{})}
 	r := h.request(ctx, resource, kind, Window{}, net.JoinHostPort(d.Host, strconv.FormatUint(uint64(d.Port), 10)))
 	r.Accept = ec.accept
 	sess, done, err := h.open(ctx, ec.client, r)
@@ -265,6 +265,7 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 	defer ch.Close()            //nolint:errcheck // the client may be gone
 	defer recoverConn(ctx, nil) // before the close, which may wait for the client
 	attach(sess, kind, ch)
+	sess.Gone = ec.gone
 	_ = h.run(ctx, ec.client, sess, c) // the pipeline logs connector errors
 	done()                             // before the close, which may wait for the client
 }

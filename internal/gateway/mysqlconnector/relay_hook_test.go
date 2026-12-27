@@ -38,7 +38,7 @@ func TestRelayLargeRowHooked(t *testing.T) {
 	if cuts != 1 {
 		t.Fatalf("the hook learned of %d cuts, want 1", cuts)
 	}
-	want := respInfo{Rows: 1, Bytes: int64(len(small)), Status: autocommit, Columns: 1, LastSeq: 5, Truncated: true,
+	want := respInfo{Rows: 1, Bytes: int64(len(small)), Status: autocommit, Columns: 1, LastSeq: 5, Truncated: true, Whole: true,
 		Cols: []field{{name: "a", typ: mysql.MYSQL_TYPE_LONG_BLOB}}}
 	if err != nil || left != 0 || !reflect.DeepEqual(info, want) {
 		t.Fatalf("relay: %v, left %d, info %+v", err, left, info)

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/semaphore"
+
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
@@ -16,6 +18,19 @@ import (
 // blocks. The queue holds pointers: an idle Guard costs 8 bytes a slot, not
 // an Entry (about 384 bytes) a slot, and every session has one.
 const logBuffer = 1024
+
+// logBytes is how many bytes of their texts wait there before Log blocks: the
+// end of the session writes them. A longer entry waits alone.
+const logBytes = 1 << 20
+
+// classifyEnding is how long after the end of its session began the writer
+// still classifies. It does not wait longer for a text of longText bytes that
+// it has begun: the time of one does not follow from its length. A shorter one
+// takes tens of milliseconds at most, and to watch it would cost 2 µs a line.
+const (
+	classifyEnding = time.Second
+	longText       = 4 << 10
+)
 
 // GuardConfig configures a Guard; Type labels its metrics and names its
 // action, Action when set ("<type>.query" otherwise). Cache names the class
@@ -64,7 +79,10 @@ type Guard struct {
 	mu     sync.RWMutex // held for reading by Log, for writing by Close
 	closed bool
 	ch     chan *Entry
-	done   chan struct{} // closed when the writer has written every entry
+	room   *semaphore.Weighted // of logBytes
+	done   chan struct{}       // closed when the writer has written every entry
+	ending sync.Once
+	late   chan struct{} // closed when classifyEnding is over
 }
 
 // NewGuard returns the Guard of s with its hooks h and starts its querylog
@@ -89,7 +107,9 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 		hits: reg.Counter("werbot_gateway_query_cache_hits_total",
 			"Operation texts whose classes came from the shared class cache.", "type", cfg.Type),
 		ch:   make(chan *Entry, logBuffer),
+		room: semaphore.NewWeighted(logBytes),
 		done: make(chan struct{}),
+		late: make(chan struct{}),
 	}
 	if cfg.Broken != nil {
 		g.broken = reg.Gauge("werbot_gateway_sql_parser_broken", "1 while the SQL parser is broken until restart.", "type", cfg.Type)
@@ -101,6 +121,7 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 		for e := range g.ch {
 			g.logClasses(e)
 			g.record(s.Recording, *e)
+			g.room.Release(e.held())
 		}
 	}()
 	return g
@@ -179,6 +200,12 @@ func (g *Guard) Name(statement string) {
 	}
 }
 
+// End tells that the session ends: classifyEnding from now on a text that no
+// cache knows is not classified any more. Log goes on.
+func (g *Guard) End() {
+	g.ending.Do(func() { time.AfterFunc(classifyEnding, func() { close(g.late) }) })
+}
+
 // Log queues e for the querylog. A full buffer blocks the caller rather than
 // lose the line. After Close, Log does nothing.
 func (g *Guard) Log(e Entry) {
@@ -186,6 +213,10 @@ func (g *Guard) Log(e Entry) {
 	defer g.mu.RUnlock()
 	if g.closed {
 		return
+	}
+	if n := e.held(); !g.room.TryAcquire(n) {
+		g.blocked.Inc()
+		_ = g.room.Acquire(context.Background(), n)
 	}
 	select {
 	case g.ch <- &e:
@@ -197,6 +228,7 @@ func (g *Guard) Log(e Entry) {
 
 // Close waits until every queued entry is written; a repeated Close only waits.
 func (g *Guard) Close() {
+	g.End()
 	g.mu.Lock()
 	if !g.closed {
 		g.closed = true

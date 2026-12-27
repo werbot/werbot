@@ -70,15 +70,30 @@ func (q *queue) full() bool {
 	return q.len() >= maxPending
 }
 
-// add queues sl once there is room.
+// add queues sl once there is room; errClosed once the queue closed: sl is
+// left for unanswered.
 func (q *queue) add(sl slot) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if !q.room() {
+	open := q.room()
+	q.slots = append(q.slots, sl)
+	if !open {
 		return errClosed
 	}
-	q.slots = append(q.slots, sl)
 	return nil
+}
+
+// unanswered logs, once the session is over, the commands that still wait
+// for their replies: with dbproxy.NoReply unless the gateway refused them. One
+// that ends past sent, the bytes the database took, did not go out whole: it
+// has a line only when it was refused.
+func (q *queue) unanswered(sent int64, log func(dbproxy.Entry)) {
+	for _, sl := range q.slots[q.first:] {
+		if sl.local == nil && (sl.end <= sent || sl.e.Decision == "deny") {
+			sl.e.Error, sl.e.DurationUS = cmp.Or(sl.e.Error, dbproxy.NoReply), time.Since(sl.start).Microseconds()
+			log(sl.e)
+		}
+	}
 }
 
 // room waits, with mu held, until a slot fits; false once the queue closed.

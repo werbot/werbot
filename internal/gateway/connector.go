@@ -147,6 +147,7 @@ type Session struct {
 	Terminal *Terminal                          // KindTerminal
 	Exec     *Exec                              // KindExec
 	Stream   io.ReadWriteCloser                 // KindStream; half-close through CloseWrite when the stream has it
+	Gone     <-chan struct{}                    // closed once the client closed Stream, unread input or not; nil: the front does not tell
 	Datagram Datagrams                          // KindDatagram
 	Target   string                             // KindStream, KindDatagram: the requested host:port
 	PinKey   func(alg string, key []byte) error // pins the target host key through the server unless the snapshot pins it; mismatch is ErrHostKeyMismatch

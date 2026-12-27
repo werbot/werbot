@@ -2,9 +2,11 @@ package pgconnector
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"io"
+	"slices"
 	"sync/atomic"
 
 	"github.com/jackc/pgx/v5/pgproto3"
@@ -37,19 +39,27 @@ func (c *clientSide) runApprovedWrite(frames []frame, op dbproxy.Op, v dbproxy.V
 	}
 	defer hc.Conn.Close()
 	defer context.AfterFunc(c.ctx, func() { _ = hc.Conn.Close() })()
-	if _, err := hc.Conn.Write(encodeFrames(frames)); err != nil {
-		return v, err
-	}
 	cancel := func() {
 		ctx, stop := context.WithTimeout(c.ctx, cancelWait)
 		defer stop()
 		_ = canceler.CancelRequest(ctx)
 	}
-	if err := c.relayWrite(hc.Conn, bufio.NewReaderSize(hc.Conn, ioBuf), it, secret, cancel); err != nil {
+	run := slices.IndexFunc(frames, func(f frame) bool { return f.typ == 'Q' || f.typ == 'E' })
+	n, err := hc.Conn.Write(encodeFrames(frames))
+	if n < len(encodeFrames(frames[:run+1])) { // the statement did not go out whole: no line
 		return v, err
+	}
+	if err == nil {
+		err = c.relayWrite(hc.Conn, bufio.NewReaderSize(hc.Conn, ioBuf), it, secret, cancel)
+	}
+	if err != nil {
+		it.err = cmp.Or(it.err, dbproxy.NoReply)
 	}
 	it.err = c.log.secret.Redact(it.err)
 	c.g.Log(it.line())
+	if err != nil {
+		return v, err
+	}
 	b, _ := (&pgproto3.ReadyForQuery{TxStatus: 'I'}).Encode(nil)
 	return v, c.out.send(b)
 }

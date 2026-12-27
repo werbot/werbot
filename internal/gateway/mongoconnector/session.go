@@ -124,7 +124,8 @@ func (c *session) refuse(m mongodb.Message, e dbproxy.Entry, msg string) error {
 
 // forward sends m to the database of up and copies its replies to the
 // client; e is logged with the first reply (an exhaust stream's later
-// replies follow it), or at once under moreToCome.
+// replies follow it), or at once under moreToCome. A command that did not go
+// out whole has no line.
 func (c *session) forward(up *upstream, m mongodb.Message, e dbproxy.Entry, start time.Time) error {
 	if _, err := up.conn.Write(m.Raw); err != nil {
 		return err
@@ -143,18 +144,16 @@ func (c *session) forward(up *upstream, m mongodb.Message, e dbproxy.Entry, star
 			switch {
 			case r.cut:
 				e.Error = lim.message()
-			case err != nil && r.n == 0:
-				e.Error = "mongodb: no valid answer from the database"
+			case !r.whole:
+				e.Error = dbproxy.NoReply
 			}
 			c.g.Log(e)
 		}
-		switch {
-		case err != nil:
+		if err != nil || !r.more {
 			return err
-		case r.cut && r.more: // the database goes on with a stream the client no longer reads
+		}
+		if r.cut { // the database goes on with a stream the client no longer reads
 			return errors.New("mongodb: " + lim.message())
-		case !r.more:
-			return nil
 		}
 	}
 }

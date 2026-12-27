@@ -193,10 +193,14 @@ func (c *clientSide) parseRefused() {
 // at once when no reply is pending, else the database side does after the
 // replies before it.
 func (c *clientSide) answer(it *item) error {
+	if err := c.room(it); err != nil {
+		return err
+	}
 	c.out.mu.Lock()
 	defer c.out.mu.Unlock()
 	if c.q.peek() != nil {
-		return c.q.push(it)
+		c.q.push(it)
+		return nil
 	}
 	if it.log {
 		c.g.Log(it.entry)

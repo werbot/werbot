@@ -22,9 +22,11 @@ import (
 // to the previous one.
 type clientSide struct {
 	ctx     context.Context
-	r       *bufio.Reader  // the client stream
-	in      *gateway.Input // to the database
-	w       *bufio.Writer  // to in
+	end     context.CancelFunc // ends the session, with ctx
+	gone    <-chan struct{}    // closed once the client closed its stream; nil: it does not tell
+	r       *bufio.Reader      // the client stream
+	in      *gateway.Input     // to the database
+	w       *bufio.Writer      // to in
 	lr      io.LimitedReader
 	out     *clientWriter
 	q       *queue
@@ -40,6 +42,8 @@ type clientSide struct {
 	last    *item         // the last query or execute: client COPY data counts to it
 	made    *atomic.Int32 // the answer to the Parse or Bind that stored a name last
 	cycles  uint64        // Syncs passed
+	// unflushed are the bytes queued since the database was last told to send its replies.
+	unflushed int
 	// copyFail (NoBulkCopy) follows each query and execute to the database.
 	copyFail []byte
 
@@ -80,6 +84,7 @@ func (c *clientSide) next() error {
 	}
 	if err != nil {
 		if le, ok := errors.AsType[*limitErr](err); ok {
+			defer time.AfterFunc(roomTick, c.end).Stop() // a client that does not read cannot get it
 			sendLimit(c.out, le)
 		}
 		return err
@@ -107,12 +112,6 @@ func (c *clientSide) message(typ byte, body []byte) error {
 		return err
 	}
 	return c.send(it, typ, body)
-}
-
-// push queues it before its message with n body bytes goes to the database.
-func (c *clientSide) push(it *item, n int) error {
-	it.end = c.in.Sent() + int64(c.w.Buffered()+len(c.hdr)+n)
-	return c.q.push(it)
 }
 
 // send queues it and forwards its message.
@@ -281,6 +280,6 @@ func (c *clientSide) allowed(kind byte, op dbproxy.Op, v dbproxy.Verdict) *item 
 func (c *clientSide) newItem(kind byte, op dbproxy.Op) *item {
 	now := time.Now()
 	return &item{kind: kind, start: now, entry: dbproxy.Entry{
-		T: now.Sub(c.log.t0), Kind: op.Kind, Text: dbproxy.LogText(op.Text), Statement: op.Statement, DB: c.log.db,
+		T: now.Sub(c.log.t0), Kind: op.Kind, Text: dbproxy.LogText(op.Text), Statement: dbproxy.LogText(op.Statement), DB: c.log.db,
 	}}
 }

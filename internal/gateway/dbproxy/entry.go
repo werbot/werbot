@@ -11,7 +11,11 @@ import (
 // Truncated ends a cut text and replaces the parameters past the bound.
 const Truncated = "…[truncated]"
 
-// Entry is one querylog line: an operation that reached the database.
+// NoReply is the Error of an operation whose session ended before the gateway
+// had its whole reply: the database may have run it or not.
+const NoReply = "no reply"
+
+// Entry is one querylog line: an operation the gateway passed on or refused.
 type Entry struct {
 	T                         time.Duration // since the session start
 	Kind, Text, Statement, DB string
@@ -40,6 +44,16 @@ type Entry struct {
 	// Full is the operation text the writer classifies when Classes is
 	// empty and Text is a cut of it; never written.
 	Full string
+}
+
+// held is how much of logBytes e takes while it waits: the texts that can be
+// long. The writer changes none of them.
+func (e *Entry) held() int64 {
+	n := len(e.Text) + len(e.Full) + len(e.Statement) + len(e.Error) + len(e.Path) + len(e.Query) + len(e.Body)
+	for _, p := range e.Params {
+		n += len(p)
+	}
+	return int64(min(n, logBytes))
 }
 
 // Impersonation is the user, its id and the groups a request acts as upstream.

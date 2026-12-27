@@ -83,6 +83,7 @@ type gw struct {
 	addr string
 	rec  *connectortest.MemRecording
 	errs chan error
+	stop context.CancelFunc // ends the sessions
 }
 
 func listenGW(t *testing.T, o gwOpts) *gw {
@@ -109,6 +110,7 @@ func listenGW(t *testing.T, o gwOpts) *gw {
 	g := &gw{addr: ln.Addr().String(), rec: &connectortest.MemRecording{}, errs: make(chan error, 64)}
 	res := gateway.Resource{ID: uuid.New(), Name: "docs", Type: "mongodb", Config: raw}
 	ctx, cancel := context.WithCancel(gateway.WithHooks(context.Background(), o.hooks))
+	g.stop = cancel
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for {

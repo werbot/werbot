@@ -16,6 +16,7 @@ import (
 
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/connectortest"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/mongoconnector/mongotest"
 )
 
@@ -61,7 +62,7 @@ func TestDatabaseClosedIdle(t *testing.T) {
 	es := g.entries()
 	require.Len(t, es, 2)
 	require.Empty(t, es[0].Error, "positive control")
-	require.Equal(t, "mongodb: no valid answer from the database", es[1].Error)
+	require.Equal(t, dbproxy.NoReply, es[1].Error)
 }
 
 func TestConnectorLifecycle(t *testing.T) {
