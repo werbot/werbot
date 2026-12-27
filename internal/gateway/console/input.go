@@ -11,15 +11,25 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 )
 
-const keyCtrlC = 0x03
+const (
+	keyCtrlC    = 0x03
+	keyEscape   = 0x1b
+	invalidByte = 0xff // in no UTF-8 text
+)
 
 // errInputOverflow is an escape sequence that filled the line editor's
 // buffer: term.Terminal then reads into an empty slice.
 var errInputOverflow = errors.New("console: input escape sequence too long")
 
 // errLineRefused is a line that the line editor, or what waits for it, could not hold whole, or
-// one with a character the editor would leave out.
+// one that would run without a character the editor leaves out.
 var errLineRefused = errors.New("console: line refused")
+
+// unusedKeys are the control characters the line editor has no function for and leaves out.
+const unusedKeys = "\x00\x07\t\x0f\x11\x12\x13\x16\x18\x19\x1a\x1c\x1d\x1e\x1f"
+
+// lineEnds are the ways an Enter comes on its own.
+var lineEnds = []string{"\r", "\n", "\r\n"}
 
 // maxWaiting is how much input may wait for the line editor.
 const maxWaiting = 64 << 10
@@ -38,6 +48,7 @@ type input struct {
 	buf       []byte
 	tail      []byte // the start of a paste marker split across reads
 	interrupt func() // called with mu held: it must not block
+	marked    bool   // the line runs only with an Enter of its own
 	refused   bool   // the line lost a part: Read fails and input is dropped until disarm
 	again     bool   // a Ctrl-C of its own came since skip started
 	ctrlC     bool   // the last Read ended at Ctrl-C; read by the line editor's goroutine only
@@ -82,10 +93,34 @@ func (in *input) feed(p []byte) {
 		}
 		return
 	}
-	if in.buf = append(in.buf, in.stripPaste(p)...); len(in.buf) > maxWaiting {
+	if in.buf = append(in.buf, in.checked(p)...); len(in.buf) > maxWaiting {
 		in.refused, in.buf = true, nil
 	}
 	in.more.Broadcast()
+}
+
+// checked is what of p, one read from the user, goes to the line editor. Unused keys on their own
+// and an escape sequence, which may swallow what follows it, mark the line: it needs an Enter of
+// its own then, so the user saw what runs. An unused key with other input, or an Enter with other
+// input on a marked line, may be part of a paste: an invalid byte takes the place of it and of
+// the rest, so Read refuses the line there, unless the line ended before.
+func (in *input) checked(p []byte) []byte {
+	b := p
+	unused := len(bytes.Trim(p, unusedKeys)) == 0 // one, or one held down
+	if i := bytes.IndexAny(p, unusedKeys); i >= 0 && !unused {
+		b = slices.Concat(p[:i], []byte{invalidByte})
+	}
+	b = in.stripPaste(b)
+	line := b
+	end := bytes.IndexAny(b, "\r\n")
+	if end >= 0 {
+		line = b[:end:end]
+	}
+	in.marked = in.marked || unused || bytes.IndexByte(line, keyEscape) >= 0
+	if in.marked && end >= 0 && !slices.Contains(lineEnds, string(p)) {
+		return append(line, invalidByte)
+	}
+	return b
 }
 
 // refuse drops the line that is typed.
@@ -168,7 +203,7 @@ func (in *input) Read(p []byte) (int, error) {
 // arm passes the input typed from now on to the line editor.
 func (in *input) arm() {
 	in.mu.Lock()
-	in.armed, in.buf, in.tail, in.ctrlC = true, nil, nil, false
+	in.armed, in.buf, in.tail, in.marked, in.ctrlC = true, nil, nil, false, false
 	in.mu.Unlock()
 }
 

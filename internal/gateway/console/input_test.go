@@ -39,7 +39,7 @@ func TestConsoleCtrlCAtPrompt(t *testing.T) {
 		h.typ("ls\r", "ab\x03")
 		h.endsWith("alice@db:~$ ab^C\r\nalice@db:~$ ")
 		h.running()
-		h.typ("\x1b[A\r") // the previous line from the history
+		h.typ("\x1b[A", "\r") // the previous line from the history
 		require.Equal(t, []string{"ls", "ls"}, h.commands())
 	})
 }
@@ -85,7 +85,7 @@ func TestConsoleCtrlCDuringApproval(t *testing.T) {
 	})
 }
 
-const refusal = "\r\nCommand denied: control characters or line too long\r\nInput is dropped, press Ctrl-C for a new prompt\r\n"
+const refusal = "\r\nCommand denied: line is too long, not UTF-8 or has control characters\r\nInput is dropped, press Ctrl-C for a new prompt\r\n"
 
 // Ruling G28: a line with a control character or over 4096 bytes runs nothing.
 func TestConsoleRefusesControlCharacters(t *testing.T) {

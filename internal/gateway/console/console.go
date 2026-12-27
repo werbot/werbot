@@ -160,7 +160,7 @@ func (c *console) handle(ctx context.Context, line string) (exit bool) {
 // refuse tells that the line is refused and drops the input, which may be the rest of a paste,
 // until the user asks for a new prompt.
 func (c *console) refuse() {
-	c.fail("Command denied: control characters or line too long")
+	c.fail("Command denied: line is too long, not UTF-8 or has control characters")
 	c.say("Input is dropped, press Ctrl-C for a new prompt")
 	c.in.skip()
 	c.in.disarm(nil)
@@ -193,13 +193,11 @@ func (c *console) newTerminal(history term.History) {
 	if history != nil {
 		t.History = history
 	}
-	// Runs before a key goes on the line. full stays true: no piece behind the refused key goes into
-	// the history either.
-	full := false
+	// Runs before a key goes on the line.
 	t.AutoCompleteCallback = func(line string, _ int, _ rune) (string, int, bool) {
-		if full = full || len(line) >= maxLineBytes; full { // a full one drops it
+		if len(line) >= maxLineBytes { // a full one drops it
 			c.in.refuse()
-			return "", 0, true // not cut into the history
+			return "", 0, true
 		}
 		return "", 0, false
 	}

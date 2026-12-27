@@ -2,12 +2,15 @@ package console
 
 import (
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/term"
 )
 
 // Whatever is typed or pasted behind a line that is refused, in whatever pieces it comes,
@@ -129,4 +132,150 @@ func TestConsoleInputEndsInCharacter(t *testing.T) {
 		h.endsWith("$ rm x")
 		require.Empty(t, h.commands())
 	})
+}
+
+// A control character that is no key of the line editor never leads to a line without it: with
+// other input in one read it refuses the line, and after one of its own so does an Enter that
+// comes with other input. The same Enter refuses a line with an escape sequence.
+func TestConsoleUnusedKeyRefusesLine(t *testing.T) {
+	cases := map[string][]string{
+		"key, then the rest":     {"rm a", "\t", "b\r"},
+		"key, then the rest, LF": {"rm a", "\t", "b\n"},
+		"key, more input":        {"rm a", "\t", "b", "c", "\x7f\r"},
+		"key, two line ends":     {"rm a", "\t", "\r\r"},
+		"key held down":          {"rm a", "\t\t", "b\r"},
+		"key, end with a key":    {"rm a", "\t", "b\r\t"},
+		"key, end in a paste":    {"rm a", "\t", "\x1b[200~\r"},
+		"key in a paste":         {"\x1b[200~rm a", "\t", "b\r\x1b[201~"},
+		"end of a paste":         {"\x1b[200~rm a", "\t\x1b[201~", "\r"},
+		"cut marker":             {"rm a\x1b[20", "\t0~b\r"},
+		"before the line":        {"\trm a\r"},
+		"before the end":         {"rm a\t\r"},
+		"no end yet":             {"rm a\tb"},
+		"escape, one read":       {"rm a\x1b 1/xyz\r"},
+		"escape, then the rest":  {"rm a", "\x1b", " 1/xyz\r"},
+		"escape takes the Enter": {"\x1b", "\r", "rm x\r"},
+		"escape takes a Ctrl-C":  {"\x1b", "\x03", "rm x\r"},
+		"arrow and Enter":        {"rm a", "\x1b[D\r"},
+		"arrow, then the rest":   {"rm a", "\x1b[D", "b\r"},
+		"marker behind escape":   {"rm a\x1b\x1b[200~x\r"},
+		"rest of a paste":        {"rm a\tb\rrm y\rrm z\r", "\r"},
+	}
+	for _, c := range unusedKeys {
+		cases[fmt.Sprintf("one read %q", c)] = []string{"rm a" + string(c) + "b\r"}
+	}
+	for name, keys := range cases {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t, nil, nil).run()
+				h.typ(keys...)
+				h.endsWith(refusal)
+				h.typ("\x03")
+				h.endsWith(refusal + "[1] alice@db:~$ ")
+				h.typ("\r", "\x10\r") // nor with the next Enter, nor from the history
+				require.Empty(t, h.commands())
+				h.typ("ls\r")
+				require.Equal(t, []string{"ls"}, h.commands())
+			})
+		})
+	}
+}
+
+// Such a key on its own does nothing, and an escape sequence what it always did: the line runs
+// with an Enter of its own. The next line, a paste and the other keys of the editor are as always.
+func TestConsoleUnusedKeyAlone(t *testing.T) {
+	for name, tc := range map[string]struct{ keys, want []string }{
+		"CR":                {[]string{"\t", "ls", "\r"}, []string{"ls"}},
+		"LF":                {[]string{"\t", "ls", "\n"}, []string{"ls"}},
+		"CRLF":              {[]string{"\t", "ls", "\r\n"}, []string{"ls"}},
+		"in the line":       {[]string{"rm a", "\t", "b", "\r"}, []string{"rm ab"}},
+		"held down":         {[]string{"rm a", "\t\t", "b", "\r"}, []string{"rm ab"}},
+		"after Ctrl-C":      {[]string{"rm a", "\t", "\x03", "ls\r"}, []string{"ls"}},
+		"Ctrl-C and more":   {[]string{"rm a", "\t", "\x03ls\r", "ls -l\r"}, []string{"ls -l"}},
+		"after a line":      {[]string{"ls", "\t", "\r", "ls -l\r"}, []string{"ls", "ls -l"}},
+		"behind the line":   {[]string{"ls\r\tb", "ls -l\r"}, []string{"ls", "ls -l"}},
+		"behind a Ctrl-C":   {[]string{"rm a\x03\tb", "ls\r"}, []string{"ls"}},
+		"paste":             {[]string{"\x1b[200~ls\x1b[201~\r"}, []string{"ls"}},
+		"paste, own marker": {[]string{"\x1b[200~", "ls\x1b[201~\r"}, []string{"ls"}},
+		"paste, cut marker": {[]string{"\x1b", "[200~ls\x1b[2", "01~\r"}, []string{"ls"}},
+		"arrows, delete":    {[]string{"l", "\x1b[D", "\x1b[C", "\x1b[3~", "\x1b[Hx\x1b[F", "s", "\r"}, []string{"xls"}},
+		"behind, an arrow":  {[]string{"ls\r\x1b[A", "ls -l\r"}, []string{"ls", "ls -l"}},
+		"keys, one read":    {[]string{"zz\x15yxls\x01\x04\x06\x7f\x05 bq\x08\x17-l\x02\x0b\x0c\x14\r"}, []string{"ls- "}},
+		"history, one read": {[]string{"ls\r", "\x10\x0e\x10 -l\r"}, []string{"ls", "ls -l"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t, nil, nil).run()
+				h.typ(tc.keys...)
+				require.Equal(t, tc.want, h.commands())
+				require.NotContains(t, h.screen.String(), refusal)
+			})
+		})
+	}
+}
+
+// A bare escape swallows what follows it, an Enter too. What runs then is what the screen shows.
+func TestConsoleEscapeRunsWhatIsShown(t *testing.T) {
+	for want, keys := range map[string][]string{
+		"m x":  {"\x1b", "\r", "rm x", "\r"},
+		"m y":  {"\x1b", "r", "m y", "\r"},
+		"m z":  {"\x1b", "\x03", "rm z", "\r"},
+		"rm b": {"rm ", "\x1b", "\t", "a", "b", "\r"},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			h := newHarness(t, nil, nil).run()
+			h.typ(keys...)
+			require.Equal(t, []string{want}, h.commands())
+			h.endsWith("\r\nalice@db:~$ " + want + "\r\nalice@db:~$ ")
+		})
+	}
+}
+
+// unusedKeys are the control characters x/term has no function for: it hands these alone to the
+// callback, and leaves them out.
+func TestUnusedKeysAreThoseOfTheEditor(t *testing.T) {
+	var got []byte
+	for c := range byte(0x80) {
+		if c >= ' ' && c != 0x7f {
+			continue
+		}
+		e := term.NewTerminal(struct {
+			io.Reader
+			io.Writer
+		}{strings.NewReader("a" + string(c) + "\r"), io.Discard}, "")
+		e.AutoCompleteCallback = func(_ string, _ int, key rune) (string, int, bool) {
+			if key == rune(c) {
+				got = append(got, c)
+			}
+			return "", 0, false
+		}
+		_, _ = e.ReadLine()
+	}
+	require.Equal(t, unusedKeys, string(got))
+}
+
+// Several reads may wait for the line editor: each counts for the line it is part of.
+func TestInputUnusedKeyWaiting(t *testing.T) {
+	read := func(feeds ...string) (line string, err error) {
+		in := &input{}
+		in.more = sync.NewCond(&in.mu)
+		in.arm()
+		for _, f := range feeds {
+			in.feed([]byte(f))
+		}
+		for b := make([]byte, 16); err == nil && !strings.HasSuffix(line, "\r"); {
+			var n int
+			n, err = in.Read(b)
+			line += string(b[:n])
+		}
+		require.Equal(t, err != nil, in.disarm(nil))
+		return line, err
+	}
+	_, err := read("rm a", "\t", "b\r")
+	require.ErrorIs(t, err, errLineRefused)
+	line, err := read("ls\r", "\t", "x\ty\r") // behind the line
+	require.NoError(t, err)
+	require.Equal(t, "ls\r", line)
+	_, err = read(strings.Repeat("a", maxWaiting), "a\r") // more than may wait
+	require.ErrorIs(t, err, errLineRefused)
 }
