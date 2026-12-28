@@ -21,7 +21,16 @@ A sign-up that nobody finished is removed about a day after its link expired. Th
 
 ## Change to a smaller plan
 
-The change itself deletes nothing. The next daily run deletes everything that is older than the new plan allows, also what was recorded under the old plan. This includes recordings in your own bucket. [Export](#export) what you want to keep before the change. The audit log of the organization shows a change by the operator as `cloud.plan.change`.
+A plan gets smaller in these ways. The audit log of the organization shows each of them:
+
+| Change | Audit event |
+| --- | --- |
+| A subscription ends, for example after a cancel | `billing.state` |
+| A plan was [frozen for non-payment](/cloud/billing/#when-a-payment-fails) for 14 days | `billing.state` |
+| An owner moves from Enterprise to Team | `billing.plan_change` |
+| The operator changes the plan | `cloud.plan.change` |
+
+The change itself deletes nothing. The next daily run deletes everything that is older than the new plan allows, also what was recorded under the old plan. This includes recordings in your own bucket. [Export](#export) what you want to keep before the change. A move between Team and Enterprise shortens no retention.
 
 The rest stays:
 
@@ -29,7 +38,7 @@ The rest stays:
 - The settings of an own recording bucket stay. New recordings go to the storage of Werbot Cloud. Recordings already in the bucket can be opened there until their period ends.
 - The settings of functions that the new plan lacks stay, but the functions stop. Some of them protect access, such as approval chains and masking. [What stops](/failure-modes/#a-function-leaves-a-plan-and-comes-back) lists them.
 
-People who sign in only through SAML or LDAP cannot sign in while the plan lacks these functions. Give them another way to sign in before the change.
+People who sign in only through SAML or LDAP cannot sign in while the plan lacks these functions. Give them another way to sign in before the change. When a plan is frozen, or you cancel the subscription, the owners get a letter first, with a [link that sets a password](/cloud/billing/#letters-and-passwords) if no owner could sign in on Free without SAML or LDAP. A change of the plan by an owner or by the operator sends no such letter, and Werbot refuses one after which no owner could sign in.
 
 ## Export
 
@@ -51,6 +60,7 @@ The operator of Werbot Cloud can suspend an organization. Everybody is signed ou
 - members can sign in again and read what their role allows, recordings included;
 - nobody can open a session or change a setting, apart from the decisions of the owners about [support access](/support-access/);
 - an owner can still start and download an export;
+- a subscription goes on and is billed. An owner can cancel it in the [Billing Portal](/cloud/billing/#the-billing-portal);
 - retention goes on, so old data is deleted as before.
 
 A suspension has no end date and does not lead to a deletion by itself. When the operator ends it, the organization can be used again. What the suspension ended does not come back by itself: people sign in, agents are started and MCP clients are connected again.
@@ -63,7 +73,7 @@ An owner deletes the organization under **Organization, Organization data** and 
 | --- | --- |
 | Time to restore a deleted organization | 30 days |
 
-In this time only owners can open the organization: they can read it, export it and restore it with **Restore** in the banner at the top. The retention of the plan and that of recordings wait meanwhile. The page shows the date of the removal. It can be later than 30 days when the storage has to keep a recording longer. After a restore people sign in, agents are started and MCP clients are connected again, as after a suspension. An owner of 3 organizations on Free cannot restore a fourth one on Free ([plans](/cloud/plans/)). A deletion by the operator can only be taken back by the operator.
+In this time only owners can open the organization: they can read it, export it and restore it with **Restore** in the banner at the top. The retention of the plan and that of recordings wait meanwhile. The page shows the date of the removal. It can be later than 30 days when the storage has to keep a recording longer. After a restore people sign in, agents are started and MCP clients are connected again, as after a suspension. An owner of 3 organizations on Free cannot restore a fourth one on Free ([plans](/cloud/plans/)). The deletion also [ends the subscription](/cloud/billing/#delete-the-organization) with its period. A deletion by the operator can only be taken back by the operator.
 
 After that date Werbot removes the recordings and exports in its storage, destroys the encryption key of the organization, and deletes its data and the accounts of members who belong to no other organization. This cannot be stopped or undone.
 

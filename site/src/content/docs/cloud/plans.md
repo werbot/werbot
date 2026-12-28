@@ -21,7 +21,7 @@ Free has the functions of the Community edition. An organization on Free also se
 
 ## Team and Enterprise
 
-Neither plan limits people, agents, gateway pools, relayed sessions or [retention](/cloud/data-lifecycle/#retention-by-plan), and both allow an own recording bucket. Team has the functions of the Community edition, Enterprise also those of [Werbot Enterprise](/enterprise/). An owner cannot change the plan in Werbot yet: the operator of Werbot Cloud does it.
+Neither plan limits people, agents, gateway pools, relayed sessions or [retention](/cloud/data-lifecycle/#retention-by-plan), and both allow an own recording bucket. Team has the functions of the Community edition, Enterprise also those of [Werbot Enterprise](/enterprise/). An owner subscribes and moves between these two plans under **Organization, Billing**: [Billing](/cloud/billing/).
 
 ## Above a limit
 

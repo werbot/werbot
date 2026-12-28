@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/instance"
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/orglife"
 )
@@ -93,6 +94,18 @@ func TestSiteCloudPages(t *testing.T) {
 	const day = 24 * time.Hour
 	assert.Contains(t, lifecycle, fmt.Sprintf("| Time to download a finished export | %d days |", orglife.ExportTTL/day))
 	assert.Contains(t, lifecycle, fmt.Sprintf("| Time to restore a deleted organization | %d days |", orglife.PendingDeletion/day))
+
+	_, billing := sitePage(t, dir+"billing.md")
+	for _, want := range []string{
+		"14-day trial", "14 days", fmt.Sprintf("%d organizations on Free", instance.FreeOrgsPerOwner),
+		"](/usage/)", "](/cloud/data-lifecycle/",
+	} {
+		assert.Contains(t, billing, want)
+	}
+	assert.Contains(t, plans, "](/cloud/billing/)")
+	assert.NotContains(t, plans, "cannot change the plan")
+	assert.Contains(t, lifecycle, "billing.state")
+	assert.Contains(t, lifecycle, "](/cloud/billing/")
 
 	enterprise, err := os.ReadFile("../../docs/enterprise.md")
 	require.NoError(t, err)
