@@ -107,9 +107,11 @@ type LoginResult struct {
 // Identity is the core identity service a module signs users in and
 // provisions them with. The methods that take tx change only rows of the
 // organization in the module's transaction tx, but for CreateUser and
-// CreateOrganization, which make a new account and a new organization; their
-// errors match the sdk errors above with errors.Is, and an error leaves tx for
-// the caller to roll back, unless the method says it keeps tx usable.
+// CreateOrganization, which make a new account and a new organization, and
+// MailOwners(ctx, tx, m, lost, linkOnly) (links int, err error) of
+// ownermail.go, which gives accounts password links; their errors match the
+// sdk errors above with errors.Is, and an error leaves tx for the caller to
+// roll back, unless the method says it keeps tx usable.
 type Identity interface {
 	// ExternalLogin signs in the user id that ref vouched for: the user linked
 	// to the subject, else the member with the verified email, else a new
@@ -290,6 +292,7 @@ type Identity interface {
 	// through one of them. A provider under a plan that nobody could tell counts, as it does
 	// at a sign-in. Never call it in a transaction or in ChangingMembers.
 	LearnOwnerPlans(ctx context.Context, orgID uuid.UUID) error
+	ownerMail
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()
 }

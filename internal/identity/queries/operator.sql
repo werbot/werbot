@@ -14,6 +14,14 @@ SELECT EXISTS (
         EXISTS (SELECT 1 FROM user_session s WHERE s.user_id = m.user_id AND s.expires_at > now() AND (s.org_id = m.org_id OR NOT s.idp_bound))
         OR EXISTS (SELECT 1 FROM cli_session c WHERE c.org_id = m.org_id AND c.user_id = m.user_id AND c.revoked_at IS NULL AND c.expires_at > now())));
 
+-- name: ListOwnersToMail :many
+-- The active owners, or the one user_id if it is one, by id: the order of their locks.
+SELECT u.id, u.email, (u.email_verified_at IS NOT NULL)::bool AS confirmed
+FROM membership m JOIN users u ON u.id = m.user_id
+WHERE m.org_id = @org_id AND m.role = 'owner' AND m.disabled_at IS NULL AND m.support_request_id IS NULL
+  AND (sqlc.narg('user_id')::uuid IS NULL OR m.user_id = sqlc.narg('user_id'))
+ORDER BY u.id;
+
 -- name: GetOrgName :one
 SELECT name FROM organization WHERE id = @id;
 

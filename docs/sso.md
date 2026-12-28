@@ -101,7 +101,7 @@ An LDAP provider counts only where the login page shows its form ([Requiring SSO
 
 The server does not ask whether a provider works. A new issuer, address or certificate is saved as you enter it: sign in through a changed or a new provider before you remove another one. Disabling an owner through SCIM, Shared Signals or a [recheck](#disabling-a-member) is not refused for this reason, because it ends the access of somebody who has left; only the last enabled owner stays enabled.
 
-An owner whose account came from a provider cannot set a password ([No password for IdP users](#no-password-for-idp-users)). Invite somebody who has no account yet as owner: they set a password when they accept. Or make a member who has a password an owner. Do this while the plan is active: a [frozen plan](failure-modes.md#a-frozen-plan) refuses new invitations and role changes, but SAML and LDAP providers can still be switched off or removed, except the last way in.
+An owner whose account came from a provider cannot set a password on their own ([No password for IdP users](#no-password-for-idp-users)). Invite somebody who has no account yet as owner: they set a password when they accept. Or make a member who has a password an owner. Do this while the plan is active: a [frozen plan](failure-modes.md#a-frozen-plan) refuses new invitations and role changes, but SAML and LDAP providers can still be switched off or removed, except the last way in.
 
 When no owner can sign in all the same, for example after a change of the plan or because the directory disabled every owner, whoever runs the server [invites a new owner](organizations.md#invite-an-owner-on-the-server).
 
@@ -166,7 +166,7 @@ Some Werbot actions still ask for a Werbot factor (TOTP or a passkey) even for a
 
 ## No password for IdP users
 
-A user created by an IdP has no password. `Login` answers as for a wrong password, a password reset request sends nothing, and `ChangePassword` fails with `FailedPrecondition`. The only way in is the IdP. So disabling the user at the IdP cannot be bypassed with a password reset by email.
+A user created by an IdP has no password. `Login` answers as for a wrong password, a password reset request sends nothing, and `ChangePassword` fails with `FailedPrecondition`. The only way in is the IdP. So disabling the user at the IdP cannot be bypassed with a password reset by email. There is one exception, for owners. When a module takes away what the identity providers of an organization need, such as with a smaller plan, and no active owner could sign in after that, Werbot mails each active owner with a proved address a link that sets a password once within 72 hours (`auth.password_link` in the audit log of the organization). The password belongs to the account: it works in every organization of the person where a password is allowed.
 
 ## Hourly check and CLI renewal
 

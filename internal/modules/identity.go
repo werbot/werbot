@@ -14,13 +14,14 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-func (m *module) Identity() sdk.Identity { return hostIdentity{svc: m.host.cfg.Identity} }
+func (m *module) Identity() sdk.Identity { return hostIdentity{svc: m.host.cfg.Identity, mod: m.m} }
 
 // hostIdentity is the identity service as modules see it: the methods of
 // the sdk with core errors turned into sdk errors.
 type hostIdentity struct {
 	sdk.Implemented
 	svc *identity.Service
+	mod sdk.Module // whose mail templates MailOwners takes
 }
 
 var _ sdk.Identity = hostIdentity{}
@@ -149,4 +150,12 @@ func (h hostIdentity) LearnOwnerPlans(ctx context.Context, orgID uuid.UUID) erro
 
 func (h hostIdentity) KeepsOwnerSignIn(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lost []sdk.Feature) error {
 	return sdkErr(h.svc.KeepsOwnerSignIn(ctx, tx, orgID, lost))
+}
+
+func (h hostIdentity) MailOwners(ctx context.Context, tx pgx.Tx, ml sdk.Mail, lost []sdk.Feature, linkOnly bool) (int, error) {
+	if _, ok := h.mod.MailTemplates[ml.Template]; !ok || len(ml.To) > 0 || len(ml.ToRoles) > 0 {
+		return 0, fmt.Errorf("a mail to the owners takes a template of the module and no recipients, not %q: %w", ml.Template, sdk.ErrInvalidArgument)
+	}
+	links, err := h.svc.MailOwners(ctx, tx, ml.OrgID, h.mod.Name+"."+ml.Template, ml.Data, lost, linkOnly)
+	return links, sdkErr(err)
 }

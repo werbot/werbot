@@ -47,6 +47,11 @@ func issueToken(ctx context.Context, st *dbq.Queries, kind string, c tokenClaims
 	if !ok {
 		return "", fmt.Errorf("unknown token kind %q", kind)
 	}
+	return issueTokenFor(ctx, st, kind, ttl, c)
+}
+
+// issueTokenFor is issueToken with a lifetime of its own.
+func issueTokenFor(ctx context.Context, st *dbq.Queries, kind string, ttl time.Duration, c tokenClaims) (string, error) {
 	raw, hash := newSecret()
 	err := st.CreateOneTimeToken(ctx, dbq.CreateOneTimeTokenParams{
 		TokenHash: hash, Kind: kind, OrgID: c.OrgID, UserID: c.UserID,

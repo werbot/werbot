@@ -55,6 +55,46 @@ func (q *Queries) ListOwners(ctx context.Context, orgID uuid.UUID) ([]ListOwners
 	return items, nil
 }
 
+const listOwnersToMail = `-- name: ListOwnersToMail :many
+SELECT u.id, u.email, (u.email_verified_at IS NOT NULL)::bool AS confirmed
+FROM membership m JOIN users u ON u.id = m.user_id
+WHERE m.org_id = $1 AND m.role = 'owner' AND m.disabled_at IS NULL AND m.support_request_id IS NULL
+  AND ($2::uuid IS NULL OR m.user_id = $2)
+ORDER BY u.id
+`
+
+type ListOwnersToMailParams struct {
+	OrgID  uuid.UUID
+	UserID *uuid.UUID
+}
+
+type ListOwnersToMailRow struct {
+	ID        uuid.UUID
+	Email     string
+	Confirmed bool
+}
+
+// The active owners, or the one user_id if it is one, by id: the order of their locks.
+func (q *Queries) ListOwnersToMail(ctx context.Context, arg ListOwnersToMailParams) ([]ListOwnersToMailRow, error) {
+	rows, err := q.db.Query(ctx, listOwnersToMail, arg.OrgID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOwnersToMailRow
+	for rows.Next() {
+		var i ListOwnersToMailRow
+		if err := rows.Scan(&i.ID, &i.Email, &i.Confirmed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSignInOrgs = `-- name: ListSignInOrgs :many
 SELECT DISTINCT h.org_id
 FROM membership a

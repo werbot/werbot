@@ -197,6 +197,7 @@ var cloudOutside = []string{
 	"CloudOperatorService/ListAbuse", "CloudOperatorService/ResolveAbuse", "CloudOperatorService/ListGatewayVersions",
 	"CloudOperatorService/GetCloudSettings", "CloudOperatorService/UpdateCloudSettings",
 	"CloudOperatorService/GetBillingSettings", "CloudOperatorService/SetBillingSettings",
+	"CloudOperatorService/SendPasswordLink",
 }
 
 // TestGateCloud: the sign-up and the operator of the cloud are served whatever the

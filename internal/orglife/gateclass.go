@@ -181,6 +181,7 @@ var procedures = map[string]served{
 	"/werbot.ee.v1.CloudOperatorService/UpdateCloudSettings": always,
 	"/werbot.ee.v1.CloudOperatorService/GetBillingSettings":  always,
 	"/werbot.ee.v1.CloudOperatorService/SetBillingSettings":  always,
+	"/werbot.ee.v1.CloudOperatorService/SendPasswordLink":    always,
 }
 
 // readsByName reports whether the procedure "/<service>/<method>", of the core or
