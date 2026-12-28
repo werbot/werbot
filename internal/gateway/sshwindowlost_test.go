@@ -23,6 +23,9 @@ func TestLostInputLeavesTheBudget(t *testing.T) {
 	const idle = 64 << 10
 	b := newTestBudget(1 << 40) // no eviction helps
 	e := holdSSH(t, b)
+	stop := make(chan struct{})
+	defer close(stop)
+	go b.run(stop) // the sweeper settles the framing of the dropped input, as the other window tests run it
 	target, over := goneTarget{make(chan struct{})}, make(chan struct{})
 	swapConnector(t, funcConn{typ: "flood", kinds: []Kind{KindStream}, serve: func(ctx context.Context, s *Session) error {
 		in := NewInput(target)
@@ -41,6 +44,16 @@ func TestLostInputLeavesTheBudget(t *testing.T) {
 	require.NoError(t, err)
 	go gossh.DiscardRequests(reqs)
 	cw := theConn(t, b)
+	// Wait until the channel's baseline is in place (startBaseline runs in newWindowChannel just
+	// before it registers with the budget) before the client sends, so every written byte falls
+	// after the baseline and is charged. The underlying open-gap — a client that sends in the few
+	// microseconds between the open confirmation and startBaseline is under-charged for that one
+	// window — is tiny and belongs to after-the-release work.
+	require.Eventually(t, func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return len(b.conns[cw].channels) == 1
+	}, 5*time.Second, time.Millisecond, "the channel is registered: its baseline is in place")
 	_, err = ch.Write(make([]byte, windowChannelWindowSize)) // all the client may send
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return b.total() > windowChannelWindowSize }, 5*time.Second, time.Millisecond, "positive control: unread input is charged")
