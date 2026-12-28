@@ -2,7 +2,6 @@ package pg
 
 import (
 	"context"
-	"math"
 	"reflect"
 	"runtime"
 	"slices"
@@ -25,7 +24,7 @@ import (
 func withPlaces(t *testing.T, n int, limit time.Duration) {
 	t.Helper()
 	places, old, wait := dearPlaces, dearLimit, waitLimit
-	dearPlaces, dearLimit, waitLimit = newQueue(n, places.most), limit, time.Minute
+	dearPlaces, dearLimit, waitLimit = sqlclass.NewQueue(n, 1), limit, time.Minute
 	t.Cleanup(func() { dearPlaces, dearLimit, waitLimit = places, old, wait })
 }
 
@@ -104,7 +103,7 @@ func TestContextEndsACostlyText(t *testing.T) {
 func TestCostlyTextWaitsForAPlace(t *testing.T) {
 	withPlaces(t, 1, dearLimit)
 	waitLimit = 300 * time.Millisecond
-	dearPlaces.run(t.Context(), "a", func() {
+	dearPlaces.Run(t.Context(), "a", func() {
 		start := time.Now()
 		if r := of(t.Context(), "b", endless(0)); !isTransientOpaque(r) || time.Since(start) < waitLimit {
 			t.Errorf("%v, transient %v, after %v", r.Classes, r.Transient, time.Since(start))
@@ -129,7 +128,7 @@ func TestCostlyTextsLeaveOthersTheirClass(t *testing.T) {
 			if places > 1 { // one person does not get them all
 				soon, stop := context.WithTimeout(ctx, time.Second)
 				defer stop()
-				if !dearPlaces.run(soon, "b", func() {}) {
+				if !dearPlaces.Run(soon, "b", func() {}) {
 					t.Error("no place is left for another person")
 				}
 			}
@@ -204,20 +203,5 @@ func TestFastFormGetsNoDearText(t *testing.T) {
 	of(t.Context(), "a", "select 1"+strings.Repeat(",a", 5000))
 	if s, p := scans.Load(), parses.Load(); s != 1 || p != 0 {
 		t.Errorf("%d scans and %d parses of a dear tree, want 1 and 0", s, p)
-	}
-}
-
-func TestDearCount(t *testing.T) {
-	for _, c := range []struct {
-		limit int64
-		cpus  int
-		want  int
-	}{
-		{math.MaxInt64, 8, 2}, {math.MaxInt64, 1, 1}, {math.MaxInt64, 3, 1},
-		{920 << 20, 8, 1}, {2 << 30, 8, 2}, {4 << 30, 8, 4}, {64 << 30, 64, 4}, {64 << 30, 4, 2}, {100 << 20, 8, 1},
-	} {
-		if got := dearCount(c.limit, c.cpus); got != c.want {
-			t.Errorf("limit %d MiB, %d CPUs: %d places, want %d", c.limit>>20, c.cpus, got, c.want)
-		}
 	}
 }

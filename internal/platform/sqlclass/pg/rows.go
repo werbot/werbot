@@ -53,7 +53,7 @@ func (j job) scanPart(sql string, size, limit int) (part tokens, end int, err er
 		if n <= 0 {
 			break
 		}
-		if !turns.run(j.wait, j.person, func() { part, err = j.e.tokens(sql[:n]) }) {
+		if !turns.Run(j.wait, j.person, func() { part, err = j.e.tokens(sql[:n]) }) {
 			return nil, 0, errBusy
 		}
 		if n == len(sql) || errors.Is(err, errBusy) {

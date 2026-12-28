@@ -86,7 +86,7 @@ func TestRowsNeedNoDearPlace(t *testing.T) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer cancel()
-	dearPlaces.run(ctx, "a", func() {
+	dearPlaces.Run(ctx, "a", func() {
 		for i := range 4 {
 			wg.Go(func() { of(ctx, "bcde"[i:i+1], endless(i)) })
 		}

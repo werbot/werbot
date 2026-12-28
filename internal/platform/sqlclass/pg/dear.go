@@ -4,9 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"math"
-	"runtime"
-	"runtime/debug"
 	"slices"
 	"time"
 
@@ -24,7 +21,7 @@ const turnPrice = 100_000
 // Tests shrink both.
 var (
 	// waitLimit is how long a text waits for its places in all.
-	waitLimit = 10 * time.Second
+	waitLimit = sqlclass.WaitLimit
 	// dearLimit is the time a text gets in the stoppable form: 1 MiB of rows
 	// with four numbers takes it six seconds.
 	dearLimit = 8 * time.Second
@@ -33,23 +30,11 @@ var (
 var (
 	// turns are the places of the fast form for texts over turnPrice. Half of
 	// the instances stay free for the shorter ones.
-	turns = newQueue(max(1, runtime.GOMAXPROCS(0)/2), math.MaxInt)
-	// dearPlaces are the places of the stoppable form. One person has one: who
-	// comes next would wait dearLimit for it.
-	dearPlaces = newQueue(dearCount(debug.SetMemoryLimit(-1), runtime.GOMAXPROCS(0)), 1)
+	turns = sqlclass.Turns
+	// dearPlaces are the places of the stoppable form. Its memory is not on the
+	// Go heap: GOMEMLIMIT does not see it.
+	dearPlaces = sqlclass.DearPlaces
 )
-
-// dearCount is how many texts the stoppable form parses at a time in a process
-// with GOMEMLIMIT limit: as many as fit into an eighth of it, 256 MiB when none
-// is set, on at most half of the CPUs, but always one. Their memory is not on
-// the Go heap: GOMEMLIMIT does not see it.
-func dearCount(limit int64, cpus int) int {
-	total := int64(256 << 20)
-	if limit != math.MaxInt64 {
-		total = limit / 8
-	}
-	return max(1, min(int(total/pgslow.MemoryLimit), cpus/2, 4))
-}
 
 // job is the classification of one text over turnPrice.
 type job struct {
@@ -79,7 +64,7 @@ func (e *engine) costly(sql string, price int, opt sqlclass.Options) (r sqlclass
 			return sqlclass.Opaque()
 		}
 	} else {
-		if !turns.run(wait, j.person, func() { r, all = e.fast(sql, price) }) {
+		if !turns.Run(wait, j.person, func() { r, all = e.fast(sql, price) }) {
 			return sqlclass.Transient()
 		}
 		if all == nil {
@@ -98,7 +83,7 @@ func (e *engine) costly(sql string, price int, opt sqlclass.Options) (r sqlclass
 func (j job) inPieces(parts []string) (r sqlclass.Result, ok bool) {
 	rs := make([]sqlclass.Result, len(parts))
 	for i, sql := range parts {
-		if !turns.run(j.wait, j.person, func() { rs[i] = j.e.piece(sql) }) || rs[i].Transient {
+		if !turns.Run(j.wait, j.person, func() { rs[i] = j.e.piece(sql) }) || rs[i].Transient {
 			return sqlclass.Transient(), true
 		}
 		if slices.Contains(rs[i].Classes, shellclass.Opaque) {
@@ -128,7 +113,7 @@ func (j job) parsed(ctx context.Context, p *pgslow.Parser) sqlclass.Result {
 // stoppable calls f with a parser of the stoppable form. A text that takes it
 // over dearLimit or its memory is opaque and costs no other text anything.
 func (j job) stoppable(f func(context.Context, *pgslow.Parser) sqlclass.Result) (r sqlclass.Result) {
-	ok := dearPlaces.run(j.wait, j.person, func() {
+	ok := dearPlaces.Run(j.wait, j.person, func() {
 		p, err := pgslow.New(j.ctx)
 		if err != nil {
 			r = sqlclass.Transient()

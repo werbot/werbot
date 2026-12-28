@@ -19,10 +19,12 @@ import (
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/wasilibs/wazero-helpers/allocator"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
 // MemoryLimit bounds the memory of one Parser; a text that needs more fails.
-const MemoryLimit = 128 << 20
+const MemoryLimit = sqlclass.DearMemory
 
 const wasmPage = 64 << 10
 

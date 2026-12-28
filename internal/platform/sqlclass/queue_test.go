@@ -1,4 +1,4 @@
-package pg
+package sqlclass
 
 import (
 	"context"
@@ -16,11 +16,11 @@ func TestQueueIsFair(t *testing.T) {
 		want         string
 	}{{1, 1, "abcabaa"}, {2, 2, "aabcaba"}, {2, 1, "abcabaa"}} {
 		synctest.Test(t, func(t *testing.T) {
-			q := newQueue(c.places, c.most)
+			q := NewQueue(c.places, c.most)
 			got := make(chan string, 7)
 			for _, p := range []string{"a", "a", "a", "a", "b", "c", "b"} {
 				go func() {
-					q.take(t.Context(), p)
+					q.take(t.Context(), p, false)
 					got <- p
 				}()
 				synctest.Wait()
@@ -45,24 +45,42 @@ func TestQueueIsFair(t *testing.T) {
 // Who stops waiting gets no place, and a panic gives its place back.
 func TestQueueGivesUp(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		q := newQueue(1, 1)
+		q := NewQueue(1, 1)
 		done := make(chan struct{})
-		go q.run(t.Context(), "a", func() { <-done })
+		go q.Run(t.Context(), "a", func() { <-done })
 		synctest.Wait()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		start := time.Now()
-		if q.run(ctx, "b", func() { t.Error("it ran") }) || time.Since(start) != time.Second {
+		if q.Run(ctx, "b", func() { t.Error("it ran") }) || time.Since(start) != time.Second {
 			t.Errorf("no refusal after a second, but after %v", time.Since(start))
 		}
 		close(done)
 		synctest.Wait()
 		func() {
 			defer func() { _ = recover() }()
-			q.run(t.Context(), "c", func() { panic("x") })
+			q.Run(t.Context(), "c", func() { panic("x") })
 		}()
-		if !q.run(t.Context(), "d", func() {}) || q.free != 1 || len(q.waiting) != 0 {
+		if !q.Run(t.Context(), "d", func() {}) || q.free != 1 || len(q.waiting) != 0 {
 			t.Error("the place is not free")
+		}
+	})
+}
+
+// A text that is to run alone waits for the other place of its person, though
+// the queue would give that person more.
+func TestQueueRunsAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q := NewQueue(3, 3)
+		q.Run(t.Context(), "a", func() {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			if q.RunAlone(ctx, "a", func() {}) || !q.RunAlone(t.Context(), "b", func() {}) || !q.Run(t.Context(), "a", func() {}) {
+				t.Error("want no place for a alone, one for b alone and a second one for a")
+			}
+		})
+		if !q.RunAlone(t.Context(), "a", func() {}) {
+			t.Error("no place for a alone after its other text")
 		}
 	})
 }
