@@ -22,5 +22,5 @@ UPDATE membership SET sessions_revoked_at = clock_timestamp()
 WHERE org_id = @org_id AND user_id = @user_id AND disabled_at IS NULL;
 
 -- name: EnableMembership :execrows
-UPDATE membership SET disabled_at = NULL, disabled_reason = NULL
+UPDATE membership SET disabled_at = NULL, disabled_reason = NULL, enabled_at = now()
 WHERE org_id = @org_id AND user_id = @user_id AND disabled_at IS NOT NULL;

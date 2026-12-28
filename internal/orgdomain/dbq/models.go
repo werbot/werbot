@@ -485,6 +485,7 @@ type Membership struct {
 	SessionsRevokedAt *time.Time
 	ExpiresAt         *time.Time
 	SupportRequestID  *uuid.UUID
+	EnabledAt         *time.Time
 }
 
 type MfaChallenge struct {

@@ -1721,7 +1721,7 @@
 	"orgdata_delete_done": "The organization is marked for deletion. Its data is removed on {date} at the earliest. Sign in again to restore it.",
 	"settings_usage_title": "Usage",
 	"settings_usage_hint": "A person or agent is active on a day when they act: any audit event they cause counts. System actions are not counted.",
-	"settings_usage_places": "People who joined and agents created in the last 30 days also take a place, even before they are active.",
+	"settings_usage_places": "People who joined or were enabled again and agents created in the last 30 days also take a place, even before they are active.",
 	"usage_period_days": "{days} days",
 	"usage_empty": "Nobody was active in this period",
 	"usage_col_name": "Name",

@@ -29,7 +29,7 @@ The daily `usage.prune` job deletes days older than 400. Legal holds do not cove
 
 | Limit | What takes a place | What a full limit refuses |
 | --- | --- | --- |
-| `active_humans` | people active in the last 30 days, and enabled members who joined in them | a new invitation, accepting one, the first login through an identity provider that creates a member, creating a member through SCIM (also with `active: false`), enabling a disabled member |
+| `active_humans` | people active in the last 30 days, and enabled members who joined or were enabled again in them | a new invitation, accepting one, the first login through an identity provider that creates a member, creating a member through SCIM (also with `active: false`), enabling a disabled member |
 | `active_agents` | agents active in the last 30 days, and agents created in them that are not frozen | creating an agent (web UI, `werbot agent`, consent), unfreezing one |
 | `gateway_pools` | every pool of the organization, the pool `local` included | creating a pool |
 | `relay_connections` | sessions of any kind opened over a relayed SSH connection (web terminals do not count), and the connections a replica is [relaying](gateway.md#relay) | a new relayed SSH connection |
@@ -42,13 +42,13 @@ The window of 30 days is in UTC days, today included. A limit of 0 allows nothin
 
 Somebody active in the last 30 days keeps a place for those 30 days, also after the member was disabled or removed, or the agent frozen or deleted. Removing somebody therefore does not free a place at once. Somebody who was not active in those days is different: disabling or removing such a member, or freezing or deleting such an agent, frees the place at once.
 
-A member who joined and an agent created in the last 30 days take a place before they first act. Without this, any number of them could be added before the first one becomes active. The usage page counts only the active ones, so it can show 3 of 5 while a new invitation is refused: two members were created through SCIM and have not signed in yet. The warning banner also compares only active people and agents, so a refusal can come without a banner.
+A member who joined or was enabled again and an agent created in the last 30 days take a place before they first act. Without this, any number of them could be added before the first one becomes active. The usage page counts only the active ones, so it can show 3 of 5 while a new invitation is refused: two members were created through SCIM and have not signed in yet. The warning banner also compares only active people and agents, so a refusal can come without a banner.
 
 An invitation takes no place. Accepting it is checked again, so an invitation sent while there was room can be refused later.
 
 Somebody who was active in the last 30 days is let in again although the limit is full: accepting an invitation, being provisioned again through SCIM, or being enabled. Sending that person a new invitation is still refused, because Werbot checks an invitation before it knows who will accept it.
 
-Enabling a member who joined more than 30 days ago and was not active takes no place until that member acts, and neither does unfreezing such an agent. Both are refused at a full limit, but several in a row while there is room can take the organization over the limit.
+A member who is enabled again takes a place at once, also one who joined more than 30 days ago and was not active. Unfreezing an agent that was created more than 30 days ago and was not active takes no place until the agent acts. It is refused at a full limit, but several unfreezes in a row while there is room can take the organization over the limit.
 
 An organization always gets its first owner: the setup, creating an organization, and accepting an owner invitation while the organization has no enabled owner are not refused.
 

@@ -50,7 +50,7 @@ func (q *Queries) DisableMembership(ctx context.Context, arg DisableMembershipPa
 }
 
 const enableMembership = `-- name: EnableMembership :execrows
-UPDATE membership SET disabled_at = NULL, disabled_reason = NULL
+UPDATE membership SET disabled_at = NULL, disabled_reason = NULL, enabled_at = now()
 WHERE org_id = $1 AND user_id = $2 AND disabled_at IS NOT NULL
 `
 
