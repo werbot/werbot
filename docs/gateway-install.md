@@ -168,7 +168,7 @@ The chart starts a `StatefulSet` of gateways and, for `joinToken`, a Secret. It 
 | `replicas` | `1` | Every replica enrolls on its own, so the token needs `max_uses` of at least this number. |
 | `persistence.size` | `2Gi` | Volume per replica. Kubernetes does not let `helm upgrade` change it. |
 | `resources` | none | Pod resources. |
-| `extraEnv` | none | More [variables of the gateway](configuration.md#gateway-werbot-server-gateway), for example `--set 'extraEnv[0].name=WERBOT_GATEWAY_MAX_SESSIONS_PER_USER' --set-string 'extraEnv[0].value=0'`. Set `GOMEMLIMIT` the same way when the pod has a memory limit: 90% of it from 4 GiB up, `1400MiB` at 2 GiB and `920MiB` at 1 GiB ([scaling.md](scaling.md#resources)). |
+| `extraEnv` | none | More [variables of the gateway](configuration.md#gateway-werbot-server-gateway), for example `--set 'extraEnv[0].name=WERBOT_GATEWAY_MAX_SESSIONS_PER_USER' --set-string 'extraEnv[0].value=0'`. Set `GOMEMLIMIT` the same way when the pod has a memory limit: 90% of it (a 1 GiB limit gives `920MiB`), except `1400MiB` at 2 GiB, where 90% ran the gateway out of memory in a load test ([scaling.md](scaling.md#resources)). |
 
 - A token given with `--set` stays in the Helm release and in your shell history. Put it in a Secret and pass `existingSecret` to keep it out.
 - The token is spent on the first start. A pod that was down until its certificate expired (8 to 24 hours, depending on its last renewal) needs a new token.

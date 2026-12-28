@@ -177,7 +177,7 @@ A pool is a name in the UI and the `gateway_id` of a resource; its processes are
 ## Resources
 
 - CPU: give each server replica at least one CPU. With less, a sign-in can sometimes be answered `busy, try again later` (503 with `Retry-After`; through a redirect provider the sign-in page says that the server is busy) and has to be repeated: password hashing needs the CPU that the other sign-ins wait for.
-- `GOMEMLIMIT`: 90% of the container memory limit from 4 GiB up, but less below that, because `GOMEMLIMIT` bounds the memory of the Go process, not the socket buffers of the kernel, which count in the container too. Use `920MiB` with a 1 GiB limit and `1400MiB` with a 2 GiB limit, not 90%. In a load test with many waiting connections the socket buffers took 177 to 338 MiB, and a container with 1 GiB was not enough, neither with `920MiB` nor with `700MiB`. At 2 GiB, `1843MiB` (90%) ran the gateway out of memory in our load test (load2g and steady2g died 3 of 3, at 310 to 361 s), while `1400MiB` lived every time; even so the non-reclaimable memory then peaked about 1,700 MiB, a reserve of only about 130 to 150 MiB below the 2 GiB limit, kept clear by the kernel reclaiming file cache. Raise the container above 2 GiB for more reserve.
+- `GOMEMLIMIT`: 90% of the container memory limit (a 1 GiB limit gives `920MiB`), except a 2 GiB limit, where set `1400MiB`, not 90%: 90% of 2 GiB (`1843MiB`) ran the gateway out of memory in our load test (three runs of three, at 310 to 361 s), while `1400MiB` lived every time. `GOMEMLIMIT` bounds the memory of the Go process, not the socket buffers of the kernel, which count in the container too (177 to 338 MiB in the load test); a lower `GOMEMLIMIT` does not make them smaller. A container with 1 GiB was not enough in that load test with either `920MiB` or `700MiB`, so give a gateway with many busy users 2 GiB or more. Even at 2 GiB with `1400MiB` the non-reclaimable memory peaked about 1,700 MiB, a reserve of only about 130 to 150 MiB below the limit, kept clear by the kernel reclaiming file cache; raise the container further for more reserve.
 - Open files: `ulimit -n` at least 4 × `WERBOT_GATEWAY_MAX_SESSIONS` (default 10000, so 40000) plus 32 × the expected UDP sessions (up to 32 sockets per UDP session). Go raises the soft limit to the hard limit, so the hard limit matters: compose `ulimits: { nofile: 65536 }`, systemd `LimitNOFILE=65536`.
 - A gateway process divides `GOMEMLIMIT` into shares:
 
@@ -188,8 +188,8 @@ A pool is a name in the UI and the `gateway_id` of a resource; its processes are
   | `700MiB` | 175 MiB | 262 MiB | 262 MiB | 57 | 96 |
   | `920MiB` (90% of 1 GiB) | 230 MiB | 345 MiB | 345 MiB | 75 | 127 |
   | `1600MiB` | 400 MiB | 600 MiB | 600 MiB | 137 | 232 |
-  | `1400MiB` (2 GiB; prefer this over 90%) | 350 MiB | 525 MiB | 525 MiB | 115 | 195 |
-  | `1843MiB` (90% of 2 GiB; too high, see the note below) | 460 MiB | 691 MiB | 691 MiB | 163 | 277 |
+  | `1400MiB` (set this at 2 GiB) | 350 MiB | 525 MiB | 525 MiB | 115 | 195 |
+  | `1843MiB` (90% of 2 GiB; too high, see the note above) | 460 MiB | 691 MiB | 691 MiB | 163 | 277 |
 
   The table says how the memory is divided, not that a machine of that size is enough.
 
