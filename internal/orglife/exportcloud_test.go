@@ -12,6 +12,7 @@ import (
 // cloudTables are the tables with an org_id of the module cloud of werbot-ee.
 const cloudTables = `
 CREATE TABLE ee_cloud_org_plan (org_id uuid, plan text, state text, stripe_customer text, stripe_subscription text,
+	checkout_session text,
 	trial_end timestamptz, frozen_at timestamptz, period_start timestamptz, period_end timestamptz, updated_at timestamptz);
 CREATE TABLE ee_cloud_abuse (id uuid DEFAULT uuidv7(), org_id uuid, email text, ip inet, reason text, status text,
 	resolved_by uuid, resolved_at timestamptz, created_at timestamptz);
@@ -29,8 +30,8 @@ func TestExportCloudTables(t *testing.T) {
 	t.Parallel()
 	r := newExportRig(t, "")
 	r.ddl(t, cloudTables)
-	r.exec(t, `INSERT INTO ee_cloud_org_plan (org_id, plan, state, stripe_customer, stripe_subscription) VALUES
-		($1, 'team', 'active', 'leak-1', 'leak-2'), ($2, 'enterprise', 'active', '', '')`, r.a.ID, r.b.ID)
+	r.exec(t, `INSERT INTO ee_cloud_org_plan (org_id, plan, state, stripe_customer, stripe_subscription, checkout_session) VALUES
+		($1, 'team', 'active', 'leak-1', 'leak-2', 'leak-4'), ($2, 'enterprise', 'active', '', '', '')`, r.a.ID, r.b.ID)
 	r.exec(t, `INSERT INTO ee_cloud_abuse (org_id, email, ip, reason, status, resolved_by) VALUES
 		($1, 'leak-3@example.test', '192.0.2.7', 'rate_ip', 'resolved', $3), ($2, '', NULL, 'disposable', 'open', NULL)`, r.a.ID, r.b.ID, r.b.Owner)
 

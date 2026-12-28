@@ -9,6 +9,7 @@ var eeUnexportedColumns = map[string]string{
 	"ee_cloud_abuse.email":                  "of a person who tried to sign up, not of the organization",
 	"ee_cloud_abuse.ip":                     "of a person who tried to sign up, not of the organization",
 	"ee_cloud_abuse.resolved_by":            "an instance admin",
+	"ee_cloud_org_plan.checkout_session":    "id at the payment provider",
 	"ee_cloud_org_plan.stripe_customer":     "id at the payment provider",
 	"ee_cloud_org_plan.stripe_subscription": "id at the payment provider",
 
