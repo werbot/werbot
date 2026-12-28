@@ -72,8 +72,8 @@ func (s *Service) limitBreakGlass(ctx context.Context, p principal.Principal, ke
 	return errTooManyAsks
 }
 
-// admit counts new command or plan a (stamped) and then asks the policy context providers
-// about it.
+// admit counts new command a (stamped) and then asks the policy context providers about it.
+// A plan is counted earlier, before its steps are evaluated.
 func (s *Service) admit(ctx context.Context, a *Approval) error {
 	if err := s.limitAsks(ctx, askKey(a.OrgID, a.RequesterID), AsksPerMinute); err != nil {
 		return err

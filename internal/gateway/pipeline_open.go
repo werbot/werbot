@@ -61,8 +61,13 @@ func (p *Pipeline) openSlot(ctx context.Context, r OpenRequest, s *Session) erro
 		p.deny(ctx, r, req, err)
 		return p.reject(err)
 	}
-	if !p.stillAllowed(s.ID) { // no denial: the end of the session tells it
-		p.finish(ctx, s, string(causeRevoked))
+	switch err := p.stillAllowed(ctx, s.ID); { // no denial: the end of the session tells it
+	case errors.Is(err, ErrBusy):
+		p.abort(s)
+		return p.reject(err)
+	case err != nil:
+		cause, _ := errors.AsType[endCause](err) // each is one, or wraps one with a text for the client
+		p.finish(ctx, s, string(cause))
 		return ErrDenied
 	}
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
@@ -83,6 +88,13 @@ func (p *Pipeline) openSlot(ctx context.Context, r OpenRequest, s *Session) erro
 		return err
 	}
 	return nil
+}
+
+// causeOf is why the session id, not yet bound, has ended; nil: it goes on.
+func (a *activeSessions) causeOf(id uuid.UUID) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.sessions[id].cause // added by Open
 }
 
 // start records the session of req on the server (startErr maps a

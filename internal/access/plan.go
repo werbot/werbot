@@ -115,6 +115,9 @@ func (s *Service) ProposePlan(ctx context.Context, p principal.Principal, in Pla
 	if err != nil {
 		return Approval{}, err
 	}
+	if err := s.limitAsks(ctx, askKey(p.OrgID, p.UserID), AsksPerMinute); err != nil { // before the steps: their texts cost time and memory
+		return Approval{}, err
+	}
 	steps, err := s.evaluateSteps(ctx, p, in.Steps, res)
 	if err != nil {
 		return Approval{}, err
@@ -134,7 +137,7 @@ func (s *Service) newPlan(ctx context.Context, a Approval, runEnd time.Time) (Ap
 		return Approval{}, err
 	}
 	stamp(&a)
-	if err := s.admit(ctx, &a); err != nil {
+	if _, err := s.contextFor(ctx, &a); err != nil {
 		return Approval{}, err
 	}
 	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st *dbq.Queries, tx pgx.Tx) error {

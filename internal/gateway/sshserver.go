@@ -45,7 +45,7 @@ type sshFront struct {
 }
 
 func newSSHFront(cfg Config, hostKey gossh.Signer, logger *slog.Logger) *sshFront {
-	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: 5 * time.Minute, answerGrace: windowAnswerGrace, window: sshWindow, logins: newLoginLimit(cfg.Metrics, logger)}
+	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: leftLimit, answerGrace: windowAnswerGrace, window: sshWindow, logins: newLoginLimit(cfg.Metrics, logger)}
 }
 
 // Serve accepts SSH connections on ln until ctx ends, then closes ln. It may run

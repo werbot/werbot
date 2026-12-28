@@ -60,6 +60,18 @@ func (q *Queue) RunAlone(ctx context.Context, person string, f func()) bool {
 	return q.run(ctx, person, true, f)
 }
 
+// TryAlone is RunAlone without the wait: false when no place is free for person now.
+func (q *Queue) TryAlone(person string, f func()) bool {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // take still gives a free place
+	if !q.take(ctx, person, true) {
+		return false
+	}
+	defer q.give(person)
+	f()
+	return true
+}
+
 func (q *Queue) run(ctx context.Context, person string, alone bool, f func()) bool {
 	if ctx.Err() != nil || !q.take(ctx, person, alone) {
 		return false

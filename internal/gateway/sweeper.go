@@ -14,6 +14,7 @@ import (
 	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
 	"github.com/werbot/werbot/internal/connector/site"
 	"github.com/werbot/werbot/internal/connector/site/presets"
+	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
 const (
@@ -121,6 +122,12 @@ type evaluation struct {
 	accessEnds time.Time // of the support access, as in tracked; read by granted
 }
 
+// connect is e without its command: recheck then decides the connection only.
+func (e evaluation) connect() evaluation {
+	e.req = connectOf(e.req)
+	return e
+}
+
 // reevaluate asks the current policy again for every session (all) or for those
 // allowed on an older snapshot; a refused one ends with access_revoked.
 func (p *Pipeline) reevaluate(now time.Time, all bool) {
@@ -136,34 +143,23 @@ func (p *Pipeline) reevaluate(now time.Time, all bool) {
 
 // stillAllowed asks the current policy again for the session id, just opened,
 // when it was allowed on an older snapshot: the server may let its start wait.
-// A later snapshot finds the session tracked, so the sweeper ends it.
-func (p *Pipeline) stillAllowed(id uuid.UUID) bool {
-	pol := p.ctl.Policy()
+// A later snapshot finds the session tracked, so the sweeper ends it. The error is why the
+// session ended, by this answer or meanwhile, or ErrBusy: its long command got no place.
+// The sweeper takes none: a running session does not end because others are busy.
+func (p *Pipeline) stillAllowed(ctx context.Context, id uuid.UUID) error {
 	e, version := p.active.evaluationOf(id)
-	if version == pol.Version() {
-		return true
+	if version == p.ctl.Policy().Version() {
+		return nil
 	}
-	req, ok := recheck(pol, e, time.Now())
-	p.active.reevaluated(id, pol.Version(), req, ok, p.cfg)
-	return ok
-}
-
-// granted reports, also after session id is over, whether the current policy and the
-// time of a support access would still allow it.
-func (p *Pipeline) granted(id uuid.UUID) func() bool {
-	e, _ := p.active.evaluationOf(id)
-	return func() bool {
-		pol, now := p.ctl.Policy(), time.Now()
-		if !e.accessEnds.IsZero() && !now.Before(e.accessEnds) {
-			return false
-		}
-		if pol == nil {
-			return true
-		}
-		_, cause := p.stale(now)
-		_, ok := recheck(pol, e, now)
-		return ok && cause == nil
+	placed := sqlclass.CheckLong(ctx, e.req.User.ID.String(), e.req.Command, func() {
+		pol := p.ctl.Policy() // read here: the rules may have changed again during the wait
+		req, ok := recheck(pol, e, time.Now())
+		p.active.reevaluated(id, pol.Version(), req, ok, p.cfg)
+	})
+	if cause := p.active.causeOf(id); cause != nil || placed {
+		return cause
 	}
+	return ErrBusy
 }
 
 // evaluationOf is the evaluation of the opened session id and the policy version

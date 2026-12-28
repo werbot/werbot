@@ -196,7 +196,7 @@ func parse(src string, depth int) (f *syntax.File, exact, ok bool) {
 	if depth > maxDepth || len(src) > maxCommand || strings.TrimSpace(src) == "" {
 		return nil, false, false
 	}
-	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash), syntax.KeepComments(true)).Parse(strings.NewReader(src), "")
+	f, err := parseBounded(src)
 	if err != nil {
 		return nil, false, false
 	}

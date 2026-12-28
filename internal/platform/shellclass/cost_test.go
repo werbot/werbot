@@ -48,19 +48,38 @@ func TestNestedClausesKeepTheFolderToTheLimit(t *testing.T) {
 // on the host slows both sides.
 func TestManyOptionsAndNamesCostInProportion(t *testing.T) {
 	c := mustNew(t)
-	cost := func(text string) time.Duration {
-		best := time.Hour
-		for range 3 {
-			start := time.Now()
-			c.Analyze(text, corpusHost, "~")
-			best = min(best, time.Since(start))
-		}
-		return best
-	}
+	cost := func(text string) time.Duration { return took(c, text) }
 	for _, name := range []string{"cp", "sed", "awk"} {
 		options, names := strings.Repeat(" -m", 8000), strings.Repeat(" a", 8000)
 		if both, apart := cost(name+options+names), cost(name+options)+cost(name+names); both > 5*apart {
 			t.Errorf("%s: %v for options and names together, %v apart", name, both, apart)
+		}
+	}
+}
+
+// took is the time that analyzing text takes, the best of three.
+func took(c *Classifier, text string) time.Duration {
+	best := time.Hour
+	for range 3 {
+		start := time.Now()
+		c.Analyze(text, corpusHost, "~")
+		best = min(best, time.Since(start))
+	}
+	return best
+}
+
+// Input class "one long word of bytes that may begin a pattern" takes about as long as a word of
+// letters: what follows is not searched again for each of them.
+func TestLongPatternWordCostsInProportion(t *testing.T) {
+	c := mustNew(t)
+	const n = 32 << 10
+	letters := took(c, "echo "+strings.Repeat("a", n))
+	for _, word := range []string{
+		strings.Repeat("[", n), strings.Repeat("{", n), strings.Repeat("{", n) + "}", strings.Repeat("{a", n/2) + "}",
+		strings.Repeat("{}", n/2), "]" + strings.Repeat("[", n),
+	} {
+		if cost := took(c, "echo "+word); cost > 40*letters {
+			t.Errorf("%.6q… takes %v, letters %v", word, cost, letters)
 		}
 	}
 }
@@ -113,6 +132,7 @@ func TestLongFolderIsUnknown(t *testing.T) {
 	for name, in := range map[string]struct{ head, folder, tail, at, over string }{
 		"cd":             {"cd ", folder, " && cat ../x /b", "r:/b r:/x", "? r:/b"},
 		"out by ..":      {"cd ", folder, " && cat ../etc/x", "r:/etc/x", "?"},
+		"two-byte name":  {"cd ", "/" + strings.Repeat("é", maxPathLen/2-1) + "a", " && cat ../x /b", "r:/b r:/x", "? r:/b"},
 		"cd from home":   {"cd ", home, " && cat ../x /b", "r:/b r:~/x", "? r:/b"},
 		"second cd":      {"cd ", folder, " && cd ../c && cat x", "r:/c/x", "?"},
 		"script":         {"cd ", folder, " && bash -c 'cat ../x /b'", "r:/b r:/x", "? r:/b"},

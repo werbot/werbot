@@ -1,6 +1,7 @@
 package sqlclass
 
 import (
+	"context"
 	"math"
 	"runtime"
 	"runtime/debug"
@@ -12,6 +13,8 @@ const (
 	DearMemory = 128 << 20
 	// WaitLimit is how long a text waits for its places in all.
 	WaitLimit = 10 * time.Second
+	// longText is the longest text CheckLong lets through without a place.
+	longText = 4 << 10
 )
 
 var (
@@ -32,4 +35,29 @@ func dearCount(limit int64, cpus int) int {
 		total = limit / 8
 	}
 	return max(1, min(int(total/DearMemory), cpus/2, 4))
+}
+
+// Long reports whether CheckLong waits with text.
+func Long(text string) bool { return len(text) > longText }
+
+// CheckLong calls check, which parses text, a command for a shell that person sent. A long
+// one waits for one of the Turns, and a person has one at a time; false: it got none until
+// ctx ended or WaitLimit was over.
+func CheckLong(ctx context.Context, person, text string, check func()) bool {
+	if !Long(text) {
+		check()
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, WaitLimit)
+	defer cancel()
+	return Turns.RunAlone(ctx, person, check)
+}
+
+// TryLong is CheckLong without the wait.
+func TryLong(person, text string, check func()) bool {
+	if !Long(text) {
+		check()
+		return true
+	}
+	return Turns.TryAlone(person, check)
 }

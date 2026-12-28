@@ -3,6 +3,7 @@ package app
 import (
 	"log/slog"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,8 +14,10 @@ import (
 
 	connectorv1 "github.com/werbot/werbot/gen/werbot/connector/v1"
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/sqlclass"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/tunnel"
 )
@@ -122,4 +125,25 @@ func TestSupportStartAfterMembership(t *testing.T) {
 func (s supportPolicy) bindStaff(t *testing.T) {
 	t.Helper()
 	s.bind(s.owner, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: s.staff.String(), ResourceId: s.f.ResourceID.String()})
+}
+
+// TestSupportStartWithoutAPlace: a long command of support that finds no place to be checked
+// in is refused with the reason, as an outage and not as a denial, and leaves no row; a short
+// one starts meanwhile.
+func TestSupportStartWithoutAPlace(t *testing.T) {
+	s := newSupportPolicy(t)
+	s.bindStaff(t)
+	in := s.starts(s.staff, "exec")
+	in.Command = "ls" + strings.Repeat(" /srv", 1000)
+	require.NoError(t, s.begin(t, in), "control")
+
+	old := sqlclass.Turns
+	sqlclass.Turns = sqlclass.NewQueue(0, 1)
+	t.Cleanup(func() { sqlclass.Turns = old })
+	before := dbtest.Rows(t, s.pool, s.f.OrgID)
+	err := s.begin(t, in) // after sqlclass.WaitLimit
+	assert.ErrorContains(t, err, "too many long commands are checked, try again later")
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(apperr.ToConnect(err)))
+	assert.Equal(t, before, dbtest.Rows(t, s.pool, s.f.OrgID))
+	require.NoError(t, s.start(t, s.staff, "exec", "", nil), "a short command")
 }

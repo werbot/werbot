@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/shellclass"
+	"github.com/werbot/werbot/internal/platform/sqlclass"
 	"github.com/werbot/werbot/internal/policy/dbq"
 )
 
@@ -32,6 +33,9 @@ type CommandResult struct {
 	// up, busy): its [opaque] and Decision say nothing about the text.
 	Transient bool
 }
+
+// errNoTurn refuses a long command that found no place to be checked in.
+var errNoTurn = fmt.Errorf("too many long commands are checked, try again later: %w", apperr.ErrUnavailable)
 
 // maxCwdBytes bounds the cwd of TestCommand.
 const maxCwdBytes = 1024
@@ -67,7 +71,10 @@ func (s *Service) testCommand(ctx context.Context, orgID uuid.UUID, sub subject,
 		return CommandResult{}, fmt.Errorf("resource type has no exec or query action: %w", apperr.ErrFailedPrecondition)
 	}
 	c.req.Kind = "exec"
-	out, err := c.analyzed(command, cwd)
+	var out CommandResult
+	if !sqlclass.CheckLong(ctx, actor(ctx).String(), command, func() { out, err = c.analyzed(command, cwd) }) {
+		err = errNoTurn
+	}
 	if err != nil {
 		return CommandResult{}, err
 	}

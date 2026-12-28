@@ -12,6 +12,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/shellclass"
+	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
 // Errors of a command the approvers refused or did not decide in time.
@@ -134,38 +135,60 @@ func (p *Pipeline) authorizeCommand(ctx context.Context, pol *Policy, req Access
 	if req.Action == "" {
 		return pol, req, nil
 	}
-	req = pol.withCommand(req, in)
-	d := pol.Decide(req)
+	var d Decision
+	var err error
+	if sqlclass.Long(in.Text) { // it waits for its place
+		pol, req, d, err = p.decideAgain(ctx, req, in)
+	} else {
+		req = pol.withCommand(req, in)
+		d = pol.Decide(req)
+	}
 	switch {
-	case d.Allow:
-		return pol, req, nil
+	case err != nil || d.Allow:
+		return pol, req, err
 	case !slices.Equal(d.Obligations, []string{ObligationApproval}):
 		return pol, req, &CommandDeniedError{Err: ErrDenied, Message: d.Message, Reasons: d.Reasons}
 	}
 	if err := p.approve(ctx, req, d, in.script(), notice); err != nil {
 		return pol, req, err
 	}
-	return p.recheckApproved(req, in)
+	req.ApprovalGranted = true
+	if pol, req, d, err = p.decideAgain(ctx, req, in); err == nil && !d.Allow {
+		err = &CommandDeniedError{Err: ErrDenied, Message: d.Message, Reasons: d.Reasons}
+	}
+	return pol, req, err
 }
 
-// recheckApproved analyses and decides an approved command again on the
-// current snapshot at the current time, since the wait may have changed the
-// resource, the membership, connect or the command and path rules: a deny
-// refuses it, with the message of the new command decision. A resource whose
-// type or connector config (its endpoint included) changed is refused too: the
-// approvers saw the old one.
-func (p *Pipeline) recheckApproved(req AccessRequest, in commandInput) (*Policy, AccessRequest, error) {
-	pol := p.ctl.Policy()
-	cur, ok := recheck(pol, evaluation{req: connectOf(req)}, p.now())
-	if !ok || cur.Resource.Type != req.Resource.Type || !bytes.Equal(cur.Resource.Config, req.Resource.Config) {
-		return pol, req, &CommandDeniedError{Err: ErrDenied}
+// decideAgain analyses and decides the command of in on req.Action on the
+// current snapshot at the current time, since a wait (for the approvers, or of a
+// long command for its place) may have changed the resource, the membership,
+// connect or the command and path rules. All of it is read once the command has
+// its place; without one it is opaque and may touch any path, so the rules
+// decide. A deny of connect refuses it, and so does a resource whose type or
+// connector config (its endpoint included) changed: the approvers saw the old
+// one.
+func (p *Pipeline) decideAgain(ctx context.Context, req AccessRequest, in commandInput) (pol *Policy, cur AccessRequest, d Decision, err error) {
+	decide := func(placed bool) {
+		var ok bool
+		pol = p.ctl.Policy()
+		cur, ok = recheck(pol, evaluation{req: connectOf(req)}, p.now())
+		if !ok || cur.Resource.Type != req.Resource.Type || !bytes.Equal(cur.Resource.Config, req.Resource.Config) {
+			cur, err = req, &CommandDeniedError{Err: ErrDenied}
+			return
+		}
+		cur.Action, cur.ApprovalGranted = req.Action, req.ApprovalGranted
+		if placed {
+			cur = pol.withCommand(cur, in)
+		} else {
+			cur.Command, cur.Classes = in.Text, []string{string(shellclass.Opaque)}
+			cur.PathHits, cur.PathOutside = pol.PathEval(nil, in.Home, true)
+		}
+		d = pol.Decide(cur)
 	}
-	cur.Action, cur.ApprovalGranted = req.Action, true
-	cur = pol.withCommand(cur, in)
-	if d := pol.Decide(cur); !d.Allow {
-		return pol, cur, &CommandDeniedError{Err: ErrDenied, Message: d.Message, Reasons: d.Reasons}
+	if !sqlclass.CheckLong(ctx, req.User.ID.String(), in.Text, func() { decide(true) }) {
+		decide(false)
 	}
-	return pol, cur, nil
+	return pol, cur, d, err
 }
 
 // connectOf is the connect request of a session's request.

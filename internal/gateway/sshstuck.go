@@ -10,6 +10,8 @@ import (
 
 	"github.com/gliderlabs/ssh"
 	"github.com/google/uuid"
+
+	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
 // sshClient is the client side of one session. Close of an SSH channel ends no
@@ -53,6 +55,35 @@ func (cl *sshClient) cut() {
 
 // sshClientKey holds the *sshClient of a session on the context of its Run.
 type sshClientKey struct{}
+
+// granted reports, also after session id is over, whether the current policy and the
+// time of a support access would still allow it. A long command that finds no place at
+// once passes until the next time it is asked, for at most leftLimit; what does not
+// depend on the command is decided all the same. One connection asks at a time.
+func (p *Pipeline) granted(id uuid.UUID) func() bool {
+	e, _ := p.active.evaluationOf(id)
+	var undecided time.Time // since when it found no place
+	return func() bool {
+		pol, now := p.ctl.Policy(), time.Now()
+		if !e.accessEnds.IsZero() && !now.Before(e.accessEnds) {
+			return false
+		}
+		if pol == nil {
+			return true
+		}
+		_, cause := p.stale(now)
+		var ok bool
+		if sqlclass.TryLong(e.req.User.ID.String(), e.req.Command, func() { _, ok = recheck(pol, e, now) }) {
+			undecided = time.Time{}
+			return ok && cause == nil
+		}
+		if undecided.IsZero() {
+			undecided = now
+		}
+		_, ok = recheck(pol, e.connect(), now)
+		return ok && cause == nil && now.Sub(undecided) < leftLimit
+	}
+}
 
 // open is Open of r on the connection of ctx for the client cl. The connection counts
 // the session from the start of Open, so its idle limit closes no wait for an

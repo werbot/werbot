@@ -277,3 +277,18 @@ func TestSameCommandAtOnce(t *testing.T) {
 		})
 	}
 }
+
+// TestPlanCountsBeforeItsSteps: every plan counts, also one that needs no approval or is
+// refused, and one past the limit is refused before a step of it is evaluated.
+func TestPlanCountsBeforeItsSteps(t *testing.T) {
+	e := newAskEnv(t)
+	agent := e.run(t, e.f.MemberID)
+	plan := func(steps ...string) error {
+		_, err := e.svc.ProposePlan(e.ctx, agent, access.PlanInput{Reason: "x", Steps: planSteps(steps...)})
+		return err
+	}
+	require.NoError(t, plan("web", "ls"), "nothing to approve")
+	addCount(t, e.pool, access.AsksPerMinute-2)
+	require.ErrorIs(t, plan("web", "transient"), apperr.ErrUnavailable, "request %d", access.AsksPerMinute)
+	e.refused(t, tooManyAsks, func() error { return plan("web", "transient") }) // its evaluation would be ErrUnavailable
+}

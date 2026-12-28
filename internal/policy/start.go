@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
 // SessionStart is a session that a gateway asks the server to begin.
@@ -22,8 +23,16 @@ type SessionStart struct {
 // AllowsStart decides in by the policy as the database has it now, with the steps of the
 // gateway: connect, then the shell of a terminal, then the command. The gateway may hold an
 // older policy. A step that only a second factor, an approval or the console would allow
-// passes: the gateway has asked for them, and the server is not told how.
-func (s *Service) AllowsStart(ctx context.Context, orgID uuid.UUID, in SessionStart) (bool, error) {
+// passes: the gateway has asked for them, and the server is not told how. A long command
+// waits for its place first, so the policy is the one after the wait.
+func (s *Service) AllowsStart(ctx context.Context, orgID uuid.UUID, in SessionStart) (ok bool, err error) {
+	if !sqlclass.CheckLong(ctx, in.UserID.String(), in.Command, func() { ok, err = s.allowsStart(ctx, orgID, in) }) {
+		return false, errNoTurn
+	}
+	return ok, err
+}
+
+func (s *Service) allowsStart(ctx context.Context, orgID uuid.UUID, in SessionStart) (bool, error) {
 	c, err := s.prepare(ctx, orgID, subject{user: in.UserID}, in.ResourceID, in.IP, time.Time{})
 	if err != nil {
 		return false, err
