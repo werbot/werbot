@@ -23,7 +23,8 @@ x-gateway: &gateway
     WERBOT_GATEWAY_SERVER_URL: http://lb:8080
     WERBOT_GATEWAY_JOIN_TOKEN: ${WERBOT_GATEWAY_JOIN_TOKEN:-}
     WERBOT_GATEWAY_PROXY_PROTOCOL: "true"
-    # limits of the gateway go here too, e.g. WERBOT_GATEWAY_MAX_SESSIONS_PER_USER: "1000" (default 500, "0": no limit)
+    # limits of the gateway go here too, e.g. for a container of 1 GiB GOMEMLIMIT: 920MiB and
+    # WERBOT_GATEWAY_MAX_SESSIONS_PER_USER: "100" (default 500, "0": no limit); other sizes: docs/scaling.md#resources
 
 networks:
   default: # change the subnet if it is taken on this host

@@ -113,7 +113,15 @@ sudo sh -c 'umask 077; printf "%s\n" "WERBOT_GATEWAY_SERVER_URL=https://werbot.e
 sudo systemctl enable --now werbot-gateway
 ```
 
-Remove the token line when the instance shows online. Other settings of the gateway ([configuration.md](configuration.md#gateway-werbot-server-gateway)) go into the same file. The unit stops within `TimeoutStopSec=60`: the drain of 30 s plus up to 20 s for cancelled sessions and the recording spool. A longer `WERBOT_GATEWAY_DRAIN_TIMEOUT` needs a drop-in with a larger value.
+Remove the token line when the instance shows online. Other settings of the gateway ([configuration.md](configuration.md#gateway-werbot-server-gateway)) go into the same file, for example the two that depend on the memory of the machine ([scaling.md](scaling.md#resources)):
+
+```sh
+# a gateway with 1 GiB of memory
+# GOMEMLIMIT=920MiB
+# WERBOT_GATEWAY_MAX_SESSIONS_PER_USER=100
+```
+
+The unit stops within `TimeoutStopSec=60`: the drain of 30 s plus up to 20 s for cancelled sessions and the recording spool. A longer `WERBOT_GATEWAY_DRAIN_TIMEOUT` needs a drop-in with a larger value.
 
 A command without a version installs the newest release, and so does a system-wide `apt upgrade` or `dnf upgrade`. It can move the gateway past the servers, which is not supported ([gateway.md](gateway.md#versions)), and it restarts a running gateway. To keep the version, hold the package:
 

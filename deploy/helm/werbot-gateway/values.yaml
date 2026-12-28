@@ -25,8 +25,11 @@ persistence:
 resources: {}
 
 # More environment variables of the gateway, each with name and value, the value in quotes:
+# (here for a pod with a memory limit of 1 GiB, other sizes: docs/scaling.md, Resources)
+#   - name: GOMEMLIMIT
+#     value: "920MiB"
 #   - name: WERBOT_GATEWAY_MAX_SESSIONS_PER_USER
-#     value: "0"
+#     value: "100"
 extraEnv: []
 
 kubernetes:

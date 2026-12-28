@@ -199,6 +199,44 @@ A pool is a name in the UI and the `gateway_id` of a resource; its processes are
 
 - Without `GOMEMLIMIT` the Go runtime lets the heap grow to about twice of what is in use before it collects, so the process can take twice the shares above. Set it also on a server that runs only the gateway, and leave room for the socket buffers and the system; in a systemd unit that is for example `Environment=GOMEMLIMIT=1600MiB`. Keep it at 450 MiB or more. A gateway that also checks database queries needs the memory of the SQL parser on top ([Database connections](#database-connections)).
 - Data of a command that the other side does not read waits in the gateway: at most 1 MiB for a command (512 KiB with a WebSocket client) and 32 MiB for a session. Each SPDY side has 160 KiB of its own; beyond that all commands share the part above. A side without room waits and loses nothing: it goes on when its data is read, and ends with the idle timeout. A session with neither an idle timeout nor a maximum duration keeps such a command.
+- Output that a client asked for and does not read waits in the gateway, in the Go process or in the socket buffers of the kernel. One such session held at most (measured):
+
+  | Session | Go memory | Socket buffers |
+  | --- | --- | --- |
+  | Command over SSH with a large output | 2.7 MiB | almost nothing |
+  | PostgreSQL query with a large result | under 1 MiB | 4.5 MiB |
+  | Download through `ssh -L` | under 1 MiB | 1.9 MiB |
+
+  Set `WERBOT_GATEWAY_MAX_SESSIONS_PER_USER` by the memory of the container:
+
+  | Container memory | `GOMEMLIMIT` | Sessions of one user |
+  | --- | --- | --- |
+  | 1 GiB | `920MiB` | 100 |
+  | 2 GiB | `1843MiB` | 300 |
+  | 4 GiB or more | 90% of it | 500 (the default) |
+
+  These numbers rest on measurements with one user at the limit, one kind of session at a time, whose output is not read, and no other users at work. A gateway where several users do this at once needs more memory.
+
+  The limit counts open sessions. Plan memory of its own for two things it does not count:
+
+  - Requests inside one session of a cluster: about 5 MiB for each open log stream (`kubectl logs -f`) that is not read.
+  - Connections to a target that does not take the data sent to it. The kernel keeps up to about 4 MiB for each of them, and for some minutes after the gateway has closed it.
+- The kernel lets the socket buffers of one connection grow to 6 MiB received and 4 MiB to be sent (the usual maximum on Linux). A lower maximum saves memory and slows connections with a long round trip. It is off by default. For compose, in the service `gateway`:
+
+  ```yaml
+  sysctls:
+    net.ipv4.tcp_rmem: 4096 131072 1048576
+    net.ipv4.tcp_wmem: 4096 16384 1048576
+  ```
+
+  With this maximum of 1 MiB, a download through `ssh -L` that nobody read held 0.6 MiB in socket buffers instead of 1.2 MiB. One transfer through `ssh -L` (measured, the client and the target had the same maximum):
+
+  | Round trip | Download, default | Download, 1 MiB | Upload, default | Upload, 1 MiB |
+  | --- | --- | --- | --- | --- |
+  | 50 ms | 41 MB/s | 9 MB/s | 40 MB/s | 15 MB/s |
+  | 100 ms | 21 MB/s | 5 MB/s | 20 MB/s | 8 MB/s |
+
+  On Kubernetes both settings belong to the `securityContext.sysctls` of the pod and count as safe from Kubernetes 1.32 with kernel 4.15 or newer; they do not work with host networking. The chart has no value for them.
 - Budgets checked by the load test: gateway instance RSS ≤ 200 MB + 256 KB × active sessions; server replica RSS ≤ 300 MB + 64 KB × tunnel streams; PostgreSQL connections per replica ≤ `pool_max_conns` + 6.
 - The two RSS terms above are not independent: a connection that runs a session is already counted in `256 KB × active sessions` (the session owns its connection), so do not add it again. A connection WITHOUT a session holds a small fixed amount of memory plus a wire term that grows with the bytes it has sent, up to a 256 KiB cap. These do not add an unbounded term: the gateway caps the unread SSH channel-window memory of all connections together at a quarter of `GOMEMLIMIT` (256 MiB when none is set) and, when that cap is reached, sheds the busiest holders in two steps: first channels, a session's heaviest one first, then, when those were not enough, whole connections without a session. When people hold more than a quarter of the cap, only theirs are taken, and within each step every loss goes to the one of them who holds most at that moment. What is still being emptied when the gateway starts counts for its owner; what it takes now is subtracted at once. So nobody loses a channel to a person who holds more and still has one to lose. A person who holds most in connections without a session loses those only after the channels of everybody over a quarter. Channels that nobody empties go before those that are being emptied, but only among the channels of one person: the largest share loses an upload that still moves before a smaller one loses an upload that stands still. While closed channels are being emptied, the memory can be over the cap by up to half: for some seconds, or up to 4 minutes when a client takes waiting output slowly. A connection that lost a channel closes when the channel is not empty after 4 minutes, and before that when its client takes less than 160 KiB of output in 10 seconds (about 130 kbit/s), or, over 1.25 times the cap, nothing for 5 seconds. Over 1.5 times the cap, where the input of all users waits, such connections close after one second even when their clients read, the one that holds most first and no more than are needed. Beside idle sessions, an upload without a pause adds padding and control messages to the charge of its connection, until all channels of the connection are empty at the same moment: about 0.4 MiB for each GiB with OpenSSH, up to 1.3 MiB with other clients (measured). With 10 idle sessions and a cap of 192 MiB that is enough after about 480 GiB or 150 GiB (calculated); then channels of it are closed, and the connection stays open. So the budget is bounded by the active-session count plus that one window cap, never by a free-growing connection count. The cap bounds the LIVE (reachable) window memory; the process RSS can sit above it by the garbage the Go runtime keeps under `GOMEMLIMIT` until the next GC, so size `GOMEMLIMIT` to the container, not to the cap. The gauge is `werbot_gateway_ssh_window_bytes`; `werbot_gateway_ssh_window_refused_total` counts the evictions.
 - Per-connection limits refuse abuse before a session exists: channel-open or global-request data over 4 KiB, a forwarded host name over 253 bytes, more than 512 concurrent channels (connections to remote forwards, `ssh -R`, take at most 448 of them together, so 64 stay for the channels the client opens itself), and a session environment over 64 KiB or 128 variables; other channel requests are capped at 4 KiB each.
