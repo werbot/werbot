@@ -161,16 +161,18 @@ func (s *Spool) uploadChunk(ctx context.Context, id uuid.UUID, seq int) error {
 	return nil
 }
 
-// endDelivered drops end.json; a directory without a recording goes with it.
-func (s *Spool) endDelivered(id uuid.UUID) {
+// endsDelivered drops the end.json of ids; a directory without a recording goes with it.
+func (s *Spool) endsDelivered(ids []uuid.UUID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.ends, id)
-	if err := s.root.Remove(path.Join(id.String(), endFile)); err != nil {
-		s.log.Warn("spool: remove delivered end", "session_id", id, "error", err)
-	}
-	if ss := s.sessions[id]; ss == nil || !ss.stored {
-		s.removeLocked(id)
+	for _, id := range ids {
+		delete(s.ends, id)
+		if err := s.root.Remove(path.Join(id.String(), endFile)); err != nil {
+			s.log.Warn("spool: remove delivered end", "session_id", id, "error", err)
+		}
+		if ss := s.sessions[id]; ss == nil || !ss.stored {
+			s.removeLocked(id)
+		}
 	}
 }
 

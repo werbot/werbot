@@ -27,6 +27,8 @@ func (s *Spool) Writable() bool {
 	if !s.writeFailed.Load() {
 		return true
 	}
+	s.writers.Lock()
+	defer s.writers.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.write(probeFile, probeData) == nil {

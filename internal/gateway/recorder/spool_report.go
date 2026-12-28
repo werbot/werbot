@@ -45,6 +45,8 @@ func (s *Spool) Report(method string, payload []byte) error {
 	if err != nil {
 		return err
 	}
+	s.writers.Lock()
+	defer s.writers.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.shut {

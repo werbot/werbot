@@ -101,7 +101,10 @@ type Spool struct {
 	// CPU in a Docker VM, mostly fsync; 7 fsyncs per short recorded session stay
 	// (durability). Per-session locks if a mutex profile on reference hardware
 	// shows appends waiting on mu.
-	mu       sync.Mutex
+	mu sync.Mutex
+	// writers is taken before mu by what syncs to the disk under it. They queue there,
+	// so the uploader waits for one of them at most, not for all.
+	writers  sync.Mutex
 	sessions map[uuid.UUID]*session
 	ends     map[uuid.UUID]sessionEnd // EndSession not delivered yet
 	// ponytail: rejected is kept for the process lifetime (16 bytes per refused
@@ -158,6 +161,8 @@ func OpenSpool(dir string, up Uploader, opts SpoolOptions, logger *slog.Logger) 
 
 // Append stores chunk seq of a session; it does not retain hash or gz.
 func (s *Spool) Append(sessionID uuid.UUID, seq int, hash, gz []byte) error {
+	s.writers.Lock()
+	defer s.writers.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.shut {

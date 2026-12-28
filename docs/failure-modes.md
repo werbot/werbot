@@ -520,6 +520,7 @@ The deletion of an instance that is offline ends these sessions in the list, not
 ## How Werbot protects data
 
 - Only idempotent operations are retried, through the spool: a chunk by `seq`, `FinishRecording`, `EndSession`.
+- A gateway sends its session ends one at a time. When they come faster than the server takes them, they wait on the disk of the spool; `WERBOT_GATEWAY_SPOOL_MAX` does not count them.
 - The session id stays in the heartbeat until `EndSession` is delivered, so the reason is not overwritten by `gateway_lost`.
 - HTTP/2 ping detects a half-open tunnel; a tunnel call has a 10 s deadline; queries have `statement_timeout`.
 - Refused connections are reported with the next heartbeat; they are kept in memory and lost if the instance is killed.

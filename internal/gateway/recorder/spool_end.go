@@ -3,6 +3,7 @@ package recorder
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"path"
 
 	"github.com/google/uuid"
@@ -11,6 +12,10 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/gateway/secrets"
 )
+
+// endBatch is how many delivered ends leave the spool under one lock. Until then they
+// stay on the disk: after a crash they go out again, which the server takes as a repeat.
+const endBatch = 64
 
 // SessionResult is what a session ran: a console's last checked command, its
 // classes and paths; an exec's exit status (nil: none) and the SHA-256 of its
@@ -55,6 +60,8 @@ func (s *Spool) End(sessionID uuid.UUID, reason string, c *gatewayv1.SessionCoun
 	if err != nil {
 		return err
 	}
+	s.writers.Lock()
+	defer s.writers.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.shut {
@@ -107,18 +114,17 @@ func (s *Spool) PendingEnds() []uuid.UUID {
 // end. reports is the failure of a report that holds back no end; countReports is
 // as in sendReports.
 func (s *Spool) sendEnds(ctx context.Context, countReports bool) (reports, err error) {
-	ids := s.PendingEnds()
+	s.mu.Lock()
+	ends := maps.Clone(s.ends)
+	s.mu.Unlock()
 	reports = s.sendReports(ctx, countReports)
 	if unreachable(reports) {
 		return nil, reports
 	}
-	for _, id := range ids {
-		s.mu.Lock()
-		e, ok := s.ends[id]
-		s.mu.Unlock()
-		if !ok {
-			continue
-		}
+	var sent []uuid.UUID
+	defer func() { s.endsDelivered(sent) }()
+	for _, id := range sortedKeys(ends) {
+		e := ends[id]
 		if err := s.up.EndSession(ctx, id, e.reason, e.counters, e.result); err != nil {
 			if !refused(err) {
 				return reports, err
@@ -126,7 +132,10 @@ func (s *Spool) sendEnds(ctx context.Context, countReports bool) (reports, err e
 			s.reject(id, err)
 			continue
 		}
-		s.endDelivered(id)
+		if sent = append(sent, id); len(sent) == endBatch {
+			s.endsDelivered(sent)
+			sent = nil
+		}
 	}
 	return reports, nil
 }
