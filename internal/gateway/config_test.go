@@ -22,6 +22,7 @@ func TestLoadConfig(t *testing.T) {
 	require.Equal(t, 5*time.Minute, c.IdleTimeout)
 	require.Equal(t, 30*time.Second, c.DrainTimeout)
 	require.Equal(t, 10000, c.MaxSessions)
+	require.Equal(t, 500, c.MaxSessionsPerUser)
 	require.Equal(t, host, c.Name)
 
 	c, err = LoadConfig([]string{"--ssh-addr", ":4000"}, env(map[string]string{envSSHAddr: ":3000"}))
@@ -32,7 +33,14 @@ func TestLoadConfig(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, c.DrainTimeout)
 
-	for _, tc := range []struct{ k, v string }{{envProxy, "maybe"}, {envMaxSess, "0"}, {envMaxSess, "10001"}, {envDrain, "-1s"}} {
+	c, err = LoadConfig(nil, env(map[string]string{envMaxUser: "0"}))
+	require.NoError(t, err)
+	require.Zero(t, c.MaxSessionsPerUser, "no limit")
+	c, err = LoadConfig([]string{"--max-sessions-per-user", "20"}, env(map[string]string{envMaxUser: "30"}))
+	require.NoError(t, err)
+	require.Equal(t, 20, c.MaxSessionsPerUser)
+
+	for _, tc := range []struct{ k, v string }{{envProxy, "maybe"}, {envMaxUser, "-1"}, {envMaxUser, "many"}, {envMaxSess, "0"}, {envMaxSess, "10001"}, {envDrain, "-1s"}} {
 		_, err = LoadConfig(nil, env(map[string]string{tc.k: tc.v}))
 		require.ErrorContains(t, err, tc.k)
 	}
@@ -91,7 +99,7 @@ func TestConfigVarsMatchLoadConfig(t *testing.T) {
 	slices.Sort(asked)
 	asked = slices.Compact(asked)
 	want := ConfigVars()
-	require.Len(t, want, 17)
+	require.Len(t, want, 18)
 	slices.Sort(want)
 	require.Equal(t, want, asked)
 }

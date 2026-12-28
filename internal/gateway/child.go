@@ -62,7 +62,7 @@ type ChildRequest struct {
 // The text of an error is for the log: it carries what the server and the network
 // said. A caller tells its client by errors.Is: ErrParentEnded,
 // ErrChildUnsupported, ErrMFARequired, ErrHeld and ErrNotReady, ErrBusy and
-// ErrSpoolMax (busy too), ErrModuleUnavailable, ErrUnsupportedKind,
+// ErrSpoolMax (busy too), ErrTooManySessions, ErrModuleUnavailable, ErrUnsupportedKind,
 // ErrUnsupportedType, ErrShellDenied, ErrAgentLimit, ErrAgentRunNotActive,
 // ErrApprovalDenied, ErrApprovalTimeout, ErrTooManyApprovals,
 // ErrFilterUnsupported and ErrFilterFailed; the text of a *GateError

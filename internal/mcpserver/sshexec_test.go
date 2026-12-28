@@ -215,6 +215,7 @@ func TestGatewayStatus(t *testing.T) {
 		{"Agent run is not active\r\n", 1, "error", "Agent run is not active"},
 		{"Gateway is not ready, try again later\r\n", 1, "error", "Gateway is not ready, try again later"},
 		{"Gateway is busy, try again later\r\n", 1, "error", "Gateway is busy, try again later"},
+		{"You have too many open sessions on this gateway, close some and try again\r\n", 1, "error", "You have too many open sessions on this gateway, close some and try again"},
 		{"Gateway pool is missing a required module, contact your administrator\r\n", 1, "error", "Gateway pool is missing a required module, contact your administrator"},
 		{"This gateway does not open targets on the server's own host or its database host, contact your administrator\r\n", 1, "denied", "This gateway does not open targets on the server's own host or its database host, contact your administrator"},
 		{"Connection to srv failed\r\n", 1, "error", "Connection to srv failed"},

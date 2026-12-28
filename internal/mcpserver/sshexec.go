@@ -178,6 +178,7 @@ var gatewayRefusals = map[string]string{
 	busyText:                     "error",
 	"mcp upstream not connected": "error",
 	"Command not run: too many approval requests, try again in a minute":                                           "error",
+	"You have too many open sessions on this gateway, close some and try again":                                    "error",
 	"Gateway pool is missing a required module, contact your administrator":                                        "error",
 	"This gateway does not open targets on the server's own host or its database host, contact your administrator": "denied",
 }

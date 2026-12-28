@@ -177,7 +177,7 @@ func TestActiveSessionsIDsCapped(t *testing.T) {
 	require.Equal(t, len(opened), n, "every opened session is listed")
 	require.Contains(t, log.String(), "omitted=3")
 
-	a.release() // no slot taken
+	a.release(uuid.Nil) // no slot taken
 	require.Zero(t, a.used())
 	require.Contains(t, log.String(), "slot released twice")
 }

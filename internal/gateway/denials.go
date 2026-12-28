@@ -53,11 +53,11 @@ func (d *denials) take() []*gatewayv1.Denial {
 // denialReason is the Denial.reason of an Open error; "" for ErrNotReady, which is
 // not reported: the server is out of reach then, and for what is no refusal of
 // access: ErrHandled, ApprovalPendingError (the approval is still pending), and a
-// child whose parent is over or whose server is too old for it. Nor is
-// ErrTooManyApprovals: an event for each would be the flood that its limit ends.
+// child whose parent is over or whose server is too old for it. Nor are
+// ErrTooManyApprovals and ErrTooManySessions: an event for each would be the flood that their limits end.
 func denialReason(err error) string {
 	switch {
-	case approvalPending(err), errors.Is(err, ErrNotReady), errors.Is(err, ErrHandled), errors.Is(err, ErrTooManyApprovals),
+	case approvalPending(err), errors.Is(err, ErrNotReady), errors.Is(err, ErrHandled), errors.Is(err, ErrTooManyApprovals), errors.Is(err, ErrTooManySessions),
 		errors.Is(err, ErrParentEnded), errors.Is(err, ErrChildUnsupported):
 		return ""
 	case errors.Is(err, ErrBusy):

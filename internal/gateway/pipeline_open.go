@@ -39,7 +39,7 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 		switch {
 		case !panicked || s.finished.Load():
 		case s.ID == uuid.Nil:
-			p.active.release()
+			p.active.release(s.holder)
 		default:
 			p.abort(s)
 		}
@@ -57,7 +57,7 @@ func (p *Pipeline) openSlot(ctx context.Context, r OpenRequest, s *Session) erro
 	req, err := p.open(ctx, r, s)
 	if err != nil {
 		s.finished.Store(true) // the slot is free from here on, whatever the report does
-		p.active.release()
+		p.active.release(s.holder)
 		p.deny(ctx, r, req, err)
 		return p.reject(err)
 	}
@@ -126,6 +126,8 @@ func (p *Pipeline) reject(err error) error {
 	switch {
 	case errors.Is(err, ErrBusy):
 		p.busy.Inc()
+	case errors.Is(err, ErrTooManySessions):
+		p.tooMany.Inc()
 	case errors.Is(err, ErrNotReady):
 		p.notReady.Inc()
 	case errors.Is(err, ErrSpoolMax):

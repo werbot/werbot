@@ -188,6 +188,7 @@ var childRefusals = []struct {
 	{gateway.ErrApprovalDenied, false, "approval denied"},
 	{gateway.ErrApprovalTimeout, false, "the approval timed out"},
 	{gateway.ErrTooManyApprovals, false, gateway.ErrTooManyApprovals.Error()},
+	{gateway.ErrTooManySessions, false, gateway.ErrTooManySessions.Error()},
 	{gateway.ErrRestricted, false, "file transfer is not allowed in this session"},
 	{gateway.ErrFilterUnsupported, false, "PII masking is not supported for this command"},
 	{gateway.ErrFilterFailed, false, "PII filter failed"},

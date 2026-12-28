@@ -33,7 +33,7 @@ func (h *sshHandler) resourceInfo(ctx ssh.Context, _ *ssh.Server, msg *gossh.Req
 	dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	r := h.request(ctx, resource, "", Window{}, "")
-	_, req, _, err := h.p.decide(dctx, r)
+	_, req, _, err := h.p.decide(dctx, r, nil)
 	if err != nil {
 		h.p.deny(dctx, r, req, err)
 		if errors.Is(err, ErrNotReady) {

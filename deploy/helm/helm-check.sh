@@ -56,6 +56,11 @@ rules() { # rules <flags>: the rules of the ClusterRole are exactly stdin, so a 
 	has 'image: "ghcr.io/werbot/werbot-ee:v1.2.0"'
 	render $ok --set replicas=3 --set persistence.size=5Gi --set resources.limits.memory=256Mi
 	has 'replicas: 3'; has 'storage: "5Gi"'; has 'memory: 256Mi'
+	# a variable of the user arrives in the container as a string, also beside those of the https front
+	render $ok --set https.enabled=true --set 'extraEnv[0].name=WERBOT_GATEWAY_MAX_SESSIONS_PER_USER' --set-string 'extraEnv[0].value=0'
+	grep -A1 '^            - name: WERBOT_GATEWAY_MAX_SESSIONS_PER_USER$' "$t/out" >"$t/env" || true
+	grep -q '^              value: "0"$' "$t/env" || { echo "helm-check: extraEnv is not in the container" >&2; exit 1; }
+	has '^            - name: WERBOT_GATEWAY_HTTPS_ADDR$'
 	render $url --set existingSecret=my-secret
 	lacks '^kind: Secret$'; has '^kind: StatefulSet$'; has 'name: "my-secret"$'
 	render $url --set existingSecret=123 # a number must still be a string
@@ -77,7 +82,7 @@ rules() { # rules <flags>: the rules of the ClusterRole are exactly stdin, so a 
 	lacks 'automountServiceAccountToken'; lacks 'WERBOT_GATEWAY_HTTP'; lacks 'containerPort'; lacks 'readinessProbe'
 	# helm upgrade --reuse-values from a chart without these blocks leaves them absent: the same manifest
 	cp "$t/out" "$t/default"
-	render $ok --kube-version 1.36.0 --set kubernetes=null --set https=null --set service=null
+	render $ok --kube-version 1.36.0 --set kubernetes=null --set https=null --set service=null --set extraEnv=null
 	cmp -s "$t/default" "$t/out" || { echo "helm-check: absent blocks change the manifest" >&2; exit 1; }
 
 	# cluster mode: the pod runs as its own service account, bound to one ClusterRole

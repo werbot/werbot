@@ -249,7 +249,7 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_mcp_tool_overhead_seconds` | server | Time of a remote MCP tool call outside the tool itself (histogram). |
 | `werbot_gateway_query_overhead_seconds{type}` | gateway | Time the gateway adds to one checked operation: a database query, an `mcp` tool call, an SFTP operation (histogram; `type` is the resource type). |
 | `werbot_gateway_sessions_active` | gateway | Sessions holding a `WERBOT_GATEWAY_MAX_SESSIONS` slot (gauge). |
-| `werbot_gateway_sessions_rejected_total{reason}` | gateway | Refused new sessions; `reason` is `busy`, `spool_full` or `not_ready`. |
+| `werbot_gateway_sessions_rejected_total{reason}` | gateway | Refused new sessions; `reason` is `busy`, `user_limit`, `spool_full` or `not_ready`. |
 | `werbot_gateway_ssh_window_bytes` | gateway | Estimated unread SSH channel-window memory charged across all connections (gauge). |
 | `werbot_gateway_ssh_window_refused_total` | gateway | SSH holders evicted because the window budget was full. |
 | `werbot_gateway_ssh_logins_refused_total` | gateway | SSH connections refused because too many sign-ins were not finished ([gateway.md](gateway.md#readiness-shutdown-and-limits)). |

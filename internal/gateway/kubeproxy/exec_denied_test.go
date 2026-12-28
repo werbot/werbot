@@ -79,6 +79,7 @@ func TestChildRefusalTexts(t *testing.T) {
 		{gateway.ErrChildUnsupported, busy, denied + "the server does not support exec yet, contact your administrator"},
 		{gateway.ErrModuleUnavailable, busy, denied + "the gateway pool is missing a required module, contact your administrator"},
 		{gateway.ErrBusy, busy, denied + "the gateway is busy, try again later"},
+		{gateway.ErrTooManySessions, 403, denied + "you have too many open sessions on this gateway, close some and try again"},
 		{gateway.ErrSpoolMax, busy, denied + "the gateway is busy, try again later"},
 		{gateway.ErrNotReady, busy, denied + "the gateway is not ready, try again later"},
 		{gateway.ErrHeld, busy, denied + gateway.HeldText},

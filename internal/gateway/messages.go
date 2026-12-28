@@ -45,6 +45,8 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 	switch {
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrSpoolMax):
 		return "Gateway is busy, try again later"
+	case errors.Is(err, ErrTooManySessions):
+		return "You have too many open sessions on this gateway, close some and try again"
 	case errors.Is(err, ErrUnsupportedType):
 		r, _ := pol.Resource(resource)
 		return fmt.Sprintf("Resource type %q is not supported by this gateway", r.Type)

@@ -24,6 +24,11 @@ persistence:
 
 resources: {}
 
+# More environment variables of the gateway, each with name and value, the value in quotes:
+#   - name: WERBOT_GATEWAY_MAX_SESSIONS_PER_USER
+#     value: "0"
+extraEnv: []
+
 kubernetes:
   # Lets kubernetes resources with mode in_cluster of this pool reach the cluster the gateway runs in:
   # a service account for the pod and a ClusterRole that may impersonate users. Whoever holds the

@@ -44,6 +44,9 @@ spec:
                   name: {{ include "werbot-gateway.secretName" . | quote }}
                   key: WERBOT_GATEWAY_JOIN_TOKEN
                   optional: true # only the first start reads it; without an identity the gateway then says so itself
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
             {{- if (.Values.https).enabled }}
             - name: WERBOT_GATEWAY_HTTPS_ADDR
               value: {{ printf ":%d" (int .Values.https.port) | quote }}

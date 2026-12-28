@@ -157,6 +157,8 @@ func openErr(err error) error {
 	switch {
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrSpoolMax):
 		return httpsfront.ErrBusy
+	case errors.Is(err, ErrTooManySessions):
+		return httpsfront.ErrTooManySessions
 	case isHeld(err):
 		return errFrontHeld
 	case errors.Is(err, ErrNotReady):

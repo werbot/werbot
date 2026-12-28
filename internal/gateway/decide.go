@@ -10,14 +10,20 @@ import (
 // decide authenticates the user of r and asks the PDP whether they may open
 // it: the resource must exist and, for a stream or datagram, the target must be
 // one of its endpoints. The request it decided comes back with an error too, so
-// the denial names the user once known.
-func (p *Pipeline) decide(ctx context.Context, r OpenRequest) (pol *Policy, req AccessRequest, host string, err error) {
+// the denial names the user once known. known, if given, is told the user before the
+// PDP is asked: a second factor may take minutes, and an error of known ends it here.
+func (p *Pipeline) decide(ctx context.Context, r OpenRequest, known func(User) error) (pol *Policy, req AccessRequest, host string, err error) {
 	if pol = p.ctl.Policy(); pol == nil || !p.ctl.Connected() {
 		return nil, req, "", ErrNotReady
 	}
 	var reused, ok bool
 	if req.User, reused, err = p.user(ctx, r); err != nil {
 		return nil, AccessRequest{}, "", controlErr(err)
+	}
+	if known != nil {
+		if err = known(req.User); err != nil {
+			return nil, req, "", err
+		}
 	}
 	req.IP, req.Kind, req.CLISessionID = r.ClientIP, r.Kind, r.cliSession()
 	// The handshake's teams may predate pol, which stamps the session: take pol's.

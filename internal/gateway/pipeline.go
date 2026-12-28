@@ -27,6 +27,7 @@ import (
 var (
 	ErrNotReady        = errors.New("gateway is not ready")
 	ErrBusy            = errors.New("gateway is busy")
+	ErrTooManySessions = errors.New("you have too many open sessions on this gateway, close some and try again") // Config.MaxSessionsPerUser
 	ErrDenied          = errors.New("access denied")
 	ErrUnsupportedType = errors.New("resource type is not supported by this gateway")
 	ErrUnsupportedKind = errors.New("session kind is not supported by the resource type")
@@ -91,6 +92,7 @@ type Pipeline struct {
 
 	busy, notReady, spoolFull, panics *metrics.Counter
 	meters                            meters
+	tooMany                           *metrics.Counter
 	denials                           *denials
 	queryDenials                      queryDenials  // agent operation denials on their way to RecordDenial
 	beats                             atomic.Uint64 // heartbeats built
@@ -126,6 +128,7 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 		ctl: ctl, cfg: cfg, log: logger, stop: stop, stopNow: stopNow,
 		active:       newActiveSessions(reg.Gauge("werbot_gateway_sessions_active", "Sessions holding a MaxSessions slot."), logger),
 		busy:         reg.Counter("werbot_gateway_sessions_rejected_total", rejectedHelp, "reason", "busy"),
+		tooMany:      reg.Counter("werbot_gateway_sessions_rejected_total", rejectedHelp, "reason", "user_limit"),
 		notReady:     reg.Counter("werbot_gateway_sessions_rejected_total", rejectedHelp, "reason", "not_ready"),
 		spoolFull:    reg.Counter("werbot_gateway_sessions_rejected_total", rejectedHelp, "reason", "spool_full"),
 		panics:       panicCounter(reg),
@@ -151,7 +154,22 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 // open fills s and returns the request it decided, also with an error, for the denial. After
 // an approval wait that is the recheck's: the session runs on its user and resource.
 func (p *Pipeline) open(ctx context.Context, r OpenRequest, s *Session) (AccessRequest, error) {
-	pol, req, host, err := p.decide(ctx, r)
+	count := func(u User) error {
+		if s.holder != uuid.Nil {
+			return nil
+		}
+		if err := p.active.takeFor(u, p.cfg.MaxSessionsPerUser); err != nil {
+			return err
+		}
+		s.holder = u.ID // whatever ends the open from here on gives the slot back
+		return nil
+	}
+	if h := r.Handshake; h != nil { // before the server is asked again who it is
+		if err := count(h.User); err != nil {
+			return AccessRequest{User: h.User}, err
+		}
+	}
+	pol, req, host, err := p.decide(ctx, r, count)
 	if err == nil {
 		err = webTicketMatches(req.User, r, req.Resource)
 	}
@@ -205,6 +223,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest, s *Session) (AccessR
 		gates:        gates,
 		filter:       filter,
 		Restrictions: filter.restrictions(),
+		holder:       s.holder,
 	}
 	s.CheckCommand = p.commandChecker(req, r, s)
 	return req, nil
@@ -287,7 +306,7 @@ func (p *Pipeline) finish(ctx context.Context, s *Session, reason string) {
 	}
 	defer func() {
 		p.active.done(s.ID)
-		p.active.release()
+		p.active.release(s.holder)
 	}()
 	s.gate.stop()
 	p.release(ctx, s) // before the end: a module drops what it issued first

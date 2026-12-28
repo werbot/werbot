@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,7 +42,8 @@ func TestStreamPanicLogged(t *testing.T) {
 	require.EqualError(t, e.at.stream(t, "SPDY", execPath, command("echo", "hi"), remotecommand.StreamOptions{Stdout: io.Discard}), "werbot: internal error")
 	e.half().requireEnded(t, 5*time.Second)
 
-	require.Contains(t, log.String(), "level=ERROR")
+	// the client has its answer before the line is written
+	require.Eventually(t, func() bool { return strings.Contains(log.String(), "level=ERROR") }, 5*time.Second, 10*time.Millisecond)
 	require.Contains(t, log.String(), "no child with [redacted]")
 	requireNone(t, log.String(), "the log", token)
 }

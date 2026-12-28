@@ -26,7 +26,7 @@ mongosh "mongodb://127.0.0.1:27017/?directConnection=true"
 
 `werbot connect` ([connect.md](connect.md)) opens a local port for the resource. Use `directConnection=true` and no user name or password in the connection string: `saslStart`, `saslContinue` and `authenticate` are refused with code 18 (`authentication is handled by werbot; remove credentials from the connection string`) and `speculativeAuthenticate` is dropped.
 
-A driver opens several connections (monitoring, round-trip time and its pool). Each is a Werbot session with its own database login, so one MongoDB client takes several sessions (they count against `WERBOT_GATEWAY_MAX_SESSIONS`).
+A driver opens several connections (monitoring, round-trip time and its pool). Each is a Werbot session with its own database login, so one MongoDB client takes several sessions (they count against `WERBOT_GATEWAY_MAX_SESSIONS` and, for their user, against `WERBOT_GATEWAY_MAX_SESSIONS_PER_USER`, 500 by default).
 
 If the database cannot be reached or the login fails, the client's first command gets error 6 `HostUnreachable`: `werbot: connection to <resource> failed`.
 

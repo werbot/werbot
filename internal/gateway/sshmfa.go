@@ -65,7 +65,7 @@ func (h *sshHandler) needsMFA(ctx ssh.Context) bool {
 	}
 	dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	_, _, _, err := h.p.decide(dctx, h.request(ctx, resource, "", Window{}, ""))
+	_, _, _, err := h.p.decide(dctx, h.request(ctx, resource, "", Window{}, ""), nil)
 	return errors.Is(err, ErrMFARequired)
 }
 
@@ -80,7 +80,7 @@ func (h *sshHandler) mfaChallenge(ctx ssh.Context) func(gossh.ConnMetadata, goss
 		_, resource, _ := ParseLogin(ctx.User())
 		r := h.request(ctx, resource, "", Window{}, "")
 		r.MFA.Prompt = kiPrompt(client)
-		_, req, _, err := h.p.decide(ctx, r)
+		_, req, _, err := h.p.decide(ctx, r, nil)
 		if err != nil {
 			return nil, &gossh.BannerError{Err: err, Message: openText(err, resource, "", h.p.ctl.Policy()) + "\r\n"}
 		}

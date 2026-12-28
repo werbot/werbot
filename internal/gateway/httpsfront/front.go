@@ -55,6 +55,8 @@ var (
 	ErrDenied   = errors.New("werbot: access denied")
 	ErrNotReady = errors.New("werbot: gateway is not ready, try again later")
 	ErrBusy     = errors.New("werbot: gateway is busy, try again later")
+	// ErrTooManySessions: the user is at the limit of sessions of one user.
+	ErrTooManySessions = errors.New("werbot: you have too many open sessions on this gateway, close some and try again")
 	// ErrLogout is the cause a session ends with on /.werbot/logout.
 	ErrLogout = errors.New("app logout")
 	// ErrAppSessionEnded: the server no longer has the app session of a
@@ -120,7 +122,7 @@ type Session struct {
 }
 
 // Sessions opens gateway http sessions; errors wrap ErrAppSessionEnded (no
-// live app session of the token), ErrDenied, ErrNotReady or ErrBusy.
+// live app session of the token), ErrDenied, ErrNotReady, ErrBusy or ErrTooManySessions.
 type Sessions interface {
 	Open(ctx context.Context, rt Route, token string, ip netip.Addr) (Session, error)
 }
@@ -255,6 +257,8 @@ func openError(w http.ResponseWriter, err error) {
 		http.Error(w, ErrDenied.Error(), http.StatusForbidden)
 	case errors.Is(err, ErrBusy):
 		http.Error(w, ErrBusy.Error(), http.StatusServiceUnavailable)
+	case errors.Is(err, ErrTooManySessions):
+		http.Error(w, ErrTooManySessions.Error(), http.StatusForbidden) // kubectl shows the text of no other status
 	case errors.Is(err, errTooMany):
 		tooMany(w)
 	default:

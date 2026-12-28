@@ -31,11 +31,18 @@ type activeSessions struct {
 	draining    bool
 	drained     chan struct{}          // closed by startDrain: approval waits end
 	slots       tally                  // sessions between reserve and release
+	people      map[uuid.UUID]*person  // who holds slots (takeFor)
 	fronts      tally                  // fronts between front and its done
 	sessions    map[uuid.UUID]*tracked // opened sessions
 	early       map[uuid.UUID]*tracked // sessions ended before add (a terminate): only cause and when (started)
 	shutdown    error                  // set by cancelAll: a later bind cancels at once
 	lastOmitted int                    // ids left out of the last heartbeat; the cap warning fires when it changes
+}
+
+// person is somebody with slots: how many, and when a refusal of one more was last logged.
+type person struct {
+	slots  int
+	logged time.Time
 }
 
 // tracked is an opened session as the sweeper and the heartbeat see it.
@@ -62,7 +69,7 @@ type tracked struct {
 }
 
 func newActiveSessions(gauge *metrics.Gauge, logger *slog.Logger) *activeSessions {
-	return &activeSessions{gauge: gauge, log: logger, sessions: map[uuid.UUID]*tracked{}, early: map[uuid.UUID]*tracked{}, drained: make(chan struct{})}
+	return &activeSessions{gauge: gauge, log: logger, people: map[uuid.UUID]*person{}, sessions: map[uuid.UUID]*tracked{}, early: map[uuid.UUID]*tracked{}, drained: make(chan struct{})}
 }
 
 // reserve takes a slot: ErrNotReady while draining, ErrBusy when limit are taken.
@@ -80,9 +87,37 @@ func (a *activeSessions) reserve(limit int) error {
 	return nil
 }
 
-func (a *activeSessions) release() {
+// takeFor counts a reserved slot for u until release: ErrTooManySessions when u has limit
+// of them, 0 is no limit. A slot is held until the end of its session is on the disk, so
+// ends that wait for it count too. The log names u once a minute.
+func (a *activeSessions) takeFor(u User, limit int) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	p := a.people[u.ID]
+	if p == nil {
+		p = &person{}
+		a.people[u.ID] = p
+	}
+	if limit > 0 && p.slots >= limit {
+		if now := time.Now(); now.Sub(p.logged) >= time.Minute {
+			p.logged = now
+			a.log.Warn("session: refused, the user has too many open", "user_id", u.ID, "user", u.Login, "limit", limit)
+		}
+		return ErrTooManySessions
+	}
+	p.slots++
+	return nil
+}
+
+// release gives a slot back; user is whom takeFor counted it for, uuid.Nil: nobody yet.
+func (a *activeSessions) release(user uuid.UUID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if p := a.people[user]; p != nil {
+		if p.slots--; p.slots == 0 {
+			delete(a.people, user)
+		}
+	}
 	if a.slots.n == 0 {
 		a.log.Error("session: slot released twice")
 		return

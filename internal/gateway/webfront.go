@@ -233,6 +233,8 @@ func streamCloseReason(err error) string {
 	switch {
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrSpoolMax), errors.Is(err, ErrTooManyApprovals):
 		return "limit"
+	case errors.Is(err, ErrTooManySessions):
+		return "user_limit"
 	case errors.Is(err, ErrDenied), errors.Is(err, ErrTargetNotAllowed), errors.Is(err, ErrUnsupportedType),
 		errors.Is(err, ErrUnsupportedKind), errors.Is(err, ErrApprovalDenied), errors.Is(err, ErrApprovalTimeout),
 		errors.Is(err, ErrShellDenied), errors.Is(err, ErrGateDenied), errors.Is(err, ErrFilterFailed), approvalPending(err):
