@@ -118,6 +118,22 @@ func TestApprovedParseDoesNotCoverExecuteOtherParams(t *testing.T) {
 	assert.Equal(t, "frozen", v.Message)
 }
 
+// An approval covers a text as the classifier reads it, not as a session reads
+// it that lexes it otherwise.
+func TestApprovalDoesNotCoverOpaqueExecute(t *testing.T) {
+	e, g := writeEnv(t)
+	e.pdp.set(denyClasses("ask ops", "approval", "write", "opaque"))
+	parse := dbproxy.Op{Kind: "parse", Text: "update t set a = 1", Statement: "s1", DB: "app"}
+	_, err := approve(t, g, parse, func(string, string, time.Duration) error { return nil })
+	require.NoError(t, err)
+	exec := dbproxy.Op{Kind: "execute", Text: parse.Text, Statement: "s1", DB: "app"}
+	require.True(t, check(t, g, exec).Allow)
+	exec.Opaque = true
+	v := check(t, g, exec)
+	assert.False(t, v.Allow)
+	assert.Equal(t, []string{"approval"}, v.Obligations)
+}
+
 func TestApprovedButDeniedByNewRule(t *testing.T) {
 	e, g := writeEnv(t)
 	e.approve = func(_ context.Context, _ gateway.ApprovalInput, notify func(string, string, time.Duration) error) error {

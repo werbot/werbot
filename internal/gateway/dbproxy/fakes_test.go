@@ -85,10 +85,14 @@ func denyClasses(message, obligation string, cs ...string) func(gateway.AccessRe
 type fakeDialect struct {
 	calls atomic.Int64
 	res   map[string]sqlclass.Result
+	waits map[string]func() // what happens while a text waits for its class
 }
 
 func (d *fakeDialect) Classify(text string, _ sqlclass.Options) sqlclass.Result {
 	d.calls.Add(1)
+	if f := d.waits[text]; f != nil {
+		f()
+	}
 	if r, ok := d.res[text]; ok {
 		return r
 	}

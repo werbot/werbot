@@ -154,7 +154,7 @@ func (g *Guard) record(rec gateway.RecordingSink, e Entry) {
 // repeated text or prepared execute does not allocate.
 func (g *Guard) Check(ctx context.Context, op Op) (Verdict, error) {
 	t0 := time.Now()
-	v, denied := g.check(ctx, op, t0)
+	v, denied := g.check(ctx, op)
 	if denied {
 		g.denied(op.Text, v.Classes, v.PolicyIDs)
 	}

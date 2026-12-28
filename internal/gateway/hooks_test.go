@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"sync/atomic"
@@ -87,6 +88,31 @@ func TestHooksSnapshotFollowsSnapshot(t *testing.T) {
 	assert.Nil(t, hits, "a taken snapshot keeps its path rules")
 	assert.NotEqual(t, "v2", old.Version(), "a taken snapshot keeps its version")
 	assert.Equal(t, "v2", h.Snapshot().Version())
+}
+
+// Operations of a session are decided at the time they run, also when the rules
+// changed while it started and it was decided again.
+func TestOperationsAreDecidedAtTheirTime(t *testing.T) {
+	for name, changed := range map[string]bool{"rules as before": false, "rules changed at the start": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				e := newExecEnv(t)
+				late := execTestPolicies + fmt.Sprintf(`
+@id("command:late")
+forbid (principal, action == Werbot::Action::"execy.exec", resource) when { context.now >= %d };`, time.Now().Add(time.Hour).Unix())
+				e.f.setPolicy(execPolicy(t, e.m, "v1", late))
+				if changed {
+					e.f.onStart = func(context.Context) { e.f.setPolicy(execPolicy(t, e.m, "v2", late)) }
+				}
+				s := e.open(t, "x", KindExec)
+				defer e.p.abort(s)
+				pdp, op := e.p.hooks(s).PDP, AccessRequest{Action: "execy.exec", Command: "ls", Classes: []string{"read"}}
+				assert.True(t, pdp.Decide(op).Allow)
+				time.Sleep(time.Hour)
+				assert.False(t, pdp.Decide(op).Allow)
+			})
+		})
+	}
 }
 
 // Ruling G1: the session PDP passes an operation's paths, path rule hits and

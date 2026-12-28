@@ -57,8 +57,10 @@ func (g *Guard) probe() gateway.AccessRequest {
 	return gateway.AccessRequest{Action: g.action, Kind: gateway.KindStream}
 }
 
-// check is the Verdict of op; denied reports a deny that Check must record.
-func (g *Guard) check(ctx context.Context, op Op, now time.Time) (v Verdict, denied bool) {
+// check is the Verdict of op; denied reports a deny that Check must record. A
+// text can wait for its class: the end of the session, the rules and the age of
+// what was decided before are read after that.
+func (g *Guard) check(ctx context.Context, op Op) (v Verdict, denied bool) {
 	if g.h.PDP == nil {
 		return Verdict{Allow: true}, false
 	}
@@ -75,11 +77,12 @@ func (g *Guard) check(ctx context.Context, op Op, now time.Time) (v Verdict, den
 	if g.unruled() && op.Kind != "file" { // a path rule may deny a file op
 		return Verdict{Allow: true}, false
 	}
-	c, granted := g.operation(ctx, op, st, now)
-	if c == unclassified { // the session ended first: nobody judged the text, so it does not run
+	c := g.operation(ctx, op, st)
+	if c == unclassified || ctx.Err() != nil { // the session ended first: the text does not run
 		return Verdict{Classes: c.classes, Message: "the session ended"}, false
 	}
-	return verdict(c, g.decide(op, c, granted, now))
+	g.refresh()
+	return verdict(c, g.decide(op, c, time.Now()))
 }
 
 // unruled reports a person whose policy has no rule for the operations.
@@ -136,34 +139,38 @@ func (g *Guard) Forget(name string) {
 	delete(g.stmts, name)
 }
 
-// operation classifies op; granted reports an execute whose parameters an
-// approval of its statement covers at now. An Opaque op is [opaque], never
-// granted; a tool call and a file op have the classes the connector gave it.
-func (g *Guard) operation(ctx context.Context, op Op, parsed *statement, now time.Time) (c *classified, granted bool) {
+// operation classifies op. An Opaque op is [opaque]; a tool call and a file op
+// have the classes the connector gave it.
+func (g *Guard) operation(ctx context.Context, op Op, parsed *statement) *classified {
 	if op.Opaque {
-		return opaque, false
+		return opaque
 	}
 	switch op.Kind {
 	case "query", "request":
-		return g.classify(ctx, op.Text, g.sha(op), op.DB), false
+		return g.classify(ctx, op.Text, g.sha(op), op.DB)
 	case "parse":
-		return parsed.remember(g.classify(ctx, op.Text, parsed.sha, op.DB)), false
+		return parsed.remember(g.classify(ctx, op.Text, parsed.sha, op.DB))
 	case "execute":
 		st := g.stmts[op.Statement]
 		if st == nil {
-			return opaque, false
+			return opaque
 		}
-		return g.executed(ctx, st, op), st.covers(op, now)
+		return g.executed(ctx, st, op)
 	case "tool_call", "file":
-		return toolClassified(op.Classes), false
+		return toolClassified(op.Classes)
 	}
-	return opaque, false // a function call, or a kind that carries no text to classify
+	return opaque // a function call, or a kind that carries no text to classify
 }
 
-// covers reports an approval of st, granted less than approvalReuse before
-// now, of exactly the text and parameters of op.
-func (st *statement) covers(op Op, now time.Time) bool {
-	return now.Sub(st.approvedAt) < approvalReuse && st.approved == sha256.Sum256([]byte(ApprovalText(op)))
+// granted reports an execute that an approval of its statement, granted less
+// than approvalReuse before now, covers: exactly its text and parameters. An
+// Opaque op is never granted.
+func (g *Guard) granted(op Op, now time.Time) bool {
+	if op.Kind != "execute" || op.Opaque {
+		return false
+	}
+	st := g.stmts[op.Statement]
+	return st != nil && now.Sub(st.approvedAt) < approvalReuse && st.approved == sha256.Sum256([]byte(ApprovalText(op)))
 }
 
 // executed is the classification of an execute of st: its text must be the
@@ -213,7 +220,8 @@ func (g *Guard) sum(s string) [32]byte {
 // Fields or it is a file op (its decision depends on them or on its paths).
 // ponytail: a file op is decided every time; a cache keyed by classes, path
 // hits, path outside and sftp_op if profiles show the load.
-func (g *Guard) decide(op Op, c *classified, granted bool, now time.Time) gateway.Decision {
+func (g *Guard) decide(op Op, c *classified, now time.Time) gateway.Decision {
+	granted := g.granted(op, now)
 	cached := !granted && op.Kind != "file" && op.Fields == nil && !g.profile.TextDependent && !c.res.Transient
 	k := decisionKey{c.key, op.DB}
 	if e, ok := g.decisions[k]; cached && ok && now.Sub(e.at) < decisionTTL {

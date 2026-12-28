@@ -176,13 +176,13 @@ func (s sessionPDP) PathEval(refs []shellclass.PathRef, home string, unresolved 
 	return s.policy().PathEval(refs, home, unresolved)
 }
 
-// with is the base request with the operation fields of r.
+// with is the base request with the time and the operation fields of r.
 func (s sessionPDP) with(r AccessRequest) AccessRequest {
 	b := s.base
 	b.Action, b.Command, b.Classes, b.ApprovalGranted = r.Action, r.Command, r.Classes, r.ApprovalGranted
 	b.DBName, b.Tables, b.WriteTables, b.Tool, b.Args = r.DBName, r.Tables, r.WriteTables, r.Tool, r.Args
 	b.Paths, b.PathHits, b.PathOutside, b.SFTPOp = r.Paths, r.PathHits, r.PathOutside, r.SFTPOp
-	b.Query = r.Query
+	b.Query, b.Time = r.Query, r.Time
 	return b
 }
 
