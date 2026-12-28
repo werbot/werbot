@@ -6,3 +6,10 @@ import "time"
 func AgeApproval(g *Guard, name string, d time.Duration) {
 	g.stmts[name].approvedAt = g.stmts[name].approvedAt.Add(-d)
 }
+
+// Rooms is how many persons have a room.
+func Rooms() int {
+	rooms.Lock()
+	defer rooms.Unlock()
+	return len(rooms.m)
+}

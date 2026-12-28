@@ -112,21 +112,26 @@ func TestCostlyTextWaitsForAPlace(t *testing.T) {
 }
 
 // While one person has every place, and more texts wait, the large INSERT of
-// another keeps its class, also when there is one place only.
+// another keeps its class, also when there is one place only. The texts of the
+// first are only time: how fast this host parses does not count.
 func TestCostlyTextsLeaveOthersTheirClass(t *testing.T) {
 	for _, places := range []int{1, 2} {
 		t.Run(strconv.Itoa(places), func(t *testing.T) {
-			withPlaces(t, places, 3*time.Second)
+			withPlaces(t, places, time.Minute)
 			ctx, cancel := context.WithCancel(t.Context())
 			var wg sync.WaitGroup
 			defer wg.Wait()
 			defer cancel()
-			for i := range 8 {
-				wg.Go(func() { of(ctx, "a", endless(i)) })
+			for range 8 {
+				wg.Go(func() {
+					for ctx.Err() == nil {
+						dearPlaces.Run(ctx, "a", func() { time.Sleep(time.Second) })
+					}
+				})
 			}
 			time.Sleep(200 * time.Millisecond)
 			if places > 1 { // one person does not get them all
-				soon, stop := context.WithTimeout(ctx, time.Second)
+				soon, stop := context.WithTimeout(ctx, 500*time.Millisecond)
 				defer stop()
 				if !dearPlaces.Run(soon, "b", func() {}) {
 					t.Error("no place is left for another person")

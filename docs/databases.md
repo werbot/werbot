@@ -182,7 +182,7 @@ A health probe connects and sends a startup message without a password. Any answ
 
 ### Query log
 
-A `postgres` session is recorded as a query log (`recording.format` `querylog`) instead of a terminal recording. Each line is one operation the gateway passed on or refused, written in order. An operation that the gateway did not send whole, because the connection to the database broke or the session ended first, has no line: the database did not run it. A full log buffer (1024 entries, or 1 MiB of their texts) slows the session down; lines are never dropped. The hash chain and the integrity check are the same as for terminal recordings.
+A `postgres` session is recorded as a query log (`recording.format` `querylog`) instead of a terminal recording. Each line is one operation the gateway passed on or refused, written in order. An operation that the gateway did not send whole, because the connection to the database broke or the session ended first, has no line: the database did not run it. A full log buffer (1024 entries of the session, or 1 MiB of long texts in all sessions of the person, see below) slows the session down; lines are never dropped. The hash chain and the integrity check are the same as for terminal recordings.
 
 Replay: `GET /api/recordings/<session_id>.querylog` (`application/x-ndjson`; the header `X-Werbot-Recording-Verified` is `true` or `false`). The `.cast` extension on a query log answers 404, and the other way round. The same access rules as for `.cast` apply.
 
@@ -208,6 +208,8 @@ In the extended protocol there is one line per statement that reached the databa
 A line with the error `no reply` is an operation the policy allowed and whose session ended (the client left, the session was terminated or timed out, the connection to the database broke) before the gateway had the whole reply. The database may have run the operation or not: check it in the database itself. `rows` and `bytes` count what had arrived until then. A reply the gateway had whole and could not hand to a client that left is no such case: its line is as usual. Of several PostgreSQL or Redis replies that arrive together after the client left, the later ones may still have `no reply`. [Messages, COPY and limits](#messages-copy-and-limits) has the limits of what can wait. The query logs of MySQL, MariaDB, MongoDB, Redis and Elasticsearch use the same text. An Elasticsearch request has its line also when it was not sent whole: a server may start on a request before its end.
 
 For a person without a rule on the operations the gateway classifies a text only for its line. When the session ends, it does so for one more second, so that costly texts do not hold up the end. The lines after that keep their whole text and decision and have the classes `opaque` and `unclassified`, unless the gateway knew the classes of the text. `unclassified` is not a class of its own for rules: it says that `opaque` here means "not looked at".
+
+The lines of all sessions of one person that wait for that may hold 1 MiB together; lines up to 512 bytes do not count. When it is full, the sessions of that person send their next long statement only after an earlier line is written; other people are not affected. A script that opens a session for every few large `INSERT`s therefore runs at the speed of the parser.
 
 The query log stores the text the way the client sent it. With a `client_encoding` other than `UTF8`, text that is not valid UTF-8 appears in the query log with replacement characters, so it can differ from the text the database ran.
 

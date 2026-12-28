@@ -7,8 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sync/semaphore"
-
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
@@ -18,10 +16,6 @@ import (
 // blocks. The queue holds pointers: an idle Guard costs 8 bytes a slot, not
 // an Entry (about 384 bytes) a slot, and every session has one.
 const logBuffer = 1024
-
-// logBytes is how many bytes of their texts wait there before Log blocks: the
-// end of the session writes them. A longer entry waits alone.
-const logBytes = 1 << 20
 
 // classifyEnding is how long after the end of its session began the writer
 // still classifies. It does not wait longer for a text of longText bytes that
@@ -80,8 +74,9 @@ type Guard struct {
 	mu     sync.RWMutex // held for reading by Log, for writing by Close
 	closed bool
 	ch     chan *Entry
-	room   *semaphore.Weighted // of logBytes
-	done   chan struct{}       // closed when the writer has written every entry
+	room   *room         // of person
+	held   int64         // what of it this session holds; under room
+	done   chan struct{} // closed when the writer has written every entry
 	ending sync.Once
 	late   context.Context // ends when classifyEnding is over
 	end    context.CancelFunc
@@ -109,21 +104,22 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 		hits: reg.Counter("werbot_gateway_query_cache_hits_total",
 			"Operation texts whose classes came from the shared class cache.", "type", cfg.Type),
 		ch:   make(chan *Entry, logBuffer),
-		room: semaphore.NewWeighted(logBytes),
 		done: make(chan struct{}),
 	}
-	g.late, g.end = context.WithCancel(context.Background()) //nolint:gosec // End calls it
+	g.late, g.end = context.WithCancel(context.Background())
 	if cfg.Broken != nil {
 		g.broken = reg.Gauge("werbot_gateway_sql_parser_broken", "1 while the SQL parser is broken until restart.", "type", cfg.Type)
 		g.noteBroken()
 	}
+	g.room = openRoom(g.person)
 	g.start(g)
 	go func() {
 		defer close(g.done)
+		defer closeRoom(g.person)
 		for e := range g.ch {
 			g.logClasses(e)
 			g.record(s.Recording, *e)
-			g.room.Release(e.held())
+			g.room.free(g, e.held())
 		}
 	}()
 	return g
@@ -205,7 +201,12 @@ func (g *Guard) Name(statement string) {
 // End tells that the session ends: classifyEnding from now on a text that no
 // cache knows is not classified any more. Log goes on.
 func (g *Guard) End() {
-	g.ending.Do(func() { time.AfterFunc(classifyEnding, g.end) })
+	g.ending.Do(func() {
+		time.AfterFunc(classifyEnding, func() {
+			g.end()
+			g.room.wake()
+		})
+	})
 }
 
 // Log queues e for the querylog. A full buffer blocks the caller rather than
@@ -216,10 +217,7 @@ func (g *Guard) Log(e Entry) {
 	if g.closed {
 		return
 	}
-	if n := e.held(); !g.room.TryAcquire(n) {
-		g.blocked.Inc()
-		_ = g.room.Acquire(context.Background(), n)
-	}
+	g.room.fit(g, e.held())
 	select {
 	case g.ch <- &e:
 	default:
