@@ -148,7 +148,9 @@ func TestWindowStandingClientLives(t *testing.T) {
 // The same with real connections and passes, beside a connection of another person. What fills
 // the budget is input that nobody read, each byte counted once.
 func TestWindowStallOverSSH(t *testing.T) {
-	const limit, clients = 16 << 20, 7 // each sends 2 MiB, together 22 MiB in the budget: between its ceilings
+	// Each client sends 2 MiB, together 22 MiB in the budget and at most 25 with what their
+	// connections cost without a session: between its ceilings.
+	const limit, clients = 17 << 20, 7
 	for name, tc := range map[string]struct {
 		still func(dc *deafConn)
 		below bool // the ceiling
