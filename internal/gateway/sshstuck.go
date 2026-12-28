@@ -58,7 +58,7 @@ type sshClientKey struct{}
 
 // granted reports, also after session id is over, whether the current policy and the
 // time of a support access would still allow it. A long command that finds no place at
-// once passes until the next time it is asked, for at most leftLimit; what does not
+// once passes until the next time it is asked, for at most undecidedLimit; what does not
 // depend on the command is decided all the same. One connection asks at a time.
 func (p *Pipeline) granted(id uuid.UUID) func() bool {
 	e, _ := p.active.evaluationOf(id)
@@ -80,8 +80,8 @@ func (p *Pipeline) granted(id uuid.UUID) func() bool {
 		if undecided.IsZero() {
 			undecided = now
 		}
-		_, ok = recheck(pol, e.connect(), now)
-		return ok && cause == nil && now.Sub(undecided) < leftLimit
+		_, ok = recheck(pol, e.beside(), now)
+		return ok && cause == nil && now.Sub(undecided) < undecidedLimit
 	}
 }
 

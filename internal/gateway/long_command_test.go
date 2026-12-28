@@ -17,6 +17,9 @@ import (
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
+// noShells refuses a terminal its shell.
+const noShells = `@id("terminal:t") forbid (principal, action == Werbot::Action::"execy.shell", resource);`
+
 // takeTurns gives long commands q for their places in the test.
 func takeTurns(t *testing.T, q *sqlclass.Queue) {
 	t.Helper()
@@ -75,9 +78,8 @@ func TestLongCommandWithoutAPlace(t *testing.T) {
 func TestLongCommandIsDecidedAfterTheWait(t *testing.T) {
 	long, writes := "ls"+strings.Repeat(" /srv", 1000), "mkdir"+strings.Repeat(" x", 3000)
 	const (
-		permit   = `permit (principal == Werbot::User::"u1", action, resource)`
-		askAll   = `@id("command:q") @obligation("approval") forbid (principal, action == Werbot::Action::"execy.exec", resource) unless { context.approval_granted };`
-		noShells = `@id("terminal:t") forbid (principal, action == Werbot::Action::"execy.shell", resource);`
+		permit = `permit (principal == Werbot::User::"u1", action, resource)`
+		askAll = `@id("command:q") @obligation("approval") forbid (principal, action == Werbot::Action::"execy.exec", resource) unless { context.approval_granted };`
 	)
 	timed := strings.Replace(approvalPolicies(""), permit, fmt.Sprintf("%s when { context.now < %d }", permit, time.Now().Add(time.Minute).Unix()), 1)
 	for name, c := range map[string]struct {
@@ -138,7 +140,7 @@ func holdPlace(q *sqlclass.Queue) (free func()) {
 // holds the channel, without a call that waits.
 func endedLong(t *testing.T) (*pipeEnv, *leftConn) {
 	e := newExecEnv(t)
-	s, err := e.p.Open(t.Context(), e.cmdReq("x", KindExec, "ls"+strings.Repeat(" /srv", 1000)))
+	s, err := e.p.Open(t.Context(), e.cmdReq("x", KindTerminal, "ls"+strings.Repeat(" /srv", 1000)))
 	require.NoError(t, err)
 	c := newLeftConn(0)
 	cl, end := c.start()
@@ -150,7 +152,7 @@ func endedLong(t *testing.T) (*pipeEnv, *leftConn) {
 }
 
 // A connection asks for the long command of an ended session without a wait for a place: it
-// stays while none is free, at most leftLimit. What does not depend on the command closes it
+// stays while none is free, at most undecidedLimit. What does not depend on the command closes it
 // at once.
 func TestLongCommandOfAnEndedSession(t *testing.T) {
 	forbid := `forbid (principal, action, resource);`
@@ -158,7 +160,7 @@ func TestLongCommandOfAnEndedSession(t *testing.T) {
 	for name, f := range map[string]func(t *testing.T, e *pipeEnv, c *leftConn, q *sqlclass.Queue, free func()){
 		"a place before the limit": func(t *testing.T, _ *pipeEnv, c *leftConn, q *sqlclass.Queue, free func()) {
 			for range 3 { // the limit counts from the last answer
-				time.Sleep(leftLimit - leftAccessCheck)
+				time.Sleep(undecidedLimit - leftAccessCheck)
 				free()
 				time.Sleep(2 * leftAccessCheck)
 				free = holdPlace(q)
@@ -167,15 +169,19 @@ func TestLongCommandOfAnEndedSession(t *testing.T) {
 			c.requireStays(t)
 		},
 		"no place until the limit": func(t *testing.T, _ *pipeEnv, c *leftConn, _ *sqlclass.Queue, _ func()) {
-			c.requireClosesIn(t, leftAccessCheck+leftLimit, lostReason)
+			c.requireClosesIn(t, leftAccessCheck+undecidedLimit, lostReason)
 		},
 		"no place, the access is gone": func(t *testing.T, e *pipeEnv, c *leftConn, _ *sqlclass.Queue, _ func()) {
 			e.f.setPolicy(execPolicy(t, e.m, "v2", forbid))
 			c.requireClosesIn(t, leftAccessCheck, lostReason)
 		},
+		"no place, no shells any more": func(t *testing.T, e *pipeEnv, c *leftConn, _ *sqlclass.Queue, _ func()) {
+			e.f.setPolicy(execPolicy(t, e.m, "v2", execTestPolicies+noShells))
+			c.requireClosesIn(t, leftAccessCheck, lostReason)
+		},
 		"a place after a rule against the command": func(t *testing.T, e *pipeEnv, c *leftConn, _ *sqlclass.Queue, free func()) {
 			e.f.setPolicy(execPolicy(t, e.m, "v2", noReads))
-			time.Sleep(time.Minute + time.Second)
+			time.Sleep(undecidedLimit/2 + time.Second)
 			synctest.Wait()
 			require.Zero(t, c.conn.Load(), "not decided")
 			free()

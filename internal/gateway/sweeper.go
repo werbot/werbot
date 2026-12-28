@@ -58,7 +58,8 @@ func accessTaken(cause error) bool {
 // of a strict organization whose policy is stale, every sweepEvery. It
 // re-evaluates access: every session on a new snapshot, at the next grant or lock
 // expiration and every reevalEvery, in between those still allowed on an older
-// snapshot (opened while one arrived). It runs until ctx ends.
+// snapshot (opened while one arrived). Long commands are checked one by one in between,
+// so nothing else waits for them. It runs until ctx ends.
 func (p *Pipeline) sweep(ctx context.Context) {
 	tick := time.NewTicker(sweepEvery)
 	defer tick.Stop()
@@ -66,9 +67,10 @@ func (p *Pipeline) sweep(ctx context.Context) {
 	defer expiry.Stop()
 	p.armExpiry(expiry, time.Now())
 	last := time.Now()
+	var long []evaluation // whose commands wait for their check
 	reeval := func() {
 		now := time.Now()
-		p.reevaluate(now, true)
+		long = queued(long, p.reevaluate(now, true))
 		p.armExpiry(expiry, now)
 	}
 	for {
@@ -87,7 +89,12 @@ func (p *Pipeline) sweep(ctx context.Context) {
 			if all {
 				last = now
 			}
-			p.reevaluate(now, all)
+			if rest := p.reevaluate(now, all); all || len(long) == 0 {
+				long = queued(long, rest)
+			}
+		case <-due(long):
+			p.check(long[0])
+			long = long[1:]
 		}
 	}
 }
@@ -122,23 +129,25 @@ type evaluation struct {
 	accessEnds time.Time // of the support access, as in tracked; read by granted
 }
 
-// connect is e without its command: recheck then decides the connection only.
-func (e evaluation) connect() evaluation {
-	e.req = connectOf(e.req)
-	return e
-}
-
 // reevaluate asks the current policy again for every session (all) or for those
-// allowed on an older snapshot; a refused one ends with access_revoked.
-func (p *Pipeline) reevaluate(now time.Time, all bool) {
+// allowed on an older snapshot; a refused one ends with access_revoked. A session with a
+// long command ends here when what does not depend on the command is refused. The others
+// are returned for check and keep their older version until then.
+func (p *Pipeline) reevaluate(now time.Time, all bool) (long []evaluation) {
 	pol := p.ctl.Policy()
 	if pol == nil {
-		return
+		return nil
 	}
 	for _, e := range p.active.toEvaluate(pol.Version(), all) {
-		req, ok := recheck(pol, e, now)
-		p.active.reevaluated(e.id, pol.Version(), req, ok, p.cfg)
+		if !sqlclass.Long(e.req.Command) {
+			p.check(e)
+		} else if _, ok := recheck(pol, e.beside(), now); ok {
+			long = append(long, e)
+		} else {
+			p.active.reevaluated(e.id, "", e.req, false, p.cfg)
+		}
 	}
+	return long
 }
 
 // stillAllowed asks the current policy again for the session id, just opened,
@@ -151,11 +160,7 @@ func (p *Pipeline) stillAllowed(ctx context.Context, id uuid.UUID) error {
 	if version == p.ctl.Policy().Version() {
 		return nil
 	}
-	placed := sqlclass.CheckLong(ctx, e.req.User.ID.String(), e.req.Command, func() {
-		pol := p.ctl.Policy() // read here: the rules may have changed again during the wait
-		req, ok := recheck(pol, e, time.Now())
-		p.active.reevaluated(id, pol.Version(), req, ok, p.cfg)
-	})
+	placed := sqlclass.CheckLong(ctx, e.req.User.ID.String(), e.req.Command, func() { p.check(e) }) // reads the policy after the wait
 	if cause := p.active.causeOf(id); cause != nil || placed {
 		return cause
 	}

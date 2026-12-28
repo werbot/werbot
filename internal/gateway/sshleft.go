@@ -31,9 +31,12 @@ const (
 // leftAccessCheck is how often a connection that waits for a client checks its access.
 const leftAccessCheck = 5 * time.Second
 
-// leftLimit is how long a connection without a session waits for a client that still reads,
-// and how long the access of a session that is over may stay undecided (granted).
+// leftLimit is how long a connection without a session waits for a client that still reads.
 const leftLimit = 5 * time.Minute
+
+// undecidedLimit is how long the access of a session that is over may stay undecided
+// because its long command finds no place (granted).
+const undecidedLimit = time.Minute
 
 // leftByPerson counts the calls each person left behind on all connections.
 type leftByPerson struct {

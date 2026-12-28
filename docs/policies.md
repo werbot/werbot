@@ -100,7 +100,7 @@ Owners and admins manage command rules on **Policies**, **Command rules** (`Crea
 - When several rules or policies refuse a command, the user sees the message of the first one by policy id.
 - There is no built-in rule. A new organization runs every command its bindings allow; the empty rule list offers a preset `opaque` → `approval`.
 
-Rules reach the gateways with the next policy snapshot, usually within about 2 seconds; in a very large organization it can take more than 10 seconds ([scaling.md](scaling.md#postgresql)). A running command is checked again on every new snapshot: a new `deny` rule ends it with `access_revoked`, a new `approval` rule does not. Audit: `command_rule.create`, `command_rule.update`, `command_rule.delete` with the name, effect and classes.
+Rules reach the gateways with the next policy snapshot, usually within about 2 seconds; in a very large organization it can take more than 10 seconds ([scaling.md](scaling.md#postgresql)). A running command is checked again on every new snapshot, one over 4 KiB after the shorter ones and one at a time, which can take half a minute when hundreds of them run on a gateway: a new `deny` rule ends it with `access_revoked`, a new `approval` rule does not. Audit: `command_rule.create`, `command_rule.update`, `command_rule.delete` with the name, effect and classes.
 
 ## Queries
 
