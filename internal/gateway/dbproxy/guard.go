@@ -57,6 +57,7 @@ type GuardConfig struct {
 // one after another (checkMu). An approval wait stops no other request.
 type Guard struct {
 	h            gateway.SessionHooks
+	person       string // whose session it is
 	action       string
 	dialect      Dialect
 	secretTables []string
@@ -82,7 +83,8 @@ type Guard struct {
 	room   *semaphore.Weighted // of logBytes
 	done   chan struct{}       // closed when the writer has written every entry
 	ending sync.Once
-	late   chan struct{} // closed when classifyEnding is over
+	late   context.Context // ends when classifyEnding is over
+	end    context.CancelFunc
 }
 
 // NewGuard returns the Guard of s with its hooks h and starts its querylog
@@ -98,7 +100,7 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 		action = cfg.Type + ".query"
 	}
 	g := &Guard{
-		h: h, action: action, dialect: cfg.Dialect, secretTables: cfg.Options.SecretTables,
+		h: h, person: s.User.ID.String(), action: action, dialect: cfg.Dialect, secretTables: cfg.Options.SecretTables,
 		qualify: cfg.QualifyTables, classes: classCacheOf(cmp.Or(cfg.Cache, cfg.Type)), brokenFn: cfg.Broken,
 		overhead: reg.Histogram("werbot_gateway_query_overhead_seconds",
 			"Time the gateway spends checking one database operation.", OverheadBuckets, "type", cfg.Type),
@@ -109,8 +111,8 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 		ch:   make(chan *Entry, logBuffer),
 		room: semaphore.NewWeighted(logBytes),
 		done: make(chan struct{}),
-		late: make(chan struct{}),
 	}
+	g.late, g.end = context.WithCancel(context.Background()) //nolint:gosec // End calls it
 	if cfg.Broken != nil {
 		g.broken = reg.Gauge("werbot_gateway_sql_parser_broken", "1 while the SQL parser is broken until restart.", "type", cfg.Type)
 		g.noteBroken()
@@ -154,9 +156,9 @@ func (g *Guard) record(rec gateway.RecordingSink, e Entry) {
 // operations, which always reach the PDP. It does not request an
 // approval: a Verdict with Obligations ["approval"] goes to Approve. A
 // repeated text or prepared execute does not allocate.
-func (g *Guard) Check(_ context.Context, op Op) (Verdict, error) {
+func (g *Guard) Check(ctx context.Context, op Op) (Verdict, error) {
 	t0 := time.Now()
-	v, denied := g.check(op, t0)
+	v, denied := g.check(ctx, op, t0)
 	if denied {
 		g.denied(op.Text, v.Classes, v.PolicyIDs)
 	}
@@ -169,7 +171,7 @@ func (g *Guard) Check(_ context.Context, op Op) (Verdict, error) {
 func (g *Guard) Classify(text string) sqlclass.Result {
 	g.checkMu.Lock()
 	defer g.checkMu.Unlock()
-	return g.cached(text, g.sum(text)).res
+	return g.cached(g.late, text, g.sum(text)).res
 }
 
 // Free reports that no rule applies to the session on the current snapshot:
@@ -203,7 +205,7 @@ func (g *Guard) Name(statement string) {
 // End tells that the session ends: classifyEnding from now on a text that no
 // cache knows is not classified any more. Log goes on.
 func (g *Guard) End() {
-	g.ending.Do(func() { time.AfterFunc(classifyEnding, func() { close(g.late) }) })
+	g.ending.Do(func() { time.AfterFunc(classifyEnding, g.end) })
 }
 
 // Log queues e for the querylog. A full buffer blocks the caller rather than

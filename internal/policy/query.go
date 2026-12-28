@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"context"
 	"slices"
 
 	"github.com/werbot/werbot/internal/connector"
@@ -70,11 +71,17 @@ func operationAction(t connector.Type) (string, connector.Kind, bool) {
 	return a, connector.KindStream, ok
 }
 
+// sqlOptions are those of a text checked for the caller of ctx: its costly
+// texts wait for each other, whomever they are checked for.
+func (c check) sqlOptions(ctx context.Context) sqlclass.Options {
+	return sqlclass.Options{SecretTables: c.res.SecretTables, Preset: c.res.Preset, Person: actor(ctx).String(), Context: ctx}
+}
+
 // testQuery classifies the query text command with the dialect of the type and
 // the secret tables and the preset of the resource, and decides it in the resource database:
 // connect first, then action. A query has no paths and no cwd.
-func (c check) testQuery(action, command string) CommandResult {
-	r := sqlclass.Classify(sqlclass.Dialect(c.typ.Name), command, sqlclass.Options{SecretTables: c.res.SecretTables, Preset: c.res.Preset})
+func (c check) testQuery(ctx context.Context, action, command string) CommandResult {
+	r := sqlclass.Classify(sqlclass.Dialect(c.typ.Name), command, c.sqlOptions(ctx))
 	out := CommandResult{Classes: make([]string, len(r.Classes)), Transient: r.Transient}
 	for i, cl := range r.Classes {
 		out.Classes[i] = string(cl)

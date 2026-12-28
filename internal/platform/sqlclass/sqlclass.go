@@ -4,6 +4,7 @@
 package sqlclass
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"slices"
@@ -34,6 +35,13 @@ const (
 type Options struct {
 	SecretTables []string // globs over "schema.table" (path.Match)
 	Preset       string   // application preset of a "site" resource, "" is none
+
+	// Person is whose text it is: the costly texts of one person wait for each
+	// other as long as another person waits.
+	Person string
+	// Context ends the wait and the parse of a costly text, whose result is
+	// transient then; nil: nothing does.
+	Context context.Context
 }
 
 // Result is the classification of one text. Classes are ascending and never

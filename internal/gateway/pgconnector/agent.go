@@ -12,7 +12,6 @@ import (
 	postgresv1 "github.com/werbot/werbot/gen/werbot/connector/postgres/v1"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
-	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
 var errNoAgentUsername = errors.New("postgres: agent_username is not set")
@@ -182,7 +181,7 @@ func (c *clientSide) agentApproval(v dbproxy.Verdict, op dbproxy.Op, ok bool) (d
 		return v, err
 	case status != 'I':
 		return dbproxy.Refused(v, "approved writes run outside a transaction"), nil
-	case !ok || sqlDialect.Classify(op.Text, sqlclass.Options{}).Statements != 1:
+	case !ok || c.g.Classify(op.Text).Statements != 1:
 		return dbproxy.Refused(v, "approved writes run one statement at a time"), nil
 	}
 	return c.agentHold(op, v)

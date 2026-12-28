@@ -1,6 +1,7 @@
 package dbproxy
 
 import (
+	"context"
 	"crypto/sha256"
 	"strconv"
 	"time"
@@ -57,7 +58,7 @@ func (g *Guard) probe() gateway.AccessRequest {
 }
 
 // check is the Verdict of op; denied reports a deny that Check must record.
-func (g *Guard) check(op Op, now time.Time) (v Verdict, denied bool) {
+func (g *Guard) check(ctx context.Context, op Op, now time.Time) (v Verdict, denied bool) {
 	if g.h.PDP == nil {
 		return Verdict{Allow: true}, false
 	}
@@ -74,7 +75,10 @@ func (g *Guard) check(op Op, now time.Time) (v Verdict, denied bool) {
 	if g.unruled() && op.Kind != "file" { // a path rule may deny a file op
 		return Verdict{Allow: true}, false
 	}
-	c, granted := g.operation(op, st, now)
+	c, granted := g.operation(ctx, op, st, now)
+	if c == unclassified { // the session ended first: nobody judged the text, so it does not run
+		return Verdict{Classes: c.classes, Message: "the session ended"}, false
+	}
 	return verdict(c, g.decide(op, c, granted, now))
 }
 
@@ -135,21 +139,21 @@ func (g *Guard) Forget(name string) {
 // operation classifies op; granted reports an execute whose parameters an
 // approval of its statement covers at now. An Opaque op is [opaque], never
 // granted; a tool call and a file op have the classes the connector gave it.
-func (g *Guard) operation(op Op, parsed *statement, now time.Time) (c *classified, granted bool) {
+func (g *Guard) operation(ctx context.Context, op Op, parsed *statement, now time.Time) (c *classified, granted bool) {
 	if op.Opaque {
 		return opaque, false
 	}
 	switch op.Kind {
 	case "query", "request":
-		return g.classify(op.Text, g.sha(op), op.DB), false
+		return g.classify(ctx, op.Text, g.sha(op), op.DB), false
 	case "parse":
-		return parsed.remember(g.classify(op.Text, parsed.sha, op.DB)), false
+		return parsed.remember(g.classify(ctx, op.Text, parsed.sha, op.DB)), false
 	case "execute":
 		st := g.stmts[op.Statement]
 		if st == nil {
 			return opaque, false
 		}
-		return g.executed(st, op), st.covers(op, now)
+		return g.executed(ctx, st, op), st.covers(op, now)
 	case "tool_call", "file":
 		return toolClassified(op.Classes), false
 	}
@@ -164,14 +168,14 @@ func (st *statement) covers(op Op, now time.Time) bool {
 
 // executed is the classification of an execute of st: its text must be the
 // parsed one (a cut text is opaque).
-func (g *Guard) executed(st *statement, op Op) *classified {
+func (g *Guard) executed(ctx context.Context, st *statement, op Op) *classified {
 	if st.c != nil {
 		return st.c
 	}
 	if g.sum(op.Text) != st.sha {
 		return opaque
 	}
-	return st.remember(g.classify(op.Text, st.sha, op.DB))
+	return st.remember(g.classify(ctx, op.Text, st.sha, op.DB))
 }
 
 // remember keeps a deterministic classification of st and returns c.

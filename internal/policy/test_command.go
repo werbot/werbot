@@ -62,7 +62,7 @@ func (s *Service) testCommand(ctx context.Context, orgID uuid.UUID, sub subject,
 	exec, ok := c.typ.ExecAction()
 	if !ok {
 		if query, ok := c.typ.QueryAction(); ok {
-			return c.testQuery(query, command), nil
+			return c.testQuery(ctx, query, command), nil
 		}
 		return CommandResult{}, fmt.Errorf("resource type has no exec or query action: %w", apperr.ErrFailedPrecondition)
 	}
