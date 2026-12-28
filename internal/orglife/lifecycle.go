@@ -38,9 +38,15 @@ var (
 //
 // Each change is one transaction of werbot_system: a deletion looks at other
 // organizations too. It locks the row of installation, when it needs it, then the
-// accounts that it needs (Support, the owner who deletes), then that of organization,
+// accounts that it needs (Support, the owner who deletes or restores), then that of organization,
 // then anything else.
 type Lifecycle struct {
+	// RestoreLimit is the limit of organizations of the owner userID who restores
+	// orgID (instance.Service.RestoreLimit); nil: none. Set it before the server
+	// serves. It is asked before the transaction; check, nil when no limit applies,
+	// runs in it with the account of userID locked.
+	RestoreLimit func(ctx context.Context, userID, orgID uuid.UUID) (check func(pgx.Tx) error, err error)
+
 	pool    *pgxpool.Pool
 	stores  *Stores
 	holds   func(context.Context) ([]recordings.Window, error)
@@ -120,10 +126,18 @@ func (l *Lifecycle) Resume(ctx context.Context, admin principal.Principal, orgID
 }
 
 // Restore takes the deletion of the organization of its owner p back, unless
-// its purge has begun or only an instance admin may do it (lockedOrg.deletedByOwner).
+// its purge has begun, only an instance admin may do it (lockedOrg.deletedByOwner)
+// or RestoreLimit refuses.
 func (l *Lifecycle) Restore(ctx context.Context, p principal.Principal) error {
+	var check func(pgx.Tx) error
+	if l.RestoreLimit != nil {
+		var err error
+		if check, err = l.RestoreLimit(ctx, p.UserID, p.OrgID); err != nil {
+			return err
+		}
+	}
 	return l.system(ctx, func(tx pgx.Tx) error {
-		o, err := lockAsOwner(ctx, tx, p)
+		o, err := lockToRestore(ctx, tx, p, check != nil)
 		switch {
 		case err != nil:
 			return err
@@ -133,6 +147,11 @@ func (l *Lifecycle) Restore(ctx context.Context, p principal.Principal) error {
 			return errNotPending
 		case !o.deletedByOwner:
 			return errAdminRestores
+		}
+		if check != nil {
+			if err := check(tx); err != nil {
+				return err
+			}
 		}
 		if err := activate(ctx, tx, p.OrgID); err != nil {
 			return err
@@ -186,6 +205,17 @@ func lockAsOwner(ctx context.Context, tx pgx.Tx, p principal.Principal) (lockedO
 	}
 	return o, still(ctx, tx, apperr.ErrPermissionDenied,
 		"SELECT FROM membership WHERE org_id = $1 AND user_id = $2 AND role = 'owner' AND disabled_at IS NULL", p.OrgID, p.UserID)
+}
+
+// lockToRestore is lockAsOwner for a restore by p. A limit counts what the account
+// owns, so the account is locked then, before the organization.
+func lockToRestore(ctx context.Context, tx pgx.Tx, p principal.Principal, limited bool) (lockedOrg, error) {
+	if limited {
+		if err := still(ctx, tx, apperr.ErrPermissionDenied, "SELECT FROM users WHERE id = $1 FOR NO KEY UPDATE", p.UserID); err != nil {
+			return lockedOrg{}, err
+		}
+	}
+	return lockAsOwner(ctx, tx, p)
 }
 
 // lockAsAdmin is lockOrg for admin, who must still be an instance admin.

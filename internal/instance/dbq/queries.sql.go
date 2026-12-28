@@ -146,6 +146,41 @@ func (q *Queries) ListOrganizations(ctx context.Context, arg ListOrganizationsPa
 	return items, nil
 }
 
+const lockUser = `-- name: LockUser :exec
+SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockUser, id)
+	return err
+}
+
+const ownedOrganizations = `-- name: OwnedOrganizations :many
+SELECT o.id FROM membership m JOIN organization o ON o.id = m.org_id
+WHERE m.user_id = $1 AND m.role = 'owner' AND m.disabled_at IS NULL AND o.state <> 'pending_deletion'
+`
+
+// The organizations that the user owns, without those being deleted.
+func (q *Queries) OwnedOrganizations(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, ownedOrganizations, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setOrgCreation = `-- name: SetOrgCreation :one
 UPDATE installation SET org_creation = $1 RETURNING org_creation
 `

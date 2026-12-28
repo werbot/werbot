@@ -61,7 +61,8 @@ var membershipReads = map[string]membershipRead{
 	"internal/identity/oauth/queries.sql LiveCLISessionMember": {unexpired, "exchange of a token"},
 	"internal/identity/oauth/queries.sql LockMember":           {unexpired, "approval of a sign-in and exchange of its code"},
 
-	"internal/instance/queries.sql ListOrganizations": {permanent, "the number of members"},
+	"internal/instance/queries.sql ListOrganizations":  {permanent, "the number of members"},
+	"internal/instance/queries.sql OwnedOrganizations": {owners, "the limit of Free organizations counts those a person owns"},
 
 	"internal/inventory/queries/host.sql OrgManagerEmails": {permanent, "mail to owners and admins"},
 	"internal/inventory/queries/notice.sql OrgOwnerEmails": {owners, "mail to owners"},

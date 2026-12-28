@@ -1669,6 +1669,7 @@
 	"error_org_purging": "This organization is being deleted. It can no longer be opened or restored.",
 	"error_org_frozen": "The plan of this organization is frozen. Settings cannot be changed; access keeps working.",
 	"error_org_restore_admin_only": "Only an instance admin can restore this organization.",
+	"error_free_org_limit": "You have reached the limit of organizations on Free. Move one of them to a paid plan or delete one.",
 	"error_holds_unread": "The legal holds cannot be read, try again later. The operator of this installation finds the reason in the server log.",
 	"error_retention_unread": "The retention of the recordings cannot be read, try again later. The operator of this installation finds the reason in the server log.",
 	"error_org_busy": "The organization is being changed, try again later.",

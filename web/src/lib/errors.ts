@@ -23,7 +23,7 @@ const messages: Partial<Record<Code, () => string>> = {
 	[Code.Unavailable]: m.error_unavailable
 };
 
-// the answers of the server for an organization that is not active or whose plan is frozen, or that only an instance admin restores
+// the answers of the server for an organization that is not active or whose plan is frozen, or that only an instance admin restores, and for one Free organization too many
 const orgStates: Partial<Record<string, () => string>> = {
 	'organization suspended': m.error_org_suspended,
 	'organization pending deletion': m.error_org_pending_deletion,
@@ -32,7 +32,8 @@ const orgStates: Partial<Record<string, () => string>> = {
 	// modules answer "license expired" for a frozen plan too, which no new license ends; with another plan the page says its own
 	'license expired': () => (page.data.features?.planState === 'frozen' ? m.error_org_frozen() : ''),
 	// one text for every reason: the server does not say which it is
-	'only an instance admin can restore this organization': m.error_org_restore_admin_only
+	'only an instance admin can restore this organization': m.error_org_restore_admin_only,
+	'free organization limit reached: move an organization to a paid plan or delete one': m.error_free_org_limit
 };
 
 // Unavailable answers that the general text would be untrue of: another try may not cure them, or the page must say what has

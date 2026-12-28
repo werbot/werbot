@@ -17,7 +17,7 @@ Werbot Cloud is not open yet. An organization that [signs up](/cloud/signup/) th
 | `own_storage` | 0 | Own S3 bucket for recordings: 0 is not allowed, 1 is allowed. |
 | `api_rate` | 600 | API requests per minute. Werbot does not check this limit yet. |
 
-Free has the functions of the Community edition. An organization on Free also sends at most 10 [invitations](/organizations/#names-and-invitations) an hour.
+Free has the functions of the Community edition. An organization on Free also sends at most 10 [invitations](/organizations/#names-and-invitations) an hour. A person who owns 3 organizations on Free cannot create another one, or restore a deleted one on Free, before moving one of them to a paid plan or deleting one.
 
 ## Team and Enterprise
 

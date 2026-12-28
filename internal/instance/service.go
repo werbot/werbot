@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/instance/dbq"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
@@ -26,6 +27,10 @@ import (
 // Service manages the installation. Every method but CreateOwnOrganization is
 // for instance admins; their role in an organization does not matter.
 type Service struct {
+	// Limits gives the plans for the limit of Free organizations; nil: no
+	// limit. Set it before the server serves.
+	Limits *limits.Service
+
 	pool    *pgxpool.Pool
 	orgs    Orgs
 	life    Lifecycle

@@ -25,3 +25,11 @@ ORDER BY created_at, id LIMIT @row_limit OFFSET @row_offset;
 
 -- name: HasEmail :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = @id AND lower(email) = lower(@email::text));
+
+-- name: OwnedOrganizations :many
+-- The organizations that the user owns, without those being deleted.
+SELECT o.id FROM membership m JOIN organization o ON o.id = m.org_id
+WHERE m.user_id = @user_id AND m.role = 'owner' AND m.disabled_at IS NULL AND o.state <> 'pending_deletion';
+
+-- name: LockUser :exec
+SELECT id FROM users WHERE id = @id FOR NO KEY UPDATE;

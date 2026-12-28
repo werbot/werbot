@@ -22,8 +22,9 @@ var errBoundSession = fmt.Errorf("sign in again to open another organization: %w
 // CreateOwnOrganization creates the organization name with the caller as its
 // owner and returns its id (organization.create in it, instance.org.create).
 // Others than instance admins need org_creation = OrgCreationUsers and create
-// at most OrgCreateLimit organizations in an OrgCreateWindow. A session that
-// acts only in its organization creates none, whoever the user is.
+// at most OrgCreateLimit organizations in an OrgCreateWindow; in a cloud they
+// also own at most FreeOrgsPerOwner Free ones. A session that acts only in its
+// organization creates none, whoever the user is.
 func (s *Service) CreateOwnOrganization(ctx context.Context, name string) (uuid.UUID, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -33,13 +34,15 @@ func (s *Service) CreateOwnOrganization(ctx context.Context, name string) (uuid.
 		return uuid.Nil, errBoundSession
 	}
 	asAdmin := principal.RequireInstanceAdmin(ctx) == nil
-	if !asAdmin {
-		if err := s.admitUser(ctx, p.UserID); err != nil {
-			return uuid.Nil, err
-		}
+	check, err := s.admit(ctx, p.UserID, asAdmin)
+	if err != nil {
+		return uuid.Nil, err
 	}
 	var id uuid.UUID
 	err = s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) (err error) {
+		if err := check(tx); err != nil {
+			return err
+		}
 		id, err = s.orgs.CreateOrganization(ctx, tx, name, p.UserID)
 		if asAdmin {
 			err = stillAdmin(ctx, tx, p, err)
@@ -57,6 +60,18 @@ func (s *Service) CreateOwnOrganization(ctx context.Context, name string) (uuid.
 		return uuid.Nil, err
 	}
 	return id, nil
+}
+
+// admit returns what the transaction of a creation by user checks first.
+// Instance admins pass; others pass admitUser now and freeLimit then.
+func (s *Service) admit(ctx context.Context, user uuid.UUID, asAdmin bool) (func(pgx.Tx) error, error) {
+	if asAdmin {
+		return unchecked, nil
+	}
+	if err := s.admitUser(ctx, user); err != nil {
+		return nil, err
+	}
+	return s.freeLimit(ctx, user)
 }
 
 // admitUser applies org_creation, then counts one creation of user

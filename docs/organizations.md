@@ -147,7 +147,7 @@ An instance admin creates an organization for somebody else with `InstanceServic
 | `org_creation` | Who creates organizations of their own |
 | --- | --- |
 | `admins` (default) | Instance admins. Others get `organization creation is restricted to instance admins`. |
-| `users` | Every signed-in user, at most 5 organizations an hour; then `too many organizations created, try again later`. Instance admins have no limit. |
+| `users` | Every signed-in user, at most 5 organizations an hour; then `too many organizations created, try again later`. In the cloud a person who owns 3 organizations on Free cannot create another or [restore](#suspend-delete-and-restore-an-organization) a deleted one on Free: `free organization limit reached: move an organization to a paid plan or delete one`. Instance admins have neither limit. |
 
 An instance admin changes it with `InstanceService/UpdateInstanceSettings` (`{"settings": {"orgCreation": "users"}, "updateMask": "orgCreation"}`).
 
@@ -197,7 +197,7 @@ All of these need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). A
 
 **Delete** by an owner takes an active organization, and the name typed exactly. Then only owners can open it, to read, export or restore it. **Delete** by an instance admin takes an active or suspended one. No owner can restore that deletion, also when the instance admin is an owner: an instance admin does, with **Resume**.
 
-An owner restores a deletion that an owner asked for. If that person is no longer an owner, or the account is gone, only an instance admin can. Restoring and resuming work until the purge begins. Nothing that ended comes back: people sign in again, MCP clients are connected again, agent runs are started again, and agent profiles are created again, which a frozen plan refuses.
+An owner restores a deletion that an owner asked for. If that person is no longer an owner, or the account is gone, only an instance admin can. In the cloud an owner who already owns 3 organizations on Free cannot restore one on Free ([limit](#create-an-organization)). Restoring and resuming work until the purge begins. Nothing that ended comes back: people sign in again, MCP clients are connected again, agent runs are started again, and agent profiles are created again, which a frozen plan refuses.
 
 The data is removed 30 days after the deletion at the earliest. The date is later when an S3 Object Lock keeps a recording in the storage of the installation longer: by a retention rule of Werbot Enterprise or by the default retention of the bucket. The recording retention in **Settings, Session recordings** of the organization does not move the date. Recordings in an own bucket do not either, and neither do exports. The [purge](organization-data.md#delete-the-organization) runs every hour.
 

@@ -75,6 +75,13 @@ test('the last sign-in of the owners has its own text, from the core and from a 
 	for (const said of [`${text}: failed precondition`, text]) expect(errorMessage(new ConnectError(said, Code.FailedPrecondition))).toBe(m.error_no_owner_sign_in());
 });
 
+test('a refused Free organization says what to do about the limit, at a creation and at a restore', () => {
+	const refused = new ConnectError('free organization limit reached: move an organization to a paid plan or delete one: failed precondition', Code.FailedPrecondition);
+	expect(errorMessage(refused)).toBe(m.error_free_org_limit());
+	failToast(refusal(refused));
+	expect(toasts.map((t) => t.text)).toEqual([m.error_free_org_limit()]);
+});
+
 test('a refused restore says who can restore, whatever the reason', () => {
 	const refused = new ConnectError('only an instance admin can restore this organization: failed precondition', Code.FailedPrecondition);
 	failToast(refusal(refused));
