@@ -57,6 +57,7 @@ Paths under `/api/ee/` that providers and browsers call. Each answers `403` `tex
 | `/api/ee/scim/v2/…` (`Users`, `Groups`, `ServiceProviderConfig`, `ResourceTypes`, `Schemas`) | SCIM 2.0 | The identity provider, with the SCIM token ([SCIM provisioning](/enterprise/scim/)). |
 | `/api/ee/ssf/<stream_id>` | `POST` | The transmitter of a push stream, with the stream's bearer token ([Shared Signals](/enterprise/ssf/)). |
 | `/api/ee/sso/saml/{id}/metadata` | `GET` | The SAML identity provider: the SP entity ID and metadata ([SAML](/enterprise/sso-saml/)). |
+| `/api/ee/cloud/stripe/webhook` | `POST` | Stripe, signed with the webhook secret. |
 | `/api/ee/teams/messages` | `POST` | Microsoft Teams: the bot's messaging endpoint ([Chat approvals](/enterprise/chatops/)). |
 | `/api/ee/telegram/webhook/<organization id>` | `POST` | Telegram in webhook mode, with the secret header ([Chat approvals](/enterprise/chatops/)). |
 | `/api/ee/itsm/jira/webhook/{org_id}` | `POST` | The Jira admin webhook, signed with the webhook secret ([Ticket systems](/enterprise/itsm/)). |
@@ -64,7 +65,7 @@ Paths under `/api/ee/` that providers and browsers call. Each answers `403` `tex
 | `/api/ee/links/callback/<provider>` | `GET` | The provider returns a member here after linking an account; `<provider>` is `slack`, `teams`, `telegram`, `pagerduty`, `jira` or `servicenow` ([Linked accounts](/enterprise/chatops/#linked-accounts)). |
 | `/api/ee/reports/runs/{id}` | `GET` | The download of a compliance report under `/api/ee/reports/` ([Compliance reports](/enterprise/compliance-reports/)). |
 
-SAML and LDAP sign-in go through the core login paths `/api/sso/<kind>/…` ([API stability](/api-stability/#http)). The `POST` paths of SCIM, Shared Signals, Teams, Telegram and Jira above take requests from any origin and check the caller themselves; every other changing request that a browser sends from another origin gets `403` ([Cross-origin requests](/security/#cross-origin-requests)).
+SAML and LDAP sign-in go through the core login paths `/api/sso/<kind>/…` ([API stability](/api-stability/#http)). The `POST` paths of Stripe, SCIM, Shared Signals, Teams, Telegram and Jira above take requests from any origin and check the caller themselves; every other changing request that a browser sends from another origin gets `403` ([Cross-origin requests](/security/#cross-origin-requests)).
 
 ## License format v1
 
