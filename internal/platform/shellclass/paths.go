@@ -199,7 +199,7 @@ func globDir(s string) string {
 
 // scope is the state a command runs in.
 type scope struct {
-	cwd     string // normalized; "" when unknown
+	cwd     string // normalized; "" when unknown (placed)
 	noTilde bool   // "~" paths are unresolved
 	noRel   bool   // relative paths are unresolved
 	priv    bool   // a privilege wrapper runs the command
@@ -217,10 +217,18 @@ func (sc scope) resolve(text string, home bool) (string, bool) {
 		return joinPath("~", text[1:])
 	case strings.HasPrefix(text, "/"):
 		return path.Clean(text), true
-	case sc.noRel || sc.cwd == "":
+	case !sc.placed():
 		return "", false
 	}
 	return joinPath(sc.cwd, text)
+}
+
+// placed reports a cwd that relative paths can be resolved from. One over maxPathLen counts
+// as unknown: a path below it is unresolved anyway (refSet.add), and to copy it for every
+// path of a command would take the product of both lengths. A path that leaves it by ".."
+// is unresolved with it, though it may be short.
+func (sc scope) placed() bool {
+	return !sc.noRel && sc.cwd != "" && len(sc.cwd) <= maxPathLen
 }
 
 // joinPath resolves rel from base ("/…", "~" or "~/…"); a result above "~" fails.

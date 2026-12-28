@@ -168,7 +168,7 @@ func (w *pathWalk) path(x word, a Access, tree bool, sc scope) {
 
 // cwdRef adds the cwd itself, for commands that act on it without operands.
 func (w *pathWalk) cwdRef(a Access, tree bool, sc scope) {
-	if sc.cwd == "" || sc.noRel {
+	if !sc.placed() {
 		w.unresolved = true
 		return
 	}
