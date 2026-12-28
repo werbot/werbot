@@ -287,9 +287,27 @@ Recorded: `ssh` terminal and exec sessions, `telnet` terminal and stream session
 - Recordings are asciicast v2 in gzip chunks of up to 64 KiB raw, flushed at least every 10 s.
 - Chunks and session ends go to the spool (`WERBOT_GATEWAY_DATA_DIR/spool`) first and upload through the tunnel in order: the session end, then the chunks, then the closing manifest.
 - While the server or its recording storage is unreachable, running sessions continue and the spool keeps their data. A session whose unsent data passes 64 MiB ends with `recording_unavailable`.
+- The same limit ends [long transfers](#long-transfers), also while the server is well. `WERBOT_GATEWAY_SPOOL_MAX` does not change it.
 - On shutdown the gateway waits up to 10 s for the spool to deliver the session ends; the rest goes after the next start.
 - Data the server refuses moves to `spool/rejected/`, which no longer counts toward `WERBOT_GATEWAY_SPOOL_MAX`. The gateway logs `spool: session refused, moved to rejected` with `session_id` and `path`. The files stay on its host: it does not send them again, and there is no supported way to bring them in. A running session whose recording the server refuses ends with `recording_unavailable`. This happens to the old spool of an instance that enrolled again with a new identity; those recordings stay unverified. It also happens to what a gateway had not sent when it was [removed](#what-a-removal-does) while it was offline: it stays in the spool of its host, and the server does not take it any more, not after a new enrollment either.
 - Metrics: `werbot_gateway_spool_bytes` (unsent bytes) and `werbot_gateway_sessions_rejected_total{reason="spool_full"}`.
+
+### Long transfers
+
+A transfer through a command (`ssh <host> 'cat > file'`, `ssh <host> 'cat file'`, `scp -O`, `rsync`) is an `exec` session, so the recording holds all of its data. When more than 64 MiB of the recording are not yet sent to the server, the session ends with `recording_unavailable`, which its page shows as **End reason**. The transfer stops early and the client does not name the cause:
+
+| Client | Exit code | Prints | Leaves |
+| --- | --- | --- | --- |
+| `ssh` with `cat`, both ways | 255 | nothing | an incomplete file |
+| `scp -O` | 1 | `lost connection` | an incomplete file |
+| `rsync` | 255 | `rsync error: unexplained error (code 255)` | no file under the target name |
+
+Check the exit code and compare the size or a checksum of the file. The size at which this happens depends on the pace. With one transfer alone at full speed it happened in our runs (one each) from about 130 MiB of text on (after 11 s) and from about 320 MiB of random data on (after 78 s). A faster client, a slower server or recording storage, or other recorded sessions on the gateway make it less.
+
+For larger files:
+
+- Use `sftp` or `scp`. OpenSSH 9.0 and later transfer over SFTP by default, `scp -O` does not. The user needs the action `ssh.sftp` on the resource, and the target must serve SFTP ([sftp.md](sftp.md)). The content is then not recorded: the query log keeps the operation, the path, the bytes and the SHA-256. 1 GiB of text and of random data arrived whole with `scp` in our runs.
+- Or limit the pace; the content stays in the recording. At about 3 MB/s, 1 GiB arrived whole with one transfer alone: text with `scp -O -l 24000`, random data with `rsync --bwlimit=3000`.
 
 ## Readiness, shutdown and limits
 
