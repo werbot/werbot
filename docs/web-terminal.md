@@ -72,7 +72,7 @@ The WebSocket closes with one of these codes and a short reason:
 | `4003` | `support_access` | Live view: your [support access](support-access.md) ended. A web terminal whose access ran out prints `Session closed: support access ended` and closes with `1000`. |
 | `4004` | `not_found` | Live view: the session is unknown, ended, not a terminal or not visible to you. Moderation: the ticket is unknown, spent, expired or not yours. |
 | `4008` | `limit` | A replica holds 1000 streams, or the session has 16 observers (16 moderators for moderation). |
-| `4008` | `user_limit` | You hold 250 streams on this replica. Close some of them and connect again. |
+| `4008` | `user_limit` | You hold 250 streams on this replica, or as many sessions on the gateway as one user may have ([500 by default](gateway.md#readiness-shutdown-and-limits)). Close some of them and connect again. |
 | `1011` | `error` | The stream failed: the gateway did not open it within 10 seconds, a replica died or is starting or stopping, or the connection was lost. |
 | `1011` | `input_blocked` | Web terminal: the program did not take its input for about a minute, so the server could not read the answers of the browser. |
 | `1011` | `installation_unconfirmed` | The server waits until its operator [confirms the installation](failure-modes.md#confirm-the-installation). Live view and moderation close with it too. |

@@ -2,6 +2,23 @@
 
 Werbot reaches databases through connectors of the `stream` kind. This page covers the `postgres` and `mysql` types. The `redis`, `mongodb` and `elasticsearch` types have pages of their own ([redis.md](redis.md), [mongodb.md](mongodb.md), [elasticsearch.md](elasticsearch.md)); they share the query log, the approvals by rerun, the [agent credential](#agent-credential) statuses and the metrics described here.
 
+## Too many connections
+
+Every connection of a client is a session, and one user can have 500 of them on a gateway at the same time ([gateway.md](gateway.md#readiness-shutdown-and-limits)). A connection pool reaches that sooner than a person. The gateway refuses one more before the database protocol starts, so the client itself does not get the reason:
+
+| Where | What it says |
+| --- | --- |
+| `psql` | `server closed the connection unexpectedly` |
+| `mysql` | `ERROR 2013 (HY000): Lost connection to MySQL server at 'reading initial communication packet'` |
+| `mongosh` | `MongoServerSelectionError: read ECONNRESET` |
+| `redis-cli` | `Error: Connection reset by peer` |
+| Window of `werbot connect` | `You have too many open sessions on this gateway, close some and try again` |
+| Window of `ssh -L` | `open failed: administratively prohibited: You have too many open sessions on this gateway, close some and try again` |
+| Log of the gateway | `session: refused, the user has too many open` with `user_id`, `user` and `limit`, at most once a minute for each user |
+| Metric | `werbot_gateway_sessions_rejected_total{reason="user_limit"}` |
+
+Make the pool of the client smaller, or raise `WERBOT_GATEWAY_MAX_SESSIONS_PER_USER`. `Access denied` and `Gateway is busy, try again later` reach a database client the same way.
+
 ## PostgreSQL
 
 A resource of type `postgres` lets a user open a normal PostgreSQL connection through a gateway. The gateway holds the database credential: the client never sees it and sends no password. Every operation that reaches the database is written to a query log that is stored with the session recording and shown in the web UI.

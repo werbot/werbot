@@ -252,6 +252,7 @@ AI agents cannot use clusters: no token is issued to them, and the gateway answe
 | `400 werbot: this path of a node is not supported` | [Node proxy](#nodes). |
 | `401 werbot: authentication required` | No token, or one that expired, was revoked or belongs to another organization or pool. Run `werbot kube login`. |
 | `403 werbot: access denied` | No access, a token of another resource, a lock, an old second factor, a moderation rule, a PII filter that failed, a `server` address the [embedded gateway](configuration.md#embedded-gateway) may not reach, or a kubeconfig in a [secret store](vault.md) that the gateway cannot read. See below. |
+| `403 werbot: you have too many open sessions on this gateway, close some and try again` | You are at the [limit of sessions of one user](gateway.md#readiness-shutdown-and-limits). |
 | `403` with a Kubernetes status | An agent under a custom policy, the cluster's RBAC for `werbot:<login>` and the groups, or a group missing from `resourceNames`. |
 | `open failed: … Resource <name> takes no open port …` | A stream to a cluster from `ssh -L`, or from a `werbot` older than this one. Use [`werbot connect`](connect.md#clusters) or `werbot kube login`. The `session.deny` reason is `local_token_required`. |
 | `404 werbot: unknown application` | The host names no resource of the pool, or the gateway has not got it yet. |
