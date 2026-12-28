@@ -241,6 +241,7 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	if reason == string(causeOverflow) {
 		p.log.Warn("session: ended, its unread input was over the memory limit of the gateway", "session_id", s.ID)
 	}
+	dropInput(ctx)
 	p.finish(ctx, s, reason)
 	if text := cmp.Or(s.gate.closeText(reason), closedText(sctx, reason)); text != "" && term != nil {
 		say(term, text) // after Serve: never concurrent with the connector's writes

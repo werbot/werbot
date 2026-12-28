@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"context"
+
 	"github.com/gliderlabs/ssh"
 	"github.com/google/uuid"
 	gossh "golang.org/x/crypto/ssh"
@@ -52,10 +54,45 @@ func (c *windowChannel) over(unused bool) {
 	c.ended.Store(true)
 	c.releaseEnded()
 	c.idle.Load().closeAnswered(c)
+	c.dropRest()
 	if unused {
 		c.closed.Store(true)
 	}
 	c.leave()
+}
+
+// dropInput gives up the input of the session of ctx, whose connector has returned.
+func dropInput(ctx context.Context) {
+	cl, _ := ctx.Value(sshClientKey{}).(*sshClient)
+	if cl == nil || cl.ch == nil {
+		return
+	}
+	if wc, ok := cl.ch.Channel.(*windowChannel); ok {
+		wc.spent.Store(true)
+		wc.dropRest()
+	}
+}
+
+// dropRest frees the input that nobody read once the session is over and x/crypto ended the
+// channel. The session keeps the channel until its end is written, which can take long, and
+// the budget has forgotten a connection that is gone. No read waits: the input has its end.
+// What is dropped is not counted as read: a pass may have left the connection out already.
+// The end does not wait for it: a read from before may still write its window adjust to a
+// client that takes nothing.
+func (c *windowChannel) dropRest() {
+	if !c.spent.Load() || !c.ended.Load() {
+		return
+	}
+	c.shed.Store(true) // a reader that is left gets no input with a gap
+	go func() {
+		c.reading.Lock()
+		defer c.reading.Unlock()
+		bp := bufPool.Get().(*[]byte)
+		defer bufPool.Put(bp)
+		for n := 1; n > 0; { // an error with data is one of the window adjust
+			n, _ = c.Channel.Read(*bp)
+		}
+	}()
 }
 
 // leave takes the channel out of every count once nothing holds its memory any more.

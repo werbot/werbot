@@ -162,6 +162,7 @@ type windowChannel struct {
 	ended   atomic.Bool               // x/crypto ended the channel
 	left    atomic.Bool               // leave ran
 	shed    atomic.Bool               // the discard takes the rest of the input, set before it reads
+	spent   atomic.Bool               // the session is over: nobody needs the input
 	origin  atomic.Value              // of a connection to a remote forward: its address at the target
 	answer  *time.Timer               // from the close to the end of windowAnswerGrace; under idle.mu
 	late    bool                      // counted in idle.late; under idle.mu
