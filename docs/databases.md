@@ -297,6 +297,7 @@ The classifier uses the TiDB parser (MySQL 8 grammar). It never guesses: the res
 - `XA END` and `XA PREPARE` leave the session in a state where the follow-up read fails. The database then counts as unknown, and with `allowed_databases` a text command is refused until a read succeeds again. A failed lexing read (in the XA IDLE state) also marks the session unsafe: every operation is `opaque` until a later lexing read succeeds.
 - With `allowed_databases` an `opaque` text is refused too (`werbot: database check unavailable: opaque query`): `mysqldump` output does not run on such a resource.
 - A person without query rules and without `allowed_databases` can change the character set through `EXECUTE` of a prepared `SET` or a routine unseen; rules that come mid-session see the old state until the next read.
+- A text with very many strings side by side (`'a' 'b'`, no comma between them) is `opaque`: more than 1024 in a text of 1 MiB, more in a shorter one. So is a text whose optimizer hints are long and hold very many brackets.
 
 ### MySQL approvals
 

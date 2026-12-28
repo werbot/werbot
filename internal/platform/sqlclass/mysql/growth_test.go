@@ -22,8 +22,9 @@ func repeated(head, part string, size int) string {
 func TestClassifyTimeGrowsWithTheText(t *testing.T) {
 	const size = 512 << 10
 	for name, c := range map[string]struct{ text, plain string }{
-		"executable comments": {repeated("select 1", "/*M!", size/2), repeated("select 1", "/*! ", size/2)},
-		"date literals":       {repeated("select 1", ",date'2020-01-01'", size/2), repeated("select 1", ",date('2020-01-01')", size/2)},
+		"strings side by side": {repeated("select", " 'a'", size), repeated("select 'a'", ",'a'", size)},
+		"executable comments":  {repeated("select 1", "/*M!", size/2), repeated("select 1", "/*! ", size/2)},
+		"date literals":        {repeated("select 1", ",date'2020-01-01'", size/2), repeated("select 1", ",date('2020-01-01')", size/2)},
 		"names of a WITH": {
 			repeated("with a as(select 1)", ",a as(select 1)", size/2) + repeated(" select 1", ",(select 1 from b)", size/2),
 			repeated("select 1", ",(select 1 from b)", size),

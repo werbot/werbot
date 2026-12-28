@@ -47,7 +47,7 @@ func classifyText(sql string) sqlclass.Result {
 	return classes(stmts, sql)
 }
 
-var errDearJoins = errors.New("mysql: too many joins")
+var errCostly = errors.New("mysql: too costly to parse")
 
 // parse recovers a panic of the parser and its lexer: the value driver panics
 // on some long numeric literals. The parse is a pure function of sql, so the
@@ -58,8 +58,8 @@ func parse(p *parser.Parser, sql string) (stmts []ast.StmtNode, panicked bool, e
 			stmts, panicked = nil, true
 		}
 	}()
-	if dearJoins(sql) {
-		return nil, false, errDearJoins
+	if dearJoins(sql) || costlyForm(sql) {
+		return nil, false, errCostly
 	}
 	stmts, _, err = p.Parse(sql, "", "")
 	return stmts, false, err
