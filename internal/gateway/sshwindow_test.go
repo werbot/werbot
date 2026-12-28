@@ -258,7 +258,7 @@ func requireAllClosed(t *testing.T, conns []*fakeCloser, n int) {
 }
 
 // When the budget is over its limit because of per-connection base cost (many
-// sessionless logins), phase 2 closes whole SESSIONLESS connections to the low-water mark.
+// sessionless logins), a pass closes whole SESSIONLESS connections to the low-water mark.
 // A session-bearing connection is never closed — only its flooding channel is shed.
 func TestWindowBudgetEvictsSessionlessConnections(t *testing.T) {
 	b := newTestBudget(100 << 10) // ~100 KiB; low-water = 85 KiB
@@ -281,8 +281,8 @@ func TestWindowBudgetEvictsSessionlessConnections(t *testing.T) {
 
 	chV, connV := b.recomputeAndEvict(time.Now())
 	b.drainVictims(chV, connV)
-	require.LessOrEqual(t, b.total(), b.limit*windowLowNum/windowLowDen, "phase 2 reached the low-water mark")
-	require.True(t, b.admit(), "under the limit after phase 2: reads admitted")
+	require.LessOrEqual(t, b.total(), b.limit*windowLowNum/windowLowDen, "it reached the low-water mark")
+	require.True(t, b.admit(), "under the limit after the pass: reads admitted")
 
 	require.NotEmpty(t, connV)
 	requireAllClosed(t, sessionless, len(connV)) // all of them, so none is the one with a session
@@ -290,7 +290,7 @@ func TestWindowBudgetEvictsSessionlessConnections(t *testing.T) {
 }
 
 // A session connection with many slotless channels (occupancy 0, base only)
-// must be sheddable. Phase 1 now ranks by occupancy + slotless-channel base and closes
+// must be sheddable. A pass ranks by occupancy + slotless-channel base and closes
 // those channels, so the budget always returns under the limit for ANY mix and the
 // session's own slotted channel survives.
 func TestWindowEvictsSlotlessBaseOnSession(t *testing.T) {
@@ -859,14 +859,14 @@ func TestWindowEvictedTally(t *testing.T) {
 }
 
 // Eviction order: STUCK channels (buffer not empty within windowTick) are shed before LIVE
-// ones (an honest transfer the client is still draining). Reproduces Bob's break: eight
-// sub-threshold attackers (stuck, no person hot) beside Bob's single LIVE stream that is the
-// BIGGEST holder. Score-only ranking shed the biggest first — Bob — even though the stuck
-// attackers alone could reach the low-water mark. With the stuck-before-live key Bob survives.
+// ones (an honest transfer the client is still draining) of the same person: eight stuck channels
+// beside a single LIVE stream that is the BIGGEST. Score-only ranking shed the biggest first, even
+// though the stuck channels alone could reach the low-water mark. Between people the share decides.
 func TestWindowEvictionPrefersStuckOverLiveBurst(t *testing.T) {
-	b := newTestBudget(80 << 20) // threshold = 20 MiB, so no single person is hot
-	attackers := map[*windowChannel]bool{}
-	mk := func(p uuid.UUID, wire int64, live bool) *windowChannel {
+	b := newTestBudget(80 << 20)
+	p := uuid.New()
+	stuck := map[*windowChannel]bool{}
+	mk := func(wire int64, live bool) *windowChannel {
 		cw := &connWindow{}
 		cw.wireIn.Store(wire)
 		cw.lastPerson = p
@@ -878,17 +878,17 @@ func TestWindowEvictionPrefersStuckOverLiveBurst(t *testing.T) {
 		return ch
 	}
 	for i := 0; i < 8; i++ {
-		attackers[mk(uuid.New(), 5<<20, false)] = true // each ~8 MiB, a distinct sub-threshold person, STUCK
+		stuck[mk(5<<20, false)] = true // each ~8 MiB, STUCK
 	}
-	bob := mk(uuid.New(), 11<<20, true) // ~17.6 MiB: the BIGGEST holder, LIVE, still under threshold
-	require.Greater(t, bob.occupancy(), int64(16<<20), "Bob is the single biggest holder")
+	live := mk(11<<20, true) // ~17.6 MiB: the BIGGEST, LIVE
+	require.Greater(t, live.occupancy(), int64(16<<20), "the live stream is the biggest")
 	require.Greater(t, b.total(), b.limit, "the budget is over its limit")
 
 	chV, connV := b.recomputeAndEvict(time.Now())
 	b.drainVictims(chV, connV)
 	require.NotEmpty(t, chV, "eviction fired")
 	for _, v := range chV {
-		require.True(t, attackers[v], "only the stuck attackers are shed, never Bob's live stream")
+		require.True(t, stuck[v], "only the stuck channels are shed, never the live stream")
 	}
 	require.LessOrEqual(t, b.total(), b.limit*windowLowNum/windowLowDen, "stopped at the low-water mark")
 }
@@ -922,7 +922,7 @@ func TestWindowEvictionShedsLiveWhenStuckInsufficient(t *testing.T) {
 // the per-person aggregation (hotLocked) sums EXACTLY to the live estimate of every connection
 // + all draining memory. This is what guarantees that, with the budget over its limit and few
 // people, someone always exceeds a quarter — so the hot filter engages and an honest holder is
-// never swept up by the global fallback. Draining must be attributed per person (drainingBy)
+// never swept up beside them. Draining must be attributed per person (drainingBy)
 // for the equality to hold.
 func TestWindowPerPersonSumsToTotal(t *testing.T) {
 	alice, bob := uuid.New(), uuid.New()
@@ -949,7 +949,7 @@ func TestWindowPerPersonSumsToTotal(t *testing.T) {
 
 // after alice's channels are mass-evicted their memory is still draining. When live input is
 // over the limit again, the next pass must keep alice HOT (through drainingBy) so the honest
-// streams beside her are not swept up by the global fallback. Proven red by dropping the
+// streams beside her are not swept up beside her. Proven red by dropping the
 // drainingBy term from hotLocked (then anyHot=false and an honest stream is evicted).
 func TestWindowDrainingKeepsAttackerHotBobSurvives(t *testing.T) {
 	alice := uuid.New()

@@ -1,47 +1,58 @@
 package gateway
 
 import (
-	"maps"
+	"cmp"
+	"slices"
 
 	"github.com/google/uuid"
 )
 
-// windowShares is the order in which a phase of a pass takes holders: the next one is always of
-// the person who holds most at that moment and has one left. A holder is its place in the sorted
-// list of the phase, which stays the order of one person's holders.
-type windowShares struct {
-	share    map[uuid.UUID]int64 // of a person: at the start as in hotLocked, with what drains by then; the pass subtracts what it takes
-	of       map[uuid.UUID][]int // the holders of a person that are left
-	together bool                // nobody is over the threshold: everybody counts as one person
+// windowShare is what a person holds: at the start of a pass as in hotLocked, with what drains by
+// then; the pass subtracts what it takes. holders are places in the list of the pass, the sorted
+// channels and then the sorted connections.
+type windowShare struct {
+	held    int64
+	holders []int
 }
 
-func newWindowShares(perPerson map[uuid.UUID]int64, anyHot bool) windowShares {
-	return windowShares{share: maps.Clone(perPerson), of: map[uuid.UUID][]int{}, together: !anyHot}
+// windowShares is the order in which a pass takes holders: the next one is always of the person
+// who holds most at that moment and has one left.
+type windowShares map[uuid.UUID]*windowShare
+
+func newWindowShares(perPerson map[uuid.UUID]int64) windowShares {
+	s := make(windowShares, len(perPerson))
+	for person, held := range perPerson {
+		s[person] = &windowShare{held: held}
+	}
+	return s
 }
 
 // add puts holder i of person behind those that person has.
 func (s windowShares) add(person uuid.UUID, i int) {
-	if s.together {
-		person = uuid.Nil
-	}
-	s.of[person] = append(s.of[person], i)
+	s[person].holders = append(s[person].holders, i)
 }
 
 // all takes one holder after the other: the first of the person with the largest share, of equal
-// shares the one that is first in the list. Few people are over the threshold at a time.
+// shares the one that is first in the list. Meanwhile only the share of that person may shrink.
 func (s windowShares) all(yield func(i int) bool) {
-	for len(s.of) > 0 {
-		who, first := uuid.Nil, -1
-		for p, of := range s.of {
-			if first < 0 || s.share[p] > s.share[who] || s.share[p] == s.share[who] && of[0] < first {
-				who, first = p, of[0]
-			}
+	var people []*windowShare // those with a holder left, the largest share first
+	for _, p := range s {
+		if len(p.holders) > 0 {
+			people = append(people, p)
 		}
-		if s.of[who] = s.of[who][1:]; len(s.of[who]) == 0 {
-			delete(s.of, who)
+	}
+	order := func(a, c *windowShare) int {
+		return cmp.Or(cmp.Compare(c.held, a.held), cmp.Compare(a.holders[0], c.holders[0]))
+	}
+	slices.SortFunc(people, order)
+	for len(people) > 0 && yield(people[0].holders[0]) {
+		who, rest := people[0], people[1:]
+		if who.holders = who.holders[1:]; len(who.holders) == 0 {
+			people = rest
+			continue
 		}
-		if !yield(first) {
-			return
-		}
+		at, _ := slices.BinarySearchFunc(rest, who, order)
+		copy(people, rest[:at])
+		people[at] = who
 	}
 }

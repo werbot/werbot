@@ -114,17 +114,29 @@ func TestPassSparesSmallHolders(t *testing.T) {
 	assert.Positive(t, count[large])
 }
 
-// Nobody is over a quarter: the biggest channels go first, whatever their owner has besides.
-func TestPassWithoutLargeShareTakesTheBiggest(t *testing.T) {
-	b, many := newTestBudget(128<<20), uuid.New()
-	holds(b, many, 10, 3<<10) // the largest share, 30 MiB
-	var big []uuid.UUID
+// So many people that nobody is over a quarter: whoever holds most loses first here too. Those who
+// fill up again after each pass take nothing from the one with less, though those channels are the
+// oldest and as full.
+func TestPassWithoutLargeShareTakesFromTheLargest(t *testing.T) {
+	b, less := newTestBudget(128<<20), uuid.New()
+	b.recomputing.Store(true) // no pass before all are there
+	holds(b, less, 9, 2<<10)  // 18 MiB, an equal share of what a pass leaves is 21.8
+	others := []uuid.UUID{uuid.New(), uuid.New(), uuid.New(), uuid.New()}
 	for range 5 {
-		big = append(big, uuid.New())
-		holds(b, big[len(big)-1], 1, 24<<10)
+		for _, person := range others {
+			for liveShare(b, person) < 30<<20 {
+				holds(b, person, 1, 2<<10)
+			}
+		}
+		_, _, anyHot := b.hotLocked()
+		require.False(t, anyHot)
+		count, _ := lost(t, b)
+		assert.Zero(t, count[less])
+		assert.Len(t, count, len(others))
+		for ch := range b.shed {
+			b.releaseDrain(ch) // it is empty at once
+		}
 	}
-	_, owners := lost(t, b)
-	assert.Equal(t, big[:2], owners)
 }
 
 // The largest share may have nothing to give, only what drains and an idle session. Then the next
@@ -186,8 +198,131 @@ func TestPassGoesOnWithThePeopleOfItsStart(t *testing.T) {
 	}
 	holds(b, large, 10, 1<<10) // 10 MiB
 	logins(b, large, 250, 0)   // 24 MiB
+	logins(b, large, 1, windowConnWireCap)
 	channels, conns := b.recomputeAndEvict(time.Now())
 	assert.Len(t, channels, 10)
 	assert.NotEmpty(t, conns)
+	assert.EqualValues(t, windowConnWireCap, conns[0].wireIn.Load(), "the biggest one goes first")
+	assert.LessOrEqual(t, b.total(), b.limit*windowLowNum/windowLowDen)
+}
+
+// Channels and connections are one order: whoever holds most in connections without a session
+// loses the channels, then these connections, before somebody with less loses a channel. A
+// connection with a session stays.
+func TestPassClosesConnectionsBeforeOthersLoseChannels(t *testing.T) {
+	b, idle, uploads := newTestBudget(256<<20), uuid.New(), uuid.New()
+	b.recomputing.Store(true)                             // no pass before all are there
+	holds(b, uploads, 25, 3<<10)                          // 75 MiB
+	session := holds(b, idle, 1, 0)                       // an idle one
+	holds(b, idle, 10, 1<<10)                             // 10 MiB
+	last := newWindowChannel(nil, &connWindow{}, b, idle) // the only one of a connection that is closed already
+	last.slotted.Store(true)
+	last.cw.wireIn.Store(1 << 20)
+	logins(b, idle, 1000, windowConnWireCap) // 348 MiB
+	channels, conns := b.recomputeAndEvict(time.Now())
+	assert.Len(t, channels, 11)
+	for _, ch := range channels {
+		assert.Equal(t, idle, ch.drainPerson)
+	}
+	assert.Greater(t, len(conns), 500)
+	assert.NotContains(t, conns, last.cw)
+	assert.Len(t, b.connsOf(uploads), 25)
+	assert.Contains(t, b.conns, session.cw)
+	assert.LessOrEqual(t, b.total(), b.limit*windowLowNum/windowLowDen)
+}
+
+// terminals adds n connections of person with one session each that holds wire bytes of input.
+func terminals(b *windowBudget, person uuid.UUID, n int, wire int64) {
+	for range n {
+		cw := &connWindow{conn: &fakeCloser{}}
+		b.registerConn(cw, person)
+		newWindowChannel(nil, cw, b, person).slotted.Store(true)
+		cw.wireIn.Store(wire)
+	}
+}
+
+// What a person lost still drains and counts, so that this person holds most with only terminals
+// and idle streams left. They would give back next to nothing: they stay, and the others lose.
+func TestPassKeepsWhatHoldsNextToNothing(t *testing.T) {
+	b, drains := newTestBudget(128<<20), uuid.New()
+	b.recomputing.Store(true)                 // no pass before all are there
+	terminals(b, drains, 5, 36)               // a keystroke
+	terminals(b, drains, 5, windowStuckMin/2) // a pasted text
+	for cw := range b.conns {
+		newWindowChannel(nil, cw, b, drains) // an idle stream
+	}
+	b.draining.Store(28 << 20)
+	b.drainingBy[drains] = 28 << 20
+	for range 5 {
+		holds(b, uuid.New(), 9, 3<<10) // 27.4 MiB
+	}
+	_, _, anyHot := b.hotLocked()
+	require.False(t, anyHot)
+	count, _ := lost(t, b)
+	assert.Zero(t, count[drains])
+	assert.Len(t, count, 5)
+	for _, cw := range b.connsOf(drains) {
+		assert.Len(t, b.conns[cw].channels, 2)
+	}
+}
+
+// Very many small channels are together no little, and are taken. Those that are left hold an
+// eighth of the budget at most, whatever they are, and the pass gets to its end.
+func TestPassLeavesAnEighthInSmallChannels(t *testing.T) {
+	const limit = 128 << 20
+	for name, tc := range map[string]struct {
+		conns, streams int
+		wire           int64
+		taken          bool
+	}{
+		"sessions":      {1500, 0, 32 << 10, true},
+		"idle sessions": {4500, 0, 100, false},
+		"streams":       {20, 400, 0, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, many, uploads := newTestBudget(limit), uuid.New(), uuid.New()
+			b.recomputing.Store(true) // no pass before all are there
+			terminals(b, many, tc.conns, tc.wire)
+			for cw := range b.conns {
+				for range tc.streams {
+					newWindowChannel(nil, cw, b, many)
+				}
+			}
+			holds(b, uploads, 14, 3<<10) // 42 MiB
+			require.Greater(t, b.total(), b.limit)
+			channels, _ := b.recomputeAndEvict(time.Now())
+			require.NotEmpty(t, channels)
+			assert.Equal(t, tc.taken, channels[0].drainPerson == many)
+			assert.LessOrEqual(t, b.total(), b.limit*windowLowNum/windowLowDen)
+			if !tc.taken {
+				var left int64
+				for _, cw := range b.connsOf(many) {
+					left += b.conns[cw].held()
+				}
+				assert.LessOrEqual(t, left, int64(limit/8))
+			}
+		})
+	}
+}
+
+// Channels of a connection share its unread input. What this pass took with one of them is not
+// taken off once more with the connection, though an ended channel is left on it.
+func TestPassCountsInputOfAConnectionOnce(t *testing.T) {
+	b, large, small := newTestBudget(128<<20), uuid.New(), uuid.New()
+	b.recomputing.Store(true)                // no pass before all are there
+	logins(b, large, 300, windowConnWireCap) // 104 MiB
+	for range 20 {
+		cw := &connWindow{conn: &fakeCloser{}}
+		b.registerConn(cw, large)
+		newWindowChannel(nil, cw, b, large)
+		newWindowChannel(nil, cw, b, large).charge.Store(windowEndedChannel)
+		cw.ended.Add(windowEndedChannel)
+		cw.wireIn.Store(512 << 10)
+	}
+	holds(b, small, 10, 3<<10) // 30 MiB
+	channels, conns := b.recomputeAndEvict(time.Now())
+	assert.Len(t, channels, 20)
+	assert.NotEmpty(t, conns)
+	assert.Len(t, b.connsOf(small), 10)
 	assert.LessOrEqual(t, b.total(), b.limit*windowLowNum/windowLowDen)
 }
