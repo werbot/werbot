@@ -58,7 +58,7 @@ If no owner could sign in on Free without SAML or LDAP, the letter about a faile
 
 ## Delete the organization
 
-When you [delete the organization](/cloud/data-lifecycle/#delete-the-organization), Werbot sets the subscription to end with its period. The people and agents of that period are still invoiced after it. If you restore the organization before the period ends, the subscription renews again. A cancel that you made yourself stays. If the period has ended, start a new subscription.
+When you [delete the organization](/cloud/data-lifecycle/#delete-the-organization), Werbot sets the subscription to end with its period. The people and agents of that period are still invoiced after it. If you restore the organization before the period ends, the subscription renews again. A cancel that you made yourself stays. If the period has ended, the plan is Free after the restore, and the next daily run deletes data older than Free keeps. [Export](/cloud/data-lifecycle/#export) before you restore, and then start a new subscription.
 
 When the organization is removed for good, Werbot cancels what is left of the subscription. Stripe invoices the use that is not billed yet and credits nothing for the rest of the period. Your customer record and invoices stay at Stripe.
 
