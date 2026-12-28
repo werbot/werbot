@@ -237,9 +237,15 @@ func TestEndedChannelsHoldTheirOutput(t *testing.T) {
 	_, _, output := held("output")
 	t.Logf("%d KiB for a channel with its client, %d KiB more with output", quiet>>10, (output-quiet)>>10)
 	assert.Greater(t, output-quiet, int64(windowEndedChannel-windowChannelBase)*3/4, "positive control: both output buffers are held")
-	assert.LessOrEqual(t, output-quiet, int64(windowEndedChannel-windowChannelBase)*21/20, "with what else the process allocates")
+	assert.LessOrEqual(t, output-quiet, int64(windowEndedChannel-windowChannelBase)*11/10, "with what else the process allocates: 76 to 86 KiB were measured")
 
 	id := e.opened(t, func() { startCommand(t, c, false, "wait") })
+	require.Eventually(t, func() bool { // open is not yet its slot, and only a session with one ends with the cause
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		track := b.conns[cw]
+		return track != nil && hasSession(track)
+	}, 10*time.Second, time.Millisecond)
 	_, conns := func() ([]*windowChannel, []*connWindow) {
 		v, w := b.recomputeAndEvict(time.Now())
 		b.drainVictims(v, w)

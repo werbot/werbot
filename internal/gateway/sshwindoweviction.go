@@ -27,9 +27,11 @@ type windowHolder struct {
 // flooding channel; the channel is closed AND drained so the x/crypto buffer is reclaimed
 // even when the client never cooperates. Phase 2 runs only when the budget is still over
 // because of per-connection base cost (many sessionless logins) and closes whole
-// SESSIONLESS connections. Both phases take, among the people over a quarter of the budget
-// (the throttle-order THRESHOLD), the biggest holder; the global biggest when no person is
-// over it, with a deterministic tie-break — never Go's map order.
+// SESSIONLESS connections. Each phase takes, among the people over a quarter of the budget
+// (the throttle-order THRESHOLD), from the one who holds most at that moment (windowShares); the
+// global biggest when no person is over it, with a deterministic tie-break — never Go's map order.
+// The phases stay one after the other: the channels of all these people go before the first
+// connection of any of them, also when most of the largest share is connections.
 // Before both, connections close for their ended channels when those hold more than a quarter
 // of the budget (sshwindowended.go).
 // What was shed and is still draining does not make a pass shed more: it is on its way out.
@@ -192,11 +194,12 @@ func (b *windowBudget) evictToLowWaterLocked(now time.Time) ([]*windowChannel, [
 
 	// Phase 1: rank every channel ONCE and take from the top. No per-victim re-scan — running
 	// is adjusted by the channel's own score, plus the per-connection base that reappears when
-	// a connection loses its last slotted channel (sessionless flip). The order is: the hot
-	// person's holders first (the pre-filter below), then STUCK channels before LIVE ones, then
-	// by shed score. A LIVE channel (buffer emptied within windowTick: an honest transfer the
-	// client is still draining) is shed LAST, only when the stuck channels do not free enough —
-	// so a transient honest burst is not evicted ahead of a genuinely jammed channel.
+	// a connection loses its last slotted channel (sessionless flip). The order is: only hot
+	// people (the pre-filter below), of them the one who holds most after what this pass took
+	// already, and of that person's channels STUCK before LIVE ones, then by shed score. A LIVE
+	// channel (buffer emptied within windowTick: an honest transfer the client is still draining)
+	// is shed LAST of them, only when the stuck channels do not free enough — so a transient
+	// honest burst is not evicted ahead of a genuinely jammed channel.
 	perPerson, threshold, anyHot := b.hotLocked()
 	type chCand struct {
 		ch    *windowChannel
@@ -235,24 +238,31 @@ func (b *windowBudget) evictToLowWaterLocked(now time.Time) ([]*windowChannel, [
 			return a.ch.seq < c.ch.seq
 		}
 	})
+	shares := newWindowShares(perPerson, anyHot)
+	for i, cd := range cands {
+		shares.add(cd.t.person, i)
+	}
 	var chOut []*windowChannel
-	for _, cd := range cands {
-		if running <= low || cd.score == 0 {
-			break // under the mark, or only idle slotted session channels (score 0) remain
+	for i := range shares.all {
+		if running <= low {
+			break
 		}
+		cd := cands[i]
 		over := max(cd.occ-left[cd.t], 0) // what other victims of its connection account for already
 		if cd.score == over {
-			continue // it gives nothing back
+			continue // it gives nothing back, as an idle slotted session channel (score 0)
 		}
 		left[cd.t] -= cd.occ - over
 		b.removeLocked(cd.ch)
-		running -= cd.score - over
+		freed := cd.score - over
 		if cd.ch.slotted.Load() {
 			slottedLeft[cd.t]--
 			if slottedLeft[cd.t] == 0 {
-				running += windowConnBase + connWire(cd.t.cw) // the connection just became sessionless
+				freed -= windowConnBase + connWire(cd.t.cw) // the connection just became sessionless
 			}
 		}
+		running -= freed
+		shares.share[cd.t.person] -= freed
 		cd.ch.drainPerson = cd.t.person // lastPerson is unset before the first recompute of a connection
 		chOut = append(chOut, cd.ch)
 	}
@@ -286,12 +296,17 @@ func (b *windowBudget) evictToLowWaterLocked(now time.Time) ([]*windowChannel, [
 				return a.t.seq < c.t.seq
 			}
 		})
-		for _, cd := range ccands {
+		for i, cd := range ccands {
+			shares.add(cd.t.person, i) // no channel of phase 1 is left in it
+		}
+		for i := range shares.all {
 			if running <= low {
 				break
 			}
+			cd := ccands[i]
 			b.removeConnLocked(cd.cw)
 			running -= cd.est
+			shares.share[cd.t.person] -= cd.est
 			connOut = append(connOut, cd.cw)
 		}
 	}
