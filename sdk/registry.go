@@ -1,12 +1,36 @@
 package sdk
 
 import (
+	"context"
 	"io/fs"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 )
+
+// Module is a unit of functionality the core initializes at server start.
+type Module struct {
+	Name string // ^[a-z](_?[a-z0-9])*$, at most 31 bytes, unique
+	// Deprecated: use Features. A non-empty Feature joins the module grant
+	// like one more entry of Features; it is not checked against Features().
+	Feature string
+	// Features gate the module: its grant is the OR of their grants. Empty
+	// (and no Feature) means an OSS module, always granted.
+	Features []Feature
+	// Migrations holds a migrations/ directory of goose SQL files, applied
+	// with the version table goose_db_version_ee_<Name>; nil means none.
+	Migrations fs.FS
+	// Workers is MaxWorkers of the module queue ee_<Name>; 0 means 2.
+	Workers int
+	// MailTemplates are registered as "<Name>.<key>" for Host.Mail.
+	MailTemplates map[string]MailTemplate
+	Init          func(ctx context.Context, h Host) error // not nil
+	// InitGateway runs on gateways; nil means a server-only module. Its ctx
+	// lives until the gateway stops, so background work the module starts
+	// there may run on it (the Enterprise dyncreds sweeper does).
+	InitGateway func(ctx context.Context, h GatewayHost) error
+}
 
 var (
 	mu       sync.Mutex

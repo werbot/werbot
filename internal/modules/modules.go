@@ -56,6 +56,8 @@ type Config struct {
 	Emails  EmailQueue
 	// Grant answers the installation's grant of a feature.
 	Grant func(feature string) (enforce, configure bool)
+	// Held serves Host.Held; nil: never held.
+	Held func() bool
 	// Plans narrows Grant to the plan of an organization and takes the source
 	// of Host.AddOrgPlans; nil: a private cache.
 	Plans *limits.Plans

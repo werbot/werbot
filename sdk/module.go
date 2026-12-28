@@ -3,7 +3,6 @@ package sdk
 
 import (
 	"context"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"time"
@@ -14,29 +13,6 @@ import (
 
 	"github.com/werbot/werbot/sdk/recordings"
 )
-
-// Module is a unit of functionality the core initializes at server start.
-type Module struct {
-	Name string // ^[a-z](_?[a-z0-9])*$, at most 31 bytes, unique
-	// Deprecated: use Features. A non-empty Feature joins the module grant
-	// like one more entry of Features; it is not checked against Features().
-	Feature string
-	// Features gate the module: its grant is the OR of their grants. Empty
-	// (and no Feature) means an OSS module, always granted.
-	Features []Feature
-	// Migrations holds a migrations/ directory of goose SQL files, applied
-	// with the version table goose_db_version_ee_<Name>; nil means none.
-	Migrations fs.FS
-	// Workers is MaxWorkers of the module queue ee_<Name>; 0 means 2.
-	Workers int
-	// MailTemplates are registered as "<Name>.<key>" for Host.Mail.
-	MailTemplates map[string]MailTemplate
-	Init          func(ctx context.Context, h Host) error // not nil
-	// InitGateway runs on gateways; nil means a server-only module. Its ctx
-	// lives until the gateway stops, so background work the module starts
-	// there may run on it (the Enterprise dyncreds sweeper does).
-	InitGateway func(ctx context.Context, h GatewayHost) error
-}
 
 // Host is the shared infrastructure the core hands to a module in Init. Only
 // the core implements Host: a minor release may add methods to it.
@@ -89,6 +65,11 @@ type Host interface {
 	// The payload is not authenticated: any database session can NOTIFY this channel, so validate it.
 	// Subscribe opens no connections and starts no goroutines.
 	Subscribe(channel string, fn func(ctx context.Context, payload string))
+	// Held reports whether the server is held: it does nothing by itself until its
+	// installation is confirmed. Ask for each request; in Init it is false.
+	// Just after the confirmation it can still be true in a job: try again later,
+	// do not drop the work.
+	Held() bool
 	// License returns the installation's grant of f.
 	License(f Feature) Grant
 	// Grant is what orgID may use of f: the installation license and the plan of orgID; uuid.Nil has none. It can wait 2 s (see Plan).

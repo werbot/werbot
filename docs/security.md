@@ -115,6 +115,7 @@ These paths take requests from any origin. Each checks the caller itself and non
 | `/api/ee/teams/messages` | Microsoft Teams | the token of the bot service |
 | `/api/ee/telegram/webhook/` | Telegram | the webhook secret |
 | `/api/ee/itsm/jira/webhook/` | Jira | the HMAC signature |
+| `/api/ee/cloud/stripe/webhook` | Stripe | the webhook signature |
 
 ## Local port
 

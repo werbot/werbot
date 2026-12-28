@@ -15,6 +15,7 @@ var CrossOriginBypass = []string{
 	"/api/ee/teams/messages",
 	"/api/ee/telegram/webhook/",
 	"/api/ee/itsm/jira/webhook/",
+	"POST /api/ee/cloud/stripe/webhook",
 }
 
 // CrossOrigin answers 403 to a changing browser request from another origin

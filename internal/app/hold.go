@@ -26,7 +26,8 @@ const heldText = gateway.HeldText
 // for secrets to reseal, which only queues jobs, the hourly look at the installation,
 // which only logs, the embedded gateway, which has no rules to act on without the
 // tunnel, and the HTTP servers. A request still does what it asks for, also outside: a
-// sign-in, the refresh of a token, the check of a bucket.
+// sign-in, the refresh of a token, the check of a bucket. A module that moves money
+// asks Host.Held and refuses.
 //
 // A nil hold holds nothing.
 type hold struct {

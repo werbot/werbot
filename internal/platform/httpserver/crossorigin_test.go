@@ -82,19 +82,20 @@ func TestCrossOriginProtection(t *testing.T) {
 
 // webhookPaths has one request path for every pattern of CrossOriginBypass.
 var webhookPaths = map[string]string{
-	"/api/sso/{kind}/callback":   "/api/sso/saml/callback",
-	"POST /saml/{org_id}/sso":    "/saml/0198c0de/sso",
-	"/api/ee/scim/v2/":           "/api/ee/scim/v2/Users",
-	"/api/ee/ssf/":               "/api/ee/ssf/0198c0de",
-	"/api/ee/teams/messages":     "/api/ee/teams/messages",
-	"/api/ee/telegram/webhook/":  "/api/ee/telegram/webhook/0198c0de",
-	"/api/ee/itsm/jira/webhook/": "/api/ee/itsm/jira/webhook/0198c0de",
+	"/api/sso/{kind}/callback":          "/api/sso/saml/callback",
+	"POST /saml/{org_id}/sso":           "/saml/0198c0de/sso",
+	"/api/ee/scim/v2/":                  "/api/ee/scim/v2/Users",
+	"/api/ee/ssf/":                      "/api/ee/ssf/0198c0de",
+	"/api/ee/teams/messages":            "/api/ee/teams/messages",
+	"/api/ee/telegram/webhook/":         "/api/ee/telegram/webhook/0198c0de",
+	"/api/ee/itsm/jira/webhook/":        "/api/ee/itsm/jira/webhook/0198c0de",
+	"POST /api/ee/cloud/stripe/webhook": "/api/ee/cloud/stripe/webhook",
 }
 
-// The bypass list is exactly these seven patterns, and nothing next to them.
+// The bypass list is exactly these eight patterns, and nothing next to them.
 func TestCrossOriginBypassList(t *testing.T) {
 	assert.Equal(t, []string{"/api/sso/{kind}/callback", "POST /saml/{org_id}/sso", "/api/ee/scim/v2/", "/api/ee/ssf/", "/api/ee/teams/messages",
-		"/api/ee/telegram/webhook/", "/api/ee/itsm/jira/webhook/"}, httpserver.CrossOriginBypass)
+		"/api/ee/telegram/webhook/", "/api/ee/itsm/jira/webhook/", "POST /api/ee/cloud/stripe/webhook"}, httpserver.CrossOriginBypass)
 	send := crossOriginSend(t)
 	for _, pattern := range httpserver.CrossOriginBypass {
 		require.Contains(t, webhookPaths, pattern)
@@ -104,8 +105,11 @@ func TestCrossOriginBypassList(t *testing.T) {
 	}
 	_, called := send("DELETE", "/saml/0198c0de/sso", crossSite)
 	assert.False(t, called, "only the POST of the form")
+	_, called = send("PUT", "/api/ee/cloud/stripe/webhook", crossSite)
+	assert.False(t, called, "only the POST of Stripe")
 	for _, p := range []string{inviteMember, "/werbot.ee.v1.ScimService/CreateToken", "/oauth/token", "/api/sso/saml/callback/x",
-		"/saml/0198c0de/metadata", "/saml/0198c0de/sso/x", "/saml/sso", "/api/ee/teams/messages/x", "/api/ee/itsm/callback/jira", "/api/ee/links/callback/slack"} {
+		"/saml/0198c0de/metadata", "/saml/0198c0de/sso/x", "/saml/sso", "/api/ee/teams/messages/x", "/api/ee/itsm/callback/jira", "/api/ee/links/callback/slack",
+		"/api/ee/cloud/stripe", "/api/ee/cloud/stripe/webhook/x"} {
 		_, called := send("POST", p, sameOrigin)
 		assert.True(t, called, "same origin "+p)
 		code, called := send("POST", p, crossSite)

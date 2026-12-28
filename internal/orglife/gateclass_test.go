@@ -2,6 +2,7 @@ package orglife
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -195,11 +196,13 @@ var cloudOutside = []string{
 	"CloudOperatorService/ListOrganizations", "CloudOperatorService/SetOrganizationPlan", "CloudOperatorService/UpdatePlan",
 	"CloudOperatorService/ListAbuse", "CloudOperatorService/ResolveAbuse", "CloudOperatorService/ListGatewayVersions",
 	"CloudOperatorService/GetCloudSettings", "CloudOperatorService/UpdateCloudSettings",
+	"CloudOperatorService/GetBillingSettings", "CloudOperatorService/SetBillingSettings",
 }
 
 // TestGateCloud: the sign-up and the operator of the cloud are served whatever the
 // state of the caller's organization is, by their exact names. No other method of a
-// module is, also not a new one of the same services.
+// module is, also not a new one of the same services. CloudService/OpenPortal has a
+// line of its own, for the organization that has to pay.
 func TestGateCloud(t *testing.T) {
 	var entries []string
 	for procedure := range procedures {
@@ -207,7 +210,8 @@ func TestGateCloud(t *testing.T) {
 			entries = append(entries, method)
 		}
 	}
-	assert.ElementsMatch(t, cloudOutside, entries, "a new entry needs its own decision")
+	assert.ElementsMatch(t, append(slices.Clone(cloudOutside), "CloudService/OpenPortal"), entries, "a new entry needs its own decision")
+	assert.Equal(t, inSuspended|inFrozen, classify(http.MethodPost, eePrefix+"CloudService/OpenPortal", nil))
 
 	r := newGateRig()
 	member := principal.Principal{UserID: uuid.New(), OrgID: r.b, Role: principal.RoleMember, OrgState: orgstate.Suspended}
@@ -227,4 +231,35 @@ func TestGateCloud(t *testing.T) {
 	}
 	assert.Equal(t, reading|inFrozen, classify(http.MethodPost, eePrefix+"CloudService/GetPlan", nil), "a member reads the plan by its name")
 	assert.Zero(t, classify(http.MethodPost, "/werbot.v1.CloudOperatorService/UpdatePlan", nil), "of the core")
+}
+
+// TestGateOpenPortalInSuspended: the portal of the payments is open to a suspended
+// organization and in a frozen plan, but not during the deletion. A checkout and a
+// change of the plan need an organization that is not suspended.
+func TestGateOpenPortalInSuspended(t *testing.T) {
+	const portal, checkout, change = eePrefix + "CloudService/OpenPortal",
+		eePrefix + "CloudService/StartCheckout", eePrefix + "CloudService/ChangePlan"
+	r := newGateRig()
+	owner := func(org uuid.UUID, state string) *principal.Principal {
+		return &principal.Principal{UserID: uuid.New(), OrgID: org, Role: principal.RoleOwner, OrgState: state}
+	}
+	for _, tc := range []struct {
+		name                     string
+		p                        *principal.Principal
+		portal, checkout, change string // the refusal, "" = served
+	}{
+		{name: "active", p: owner(r.b, orgstate.Active)},
+		{name: "active, frozen plan", p: owner(r.a, orgstate.Active)},
+		{name: "suspended", p: owner(r.b, orgstate.Suspended), checkout: refusedSuspended, change: refusedSuspended},
+		{name: "pending deletion", p: owner(r.b, orgstate.PendingDeletion), portal: refusedPending, checkout: refusedPending, change: refusedPending},
+	} {
+		for procedure, want := range map[string]string{portal: tc.portal, checkout: tc.checkout, change: tc.change} {
+			_, refusal := r.ask(t, procedure, tc.p)
+			if want == "" {
+				assert.Empty(t, refusal, "%s: %s", tc.name, procedure)
+			} else {
+				assert.Contains(t, refusal, want, "%s: %s", tc.name, procedure)
+			}
+		}
+	}
 }

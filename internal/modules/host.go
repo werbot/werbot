@@ -107,6 +107,8 @@ func (m *module) WithOrg(ctx context.Context, orgID uuid.UUID) context.Context {
 	return tenancy.WithOrg(ctx, orgID)
 }
 
+func (m *module) Held() bool { return m.host.cfg.Held != nil && m.host.cfg.Held() }
+
 func (m *module) License(f sdk.Feature) sdk.Grant {
 	enforce, configure := m.host.cfg.Grant(string(f))
 	return sdk.Grant{Enforce: enforce, Configure: configure}

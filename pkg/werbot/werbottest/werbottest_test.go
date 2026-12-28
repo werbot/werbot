@@ -141,6 +141,26 @@ func TestRunJobCoreExpire(t *testing.T) {
 	assert.Equal(t, "maintenance", s.lastQueue(t, "approval.expire"), "the core kind runs in the core queue")
 }
 
+func TestRunJobCorePurge(t *testing.T) {
+	s := Start(t, Options{})
+	assert.Equal(t, "completed", s.RunJob(t, "orglife.purge", struct{}{}, 10*time.Second))
+	assert.Equal(t, "maintenance", s.lastQueue(t, "orglife.purge"), "the core kind runs in the core queue")
+}
+
+// TestStartHeld: WERBOT_OUTBOUND=off in Options.Env gives a held server, in
+// which the license works.
+func TestStartHeld(t *testing.T) {
+	held := func(env map[string]string) bool {
+		s := Start(t, Options{Features: []sdk.Feature{sdk.FeatureSAML}, Env: env})
+		f, err := s.features(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []string{"saml"}, f.GetFeatures())
+		return f.GetOutbound().GetStopped()
+	}
+	assert.False(t, held(nil), "by default the server acts")
+	assert.True(t, held(map[string]string{"WERBOT_OUTBOUND": "off"}))
+}
+
 func TestRecheckUnlicensedSkipped(t *testing.T) {
 	s := Start(t, Options{Features: []sdk.Feature{sdk.FeatureSAML}})
 	compatStale.Store(0)

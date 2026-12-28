@@ -38,6 +38,9 @@ var procedures = map[string]served{
 	werbotv1connect.SupportAccessServiceApproveRequestProcedure: inSuspended | inFrozen,
 	werbotv1connect.SupportAccessServiceDenyRequestProcedure:    inSuspended | inFrozen,
 	werbotv1connect.SupportAccessServiceRevokeAccessProcedure:   inSuspended | inFrozen,
+	// The portal of the payments, of werbot-ee: a suspended organization goes there to
+	// pay. inSuspended alone would close it in a frozen plan.
+	"/werbot.ee.v1.CloudService/OpenPortal": inSuspended | inFrozen,
 	// Removes the settings of the own bucket and no object.
 	werbotv1connect.OrgStorageServiceDeleteStorageProcedure: inFrozen,
 
@@ -176,6 +179,8 @@ var procedures = map[string]served{
 	"/werbot.ee.v1.CloudOperatorService/ListGatewayVersions": always,
 	"/werbot.ee.v1.CloudOperatorService/GetCloudSettings":    always,
 	"/werbot.ee.v1.CloudOperatorService/UpdateCloudSettings": always,
+	"/werbot.ee.v1.CloudOperatorService/GetBillingSettings":  always,
+	"/werbot.ee.v1.CloudOperatorService/SetBillingSettings":  always,
 }
 
 // readsByName reports whether the procedure "/<service>/<method>", of the core or
