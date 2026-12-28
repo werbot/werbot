@@ -38,7 +38,7 @@ A move from Enterprise to Team stops [the Enterprise functions](/failure-modes/#
 
 While Stripe retries the payment, the plan is past due. Owners and admins see a banner, and everything works. An owner can change the card in the Billing Portal.
 
-When the retries end without a payment, the plan is frozen. [Settings are frozen](/failure-modes/#a-frozen-plan), while sign-in and access controls keep working. Werbot writes to the owners. To end the freeze, pay the open invoice under **Organization, Billing**.
+When the retries end without a payment, the plan is frozen. [Settings are frozen](/failure-modes/#a-frozen-plan), while sign-in and access controls keep working. Werbot writes to the owners. To end the freeze, pay the open invoice under **Organization, Billing**. If a new billing period began meanwhile, its invoice is then charged to your card too.
 
 After 14 days of freeze the plan becomes Free. Werbot cancels the subscription, and the cancel makes no invoice for the use of the running period. Invoices that are already open stay at Stripe.
 
