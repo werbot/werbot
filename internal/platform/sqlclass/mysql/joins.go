@@ -56,6 +56,9 @@ func (c *joinCount) add(tok int) {
 // The parser's codes of its tokens, which it does not export.
 var (
 	tokJoin, tokStraightJoin = token("JOIN"), token("STRAIGHT_JOIN")
+	tokValues, tokSelect     = token("VALUES"), token("SELECT")
+	tokAlter, tokCreate      = token("ALTER"), token("CREATE")
+	tokStorage               = token("STORAGE")
 	// tokInvalid ends the count as it ends the parse: the lexer stays at a byte
 	// no token begins with, and makes an error of every ( nested too deep.
 	tokInvalid = token("\x00")

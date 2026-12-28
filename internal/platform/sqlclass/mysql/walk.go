@@ -11,6 +11,9 @@ import (
 // systemSchema holds the accounts, grants and replication credentials.
 const systemSchema = "mysql"
 
+// maxName is the longest name of a database in bytes: 64 characters.
+const maxName = 64 * 4
+
 // refs walks whole statement trees (an ast.Visitor) for what the statement
 // type alone does not show: the tables read and written, and the classes of
 // function calls, row locks and file exports.
@@ -174,7 +177,7 @@ func (r *refs) selectStmt(s *ast.SelectStmt) {
 	if locks(s) {
 		r.classes = sqlclass.Merge(r.classes, cWrite)
 		if s.From != nil {
-			r.joinTargets(s.From.TableRefs, s.With)
+			r.joinTargets(s.From.TableRefs, namesOf(s.With))
 		}
 	}
 	if o := s.SelectIntoOpt; o != nil && o.Tp != ast.SelectIntoVars {
@@ -187,33 +190,33 @@ func locks(s *ast.SelectStmt) bool {
 }
 
 // joinTargets records the base tables of a join tree as write targets;
-// derived tables and names of w are not targets.
-func (r *refs) joinTargets(n ast.ResultSetNode, w *ast.WithClause) {
+// derived tables and those named in with are not targets.
+func (r *refs) joinTargets(n ast.ResultSetNode, with map[string]bool) {
 	switch n := n.(type) {
 	case *ast.Join:
-		r.joinTargets(n.Left, w)
+		r.joinTargets(n.Left, with)
 		if n.Right != nil {
-			r.joinTargets(n.Right, w)
+			r.joinTargets(n.Right, with)
 		}
 	case *ast.TableSource:
-		r.joinTargets(n.Source, w)
+		r.joinTargets(n.Source, with)
 	case *ast.TableName:
-		if !withNames(w, n) {
+		if n.Schema.O != "" || !with[n.Name.O] {
 			r.write(n)
 		}
 	}
 }
 
-func withNames(w *ast.WithClause, t *ast.TableName) bool {
-	if w == nil || t.Schema.O != "" {
-		return false
+// namesOf is the set of the names w declares.
+func namesOf(w *ast.WithClause) map[string]bool {
+	if w == nil {
+		return nil
 	}
+	names := make(map[string]bool, len(w.CTEs))
 	for _, c := range w.CTEs {
-		if c.Name.O == t.Name.O {
-			return true
-		}
+		names[c.Name.O] = true
 	}
-	return false
+	return names
 }
 
 // hinted reports an optimizer hint comment naming MAX_EXECUTION_TIME or

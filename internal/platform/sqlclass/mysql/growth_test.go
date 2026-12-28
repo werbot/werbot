@@ -29,6 +29,14 @@ func TestClassifyTimeGrowsWithTheText(t *testing.T) {
 			repeated("with a as(select 1)", ",a as(select 1)", size/2) + repeated(" select 1", ",(select 1 from b)", size/2),
 			repeated("select 1", ",(select 1 from b)", size),
 		},
+		"names of a WITH, locked": {
+			repeated("with a as(select 1)", ",a as(select 1)", size/2) + repeated(" select 1 from b", ",b", size/8) + " for update",
+			repeated("with a as(select 1)", ",a as(select 1)", size/2) + repeated(" select 1 from b", ",b", size/8),
+		},
+		"tables behind a USE": {
+			"use " + strings.Repeat("a", size/8) + repeated(";select 1", ";select 1 from b", size/2),
+			"use a" + repeated(";select 1", ";select 1 from b", size/2),
+		},
 		"joins":                   {repeated("select 1 from a", " join a", size/2), repeated("select 1 from a", ",a", size/2)},
 		"joins of a list":         {joins(900) + " join (" + repeated("a", ",a", size/2) + ") join a", repeated("select 1 from a", ",a", size/2)},
 		"joins of STRAIGHT_JOINs": {repeated(joins(900), " straight_join a", size), repeated("select 1 from a", " straight_join a", size)},

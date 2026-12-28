@@ -25,9 +25,17 @@ type Parser struct{}
 
 // Classify classifies sql. A parse error is opaque plus the classes of its
 // words; a statement that changes the lexing settings before another
-// statement of the same text makes the whole text opaque. Secret table globs
-// are not matched here: sqlclass.Classify marks them.
-func (Parser) Classify(sql string, _ sqlclass.Options) sqlclass.Result {
+// statement of the same text makes the whole text opaque. A text over turnText
+// waits for a place. Secret table globs are not matched here:
+// sqlclass.Classify marks them.
+func (Parser) Classify(sql string, opt sqlclass.Options) sqlclass.Result {
+	if len(sql) > turnText {
+		return inPlace(sql, opt)
+	}
+	return classifyWhole(sql)
+}
+
+func classifyWhole(sql string) sqlclass.Result {
 	r := classifyText(mariaComments(sql))
 	if conditional(sql) {
 		r.Classes = sqlclass.Merge(r.Classes, cOpaque)
@@ -38,7 +46,9 @@ func (Parser) Classify(sql string, _ sqlclass.Options) sqlclass.Result {
 func classifyText(sql string) sqlclass.Result {
 	p := parsers.Get().(*parser.Parser)
 	stmts, panicked, err := parse(p, sql)
-	if !panicked { // a parser that panicked is dropped: its state is unknown
+	// A parser that panicked is dropped, its state is unknown, and one of a long
+	// text: in the pool it would keep all it made of that text.
+	if !panicked && len(sql) <= dearText {
 		defer parsers.Put(p) // after the walk: the parser reuses its result slice
 	}
 	if panicked || err != nil {
