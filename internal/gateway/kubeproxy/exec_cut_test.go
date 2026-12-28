@@ -180,18 +180,19 @@ func TestExecIdleEndsUnreadClient(t *testing.T) {
 
 // It also ends one whose cluster is gone: the write that is left waits for the client.
 func TestExecIdleEndsUnreadAfterBreak(t *testing.T) {
+	var sent atomic.Int64
 	flood := func(_ context.Context, c *kubetest.Command) error {
 		echo(c, 5)
-		return fill(c.Stdout)
+		return fill(io.MultiWriter(c.Stdout, countTo(&sent)))
 	}
 	eachRaw(t, flood, func(t *testing.T, e *execEnv, connect func() *rawClient) {
 		kubeproxy.SetEndGrace(t, 100*time.Millisecond)
-		e.kids.idle = time.Second
+		e.kids.idle = 2 * time.Second // longer than still takes
 		c := connect()
 		c.requireEcho(t)
 		c.conn.mu.Lock()
 		defer c.conn.mu.Unlock()
-		time.Sleep(300 * time.Millisecond) // a full connection: nothing to wait for but time
+		still(t, sent.Load) // a full connection: with room in it the end waits stallLimit for the client
 		e.up.cut()
 		e.half().requireEnded(t, 5*time.Second)
 	})
