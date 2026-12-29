@@ -26,6 +26,9 @@ var (
 	errNoPassword    = fmt.Errorf("the account with this email has no password, so it cannot accept: invite an address without an account: %w", apperr.ErrFailedPrecondition)
 )
 
+// operatorName is the inviter in the letters that name no person.
+const operatorName = "The operator of the server"
+
 // Why no owner can sign in (OperatorInvite.Reason).
 const (
 	reasonNoOwner        = "no_owner"
@@ -55,7 +58,7 @@ func (s *Service) InviteOwnerByOperator(ctx context.Context, orgID uuid.UUID, em
 	if err := s.learnPlans(ctx, orgID, uuid.Nil); err != nil {
 		return out, err
 	}
-	in := invitation{orgID: orgID, inviter: "The operator of the server", email: normalizeEmail(email), role: principal.RoleOwner}
+	in := invitation{orgID: orgID, inviter: operatorName, email: normalizeEmail(email), role: principal.RoleOwner}
 	err = s.ChangingMembers(ctx, orgID, func(ctx context.Context) error {
 		return dbx.System(ctx, s.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
 			owners, err := s.lockedOut(ctx, tx, orgID)
@@ -76,6 +79,24 @@ func (s *Service) InviteOwnerByOperator(ctx context.Context, orgID uuid.UUID, em
 		})
 	})
 	return out, err
+}
+
+// InviteOwnerAsOperator is InviteOwner that names no caller: the letter comes from the
+// operator of the server, and member.invite in orgID is by the system.
+func (s *Service) InviteOwnerAsOperator(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) error {
+	name, err := newStore(tx).GetOrgName(ctx, orgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errOrgNotFound
+	}
+	if err != nil {
+		return err
+	}
+	in := invitation{orgID: orgID, orgName: name, inviter: operatorName, email: normalizeEmail(email), role: principal.RoleOwner}
+	if err := s.emailInvite(ctx, tx, in); err != nil {
+		return err
+	}
+	return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorKind: "system", Action: "member.invite",
+		Data: map[string]any{"email": in.email, "role": in.role}})
 }
 
 // lockedOut returns the owners of orgID, whom it locks, when none of them can manage it.

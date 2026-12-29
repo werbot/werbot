@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -221,4 +222,38 @@ func TestOperatorInvitePassesFullPlan(t *testing.T) {
 	require.NoError(t, join(tokens[0], "nina"))
 	require.ErrorIs(t, join(tokens[1], "olaf"), sdk.ErrLimitReached, "nina can sign in")
 	assert.Equal(t, 1, count(t, s.pool, "SELECT count(*) FROM users WHERE login IN ('nina', 'olaf')"))
+}
+
+// TestInviteOwnerAsOperator: the invitation and its event name nobody, whoever asks.
+func TestInviteOwnerAsOperator(t *testing.T) {
+	svc, pool, q := newTestService(t)
+	acme := seedOrg(t, pool, "Acme")
+	seedUser(t, pool, acme, "alice", principal.RoleMember)
+	signedIn, _ := loginCtx(t, svc, "alice")
+	alice, _ := principal.From(signedIn)
+	ctx := principal.With(ipCtx("203.0.113.7"), alice)
+	org := createOrg(t, svc, "New", uuid.Nil)
+	before := count(t, pool, "SELECT count(*) FROM audit_event WHERE org_id = $1", acme)
+	invite := func(org uuid.UUID, email string) error {
+		return asInstance(ctx, svc, func(tx pgx.Tx) error { return svc.InviteOwnerAsOperator(ctx, tx, org, email) })
+	}
+
+	require.NoError(t, invite(org, " Bob@Example.com "))
+	require.Len(t, q.Sent(), 1)
+	mail := q.Sent()[0]
+	raw, ok := strings.CutPrefix(mail.Data["url"], inviteURLPrefix)
+	require.True(t, ok, mail.Data["url"])
+	assert.Equal(t, dbtest.Mail{To: "bob@example.com", Template: "invite",
+		Data: map[string]string{"url": mail.Data["url"], "org": "New", "inviter": "The operator of the server"}}, mail)
+	assert.Equal(t, 1, count(t, pool, `SELECT count(*) FROM audit_event WHERE org_id = $1 AND action = 'member.invite'
+		AND actor_kind = 'system' AND actor_user_id IS NULL AND ip IS NULL AND data = '{"email": "bob@example.com", "role": "owner"}'`, org))
+
+	_, err := svc.AcceptInvite(t.Context(), AcceptInput{Token: raw, Login: "bob", Name: "Bob", Password: testPassword}, "test")
+	require.NoError(t, err)
+	assert.Equal(t, 1, count(t, pool, "SELECT count(*) FROM membership WHERE org_id = $1 AND role = 'owner'", org))
+
+	require.ErrorIs(t, invite(org, "bob@example.com"), apperr.ErrAlreadyExists)
+	require.ErrorIs(t, invite(uuid.New(), "bob@example.com"), apperr.ErrNotFound)
+	assert.Len(t, q.Sent(), 1, "a refused invitation sends nothing")
+	assert.Equal(t, before, count(t, pool, "SELECT count(*) FROM audit_event WHERE org_id = $1", acme), "the other organization")
 }

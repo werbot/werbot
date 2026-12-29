@@ -41,6 +41,8 @@ const (
 type Orgs interface {
 	CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error)
 	InviteOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) error
+	// InviteOwnerAsOperator is InviteOwner that does not tell the organization who asked.
+	InviteOwnerAsOperator(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) error
 	// LearnAccountPlans comes before the transaction of DeleteUser, which may need the plans
 	// of the organizations of the account and does not wait for their source.
 	LearnAccountPlans(ctx context.Context, email string) error

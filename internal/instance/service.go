@@ -104,17 +104,21 @@ func organizations(ctx context.Context, q *dbq.Queries, arg dbq.ListOrganization
 
 // CreateOrganization creates the organization name without members and
 // invites ownerEmail as its owner (instance.org.create). The caller does not
-// become a member.
+// become a member. In a cloud the organization does not learn who the caller is.
 func (s *Service) CreateOrganization(ctx context.Context, name, ownerEmail string) (Organization, error) {
 	p, err := admin(ctx)
 	if err != nil {
 		return Organization{}, err
 	}
+	invite := s.orgs.InviteOwner
+	if s.Limits.Cloud() {
+		invite = s.orgs.InviteOwnerAsOperator
+	}
 	var out Organization
 	err = s.system(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		id, err := s.orgs.CreateOrganization(ctx, tx, name, uuid.Nil)
 		if err == nil {
-			err = s.orgs.InviteOwner(clientip.Hide(ctx), tx, id, ownerEmail) // its log shows no address of p
+			err = invite(clientip.Hide(ctx), tx, id, ownerEmail) // its log shows no address of p
 		}
 		if err := stillAdmin(ctx, tx, p, err); err != nil {
 			return err
