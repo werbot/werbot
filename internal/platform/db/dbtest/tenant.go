@@ -74,6 +74,19 @@ func NewTenant(t testing.TB, pool *pgxpool.Pool, name string) Tenant {
 	return tn
 }
 
+// NewChildTenant is NewTenant for a child of the organization parentID.
+func NewChildTenant(t testing.TB, pool *pgxpool.Pool, parentID uuid.UUID, name string) Tenant {
+	t.Helper()
+	tn := NewTenant(t, pool, name)
+	if err := asSystem(pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), "UPDATE organization SET parent_id = $2 WHERE id = $1", tn.ID, parentID)
+		return err
+	}); err != nil {
+		t.Fatalf("dbtest: tenant %s: child of %s: %v", tn.Name, parentID, err)
+	}
+	return tn
+}
+
 // builder runs the inserts of a Tenant; the first error stops the rest.
 type builder struct {
 	tx   pgx.Tx

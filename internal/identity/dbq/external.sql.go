@@ -101,6 +101,44 @@ func (q *Queries) GetMemberByEmail(ctx context.Context, arg GetMemberByEmailPara
 	return id, err
 }
 
+const lockExternalRoles = `-- name: LockExternalRoles :many
+SELECT user_id, role FROM membership WHERE org_id = $1 AND user_id = ANY($2::uuid[])
+    AND role NOT IN ('owner', $3) AND support_request_id IS NULL
+ORDER BY user_id FOR NO KEY UPDATE
+`
+
+type LockExternalRolesParams struct {
+	OrgID uuid.UUID
+	Users []uuid.UUID
+	Role  string
+}
+
+type LockExternalRolesRow struct {
+	UserID uuid.UUID
+	Role   string
+}
+
+// Those of users whose role SetExternalRole would change, locked by user_id, with the old one.
+func (q *Queries) LockExternalRoles(ctx context.Context, arg LockExternalRolesParams) ([]LockExternalRolesRow, error) {
+	rows, err := q.db.Query(ctx, lockExternalRoles, arg.OrgID, arg.Users, arg.Role)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockExternalRolesRow
+	for rows.Next() {
+		var i LockExternalRolesRow
+		if err := rows.Scan(&i.UserID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const loginTaken = `-- name: LoginTaken :one
 SELECT EXISTS (SELECT 1 FROM users WHERE login = $1)
 `
@@ -197,46 +235,4 @@ func (q *Queries) SetExternalRole(ctx context.Context, arg SetExternalRoleParams
 	var role string
 	err := row.Scan(&role)
 	return role, err
-}
-
-const setExternalRoles = `-- name: SetExternalRoles :many
-WITH old AS MATERIALIZED (
-    SELECT user_id, role FROM membership WHERE org_id = $2 AND user_id = ANY($3::uuid[])
-        AND role NOT IN ('owner', $1) AND support_request_id IS NULL
-    ORDER BY user_id FOR NO KEY UPDATE
-)
-UPDATE membership m SET role = $1 FROM old WHERE m.org_id = $2 AND m.user_id = old.user_id
-RETURNING m.user_id, old.role
-`
-
-type SetExternalRolesParams struct {
-	Role  string
-	OrgID uuid.UUID
-	Users []uuid.UUID
-}
-
-type SetExternalRolesRow struct {
-	UserID uuid.UUID
-	Role   string
-}
-
-// SetExternalRole for each of users, by user_id: those whose role it changed, with the old one.
-func (q *Queries) SetExternalRoles(ctx context.Context, arg SetExternalRolesParams) ([]SetExternalRolesRow, error) {
-	rows, err := q.db.Query(ctx, setExternalRoles, arg.Role, arg.OrgID, arg.Users)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []SetExternalRolesRow
-	for rows.Next() {
-		var i SetExternalRolesRow
-		if err := rows.Scan(&i.UserID, &i.Role); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

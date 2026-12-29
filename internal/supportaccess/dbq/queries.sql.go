@@ -104,7 +104,7 @@ UPDATE support_access_request SET status = $1,
     decided_by = CASE WHEN $1 = 'denied' THEN $3::uuid ELSE decided_by END,
     decided_at = CASE WHEN $1 = 'denied' THEN now() ELSE decided_at END
 WHERE id = $4 AND status = $5
-RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to
+RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name
 `
 
 type CloseRequestParams struct {
@@ -147,6 +147,7 @@ func (q *Queries) CloseRequest(ctx context.Context, arg CloseRequestParams) (Sup
 		&i.CreatedAt,
 		&i.MailFailedAt,
 		&i.GrantedTo,
+		&i.MspName,
 	)
 	return i, err
 }
@@ -290,7 +291,7 @@ func (q *Queries) EndMember(ctx context.Context, arg EndMemberParams) (time.Time
 }
 
 const expiredRequest = `-- name: ExpiredRequest :one
-SELECT r.id, r.org_id, r.requested_by, r.requester_name, r.requester_email, r.reason, r.ticket, r.role, r.duration, r.emergency, r.status, r.decided_by, r.decided_at, r.started_at, r.expires_at, r.created_at, r.mail_failed_at, r.granted_to, (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
+SELECT r.id, r.org_id, r.requested_by, r.requester_name, r.requester_email, r.reason, r.ticket, r.role, r.duration, r.emergency, r.status, r.decided_by, r.decided_at, r.started_at, r.expires_at, r.created_at, r.mail_failed_at, r.granted_to, r.msp_name, (CASE WHEN r.expires_at > now() THEN m.disabled_reason ELSE 'expired' END)::text AS reason
 FROM support_access_request r LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id
 WHERE r.org_id = $1 AND r.requested_by = $2 AND r.status IN ('pending', 'active')
   AND (r.expires_at <= now() OR m.disabled_at IS NOT NULL)
@@ -331,13 +332,14 @@ func (q *Queries) ExpiredRequest(ctx context.Context, arg ExpiredRequestParams) 
 		&i.SupportAccessRequest.CreatedAt,
 		&i.SupportAccessRequest.MailFailedAt,
 		&i.SupportAccessRequest.GrantedTo,
+		&i.SupportAccessRequest.MspName,
 		&i.Reason,
 	)
 	return i, err
 }
 
 const getRequest = `-- name: GetRequest :one
-SELECT id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to FROM support_access_request WHERE id = $1
+SELECT id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name FROM support_access_request WHERE id = $1
 `
 
 func (q *Queries) GetRequest(ctx context.Context, id uuid.UUID) (SupportAccessRequest, error) {
@@ -362,6 +364,7 @@ func (q *Queries) GetRequest(ctx context.Context, id uuid.UUID) (SupportAccessRe
 		&i.CreatedAt,
 		&i.MailFailedAt,
 		&i.GrantedTo,
+		&i.MspName,
 	)
 	return i, err
 }
@@ -372,7 +375,7 @@ INSERT INTO support_access_request (org_id, requested_by, requester_name, reques
 VALUES ($1, $2, $3, $4, $5, $6, $7,
     make_interval(secs => $8::float8), $9, now() + make_interval(secs => $10::float8))
 ON CONFLICT (org_id, requested_by) WHERE status IN ('pending', 'active') DO NOTHING
-RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to
+RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name
 `
 
 type InsertRequestParams struct {
@@ -422,6 +425,7 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (S
 		&i.CreatedAt,
 		&i.MailFailedAt,
 		&i.GrantedTo,
+		&i.MspName,
 	)
 	return i, err
 }
@@ -444,7 +448,7 @@ func (q *Queries) IsOwner(ctx context.Context, arg IsOwnerParams) (bool, error) 
 }
 
 const listRequests = `-- name: ListRequests :many
-SELECT r.id, r.org_id, r.requested_by, r.requester_name, r.requester_email, r.reason, r.ticket, r.role, r.duration, r.emergency, r.status, r.decided_by, r.decided_at, r.started_at, r.expires_at, r.created_at, r.mail_failed_at, r.granted_to, o.name AS org_name, effective.status::text AS shown,
+SELECT r.id, r.org_id, r.requested_by, r.requester_name, r.requester_email, r.reason, r.ticket, r.role, r.duration, r.emergency, r.status, r.decided_by, r.decided_at, r.started_at, r.expires_at, r.created_at, r.mail_failed_at, r.granted_to, r.msp_name, o.name AS org_name, effective.status::text AS shown,
     greatest(r.started_at, least(r.expires_at, m.expires_at, m.disabled_at))::timestamptz AS ends
 FROM support_access_request r JOIN organization o ON o.id = r.org_id
     LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.granted_to AND m.support_request_id = r.id AND m.support_request_id IS NOT NULL
@@ -510,6 +514,7 @@ func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]L
 			&i.SupportAccessRequest.CreatedAt,
 			&i.SupportAccessRequest.MailFailedAt,
 			&i.SupportAccessRequest.GrantedTo,
+			&i.SupportAccessRequest.MspName,
 			&i.OrgName,
 			&i.Shown,
 			&i.Ends,
@@ -557,7 +562,7 @@ SELECT (m.org_id = $1 AND m.user_id = $2 AND m.role = 'owner')::bool AS decides,
 FROM membership m
 WHERE m.support_request_id IS NULL AND (m.disabled_at IS NULL OR m.org_id <> $1)
   AND (m.user_id = $3::uuid OR (m.org_id = $1 AND m.user_id = $2))
-ORDER BY m.org_id, m.user_id FOR SHARE OF m
+ORDER BY m.org_id, (m.role = 'owner' AND m.disabled_at IS NULL) DESC, m.user_id FOR SHARE OF m
 `
 
 type LockMembershipsParams struct {
@@ -579,7 +584,10 @@ type LockMembershipsRow struct {
 // not decide, nor block the requester, who is a member then, and whoever changes a member
 // there locks the owners first. Whoever disables or removes a membership has done it
 // before this statement ends, or waits for the transaction and then ends an access that
-// it has started (support_access_over). The order is that of identity.ensureDeletable.
+// it has started (support_access_over). The order is that of everybody (identity/queue.go):
+// by organization, and in each one the enabled owners before anybody else, as whoever
+// changes a member locks them; so the owners alone are in the order of
+// identity.ensureDeletable.
 // The organizations are not locked: a deletion that comes after this look ends no access
 // of its members, so it is as one that comes after the start.
 func (q *Queries) LockMemberships(ctx context.Context, arg LockMembershipsParams) ([]LockMembershipsRow, error) {
@@ -691,7 +699,7 @@ func (q *Queries) LockTemporaryMember(ctx context.Context, arg LockTemporaryMemb
 
 const markMailFailed = `-- name: MarkMailFailed :one
 UPDATE support_access_request SET mail_failed_at = now() WHERE id = $1 AND mail_failed_at IS NULL
-RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to
+RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name
 `
 
 // No row: marked already, or the organization is gone.
@@ -717,14 +725,15 @@ func (q *Queries) MarkMailFailed(ctx context.Context, id uuid.UUID) (SupportAcce
 		&i.CreatedAt,
 		&i.MailFailedAt,
 		&i.GrantedTo,
+		&i.MspName,
 	)
 	return i, err
 }
 
 const openRequests = `-- name: OpenRequests :many
-SELECT id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to FROM support_access_request
+SELECT id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name FROM support_access_request
 WHERE (org_id = $1::uuid OR requested_by = $2::uuid) AND status IN ('pending', 'active')
-ORDER BY org_id, id
+ORDER BY requested_by, org_id, id
 `
 
 type OpenRequestsParams struct {
@@ -732,7 +741,8 @@ type OpenRequestsParams struct {
 	RequestedBy *uuid.UUID
 }
 
-// Of an organization, or of a person: without both there is no row.
+// Of an organization, or of a person: without both there is no row. The accesses end in this
+// order, that of everybody: by person, and those of one person by organization.
 func (q *Queries) OpenRequests(ctx context.Context, arg OpenRequestsParams) ([]SupportAccessRequest, error) {
 	rows, err := q.db.Query(ctx, openRequests, arg.OrgID, arg.RequestedBy)
 	if err != nil {
@@ -761,6 +771,7 @@ func (q *Queries) OpenRequests(ctx context.Context, arg OpenRequestsParams) ([]S
 			&i.CreatedAt,
 			&i.MailFailedAt,
 			&i.GrantedTo,
+			&i.MspName,
 		); err != nil {
 			return nil, err
 		}
@@ -789,7 +800,7 @@ func (q *Queries) QueueForEnd(ctx context.Context, arg QueueForEndParams) error 
 }
 
 const recordApproval = `-- name: RecordApproval :one
-UPDATE support_access_request SET decided_by = $1 WHERE id = $2 RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to
+UPDATE support_access_request SET decided_by = $1 WHERE id = $2 RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name
 `
 
 type RecordApprovalParams struct {
@@ -820,6 +831,7 @@ func (q *Queries) RecordApproval(ctx context.Context, arg RecordApprovalParams) 
 		&i.CreatedAt,
 		&i.MailFailedAt,
 		&i.GrantedTo,
+		&i.MspName,
 	)
 	return i, err
 }
@@ -902,7 +914,7 @@ const startRequest = `-- name: StartRequest :one
 UPDATE support_access_request SET status = 'active', role = $1, duration = make_interval(secs => $2::float8),
     started_at = now(), expires_at = $3, decided_at = coalesce(decided_at, now())
 WHERE id = $4 AND org_id = $5 AND requested_by = $6 AND status = 'pending' AND expires_at > now()
-RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to
+RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name
 `
 
 type StartRequestParams struct {
@@ -943,6 +955,7 @@ func (q *Queries) StartRequest(ctx context.Context, arg StartRequestParams) (Sup
 		&i.CreatedAt,
 		&i.MailFailedAt,
 		&i.GrantedTo,
+		&i.MspName,
 	)
 	return i, err
 }

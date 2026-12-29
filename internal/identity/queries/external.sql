@@ -22,15 +22,11 @@ WHERE m.org_id = @org_id AND m.user_id = @user_id AND m.role NOT IN ('owner', @r
     AND old.org_id = m.org_id AND old.user_id = m.user_id
 RETURNING old.role;
 
--- name: SetExternalRoles :many
--- SetExternalRole for each of users, by user_id: those whose role it changed, with the old one.
-WITH old AS MATERIALIZED (
-    SELECT user_id, role FROM membership WHERE org_id = @org_id AND user_id = ANY(@users::uuid[])
-        AND role NOT IN ('owner', @role) AND support_request_id IS NULL
-    ORDER BY user_id FOR NO KEY UPDATE
-)
-UPDATE membership m SET role = @role FROM old WHERE m.org_id = @org_id AND m.user_id = old.user_id
-RETURNING m.user_id, old.role;
+-- name: LockExternalRoles :many
+-- Those of users whose role SetExternalRole would change, locked by user_id, with the old one.
+SELECT user_id, role FROM membership WHERE org_id = @org_id AND user_id = ANY(@users::uuid[])
+    AND role NOT IN ('owner', @role) AND support_request_id IS NULL
+ORDER BY user_id FOR NO KEY UPDATE;
 
 -- name: AddExternalTeams :many
 -- Teams deleted since the mapping was written are skipped; the teams joined.

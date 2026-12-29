@@ -24,6 +24,7 @@ var notOfTheOrganization = map[string]string{
 	"organization.deleted_by":       "of the deletion; can be an instance admin",
 	"organization.purge_started_at": "of the deletion",
 	"organization.purge_report":     "of the deletion",
+	"organization.parent_id":        "names another organization",
 }
 
 func undecided(columns []ExportColumn) (out []string) {

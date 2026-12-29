@@ -5,12 +5,14 @@ import (
 	"context"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -119,30 +121,36 @@ func TestStartMeetsDisabling(t *testing.T) {
 	}
 }
 
-// TestApproveMeetsChangeOfMember: staff are a disabled member of the customer, and the
-// directory disables them there once more while an owner approves their request. A change of
-// a member locks the owners and then the member. The approval does not lock the member, so
-// it only waits, and then refuses.
+// TestApproveMeetsChangeOfMember: staff are a member of the customer, enabled or not, and the
+// directory disables them there while an owner approves their request. A change of a member
+// locks the owners and then the member. The approval takes them in the same order, so it only
+// waits, and then refuses.
 func TestApproveMeetsChangeOfMember(t *testing.T) {
-	s := newStand(t)
-	r := s.waiting(t)
-	s.exec(t, "INSERT INTO membership (org_id, user_id, role, disabled_at, disabled_reason) VALUES ($1, $2, 'member', now(), 'scim')", s.a.ID, s.staff)
-	approver := dbtest.User(t, s.pool, s.a.ID, principal.RoleOwner)
-	require.Negative(t, bytes.Compare(s.staff[:], approver[:]), "control: by the ids the member comes first")
-	var done <-chan error
-	require.NoError(t, s.system(func(tx pgx.Tx) error {
-		_, err := tx.Exec(t.Context(), "SELECT FROM membership WHERE org_id = $1 AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR UPDATE", s.a.ID) // as Deprovision begins
-		require.NoError(t, err)
-		done = s.started(t, func() error {
-			_, err := s.svc.Approve(context.Background(), owner(s.a.ID, approver), r.ID)
-			return err
+	for name, disabled := range map[string]string{"disabled": "now(), 'scim'", "enabled": "NULL, NULL"} {
+		t.Run(name, func(t *testing.T) {
+			s := newStand(t)
+			r := s.waiting(t)
+			s.exec(t, "INSERT INTO membership (org_id, user_id, role, disabled_at, disabled_reason) VALUES ($1, $2, 'member', "+disabled+")", s.a.ID, s.staff)
+			approver := dbtest.User(t, s.pool, s.a.ID, principal.RoleOwner)
+			require.Negative(t, bytes.Compare(s.staff[:], approver[:]), "control: by the ids the member comes first")
+			var done <-chan error
+			require.NoError(t, s.system(func(tx pgx.Tx) error {
+				_, err := tx.Exec(t.Context(), "SELECT FROM membership WHERE org_id = $1 AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR UPDATE", s.a.ID) // as Deprovision begins
+				require.NoError(t, err)
+				done = s.started(t, func() error {
+					_, err := s.svc.Approve(context.Background(), owner(s.a.ID, approver), r.ID)
+					return err
+				})
+				assert.Empty(t, done, "it waits")
+				return s.ids.Deprovision(t.Context(), tx, s.a.ID, s.staff, identity.ReasonSCIM, "scim:1")
+			}))
+			refusal := <-done
+			require.ErrorContains(t, refusal, "already a member")
+			assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(apperr.ToConnect(refusal)), refusal)
+			assert.Equal(t, r, s.now(t, r.ID))
+			assert.Zero(t, s.members(t, r))
 		})
-		assert.Empty(t, done, "it waits")
-		return s.ids.Deprovision(t.Context(), tx, s.a.ID, s.staff, identity.ReasonSCIM, "scim:1")
-	}))
-	require.ErrorContains(t, <-done, "already a member")
-	assert.Equal(t, r, s.now(t, r.ID))
-	assert.Zero(t, s.members(t, r))
+	}
 }
 
 // TestApproveMeetsEnabling: an owner approves a request while somebody else is enabled in

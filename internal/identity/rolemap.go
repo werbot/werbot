@@ -51,7 +51,7 @@ func (s *Service) ApplyRoleMapping(ctx context.Context, tx pgx.Tx, ref IdPRef, u
 	return s.ApplyRoleMappings(ctx, tx, ref, map[uuid.UUID][]string{userID: groups})
 }
 
-// ApplyRoleMappings is ApplyRoleMapping for each user of groups, in a few statements however
+// ApplyRoleMappings is ApplyRoleMapping for each user of groups, in a few round trips however
 // many they are, with an event for each one whose role changes. When the organization is not
 // active and refuses the role admin, nobody gets it; who loses it has lost it, and tx stays usable.
 func (s *Service) ApplyRoleMappings(ctx context.Context, tx pgx.Tx, ref IdPRef, groups map[uuid.UUID][]string) error {
@@ -75,14 +75,30 @@ func (s *Service) ApplyRoleMappings(ctx context.Context, tx pgx.Tx, ref IdPRef, 
 	return err
 }
 
+// setRole is for one of LockExternalRoles.
+const setRole = "UPDATE membership SET role = $3 WHERE org_id = $1 AND user_id = $2 AND support_request_id IS NULL"
+
 // setRoles gives users the role of the mapping of ref and writes an event for each one who
-// had another one.
+// had another one. Each has a statement of their own, by user_id and in one round trip: one
+// statement for all does not promise an order. Whoever is no admin any more loses the support
+// access at the COMMIT in the order of the changes (support_access_over), and everybody ends
+// accesses of several people by user_id.
 func setRoles(ctx context.Context, tx pgx.Tx, ref IdPRef, role string, users []uuid.UUID) (changed bool, err error) {
 	if len(users) == 0 {
 		return false, nil
 	}
-	old, err := newStore(tx).SetExternalRoles(ctx, dbq.SetExternalRolesParams{OrgID: ref.OrgID, Users: users, Role: role})
+	old, err := newStore(tx).LockExternalRoles(ctx, dbq.LockExternalRolesParams{OrgID: ref.OrgID, Users: users, Role: role})
 	if err != nil {
+		return false, err
+	}
+	if len(old) == 0 {
+		return false, nil
+	}
+	b := &pgx.Batch{}
+	for _, m := range old {
+		b.Queue(setRole, ref.OrgID, m.UserID, role)
+	}
+	if err := tx.SendBatch(ctx, b).Close(); err != nil {
 		return false, err
 	}
 	from := map[string][]uuid.UUID{}
@@ -94,7 +110,7 @@ func setRoles(ctx context.Context, tx pgx.Tx, ref IdPRef, role string, users []u
 			return false, err
 		}
 	}
-	return len(old) > 0, nil
+	return true, nil
 }
 
 // roleEvent is the event of a role that the mapping of ref has changed, without the user.

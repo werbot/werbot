@@ -33,6 +33,12 @@ func (s *Server) NewOrg(t testing.TB, name string) Tenant {
 	return dbtest.NewTenant(t, s.Pool, name)
 }
 
+// NewChildOrg is NewOrg for a child of the organization parentID.
+func (s *Server) NewChildOrg(t testing.TB, parentID uuid.UUID, name string) Tenant {
+	t.Helper()
+	return dbtest.NewChildTenant(t, s.Pool, parentID, name)
+}
+
 // ClientAs is a client signed in as user of tn: a new browser session whose
 // second factor passed now.
 func (s *Server) ClientAs(t testing.TB, tn Tenant, user uuid.UUID) *http.Client {

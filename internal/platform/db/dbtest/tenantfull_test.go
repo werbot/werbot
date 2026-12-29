@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -11,8 +12,9 @@ import (
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
-// notFilled are the tables with an org_id that have no row of a tenant.
+// notFilled are the tables that name an organization and have no row of a tenant.
 var notFilled = map[string]string{
+	"organization":      "parent_id names the parent of a child; NewChildTenant fills it",
 	"oauth_signing_key": "the keys of the installation; org_id names the organization whose key store seals one",
 }
 
@@ -54,4 +56,24 @@ func TestRows(t *testing.T) {
 	before["membership"]++
 	assert.Equal(t, before, dbtest.Rows(t, pool, a.ID))
 	assert.Equal(t, other, dbtest.Rows(t, pool, b.ID))
+}
+
+// TestNewChildTenant: a child is a tenant whose parent is the given one, and nothing
+// changes for the parent or for B and its child.
+func TestNewChildTenant(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
+	a, b := dbtest.NewTenant(t, pool, "a"), dbtest.NewTenant(t, pool, "b")
+	ofB := dbtest.NewChildTenant(t, pool, b.ID, "of-b")
+	before := []map[string]int{dbtest.Rows(t, pool, a.ID), dbtest.Rows(t, pool, b.ID), dbtest.Rows(t, pool, ofB.ID)}
+	child := dbtest.NewChildTenant(t, pool, a.ID, "child")
+	assert.Equal(t, before, []map[string]int{dbtest.Rows(t, pool, a.ID), dbtest.Rows(t, pool, b.ID), dbtest.Rows(t, pool, ofB.ID)})
+	assert.Equal(t, before[0], dbtest.Rows(t, pool, child.ID), "the same objects as another tenant")
+	assert.True(t, strings.HasPrefix(child.Name, "child-"))
+	parents := map[uuid.UUID]*uuid.UUID{a.ID: nil, b.ID: nil, ofB.ID: &b.ID, child.ID: &a.ID}
+	for id, want := range parents {
+		var got *uuid.UUID
+		require.NoError(t, sys.QueryRow(t.Context(), "SELECT parent_id FROM organization WHERE id = $1", id).Scan(&got))
+		assert.Equal(t, want, got)
+	}
 }

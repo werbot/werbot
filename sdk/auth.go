@@ -221,7 +221,7 @@ type Identity interface {
 	// Call QueueRoles before it. A second change of the role of one person in tx
 	// locks the account after the membership, against the order of its deletion.
 	ApplyRoleMapping(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, groups []string) error
-	// ApplyRoleMappings is ApplyRoleMapping for each user of groups in a few statements,
+	// ApplyRoleMappings is ApplyRoleMapping for each user of groups in a few round trips,
 	// however many they are. ErrOrgInactive: nobody has become an admin; who is one no
 	// more by the rules has lost the role, and tx stays usable.
 	ApplyRoleMappings(ctx context.Context, tx pgx.Tx, ref IdPRef, groups map[uuid.UUID][]string) error

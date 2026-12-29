@@ -90,6 +90,22 @@ func TestNewOrgClients(t *testing.T) {
 	assert.True(t, fails(t, func(tb testing.TB) { s.BearerAs(tb, a, a.Member, b.AgentRun) }), "a run of another organization makes no token")
 }
 
+// TestNewChildOrg: a child is an organization with its own people and the given parent.
+func TestNewChildOrg(t *testing.T) {
+	s := Start(t, Options{})
+	a, b := s.NewOrg(t, "a"), s.NewOrg(t, "b")
+	child, ofB := s.NewChildOrg(t, a.ID, "child"), s.NewChildOrg(t, b.ID, "of-b")
+	me, err := werbotv1connect.NewAuthServiceClient(s.ClientAs(t, child, child.Owner), s.URL).
+		GetSession(context.Background(), connect.NewRequest(&werbotv1.GetSessionRequest{}))
+	require.NoError(t, err)
+	assert.Equal(t, child.ID.String(), me.Msg.GetOrganization().GetId())
+	for org, want := range map[uuid.UUID]*uuid.UUID{a.ID: nil, b.ID: nil, child.ID: &a.ID, ofB.ID: &b.ID} {
+		var got *uuid.UUID
+		require.NoError(t, s.Pool.QueryRow(context.Background(), "SELECT parent_id FROM organization WHERE id = $1", org).Scan(&got))
+		assert.Equal(t, want, got)
+	}
+}
+
 // TestWerbottestAsInstanceAdmin: AsInstanceAdmin is the context of the
 // owner's browser session, with the flag Setup gave the owner.
 func TestWerbottestAsInstanceAdmin(t *testing.T) {

@@ -52,7 +52,13 @@ func (r *purgeRun) last(ctx context.Context) error {
 			"modules_left": maps.Collect(maps.All(r.report.ModulesLeft)), "modules_left_complete": len(r.report.HooksFailed) == 0}); err != nil {
 			return err
 		}
-		return notifyState(ctx, tx, r.org)
+		if err := notifyState(ctx, tx, r.org); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, endAccesses, members); err != nil {
+			return fmt.Errorf("orglife: purge: support access of the members: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
 		return err
@@ -62,6 +68,12 @@ func (r *purgeRun) last(ctx context.Context) error {
 		"objects_locked", r.report.locked())
 	return nil
 }
+
+// endAccesses ends the support access of the members, by the id of the person as everybody who
+// ends those of several people. The trigger of the memberships (support_access_over) would do
+// it in the order of the rows. It is the last statement: whoever ends one of these accesses
+// waits for no other work of the purge.
+const endAccesses = `SELECT support_end_all(id, 'requester_removed') FROM (SELECT unnest($1::uuid[]) AS id ORDER BY id) m`
 
 // accountRemains refuses to delete the last accounts of the installation, whatever was
 // asked before: the last one stays, because nobody could manage the installation without it.

@@ -23,10 +23,11 @@ WHERE r.org_id = @org_id AND r.requested_by = @requested_by AND r.status IN ('pe
 SELECT * FROM support_access_request WHERE id = @id;
 
 -- name: OpenRequests :many
--- Of an organization, or of a person: without both there is no row.
+-- Of an organization, or of a person: without both there is no row. The accesses end in this
+-- order, that of everybody: by person, and those of one person by organization.
 SELECT * FROM support_access_request
 WHERE (org_id = sqlc.narg(org_id)::uuid OR requested_by = sqlc.narg(requested_by)::uuid) AND status IN ('pending', 'active')
-ORDER BY org_id, id;
+ORDER BY requested_by, org_id, id;
 
 -- name: LockRequestersNow :many
 -- LockRequester of everybody with an open request to the organization, without waiting:
@@ -94,7 +95,10 @@ RETURNING *;
 -- not decide, nor block the requester, who is a member then, and whoever changes a member
 -- there locks the owners first. Whoever disables or removes a membership has done it
 -- before this statement ends, or waits for the transaction and then ends an access that
--- it has started (support_access_over). The order is that of identity.ensureDeletable.
+-- it has started (support_access_over). The order is that of everybody (identity/queue.go):
+-- by organization, and in each one the enabled owners before anybody else, as whoever
+-- changes a member locks them; so the owners alone are in the order of
+-- identity.ensureDeletable.
 -- The organizations are not locked: a deletion that comes after this look ends no access
 -- of its members, so it is as one that comes after the start.
 SELECT (m.org_id = @org_id AND m.user_id = @owner AND m.role = 'owner')::bool AS decides,
@@ -104,7 +108,7 @@ SELECT (m.org_id = @org_id AND m.user_id = @owner AND m.role = 'owner')::bool AS
 FROM membership m
 WHERE m.support_request_id IS NULL AND (m.disabled_at IS NULL OR m.org_id <> @org_id)
   AND (m.user_id = sqlc.narg(requester)::uuid OR (m.org_id = @org_id AND m.user_id = @owner))
-ORDER BY m.org_id, m.user_id FOR SHARE OF m;
+ORDER BY m.org_id, (m.role = 'owner' AND m.disabled_at IS NULL) DESC, m.user_id FOR SHARE OF m;
 
 -- name: RecordApproval :one
 -- After the start: the membership comes before the request.

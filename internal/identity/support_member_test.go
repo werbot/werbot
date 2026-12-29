@@ -174,7 +174,7 @@ var membershipReads = map[string]string{
 	"LockMemberRole":   "column support: its callers refuse to change one",
 	"ListMembers":      "shows both columns",
 	"AddSupportMember": "writes it", "LockSupportMember": "by the request", "DeleteSupportMember": "by the request", "QueueForSupportEnd": "looks for one", "LockTemporaryRole": "a temporary one only", "RecordSignOut": "after lockMember",
-	"QueueForChange": "never an owner", "QueueForMemberships": "regular", "QueueForRoles": "regular", "SetExternalRoles": "regular", "NotMembers": "as TeamAndMemberExist",
+	"QueueForChange": "never an owner", "QueueForMemberships": "regular", "QueueForRoles": "regular", "LockExternalRoles": "regular", "NotMembers": "as TeamAndMemberExist",
 
 	"CreateMembership": "a regular one", "JoinOrg": "after GetEmailTrust",
 	"LockOrgOwners": "never an owner", "DeleteNonOwnerSessions": "ends sessions",

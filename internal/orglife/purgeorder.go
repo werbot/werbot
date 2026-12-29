@@ -20,8 +20,9 @@ var clearTriggers = map[string]string{
 	"werbot_notify_org_changed":  "",
 }
 
-// unpurged are the tables with an org_id that are not in PurgeOrder.
+// unpurged are the tables that name an organization and are not in PurgeOrder.
 var unpurged = map[string]string{
+	"organization": "a child of the organization. Its foreign key refuses only the row of the parent: whoever starts a purge asks for the children before",
 	"oauth_signing_key": "a key of the installation that the key store of the organization may seal. Its foreign key refuses only the row of the organization, " +
 		"when the keys that open it are gone already: whoever starts a purge asks for it before",
 }

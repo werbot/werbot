@@ -711,6 +711,7 @@ type OrgSetting struct {
 	LlmKeyID                *string
 	SsoEnforced             bool
 	SupportEmergencyAccess  string
+	MspAccess               string
 }
 
 type OrgStorage struct {
@@ -735,6 +736,7 @@ type Organization struct {
 	DeletedBy      *uuid.UUID
 	PurgeStartedAt *time.Time
 	PurgeReport    []byte
+	ParentID       *uuid.UUID
 }
 
 type PathRule struct {
@@ -1017,6 +1019,7 @@ type SupportAccessRequest struct {
 	CreatedAt      time.Time
 	MailFailedAt   *time.Time
 	GrantedTo      *uuid.UUID
+	MspName        string
 }
 
 type Team struct {
