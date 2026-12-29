@@ -81,18 +81,26 @@ func (s *Stand) waitSSH(ctx context.Context) error {
 			}
 		}
 		for _, addr := range []string{gw1, gw2} {
-			c, err := s.dial(addr, "alice+target")
-			if err != nil {
+			if err := s.opens(addr, "target"); err != nil {
 				return err
-			}
-			out, code, err := run(c, "hostname")
-			_ = c.Close()
-			if err != nil || out != "target\n" || code != 0 {
-				return fmt.Errorf("hostname via %s: %q, code %d, %v", addr, out, code, err)
 			}
 		}
 		return nil
 	})
+}
+
+// opens runs hostname as alice in a new session on resource, a name of target, through addr.
+func (s *Stand) opens(addr, resource string) error {
+	c, err := s.dial(addr, "alice+"+resource)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	out, code, err := run(c, "hostname")
+	if err != nil || out != "target\n" || code != 0 {
+		return fmt.Errorf("hostname on %s via %s: %q, code %d, %v", resource, addr, out, code, err)
+	}
+	return nil
 }
 
 func (s *Stand) clientConfig(user string, hostKey gossh.HostKeyCallback) *gossh.ClientConfig {

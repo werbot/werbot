@@ -99,9 +99,9 @@ func sumSeries(page io.Reader, match func(id string) bool) (sum int64, found boo
 	return sum, found, sc.Err()
 }
 
-// connectDB opens a pool to the stand's Postgres. Every new connection resolves
-// the published port again: it changes when the postgres container restarts.
-func (s *Stand) connectDB(ctx context.Context) error {
+// connectDB opens a pool to the Postgres of service. Every new connection resolves
+// the published port again: it changes when the container restarts.
+func (s *Stand) connectDB(ctx context.Context, service string) error {
 	cfg, err := pgxpool.ParseConfig("postgres://werbot:werbot@postgres/werbot?sslmode=disable")
 	if err != nil {
 		return err
@@ -109,7 +109,7 @@ func (s *Stand) connectDB(ctx context.Context) error {
 	// "postgres" is a placeholder host: no DNS lookup, DialFunc picks the address
 	cfg.ConnConfig.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
 	cfg.ConnConfig.DialFunc = func(ctx context.Context, network, _ string) (net.Conn, error) {
-		addr, err := s.port(ctx, "postgres", 5432)
+		addr, err := s.port(ctx, service, 5432)
 		if err != nil {
 			return nil, err
 		}
