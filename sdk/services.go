@@ -81,6 +81,10 @@ type Jobs interface {
 type InsertOpts struct {
 	ScheduledAt time.Time
 	MaxAttempts int
+	// Priority orders the jobs that wait on the module queue: 1, which 0
+	// also means, runs first and 4 last. Another number is refused with
+	// "sdk: job priority must be 0 to 4".
+	Priority int
 }
 
 // Leader runs work on one server of the cluster at a time.

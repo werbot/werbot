@@ -2,6 +2,7 @@ package modules
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -34,6 +35,51 @@ func TestModuleJobInsertRequiresOrg(t *testing.T) {
 
 	assert.NoError(t, insert("bg.tick", nil), "a periodic kind needs no organization")
 	assert.Equal(t, map[string]bool{"bg.tick": true}, e.host.SystemJobKinds())
+}
+
+// TestJobPriority: Jobs.Insert passes a priority of 1 to 4 on to the queue,
+// where 0 is 1; another number inserts nothing.
+func TestJobPriority(t *testing.T) {
+	e := startBG(t, unlicense)
+	insert := func(priority int) error {
+		return pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+			return e.jobs.Insert(t.Context(), tx, "bg.work", map[string]any{"org_id": uuid.New()}, sdk.InsertOpts{Priority: priority})
+		})
+	}
+	priorities := func() []int {
+		rows, err := e.sys.Query(t.Context(), "SELECT priority FROM river_job WHERE kind = 'bg.work' ORDER BY id")
+		require.NoError(t, err)
+		out, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		require.NoError(t, err)
+		return out
+	}
+	for _, p := range []int{0, 1, 2, 3, 4} {
+		require.NoError(t, insert(p), "%d", p)
+	}
+	require.Equal(t, []int{1, 1, 2, 3, 4}, priorities())
+
+	for _, p := range []int{-1, 5} {
+		assert.EqualError(t, insert(p), "sdk: job priority must be 0 to 4", "%d", p)
+	}
+	assert.Len(t, priorities(), 5, "nothing is inserted")
+}
+
+// TestJobPriorityOrder: a job that comes later with a higher priority runs
+// before the ones that wait on the module queue.
+func TestJobPriorityOrder(t *testing.T) {
+	e := startBG(t, unlicense)
+	for _, p := range []int{2, 2, 2, 2, 2, 2, 0} {
+		require.NoError(t, pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+			return e.jobs.Insert(t.Context(), tx, "bg.work", map[string]any{"org_id": uuid.New()}, sdk.InsertOpts{Priority: p})
+		}))
+	}
+	e.set(granted)
+	e.host.Apply(t.Context())
+	require.Eventually(t, func() bool { return e.p.works.Load() == 7 }, 10*time.Second, 20*time.Millisecond)
+	var before int
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'bg.work'
+		AND attempted_at < (SELECT attempted_at FROM river_job WHERE kind = 'bg.work' ORDER BY id DESC LIMIT 1)`).Scan(&before))
+	assert.Zero(t, before, "the last job came first")
 }
 
 // TestEnqueueChannelsCarriesOrg: notify.channel jobs carry the organization

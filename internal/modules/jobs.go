@@ -149,6 +149,9 @@ func (j moduleJobs) Insert(ctx context.Context, tx pgx.Tx, kind string, args any
 	if err := j.m.checkKind(kind); err != nil {
 		return err
 	}
+	if opts.Priority < 0 || opts.Priority > 4 {
+		return errors.New("sdk: job priority must be 0 to 4")
+	}
 	raw, err := json.Marshal(args)
 	if err != nil {
 		return err
@@ -161,7 +164,7 @@ func (j moduleJobs) Insert(ctx context.Context, tx pgx.Tx, kind string, args any
 		return errors.New("sdk: Jobs.Insert before the server started")
 	}
 	_, err = client.InsertTx(ctx, tx, moduleArgs{kind: kind, raw: raw},
-		&river.InsertOpts{Queue: j.m.queue(), ScheduledAt: opts.ScheduledAt, MaxAttempts: opts.MaxAttempts})
+		&river.InsertOpts{Queue: j.m.queue(), ScheduledAt: opts.ScheduledAt, MaxAttempts: opts.MaxAttempts, Priority: opts.Priority})
 	return err
 }
 

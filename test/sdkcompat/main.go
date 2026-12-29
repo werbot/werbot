@@ -109,7 +109,7 @@ func serve(ctx context.Context, h sdk.Host) error {
 		if err := h.Notify(ctx, tx, "compat_changed", ""); err != nil {
 			return err
 		}
-		return h.Jobs().Insert(ctx, tx, "compat.job", struct{}{}, sdk.InsertOpts{MaxAttempts: 1})
+		return h.Jobs().Insert(ctx, tx, "compat.job", struct{}{}, sdk.InsertOpts{MaxAttempts: 1, Priority: 2})
 	})
 }
 
