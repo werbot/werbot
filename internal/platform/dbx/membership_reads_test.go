@@ -70,12 +70,12 @@ var membershipReads = map[string]membershipRead{
 
 	"internal/limits/queries.sql CountHumans": {permanent, "support takes no place"},
 
-	"internal/modules/orgs.go parentName":     {permanent, "support of the parent does not manage its children"},
-	"internal/modules/services.go recipients": {permanent, "mail of modules by role"},
+	"internal/modules/orgsparent.go parentName": {permanent, "support of the parent does not manage its children"},
+	"internal/modules/services.go recipients":   {permanent, "mail of modules by role"},
 
 	"internal/orglife/exportrows.go writeRows":           {permanent, "support is not among the exported users"},
-	"internal/orglife/lifecycle.go lockAsOwner":          {owners, "who asks is still an owner"},
-	"internal/orglife/lifecycle.go lockOrg":              {owners, "an owner asked for the deletion"},
+	"internal/orglife/lifecyclelock.go lockAsOwner":      {owners, "who asks is still an owner"},
+	"internal/orglife/lifecyclelock.go lockOrg":          {owners, "an owner asked for the deletion"},
 	"internal/orglife/lifecycledelete.go deletable":      {permanent, "support does not manage the installation from here"},
 	"internal/orglife/lifecycledelete.go errLastOfAdmin": {noQuery, "a refusal"},
 	"internal/orglife/purgelast.go deleteOrg":            {anyMember, "the purge takes every row"},
