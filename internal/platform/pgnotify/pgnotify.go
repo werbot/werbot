@@ -36,9 +36,10 @@ const (
 	OrgStateChanged  = "werbot_org_state_changed"
 )
 
+// maxBackoff bounds how long after a failover the changes made meanwhile wait for the next try.
 const (
 	minBackoff = time.Second
-	maxBackoff = 30 * time.Second
+	maxBackoff = 5 * time.Second
 )
 
 // closeTimeout bounds the connection close: a stalled socket must not hang session.

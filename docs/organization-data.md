@@ -57,7 +57,7 @@ Do not skip the first step. The first server with the new key encrypts all data 
 
 The database holds the only copy of the data keys, and `WERBOT_SECRET_KEY` is needed to read them. A backup needs both, kept apart ([upgrading.md](upgrading.md#backup)). Encrypted session recordings cannot be read without them either. A lost row of `org_key` cannot be made again: everything encrypted with that key is lost, and an export of single tables without `org_key` cannot be read.
 
-With asynchronous replication a failover can lose a key as well. If the first key of an organization is stored just before the primary fails, the standby may not have it. A server forgets its keys when its connection to the primary closes. When the host vanishes without closing the connection, the server notices after up to about 150 seconds, and until then it goes on encrypting with the key it remembers. Values encrypted in that time cannot be read later: enter these secrets again. Synchronous replication prevents this.
+With asynchronous replication a failover can lose a key as well. If the first key of an organization is stored just before the primary fails, the standby may not have it. A server forgets its keys when its connection to the primary closes. When the host vanishes without closing the connection, the server notices after up to about 30 seconds, and until then it goes on encrypting with the key it remembers. Values encrypted in that time cannot be read later: enter these secrets again. Synchronous replication prevents this.
 
 ### Restore a lost key
 

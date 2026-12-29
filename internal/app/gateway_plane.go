@@ -120,7 +120,7 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 // connection is down the hub caches no instance checks (ListenLost). The keys go
 // when it drops too: after a failover the new primary may lack a key stored last,
 // and this replica would go on sealing with it. A primary that vanishes without
-// closing the connection is noticed only after about 150 s; until then it does
+// closing the connection is noticed only after about 25 s (db.Open); until then it does
 // (docs/organization-data.md). The channel
 // closes after Listen and the reloaders (with a reload in flight) ended.
 func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, plans *limits.Plans, reload func(context.Context) error, licenseChanged func(),

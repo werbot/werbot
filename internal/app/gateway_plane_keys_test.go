@@ -34,15 +34,15 @@ func testOrgKeys(t *testing.T, pool *pgxpool.Pool) *orgkey.Keys {
 // TestOrgStateForgetsKeys: a notification makes the replica forget the
 // destroyed key of that organization and of no other; a payload that is no
 // organization is logged; a notification that was lost with the connection is
-// made up for by the reconnect.
+// made up for by the reconnect, as is one about GeoIP, the license or the AS keys.
 func TestOrgStateForgetsKeys(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	sys, login := dbtest.SystemPool(t, pool), dbtest.LoginPool(t, pool)
 	keys, logs := testOrgKeys(t, pool), &syncBuffer{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
-	var listens atomic.Int32
+	var listens, reloads atomic.Int32
 	ctx, cancel := context.WithCancel(t.Context())
-	reload := func(context.Context) error { return nil }
+	reload := func(context.Context) error { reloads.Add(1); return nil }
 	done := listenNotify(ctx, pool, tunnel.NewHub(), limits.NewPlans(logger), reload, func() { listens.Add(1) }, reload, keys, &subscriptions{}, logger)
 	t.Cleanup(func() { cancel(); <-done })
 	require.Eventually(t, func() bool { return listens.Load() == 1 }, 5*time.Second, 5*time.Millisecond)
@@ -83,4 +83,5 @@ func TestOrgStateForgetsKeys(t *testing.T) {
 	require.EqualValues(t, 1, listens.Load(), "the connection is still down")
 	forgotten(b) // at the reconnect
 	require.Eventually(t, func() bool { return listens.Load() == 2 }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return reloads.Load() == 4 }, 5*time.Second, 5*time.Millisecond, "GeoIP and the AS keys, at each LISTEN")
 }
