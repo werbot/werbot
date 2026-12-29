@@ -5,19 +5,19 @@ sidebar:
     text: Enterprise
 ---
 
-A managed service provider (MSP) can create an organization for each of its customers under its own one, limit it, enter it for a short time to look into a problem, and get a signed report of who was active. The customer owns the organization and decides who gets in. It needs a [license](/enterprise/license/) with the feature `msp`; in the cloud the plan of the MSP must have it too.
+A managed service provider (MSP) can create an organization for each of its customers under its own one, limit it, enter it for a short time to look into a problem, and get a signed report of who was active. The customer owns the organization and decides who gets in. It needs a [license](/enterprise/license/) with the feature `msp`; in the cloud the MSP needs the plan Enterprise.
 
 This page is for the MSP. The rules for both sides, with what the customer decides and sees, are in [Organizations of an MSP](/msp/).
 
-Owners and admins of the MSP open **MSP**. It lists the organizations that the MSP created, with their state, the people and agents active this month, and their quotas. An organization that an MSP created cannot create others.
+Owners and admins of the MSP open **Organization, MSP**. It lists the organizations that the MSP created, with their state, their setting **MSP access**, the people and agents active since the first day of this month (UTC), and their quotas. An organization that an MSP created cannot create others.
 
-Creating, inviting, setting or removing a quota and entering need a [fresh second factor](/mfa/#fresh-mfa-for-admin-actions).
+Creating, inviting, setting or removing a quota, entering and generating the signing key of the report need a [fresh second factor](/mfa/#fresh-mfa-for-admin-actions).
 
 ## Create an organization
 
 **Create child organization** asks for the name and the email address of the first owner, who gets an invitation that is valid for 7 days. Use the address of the customer: whoever accepts it controls the organization. You do not become a member.
 
-If the invitation expired or went to a wrong address, invite the owner again from the list. The earlier link stops working. This is possible until the first person has joined.
+If the invitation expired or went to a wrong address, use **Invite again** in the list. The earlier link stops working. This is possible until the first person has joined.
 
 You can create 20 organizations an hour. An organization cannot be moved to another MSP or detached from yours later.
 
@@ -36,7 +36,7 @@ A quota lowers a limit of the customer: `active_humans`, `active_agents`, `gatew
 - **Approval**, the default: the owners of the customer get your request and decide. It waits up to 12 hours.
 - **Standing**: the access starts at once, and the owners get an email. An installation that cannot send email refuses such an entry.
 
-Then switch to the organization of the customer. **End access** in the banner there ends it early. The members see a banner while you are in, the owners can end your access at any time, and what you do is in the audit log of the customer. After an owner has revoked or denied an entry, the next ones need an approval for 24 hours, for everybody of the MSP.
+When the access runs, **Open organization** on **MSP** takes you there. **End access** in the banner there ends it early. On **MSP** you can also end it, or take back a request with **Withdraw**. The members see a banner while you are in, the owners can end your access at any time, and what you do is in the audit log of the customer. After an owner has revoked or denied an entry, the next ones need an approval for 24 hours, for everybody of the MSP.
 
 ### What you can do there
 
@@ -56,6 +56,7 @@ So entering is for finding out what is wrong and telling the customer what to do
 | You are a member of the customer, also a disabled one | Work there with your membership. |
 | The customer is being deleted | Nobody can enter. |
 | Nobody there is an enabled owner | **Standing** starts no access then, and nobody can approve a request. |
+| You sent 5 entries to this customer in the same clock hour, refused ones included | Wait for the next hour. |
 | `email delivery is not configured` | **Standing** needs email: the operator of the server sets it up, or the customer changes to **Approval**. |
 
 In a parent organization that enforces SSO and has not verified the domain of its people, only an owner who signs in with a password can enter a child organization.
@@ -79,9 +80,9 @@ A name that a spreadsheet would read as a formula begins with `'` in the file.
 
 ### Check the signature
 
-An owner of the MSP first makes a key on the page of the report. It is shown once, so store it at once. A new key replaces the earlier one, and with it later reports are signed. Without a key the report answers `report key not configured`.
+An owner of the MSP first makes a key with **Generate signing key** under **Usage report**. It is shown once, so store it at once. A new key replaces the earlier one, and with it later reports are signed. Without a key the report answers `report key not configured`.
 
-Each report comes with a signature, `sha256=` and the HMAC-SHA256 of the file in hex. The API returns it in the field `signature` and in the header `X-Werbot-Signature`. To check a file that you have not changed:
+Each report comes with a signature, `sha256=` and the HMAC-SHA256 of the file in hex. The page shows it after the download. It is not in the file, so copy it before you leave the page. The API returns it in the field `signature` and in the header `X-Werbot-Signature`. To check a file that you have not changed:
 
 ```sh
 openssl dgst -sha256 -mac HMAC -macopt hexkey:<key> report.csv
@@ -91,7 +92,7 @@ The output ends with the same hex digits as the signature. Opening the file in a
 
 ## When the license or the plan ends
 
-- **Expired license or frozen plan.** You see the list and the report and can remove quotas. Nothing can be created, limited or entered.
+- **Expired license or frozen plan.** You see the list and the report and can remove quotas. Nothing can be created, limited or entered, and no signing key can be generated.
 - **A plan without `msp`.** You see the list and can remove quotas. The rest answers `feature not licensed`.
 - **Deleted license, or a new one without `msp`.** The page is closed.
 

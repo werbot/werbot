@@ -176,6 +176,8 @@ The person of support opens **Instance, My support requests** in their own organ
 - **Open organization** opens an active access.
 - **End access** ends an active one, **Withdraw** takes back a pending one. Neither needs a fresh second factor.
 
+An MSP admin has these three buttons on the page [**MSP**](https://docs.werbot.com/enterprise/msp/#enter) of the parent.
+
 In your organization the banner of their own access has **End access** too. How to take the right away from somebody who leaves: [Offboard a person of support](organizations.md#offboard-a-person-of-support).
 
 ## Limits

@@ -64,7 +64,7 @@ When the organization is removed for good, Werbot cancels what is left of the su
 
 ## Leave as an MSP
 
-Each organization that an [MSP](/msp/) created has a plan of its own. It starts on Free, and its owner subscribes for it. The subscription of the MSP does not pay for it.
+Each organization that an [MSP](/msp/) created has a plan of its own. It starts on Free, and its owner subscribes for it. The subscription of the MSP does not pay for it. The MSP itself needs the plan Enterprise.
 
 The organization of the MSP can be deleted only after all of those are removed for good, which takes at least 30 days. Its subscription is charged until then. To avoid that:
 

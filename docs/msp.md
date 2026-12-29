@@ -6,7 +6,7 @@ Below, "parent" is the organization of the MSP and "child" is an organization th
 
 ## Parent and child
 
-There is one level: a child cannot have children, and a parent cannot be a child. A child gets its parent when the MSP creates it. After that nobody can move it to another parent or detach it, and an organization that exists already cannot become a child.
+There is one level: a child cannot have children (`child organization cannot have children`), and a parent cannot be a child. A child gets its parent when the MSP creates it. After that nobody can move it to another parent or detach it, and an organization that exists already cannot become a child.
 
 A child is an ordinary organization in everything else. It has its own members, sign-in, keys, recordings and settings, and PostgreSQL keeps its rows apart from those of the parent. In the cloud it has its own plan and its own subscription.
 
@@ -24,7 +24,7 @@ An owner or admin of the parent gives the name of the child and the email addres
 
 Invite the customer as the first owner. An employee of the MSP who is an owner of the child can let colleagues in, change every setting and keep all of that until another owner removes them.
 
-A parent can create at most 20 children an hour. The invitation counts in the [limits for invitations](organizations.md#names-and-invitations) of the parent.
+A parent can create at most 20 children per clock hour; then the answer is `too many organizations created, try again later`. The invitation counts in the [limits for invitations](organizations.md#names-and-invitations) of the parent, and so does each repeated one. A creation that those limits refuse still counts as one of the 20.
 
 The setting `org_creation` does not apply here. With `msp` in the license of your own installation, an owner or admin of **any** top level organization can create children, also when `org_creation` is `admins`.
 
@@ -117,14 +117,14 @@ For daily work an owner or admin of the child [invites](organizations.md) the te
 
 The person who enters
 
-- is an owner or admin of the parent and works in the parent at that moment, in the browser;
+- is an owner or admin of the parent and is signed in to the parent;
 - has a second factor of their own in Werbot (authenticator app or passkey). A second factor at the identity provider does not count;
 - has no disabled membership in any organization;
 - gives a reason of 10 to 1000 characters.
 
-One person can send at most 5 entries an hour to one child, refused ones included, and has one open request there at a time. Opening the child after that needs a second factor passed within the last 5 minutes.
+One person can send at most 5 entries per clock hour to one child, refused ones included; then the answer is `too many support requests`. The person has one open request there at a time. Opening the child after that works only in the browser and needs a second factor passed within the last 5 minutes.
 
-An entry with `standing` starts only when the installation can send email (`WERBOT_SMTP_HOST`) and the child has an enabled owner. Without email it is refused with `email delivery is not configured`, without such an owner with `no enabled owner to notify`. An entry that waits for an approval works without email, but then nobody is told: ask an owner to open **Organization, Security, Support access**.
+An entry with `standing` starts only when the installation can send email (`WERBOT_SMTP_HOST`) and the child has an enabled owner. Without email it is refused with `email delivery is not configured`, without such an owner with `no enabled owner to notify`. An entry that waits for an approval works without email, but then no owner gets one: ask an owner to open **Organization, Security, Support access**.
 
 ### Sign-in through the identity provider of the parent
 
@@ -173,7 +173,7 @@ A parent cannot be deleted while it has a child: `organization has child organiz
 
 The children stay as they are, with their plans and data, and the quotas go on. Creating a child, inviting its owner, setting a quota, entering and the usage report are closed. The parent can still list its children and [remove a quota](#remove-a-quota). An access that runs goes on until its end, at most 4 hours, and an owner of the child can still approve a request that waits.
 
-The same is closed while the plan of the parent is frozen or its license has expired, except that lists and the report can be read. A suspended parent can only read. None of this suspends or freezes a child.
+The same is closed while the plan of the parent is frozen or its license has expired, except that lists and the report can be read. A suspended parent can only read. In these states too, an access that runs goes on until its end, and an owner of the child can approve a request that waits. None of this suspends or freezes a child.
 
 A parent without `msp` still cannot be deleted before its children.
 
