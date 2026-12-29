@@ -1,6 +1,6 @@
 # Support access
 
-Support access lets a person who runs the installation work in your organization for a short time, to help you. Only [instance admins](organizations.md#instance-admins) can ask for it. An owner of your organization approves each request, or the access starts as an [emergency access](#emergency-access) that every owner gets an email about. It ends by itself.
+Support access lets a person who runs the installation work in your organization for a short time, to help you. [Instance admins](organizations.md#instance-admins) can ask for it. If a managed service provider (MSP) created your organization, its owners and admins can too: [below](#msp-access). An owner of your organization approves each request, with two exceptions that every owner gets an email about: an [emergency access](#emergency-access), and an entry of an MSP that an owner has allowed in advance. It ends by itself.
 
 Below, "you" is an owner or admin of the organization, and "support" is the person who has the access.
 
@@ -28,7 +28,7 @@ A person has one open request per organization at a time, and can send at most 5
 
 When the installation can send email, every enabled owner gets one with the reason. Open **Organization, Security, Support access** (the email links there) and open the request. The window shows who asks, the role, the duration, the reason, the ticket and [what support can and cannot do](#what-support-can-and-cannot-do).
 
-- **Approve** starts the access at once, for the duration that was asked. **Deny** refuses the request. If an owner denies the request, support cannot start an emergency access for 24 hours.
+- **Approve** starts the access at once, for the duration that was asked. **Deny** refuses the request. If an owner denies a request of support, support cannot start an emergency access for 24 hours. The denial of an [MSP](#msp-access) request does not stop one.
 - **Revoke** ends a running access at any time.
 - Approve, Deny and Revoke ask for a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) if the owner has one or your organization requires it. Give every owner a second factor before you let support in.
 
@@ -82,7 +82,7 @@ This is the whole list, together with the [calls open to anybody](#calls-open-to
 | Test a connection that you have set up (Admin access) | `AuditSinkService/Test` |
 | Ask you for access to a resource | `AccessRequestService/CreateRequest` |
 | Connect to a resource that you let them use | `GET /api/terminal` |
-| Watch a recording or a live session, after an owner's approval only | `GET /api/recordings/{file}`, `GET /api/sessions/{id}/live` |
+| Watch a recording or a live session, after an owner's approval only; an MSP admin also with [standing access](msp.md#who-lets-the-msp-in) | `GET /api/recordings/{file}`, `GET /api/sessions/{id}/live` |
 | See support requests | `SupportAccessService/ListRequests`, `SupportAccessService/GetRequest` |
 | Handle what is their own: end their access, their sign-in and second factor, profile, SSH keys, requests, grants and sessions | `SupportAccessService/EndAccess`, `AuthService/GetSession`, `AuthService/Logout`, `AuthService/BeginStepUp`, `AuthService/CompleteStepUp`, `AuthService/ListMyOrganizations`, `AuthService/SwitchOrganization`, `MFAService/ListFactors`, `MFAChallengeService/GetChallenge`, `MFAChallengeService/ConfirmChallenge`, `ProfileService/GetProfile`, `SSHKeyService/ListSSHKeys`, `MCPUpstreamService/ListConnections`, `AccessRequestService/Cancel`, `AccessRequestService/RevokeGrant`, `SessionService/TerminateSession` |
 
@@ -114,19 +114,30 @@ Text that people typed stays visible: reasons of requests, comments, tickets and
 An emergency access starts at once, without an owner, for at most 1 hour. Every enabled owner gets an email.
 
 - It is possible once in 24 hours for an organization, whoever of the staff takes it. The 24 hours count from the start of the last one, also when it ended early.
-- After an owner denies a request, no emergency access is possible for 24 hours from the last denial, for all staff. A normal request can still be approved.
+- After an owner denies a request of support, no emergency access is possible for 24 hours from the last denial, for all staff. A normal request can still be approved. The denial of an [MSP](#msp-access) request does not count: to close emergency access, turn it off.
 - It needs mail delivery (`WERBOT_SMTP_HOST`) and an enabled owner to write to.
 - Emergency access does not open session recordings or live sessions.
-- An owner turns it off: **Organization, Security, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then. This also works while the organization is suspended or its plan is frozen, when no other setting can be changed; an owner needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) as for every setting. An access that runs goes on until it ends or an owner revokes it.
+- An owner turns it off: **Organization, Security, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then. This also works while the organization is suspended or its plan is frozen, when no other setting but [**MSP access**](#msp-access) can be changed; an owner needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) as for every setting. An access that runs goes on until it ends or an owner revokes it.
 
 When the email to an owner cannot be delivered, the access goes on, the request shows `Email to owners was not delivered` and the audit log has `support_access.notify_failed`.
+
+## MSP access
+
+An organization that an MSP created has a parent, the organization of that MSP. Its owners and admins can enter yours through a support access with the role Admin. The [list of what support can and cannot do](#what-support-can-and-cannot-do) applies to them unchanged: they can look and advise, and they change nothing.
+
+- The request, the email and the banner (`MSP access by <name> of <MSP> is active until <time>.`) name the MSP, so you can tell it from support of the installation.
+- With **MSP access** on **Approval**, the default, an owner decides about each entry. With **Standing** an entry starts at once and every enabled owner gets an email. Only an owner changes the setting, on the same page as emergency access.
+- After you revoke or deny an entry, each entry of the MSP needs an approval for 24 hours, also with **Standing**.
+- The person has to be an owner or admin of the parent, not an instance admin. The other conditions of [a request](#the-request) apply. An MSP has no emergency access.
+
+Everything else about parents and children is in [Organizations of an MSP](msp.md).
 
 ## When access ends
 
 - its time is over;
 - an owner revokes it;
 - support ends it;
-- the person loses the right of an instance admin, or one of their own memberships is disabled or removed, or an organization of their own signs them out (a password reset included);
+- the person loses the right of an instance admin, or one of their own memberships is disabled or removed, or their role in an organization of their own changes from owner or admin to member, or such an organization signs them out (a password reset included);
 - their account or your organization is deleted.
 
 The server refuses the next request at once. Sessions through a connected gateway end too: after a revoke within 2 seconds, with the end reason `terminated` or `access_revoked`; at the end of the time with the end reason `support_access` and the line `Session closed: support access ended`. A live view closes with [code `4003`](web-terminal.md#close-codes). After the end the gateway sends no more input to the target; what the machine of the target has already received stays there ([Ending sessions](jit.md#ending-sessions)).
@@ -151,6 +162,8 @@ Every event that support causes has `data.support_request_id`, with the exceptio
 | `support_access.test` | A connection test, with the method and the object. Without the event there is no test. |
 | `session.replay`, `session.observe` | Support opened a recording or a live session. The event is written before anything is shown. |
 
+For an entry of an [MSP](msp.md#what-is-in-which-journal) the data also has `mode`, `msp_parent_org_id` and `msp_parent_org_name`.
+
 When somebody closes an access that was already over, `data.access_lost` says why it ended.
 
 The audit log of the installation has `instance.support_access.request`, `.emergency`, `.withdraw` and `.notify_failed`, with the organization and without the reason of the request. It has `.end` when support ends the access itself, and `.end` or `.expire` when the organization is deleted. Decisions of an owner and an end by the clock are only in the audit log of the organization.
@@ -174,7 +187,7 @@ In your organization the banner of their own access has **End access** too. How 
 - **The audit log** can be read page by page, although support cannot export it.
 - **Connection tests:** 10 per clock hour for an organization, all of support together. Your own tests do not count.
 - **`PolicySimulationService/WhoCanAccess`** (Enterprise) shares its limit of 20 calls an hour for an organization with your own policy simulations.
-- **A suspended organization** still takes requests, also for emergency access, and its owners still decide and can turn emergency access off. A running access goes on until its end. Support can sign in again and read, but no session through a gateway runs.
+- **A suspended organization** still takes requests, also for emergency access, and its owners still decide and can turn emergency access off and change **MSP access**. A running access goes on until its end. Support can sign in again and read, but no session through a gateway runs.
 
 ## Self-hosted installations
 

@@ -2,7 +2,7 @@
 
 Werbot records which people and agents are active in each organization. Where an organization has a plan with limits, Werbot also refuses new members, agents, gateway pools and relayed SSH connections once a limit is full, and can shorten how long it keeps the organization's data. Owners and admins see the numbers in **Organization, Usage** (`/settings/usage`).
 
-Plans come from a module ([sdk.md](sdk.md#organizations-grants-plans-limits)). `werbot-server` includes no source of plans. `werbot-ee` includes one for [Werbot Cloud](https://docs.werbot.com/cloud/plans/), which acts only with the feature `cloud` in the license. The license of a self-hosted installation does not have it, so there are [no limits](#without-plans).
+Plans come from a module ([sdk.md](sdk.md#organizations-grants-plans-limits)). `werbot-server` includes no source of plans. `werbot-ee` includes one for [Werbot Cloud](https://docs.werbot.com/cloud/plans/), which acts only with the feature `cloud` in the license. The license of a self-hosted installation does not have it, so there are [no limits](#without-plans), except the quotas that an [MSP](msp.md#quotas) sets for the organizations of its customers.
 
 ## Who is active
 
@@ -14,7 +14,7 @@ These count nobody:
 
 - events that Werbot records for itself or for a gateway, such as the end of a session;
 - a failed second factor, a password reset request and the reset itself;
-- an action by somebody who is not a member, such as an instance admin inviting the first owner of another organization;
+- an action by somebody who is not a member, such as an instance admin inviting the first owner of another organization, or, in the child, an [MSP](msp.md) setting a quota;
 - what a person with [support access](support-access.md) does; they take no place in the plan either.
 
 A session that stays open counts on the day it starts. It does not make later days active by itself.
@@ -35,6 +35,8 @@ The daily `usage.prune` job deletes days older than 400. Legal holds do not cove
 | `relay_connections` | sessions of any kind opened over a relayed SSH connection (web terminals do not count), and the connections a replica is [relaying](gateway.md#relay) | a new relayed SSH connection |
 | `own_storage` | nothing | at 0: setting or changing an own recording bucket ([below](#own-recording-bucket)); from 1 on nothing |
 | `audit_retention_days`, `recording_retention_days` | nothing | nothing; they [shorten retention](#retention-by-plan) |
+
+Where an [MSP](msp.md#quotas) set a quota for the organization, the smaller of the plan and the quota is the limit.
 
 The window of 30 days is in UTC days, today included. A limit of 0 allows nothing new. A retention limit below 1 day is ignored, so a wrong value cannot delete data.
 
@@ -86,6 +88,6 @@ A plan that shortens retention makes the next daily run delete the organization'
 
 ## Without plans
 
-Without plans every organization has every licensed feature and no limits. The usage page shows who was active, and the plan limits table reads **Unlimited** in every row, or **Included** for the own recording bucket. Retention follows the settings alone.
+Without plans every organization has every licensed feature and no limits. Only a child of an MSP can have some: the [quotas](msp.md#quotas) of its parent apply without a plan too. The usage page shows who was active, and the plan limits table reads **Unlimited** in every row, or **Included** for the own recording bucket. Retention follows the settings alone.
 
 The user and agent limits of a license are a different thing: they never refuse anything ([enterprise.md](enterprise.md#usage-and-limits)). The purge of a deleted organization deletes its activity marks with the rest ([organization-data.md](organization-data.md#delete-the-organization)), so the count of the license can fall then. A person who is also active elsewhere still counts once.

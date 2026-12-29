@@ -58,7 +58,7 @@ The file has the audit log, the query log, the recordings and the settings, as f
 The operator of Werbot Cloud can suspend an organization. Everybody is signed out at once and open sessions end. After that:
 
 - members can sign in again and read what their role allows, recordings included;
-- nobody can open a session or change a setting, apart from the decisions of the owners about [support access](/support-access/);
+- nobody can open a session or change a setting, apart from the decisions of the owners about [support access](/support-access/) and its settings for emergency access and [MSP access](/msp/#who-lets-the-msp-in);
 - an owner can still start and download an export;
 - a subscription goes on and is billed. An owner can cancel it in the [Billing Portal](/cloud/billing/#the-billing-portal);
 - retention goes on, so old data is deleted as before.
@@ -73,7 +73,7 @@ An owner deletes the organization under **Organization, Organization data** and 
 | --- | --- |
 | Time to restore a deleted organization | 30 days |
 
-In this time only owners can open the organization: they can read it, export it and restore it with **Restore** in the banner at the top. The retention of the plan and that of recordings wait meanwhile. The page shows the date of the removal. It can be later than 30 days when the storage has to keep a recording longer. After a restore people sign in, agents are started and MCP clients are connected again, as after a suspension. An owner of 3 organizations on Free cannot restore a fourth one on Free ([plans](/cloud/plans/)). The deletion also [ends the subscription](/cloud/billing/#delete-the-organization) with its period. A deletion by the operator can only be taken back by the operator. If the paid period ended meanwhile, the plan is Free after the restore and the next daily run deletes data older than Free keeps, so [export](#export) before you restore.
+In this time only owners can open the organization: they can read it, export it and restore it with **Restore** in the banner at the top. The retention of the plan and that of recordings wait meanwhile. The page shows the date of the removal. It can be later than 30 days when the storage has to keep a recording longer. After a restore people sign in, agents are started and MCP clients are connected again, as after a suspension. An owner of 3 organizations on Free cannot restore a fourth one on Free ([plans](/cloud/plans/)), unless an [MSP](/msp/) created it. The deletion also [ends the subscription](/cloud/billing/#delete-the-organization) with its period. A deletion by the operator can only be taken back by the operator. If the paid period ended meanwhile, the plan is Free after the restore and the next daily run deletes data older than Free keeps, so [export](#export) before you restore.
 
 After that date Werbot removes the recordings and exports in its storage, destroys the encryption key of the organization, and deletes its data and the accounts of members who belong to no other organization. This cannot be stopped or undone.
 

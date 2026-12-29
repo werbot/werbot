@@ -27,6 +27,7 @@ The services of the Enterprise modules, package `werbot.ee.v1`, served by `werbo
 | `KeyStoreService` | `kms.proto` | `kms` |
 | `LegalHoldService` | `worm.proto` | `worm` |
 | `ModerationService` | `moderation.proto` | `moderation` |
+| `MSPService` | `msp.proto` | `msp` |
 | `OnCallService` | `oncall.proto` | `pagerduty` |
 | `PIIService` | `pii.proto` | `pii` |
 | `PolicySimulationService` | `simulate.proto` | `simulate` |

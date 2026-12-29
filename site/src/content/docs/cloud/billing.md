@@ -6,7 +6,7 @@ Werbot Cloud is not open yet. This page describes what you will pay there, when,
 
 ## Plans
 
-There are three [plans](/cloud/plans/): Free, Team and Enterprise. Free needs no card. A person who owns 3 organizations on Free cannot create another one, or restore a deleted one on Free.
+There are three [plans](/cloud/plans/): Free, Team and Enterprise. Free needs no card. A person who owns 3 organizations on Free cannot create another one, or restore a deleted one on Free. Organizations that an [MSP](/msp/) created do not count.
 
 ## Who can pay
 
@@ -61,6 +61,19 @@ If no owner could sign in on Free without SAML or LDAP, the letter about a faile
 When you [delete the organization](/cloud/data-lifecycle/#delete-the-organization), Werbot sets the subscription to end with its period. The people and agents of that period are still invoiced after it. If you restore the organization before the period ends, the subscription renews again. A cancel that you made yourself stays. If the period has ended, the plan is Free after the restore, and the next daily run deletes data older than Free keeps. [Export](/cloud/data-lifecycle/#export) before you restore, and then start a new subscription.
 
 When the organization is removed for good, Werbot cancels what is left of the subscription. Stripe invoices the use that is not billed yet and credits nothing for the rest of the period. Your customer record and invoices stay at Stripe.
+
+## Leave as an MSP
+
+Each organization that an [MSP](/msp/) created has a plan of its own. It starts on Free, and its owner subscribes for it. The subscription of the MSP does not pay for it.
+
+The organization of the MSP can be deleted only after all of those are removed for good, which takes at least 30 days. Its subscription is charged until then. To avoid that:
+
+1. Download the last [usage report](/enterprise/msp/#usage-report): it is closed on Free. [Free also deletes](#what-free-deletes) older audit data and recordings of the MSP.
+2. An owner cancels the subscription of the MSP in the [Billing Portal](#the-billing-portal). At the end of the period its plan becomes Free. It can then create and enter no organization, but it can still [remove a quota](/msp/#remove-a-quota).
+3. The owner of each customer organization deletes it, if the customer wants that.
+4. When the last one is removed, an owner deletes the organization of the MSP.
+
+If a customer stays, the organization of the MSP stays too, on Free.
 
 ## When Stripe cannot be reached
 

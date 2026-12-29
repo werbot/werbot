@@ -21,9 +21,9 @@ A CLI token stays in the organization it was issued for; `werbot login --org` an
 
 - **Login page.** It asks for the email first and then offers what [`StartLogin`](sso.md#sign-in-by-email-address) answers for it: the password field, a button for each identity provider, or both. **Use another email** goes back to the first step. When the organization requires SSO, only the buttons show, with the link **Sign in with a password**. It opens the password field for everybody. The password works for an owner, and for whoever belongs to another organization that allows passwords; anybody else is told that the password is wrong or that the organization takes only its identity provider. With one organization the buttons also appear after the email step, no longer on the first one.
 - **Organization switcher.** The profile menu lists the user's organizations and marks the current one; choosing another one switches to it. It is hidden for a user with one organization who may not create another. **Create organization** shows when `org_creation` allows it and opens the new organization. An organization that requires SSO sends the browser to its identity provider, and a missing fresh second factor opens the step-up dialog first. After a switch the other tabs of the browser reload.
-- **Instance.** Instance admins get the section **Instance**: **Organizations** (list, create, suspend, resume and delete), **Settings** (`org_creation`), **Audit log** (the events of the installation), **Users** (the instance admins, delete an account), **My support requests** ([support access](support-access.md#my-support-requests)) and, in Enterprise, **License**. A user without the flag who opens these pages is sent to the start page.
+- **Instance.** Instance admins get the section **Instance**: **Organizations** (list with the parent of each [child of an MSP](msp.md), create, suspend, resume and delete), **Settings** (`org_creation`), **Audit log** (the events of the installation), **Users** (the instance admins, delete an account), **My support requests** ([support access](support-access.md#my-support-requests)) and, in Enterprise, **License**. A user without the flag who opens these pages is sent to the start page.
 - **Email domains.** **Organization, Security, Email domains** (`/settings/domains`) adds, verifies and deletes the organization's [verified domains](sso.md#verified-domains) and shows the TXT record of each.
-- **Support access.** **Organization, Security, Support access** (`/settings/support-access`) is where owners answer [support requests](support-access.md).
+- **Support access.** **Organization, Security, Support access** (`/settings/support-access`) is where owners answer [support requests](support-access.md) and, in a child of an MSP, choose [how the MSP enters](msp.md#who-lets-the-msp-in).
 
 Organization creation dates and the checked and missing-since days of domains are calendar days in the time zone of the browser, as is the date filter of the audit log. The audit log and the **Added** column of Email domains show how long ago. License dates are UTC days.
 
@@ -43,7 +43,7 @@ An instance admin signs in like everybody else and needs a membership in some or
 
 ### What an instance admin sees
 
-For every organization: its id, name, state, creation date, the number of members (disabled ones included) and the number of people [active](usage.md#who-is-active) in it on the last 30 UTC days. Only people who were members when they acted count, so an instance admin who invites the owner of a new organization is not one of them.
+For every organization: its id, name, state, creation date, its parent if an [MSP](msp.md) created it, the number of members (disabled ones included) and the number of people [active](usage.md#who-is-active) in it on the last 30 UTC days. Only people who were members when they acted count, so an instance admin who invites the owner of a new organization is not one of them.
 
 The flag opens nothing inside an organization: no members, resources, sessions, recordings, settings or audit log. To work there, the instance admin needs a membership like any other user, or a [support access](support-access.md), which ends by itself. An agent run token never has the rights of an instance admin.
 
@@ -85,7 +85,7 @@ Sign-ins of that person that go on wait behind the call, so it waits only for th
 1. Take the right of an instance admin away.
 2. Then remove their memberships.
 
-Staff who support customers should not be regular members of customer organizations.
+Staff who support customers should not be regular members of customer organizations. A technician of an MSP who works for a customer every day is different: [Daily work](msp.md#daily-work).
 
 ## Set up on the server
 
@@ -140,16 +140,18 @@ The new owner sees the event in the audit log, and enables the others again or i
 
 ## Create an organization
 
-An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization: whoever runs the server [invites one there](#invite-an-owner-on-the-server), or you create the organization again and [delete](#suspend-delete-and-restore-an-organization) the empty one.
+An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization, except into a [child of an MSP](msp.md#invite-the-first-owner-again): whoever runs the server [invites one there](#invite-an-owner-on-the-server), or you create the organization again and [delete](#suspend-delete-and-restore-an-organization) the empty one.
 
 `OrganizationService/CreateOrganization` (`{"name": "Globex"}`) creates an organization owned by the caller. The setting `org_creation` decides who may call it:
 
 | `org_creation` | Who creates organizations of their own |
 | --- | --- |
 | `admins` (default) | Instance admins. Others get `organization creation is restricted to instance admins`. |
-| `users` | Every signed-in user, at most 5 organizations an hour; then `too many organizations created, try again later`. In the cloud a person who owns 3 organizations on Free cannot create another or [restore](#suspend-delete-and-restore-an-organization) a deleted one on Free: `free organization limit reached: move an organization to a paid plan or delete one`. Instance admins have neither limit. |
+| `users` | Every signed-in user, at most 5 organizations an hour; then `too many organizations created, try again later`. In the cloud a person who owns 3 organizations on Free cannot create another or [restore](#suspend-delete-and-restore-an-organization) a deleted one on Free: `free organization limit reached: move an organization to a paid plan or delete one`. A [child of an MSP](msp.md) does not count, and this limit does not stop its restore. Instance admins have neither limit. |
 
-An instance admin changes it with `InstanceService/UpdateInstanceSettings` (`{"settings": {"orgCreation": "users"}, "updateMask": "orgCreation"}`).
+With the feature `msp` of Werbot Enterprise, owners and admins of a top level organization create organizations for their customers, whatever `org_creation` says: [Organizations of an MSP](msp.md#create-a-child).
+
+An instance admin changes the setting with `InstanceService/UpdateInstanceSettings` (`{"settings": {"orgCreation": "users"}, "updateMask": "orgCreation"}`).
 
 Before you create a second organization, check the accounts of the existing one. SSH keys and second factors added while there was one organization stay valid in every organization the person joins later. An account that an organization's identity provider created for an address under another organization's domain has no password and cannot get one, so the person signs in only through that provider. The organization that verified the domain takes the person in only by an invitation accepted from such a session; its SCIM (Enterprise) answers `409`. When the organization needs the address, an instance admin deletes the account and the organization provisions the person again.
 
@@ -159,13 +161,13 @@ The name of a person and the name of an organization stand in letters to people 
 
 In the cloud, a name cannot contain a web address either: `name contains a web address`. An invitation from such a person or organization is refused. Your own installation, Community or Enterprise, has no such rule.
 
-An organization sends at most 500 invitations an hour, or 10 on the plan Free. One mailbox gets at most 3 invitations an hour and 6 a day from all organizations together, and organizations on the plan Free have a count of their own. In the cloud, `alice@example.com` and `alice+work@example.com` are one mailbox, and so are the spellings of a Gmail address; on your own installation each address counts for itself. The answer names the time from which the next invitation is possible, and the UI shows it in your time zone. An instance admin who creates an organization for somebody, `invite-owner`, SCIM and sign-ins through an identity provider have no such limit. All limits are in [mfa.md](mfa.md#rate-limits).
+An organization sends at most 500 invitations an hour, or 10 on the plan Free. One mailbox gets at most 3 invitations an hour and 6 a day from all organizations together, and organizations on the plan Free have a count of their own. In the cloud, `alice@example.com` and `alice+work@example.com` are one mailbox, and so are the spellings of a Gmail address; on your own installation each address counts for itself. The answer names the time from which the next invitation is possible, and the UI shows it in your time zone. The first owner of a [child of an MSP](msp.md#create-a-child) counts for the parent. An instance admin who creates an organization for somebody, `invite-owner`, SCIM and sign-ins through an identity provider have no such limit. All limits are in [mfa.md](mfa.md#rate-limits).
 
 ## Accounts shared by several organizations
 
 An account belongs to the installation, and each organization of the person works with the same account. An organization's identity provider therefore speaks for the account only where its organization verified the domain of the user's email ([verified domains](sso.md#verified-domains)). A session that such a provider opens without that domain, while the installation has another organization, is **restricted** to its organization:
 
-- It has no rights of an instance admin, cannot switch (`sign in again to open another organization`) and cannot create an organization. `ListMyOrganizations` returns only its organization with `restricted` true; the switcher shows a note instead of the list. CLI logins approved in it are restricted too.
+- It has no rights of an instance admin, cannot switch (`sign in again to open another organization`) and cannot create an organization of its own. In the organization of an MSP it can create a [child](msp.md#sign-in-through-the-identity-provider-of-the-parent), but not enter one. `ListMyOrganizations` returns only its organization with `restricted` true; the switcher shows a note instead of the list. CLI logins approved in it are restricted too.
 - It cannot change the account when the person belongs to another organization or is an instance admin: the profile and the email, the password, account deletion, SSH keys and second factors answer `this sign-in cannot change an account shared with another organization`.
 - An SSH key it adds signs in to its organization only; **Profile, SSH keys** shows it as **Only <organization>**. To use the key elsewhere, delete it and add it again from a session that is not restricted.
 - Second factors stay with the account: a factor added in one organization opens nothing in another, but every password sign-in asks for it ([Lost factors](mfa.md#lost-factors)).
@@ -193,11 +195,11 @@ First end the [support access](support-access.md), then delete. The deletion end
 
 All of these need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). A suspension and a deletion sign everybody out of the organization at once. CLI sessions, agent profiles and MCP clients of the organization end, with the agent runs they opened. What works afterwards is in [failure-modes.md](failure-modes.md#an-organization-that-is-not-active).
 
-**Suspend** takes an active organization. Members can sign in again and read what their role allows. Nobody can change anything, except that the owners still decide about [support access](support-access.md) and can turn its [emergency access](support-access.md#emergency-access) off or on, and no session runs. **Resume** makes it active again. A suspension does not stop the owner from reading and exporting the data of the organization.
+**Suspend** takes an active organization. Members can sign in again and read what their role allows. Nobody can change anything, except that the owners still decide about [support access](support-access.md) and can turn its [emergency access](support-access.md#emergency-access) off or on and change [**MSP access**](msp.md#who-lets-the-msp-in), and no session runs. **Resume** makes it active again. A suspension does not stop the owner from reading and exporting the data of the organization.
 
 **Delete** by an owner takes an active organization, and the name typed exactly. Then only owners can open it, to read, export or restore it. **Delete** by an instance admin takes an active or suspended one. No owner can restore that deletion, also when the instance admin is an owner: an instance admin does, with **Resume**.
 
-An owner restores a deletion that an owner asked for. If that person is no longer an owner, or the account is gone, only an instance admin can. In the cloud an owner who already owns 3 organizations on Free cannot restore one on Free ([limit](#create-an-organization)). Restoring and resuming work until the purge begins. Nothing that ended comes back: people sign in again, MCP clients are connected again, agent runs are started again, and agent profiles are created again, which a frozen plan refuses.
+An owner restores a deletion that an owner asked for. If that person is no longer an owner, or the account is gone, only an instance admin can. In the cloud an owner who already owns 3 organizations on Free cannot restore one on Free ([limit](#create-an-organization)), unless it is a child of an MSP. Restoring and resuming work until the purge begins. Nothing that ended comes back: people sign in again, MCP clients are connected again, agent runs are started again, and agent profiles are created again, which a frozen plan refuses.
 
 The data is removed 30 days after the deletion at the earliest. The date is later when an S3 Object Lock keeps a recording in the storage of the installation longer: by a retention rule of Werbot Enterprise or by the default retention of the bucket. The recording retention in **Settings, Session recordings** of the organization does not move the date. Recordings in an own bucket do not either, and neither do exports. The [purge](organization-data.md#delete-the-organization) runs every hour.
 
@@ -205,6 +207,7 @@ A deletion, by an owner or by an instance admin, is refused with:
 
 | Answer | What to do |
 | --- | --- |
+| `organization has child organizations` | Every [child](msp.md#delete-a-child-or-a-parent) has to be deleted and purged first. |
 | `type the organization name to confirm` | Type the name as it is shown. |
 | `organization has an active legal hold: release it in the Enterprise edition first, an expired license is enough` | Release the hold first. A suspended organization cannot release it: an instance admin resumes it first. In a Community build, see [below](#legal-holds-after-a-move-back-to-community). |
 | `organization holds the installation signing key; rotate it to built-in keys first` | [Rotate the OAuth signing key](ssh-ca.md#rotation) to a built-in key. |
@@ -266,7 +269,7 @@ Events of the installation belong to no organization. Only instance admins read 
 
 | Event | When |
 | --- | --- |
-| `instance.org.create` | An organization was created, by an instance admin or by a user for themselves; data has `org_id` and `name`. |
+| `instance.org.create` | An organization was created, by an instance admin, by a user for themselves or by an [MSP](msp.md); data has `org_id` and `name`, and `parent_id` for a child of an MSP. |
 | `instance.org.suspend`, `.resume`, `.delete` | An instance admin suspended, resumed or deleted an organization; data has `org_id` and `name`, and `purge_after` for a deletion. |
 | `organization.purge_blocked` | A purge [waits](failure-modes.md#a-purge-that-waits); data has `org_id`, `name`, `reason` and `purge_started`; for `former_storage` also `stores`, for `module_hook` also `modules` and `waits_until`. |
 | `organization.purge_hook_failed` | A module failed for seven days, so the purge goes on without it. |
@@ -277,7 +280,7 @@ Events of the installation belong to no organization. Only instance admins read 
 | `instance.settings.update` | The installation settings changed; data has `org_creation`. |
 | `instance.user.delete` | An instance admin deleted an account; data has `email`. |
 | `instance.admin.remove` | An instance admin took the right of an instance admin away; data has `email`. |
-| `instance.support_access.*` | Support asked for access, took a request back or ended its access, an email to an owner was not delivered, or the organization was deleted. The [other events](support-access.md#the-audit-log) are in the organization only. |
+| `instance.support_access.*` | Support or an [MSP](msp.md) asked for access, took a request back or ended its access, an email to an owner was not delivered, or the organization was deleted. The [other events](support-access.md#the-audit-log) are in the organization only. |
 | `license.set`, `license.delete` | The license was uploaded or removed. |
 | `auth.password_reset_request`, `auth.password_reset` | A user without any membership reset the password. |
 
