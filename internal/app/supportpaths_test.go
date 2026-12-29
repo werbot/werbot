@@ -71,6 +71,7 @@ var otherMuxes = map[string]string{
 	"internal/session/samlhttp.go":           "under /saml/",
 	"internal/relay/ws.go":                   "the same three patterns as in serve_routes.go",
 	"internal/app/testdata/logprobe/":        "a module for TestProcessLog, not in the product",
+	"internal/platform/logging/org.go":       "no mux: Handle of a slog.Handler, which writes a line of the log",
 }
 
 // sourceFiles calls fn with every file of the server that is no test.

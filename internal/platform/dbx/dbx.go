@@ -49,7 +49,7 @@ func InOrg(ctx context.Context, pool *pgxpool.Pool, org, user uuid.UUID, fn func
 	if org == uuid.Nil {
 		return ErrNoOrg
 	}
-	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{BeginQuery: beginInOrg("BEGIN", org, user) + setLockWait(ctx)}, fn)
+	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{BeginQuery: beginInOrg("BEGIN", org, user) + setLockWait(ctx) + setStatementTimeout(ctx)}, fn)
 }
 
 // InOrgReadOnly is InOrg in a read-only repeatable-read transaction: every

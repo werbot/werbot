@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/instance"
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/orglife"
+	"github.com/werbot/werbot/internal/platform/ratelimit"
 )
 
 func TestSiteSidebarCoversDocs(t *testing.T) {
@@ -83,13 +84,19 @@ func TestSiteCloudPages(t *testing.T) {
 
 	for _, limit := range []string{
 		"active_humans` | 5", "active_agents` | 5", "gateway_pools` | 1", "audit_retention_days` | 30",
-		"recording_retention_days` | 7", "own_storage` | 0", "api_rate` | 600",
+		"recording_retention_days` | 7", "own_storage` | 0", "api_rate` | 600", "statement_timeout_ms` | 10000",
 	} {
 		assert.Contains(t, plans, "| `"+limit+" |")
 	}
 	assert.Regexp(t, "(?m)^\\| `relay_connections` \\| [1-9][0-9]* \\|", plans, "a working number: only the page and the migration have it")
 	assert.Contains(t, plans, fmt.Sprintf("at most %d [invitations]", identity.InvitesFree))
 	assert.Contains(t, plans, fmt.Sprintf("active in the last %d days", limits.WindowDays))
+
+	_, api := sitePage(t, dir+"api-limits.md")
+	for _, want := range []string{"| Free | 600 | 10 seconds |", "| Team | 3000 | 20 seconds |", "| Enterprise | 6000 | 30 seconds |",
+		fmt.Sprintf("%d per minute for an IPv4 address", ratelimit.PublicRate), "`WERBOT_TRUSTED_PROXIES`", "up to N times"} {
+		assert.Contains(t, api, want)
+	}
 
 	const day = 24 * time.Hour
 	assert.Contains(t, lifecycle, fmt.Sprintf("| Time to download a finished export | %d days |", orglife.ExportTTL/day))

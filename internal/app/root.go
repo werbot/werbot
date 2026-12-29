@@ -102,7 +102,7 @@ func runServer(ctx context.Context, args []string, env cli.Env, opts Options) er
 	if err != nil {
 		return err
 	}
-	logger := logging.New(env.Stdout, cfg.LogLevel, cfg.LogFormat)
+	logger := logging.WithOrg(logging.New(env.Stdout, cfg.LogLevel, cfg.LogFormat), contextOrg)
 	setDefaultLog(ctx, logger)
 	box, err := secretbox.New(cfg.SecretKey, cfg.PreviousSecretKeys)
 	if err != nil {

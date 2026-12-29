@@ -125,6 +125,23 @@ The `redis`, `mongodb` and `elasticsearch` connectors keep the same budgets (a R
 
 The `mysql` connector also opens one database connection per session and relays reply packets without assembling them. It keeps the same budgets for a person with query rules, an agent session and a prepared execute: p50 at most 100 µs and p99 at most 500 µs added; a new text adds at most 2 ms at p99; a streamed result keeps at least 0.9 of the throughput of a minimal relay to the same server in the same run (Linux only); connect adds at most 30 ms at p99. On a development machine with the in-process test server the measured additions are about 50 to 70 µs at p50, 60 to 110 µs at p99 for a new text, and 0.4 to 0.8 ms at p99 for connect. The classifier adds p99 of about 90 µs for a corpus text. `make bench-hot` runs these checks too ([databases.md](databases.md#mysql-query-checks)).
 
+## API requests
+
+The server bounds how many API requests it takes and, where organizations have plans, how long a query of one may take. Both hold for the Connect methods (`/werbot.v1.…`, `/werbot.ee.v1.…`) and for `/api/…`.
+
+| Requests | Limit | Where it comes from |
+| --- | --- | --- |
+| With a session or a token | `api_rate` requests per minute for the whole organization | The plan of the organization. Without plans, as in every installation that is not a cloud, there is none. |
+| Without one, Connect methods only | 1200 per minute for an IPv4 address or an IPv6 /64 | Fixed, in every installation. |
+
+- A refused request gets `429` with `Retry-After` in seconds. Connect clients see `resource_exhausted` and `too many requests`. The allowance is a token bucket: it holds one minute of requests and fills evenly.
+- What ends an access, signs out or switches the organization, the lists of sessions, of agent runs and of the own organizations, and all methods of an instance admin have a second bucket. Every person has one of the same size, and agents cannot use it. So an owner can still find and stop an agent in a loop that has used up the first one, whatever other members do.
+- **The limits are approximate.** Each replica counts in its own memory, so with N replicas an organization or an address gets up to N times the limit, depending on how the balancer spreads the requests. A restart begins with full buckets. A replica keeps at most 100,000 buckets; above that, new addresses share one until others are full again.
+- **Not counted:** SCIM and the webhooks of modules (`/api/ee/…` without a session), the remote MCP endpoint `/mcp`, the SSH relay `/v1/ssh/…`, `/oauth/…`, `/saml/…`, health checks and the web UI files. The first four have limits of their own. An open terminal or live view counts once, when it opens.
+- **Set `WERBOT_TRUSTED_PROXIES` behind a proxy or a balancer.** Without it all visitors have the one address of the proxy and share 1200 requests per minute, sign-ins included ([configuration.md](configuration.md#behind-a-reverse-proxy)).
+- The session is read from the database before the request is counted, so the limit does not save that query. Against a flood use the balancer.
+- `statement_timeout_ms` of the plan ends a statement of an API request that takes longer. It only shortens: a lower `statement_timeout` of the connection stays. The answer is `unavailable` with `busy, try again later`, and the log says `rpc given up, a statement took longer than its limit`. Background jobs, exports, reports, reads in one read-only snapshot such as the usage page, work outside one organization, gateways, SCIM and `/mcp` keep their own times.
+
 ## Session recordings
 
 The file system (`WERBOT_DATA_DIR/recordings`, used while `WERBOT_RECORDINGS_S3_BUCKET` is empty) is for one server replica or a ReadWriteMany volume. With more than one replica use S3-compatible storage (AWS S3, R2, SeaweedFS) through `WERBOT_RECORDINGS_S3_*`. Otherwise chunks of one session land on different nodes and `Verify` reports `chunk_missing`. Before you change from one bucket or directory to another, copy the objects there and read [configuration.md](configuration.md#session-recordings).
@@ -274,6 +291,8 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_snapshot_builds_cut_total` | server | Policy snapshot builds of this replica that were cut at their limit of 10 seconds, for all organizations together; the log line `tunnel: build snapshot, cut at the time limit` names the organization ([PostgreSQL](#postgresql)). |
 | `werbot_outbound_stopped` | server | 1 while this replica waits for the confirmation of the installation or runs with `WERBOT_OUTBOUND=off`: no sessions, mail, background jobs or deletions. 0 is normal (gauge). `/readyz` stays 200, so alert on this metric. The log says why, at the start and once an hour ([what to do](failure-modes.md#a-restored-backup-and-a-copy-of-the-database)). |
 | `werbot_outbound_stopped_seconds` | server | Seconds since the installation was stopped, restarts included; 0 on a replica that works (gauge). |
+| `werbot_ratelimit_rejected_total{kind}` | server | API requests this replica refused with `429`; `kind` is `org` (`api_rate` of a plan) or `ip` (requests without a session) ([API requests](#api-requests)). |
+| `werbot_org_top_requests{org_id}` | server | API requests of the 10 organizations with the most, in the last full 5 minutes on this replica, refused ones included (gauge). It is the only metric that names organizations. |
 | `werbot_db_pool_acquired_conns` | server | Database pool connections in use (gauge). |
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |
 | `werbot_db_system_tx_total{reason}` | server | Database transactions run as `werbot_system`, outside one organization ([database-roles.md](database-roles.md#organization-context)); `reason` is the reason the code gives, for example `login`, `maintenance` or `module` (every `Host.System` of a module). |
@@ -306,6 +325,16 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_gateway_health_checks_total{result}` | gateway | Resource health checks; `result` is `ok` or `fail`. |
 | `werbot_gateway_denials_dropped_total` | gateway | Refused connections not reported: more than 100 per heartbeat. |
 | `werbot_web_upstream_errors_total` | web | Proxied requests that failed to reach the API server (answered `503`). |
+
+### Logs of one organization
+
+A line that the server logs for a request of somebody signed in, or for a job of an organization, has the attribute `werbot.org_id`. Many lines name the organization in `org_id` instead or as well, so ask for both:
+
+```sh
+docker compose logs --no-log-prefix werbot | jq -c --arg org "<organization id>" 'select(."werbot.org_id" == $org or .org_id == $org)'
+```
+
+A line about a request without a session has neither.
 
 ## Upgrades
 

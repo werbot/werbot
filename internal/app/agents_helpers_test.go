@@ -36,14 +36,14 @@ type agentRig struct {
 	sys   *pgxpool.Pool // raw test SQL runs as werbot_system
 }
 
-// startAgentRig serves werbot with the registered modules (unlicensed) on a
+// startAgentRig serves werbot with the registered modules (unlicensed) and more on a
 // fresh database and signs the owner in.
-func startAgentRig(t *testing.T) *agentRig {
+func startAgentRig(t *testing.T, more ...sdk.Module) *agentRig {
 	t.Helper()
 	pool, _ := dbtest.New(t)
 	// development: cookie without Secure, which the jar sends over plain http.
 	cfg := config.Config{HTTPAddr: freeAddr(t), Env: "development", WebEmbedded: false}
-	startServe(t, cfg, pool, sdk.Modules(), nil, slog.New(slog.DiscardHandler))
+	startServe(t, cfg, pool, append(sdk.Modules(), more...), nil, slog.New(slog.DiscardHandler))
 	r := &agentRig{base: "http://" + cfg.HTTPAddr, pool: pool, sys: dbtest.SystemPool(t, pool)}
 	r.web, _ = jarClient(t, http.DefaultTransport)
 	ctx := context.Background()

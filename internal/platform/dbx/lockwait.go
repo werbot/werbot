@@ -39,6 +39,12 @@ func limitLockWait(ctx context.Context) string {
 	if !ok || w.over.Load() {
 		return ""
 	}
-	ms := strconv.FormatInt(w.ms, 10)
-	return "SELECT set_config('lock_timeout', '" + ms + "', true) WHERE current_setting('lock_timeout')::interval NOT BETWEEN '1ms' AND '" + ms + "ms'"
+	return lower("lock_timeout", w.ms)
+}
+
+// lower is the statement that sets the timeout of the transaction to ms, unless the one in
+// force is shorter. 0 is none. Never pass a caller-supplied string.
+func lower(timeout string, ms int64) string {
+	limit := strconv.FormatInt(ms, 10)
+	return "SELECT set_config('" + timeout + "', '" + limit + "', true) WHERE current_setting('" + timeout + "')::interval NOT BETWEEN '1ms' AND '" + limit + "ms'"
 }

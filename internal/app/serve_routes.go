@@ -110,7 +110,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 		s.Sessions.RecordedSession, s.Sessions.SupportLeft, pool, logger)
 	gated := orglife.Gate(support, hostmodules.MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes), s.planFrozen, logger)
 	signedIn := supportaccess.Recheck(agentRoutes(gated), identity.StillSignedIn(s.Identity, bearer), logger)
-	api, err := crossOrigin(cfg, identity.Middleware(s.Identity, bearer)(signedIn))
+	api, err := crossOrigin(cfg, identity.Middleware(s.Identity, bearer)(s.limitRequests(signedIn, reg)))
 	if err != nil {
 		return routes{}, err
 	}

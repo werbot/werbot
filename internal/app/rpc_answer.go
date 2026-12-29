@@ -45,11 +45,11 @@ func answered(ctx context.Context, logger *slog.Logger, procedure string, err er
 	cause := cmp.Or(errors.Unwrap(ce.Unwrap()), ce.Unwrap())
 	switch {
 	case (internal || unavailable) && !own && ctx.Err() == nil && apperr.IsBusy(ce):
-		logBusy(logger, procedure, cause)
+		logBusy(ctx, logger, procedure, cause)
 		err = apperr.Busy(cause)
 		errors.As(err, &ce)
 	case internal:
-		logger.Error("rpc failed", "procedure", procedure, "err", cause)
+		logger.ErrorContext(ctx, "rpc failed", "procedure", procedure, "err", cause)
 		return err
 	case !own || !unavailable: // calls may share it
 		return err
@@ -61,10 +61,10 @@ func answered(ctx context.Context, logger *slog.Logger, procedure string, err er
 // logBusy logs err, for which apperr.IsBusy is true: a wait for a lock that was given up, or a
 // statement that was cut. The second can be a slow query as well as a long wait, and PostgreSQL
 // says which only when it waited for the lock of a row (waited_for).
-func logBusy(logger *slog.Logger, procedure string, err error) {
+func logBusy(ctx context.Context, logger *slog.Logger, procedure string, err error) {
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == queryCanceled {
-		logger.Error("rpc given up, a statement took longer than its limit", "procedure", procedure, "waited_for", pe.Where, "err", err)
+		logger.ErrorContext(ctx, "rpc given up, a statement took longer than its limit", "procedure", procedure, "waited_for", pe.Where, "err", err)
 		return
 	}
-	logger.Warn("rpc given up, the database is busy", "procedure", procedure, "err", err)
+	logger.WarnContext(ctx, "rpc given up, the database is busy", "procedure", procedure, "err", err)
 }

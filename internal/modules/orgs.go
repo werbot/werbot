@@ -32,7 +32,8 @@ const (
 
 // parentSettable are the limits that a parent sets for a child. The retention and the
 // timeout of statements are the child's own; own_storage would move its new recordings
-// out of its bucket, and nothing checks api_rate yet.
+// out of its bucket. api_rate is of the plan of the child: its requests take nothing from the
+// parent, and the limit is read without a transaction, where org_limit is not.
 var parentSettable = map[sdk.Limit]bool{sdk.LimitActiveHumans: true, sdk.LimitActiveAgents: true,
 	sdk.LimitGatewayPools: true, sdk.LimitRelayConnections: true}
 

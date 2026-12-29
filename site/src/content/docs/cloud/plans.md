@@ -15,13 +15,14 @@ Werbot Cloud is not open yet. An organization that [signs up](/cloud/signup/) th
 | `recording_retention_days` | 7 | Days that session recordings are kept. |
 | `relay_connections` | 25 | Sessions open at the same time over relayed SSH connections. Web terminals do not count. |
 | `own_storage` | 0 | Own S3 bucket for recordings: 0 is not allowed, 1 is allowed. |
-| `api_rate` | 600 | API requests per minute. Werbot does not check this limit yet. |
+| `api_rate` | 600 | [API requests per minute](/cloud/api-limits/). |
+| `statement_timeout_ms` | 10000 | Milliseconds that [one database query of a request](/cloud/api-limits/#time-for-a-query) may take. |
 
 Free has the functions of the Community edition. An organization on Free also sends at most 10 [invitations](/organizations/#names-and-invitations) an hour. A person who owns 3 organizations on Free cannot create another one, or restore a deleted one on Free, before moving one of them to a paid plan or deleting one. Organizations that an [MSP](/msp/) created do not count for this.
 
 ## Team and Enterprise
 
-Neither plan limits people, agents, gateway pools, relayed sessions or [retention](/cloud/data-lifecycle/#retention-by-plan), and both allow an own recording bucket. Team has the functions of the Community edition, Enterprise also those of [Werbot Enterprise](/enterprise/). An owner subscribes and moves between these two plans under **Organization, Billing**: [Billing](/cloud/billing/).
+Neither plan limits people, agents, gateway pools, relayed sessions or [retention](/cloud/data-lifecycle/#retention-by-plan), and both allow an own recording bucket. Team has the functions of the Community edition, Enterprise also those of [Werbot Enterprise](/enterprise/). Both have [higher limits for API requests](/cloud/api-limits/#requests-per-minute). An owner subscribes and moves between these two plans under **Organization, Billing**: [Billing](/cloud/billing/).
 
 ## Above a limit
 
@@ -34,6 +35,8 @@ A full limit refuses what is new and never ends what exists. This also holds aft
 | `gateway_pools` | Creating a gateway pool |
 | `relay_connections` | Opening another relayed SSH connection |
 | `own_storage` | Setting or changing an own recording bucket. New recordings go to the storage of Werbot Cloud. |
+| `api_rate` | More API requests, until some seconds later |
+| `statement_timeout_ms` | The request whose query takes longer. That query changes nothing. |
 
 The two retention limits refuse nothing: Werbot [deletes older data](/cloud/data-lifecycle/#retention-by-plan) once a day.
 

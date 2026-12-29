@@ -159,7 +159,7 @@ The connection formula for several replicas and PgBouncer: [scaling.md](scaling.
 
 Set `WERBOT_TRUSTED_PROXIES` to the CIDRs of the proxies, so the client IP in sessions and audit comes from `X-Forwarded-For`. Set `WERBOT_PUBLIC_URL` with `https://`. The host of `WERBOT_PUBLIC_URL` and the port of `WERBOT_GATEWAY_ADDR` form the tunnel address `https://<host>:<port>` that gateways receive at enrollment. The tunnel uses mTLS that ends on the replica: put an L4 (TCP passthrough) load balancer in front of it with the same external port; a TLS-terminating proxy breaks the tunnel. The API port works behind any HTTP load balancer.
 
-Without a trusted proxy the server sees the address of the proxy as the client IP, so every user shares one IP. Then the [login and token rate limits](mfa.md#rate-limits) per IP count all users together and sessions and audit show the proxy address. The [SSH relay](gateway.md#relay) hands this address to the gateway, so its IP and network rules judge the proxy too. Set `WERBOT_TRUSTED_PROXIES` whenever a proxy sits in front.
+Without a trusted proxy the server sees the address of the proxy as the client IP, so every user shares one IP. Then the [login and token rate limits](mfa.md#rate-limits) per IP count all users together, and so does the limit of 1200 [API requests](scaling.md#api-requests) per minute for an address without a session. Sessions and audit show the proxy address. The [SSH relay](gateway.md#relay) hands this address to the gateway, so its IP and network rules judge the proxy too. Set `WERBOT_TRUSTED_PROXIES` whenever a proxy sits in front.
 
 ## Slow clients
 
