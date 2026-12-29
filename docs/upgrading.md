@@ -334,6 +334,63 @@ Replace the `werbot-server` file and restart the process. Replace `werbot` on cl
 
 `werbot-server server` applies migrations (schema and River job queue) at start, under an advisory lock, so replicas do not race. To run them by hand: `werbot-server migrate`. Both prepare the database roles first ([database-roles.md](database-roles.md#what-the-server-does-at-start)).
 
+## Check a restored database
+
+Two commands of `werbot-server` help a test of your backups, and a look after an upgrade or a restore. They need the environment of the server, start nothing and change nothing, so they also work before you [confirm the installation](failure-modes.md#confirm-the-installation). With Enterprise use `werbot-ee`: only it knows the migrations of its modules.
+
+`werbot-server migrate --check` compares the database with the migrations of this binary: the schema, the modules and the River job queue. It does not wait for a migration that runs.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Nothing is pending. It prints `schema up to date`. |
+| 3 | Migrations are pending. stderr lists them: `pending migrations: core 00941, ee_cloud 00005, river 00006`. |
+| 1 | An error, for example no connection or missing [database roles](database-roles.md). |
+
+It does not compare the other way: a database that a newer version has migrated can also give 0.
+
+`werbot-server recordings verify` reads finished recordings from the storage of the installation, the newest first, and checks their hash chain and signature.
+
+- `--limit N`: at most this many recordings, 1 to 10000 (default 200).
+- `--since 72h`: only recordings that began in this time, counted from now.
+- `--json`: the result as JSON.
+
+It leaves out, without a count, recordings without a signed end (those that still run, and those whose gateway was lost before it delivered the end) and those that the retention or the purge of an organization has begun to delete. Recordings in the own bucket of an organization are counted, not read. For an S3 bucket a key that may only read is enough: `s3:GetObject`, `s3:GetObjectVersion` and `s3:ListBucket`. Without `s3:ListBucket` a missing object is reported as `unavailable`.
+
+```json
+{
+  "checked": 3,
+  "verified": 2,
+  "skipped_own_storage": 1,
+  "failed": [
+    {"org_id": "0190a8e2-7c3b-7def-8123-456789abcd00", "session_id": "0190a8e2-7c3b-7def-8123-456789abcd01", "reason": "chain_mismatch"}
+  ]
+}
+```
+
+(The command prints it on one line.) `checked` is `verified` plus the length of `failed`. The `reason` is one of:
+
+| Reason | Meaning |
+|---|---|
+| `chunk_missing` | A part of the recording is not in the storage. |
+| `chain_mismatch` | A part was changed or does not decrypt. |
+| `signature_invalid` | The signature does not match the recording or the signing key of the database. |
+| `not_finished` | The end of the recording is not in the database. |
+| `unavailable` | The storage, the database or the key of the organization failed. stderr has the cause. |
+
+The exit code is 0 when every checked recording is good, and 1 when one is broken or the command fails, for example because the database has no signing key. With an error there is no JSON. **0 also means that there was nothing to check, so a test must look at `checked` too.**
+
+A backup is older than the storage. The original goes on deleting recordings whose retention ends, and the restored database still lists them, so they are reported as `chunk_missing`. `--since` with less than the shortest retention avoids that; an organization that was purged after the backup is still reported.
+
+The command has no time limit of its own, and a storage that takes the connection and never answers holds it. Set one where nobody watches, as `timeout` does here:
+
+```sh
+#!/bin/sh
+set -e
+werbot-server migrate --check
+timeout 1h werbot-server recordings verify --since 72h --json > verify.json
+jq -e '.checked > 0' verify.json
+```
+
 ## Upgrade PostgreSQL
 
 A minor update needs no step in Werbot. A major upgrade with `pg_upgrade`, also one that a provider makes in place, gives the PostgreSQL cluster a new number. A server that runs meanwhile goes on, and its log has `this is not the confirmed installation any more: the next start of the server will stop` once an hour. So [confirm the installation](failure-modes.md#confirm-the-installation) right after the upgrade; Werbot does not have to be restarted for it. With a dump into a new cluster, stop Werbot first and confirm before you start it again ([Move the installation](failure-modes.md#move-the-installation-or-change-its-address)).

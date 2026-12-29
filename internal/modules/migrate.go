@@ -7,6 +7,7 @@ import (
 	"io/fs"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/platform/db"
 	"github.com/werbot/werbot/sdk"
@@ -20,7 +21,7 @@ func Migrate(ctx context.Context, sqlDB *sql.DB, mods []sdk.Module) error {
 		if m.Migrations == nil {
 			continue
 		}
-		table := "goose_db_version_ee_" + m.Name
+		table := versionTable(m)
 		sub, err := fs.Sub(m.Migrations, "migrations")
 		if err == nil {
 			err = db.MigrateTable(ctx, sqlDB, sub, table)
@@ -36,3 +37,28 @@ func Migrate(ctx context.Context, sqlDB *sql.DB, mods []sdk.Module) error {
 	}
 	return nil
 }
+
+// Pending returns the versions that Migrate would apply, by "ee_<Name>",
+// ascending, without the modules that have none. It only reads.
+func Pending(ctx context.Context, pool *pgxpool.Pool, mods []sdk.Module) (map[string][]int64, error) {
+	pending := map[string][]int64{}
+	for _, m := range mods {
+		if m.Migrations == nil {
+			continue
+		}
+		sub, err := fs.Sub(m.Migrations, "migrations")
+		if err != nil {
+			return nil, fmt.Errorf("module %q: %w", m.Name, err)
+		}
+		versions, err := db.Pending(ctx, pool, sub, versionTable(m))
+		if err != nil {
+			return nil, fmt.Errorf("module %q: %w", m.Name, err)
+		}
+		if len(versions) > 0 {
+			pending["ee_"+m.Name] = versions
+		}
+	}
+	return pending, nil
+}
+
+func versionTable(m sdk.Module) string { return db.VersionTable + "_ee_" + m.Name }

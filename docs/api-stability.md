@@ -80,8 +80,9 @@ The `sdk` packages are frozen for `1.x`; [sdk.md](sdk.md) lists every exported n
 ### Configuration and CLI
 
 - The 54 `WERBOT_*` variables of [configuration.md](configuration.md): names, meaning and defaults.
-- The commands and flags of both binaries: `werbot` ([cli.md](cli.md#commands), [connect.md](connect.md)) and `werbot-server` (`server`, `gateway`, `web`, `migrate`, `setup`, `invite-owner`, `purge-leave-storage`, `installation confirm`, `healthcheck`, `version`; [configuration.md](configuration.md)). `werbot-server` is supported on Linux and macOS only; `werbot` runs on Linux, macOS and Windows.
+- The commands and flags of both binaries: `werbot` ([cli.md](cli.md#commands), [connect.md](connect.md)) and `werbot-server` (`server`, `gateway`, `web`, `migrate`, `setup`, `invite-owner`, `purge-leave-storage`, `recordings verify`, `installation confirm`, `healthcheck`, `version`; [configuration.md](configuration.md)). `werbot-server` is supported on Linux and macOS only; `werbot` runs on Linux, macOS and Windows.
 - The `--json` output of `werbot ls`, `requests`, `status` and `org list` ([cli.md](cli.md#json-output)): fields and `state` values are only added within `1.x`, so consumers must not match `state` exhaustively.
+- The exit codes of `werbot-server migrate --check`, and the `--json` output and the exit codes of `werbot-server recordings verify` ([upgrading.md](upgrading.md#check-a-restored-database)): fields and `reason` values are only added within `1.x`.
 - `/etc/ssh/werbot/host.json` written by `werbot host enroll` and `werbot host renew` ([ssh-ca.md](ssh-ca.md#enroll-a-host)).
 
 ### HTTP

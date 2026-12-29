@@ -73,6 +73,7 @@ func NewRootCommand(env cli.Env, opts Options) *cobra.Command {
 		migrateCommand(env),
 		setupCommand(env),
 		purgeLeaveStorageCommand(env),
+		recordingsCommand(env),
 		installationCommand(env),
 		inviteOwnerCommand(env, opts),
 		cli.VersionCommand(env),

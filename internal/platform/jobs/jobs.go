@@ -3,7 +3,9 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -107,6 +109,27 @@ func SchemaVersion() int {
 	}
 	all := m.AllVersions()
 	return all[len(all)-1].Version
+}
+
+// Pending returns the versions of the River schema that Migrate would apply,
+// ascending. It only reads. A database with a version that the linked River
+// does not know is an error.
+func Pending(ctx context.Context, pool *pgxpool.Pool) ([]int64, error) {
+	m, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+	if err != nil {
+		return nil, err
+	}
+	applied, err := m.ExistingVersions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("river schema: %w", err)
+	}
+	var pending []int64
+	for _, v := range m.AllVersions() {
+		if !slices.ContainsFunc(applied, func(a rivermigrate.Migration) bool { return a.Version == v.Version }) {
+			pending = append(pending, int64(v.Version))
+		}
+	}
+	return pending, nil
 }
 
 // NewClient builds a River client over pool. A job's queue comes from its

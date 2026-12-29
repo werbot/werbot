@@ -200,6 +200,7 @@ var principals = map[string]string{ //nolint:gosec // names of files, no credent
 	"internal/mcpremote/run.go":         "/mcp: RunForSession refused support before",
 	"internal/app/mcp_creds.go":         "no role: reads the own profile for an assertion",
 	"internal/identity/email_change.go": "no role and no organization: names the account",
+	"internal/app/recordings.go":        "no role and no person: werbot-server recordings verify, a command and no request",
 	"internal/platform/db/dbtest/":      "a test helper",
 	"pkg/werbot/werbottest/":            "a test helper",
 }

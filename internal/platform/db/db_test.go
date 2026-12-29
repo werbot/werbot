@@ -247,3 +247,52 @@ func TestMigrateAllowsMissing(t *testing.T) {
 		assert.True(t, found, table)
 	}
 }
+
+// TestPending: the versions without a row, ascending, also below the applied
+// maximum; a look creates no version table.
+func TestPending(t *testing.T) {
+	pool, url := dbtest.New(t)
+	ctx := t.Context()
+	look, err := db.OpenReadOnly(ctx, url)
+	require.NoError(t, err)
+	t.Cleanup(look.Close)
+	file := func(table string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE " + table + " (id int);\n")}
+	}
+	fsys := fstest.MapFS{"00002_b.sql": file("pending_b")}
+	got, err := db.Pending(ctx, look, fsys, "goose_pending")
+	require.NoError(t, err)
+	assert.Equal(t, []int64{2}, got)
+	var exists bool
+	require.NoError(t, pool.QueryRow(ctx, "SELECT to_regclass('goose_pending') IS NOT NULL").Scan(&exists))
+	assert.False(t, exists)
+
+	sqlDB := stdlib.OpenDBFromPool(dbtest.OwnerPool(t, pool))
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	require.NoError(t, db.MigrateTable(ctx, sqlDB, fsys, "goose_pending"))
+	got, err = db.Pending(ctx, look, fsys, "goose_pending")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	fsys["00001_a.sql"], fsys["00003_c.sql"] = file("pending_a"), file("pending_c")
+	got, err = db.Pending(ctx, look, fsys, "goose_pending")
+	require.NoError(t, err)
+	assert.Equal(t, []int64{1, 3}, got)
+}
+
+// TestOpenReadOnly: PostgreSQL refuses a write that OpenBootstrap may do.
+func TestOpenReadOnly(t *testing.T) {
+	_, url := dbtest.New(t)
+	ctx := t.Context()
+	boot, err := db.OpenBootstrap(ctx, url)
+	require.NoError(t, err)
+	t.Cleanup(boot.Close)
+	_, err = boot.Exec(ctx, "CREATE TABLE written (id int)")
+	require.NoError(t, err)
+	look, err := db.OpenReadOnly(ctx, url)
+	require.NoError(t, err)
+	t.Cleanup(look.Close)
+	_, err = look.Exec(ctx, "DROP TABLE written")
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr)
+	assert.Equal(t, "25006", pgErr.Code)
+}
