@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,14 +38,18 @@ var (
 // within MSPApprovalAfter of a denial or a revocation by an owner. An access that starts at
 // once needs an owner who hears of it, as an emergency access does. Another organization
 // than a child of the parent is apperr.ErrNotFound, and nothing is counted, locked or
-// written for it. The audit log of the parent gets an event too (auditParent).
+// written for it, nor for a reason or a duration that is refused. The audit log of the
+// parent gets an event too (auditParent).
 //
 // The caller has checked that the person is signed in to the parent with a session that can
 // open another organization, is no agent and no support there, and passed a fresh second
 // factor. The error of the commit is as in RequestAccess.
 func (s *Service) EnterMSP(ctx context.Context, e MSPEntry) (Request, error) {
 	entry := &mspEntry{parent: e.ParentID}
-	in := NewRequest{OrgID: e.OrgID, RequestedBy: e.UserID, Reason: e.Reason, Role: principal.RoleAdmin, Duration: e.Duration, msp: entry}
+	in := NewRequest{OrgID: e.OrgID, RequestedBy: e.UserID, Reason: strings.TrimSpace(e.Reason), Role: principal.RoleAdmin, Duration: e.Duration, msp: entry}
+	if err := in.check(); err != nil {
+		return Request{}, err
+	}
 	if err := dbx.System(ctx, s.cfg.Pool, dbx.ReasonSupport, func(tx pgx.Tx) error { return entry.readParent(ctx, tx, in) }); err != nil {
 		return Request{}, err
 	}

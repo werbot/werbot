@@ -1,6 +1,7 @@
 package supportaccess
 
 import (
+	"errors"
 	"maps"
 	"strings"
 	"testing"
@@ -264,9 +265,12 @@ func TestEnterMSPRefusals(t *testing.T) {
 			"disabled elsewhere":    {entryBy(away), ErrNoOwnOrg.Error()},
 			"a member of the child": {entryBy(inside), ErrAlreadyMember.Error()},
 		} {
-			before := m.all(t)
+			before, counted := m.all(t), m.counted(t)
 			_, err := m.svc.EnterMSP(t.Context(), m.entry(c.change))
 			assert.EqualError(t, err, c.want, "%s: %s", mode, name)
+			if errors.Is(err, apperr.ErrInvalidArgument) {
+				assert.Equal(t, counted, m.counted(t), "%s: %s is not counted", mode, name)
+			}
 			assert.Equal(t, before, m.all(t), "%s: %s", mode, name)
 		}
 		for set, want := range map[string]error{
