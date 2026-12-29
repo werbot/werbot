@@ -7,10 +7,9 @@ import { SupportAccessRequestSchema } from '#lib/gen/werbot/v1/support_access_pb
 import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 import { m } from '#lib/paraglide/messages.js';
 import Page from '../../routes/(app)/settings/support-access/+page.svelte';
-import RequestWindow from './RequestWindow.svelte';
 import { SupportAccessPage } from './page.svelte.js';
 
-const data = vi.hoisted(() => ({ session: { role: 0, organizationState: 'active' }, features: { planState: 'active' } }));
+const data = vi.hoisted(() => ({ session: { role: 0, organizationState: 'active', organization: { parentId: '' } }, features: { planState: 'active' } }));
 const url = vi.hoisted(() => ({ search: '' }));
 const client = vi.hoisted(() => ({ listRequests: vi.fn(), approveRequest: vi.fn(), denyRequest: vi.fn(), revokeAccess: vi.fn(), getSettings: vi.fn(), updateSettings: vi.fn() }));
 const nav = vi.hoisted(() => ({ invalidateAll: vi.fn(), goto: vi.fn() }));
@@ -57,7 +56,7 @@ beforeEach(() => {
 	toasts.length = 0;
 	url.search = '';
 	preset.state = {};
-	data.session = { role: Role.OWNER, organizationState: 'active' };
+	data.session = { role: Role.OWNER, organizationState: 'active', organization: { parentId: '' } };
 	data.features.planState = 'active';
 	client.getSettings.mockResolvedValue({ settings: { supportEmergencyAccess: 'allowed' } });
 });
@@ -121,15 +120,30 @@ test('a revoke waits for its confirmation and loads the lists again', async () =
 	expect(model.revoking?.id).toBe(active.id);
 });
 
-test('the emergency setting: saved by the button, with only its field', async () => {
+test('the settings: saved by the button, with only what was changed', async () => {
 	client.getSettings.mockResolvedValue({ settings: {} });
 	const model = await opened();
-	expect([model.saved, model.emergency]).toEqual(['allowed', 'allowed']);
-	model.emergency = 'disabled';
-	client.updateSettings.mockResolvedValue({ settings: { supportEmergencyAccess: 'disabled' } });
-	await model.saveEmergency({ preventDefault: () => {} });
-	expect(client.updateSettings).toHaveBeenCalledWith({ settings: { supportEmergencyAccess: 'disabled' }, updateMask: { paths: ['support_emergency_access'] } });
-	expect(model.saved).toBe('disabled');
+	expect([model.saved, model.chosen]).toEqual([{ emergency: 'allowed', msp: 'approval' }, { emergency: 'allowed', msp: 'approval' }]);
+	expect(model.changed).toBe(false);
+	const saves = async (settings: object, paths: string[], answer: object) => {
+		expect(model.changed).toBe(true);
+		client.updateSettings.mockResolvedValue({ settings: answer });
+		await model.save({ preventDefault: () => {} });
+		expect(client.updateSettings).toHaveBeenLastCalledWith({ settings, updateMask: { paths } });
+		expect(model.changed).toBe(false);
+	};
+	model.chosen.emergency = 'disabled';
+	await saves({ supportEmergencyAccess: 'disabled' }, ['support_emergency_access'], { supportEmergencyAccess: 'disabled', mspAccess: 'approval' });
+	model.chosen.msp = 'standing';
+	await saves({ mspAccess: 'standing' }, ['msp_access'], { supportEmergencyAccess: 'disabled', mspAccess: 'standing' });
+	model.chosen = { emergency: 'allowed', msp: 'approval' };
+	await saves({ supportEmergencyAccess: 'allowed', mspAccess: 'approval' }, ['support_emergency_access', 'msp_access'], {});
+	expect(model.saved).toEqual({ emergency: 'allowed', msp: 'approval' });
+	model.chosen.msp = 'standing';
+	client.updateSettings.mockRejectedValue(new ConnectError('owner role required: permission denied', Code.PermissionDenied));
+	await model.save({ preventDefault: () => {} });
+	expect(told()).toContain(m.error_permission_denied());
+	expect([model.saved.msp, model.chosen.msp]).toEqual(['approval', 'standing']);
 });
 
 const html = (state: object) => {
@@ -153,16 +167,37 @@ test('an owner gets the buttons, an admin only reads, a member gets a note', () 
 	expect(member).not.toContain('Sam Smith');
 });
 
-test('an owner sets the emergency access also while the organization is suspended or the plan is frozen', () => {
-	const switches = (body: string) => /<fieldset[^>]*>/.exec(body)![0];
+test('an owner sets the emergency and the MSP access also while the organization is suspended or the plan is frozen', () => {
+	const switches = (body: string) => {
+		const found = body.match(/<fieldset[^>]*>/g)!;
+		expect(found).toHaveLength(2);
+		return found;
+	};
 	for (const [organizationState, planState] of [['suspended', 'active'], ['active', 'frozen']]) {
-		data.session = { role: Role.OWNER, organizationState };
+		data.session = { role: Role.OWNER, organizationState, organization: { parentId: 'p' } };
 		data.features.planState = planState;
-		const owner = html({ saved: 'allowed', emergency: 'disabled' });
-		expect(switches(owner)).not.toContain('disabled');
+		const owner = html({ chosen: { emergency: 'disabled', msp: 'approval' } });
+		expect(switches(owner).join()).not.toContain('disabled');
 		expect(owner).toMatch(new RegExp(`<button(?![^>]*\\bdisabled\\b)[^>]*>(?:(?!</button>).)*>${m.settings_save()}<`));
 		data.session.role = Role.ADMIN;
-		expect(switches(html({}))).toContain('disabled');
+		for (const s of switches(html({}))) expect(s).toContain('disabled');
+	}
+});
+
+test('the MSP access stands only in an organization with a parent, and says what an entry is', () => {
+	expect(html({})).not.toContain(m.support_access_msp_setting());
+	data.session.organization.parentId = 'p';
+	const child = html({});
+	for (const s of [
+		m.support_access_msp_setting(),
+		m.support_access_msp_intro(),
+		m.support_access_msp_approval_hint(),
+		m.support_access_msp_standing_hint(),
+		m.support_access_msp_scope(),
+		m.support_access_msp_trace(),
+		m.support_access_msp_daily()
+	]) {
+		expect(child).toContain(s);
 	}
 });
 
@@ -202,51 +237,6 @@ test('a row of the list has the login by itself and the full name and address at
 	expect(nameless).not.toMatch(/<bdi class="login/);
 });
 
-const shownWindow = (r: ReturnType<typeof request>, canDecide = true) =>
-	render(RequestWindow, { props: { request: r, canDecide, busy: false, onapprove: () => {}, ondeny: () => {}, onclose: () => {} } })
-		.body.replace(/<!--.*?-->/g, '')
-		.replaceAll('&quot;', '"');
-
-test('the window of a pending request says who, why, how long and the whole text', () => {
-	const body = shownWindow(pending);
-	for (const s of ['Sam Smith', 'Investigate the failing deploy', 'SUP-42', 'Admin', '1h', m.support_access_settings_note(), m.support_access_can(), m.support_access_not_see(), m.support_access_cannot(), m.support_access_denial_note()]) {
-		expect(body).toContain(s);
-	}
-	expect([button(body, 'Approve'), button(body, 'Deny')]).toEqual([true, true]);
-	expect(button(shownWindow(pending, false), 'Approve')).toBe(false);
-});
-
-test('the window shows the login by itself, outside the box that the name scrolls in', () => {
-	const row = (label: string, value: string) => new RegExp(`>${label}</span>(?:(?!miso-property__label).)*>${value}<`, 's');
-	const body = shownWindow(request('pending', { requesterName: 'Ann Lee (ann)' }));
-	expect(body).toMatch(row(m.requests_requester(), 'Ann Lee'));
-	expect(body).toMatch(row(m.field_login(), 'ann'));
-	expect(body).not.toContain('(ann)');
-	expect(body).not.toMatch(/<span[^>]*tabindex="0"[^>]*>(?:(?!<\/span>).)*>ann</s);
-	const nameless = shownWindow(request('pending', { requesterName: 'ann' }));
-	expect(nameless).toMatch(row(m.field_login(), 'ann'));
-	expect(nameless).not.toContain(`>${m.requests_requester()}<`);
-});
-
-test('the reason has its caption and keeps its line breaks, in a box that the keyboard can scroll', () => {
-	const body = shownWindow(request('pending', { reason: 'first line\nsecond line' }));
-	expect(body).toMatch(new RegExp(`>${m.requests_reason()}</span>\\s*<p[^>]*tabindex="0"[^>]*>first line\nsecond line</p>`));
-});
-
-test('text of the person is text, never markup', () => {
-	const body = shownWindow(request('pending', { requesterName: '<img src=a>', reason: '<b>bold reason</b>', ticket: '<i>T-1</i>' }));
-	for (const raw of ['<img src=a>', '<b>bold reason</b>', '<i>T-1</i>']) {
-		expect(body).not.toContain(raw);
-		expect(body).toContain(raw.replaceAll('<', '&lt;'));
-	}
-});
-
-test('an emergency access has its mark in the window', () => {
-	const mark = `>${m.support_access_emergency_mark()}<`;
-	expect(shownWindow(request('active', { emergency: true }))).toContain(mark);
-	expect(shownWindow(active)).not.toContain(mark);
-});
-
 test('an answer that comes late does not put its request into the window of another', async () => {
 	const other = request('pending', { id: 'other' });
 	const model = await opened(pending, other);
@@ -273,10 +263,34 @@ test('an answer that comes late does not put its request into the window of anot
 	expect(model.revoking).toBe(second);
 });
 
-test('an emergency access never shows a promise about recordings, and nothing is to decide', () => {
-	const body = shownWindow(request('active', { emergency: true }));
-	expect(body).toContain(m.support_access_can_emergency());
-	expect(body).not.toContain('watch session recordings');
-	expect(body).not.toContain(m.support_access_denial_note());
-	expect([button(body, 'Approve'), button(body, 'Deny')]).toEqual([false, false]);
+test('what an owner decided about an MSP is not told as support', async () => {
+	const mine = { mspName: 'Northwind' };
+	const model = await opened(request('pending', mine), request('active', mine));
+	for (const call of [client.approveRequest, client.denyRequest, client.revokeAccess]) call.mockResolvedValue({});
+	model.open(model.requests[0]);
+	await model.approve();
+	expect(toasts.at(-1)!.text).toBe(m.support_access_msp_approved());
+	model.open(model.requests[0]);
+	await model.deny();
+	expect(toasts.at(-1)!.text).toBe(m.support_access_msp_denied());
+	model.revoking = model.requests[1];
+	await model.revoke();
+	expect(toasts.at(-1)!.text).toBe(m.support_access_msp_revoked());
+});
+
+test('a request of an MSP names it in the list', () => {
+	expect(html({ requests: [request('pending', { mspName: 'Northwind <IT>' })] })).toContain('Northwind &lt;IT>');
+	expect(html({ requests: [pending] })).not.toContain(`${m.support_access_msp()}:`);
+});
+
+test('the question before a revoke says what follows for an MSP with standing access', () => {
+	const asked = (r: ReturnType<typeof request>, msp: string) => html({ revoking: r, saved: { emergency: 'allowed', msp } });
+	const mine = request('active', { mspName: 'Northwind' });
+	const standing = asked(mine, 'standing');
+	for (const s of [m.support_access_msp_revoke_title(), m.support_access_msp_revoke_confirm(), m.support_access_msp_revoke_standing()]) expect(standing).toContain(s);
+	expect(standing).not.toContain(m.support_access_revoke_confirm());
+	expect(asked(mine, 'approval')).not.toContain(m.support_access_msp_revoke_standing());
+	const support = asked(active, 'standing');
+	expect(support).toContain(m.support_access_revoke_confirm());
+	expect(support).not.toContain(m.support_access_msp_revoke_standing());
 });

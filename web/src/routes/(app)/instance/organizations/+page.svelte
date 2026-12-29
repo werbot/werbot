@@ -52,6 +52,9 @@
 		return () => (stale = true);
 	});
 
+	// the page may not have the parent: then its id says which one it is
+	const parentName = (id: string) => list.find((o) => o.id === id)?.name ?? id;
+
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
 		try {
@@ -88,6 +91,7 @@
 				<th class="num">{m.instance_orgs_members()}</th>
 				<th class="num">{m.instance_orgs_active()}</th>
 				<th>{m.instance_orgs_created_at()}</th>
+				<th>{m.instance_orgs_parent()}</th>
 				<th></th>
 			{/snippet}
 			{#each list as o (o.id)}
@@ -102,6 +106,7 @@
 					<td class="num">{o.members}</td>
 					<td class="num">{o.active30d}</td>
 					<td class="muted">{fmtDay(o.createdAt)}</td>
+					<td><span class="parent" title={parentName(o.parentId)}>{parentName(o.parentId)}</span></td>
 					<td class="more">
 						{#if orgActions(o.state).length}
 							<RowMenu bind:open={() => menuOpen === o.id, (v) => (menuOpen = v ? o.id : '')}>
@@ -144,6 +149,14 @@
 
 	.name {
 		font-weight: 600;
+	}
+
+	.parent {
+		display: block;
+		max-width: 200px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.id {

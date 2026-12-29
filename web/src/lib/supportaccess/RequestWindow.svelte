@@ -26,6 +26,7 @@
 	const last = keepLast(() => request);
 	const view = $derived(request ?? last.value);
 	const decidable = $derived(canDecide && view?.status === 'pending');
+	const msp = $derived(!!view?.mspName);
 	const who = $derived(requester(view?.requesterName ?? ''));
 </script>
 
@@ -41,14 +42,15 @@
 {/snippet}
 
 <!-- the only place that gives the access: it says all that the owner gives -->
-<Modal open={!!request} {onclose} title={m.support_access_window_title()} width={720} footer={decidable ? buttons : undefined}>
+<Modal open={!!request} {onclose} title={msp ? m.support_access_msp_window_title() : m.support_access_window_title()} width={720} footer={decidable ? buttons : undefined}>
 	{#if view}
 		<!-- the whole text must fit without scrolling -->
-		<div class="support-window tall-window">
+		<div class={['support-window tall-window', msp && 'msp']}>
 			<div class="facts">
 				{#if who.name}<PropertyRow label={m.requests_requester()}>{@render box(who.name)}</PropertyRow>{/if}
 				<!-- the login says who it is, the name is free text: the login stands by itself and is never cut -->
 				<PropertyRow label={m.field_login()}><bdi>{who.login}</bdi></PropertyRow>
+				{#if msp}<PropertyRow label={m.support_access_msp()}>{@render box(view.mspName)}</PropertyRow>{/if}
 				<PropertyRow label={m.members_role()}><RoleLabel role={view.role} /></PropertyRow>
 				<PropertyRow label={m.requests_duration()}>{formatDuration(view.duration)}</PropertyRow>
 				<PropertyRow label={m.requests_status()}>
@@ -64,11 +66,20 @@
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex (the keyboard scrolls a long reason) -->
 				<p class="box reason miso-scroll" role="group" aria-labelledby="support-reason" tabindex="0">{view.reason}</p>
 			</div>
-			<p><strong>{m.support_access_settings_note()}</strong></p>
-			<p>{view.emergency ? m.support_access_can_emergency() : m.support_access_can()}</p>
-			<p>{m.support_access_not_see()}</p>
-			<p>{m.support_access_cannot()}</p>
-			{#if view.status === 'pending'}<p>{m.support_access_denial_note()}</p>{/if}
+			{#if msp}
+				<p><strong>{m.support_access_msp_settings_note()}</strong></p>
+				<p>{m.support_access_msp_can()}</p>
+				<p>{m.support_access_msp_not_see()}</p>
+				<p>{m.support_access_msp_cannot()}</p>
+				<p>{m.support_access_msp_daily()}</p>
+				{#if view.status === 'pending'}<p>{m.support_access_msp_denial_note()}</p>{/if}
+			{:else}
+				<p><strong>{m.support_access_settings_note()}</strong></p>
+				<p>{view.emergency ? m.support_access_can_emergency() : m.support_access_can()}</p>
+				<p>{m.support_access_not_see()}</p>
+				<p>{m.support_access_cannot()}</p>
+				{#if view.status === 'pending'}<p>{m.support_access_denial_note()}</p>{/if}
+			{/if}
 		</div>
 	{/if}
 </Modal>
@@ -137,6 +148,11 @@
 
 		.reason {
 			max-height: 44px;
+		}
+
+		/* the text about an MSP is longer */
+		.msp p:not(.reason) {
+			line-height: 17px;
 		}
 
 		:global(.miso-modal:has(.support-window) .miso-modal__content) {

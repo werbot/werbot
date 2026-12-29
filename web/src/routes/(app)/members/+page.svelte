@@ -134,7 +134,7 @@
 			{/snippet}
 			{#each list as member (member.user?.id)}
 				{@const status = memberStatus(member)}
-				{@const until = supportUntil(member)}
+				{@const until = supportUntil(member, page.data.session)}
 				<tr>
 					<td>
 						<CellLead icon="person" avatar={member.user?.login}>

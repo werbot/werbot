@@ -26,11 +26,12 @@ export async function endAccess(id: string): Promise<{ status: string } | 'signe
 export class OwnEnd {
 	busy = $state(false);
 
-	end = async (id: string) => {
+	/** msp: the access is one of an MSP admin, whose requests stand on another page */
+	end = async (id: string, msp = false) => {
 		this.busy = true;
 		const out = await endAccess(id);
 		// stays until it is closed: the person has to look, the access may go on
-		if (out === 'signedout') toast({ tone: 'alert', text: m.support_access_signed_out(), duration: 0 });
+		if (out === 'signedout') toast({ tone: 'alert', text: msp ? m.support_access_msp_signed_out() : m.support_access_signed_out(), duration: 0 });
 		if (out !== 'failed') await goto('/login');
 		this.busy = false;
 	};

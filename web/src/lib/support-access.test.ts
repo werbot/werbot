@@ -29,6 +29,16 @@ test('the banner of an emergency access says so', () => {
 	expect(banner.text).toContain('Emergency support access by Eve (eve) is active until');
 });
 
+test('the banner of an MSP names it and is not one of support', () => {
+	const expiresAt = timestampFromDate(at('11:00'));
+	const s = create(GetSessionResponseSchema, { supportAccess: [{ requestId: 'm', user: 'Ann (ann)', expiresAt, mspName: 'Northwind' }, { requestId: 's', user: 'Bob', expiresAt: timestampFromDate(at('12:00')) }] });
+	const [msp, support] = supportBanners(s);
+	expect(msp).toMatchObject({ msp: true, text: m.support_access_banner_msp({ user: 'Ann (ann)', msp: 'Northwind', time: fmt(expiresAt) }) });
+	expect(msp.text).toContain('MSP access by Ann (ann) of Northwind is active until');
+	expect(msp.text).not.toMatch(/support/i);
+	expect(support).toMatchObject({ msp: false, text: expect.stringContaining('Support access by Bob') });
+});
+
 test('status has a tone, a name and a tab', () => {
 	const all = ['pending', 'active', 'denied', 'expired', 'revoked', 'ended'];
 	expect(all.map(statusTone)).toEqual(['upcoming', 'accent', 'alert', 'ghost', 'alert', 'ghost']);
@@ -65,8 +75,14 @@ test('a session of support is one whose own request is among the accesses that g
 	expect(await ownAccesses(s, mine())).toBeNull();
 	// what cannot be read hides the console, and ends nothing
 	expect(await ownAccesses(s, vi.fn().mockRejectedValue(new Error('down')))).toEqual([]);
-	// nobody else asks: without an access, or without the right of an instance admin
+	// an admin of an MSP is no instance admin
+	const msp = create(GetSessionResponseSchema, { user: { login: 'ann' }, supportAccess: [{ requestId: 'r1', user: 'Ann Lee (ann)', mspName: 'Northwind' }] });
+	expect(await ownAccesses(msp, mine('r1'))).toEqual(['r1']);
+	expect(await ownAccesses(msp, mine())).toBeNull();
+	// nobody else asks: without an access, or without the right of an instance admin while only support or the MSP admin of another login is here
 	const list = mine('r1');
+	msp.user!.login = 'bob';
+	expect(await ownAccesses(msp, list)).toBeNull();
 	expect(await ownAccesses(create(GetSessionResponseSchema, { instanceAdmin: true }), list)).toBeNull();
 	expect(await ownAccesses(create(GetSessionResponseSchema, { supportAccess: [{ requestId: 'r1' }] }), list)).toBeNull();
 	expect(list).not.toHaveBeenCalled();
@@ -100,4 +116,15 @@ test.skipIf(!existsSync('../internal'))('the text for the customer is that of th
 	// no promise about recordings to an emergency access
 	expect(m.support_access_can_emergency()).not.toContain('watch');
 	expect(read('support_access_requested')).toContain(m.support_access_denial_note());
+});
+
+test.skipIf(!existsSync('../internal'))('the text about an MSP admin is that of the emails', () => {
+	const scope = readFileSync('../internal/notify/templates/msp_scope.html', 'utf8');
+	expect([...scope.matchAll(/<p>(.*?)<\/p>/g)].map((p) => p[1].replace(/<[^>]*>/g, ''))).toEqual([
+		m.support_access_msp_settings_note(),
+		m.support_access_msp_can(),
+		m.support_access_msp_not_see(),
+		m.support_access_msp_cannot(),
+		m.support_access_msp_daily()
+	]);
 });

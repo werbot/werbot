@@ -5,15 +5,19 @@ import { toast } from '#lib/ui/index.js';
 import { settings, supportAccess } from '#lib/api.js';
 import { failToast } from '#lib/errors.js';
 import { roleName } from '#lib/features.js';
+import type { OrgSettings } from '#lib/gen/werbot/v1/settings_pb.js';
 import type { SupportAccessRequest } from '#lib/gen/werbot/v1/support_access_pb.js';
 import { m } from '#lib/paraglide/messages.js';
 import { canDecide } from '#lib/support-access.js';
 
+/** the settings of the page, as the server has them; an empty one is the default */
+const choices = (s?: OrgSettings) => ({ emergency: s?.supportEmergencyAccess || 'allowed', msp: s?.mspAccess || 'approval' });
+
 export class SupportAccessPage {
 	requests = $state.raw<SupportAccessRequest[]>([]);
-	/** the emergency setting of the organization, and the one chosen */
-	saved = $state('allowed');
-	emergency = $state('allowed');
+	/** the settings of the organization, and those chosen */
+	saved = $state(choices());
+	chosen = $state(choices());
 	loaded = $state(false);
 	failed = $state(false);
 	busy = $state(false);
@@ -31,10 +35,24 @@ export class SupportAccessPage {
 		return canDecide(roleName(page.data.session.role));
 	}
 
+	/** the organization has a parent, an MSP, whose admins may enter */
+	get child() {
+		return !!page.data.session.organization?.parentId;
+	}
+
+	get changed() {
+		return this.saved.emergency !== this.chosen.emergency || this.saved.msp !== this.chosen.msp;
+	}
+
+	private take(s?: OrgSettings) {
+		this.saved = choices(s);
+		this.chosen = choices(s);
+	}
+
 	private async refresh() {
 		const [list, org] = await Promise.all([supportAccess.listRequests({}), settings.getSettings({})]);
 		this.requests = list.requests;
-		this.saved = this.emergency = org.settings?.supportEmergencyAccess || 'allowed';
+		this.take(org.settings);
 		this.loaded = true;
 	}
 
@@ -71,22 +89,28 @@ export class SupportAccessPage {
 		if (this.shown?.id === id) this.shown = ok ? undefined : this.requests.find((r) => r.id === id);
 	}
 
-	approve = () => this.decide((req) => supportAccess.approveRequest(req), m.support_access_approved());
-	deny = () => this.decide((req) => supportAccess.denyRequest(req), m.support_access_denied());
+	approve = () => this.decide((req) => supportAccess.approveRequest(req), this.shown?.mspName ? m.support_access_msp_approved() : m.support_access_approved());
+	deny = () => this.decide((req) => supportAccess.denyRequest(req), this.shown?.mspName ? m.support_access_msp_denied() : m.support_access_denied());
 
 	revoke = async () => {
-		const id = this.revoking?.id;
-		if (!id) return;
-		const ok = await this.act(() => supportAccess.revokeAccess({ id }), m.support_access_revoked());
+		if (!this.revoking) return;
+		const { id, mspName } = this.revoking;
+		const ok = await this.act(() => supportAccess.revokeAccess({ id }), mspName ? m.support_access_msp_revoked() : m.support_access_revoked());
 		if (this.revoking?.id === id) this.revoking = ok ? undefined : this.requests.find((r) => r.id === id && r.status === 'active');
 	};
 
-	saveEmergency = async (e: { preventDefault(): void }) => {
+	/** names only what was changed: a suspended organization refuses every other setting */
+	save = async (e: { preventDefault(): void }) => {
 		e.preventDefault();
 		this.busy = true;
 		try {
-			const res = await settings.updateSettings({ settings: { supportEmergencyAccess: this.emergency }, updateMask: { paths: ['support_emergency_access'] } });
-			this.saved = this.emergency = res.settings?.supportEmergencyAccess || 'allowed';
+			const { emergency, msp } = this.chosen;
+			const [newEmergency, newMSP] = [emergency !== this.saved.emergency, msp !== this.saved.msp];
+			const res = await settings.updateSettings({
+				settings: { ...(newEmergency && { supportEmergencyAccess: emergency }), ...(newMSP && { mspAccess: msp }) },
+				updateMask: { paths: [...(newEmergency ? ['support_emergency_access'] : []), ...(newMSP ? ['msp_access'] : [])] }
+			});
+			this.take(res.settings);
 			toast({ tone: 'success', text: m.settings_saved() });
 		} catch (err) {
 			failToast(err);

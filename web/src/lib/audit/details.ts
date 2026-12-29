@@ -9,6 +9,9 @@ export function eventDetails(data?: JsonObject): string {
 		.join(' · ');
 }
 
+/** The MSP that an event about its access or its quotas names; '' for every other event. */
+export const eventMSP = (data?: JsonObject): string => (typeof data?.msp_parent_org_name === 'string' ? data.msp_parent_org_name : '');
+
 // the names of event data that hold a command, a query or arguments (internal/audit/support.go textKeys)
 const textKey = /command|query|sql|statement|argument|explanation|(^|_)script|^text$|^target$/i;
 

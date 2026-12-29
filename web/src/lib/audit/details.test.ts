@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { eventData, eventDetails } from './details.js';
+import { eventData, eventDetails, eventMSP } from './details.js';
 
 test('event details read in key order, whatever the wire order', () => {
 	expect(eventDetails({ org_id: 'o-1', name: 'Globex' })).toBe('name: Globex · org_id: o-1');
@@ -14,4 +14,9 @@ test('an empty text of an event of somebody else says that it is hidden from sup
 	// without the mark an empty text was empty from the start
 	expect(JSON.parse(eventData({ command: '' }))).toEqual({ command: '' });
 	expect(eventData(undefined)).toBe('{}');
+});
+
+test('an event about an MSP names it, and no other event does', () => {
+	expect(eventMSP({ mode: 'standing', msp_parent_org_name: 'Northwind' })).toBe('Northwind');
+	expect([eventMSP(), eventMSP({ requester_name: 'Ann (ann)' }), eventMSP({ msp_parent_org_name: 1 })]).toEqual(['', '', '']);
 });

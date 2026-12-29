@@ -2,6 +2,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { afterEach, expect, test, vi } from 'vitest';
 import { dismissToast, toasts } from '#lib/ui/index.js';
 import { m } from '#lib/paraglide/messages.js';
+import { limitLabel } from '#lib/limits.js';
 import { errorMessage, failToast, orgStateText, recordingError, refusal, serverText } from './errors.js';
 
 const data = vi.hoisted(() => ({ features: { planState: '' } }));
@@ -211,4 +212,25 @@ test('a refused name says what is wrong with it', () => {
 test('the refusal of a new person outside the verified domains says what helps', () => {
 	const e = new ConnectError('the domain is not verified by the organization, verify it or invite the person: permission denied', Code.PermissionDenied);
 	expect(errorMessage(e)).toBe(m.auth_domain_not_verified());
+});
+
+test('the refusals about an MSP and its child organizations have their own words', () => {
+	const cases: [Code, string, string][] = [
+		[Code.FailedPrecondition, 'organization has child organizations: failed precondition', m.error_org_has_children()],
+		[Code.FailedPrecondition, 'organization already has members: failed precondition', m.error_org_has_members()],
+		[Code.FailedPrecondition, 'child organization cannot have children: failed precondition', m.error_org_child_no_children()],
+		[Code.FailedPrecondition, 'requester is no longer an admin of the parent organization: failed precondition', m.error_support_requester_not_parent_admin()],
+		[
+			Code.FailedPrecondition,
+			'this session is bound to the identity provider of your organization: have the organization verify the domain of your email and sign in again, or sign in with a password and a second factor if the organization allows it: failed precondition',
+			m.error_msp_idp_bound()
+		],
+		[Code.InvalidArgument, 'limit not settable: own_storage: invalid argument', m.error_quota_not_settable({ limit: limitLabel('own_storage') })],
+		[Code.PermissionDenied, 'owner or admin role in the parent organization required: permission denied', m.error_msp_role_required()],
+		[Code.NotFound, 'quota not set: not found', m.error_quota_not_set()]
+	];
+	for (const [code, said, shown] of cases) expect(errorMessage(new ConnectError(said, code)), said).toBe(shown);
+	// both windows that delete an organization toast refusal(e): the hint reaches them instead of the words of the server
+	const parent = new ConnectError('organization has child organizations: failed precondition', Code.FailedPrecondition);
+	expect(errorMessage(refusal(parent))).toBe(m.error_org_has_children());
 });

@@ -33,7 +33,8 @@ const orgStates: Partial<Record<string, () => string>> = {
 	'license expired': () => (page.data.features?.planState === 'frozen' ? m.error_org_frozen() : ''),
 	// one text for every reason: the server does not say which it is
 	'only an instance admin can restore this organization': m.error_org_restore_admin_only,
-	'free organization limit reached: move an organization to a paid plan or delete one': m.error_free_org_limit
+	'free organization limit reached: move an organization to a paid plan or delete one': m.error_free_org_limit,
+	'organization has child organizations': m.error_org_has_children
 };
 
 // Unavailable answers that the general text would be untrue of: another try may not cure them, or the page must say what has
@@ -61,6 +62,7 @@ const refusedState: Partial<Record<string, () => string>> = {
 	'requester is no longer an instance admin': m.error_support_requester_not_admin,
 	'requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any':
 		m.error_support_requester_no_org,
+	'requester is no longer an admin of the parent organization': m.error_support_requester_not_parent_admin,
 	'already a member of the organization': m.error_support_requester_member,
 	'support access is ended with revoke, not here': m.error_support_use_revoke,
 	'connection test failed': m.error_support_test_failed,
@@ -72,7 +74,11 @@ const refusedState: Partial<Record<string, () => string>> = {
 		m.error_last_admin,
 	'your name contains a web address, change it in your profile to invite people': m.error_invite_name_web_address,
 	'the name of the organization contains a web address, so it cannot invite people': m.error_invite_org_web_address,
-	'no active owner could sign in after this: an owner needs a password or an enabled identity provider': m.error_no_owner_sign_in
+	'no active owner could sign in after this: an owner needs a password or an enabled identity provider': m.error_no_owner_sign_in,
+	'organization already has members': m.error_org_has_members,
+	'child organization cannot have children': m.error_org_child_no_children,
+	'this session is bound to the identity provider of your organization: have the organization verify the domain of your email and sign in again, or sign in with a password and a second factor if the organization allows it':
+		m.error_msp_idp_bound
 };
 const denied: Partial<Record<string, () => string>> = {
 	'not allowed for support access': m.error_support_not_allowed,
@@ -81,7 +87,8 @@ const denied: Partial<Record<string, () => string>> = {
 	// the step-up dialog was closed
 	'mfa required': m.error_mfa_required,
 	'membership disabled': m.error_member_disabled,
-	'the domain is not verified by the organization, verify it or invite the person': m.auth_domain_not_verified
+	'the domain is not verified by the organization, verify it or invite the person': m.auth_domain_not_verified,
+	'owner or admin role in the parent organization required': m.error_msp_role_required
 };
 const exists: Partial<Record<string, () => string>> = { 'support request already open': m.error_support_open_request };
 const exhausted: Partial<Record<string, () => string>> = {
@@ -97,7 +104,13 @@ const badName: Partial<Record<string, () => string>> = {
 	'organization name contains invisible characters': m.error_org_name_invisible,
 	'organization name contains a web address': m.error_org_name_web_address
 };
-const missing: Partial<Record<string, () => string>> = { 'organization not found': m.error_org_gone };
+const missing: Partial<Record<string, () => string>> = {
+	'organization not found': m.error_org_gone,
+	'quota not set': m.error_quota_not_set
+};
+
+// a limit that no MSP sets for its child organizations: the server names it
+const notSettable = /^limit not settable: (\w+)$/;
 
 // when an emergency access is possible again: the server names the time in UTC, the reader gets it in their own zone
 const again = /^possible again at (\S+): (support access was denied|emergency support access was already used) in the last 24 hours$/;
@@ -128,6 +141,8 @@ export function errorMessage(e: unknown): string {
 	const c = ConnectError.from(e);
 	const limit = c.code === Code.FailedPrecondition ? planLimitName(c.rawMessage) : null;
 	if (limit) return m.error_plan_limit_reached({ limit: limitLabel(limit) });
+	const [, unsettable] = notSettable.exec(reason(e, Code.InvalidArgument, /: invalid argument$/)) ?? [];
+	if (unsettable) return m.error_quota_not_settable({ limit: limitLabel(unsettable) });
 	const exhaustedReason = reason(e, Code.ResourceExhausted, /: too many requests$/);
 	const own =
 		unavailable[reason(e, Code.Unavailable, /: unavailable$/)] ??

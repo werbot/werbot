@@ -142,6 +142,11 @@ test('the button of the own banner is off while the call runs, works again after
 	await button.end('r1');
 	expect(told()).toBe(m.support_access_signed_out());
 	expect(nav.goto.mock.calls).toEqual([['/login'], ['/login']]);
+	// an MSP admin has no console of the installation to look in
+	toasts.length = 0;
+	client.endAccess.mockRejectedValueOnce(gone);
+	await button.end('r1', true);
+	expect(told()).toBe(m.support_access_msp_signed_out());
 });
 
 const banners = [

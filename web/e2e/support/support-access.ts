@@ -31,17 +31,17 @@ export type SupportPerson = Person & { secret: string };
 const RUN = Date.now().toString(36);
 let made = 0;
 
-/** Accepts the invitation of the newest email to the address, in a new browser context. */
-async function accept(browser: Browser, email: string, name: string, login: string): Promise<Person> {
-	const link = await latestEmailLink(email, 'invite');
+/** Accepts the invitation of the newest email to the address, in a new browser context; log as in latestEmailLink. */
+async function accept(browser: Browser, email: string, name: string, login: string, log?: string): Promise<Person> {
+	const link = await latestEmailLink(email, 'invite', '', log);
 	const page = await (await browser.newContext()).newPage();
 	const password = 'a long password of the specs';
 	await rpc(page, 'werbot.v1.MemberService/AcceptInvite', { token: link.split('/').pop(), login, name, password });
 	return { email, login, name, password, page };
 }
 
-/** An organization of its own with its owner, made by the instance admin of the stand. */
-export async function newOrg(browser: Browser, kind = 'Customer', who: { org?: string; name?: string; login?: string; domain?: string } = {}): Promise<Org> {
+/** An organization of its own with its owner, made by the instance admin of the stand; log as in latestEmailLink. */
+export async function newOrg(browser: Browser, kind = 'Customer', who: { org?: string; name?: string; login?: string; domain?: string; log?: string } = {}): Promise<Org> {
 	const tag = `${RUN}-${++made}`;
 	const email = `${kind.toLowerCase()}-${tag}@${who.domain ?? 'example.com'}`;
 	const name = who.org ?? `${kind} ${tag}`;
@@ -49,15 +49,15 @@ export async function newOrg(browser: Browser, kind = 'Customer', who: { org?: s
 	await loginAsOwner(admin);
 	await rpc(admin, 'werbot.v1.InstanceService/CreateOrganization', { name, ownerEmail: email });
 	await admin.context().close();
-	return { name, owner: await accept(browser, email, who.name ?? `${kind} owner ${tag}`, who.login ?? `${kind[0].toLowerCase()}-${tag}`) };
+	return { name, owner: await accept(browser, email, who.name ?? `${kind} owner ${tag}`, who.login ?? `${kind[0].toLowerCase()}-${tag}`, who.log) };
 }
 
-/** A member of role that the owner of org invites. */
-export async function invite(browser: Browser, org: Org, role: 'ROLE_ADMIN' | 'ROLE_MEMBER', domain = 'example.com'): Promise<Person> {
+/** A member of role that the owner of org invites; log as in latestEmailLink. */
+export async function invite(browser: Browser, org: Org, role: 'ROLE_ADMIN' | 'ROLE_MEMBER', domain = 'example.com', log?: string): Promise<Person> {
 	const tag = `${RUN}-${++made}`;
 	const email = `member-${tag}@${domain}`;
 	await rpc(org.owner.page, 'werbot.v1.MemberService/InviteMember', { email, role });
-	return accept(browser, email, `Member ${tag}`, `m-${tag}`);
+	return accept(browser, email, `Member ${tag}`, `m-${tag}`, log);
 }
 
 function standDB(...args: string[]): void {
@@ -74,8 +74,14 @@ export const grantAdmin = (email: string): void => standDB('-instance-admin', em
 /** The domain that an organization has added is verified, without the record in real DNS. */
 export const verifyDomain = (domain: string): void => standDB('-verify-domain', domain);
 
+/** The organization child gets the parent, as an admin of an MSP creates it with the module of the Enterprise build. */
+export const setParent = (child: string, parent: string): void => standDB('-child', child, '-parent', parent);
+
+/** The pending request to child becomes one of its MSP: only the module can ask for one. */
+export const mspRequest = (child: string): void => standDB('-msp-request', child);
+
 /** An instance admin of an organization of their own with a confirmed authenticator. */
-export async function supportPerson(browser: Browser, who: { name?: string; login?: string } = {}): Promise<SupportPerson> {
+export async function supportPerson(browser: Browser, who: { org?: string; name?: string; login?: string; log?: string } = {}): Promise<SupportPerson> {
 	const { owner } = await newOrg(browser, 'Support', who);
 	grantAdmin(owner.email);
 	const { secret } = await rpc(owner.page, 'werbot.v1.MFAService/EnrollTOTP', {});
@@ -94,8 +100,8 @@ export async function signInAgain(p: SupportPerson): Promise<void> {
 }
 
 export const toast = (page: Page, text: string | RegExp) => expect(page.getByText(text).first()).toBeVisible();
-/** The banner of an access, an emergency one included. */
-export const banner = (page: Page) => page.getByRole('status').filter({ hasText: /support access by .* is active until/i });
+/** The banner of an access, an emergency one and one of an MSP included. */
+export const banner = (page: Page) => page.getByRole('status').filter({ hasText: /(support|msp) access by .* is active until/i });
 export const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text });
 
 /** The request is made: the words of it are on the screen and the form is gone. */

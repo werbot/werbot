@@ -16,25 +16,31 @@ export function requester(shown: string): { name: string; login: string } {
 }
 
 /** A banner for each access to the organization that the server names, the next to end first; expires is in ms. */
-export function supportBanners(s: Pick<GetSessionResponse, 'supportAccess'>): { id: string; text: string; expires: number }[] {
+export function supportBanners(s: Pick<GetSessionResponse, 'supportAccess'>): { id: string; text: string; msp: boolean; expires: number }[] {
 	return s.supportAccess
 		.map((a) => {
-			const words = a.emergency ? m.support_access_banner_emergency : m.support_access_banner;
-			return { id: a.requestId, text: words({ user: a.user, time: fmt(a.expiresAt) }), expires: a.expiresAt ? timestampMs(a.expiresAt) : 0 };
+			const words = a.mspName ? m.support_access_banner_msp : a.emergency ? m.support_access_banner_emergency : m.support_access_banner;
+			return {
+				id: a.requestId,
+				text: words({ user: a.user, msp: a.mspName, time: fmt(a.expiresAt) }),
+				msp: a.mspName !== '',
+				expires: a.expiresAt ? timestampMs(a.expiresAt) : 0
+			};
 		})
 		.sort((a, b) => a.expires - b.expires);
 }
 
 /**
  * Of a session of support, the ids of the caller's own requests among the accesses that go on; null in any other
- * session. Only an instance admin has one. A list that cannot be read counts as support, with no id: the pages hide
- * more, the server decides anyway.
+ * session. Only an instance admin has one, or an admin of the MSP, whom the login tells from the members of the
+ * organization: a login never changes. A list that cannot be read counts as support, with no id: the pages hide more,
+ * the server decides anyway.
  */
 export async function ownAccesses(
-	s: Pick<GetSessionResponse, 'instanceAdmin' | 'supportAccess'>,
+	s: Pick<GetSessionResponse, 'instanceAdmin' | 'supportAccess' | 'user'>,
 	list: (req: { mine: boolean; status: string }) => Promise<{ requests: { id: string }[] }>
 ): Promise<string[] | null> {
-	if (!s.instanceAdmin || s.supportAccess.length === 0) return null;
+	if (!s.supportAccess.some((a) => s.instanceAdmin || (a.mspName && requester(a.user).login === s.user?.login))) return null;
 	try {
 		const { requests } = await list({ mine: true, status: 'active' });
 		const own = s.supportAccess.map((a) => a.requestId).filter((id) => requests.some((r) => r.id === id));
@@ -61,7 +67,7 @@ export type SupportTab = 'pending' | 'active' | 'history';
 /** The tab of the customer's page that lists a request of status. */
 export const tabOf = (status: string): SupportTab => (status === 'pending' || status === 'active' ? status : 'history');
 
-/** Only an owner approves, denies, revokes and changes the emergency setting; role is that of #lib/features roleName. */
+/** Only an owner approves, denies, revokes and changes the settings of the page; role is that of #lib/features roleName. */
 export const canDecide = (role: string): boolean => role === 'owner';
 
 /** text of a command; where the server left it empty for support (text_hidden), the words that say so. */

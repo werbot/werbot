@@ -4,7 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** own: the ids of the accesses that are the caller's own, only in a session of support */
-	let { list, own }: { list: { id: string; text: string }[]; own: string[] } = $props();
+	let { list, own }: { list: { id: string; text: string; msp?: boolean }[]; own: string[] } = $props();
 
 	// no window: it only takes away the caller's own access
 	const ending = new OwnEnd();
@@ -15,7 +15,7 @@
 		{#if own.includes(b.id)}
 			<span class="own">
 				<span class="name">{b.text}</span>
-				<Button size={28} scheme="w" variant="solid" disabled={ending.busy} onclick={() => ending.end(b.id)}>{m.support_access_end()}</Button>
+				<Button size={28} scheme="w" variant="solid" disabled={ending.busy} onclick={() => ending.end(b.id, b.msp)}>{m.support_access_end()}</Button>
 			</span>
 		{:else}
 			<span class="name">{b.text}</span>
