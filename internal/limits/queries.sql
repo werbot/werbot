@@ -56,3 +56,8 @@ SELECT count(*) FROM gateway WHERE org_id = @org_id;
 
 -- name: CountRelaySessions :one
 SELECT count(*) FROM session WHERE org_id = @org_id AND transport = 'relay' AND ended_at IS NULL;
+
+-- name: CountChildren :one
+-- Every child counts, also a suspended one and one that waits for its deletion or is being
+-- purged: else deleting children would make room for more. Only werbot_system sees them.
+SELECT count(*) FROM organization WHERE parent_id = @org_id::uuid;

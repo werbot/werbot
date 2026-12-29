@@ -34,7 +34,8 @@ const orgStates: Partial<Record<string, () => string>> = {
 	// one text for every reason: the server does not say which it is
 	'only an instance admin can restore this organization': m.error_org_restore_admin_only,
 	'free organization limit reached: move an organization to a paid plan or delete one': m.error_free_org_limit,
-	'organization has child organizations': m.error_org_has_children
+	'organization has child organizations': m.error_org_has_children,
+	'plan limit reached: child_organizations: this limit ends after the first payment, which can take up to a day to arrive': m.error_plan_limit_child_organizations
 };
 
 // Unavailable answers that the general text would be untrue of: another try may not cure them, or the page must say what has

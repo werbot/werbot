@@ -214,6 +214,12 @@ test('the refusal of a new person outside the verified domains says what helps',
 	expect(errorMessage(e)).toBe(m.auth_domain_not_verified());
 });
 
+test('one child organization over the plan says when the limit ends, also through refusal', () => {
+	const refused = new ConnectError('plan limit reached: child_organizations: this limit ends after the first payment, which can take up to a day to arrive', Code.FailedPrecondition);
+	expect(errorMessage(refused)).toBe(m.error_plan_limit_child_organizations());
+	expect(errorMessage(refusal(refused))).toBe(m.error_plan_limit_child_organizations());
+});
+
 test('the refusals about an MSP and its child organizations have their own words', () => {
 	const cases: [Code, string, string][] = [
 		[Code.FailedPrecondition, 'organization has child organizations: failed precondition', m.error_org_has_children()],

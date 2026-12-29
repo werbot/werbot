@@ -55,7 +55,11 @@ func (e *env) checkAt(t *testing.T, now time.Time, orgID uuid.UUID, l sdk.Limit,
 func assertReached(t *testing.T, err error, l sdk.Limit) {
 	t.Helper()
 	require.ErrorIs(t, err, sdk.ErrLimitReached)
-	assert.EqualError(t, err, "plan limit reached: "+string(l))
+	text := "plan limit reached: " + string(l)
+	if l == sdk.LimitChildOrganizations {
+		text += ": this limit ends after the first payment, which can take up to a day to arrive"
+	}
+	assert.EqualError(t, err, text)
 }
 
 // testActive: with 5 allowed the fifth passes and the sixth does not, unless

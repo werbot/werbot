@@ -62,11 +62,15 @@ When you [delete the organization](/cloud/data-lifecycle/#delete-the-organizatio
 
 When the organization is removed for good, Werbot cancels what is left of the subscription. Stripe invoices the use that is not billed yet and credits nothing for the rest of the period. Your customer record and invoices stay at Stripe.
 
-## Leave as an MSP
+## Customers of an MSP
 
 Each organization that an [MSP](/msp/) created has a plan of its own. It starts on Free, and its owner subscribes for it. The subscription of the MSP does not pay for it. The MSP itself needs the plan Enterprise.
 
-The organization of the MSP can be deleted only after all of those are removed for good, which takes at least 30 days. Its subscription is charged until then. To avoid that:
+An MSP that had a trial can have at most 3 such organizations until its first payment. Organizations that are suspended or wait for their deletion count too. The first payment is the first paid invoice above zero, which comes after the trial. It can take up to a day until Werbot sees it and the limit ends.
+
+## Leave as an MSP
+
+The organization of the MSP can be deleted only after all organizations of its customers are removed for good, which takes at least 30 days. Its subscription is charged until then. To avoid that:
 
 1. Download the last [usage report](/enterprise/msp/#usage-report): it is closed on Free. [Free also deletes](#what-free-deletes) older audit data and recordings of the MSP.
 2. An owner cancels the subscription of the MSP in the [Billing Portal](#the-billing-portal). At the end of the period its plan becomes Free. It can then create and enter no organization, but it can still [remove a quota](/msp/#remove-a-quota).

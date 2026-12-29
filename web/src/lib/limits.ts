@@ -1,6 +1,7 @@
 // The plan limits of the organization. They are looked up by name: the server
 // may send a limit this web does not know, which is not shown; no entry means
-// the plan has no such limit.
+// the plan has no such limit. child_organizations is left out on purpose: it
+// concerns an MSP alone, and the refusal says what it is about.
 import type { BannerTone } from '#lib/ui/index.js';
 import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 import { m } from '#lib/paraglide/messages.js';

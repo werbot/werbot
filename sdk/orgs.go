@@ -46,7 +46,8 @@ type Orgs interface {
 	// Create makes a child of parentID, which must be the organization of the
 	// principal, and mails ownerEmail the invitation to own it. The caller
 	// gets no membership in it. A parent that is a child itself is refused,
-	// and so is one with more than 20 children made within an hour.
+	// and so is one with more than 20 children made within an hour, or with as
+	// many children as LimitChildOrganizations of its plan allows (ErrLimitReached).
 	Create(ctx context.Context, parentID uuid.UUID, name, ownerEmail string) (uuid.UUID, error)
 	// Children lists the children of parentID by name. parentID must be the
 	// organization of the principal.

@@ -1665,6 +1665,7 @@
 	"limits_banner_active_humans": "Active people: {used} of {max} on your plan. New members cannot join; current access keeps working.",
 	"limits_banner_active_agents": "Active agents: {used} of {max} on your plan. New agents cannot be added; current access keeps working.",
 	"error_plan_limit_reached": "Plan limit reached: {limit}.",
+	"error_plan_limit_child_organizations": "Plan limit reached: child organizations. This limit ends after the first payment, which can take up to a day to arrive.",
 	"error_org_suspended": "This organization is suspended. Its data can be read but not changed.",
 	"error_org_pending_deletion": "This organization is marked for deletion. Only an owner can open it, to read, export or restore it.",
 	"error_org_purging": "This organization is being deleted. It can no longer be opened or restored.",

@@ -51,6 +51,19 @@ func (q *Queries) CountAgents(ctx context.Context, arg CountAgentsParams) (Count
 	return i, err
 }
 
+const countChildren = `-- name: CountChildren :one
+SELECT count(*) FROM organization WHERE parent_id = $1::uuid
+`
+
+// Every child counts, also a suspended one and one that waits for its deletion or is being
+// purged: else deleting children would make room for more. Only werbot_system sees them.
+func (q *Queries) CountChildren(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countChildren, orgID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countHumans = `-- name: CountHumans :one
 WITH active AS (
     SELECT DISTINCT d.subject_id FROM usage_daily d

@@ -176,3 +176,26 @@ func TestHookBesideHangingOnes(t *testing.T) {
 	require.NoError(t, <-answers)
 	require.NoError(t, <-answers)
 }
+
+// TestHookBesideChildLimit: the check of the children, which runs as werbot_system, takes the
+// place of the organization it is about, so its hooks have one connection with it too.
+func TestHookBesideChildLimit(t *testing.T) {
+	r, k := startBeside(t)
+	var inside error
+	k.fn = func(ctx context.Context, h sdk.Host, a sdk.Approval) error {
+		check := func(ctx context.Context) error {
+			return h.Limits().Check(ctx, a.OrgID, sdk.LimitChildOrganizations)
+		}
+		if err := check(ctx); err != nil {
+			return err
+		}
+		return h.InOrg(ctx, a.OrgID, func(pgx.Tx) error {
+			short, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+			defer cancel()
+			inside = check(short)
+			return nil
+		})
+	}
+	require.NoError(t, r.ask(t, r.a))
+	require.ErrorIs(t, inside, context.DeadlineExceeded, "the place is taken")
+}

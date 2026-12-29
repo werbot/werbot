@@ -18,7 +18,8 @@ import (
 func TestValues(t *testing.T) {
 	e := newEnv(t)
 	all := []sdk.Limit{sdk.LimitActiveHumans, sdk.LimitActiveAgents, sdk.LimitGatewayPools, sdk.LimitAuditRetentionDays,
-		sdk.LimitRecordingRetentionDays, sdk.LimitRelayConnections, sdk.LimitOwnStorage, sdk.LimitAPIRate, sdk.LimitStatementTimeoutMS}
+		sdk.LimitRecordingRetentionDays, sdk.LimitRelayConnections, sdk.LimitOwnStorage, sdk.LimitAPIRate, sdk.LimitStatementTimeoutMS,
+		sdk.LimitChildOrganizations}
 	plan := map[sdk.Limit]int64{}
 	for i, l := range all {
 		plan[l] = int64(10 + i)

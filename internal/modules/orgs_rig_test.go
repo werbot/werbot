@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -33,6 +34,7 @@ type orgsRig struct {
 	pool, sys  *pgxpool.Pool
 	orgs       sdk.Orgs
 	mails      *dbtest.Mails
+	limits     *limits.Service // nil: none, as without a source of plans
 	a, b, c, d dbtest.Tenant
 	ofB, ofD   map[string]int
 	waits      func() // during calls it once the call waits
@@ -61,7 +63,7 @@ func (r *orgsRig) serve(t *testing.T) {
 	t.Helper()
 	svc := identity.New(r.pool, r.mails, identity.Config{Logger: slog.New(slog.DiscardHandler), WebURL: "https://w.example.test"})
 	support := supportaccess.New(supportaccess.Config{Pool: r.pool, Identity: svc, Emails: refMails{r.mails}, WebURL: "https://w.example.test", MailDelivery: true})
-	r.orgs = keepHost(t, Config{Pool: r.pool, Identity: svc, Support: support}, sdk.Module{Name: "t"}).Orgs()
+	r.orgs = keepHost(t, Config{Pool: r.pool, Identity: svc, Support: support, Limits: r.limits}, sdk.Module{Name: "t"}).Orgs()
 }
 
 // untouched: b and its child have the rows that they had.

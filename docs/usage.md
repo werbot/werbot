@@ -34,6 +34,7 @@ The daily `usage.prune` job deletes days older than 400. Legal holds do not cove
 | `gateway_pools` | every pool of the organization, the pool `local` included | creating a pool |
 | `relay_connections` | sessions of any kind opened over a relayed SSH connection (web terminals do not count), and the connections a replica is [relaying](gateway.md#relay) | a new relayed SSH connection |
 | `own_storage` | nothing | at 0: setting or changing an own recording bucket ([below](#own-recording-bucket)); from 1 on nothing |
+| `child_organizations` | every [child organization](msp.md) of the organization, also a suspended one and one that waits for its deletion, until its data is deleted for good | creating a child organization |
 | `audit_retention_days`, `recording_retention_days` | nothing | nothing; they [shorten retention](#retention-by-plan) |
 
 Where an [MSP](msp.md#quotas) set a quota for the organization, the smaller of the plan and the quota is the limit.
@@ -58,7 +59,7 @@ An organization always gets its first owner: the setup, creating an organization
 
 A limit never ends or blocks existing access. Members sign in, sessions and runs of existing agents start, open connections go on, approvals are decided, and nobody is removed. The same holds when a plan lowers a limit below what exists.
 
-The refusal reads `plan limit reached: <limit>` (`FailedPrecondition`; SCIM answers `403` with this text). At a full `active_agents` limit, creating an agent with a name already in use answers with the limit and not with "already exists". A Shared Signals `account-enabled` event over the limit is refused for good, pushed or polled: the transmitter gets a normal answer, the audit log has `ssf.event` with the result `rejected`, and the member stays disabled. Enable the member by hand once there is a place.
+The refusal reads `plan limit reached: <limit>` (`FailedPrecondition`; SCIM answers `403` with this text). For `child_organizations` it goes on with `: this limit ends after the first payment, which can take up to a day to arrive`, and **Organization, Usage** does not list this limit. At a full `active_agents` limit, creating an agent with a name already in use answers with the limit and not with "already exists". A Shared Signals `account-enabled` event over the limit is refused for good, pushed or polled: the transmitter gets a normal answer, the audit log has `ssf.event` with the result `rejected`, and the member stays disabled. Enable the member by hand once there is a place.
 
 When the count cannot be read, the creation is refused too. When the plan itself is unknown, limits are not applied ([failure-modes.md](failure-modes.md#plans-of-organizations)).
 

@@ -23,7 +23,7 @@ If the invitation expired or went to a wrong address, use **Invite again** in th
 
 You can create 20 organizations an hour. An organization cannot be moved to another MSP or detached from yours later.
 
-In the cloud a new organization is on [Free](/cloud/plans/), and its owner subscribes to another plan. Your subscription does not cover it.
+In the cloud a new organization is on [Free](/cloud/plans/), and its owner subscribes to another plan. Your subscription does not cover it. If you began with a trial, you can have at most 3 organizations of customers until the [first payment](/cloud/billing/#customers-of-an-msp) for your own subscription.
 
 ## Set a quota
 

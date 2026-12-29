@@ -16,11 +16,13 @@ func TestLimitValues(t *testing.T) {
 		sdk.LimitActiveHumans, sdk.LimitActiveAgents, sdk.LimitGatewayPools,
 		sdk.LimitAuditRetentionDays, sdk.LimitRecordingRetentionDays, sdk.LimitRelayConnections,
 		sdk.LimitOwnStorage, sdk.LimitAPIRate, sdk.LimitStatementTimeoutMS,
+		sdk.LimitChildOrganizations,
 	}
 	assert.Equal(t, []sdk.Limit{
 		"active_humans", "active_agents", "gateway_pools",
 		"audit_retention_days", "recording_retention_days", "relay_connections",
 		"own_storage", "api_rate", "statement_timeout_ms",
+		"child_organizations",
 	}, got)
 	seen := map[sdk.Limit]bool{}
 	for _, l := range got {

@@ -24,6 +24,9 @@ const day = 24 * time.Hour
 type LimitError struct{ Limit sdk.Limit }
 
 func (e *LimitError) Error() string {
+	if e.Limit == sdk.LimitChildOrganizations {
+		return fmt.Sprintf("%s: %s: this limit ends after the first payment, which can take up to a day to arrive", sdk.ErrLimitReached, e.Limit)
+	}
 	return fmt.Sprintf("%s: %s", sdk.ErrLimitReached, e.Limit)
 }
 

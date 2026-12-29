@@ -42,7 +42,7 @@ func TestOrgsSetLimit(t *testing.T) {
 
 	since := r.now(t)
 	refusal(t, r.orgs.SetLimit(r.admin(t), r.c.ID, sdk.LimitActiveHumans, -1), connect.CodeNotFound, "quota not set", "twice")
-	for _, l := range []sdk.Limit{sdk.LimitAuditRetentionDays, sdk.LimitRecordingRetentionDays, sdk.LimitStatementTimeoutMS, sdk.LimitOwnStorage, sdk.LimitAPIRate, "bogus", ""} {
+	for _, l := range []sdk.Limit{sdk.LimitAuditRetentionDays, sdk.LimitRecordingRetentionDays, sdk.LimitStatementTimeoutMS, sdk.LimitOwnStorage, sdk.LimitAPIRate, sdk.LimitChildOrganizations, "bogus", ""} {
 		for _, value := range []int64{1, -1} {
 			refusal(t, r.orgs.SetLimit(r.admin(t), r.c.ID, l, value), connect.CodeInvalidArgument, "limit not settable: "+string(l), string(l))
 		}

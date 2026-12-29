@@ -59,11 +59,12 @@ func (o hostOrgs) Create(ctx context.Context, parentID uuid.UUID, name, ownerEma
 		return uuid.Nil, apperr.ToConnect(err)
 	}
 	ownerEmail = strings.ToLower(strings.TrimSpace(ownerEmail)) // as identity stores it
-	if err := o.countChild(ctx, p, name, ownerEmail); err != nil {
+	plan := o.cfg.Limits.For(ctx, parentID)
+	if err := o.countChild(ctx, p, plan, name, ownerEmail); err != nil {
 		return uuid.Nil, apperr.ToConnect(err)
 	}
 	err = o.change(context.WithoutCancel(ctx), p, func(ctx context.Context, tx pgx.Tx, _ string) (err error) {
-		child, err = o.createChild(ctx, tx, p, name, ownerEmail)
+		child, err = o.createChild(ctx, tx, p, plan, name, ownerEmail)
 		return err
 	})
 	if err != nil {
@@ -73,10 +74,10 @@ func (o hostOrgs) Create(ctx context.Context, parentID uuid.UUID, name, ownerEma
 }
 
 // countChild counts one more child of the parent and its invitation to ownerEmail; the
-// counts commit on their own. A refused caller and a refused organization come before them
-// and cost no letter. A child never gets children (organization_parent_check), so it is
-// asked here alone.
-func (o hostOrgs) countChild(ctx context.Context, p principal.Principal, name, ownerEmail string) error {
+// counts commit on their own. A refused caller, a refused organization and a full plan come
+// before them and cost no letter. A child never gets children (organization_parent_check),
+// so it is asked here alone.
+func (o hostOrgs) countChild(ctx context.Context, p principal.Principal, plan limits.Org, name, ownerEmail string) error {
 	if err := o.read(ctx, p, func(tx pgx.Tx) error {
 		nested, err := instance.IsChild(ctx, tx, p.OrgID)
 		if err == nil && nested {
@@ -85,7 +86,10 @@ func (o hostOrgs) countChild(ctx context.Context, p principal.Principal, name, o
 		if err != nil {
 			return err
 		}
-		return o.cfg.Identity.CheckCreateOrganization(ctx, tx, name)
+		if err := o.cfg.Identity.CheckCreateOrganization(ctx, tx, name); err != nil {
+			return err
+		}
+		return plan.Check(ctx, tx, sdk.LimitChildOrganizations)
 	}); err != nil {
 		return err
 	}
@@ -99,8 +103,13 @@ func (o hostOrgs) countChild(ctx context.Context, p principal.Principal, name, o
 	return o.cfg.Identity.AllowOwnerInvite(ctx, ownerEmail)
 }
 
-// createChild makes the child of p's organization with the events in the three journals.
-func (o hostOrgs) createChild(ctx context.Context, tx pgx.Tx, p principal.Principal, name, ownerEmail string) (uuid.UUID, error) {
+// createChild makes the child of p's organization with the events in the three journals. It
+// asks for a place in the plan once more: calls at the same time can all have passed
+// countChild.
+func (o hostOrgs) createChild(ctx context.Context, tx pgx.Tx, p principal.Principal, plan limits.Org, name, ownerEmail string) (uuid.UUID, error) {
+	if err := plan.Check(ctx, tx, sdk.LimitChildOrganizations); err != nil {
+		return uuid.Nil, err
+	}
 	child, err := o.cfg.Identity.CreateOrganization(ctx, tx, name, uuid.Nil)
 	if err != nil {
 		return uuid.Nil, err

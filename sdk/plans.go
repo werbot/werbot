@@ -22,6 +22,7 @@ const (
 	LimitOwnStorage             Limit = "own_storage"          // 0: no own recording bucket; 1: allowed
 	LimitAPIRate                Limit = "api_rate"             // requests per minute; not checked yet
 	LimitStatementTimeoutMS     Limit = "statement_timeout_ms" // milliseconds; not checked yet
+	LimitChildOrganizations     Limit = "child_organizations"  // children of an MSP, in any state (Orgs.Create)
 )
 
 // PlanState is the state of an organization's plan.

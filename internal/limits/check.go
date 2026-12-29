@@ -33,7 +33,8 @@ func (o Org) Check(ctx context.Context, tx pgx.Tx, l sdk.Limit) error {
 // from waiting for each other for ever: check before the insert and before
 // any other lock another creation may hold (LockOrgPools), and check one
 // limit per transaction. tx is READ COMMITTED, as dbx opens it: the count
-// sees what the holder of the lock before committed.
+// sees what the holder of the lock before committed. For child_organizations tx runs as
+// werbot_system: an organization does not see its children.
 func (o Org) CheckSubject(ctx context.Context, tx pgx.Tx, l sdk.Limit, subjectID uuid.UUID) error {
 	return o.check(ctx, tx, time.Now(), l, subjectID)
 }
@@ -91,6 +92,10 @@ var counters = map[sdk.Limit]counter{
 	},
 	sdk.LimitRelayConnections: func(ctx context.Context, q *dbq.Queries, _ time.Time, orgID, _ uuid.UUID) (int64, bool, error) {
 		used, err := q.CountRelaySessions(ctx, orgID)
+		return used, false, err
+	},
+	sdk.LimitChildOrganizations: func(ctx context.Context, q *dbq.Queries, _ time.Time, orgID, _ uuid.UUID) (int64, bool, error) {
+		used, err := q.CountChildren(ctx, orgID)
 		return used, false, err
 	},
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/usage"
@@ -45,7 +46,11 @@ func (l hostLimits) Check(ctx context.Context, orgID uuid.UUID, limit sdk.Limit)
 		return dbx.ErrNoOrg
 	}
 	org := l.m.host.cfg.Limits.For(ctx, orgID)
-	return l.m.InOrg(ctx, orgID, func(tx pgx.Tx) error { return org.Check(ctx, tx, limit) })
+	check := func(tx pgx.Tx) error { return org.Check(ctx, tx, limit) }
+	if limit == sdk.LimitChildOrganizations { // orgID does not see its children
+		return l.m.onPool(ctx, orgID, func(pool *pgxpool.Pool) error { return dbx.System(ctx, pool, dbx.ReasonModule, check) })
+	}
+	return l.m.InOrg(ctx, orgID, check)
 }
 
 // AuditRetention asks for the plan before its transaction, like Check, but
