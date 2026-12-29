@@ -46,12 +46,18 @@ func staticKeys(endpoint string) config.RecordingsS3 {
 }
 
 // unusual are the lines of the metric of unusual answers, without its name.
-func unusual(t *testing.T, reg *metrics.Registry) (series []string) {
+func unusual(t *testing.T, reg *metrics.Registry) []string {
+	t.Helper()
+	return seriesOf(t, reg, "werbot_recording_store_unusual_answers_total")
+}
+
+// seriesOf are the lines of the metric name, without the name.
+func seriesOf(t *testing.T, reg *metrics.Registry, name string) (series []string) {
 	t.Helper()
 	w := httptest.NewRecorder()
 	reg.Handler().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	for line := range strings.Lines(w.Body.String()) {
-		if rest, ok := strings.CutPrefix(line, "werbot_recording_store_unusual_answers_total"); ok {
+		if rest, ok := strings.CutPrefix(line, name); ok {
 			series = append(series, strings.TrimSpace(rest))
 		}
 	}
