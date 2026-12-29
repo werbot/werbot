@@ -21,6 +21,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/supportaccess"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -34,6 +35,14 @@ type orgsRig struct {
 	mails      *dbtest.Mails
 	a, b, c, d dbtest.Tenant
 	ofB, ofD   map[string]int
+	waits      func() // during calls it once the call waits
+}
+
+// refMails takes the letters about a request too.
+type refMails struct{ *dbtest.Mails }
+
+func (q refMails) EnqueueRefTx(ctx context.Context, tx pgx.Tx, to, template string, _ uuid.UUID, data map[string]string) error {
+	return q.EnqueueTx(ctx, tx, to, template, data)
 }
 
 func newOrgsRig(t *testing.T) *orgsRig {
@@ -43,7 +52,8 @@ func newOrgsRig(t *testing.T) *orgsRig {
 		a: dbtest.NewTenant(t, pool, "a"), b: dbtest.NewTenant(t, pool, "b")}
 	r.c, r.d = dbtest.NewChildTenant(t, pool, r.a.ID, "c"), dbtest.NewChildTenant(t, pool, r.b.ID, "d")
 	svc := identity.New(pool, r.mails, identity.Config{Logger: slog.New(slog.DiscardHandler), WebURL: "https://w.example.test"})
-	r.orgs = keepHost(t, Config{Pool: pool, Identity: svc}, sdk.Module{Name: "t"}).Orgs()
+	support := supportaccess.New(supportaccess.Config{Pool: pool, Identity: svc, Emails: refMails{r.mails}, WebURL: "https://w.example.test", MailDelivery: true})
+	r.orgs = keepHost(t, Config{Pool: pool, Identity: svc, Support: support}, sdk.Module{Name: "t"}).Orgs()
 	r.ofB, r.ofD = dbtest.Rows(t, pool, r.b.ID), dbtest.Rows(t, pool, r.d.ID)
 	return r
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/supportaccess"
+	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
@@ -37,6 +38,7 @@ type orgRaces struct {
 	life    *orglife.Lifecycle
 	purger  *orglife.Purger
 	support *supportaccess.Service
+	orgs    sdk.Orgs
 	admins  bool        // the installation has instance admins
 	most    int         // organizations without a parent; a new one takes the place of a purged one
 	first   []uuid.UUID // the organizations of the start: each has a team, which no operation touches
@@ -64,7 +66,7 @@ func newOrgRaces(t *testing.T, seed uint64, admins bool) *orgRaces {
 		x.most = 5
 	}
 	log := slog.New(slog.NewTextHandler(purgeLog{x}, nil))
-	x.support = raceSupport(x.d)
+	x.support, x.orgs = raceSupport(x.d), raceOrgs(t, x.d)
 	x.life = orglife.NewLifecycle(states, x.d.Stores, x.holds, x.d.Identity.RevokeOrgSessions, x.support, log)
 	x.purger = orglife.NewPurger(purges, x.d.Stores, orglife.PurgeDeps{Holds: x.holds, Hooks: x.d.purgeHooks, DeleteAccounts: x.d.Identity.DeleteOrphanedAccounts}, log)
 

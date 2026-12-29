@@ -101,6 +101,10 @@ func TestAllowOwnerInvite(t *testing.T) {
 	rename("Visit evil.com")
 	s.svc.cfg.PlanLimits = nil // an own installation
 	require.NoError(t, s.svc.AllowOwnerInvite(admin, "new@example.com"), "any name")
+
+	_, err := s.pool.Exec(t.Context(), "DELETE FROM membership WHERE org_id = $1 AND user_id = (SELECT id FROM users WHERE login = 'adam')", s.a)
+	require.NoError(t, err)
+	require.ErrorIs(t, s.svc.AllowOwnerInvite(admin, "new@example.com"), apperr.ErrPermissionDenied, "the caller has left the parent")
 }
 
 // TestReinviteOwner: another invitation ends the link of every one before it, whatever its

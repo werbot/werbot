@@ -34,12 +34,13 @@ type OrgInfo struct {
 // another parent is NotFound "organization not found".
 //
 // Orgs does not ask the license or the plan. The RPC of the module does: the
-// core checks its feature before the handler, and the method options mutating and
-// without_feature (Host.Handle) decide what works without it.
+// core checks its feature before the handler, and the method options mutating
+// and without_feature (Host.Handle) decide what works without it.
 //
-// The caller asks Auth.RequireFreshMFA before a change. Errors are *connect.Error: return them as they are. Call the methods
-// outside a transaction: each one has its own. They write the audit events, in the
-// child and in the parent. Only the core implements Orgs: a minor release may add
+// The caller asks Auth.RequireFreshMFA before a change. Errors are
+// *connect.Error: return them as they are. Call the methods outside a
+// transaction: each one has its own. They write the audit events, in the child
+// and in the parent. Only the core implements Orgs: a minor release may add
 // methods to it.
 type Orgs interface {
 	// Create makes a child of parentID, which must be the organization of the

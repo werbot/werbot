@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -41,6 +42,9 @@ func (s *Service) AllowOwnerInvite(ctx context.Context, email string) error {
 	if err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		info, err := newStore(tx).GetSessionInfo(ctx, dbq.GetSessionInfoParams{OrgID: p.OrgID, UserID: p.UserID})
 		inviter = info.Name
+		if errors.Is(err, pgx.ErrNoRows) { // the caller has left the parent meanwhile
+			err = apperr.ErrPermissionDenied
+		}
 		return err
 	}); err != nil {
 		return err

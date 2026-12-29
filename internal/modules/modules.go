@@ -36,6 +36,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/internal/supportaccess"
 	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/sdk/recordings"
 )
@@ -74,6 +75,8 @@ type Config struct {
 	WithoutFeature map[string]bool
 	// Identity is the identity service behind Host.Identity.
 	Identity *identity.Service
+	// Support serves Enter of Host.Orgs.
+	Support *supportaccess.Service
 	// Connectors receive the modules' auth connectors; nil: a private registry.
 	Connectors *identity.Connectors
 	// Access receives the modules' approval rules and hooks and serves

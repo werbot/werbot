@@ -38,6 +38,9 @@ func (r *orgsRig) during(t *testing.T, lock, change string, args []any, call fun
 		err := login.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')").Scan(&waits)
 		return err == nil && waits
 	}, 10*time.Second, 5*time.Millisecond, "the call waits")
+	if r.waits != nil {
+		r.waits()
+	}
 	if change != "" {
 		_, err = tx.Exec(ctx, change, args...)
 		require.NoError(t, err)
@@ -78,6 +81,25 @@ func TestOrgsAskAgain(t *testing.T) {
 				r.untouched(t)
 			})
 		}
+	}
+}
+
+// TestOrgsHungUp: a caller who hangs up once the letter is counted gets it sent all the same.
+func TestOrgsHungUp(t *testing.T) {
+	for _, method := range []string{"Create", "InviteOwner"} {
+		t.Run(method, func(t *testing.T) {
+			t.Parallel()
+			r := newOrgsRig(t)
+			r.exec(t, "DELETE FROM membership WHERE org_id = $1", r.c.ID)
+			ctx, cancel := context.WithCancel(r.admin(t))
+			defer cancel()
+			call := r.calls(ctx, r.a.ID, r.c.ID)[method]
+			r.waits = cancel // for the account: the letter is counted then
+			require.NoError(t, r.during(t, "SELECT FROM users WHERE id = $1 FOR UPDATE", "SELECT FROM users WHERE id = $1", []any{r.a.Admin}, call))
+			require.Error(t, ctx.Err(), "control")
+			assert.Len(t, r.mails.Sent(), 1)
+			r.untouched(t)
+		})
 	}
 }
 

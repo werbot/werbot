@@ -89,7 +89,7 @@ func (x *orgRaces) work(ctx context.Context, r *rand.Rand) {
 // ended counts the operation op, which ended with err.
 func (x *orgRaces) ended(op string, err error) {
 	refused := false
-	for _, known := range []error{apperr.ErrNotFound, apperr.ErrFailedPrecondition, apperr.ErrPermissionDenied, apperr.ErrAlreadyExists, apperr.ErrUnavailable, identity.ErrLastOwner} {
+	for _, known := range []error{apperr.ErrNotFound, apperr.ErrFailedPrecondition, apperr.ErrPermissionDenied, apperr.ErrAlreadyExists, apperr.ErrUnavailable, apperr.ErrResourceExhausted, identity.ErrLastOwner} {
 		refused = refused || errors.Is(err, known)
 	}
 	x.mu.Lock()

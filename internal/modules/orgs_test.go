@@ -58,6 +58,7 @@ func (r *orgsRig) calls(ctx context.Context, parent, child uuid.UUID) map[string
 		"Create":      func() error { _, err := r.orgs.Create(ctx, parent, "New", uuid.NewString()+"@acme.test"); return err },
 		"Children":    func() error { _, err := r.orgs.Children(ctx, parent); return err },
 		"InviteOwner": func() error { return r.orgs.InviteOwner(ctx, child, uuid.NewString()+"@acme.test") },
+		"Enter":       func() error { _, _, err := r.orgs.Enter(ctx, child, entryReason, time.Hour); return err },
 		"SetLimit":    func() error { return r.orgs.SetLimit(ctx, child, sdk.LimitActiveHumans, 1) },
 	}
 }
@@ -78,7 +79,7 @@ func TestOrgsRefuseCallers(t *testing.T) {
 		assert.Empty(t, r.mails.Sent(), why)
 		assert.Equal(t, counted, r.count(t, "SELECT count(*) FROM rate_limit"), "%s: nothing counts", why)
 	}
-	const notAdmin = "not a parent organization admin"
+	const notAdmin = "parent organization" // Enter says it in other words
 	admin := principal.Principal{UserID: r.a.Admin, OrgID: r.a.ID, Role: principal.RoleAdmin}
 	with := func(change func(p *principal.Principal)) context.Context {
 		p := admin
@@ -121,6 +122,7 @@ func TestOrgsRefuseCallers(t *testing.T) {
 		refusal(t, call(), connect.CodePermissionDenied, notAdmin, "a temporary membership: "+method)
 	}
 	unchanged("a temporary membership")
+	r.factor(t, r.a.Admin)
 	for method, call := range r.calls(r.admin(t), r.a.ID, r.c.ID) {
 		require.NoError(t, call(), "control: "+method)
 	}
@@ -144,6 +146,9 @@ func TestOrgsParent(t *testing.T) {
 	for state, text := range map[string]string{"suspended": "organization suspended", "pending_deletion": "organization pending deletion"} {
 		r.exec(t, "UPDATE organization SET state = $2, purge_after = CASE $2 WHEN 'pending_deletion' THEN now() + interval '30 days' END WHERE id = $1", r.a.ID, state)
 		for method, call := range r.calls(r.admin(t), r.a.ID, r.c.ID) {
+			if method == "Enter" { // orglife.Gate alone refuses it
+				continue
+			}
 			if method == "Children" {
 				require.NoError(t, call(), "an inactive parent reads")
 				continue
@@ -164,7 +169,7 @@ func TestOrgsCrossTenant(t *testing.T) {
 	counted := rate()
 	ofA := dbtest.Rows(t, r.pool, r.a.ID)
 	for why, id := range map[string]uuid.UUID{"the child of B": r.d.ID, "B": r.b.ID, "the parent itself": r.a.ID, "unknown": uuid.New(), "nil": uuid.Nil} {
-		for _, method := range []string{"InviteOwner", "SetLimit"} {
+		for _, method := range []string{"InviteOwner", "SetLimit", "Enter"} {
 			err := r.calls(r.admin(t), r.a.ID, id)[method]()
 			refusal(t, err, connect.CodeNotFound, "organization not found", why+": "+method)
 			assert.EqualError(t, err, "not_found: organization not found: not found", why)
