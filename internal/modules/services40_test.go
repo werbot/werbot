@@ -243,6 +243,10 @@ func TestHostPolicyCreateCustom(t *testing.T) {
 	_, err = create(fresh, sdk.CustomPolicyInput{Name: "bad", Cedar: `@id("x") forbid (principal, action, resource);`}, true)
 	require.ErrorIs(t, err, sdk.ErrInvalidArgument)
 
+	_, err = create(fresh, sdk.CustomPolicyInput{Name: "no-room", Cedar: strings.Repeat(cedar+"\n", 100), Enabled: true}, true)
+	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+	assert.ErrorContains(t, err, "no room for this text", "a module can show it")
+
 	refused := map[string]context.Context{
 		"member":     sessionCtx(t, pool, f.OrgID, f.MemberID, time.Minute),
 		"agent":      principal.With(ctx, principal.Principal{UserID: f.AdminID, OrgID: f.OrgID, Role: principal.RoleAdmin, AgentID: &f.OwnerID}),

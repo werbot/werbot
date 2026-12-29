@@ -212,7 +212,7 @@ A command rule that names agents with `approval` appears as `command:<id>:agent`
 
 ## Custom Cedar
 
-Owners and admins can write their own [Cedar](https://www.cedarpolicy.com) policies on **Policies**, **Custom Cedar** (`CreateCustomPolicy`, `UpdateCustomPolicy`, `DeleteCustomPolicy`). A policy has a name, the Cedar text (up to 64 KiB) and an `enabled` switch; only enabled policies reach the gateways.
+Owners and admins can write their own [Cedar](https://www.cedarpolicy.com) policies on **Policies**, **Custom Cedar** (`CreateCustomPolicy`, `UpdateCustomPolicy`, `DeleteCustomPolicy`). A policy has a name, the Cedar text and an `enabled` switch; only enabled policies reach the gateways.
 
 What a policy can use:
 
@@ -241,6 +241,17 @@ when { context.command like "apt*" && (context.hour < 8 || context.hour >= 20) }
 ```
 
 The server checks a policy when it is saved: syntax, the schema (an unknown attribute, or a tag read without `hasTag`, is an error), the annotations, and a trial evaluation of each policy. The first error comes back with its line and column, and nothing is stored. An error at run time still denies.
+
+The server compiles and evaluates the enabled texts for every check, so their size is bounded. The bounds apply to one text, and to all enabled texts of the organization together:
+
+- 100 policies (one text can hold several);
+- 64 KiB;
+- 5,000 Cedar tokens: each name, value, operator and bracket is one, and the first policy above has 68;
+- 4 KiB of `like` patterns: what stands in quotes after `like`.
+
+Disabled texts do not count towards the sum. The refusal names the bound. An installation that already has more keeps working: such texts stay in force and can be disabled and deleted. They cannot be enabled or changed until they fit.
+
+A list of the resources that a person or an agent may use evaluates the policies for each resource. A long command makes a single check slow too. So a server makes at most two such lists or checks of a command (a trial, a step of a plan, the tools of an agent) at a time for organizations with custom policies, and one for each organization. What gets no turn within 10 seconds fails with `busy, try again later`. Sessions do not wait for these turns. Organizations without custom policies do not wait.
 
 > **A custom `permit` widens access.** A `permit` policy allows what it matches even without a binding or a grant, on every resource it covers. Only owners and admins can save one and every change is audited, but review a `permit` as carefully as a new binding. Prefer `forbid` policies, which can only take access away. A custom `permit` gives [support](support-access.md) nothing.
 

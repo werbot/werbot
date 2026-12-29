@@ -42,9 +42,18 @@ func (s *Service) AuthorizeBatch(ctx context.Context, orgID uuid.UUID, reqs []Re
 	}
 	country := s.Country(ip)
 	out := make([]Decision, len(reqs))
-	for i, r := range reqs {
-		r.TeamIDs, r.Country, r.IPBlocked = teams[r.UserID], country, blocked
-		out[i] = ps.Authorize(r) // nil ps: error:compile
+	err = placed(ctx, orgID, len(snap.CustomPolicies) > 0, func() error {
+		for i, r := range reqs {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			r.TeamIDs, r.Country, r.IPBlocked = teams[r.UserID], country, blocked
+			out[i] = ps.Authorize(r) // nil ps: error:compile
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

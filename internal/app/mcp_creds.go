@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -19,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/tunnel"
 )
 
@@ -139,17 +139,17 @@ func (c tunnelCredentials) memberSecret(ctx context.Context, s tunnel.SessionSta
 func (c tunnelCredentials) reaches(ctx context.Context, s tunnel.SessionStart, agent *tunnel.AgentRef, resourceID uuid.UUID) error {
 	var ok bool
 	if agent != nil {
-		rs, err := c.pol.AgentResources(ctx, s.OrgID, agent.AgentID, s.ClientIP, time.Time{})
+		pol, err := c.pol.AgentPolicy(ctx, s.OrgID, agent.AgentID, s.ClientIP, time.Time{})
 		if err != nil {
 			return err
 		}
-		_, ok = rs[resourceID]
+		ok = pol.Reaches(resourceID)
 	} else {
-		ids, err := c.pol.AccessibleResources(ctx, s.OrgID, s.UserID, s.ClientIP, time.Time{})
-		if err != nil {
+		d, err := c.pol.CheckAccess(ctx, s.OrgID, s.UserID, resourceID, s.ClientIP, time.Time{}, 0)
+		if err != nil && !errors.Is(err, apperr.ErrNotFound) {
 			return err
 		}
-		ok = slices.Contains(ids, resourceID)
+		ok = err == nil && policy.Reachable(d)
 	}
 	if !ok {
 		return fmt.Errorf("mcp resource not accessible: %w", apperr.ErrPermissionDenied)

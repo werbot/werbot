@@ -80,18 +80,17 @@ func (c check) sqlOptions(ctx context.Context) sqlclass.Options {
 // testQuery classifies the query text command with the dialect of the type and
 // the secret tables and the preset of the resource, and decides it in the resource database:
 // connect first, then action. A query has no paths and no cwd.
-func (c check) testQuery(ctx context.Context, action, command string) CommandResult {
+func (c check) testQuery(ctx context.Context, action, command string) (CommandResult, error) {
 	r := sqlclass.Classify(sqlclass.Dialect(c.typ.Name), command, c.sqlOptions(ctx))
 	out := CommandResult{Classes: make([]string, len(r.Classes)), Transient: r.Transient}
 	for i, cl := range r.Classes {
 		out.Classes[i] = string(cl)
 	}
 	c.req.Kind = string(connector.KindStream)
-	if out.Decision = c.ps.Authorize(c.req); !out.Allow {
-		return out
-	}
-	c.req.Action, c.req.Command, c.req.Classes = action, command, out.Classes
-	c.req.DBName, c.req.Tables, c.req.WriteTables = c.res.Database, r.Tables, r.WriteTables
-	out.Decision = c.ps.Authorize(c.req)
-	return out
+	query := c.req
+	query.Action, query.Command, query.Classes = action, command, out.Classes
+	query.DBName, query.Tables, query.WriteTables = c.res.Database, r.Tables, r.WriteTables
+	var err error
+	out.Decision, err = c.decide(ctx, query)
+	return out, err
 }

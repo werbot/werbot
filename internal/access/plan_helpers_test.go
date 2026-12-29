@@ -21,10 +21,25 @@ import (
 // fakePlans evaluates plan steps by text: "ls" is allowed (read), "rm -rf /"
 // denied (destructive), anything else needs an approval (write). A step on a
 // query resource gets the canonical text "-- database: app\n<text>"; one in
-// hidden is out of the principal's reach.
-type fakePlans struct{ query, hidden map[uuid.UUID]bool }
+// hidden is out of the principal's reach. begun counts the plans and evaluated
+// the steps with a text, gone is an agent that is no more.
+type fakePlans struct {
+	query, hidden map[uuid.UUID]bool
+	begun         int
+	evaluated     int
+	gone          bool
+}
 
-func (f *fakePlans) EvaluateStep(_ context.Context, _ principal.Principal, resourceID uuid.UUID, text string) (access.StepEval, error) {
+func (f *fakePlans) BeginPlan(context.Context, principal.Principal) (access.StepEvaluator, error) {
+	if f.gone {
+		return nil, fmt.Errorf("agent not found: %w", apperr.ErrNotFound)
+	}
+	f.begun++
+	return f, nil
+}
+
+func (f *fakePlans) EvaluateStep(_ context.Context, resourceID uuid.UUID, text string) (access.StepEval, error) {
+	f.evaluated++
 	if f.hidden[resourceID] {
 		return access.StepEval{}, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 	}
@@ -45,7 +60,7 @@ func (f *fakePlans) EvaluateStep(_ context.Context, _ principal.Principal, resou
 // EvaluateRequest gives a request step the gateway's approval text of a site
 // request with a body, spaces escaped, and asks for an approval; the path
 // "/refused" is refused.
-func (f *fakePlans) EvaluateRequest(_ context.Context, _ principal.Principal, resourceID uuid.UUID, r access.PlanRequest) (access.StepEval, error) {
+func (f *fakePlans) EvaluateRequest(_ context.Context, resourceID uuid.UUID, r access.PlanRequest) (access.StepEval, error) {
 	switch {
 	case f.hidden[resourceID]:
 		return access.StepEval{}, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)

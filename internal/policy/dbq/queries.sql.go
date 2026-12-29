@@ -768,6 +768,36 @@ func (q *Queries) ListCustomPolicies(ctx context.Context, orgID uuid.UUID) ([]Cu
 	return items, nil
 }
 
+const listEnabledCustomPolicies = `-- name: ListEnabledCustomPolicies :many
+SELECT id, cedar FROM custom_policy WHERE org_id = $1 AND enabled ORDER BY name
+`
+
+type ListEnabledCustomPoliciesRow struct {
+	ID    uuid.UUID
+	Cedar string
+}
+
+// The texts that every check compiles; disabled ones, which have no bound together, are not read.
+func (q *Queries) ListEnabledCustomPolicies(ctx context.Context, orgID uuid.UUID) ([]ListEnabledCustomPoliciesRow, error) {
+	rows, err := q.db.Query(ctx, listEnabledCustomPolicies, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnabledCustomPoliciesRow
+	for rows.Next() {
+		var i ListEnabledCustomPoliciesRow
+		if err := rows.Scan(&i.ID, &i.Cedar); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMFARules = `-- name: ListMFARules :many
 SELECT id, org_id, name, subjects, resource_selector, max_age, strength, created_by, created_at FROM mfa_rule WHERE org_id = $1 ORDER BY name
 `
@@ -954,6 +984,17 @@ SELECT pg_advisory_xact_lock(1464028242, hashtext(CAST($1::uuid AS text)))
 // insert see each other. Namespace WCLR of the two-key form.
 func (q *Queries) LockClassRules(ctx context.Context, orgID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockClassRules, orgID)
+	return err
+}
+
+const lockCustomPolicies = `-- name: LockCustomPolicies :exec
+SELECT pg_advisory_xact_lock(1464029260, hashtext(CAST($1::uuid AS text)))
+`
+
+// Writes that enable a text of one organization run one at a time, so the check of the
+// sum and the write see each other. Namespace WCPL of the two-key form.
+func (q *Queries) LockCustomPolicies(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockCustomPolicies, orgID)
 	return err
 }
 

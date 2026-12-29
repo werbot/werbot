@@ -114,6 +114,15 @@ RETURNING *;
 -- name: DeleteCustomPolicy :one
 DELETE FROM custom_policy WHERE org_id = @org_id AND id = @id RETURNING *;
 
+-- name: ListEnabledCustomPolicies :many
+-- The texts that every check compiles; disabled ones, which have no bound together, are not read.
+SELECT id, cedar FROM custom_policy WHERE org_id = @org_id AND enabled ORDER BY name;
+
+-- name: LockCustomPolicies :exec
+-- Writes that enable a text of one organization run one at a time, so the check of the
+-- sum and the write see each other. Namespace WCPL of the two-key form.
+SELECT pg_advisory_xact_lock(1464029260, hashtext(CAST(@org_id::uuid AS text)));
+
 -- name: IsMember :one
 SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = @org_id AND user_id = @user_id
     AND (expires_at IS NULL OR expires_at > now()));

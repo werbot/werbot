@@ -16,8 +16,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/werbot/werbot/internal/connector"
-	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/policy/dbq"
@@ -258,64 +256,9 @@ func loadExec(ctx context.Context, st *dbq.Queries, snap *Snapshot) error {
 	for _, c := range classes {
 		snap.ClassRules = append(snap.ClassRules, SnapshotClassRule{Pattern: c.Pattern, Classes: c.Classes})
 	}
-	custom, err := st.ListCustomPolicies(ctx, snap.OrgID)
-	for _, c := range custom {
-		if c.Enabled {
-			snap.CustomPolicies = append(snap.CustomPolicies, SnapshotCustomPolicy{ID: c.ID, Cedar: c.Cedar})
-		}
-	}
+	custom, err := st.ListEnabledCustomPolicies(ctx, snap.OrgID)
+	snap.CustomPolicies = snapshotCustom(custom)
 	return err
-}
-
-// check is a request on a resource of a loaded snapshot before its action is set.
-type check struct {
-	snap Snapshot
-	res  SnapshotResource
-	typ  connector.Type
-	ps   *PolicySet // nil: the snapshot failed to compile, Authorize denies
-	req  Request
-}
-
-// prepare loads and compiles the snapshot of orgID for a request of sub on
-// resourceID from ip at the time at (zero: now) with the first action of the
-// resource type.
-func (s *Service) prepare(ctx context.Context, orgID uuid.UUID, sub subject, resourceID uuid.UUID, ip netip.Addr, at time.Time) (check, error) {
-	snap, blocked, err := s.load(ctx, orgID, ip)
-	if err != nil {
-		return check{}, err
-	}
-	user, err := sub.sponsor(snap)
-	if err != nil {
-		return check{}, err
-	}
-	c, err := locate(snap, resourceID)
-	if err != nil {
-		return check{}, err
-	}
-	teams, err := s.deps.Teams.UserTeams(ctx, orgID, user)
-	if err != nil {
-		return check{}, err
-	}
-	if c.ps, _, err = Compile(snap); err != nil {
-		s.deps.Logger.ErrorContext(ctx, "policy: compile snapshot", "org_id", orgID, "err", err)
-	}
-	c.req = Request{UserID: user, AgentID: sub.agent, TeamIDs: teams, ResourceID: resourceID, Action: c.typ.Actions[0],
-		IP: ip, Country: s.Country(ip), Time: at, IPBlocked: blocked}
-	return c, nil
-}
-
-// locate is the check of resourceID in snap, its request not set yet.
-func locate(snap Snapshot, resourceID uuid.UUID) (check, error) {
-	i := slices.IndexFunc(snap.Resources, func(r SnapshotResource) bool { return r.ID == resourceID })
-	if i < 0 {
-		return check{}, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
-	}
-	c := check{snap: snap, res: snap.Resources[i]}
-	var ok bool
-	if c.typ, ok = connector.Lookup(c.res.Type); !ok {
-		return check{}, fmt.Errorf("resource type %q is not registered: %w", c.res.Type, apperr.ErrFailedPrecondition)
-	}
-	return c, nil
 }
 
 // CheckAccess decides whether userID may use resourceID from ip at the time at

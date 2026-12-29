@@ -3,7 +3,6 @@ package access
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -73,25 +72,6 @@ type PlanStep struct {
 	SHA256         []byte
 	Classes        []string
 	Decision       string // DecisionAllow | DecisionApproval | DecisionDeny
-}
-
-// StepEval is what the policy says of a step now: its approval text (a
-// command as given, a query or request in the gateway's canonical form),
-// classes and decision.
-type StepEval struct {
-	Text     string
-	Classes  []string
-	Decision string
-}
-
-// PlanEvaluator evaluates a step of a plan of p on resourceID as the gateway
-// would. A resource p cannot reach is apperr.ErrNotFound: the plan then
-// refuses it as an unknown name, telling nothing about it.
-type PlanEvaluator interface {
-	EvaluateStep(ctx context.Context, p principal.Principal, resourceID uuid.UUID, text string) (StepEval, error)
-	// EvaluateRequest is EvaluateStep of a request; a resource whose type has
-	// no request steps is apperr.ErrInvalidArgument.
-	EvaluateRequest(ctx context.Context, p principal.Principal, resourceID uuid.UUID, r PlanRequest) (StepEval, error)
 }
 
 // ProposePlan asks one approval for the steps of p's agent run. Every step is
@@ -232,65 +212,4 @@ func (s *Service) planTargets(ctx context.Context, p principal.Principal, steps 
 		return err
 	})
 	return run.ExpiresAt, byName, err
-}
-
-// evaluateSteps evaluates every step on its resource; a name that is not a
-// resource refuses the plan.
-func (s *Service) evaluateSteps(ctx context.Context, p principal.Principal, in []PlanStepInput, res map[string]dbq.ResourcesByNameRow) ([]PlanStep, error) {
-	for _, st := range in {
-		if _, ok := res[st.Resource]; !ok {
-			return nil, invalid("unknown resource %q", st.Resource)
-		}
-	}
-	out := make([]PlanStep, len(in))
-	for i, st := range in {
-		r := res[st.Resource]
-		ev, err := s.evaluateStep(ctx, p, r.ID, st)
-		if errors.Is(err, apperr.ErrNotFound) {
-			return nil, invalid("unknown resource %q", st.Resource)
-		}
-		if err != nil {
-			return nil, err
-		}
-		if err := checkEval(ev, st.kind(r.Type)); err != nil {
-			return nil, err
-		}
-		stepSHA := sha256.Sum256([]byte(ev.Text))
-		out[i] = PlanStep{Idx: i, ResourceID: r.ID, Resource: r.Name, Text: ev.Text, SHA256: stepSHA[:],
-			Classes: append([]string{}, ev.Classes...), Decision: ev.Decision}
-	}
-	return out, nil
-}
-
-// evaluateStep evaluates st on resource id.
-func (s *Service) evaluateStep(ctx context.Context, p principal.Principal, id uuid.UUID, st PlanStepInput) (StepEval, error) {
-	if st.Request != nil {
-		return s.cfg.Plans.EvaluateRequest(ctx, p, id, *st.Request)
-	}
-	return s.cfg.Plans.EvaluateStep(ctx, p, id, st.Text)
-}
-
-// kind says what st is on a resource of type typ.
-func (st PlanStepInput) kind(typ string) string {
-	switch {
-	case st.Request != nil:
-		return "request"
-	case runsQueries(typ):
-		return "query"
-	}
-	return "command"
-}
-
-// checkEval refuses a query or request step the gateway could never approve and
-// an evaluation without text or decision.
-func checkEval(ev StepEval, kind string) error {
-	switch {
-	case kind != "command" && len(ev.Text) > PlanMaxQueryText:
-		return invalid("%s step exceeds %d bytes of approval text", kind, PlanMaxQueryText)
-	case ev.Text == "":
-		return errors.New("access: plan step evaluated without text")
-	case ev.Decision != DecisionAllow && ev.Decision != DecisionApproval && ev.Decision != DecisionDeny:
-		return fmt.Errorf("access: plan step evaluated as %q", ev.Decision)
-	}
-	return nil
 }

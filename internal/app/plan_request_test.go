@@ -221,6 +221,7 @@ func TestPlanEvaluatorRequestStep(t *testing.T) {
 	require.NoError(t, err)
 
 	volume := stepRequest("POST", "/v2/volumes", `{"name":"a"}`)
+	eval := p.steps(t)
 	for _, tc := range []struct {
 		req  access.PlanRequest
 		want access.StepEval
@@ -231,18 +232,14 @@ func TestPlanEvaluatorRequestStep(t *testing.T) {
 		{stepRequest("GET", "/v2/x;a=b", ""), access.StepEval{Text: "GET /v2/x;a=b", Classes: []string{"opaque"}, Decision: access.DecisionApproval}},
 		{stepRequest("POST", "/v2/droplets/1/actions", ""), access.StepEval{Text: "POST /v2/droplets/1/actions body:type!", Classes: []string{"opaque"}, Decision: access.DecisionDeny}},
 	} {
-		got, err := p.eval.EvaluateRequest(ctx, p.agent, cloud.ID, tc.req)
+		got, err := eval.EvaluateRequest(ctx, cloud.ID, tc.req)
 		require.NoError(t, err, tc.want.Text)
 		assert.Equal(t, tc.want, got)
 	}
-	_, err = p.eval.EvaluateRequest(ctx, p.agent, p.srv, volume)
+	_, err = eval.EvaluateRequest(ctx, p.srv, volume)
 	require.ErrorIs(t, err, apperr.ErrInvalidArgument, "an ssh resource")
-	_, err = p.eval.EvaluateRequest(ctx, p.agent, p.hidden, volume)
+	_, err = eval.EvaluateRequest(ctx, p.hidden, volume)
 	require.ErrorIs(t, err, apperr.ErrNotFound, "an unbound resource does not show its type")
-	person := p.agent
-	person.AgentID, person.RunID = nil, nil
-	_, err = p.eval.EvaluateRequest(ctx, person, cloud.ID, volume)
-	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
 }
 
 // A step on the wire has a text or a request, never both or none; the

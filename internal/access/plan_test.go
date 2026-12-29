@@ -177,3 +177,26 @@ func TestPlanQueryStepTooLong(t *testing.T) {
 	_, err = e.svc.ProposePlan(bg, e.p, access.PlanInput{Steps: planSteps("web", strings.Repeat("x", 20000))})
 	assert.NoError(t, err, "a command step")
 }
+
+// TestPlanCompilesOnce: the evaluation begins once for all steps of a plan. A name nobody has
+// is refused in its turn, after the steps before it, as one out of reach: the time of the
+// answer does not tell them apart. An agent that has just gone reaches nothing.
+func TestPlanCompilesOnce(t *testing.T) {
+	e := newPlanEnv(t)
+	in := access.PlanInput{Reason: "deploy"}
+	for range access.PlanMaxSteps {
+		in.Steps = append(in.Steps, planSteps("web", "make")...)
+	}
+	a, err := e.svc.ProposePlan(bg, e.p, in)
+	require.NoError(t, err)
+	assert.Len(t, a.Steps, access.PlanMaxSteps)
+	assert.Equal(t, 1, e.plans.begun)
+	e.plans.evaluated = 0
+	_, err = e.svc.ProposePlan(bg, e.p, access.PlanInput{Steps: planSteps("web", "make", "nope", "make")})
+	require.EqualError(t, err, `invalid argument: unknown resource "nope"`)
+	assert.Equal(t, 2, e.plans.begun)
+	assert.Equal(t, 1, e.plans.evaluated, "the step before it")
+	e.plans.gone = true
+	_, err = e.svc.ProposePlan(bg, e.p, access.PlanInput{Steps: planSteps("web", "make")})
+	assert.EqualError(t, err, `invalid argument: unknown resource "web"`)
+}

@@ -99,7 +99,6 @@ type planStage struct {
 	ctx         context.Context
 	srv, hidden uuid.UUID
 	agent       principal.Principal
-	eval        planEvaluator
 }
 
 func newPlanStage(t *testing.T) planStage {
@@ -115,7 +114,7 @@ func newPlanStage(t *testing.T) planStage {
 	}
 	agent := dbtest.Agent(t, s.pool, org, user, "claude")
 	run := dbtest.AgentRun(t, s.pool, org, agent, 10, 4)
-	p := planStage{stage4: s, ctx: fromClient(ctx, "10.0.0.1:4000"), srv: res("srv"), hidden: res("hidden"), eval: planEvaluator{s.d}}
+	p := planStage{stage4: s, ctx: fromClient(ctx, "10.0.0.1:4000"), srv: res("srv"), hidden: res("hidden")}
 	team := dbtest.Team(t, s.pool, org, user)
 	s.bind(ctx, t, &werbotv1.CreateBindingRequest{SubjectType: "team", SubjectId: team.String(), ResourceId: p.srv.String()})
 	_, err := s.d.Policy.CreateCommandRule(ctx, org, policy.CommandRuleInput{Name: "writes", Effect: "approval", Message: "Needs an OK",
@@ -123,6 +122,14 @@ func newPlanStage(t *testing.T) planStage {
 	require.NoError(t, err)
 	p.agent = principal.Principal{UserID: user, OrgID: org, Role: "owner", AgentID: &agent, RunID: &run}
 	return p
+}
+
+// steps begins a plan of the agent of the stage as it is now.
+func (p planStage) steps(t *testing.T) access.StepEvaluator {
+	t.Helper()
+	eval, err := planEvaluator{p.d}.BeginPlan(p.ctx, p.agent)
+	require.NoError(t, err)
+	return eval
 }
 
 // fromClient is ctx as a request from addr carries it (clientip.Middleware).
@@ -139,24 +146,25 @@ func fromClient(ctx context.Context, addr string) (out context.Context) {
 // reach is ErrNotFound (the plan names it unknown), and a person's step is refused.
 func TestPlanEvaluator(t *testing.T) {
 	p := newPlanStage(t)
+	eval := p.steps(t)
 	for text, want := range map[string]string{
 		"ls -l /tmp":   access.DecisionAllow,
 		"touch /tmp/x": access.DecisionApproval,
 		"rm -rf /":     access.DecisionDeny,
 	} {
-		got, err := p.eval.EvaluateStep(p.ctx, p.agent, p.srv, text)
+		got, err := eval.EvaluateStep(p.ctx, p.srv, text)
 		require.NoError(t, err, text)
 		assert.Equal(t, want, got.Decision, text)
 		assert.Equal(t, text, got.Text, text)
 		assert.NotEmpty(t, got.Classes, text)
 	}
-	_, err := p.eval.EvaluateStep(p.ctx, p.agent, p.hidden, "ls")
+	_, err := eval.EvaluateStep(p.ctx, p.hidden, "ls")
 	require.ErrorIs(t, err, apperr.ErrNotFound, "an unbound resource")
-	_, err = p.eval.EvaluateStep(p.ctx, p.agent, uuid.New(), "ls")
+	_, err = eval.EvaluateStep(p.ctx, uuid.New(), "ls")
 	require.ErrorIs(t, err, apperr.ErrNotFound, "an unknown resource")
 	person := p.agent
 	person.AgentID, person.RunID = nil, nil
-	_, err = p.eval.EvaluateStep(p.ctx, person, p.srv, "ls")
+	_, err = planEvaluator{p.d}.BeginPlan(p.ctx, person)
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
 }
 

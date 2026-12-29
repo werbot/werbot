@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -89,6 +90,23 @@ func TestMCPCredentialsAgentAccess(t *testing.T) {
 	assert.Empty(t, sec.Value)
 	_, err = s.reveal(s.f.MemberID, signed, nil)
 	require.NoError(t, err, "the sponsor")
+}
+
+// A resource that asks for a second factor is within reach: the gateway has asked for it, and
+// the server gives the credential.
+func TestMCPCredentialsBehindSecondFactor(t *testing.T) {
+	s := newMCPStage(t)
+	signed := s.mcpRes(t, "assertion")
+	owner := principal.With(context.Background(), principal.Principal{UserID: s.f.OwnerID, OrgID: s.f.OrgID, Role: "owner"})
+	_, err := s.stage4.d.Policy.CreateMFARule(owner, s.f.OrgID, policy.MFARuleInput{Name: "all", Subjects: policy.Subjects{AllUsers: true},
+		Selector: policy.Selector{ResourceIDs: []uuid.UUID{signed}}, MaxAge: time.Hour, Strength: "any"})
+	require.NoError(t, err)
+	d, err := s.stage4.d.Policy.CheckAccess(owner, s.f.OrgID, s.f.MemberID, signed, netip.MustParseAddr("10.0.0.1"), time.Time{}, 0)
+	require.NoError(t, err)
+	require.False(t, d.Allow, "control: the rule applies")
+	sec, err := s.reveal(s.f.MemberID, signed, nil)
+	require.NoError(t, err)
+	assert.NotEmpty(t, sec.Value)
 }
 
 // An approved write of an agent's mcp session never gets the stored

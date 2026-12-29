@@ -2,6 +2,7 @@ package policy
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -131,7 +132,7 @@ func put[T any](items []T, id func(T) uuid.UUID, d Draft, v T) ([]T, error) {
 	return items, nil
 }
 
-// applyCustomPolicy checks the policy as CreateCustomPolicy does; a disabled
+// applyCustomPolicy checks the policy as UpdateCustomPolicy does; a disabled
 // one leaves the snapshot, which holds the enabled policies only.
 func applyCustomPolicy(s *Snapshot, d Draft) (err error) {
 	id := func(p SnapshotCustomPolicy) uuid.UUID { return p.ID }
@@ -144,12 +145,16 @@ func applyCustomPolicy(s *Snapshot, d Draft) (err error) {
 		return err
 	}
 	in := CustomPolicyInput{Name: m.GetName(), Cedar: m.GetCedar(), Enabled: m.GetEnabled()}
-	if err := in.validate(); err != nil {
+	stored := slices.Contains(s.CustomPolicies, SnapshotCustomPolicy{ID: d.ID, Cedar: in.Cedar})
+	if err := in.validate(); err != nil && (in.Enabled || !stored || !errors.Is(err, errCustomTooLarge)) {
 		return err
 	}
 	if !in.Enabled {
 		s.CustomPolicies = slices.DeleteFunc(s.CustomPolicies, func(p SnapshotCustomPolicy) bool { return p.ID == d.ID })
 		return nil
+	}
+	if err := customRoom(s.CustomPolicies, d.ID, in.Cedar); err != nil {
+		return fmt.Errorf("%w: %w", apperr.ErrInvalidArgument, err)
 	}
 	s.CustomPolicies, err = put(s.CustomPolicies, id, d, SnapshotCustomPolicy{ID: d.ID, Cedar: in.Cedar})
 	return err

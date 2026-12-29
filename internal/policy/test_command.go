@@ -63,27 +63,42 @@ func (s *Service) testCommand(ctx context.Context, orgID uuid.UUID, sub subject,
 	if err != nil {
 		return CommandResult{}, err
 	}
+	return c.testCommand(ctx, command, cwd)
+}
+
+// testCommand decides command from cwd on the resource of c.
+func (c check) testCommand(ctx context.Context, command, cwd string) (CommandResult, error) {
 	exec, ok := c.typ.ExecAction()
 	if !ok {
 		if query, ok := c.typ.QueryAction(); ok {
-			return c.testQuery(ctx, query, command), nil
+			return c.testQuery(ctx, query, command)
 		}
 		return CommandResult{}, fmt.Errorf("resource type has no exec or query action: %w", apperr.ErrFailedPrecondition)
 	}
 	c.req.Kind = "exec"
-	var out CommandResult
+	var (
+		out CommandResult
+		err error
+	)
 	if !sqlclass.CheckLong(ctx, actor(ctx).String(), command, c.snap.patternBytes(), func() { out, err = c.analyzed(command, cwd) }) {
 		err = errNoTurn
 	}
 	if err != nil {
 		return CommandResult{}, err
 	}
-	out.Decision = c.ps.Authorize(c.req)
-	if !out.Allow {
-		return out, nil
-	}
-	out.Decision = c.ps.Authorize(c.req.withCommand(exec, command, out))
-	return out, nil
+	out.Decision, err = c.decide(ctx, c.req.withCommand(exec, command, out))
+	return out, err
+}
+
+// decide decides connect and, when that allows, the operation, on a place (placed).
+func (c check) decide(ctx context.Context, operation Request) (d Decision, err error) {
+	err = placed(ctx, c.snap.OrgID, len(c.snap.CustomPolicies) > 0, func() error {
+		if d = c.ps.Authorize(c.req); d.Allow {
+			d = c.ps.Authorize(operation)
+		}
+		return nil
+	})
+	return d, err
 }
 
 // withCommand is r for command on action, with the classes and paths of a.
