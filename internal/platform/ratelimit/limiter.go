@@ -16,6 +16,9 @@ const (
 	maxKeys = 100_000
 	// sweepEvery is how often a Limiter forgets the buckets that are full again.
 	sweepEvery = time.Minute
+	// sweepFull is sweepEvery while there is no room: whoever sends one request from each of
+	// very many addresses keeps the buckets of the others out for no longer.
+	sweepFull = time.Second
 )
 
 // Limiter has a token bucket for each key. It holds a minute of requests and fills evenly.
@@ -74,7 +77,11 @@ func (l *Limiter[K]) bucket(key K, burst int) *rate.Limiter {
 
 // sweep forgets the full buckets, which say no more than none. The caller holds l.mu.
 func (l *Limiter[K]) sweep(now time.Time) {
-	if now.Sub(l.swept) < sweepEvery {
+	every := sweepEvery
+	if len(l.buckets) >= l.max {
+		every = sweepFull
+	}
+	if now.Sub(l.swept) < every {
 		return
 	}
 	l.swept = now

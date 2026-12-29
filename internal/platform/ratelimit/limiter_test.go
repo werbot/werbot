@@ -85,6 +85,25 @@ func TestLimiterOverflow(t *testing.T) {
 	assert.Equal(t, 3, len(l.buckets))
 }
 
+// TestLimiterFullRecovers: one request from each of as many keys as fit takes the room for a
+// second, not until the next ordinary sweep. A bucket that was emptied stays as it is.
+func TestLimiterFullRecovers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := New[int]()
+		l.max = 100
+		l.Allow(0, PublicRate) // the first call sweeps
+		assert.EqualValues(t, PublicRate-1, allowed(l, 0, PublicRate, 2*int(PublicRate)))
+		for key := range l.max {
+			l.Allow(key, PublicRate)
+		}
+		assert.EqualValues(t, PublicRate, allowed(l, -1, PublicRate, 2*int(PublicRate)), "the shared bucket")
+		assert.False(t, l.Allow(-2, PublicRate), "a stranger who comes now has none")
+		time.Sleep(sweepFull)
+		assert.EqualValues(t, PublicRate, allowed(l, -2, PublicRate, 2*int(PublicRate)), "but one of its own a second later")
+		assert.Less(t, allowed(l, 0, PublicRate, int(PublicRate)), 30, "one that was empty has what a second gives")
+	})
+}
+
 func TestRetryAfter(t *testing.T) {
 	for perMinute, want := range map[int64]time.Duration{6000: time.Second, 600: time.Second, 60: time.Second, 59: 2 * time.Second,
 		30: 2 * time.Second, 7: 9 * time.Second, 1: time.Minute, math.MaxInt32: time.Second} {
