@@ -225,3 +225,21 @@ func TestForDeletionInvalidatedLater(t *testing.T) {
 	open.InvalidateAll()
 	require.NoError(t, org.Confirmed(), "without a source")
 }
+
+// TestForDeletionFree: only a confirmed plan with the state free is Free, in the answer of
+// now, not of the cache; without an answer and without a source nothing is.
+func TestForDeletionFree(t *testing.T) {
+	a, src := uuid.New(), newSource()
+	p, _ := newPlans(t, src)
+	svc := New(p)
+	for _, state := range []sdk.PlanState{sdk.PlanFree, sdk.PlanActive, sdk.PlanFrozen, sdk.PlanFree, ""} {
+		src.set(a, sdk.Plan{State: state})
+		org, err := svc.ForDeletion(t.Context(), a)
+		require.NoError(t, err)
+		assert.Equal(t, state == sdk.PlanFree, org.Free(), state)
+	}
+	open, _ := newPlans(t, nil)
+	org, err := New(open).ForDeletion(t.Context(), a)
+	require.NoError(t, err)
+	assert.False(t, org.Free(), "no source")
+}

@@ -89,3 +89,14 @@ These stay, among others:
 - the record in the log of the installation that the organization existed and was deleted.
 
 An organization with an active legal hold cannot be deleted before the hold is released. The other refusals and all details are in [Suspend, delete and restore](/organizations/#suspend-delete-and-restore-an-organization) and [What the purge does](/organization-data/#what-the-purge-does).
+
+## Organizations that nobody uses
+
+Werbot deletes an organization on Free when nobody has used it for 90 days and it has no resources, gateways or sessions. An organization of an [MSP](/msp/) or with child organizations is not deleted this way.
+
+| Rule | Value |
+| --- | --- |
+| Time without any use before the letter | 90 days |
+| Time to sign in after the letter | 14 days |
+
+Every owner gets a letter by email first. It names the last day to sign in. One sign-in of any member by then is enough to keep the organization for another 90 days. After that day Werbot deletes the organization and tells the owners by email. An owner can restore it within 30 days as after [any other deletion](#delete-the-organization), unless they own 3 other organizations on Free. A restored organization has another 90 days.

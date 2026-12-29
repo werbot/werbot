@@ -55,9 +55,10 @@ var plainNames = map[string]string{
 	"internal/modules":   "aud child_id exp iat iss jti limit msp_parent_org_id msp_parent_org_name name nbf owner_email sub value",
 	"internal/orgdomain": "domain reason",
 	"internal/orglife": "accounts bucket by bytes child_id code complete deleted_at deleted_by emptied endpoint exports hooks_failed left limits " +
-		"module modules modules_left modules_left_complete msp_parent_org_id msp_parent_org_name name new_skipped_recordings objects " +
-		"objects_locked org_id organization_state parent_id prefix prefixes purge_after purge_started reason recordings refused_until " +
-		"region replaced_by rows skipped_recordings store stores via waits_until",
+		"module modules modules_left modules_left_complete msp_parent_org_id msp_parent_org_name name new_skipped_recordings " +
+		"not_checked objects objects_locked org_id organization_state organizations parent_id prefix prefixes purge_after " +
+		"purge_started reason recordings refused_until region replaced_by rows skipped_recordings store stores until user_id via " +
+		"waits_until",
 	"internal/policy": "access classes countries effect enabled max_age_seconds mode name networks paths pattern schedule strength",
 	"internal/session": "acs_url agent_run_id app_session_id at before break_glass bytes cert_sha256 chunks classes code count db db_name decision duration_us error " +
 		"failed front gateway_instance_id header_sso_unverified held key_fingerprint key_id kind left_out mode mount parent_id path paths reason reasons refetch " +

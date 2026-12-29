@@ -28,7 +28,7 @@ func (s *Service) ForDeletion(ctx context.Context, orgID uuid.UUID) (Org, error)
 	if err != nil {
 		return Org{}, err
 	}
-	org := Org{svc: s, id: orgID, limits: plan.Limits, invalidated: invalidated}
+	org := Org{svc: s, id: orgID, limits: plan.Limits, free: plan.State == sdk.PlanFree, invalidated: invalidated}
 	if err := org.Confirmed(); err != nil {
 		return Org{}, err
 	}

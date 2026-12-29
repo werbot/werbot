@@ -22,6 +22,7 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/identity/oidclogin"
+	"github.com/werbot/werbot/internal/instance"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/limits"
 	hostmodules "github.com/werbot/werbot/internal/modules"
@@ -115,6 +116,8 @@ type services struct {
 	Sessions   *session.Service
 	Recordings *session.Recordings
 	Stores     *orglife.Stores // the storage of each recording
+	life       *orglife.Lifecycle
+	instance   *instance.Service
 	Audit      *audit.Service
 	Sinks      *audit.Sinks
 	SinkKinds  *export.Registry // the audit sink kinds: the core ones, then the modules' in Init
@@ -231,6 +234,8 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	orglife.RegisterReseal(workers, pool, keys, logger)
 	periodic = append(periodic, orglife.RegisterPurge(workers, pool, s.Stores, orglife.PurgeDeps{Holds: s.registries.Locks.HoldWindows,
 		Hooks: s.purgeHooks, DeleteAccounts: s.Identity.DeleteOrphanedAccounts}, logger)...)
+	s.newOrganizations()
+	periodic = append(periodic, s.registerIdle(workers, cfg, mailer)...)
 	river.AddWorker(workers, orglife.NewExports(pool, keys, s.Stores, s.Recordings, cfg.DataDir, logger))
 	s.workers, s.periodic = workers, periodic
 	return s, nil

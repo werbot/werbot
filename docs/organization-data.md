@@ -152,6 +152,31 @@ Take what you need before the purge date:
 - Download an [export](#export). It has no stored secrets, and recordings can be missing from it. The purge deletes the exports that lie in the storage of the installation.
 - With Enterprise password rotation only Werbot knows the passwords that rotation set, and it does not show them. Before you delete the organization, turn rotation off and set a new password on each target yourself. No export has these passwords, and after the purge nobody has them.
 
+### Idle organizations in a cloud
+
+A server with the license feature `cloud` deletes organizations on the plan Free that nobody uses. No other installation does this. The daily job `orglife.idle` takes an organization only when all of this is true:
+
+- It is active and on the plan Free. When the plan cannot be read, the organization stays.
+- It has no resource, no gateway instance and no session, also no ended one.
+- For 90 days it was not created, resumed, restored or detached from an MSP, nobody was [active](usage.md#who-is-active) in it, and no browser or CLI session was used there.
+- It belongs to no MSP and has no child organizations.
+- It has an enabled owner, and no support access is running.
+- An instance admin could delete it now: no legal hold covers it, and none of the [other refusals](organizations.md#suspend-delete-and-restore-an-organization) applies.
+
+Then two things happen:
+
+1. Each enabled owner gets an email that names a day, 14 days ahead. A sign-in of any member up to the end of that day (UTC) keeps the organization. When the mail server has accepted an email, the audit log of the organization gets `organization.idle_notice`. The newest of these events counts, of those to people who still are enabled owners. A letter that waits or was refused starts no time, and after 28 days a letter no longer counts.
+2. After that day the job asks everything again and deletes the organization. The audit log gets `organization.delete` with `"by": "idle"`, the owners get a second email, and the purge follows after at least 30 days. Until then an owner can restore the organization, unless they own three other organizations on Free. An instance admin can resume it. After either the 90 days begin again.
+
+For the operator:
+
+- **The first run only counts.** It writes `instance.idle_count` to the audit log of the installation and a line to the server log. `organizations` is the number that the next runs would warn, `not_checked` the number that the run had no time for. Read it with `InstanceService/ListInstanceAudit`, action `instance.idle_count`. For the next 24 hours nothing happens. The job has no switch of its own: only [`WERBOT_OUTBOUND=off`](configuration.md#server-werbot-server-server-werbot-server-migrate) stops it, together with all sessions, emails and other jobs. When retention has removed the event, the job counts once more and waits a day again.
+- **To keep one organization,** add a resource to it or move it to another plan. A sign-in of a member, or a suspension that you end again, keeps it for another 90 days.
+- **Without `WERBOT_SMTP_HOST`** nobody can be warned, so nothing is deleted. The log says so once a day.
+- **A plan that keeps the audit log for less than 16 days** forgets the letters before their time is over: the owners get one letter after the other, and nothing is deleted.
+- **A database restored from a backup** does not know who signed in after the backup, so an organization can look idle that is in use. Its owners can restore it within the 30 days.
+- One run takes up to 5 minutes and warns or deletes at most 500 organizations. The rest waits for the next day. An organization that cannot be deleted is named in the log with the reason and does not hold up the others.
+
 ### What the purge does
 
 1. Enterprise modules remove what they keep elsewhere. Today that is the S3 legal holds that Werbot set and that released holds left on recordings. A [module that fails](failure-modes.md#a-module-that-fails) holds the purge back.

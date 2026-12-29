@@ -66,7 +66,7 @@ When the organization is removed for good, Werbot cancels what is left of the su
 
 Each organization that an [MSP](/msp/) created has a plan of its own. It starts on Free, and its owner subscribes for it. The subscription of the MSP does not pay for it. The MSP itself needs the plan Enterprise.
 
-An MSP that had a trial can have at most 3 such organizations until its first payment. Organizations that are suspended or wait for their deletion count too. The first payment is the first paid invoice above zero, which comes after the trial. It can take up to a day until Werbot sees it and the limit ends.
+An MSP that has had a trial can have at most 3 such organizations until its first payment, also on a later subscription without a trial. Organizations that are suspended or wait for their deletion count too. The first payment is the first paid invoice above zero, which comes after a trial. It can take up to a day until Werbot sees it and the limit ends.
 
 ## Leave as an MSP
 

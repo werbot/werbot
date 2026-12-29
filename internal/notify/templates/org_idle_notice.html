@@ -1,0 +1,6 @@
+{{define "content"}}<p>Nobody has used <strong>{{.org}}</strong> for more than 90 days. It is on the Free plan and has no resources, so Werbot will delete it.</p>
+<p><strong>To keep it, sign in to {{.org}} by {{.until}} (UTC).</strong> One sign-in of any member is enough. If you are signed in to another organization, switch to this one.</p>
+<p>After that day it can be deleted. An owner can still restore it within 30 days of the deletion, but not an owner who has three other organizations on the Free plan. Then the data is removed for good.</p>
+<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Sign in</a></p>
+{{end}}
+{{define "footer"}}You get this email because you are an owner of {{.org}}.{{end}}

@@ -7,13 +7,17 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/riverqueue/river"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/instance"
+	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/orgdomain"
 	"github.com/werbot/werbot/internal/orglife"
+	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -27,12 +31,35 @@ type organizationService struct {
 
 // mountOrganizations registers OrganizationService and InstanceService on mux.
 func (s *services) mountOrganizations(mux *http.ServeMux, opts ...connect.HandlerOption) {
-	life := s.lifecycle()
-	inst := instance.New(s.pool, s.Identity, life, s.Support, instanceAudit{s.Audit})
-	inst.Limits, life.RestoreLimit = s.Limits, inst.RestoreLimit
 	mux.Handle(werbotv1connect.NewOrganizationServiceHandler(
-		organizationService{orgdomain.NewHandler(s.Domains), instance.NewOrgHandler(inst), orglife.NewLifecycleHandler(life)}, opts...))
-	mux.Handle(werbotv1connect.NewInstanceServiceHandler(instance.NewHandler(inst), opts...))
+		organizationService{orgdomain.NewHandler(s.Domains), instance.NewOrgHandler(s.instance), orglife.NewLifecycleHandler(s.life)}, opts...))
+	mux.Handle(werbotv1connect.NewInstanceServiceHandler(instance.NewHandler(s.instance), opts...))
+}
+
+// newOrganizations builds what suspends, deletes and creates organizations.
+func (s *services) newOrganizations() {
+	s.life = s.lifecycle()
+	s.instance = instance.New(s.pool, s.Identity, s.life, s.Support, instanceAudit{s.Audit})
+	s.instance.Limits, s.life.RestoreLimit = s.Limits, s.instance.RestoreLimit
+}
+
+// registerIdle adds the jobs that delete idle organizations and returns the periodic one.
+// They send through mailer, which must have a mail server (cfg.SMTP), else nobody is warned.
+func (s *services) registerIdle(workers *river.Workers, cfg config.Config, mailer notify.Mailer) []*river.PeriodicJob {
+	deps := orglife.IdleDeps{Cloud: s.Limits.Cloud, Emails: emailQueue{s, s.Box}, WebURL: cfg.WebURL,
+		Plan: func(ctx context.Context, orgID uuid.UUID) (orglife.IdlePlan, error) {
+			return s.Limits.ForDeletion(ctx, orgID)
+		}}
+	if cfg.SMTP.Host != "" {
+		deps.Send = func(ctx context.Context, to, template string, data map[string]string) error {
+			subject, html, err := notify.Render(template, data)
+			if err != nil {
+				return err
+			}
+			return mailer.Send(ctx, to, subject, html)
+		}
+	}
+	return orglife.RegisterIdle(workers, orglife.NewIdle(s.life, deps, s.Logger))
 }
 
 func (s *services) lifecycle() *orglife.Lifecycle {

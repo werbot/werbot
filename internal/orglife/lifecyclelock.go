@@ -17,10 +17,10 @@ type lockedOrg struct {
 	id          uuid.UUID
 	name, state string
 	purging     bool
-	// deletedByOwner: who asked for the deletion has the role owner. It is false
-	// after a deletion by an instance admin, whoever that is, and when the account
-	// is gone: deleted_by is NULL then.
-	deletedByOwner bool
+	// ownerRestores: who asked for the deletion has the role owner, or nobody did,
+	// because the organization was idle. It is false after a deletion by an instance
+	// admin, whoever that is, and when the account is gone: deleted_by is NULL then.
+	ownerRestores bool
 }
 
 // lockOrg locks the row of orgID as a start of an export does (exportDue).
@@ -28,7 +28,8 @@ func lockOrg(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (lockedOrg, error)
 	o := lockedOrg{id: orgID}
 	err := tx.QueryRow(ctx, `SELECT name, state, purge_started_at IS NOT NULL,
 			EXISTS (SELECT 1 FROM membership m WHERE m.org_id = o.id AND m.user_id = o.deleted_by AND m.role = 'owner')
-		FROM organization o WHERE id = $1 FOR NO KEY UPDATE OF o`, orgID).Scan(&o.name, &o.state, &o.purging, &o.deletedByOwner)
+				OR coalesce(purge_report->>'reason' = 'idle', false)
+		FROM organization o WHERE id = $1 FOR NO KEY UPDATE OF o`, orgID).Scan(&o.name, &o.state, &o.purging, &o.ownerRestores)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, errOrgNotFound
 	}

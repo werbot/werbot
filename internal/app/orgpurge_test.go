@@ -21,7 +21,7 @@ func TestPurgeJobRegistered(t *testing.T) {
 	assert.Contains(t, kinds, "orglife.purge_own")
 	assert.True(t, tenancy.SystemJobs[orglife.PurgeArgs{}.Kind()])
 	assert.False(t, tenancy.SystemJobs[orglife.PurgeOwnArgs{}.Kind()])
-	assert.Len(t, tenancy.SystemJobs, 25)
+	assert.Len(t, tenancy.SystemJobs, 26)
 
 	var ids []string
 	for _, p := range s.d.periodic {

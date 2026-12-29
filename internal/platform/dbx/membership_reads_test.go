@@ -75,6 +75,9 @@ var membershipReads = map[string]membershipRead{
 
 	"internal/orglife/detach.go lockChild":               {permanent, "support does not own the child"},
 	"internal/orglife/exportrows.go writeRows":           {permanent, "support is not among the exported users"},
+	"internal/orglife/idlenotice.go notice":              {owners, "the letter goes to an owner"},
+	"internal/orglife/idlenotice.go ownersOf":            {owners, "the letters go to the owners"},
+	"internal/orglife/idlerule.go idleRule":              {"2 permanent, 1 marked, 0 not expired (5 mentions)", "owners twice; use by support does not count, but support that is there now stops the deletion"},
 	"internal/orglife/lifecyclelock.go lockAsOwner":      {owners, "who asks is still an owner"},
 	"internal/orglife/lifecyclelock.go lockOrg":          {owners, "an owner asked for the deletion"},
 	"internal/orglife/lifecycledelete.go deletable":      {permanent, "support does not manage the installation from here"},

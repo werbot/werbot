@@ -125,6 +125,8 @@ The River `recordings` queue (2 workers) runs the jobs that wait for the buckets
 
 `orglife.purge` (hourly, a system job in the `maintenance` queue) makes exports whose 7 days are over `expired` and those that no job will finish `failed` with the code `interrupted`, and deletes the objects of expired and failed exports from the storage of the installation. For objects in an own bucket it queues `orglife.purge_own`, one job for the organization in `org_export_own`. An object that cannot be deleted, or that a lock keeps, stays in `org_export.object_key` and is tried again an hour later. Then it purges deleted organizations whose date has come (`internal/orglife/purger.go`), up to 5 minutes for each. Old exports get at most 3 of the 9 minutes of a run. When only time is missing, the job comes back after a minute.
 
+`orglife.idle` (on start, then daily, a system job in the `maintenance` queue) warns the owners of [idle organizations](organization-data.md#idle-organizations-in-a-cloud) in a cloud and deletes these organizations later. Its memory is the audit log: `instance.idle_count` of the first run and `organization.idle_notice` of each letter. `orglife.idle_notice` (one for each owner, in the `email` queue behind all other emails) sends the letter itself instead of queuing a `send_email` job, because its event may be written only after the mail server has accepted the letter. River tries it 10 times within about four hours. While it waits, `orglife.idle` neither queues another one nor deletes the organization.
+
 Background jobs on the River `feeds` queue (one worker) need outbound HTTPS from the server:
 
 - `blocklist.refresh` (on start, then daily) downloads the FireHOL level 1 list from `raw.githubusercontent.com`; listed IPs are always denied.

@@ -140,7 +140,7 @@ func (l *Lifecycle) Resume(ctx context.Context, admin principal.Principal, orgID
 }
 
 // Restore takes the deletion of the organization of its owner p back, unless
-// its purge has begun, only an instance admin may do it (lockedOrg.deletedByOwner)
+// its purge has begun, only an instance admin may do it (lockedOrg.ownerRestores)
 // or RestoreLimit refuses.
 func (l *Lifecycle) Restore(ctx context.Context, p principal.Principal) error {
 	var check func(pgx.Tx) error
@@ -159,7 +159,7 @@ func (l *Lifecycle) Restore(ctx context.Context, p principal.Principal) error {
 			return orgstate.ErrPurging
 		case o.state != orgstate.PendingDeletion:
 			return errNotPending
-		case !o.deletedByOwner:
+		case !o.ownerRestores:
 			return errAdminRestores
 		}
 		if check != nil {

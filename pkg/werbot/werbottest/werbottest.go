@@ -199,7 +199,7 @@ func (s *Server) gatewayOnline() bool {
 
 // coreQueues are the queues of the core job kinds a module test runs.
 var coreQueues = map[string]string{"idp.recheck": jobs.QueueIdP, "approval.expire": jobs.QueueMaintenance,
-	"orglife.reseal": jobs.QueueMaintenance, "orglife.purge": jobs.QueueMaintenance}
+	"orglife.reseal": jobs.QueueMaintenance, "orglife.purge": jobs.QueueMaintenance, "orglife.idle": jobs.QueueMaintenance}
 
 // RunJob inserts the module job kind ("<module>.<name>") with args in the
 // queue ee_<module>, or a core kind of coreQueues in its core queue, and

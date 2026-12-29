@@ -25,7 +25,7 @@ type Mailer interface {
 // SendEmailArgs is the send_email job. Template is "invite", "owner_invited", "password_reset",
 // "email_change", "email_taken", "account_deletion", "access_request", "access_requests_waiting", "access_decision", "break_glass",
 // "agent_alert", "host_cert_expiring", "gateway_version_notice", "audit_sink_failing", "license_expiring",
-// "license_over_limit", "support_access_requested", "support_access_emergency" or "msp_access_started" (or a module
+// "license_over_limit", "support_access_requested", "support_access_emergency", "msp_access_started" or "org_idle_deleted" (or a module
 // template of AddTemplate); SealedData is the secretbox-sealed JSON of the template data, so links with one-time
 // tokens never sit in river_job in clear. Ref is what the email is about when
 // somebody has to know that it was not sent (Worker.Failed).
@@ -94,6 +94,8 @@ var subjects = map[string]func(d map[string]string) string{
 		return "Support access requested for " + d["org"]
 	},
 	"msp_access_started":       func(d map[string]string) string { return "MSP " + d["msp"] + " started access to " + d["org"] },
+	"org_idle_notice":          func(d map[string]string) string { return d["org"] + " will be deleted: sign in by " + d["until"] },
+	"org_idle_deleted":         func(d map[string]string) string { return d["org"] + " was deleted: nobody used it" },
 	"support_access_emergency": func(d map[string]string) string { return "Emergency support access to " + d["org"] + " started" },
 }
 

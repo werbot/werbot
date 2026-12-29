@@ -102,6 +102,9 @@ func TestSiteCloudPages(t *testing.T) {
 	assert.Contains(t, lifecycle, fmt.Sprintf("| Time to download a finished export | %d days |", orglife.ExportTTL/day))
 	assert.Contains(t, lifecycle, fmt.Sprintf("| Time to restore a deleted organization | %d days |", orglife.PendingDeletion/day))
 
+	assert.Contains(t, lifecycle, fmt.Sprintf("| Time without any use before the letter | %d days |", orglife.IdleAfter/day))
+	assert.Contains(t, lifecycle, fmt.Sprintf("| Time to sign in after the letter | %d days |", orglife.IdleNotice/day))
+
 	_, billing := sitePage(t, dir+"billing.md")
 	for _, want := range []string{
 		"14-day trial", "14 days", fmt.Sprintf("%d organizations on Free", instance.FreeOrgsPerOwner),
