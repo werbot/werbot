@@ -27,6 +27,7 @@ type HostRPC struct {
 // NewHostRPC returns the HostService handler.
 func NewHostRPC(h *Hosts) *HostRPC { return &HostRPC{h: h} }
 
+// manager is the caller when it may manage gateways and hosts: an owner or admin.
 func manager(ctx context.Context) (principal.Principal, error) {
 	return principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
 }

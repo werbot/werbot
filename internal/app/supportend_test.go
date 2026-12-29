@@ -104,7 +104,7 @@ func TestSupportHeldRequests(t *testing.T) {
 	requestPolicy(t, signIn(t, s.url, "alice@example.com"), "ask", false, box)
 	requests := []struct{ procedure, body string }{
 		{"/werbot.v1.MemberService/ListMembers", "{}"},
-		{testSink, idBody(uuid.New())},
+		{testSink, byID(uuid.New())},
 		{"/werbot.v1.AccessRequestService/CreateRequest", `{"resourceId": "` + box.String() + `", "reason": "a look"}`},
 	}
 	rows := func(p supportPerson) []int {

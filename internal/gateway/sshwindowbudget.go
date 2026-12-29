@@ -39,8 +39,6 @@ type windowBudget struct {
 	recomputing      atomic.Bool  // a recompute is already running (single-flight)
 	lastReco         atomic.Int64 // UnixNano of the last recompute; rate-limits the non-forced read-path trigger
 
-	invMargin atomic.Int64 // min(Λ before reset − measured T) across recomputes; must stay ≥ 0 (Λ never undercounts T)
-
 	gauge    atomic.Pointer[metrics.Gauge]   // werbot_gateway_ssh_window_bytes; nil until attached
 	refusedC atomic.Pointer[metrics.Counter] // werbot_gateway_ssh_window_refused_total
 	logger   atomic.Pointer[slog.Logger]
@@ -70,9 +68,7 @@ func (b *windowBudget) evictedOf(person uuid.UUID) int64 {
 
 func newWindowBudget() *windowBudget {
 	limit, _ := MemoryShares(debug.SetMemoryLimit(-1))
-	b := &windowBudget{limit: limit, conns: map[*connWindow]*connTrack{}, relief: make(chan struct{}), evicted: map[uuid.UUID]int64{}, drainingBy: map[uuid.UUID]int64{}, shed: map[*windowChannel]struct{}{}}
-	b.invMargin.Store(1 << 62) // starts high; each recompute lowers it to the min Λ−T margin seen
-	return b
+	return &windowBudget{limit: limit, conns: map[*connWindow]*connTrack{}, relief: make(chan struct{}), evicted: map[uuid.UUID]int64{}, drainingBy: map[uuid.UUID]int64{}, shed: map[*windowChannel]struct{}{}}
 }
 
 // chargeShedLocked charges ch, an evicted channel, with bytes to the total and to its owner,

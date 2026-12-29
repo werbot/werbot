@@ -84,7 +84,7 @@ func parseAppsCert(domain string, certPEM, keyPEM []byte, now time.Time) (chain 
 // SetAppsDomain sets the apps domain of a pool of the caller's organization
 // with its wildcard certificate; the key is sealed. Owners and admins only.
 func (g *Gateways) SetAppsDomain(ctx context.Context, in SetAppsDomainInput) (Gateway, error) {
-	p, err := gatewayAdmin(ctx)
+	p, err := manager(ctx)
 	if err != nil {
 		return Gateway{}, err
 	}

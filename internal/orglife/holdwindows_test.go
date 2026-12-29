@@ -27,7 +27,7 @@ func TestHoldWindows(t *testing.T) {
 	assert.Empty(t, got)
 
 	r.holdsTable(t)
-	r.asOwner(t, "ALTER TABLE ee_legal_hold ADD from_ts timestamptz NOT NULL, ADD to_ts timestamptz NOT NULL")
+	r.migrate(t, "ALTER TABLE ee_legal_hold ADD from_ts timestamptz NOT NULL, ADD to_ts timestamptz NOT NULL")
 	from := time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
 	want := []recordings.Window{{OrgID: r.a.ID, From: from, To: from.AddDate(0, 1, 0)}, {OrgID: r.b.ID, From: from.AddDate(1, 0, 0), To: from.AddDate(2, 0, 0)}}
 	for _, w := range want {
@@ -46,11 +46,11 @@ func TestHoldWindows(t *testing.T) {
 		broken[name] = sql
 	}
 	for name, sql := range broken {
-		r.asOwner(t, sql[0])
+		r.migrate(t, sql[0])
 		got, err = windows()
 		require.ErrorContains(t, err, "legal holds in the table public.ee_legal_hold: ", name)
 		assert.Empty(t, got, name)
-		r.asOwner(t, sql[1])
+		r.migrate(t, sql[1])
 		got, err = windows()
 		require.NoError(t, err, "control: %s", name)
 		assert.Len(t, got, 2)
@@ -75,7 +75,7 @@ func TestLockHoldWindows(t *testing.T) {
 	assert.Empty(t, got)
 
 	r.holdsTable(t)
-	r.asOwner(t, "ALTER TABLE ee_legal_hold ADD from_ts timestamptz NOT NULL DEFAULT now(), ADD to_ts timestamptz NOT NULL DEFAULT now()")
+	r.migrate(t, "ALTER TABLE ee_legal_hold ADD from_ts timestamptz NOT NULL DEFAULT now(), ADD to_ts timestamptz NOT NULL DEFAULT now()")
 	r.exec(t, "INSERT INTO ee_legal_hold (org_id) VALUES ($1), ($2)", r.a.ID, r.b.ID)
 	for _, sql := range []string{"INSERT INTO ee_legal_hold (org_id) SELECT org_id FROM ee_legal_hold LIMIT 1", "UPDATE ee_legal_hold SET to_ts = to_ts + interval '1 day'",
 		"UPDATE ee_legal_hold SET released_at = now()"} {
@@ -116,7 +116,7 @@ func TestHoldsOf(t *testing.T) {
 	assert.Empty(t, none)
 
 	r.holdsTable(t)
-	r.asOwner(t, "ALTER TABLE ee_legal_hold ADD user_ids uuid[] NOT NULL DEFAULT '{}', ADD id uuid NOT NULL DEFAULT uuidv7()")
+	r.migrate(t, "ALTER TABLE ee_legal_hold ADD user_ids uuid[] NOT NULL DEFAULT '{}', ADD id uuid NOT NULL DEFAULT uuidv7()")
 	seen := map[string]string{}
 	for _, step := range []struct {
 		sql     string
@@ -159,9 +159,9 @@ func TestHoldsOf(t *testing.T) {
 		return nil
 	}))
 	for name, sql := range unreadableHolds {
-		r.asOwner(t, sql[0])
+		r.migrate(t, sql[0])
 		_, err = of(false)
 		require.ErrorContains(t, err, "legal holds in the table public.ee_legal_hold: ", name)
-		r.asOwner(t, sql[1])
+		r.migrate(t, sql[1])
 	}
 }

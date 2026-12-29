@@ -82,14 +82,9 @@ func NewGateways(pool *pgxpool.Pool, ca CertIssuer, keys *orgkey.Keys, webURL st
 	return &Gateways{pool: pool, ca: ca, keys: keys, webURL: webURL, portion: clearPortion}
 }
 
-// gatewayAdmin is the caller when it may manage gateways: an owner or admin.
-func gatewayAdmin(ctx context.Context) (principal.Principal, error) {
-	return principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
-}
-
 // admin runs fn in the caller's organization; only owners and admins pass.
 func (g *Gateways) admin(ctx context.Context, fn func(principal.Principal, *dbq.Queries, pgx.Tx) error) error {
-	p, err := gatewayAdmin(ctx)
+	p, err := manager(ctx)
 	if err != nil {
 		return err
 	}

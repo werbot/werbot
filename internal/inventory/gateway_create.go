@@ -61,7 +61,7 @@ func (g *Gateways) Create(ctx context.Context, name string) (Gateway, error) {
 	if n := utf8.RuneCountInString(name); n < 1 || n > maxGatewayName {
 		return Gateway{}, invalid("gateway name must be 1 to %d characters", maxGatewayName)
 	}
-	p, err := gatewayAdmin(ctx)
+	p, err := manager(ctx)
 	if err != nil {
 		return Gateway{}, err
 	}

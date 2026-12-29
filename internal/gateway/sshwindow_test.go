@@ -529,7 +529,6 @@ func TestWindowBudgetEvictionLogsTopHolders(t *testing.T) {
 // tests drive recomputeAndEvict explicitly.
 func newTestBudget(limit int64) *windowBudget {
 	b := &windowBudget{limit: limit, conns: map[*connWindow]*connTrack{}, relief: make(chan struct{}), evicted: map[uuid.UUID]int64{}, drainingBy: map[uuid.UUID]int64{}, shed: map[*windowChannel]struct{}{}}
-	b.invMargin.Store(1 << 62)
 	b.lastReco.Store(time.Now().UnixNano())
 	return b
 }

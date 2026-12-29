@@ -123,9 +123,6 @@ func (b *windowBudget) recomputeAndEvict(now time.Time) ([]*windowChannel, []*co
 		stalled = b.stalledLocked(now, pinned)
 		b.wireSince.Add(-start)            // subtract, never zero: keeps input that arrived during the pass
 		b.payloadReadSince.Add(-readStart) // subtract, never zero: keeps reads during the pass
-		if m := b.live() - pinned; m < b.invMargin.Load() {
-			b.invMargin.Store(m) // right after the reset, with no new reads, Λ must be ≥ T: margin ≥ 0
-		}
 		b.lastReco.Store(now.UnixNano())
 		logNow = len(chVictims)+len(connVictims) > 0 && now.Sub(b.lastLog) >= windowLogEvery
 		if logNow {

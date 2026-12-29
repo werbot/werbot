@@ -10,22 +10,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/sdk/recordings"
 )
-
-// asOwner runs sql as the owner of the tables, as the migrations of a module do.
-func (r *rig) asOwner(t *testing.T, sql string) {
-	t.Helper()
-	_, err := dbtest.OwnerPool(t, r.pool).Exec(t.Context(), sql)
-	require.NoError(t, err, sql)
-}
 
 // holdsTable adds a table of the form that the module worm gives it; werbot-ee tests
 // with that of its migrations.
 func (r *rig) holdsTable(t *testing.T) {
 	t.Helper()
-	r.asOwner(t, `CREATE TABLE ee_legal_hold (org_id uuid NOT NULL REFERENCES organization ON DELETE CASCADE, released_at timestamptz);
+	r.migrate(t, `CREATE TABLE ee_legal_hold (org_id uuid NOT NULL REFERENCES organization ON DELETE CASCADE, released_at timestamptz);
 		SELECT werbot_org_rls('ee_legal_hold')`)
 }
 
@@ -61,9 +53,9 @@ func TestDeleteBlockedByHoldInDatabase(t *testing.T) {
 	r.deletes(t, month, "control: released, and one of B")
 
 	for name, sql := range unreadableHolds {
-		r.asOwner(t, sql[0])
+		r.migrate(t, sql[0])
 		r.refused(t, refusedUnread, name)
-		r.asOwner(t, sql[1])
+		r.migrate(t, sql[1])
 		r.deletes(t, month, "control: "+name)
 	}
 	assert.Contains(t, r.log.String(), "legal holds in the table public.ee_legal_hold: ")
@@ -145,11 +137,11 @@ func TestPurgeBlockedByHoldInDatabase(t *testing.T) {
 			r := newPurgerRig(t)
 			r.holdsTable(t)
 			before := r.rig.named(t, r.a.ID)
-			r.asOwner(t, sql[0])
+			r.migrate(t, sql[0])
 			require.False(t, r.run(t))
 			assert.Equal(t, []string{blocked + "legal_holds_unreadable"}, r.events(t))
 			assert.Contains(t, r.log.String(), "legal holds in the table public.ee_legal_hold: ")
-			r.asOwner(t, sql[1])
+			r.migrate(t, sql[1])
 			r.requireUntouched(t, before, name)
 			require.False(t, r.run(t))
 			r.requirePurged(t)

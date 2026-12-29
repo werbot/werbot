@@ -43,7 +43,7 @@ func TestPanicWhereASlotChangesHands(t *testing.T) {
 			time.Sleep(100 * time.Millisecond) // a second release comes after the first
 			require.Equal(t, 1, e.p.active.used(), "the slot of the other connection")
 			require.Equal(t, []uuid.UUID{waits}, e.p.active.ids())
-			require.Equal(t, tc.ends, e.reasons())
+			require.Equal(t, tc.ends, e.endReasons())
 			require.Contains(t, scrape(t, e.reg), panicsTotal+"1\n")
 		})
 	}

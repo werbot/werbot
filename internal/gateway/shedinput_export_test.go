@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"log/slog"
-	"os/exec"
 	"testing"
 	"time"
 
@@ -42,12 +41,6 @@ func NewShedFront(t *testing.T, c Connector, cfg []byte) *ShedFront {
 func (f *ShedFront) Client(t *testing.T) *gossh.Client {
 	t.Helper()
 	return f.e.client(t, "alice+flood")
-}
-
-// OpenSSH makes commands of ssh on the resource.
-func (f *ShedFront) OpenSSH(t *testing.T) func(args ...string) *exec.Cmd {
-	t.Helper()
-	return f.e.openSSH(t)
 }
 
 // Shed sheds the channel that got more than n bytes of input, as a pass over the limit does.

@@ -69,12 +69,12 @@ type Apps interface {
 // AppClient is an application client without its secret; RotatedAt is nil
 // until the secret is rotated.
 type AppClient struct {
-	ID, OrgID, ResourceID uuid.UUID
-	ClientID              string
-	RedirectURIs          []string
-	PKCE                  bool
-	CreatedAt             time.Time
-	RotatedAt             *time.Time
+	OrgID, ResourceID uuid.UUID
+	ClientID          string
+	RedirectURIs      []string
+	PKCE              bool
+	CreatedAt         time.Time
+	RotatedAt         *time.Time
 }
 
 var (
@@ -291,6 +291,6 @@ func (p *Provider) newAppSecret(ctx context.Context, orgID uuid.UUID) (secret st
 
 // appClientOf is the AppClient of a row.
 func appClientOf(r dbq.OidcAppClient) AppClient {
-	return AppClient{ID: r.ID, OrgID: r.OrgID, ResourceID: r.ResourceID, ClientID: r.ClientID, RedirectURIs: r.RedirectUris,
+	return AppClient{OrgID: r.OrgID, ResourceID: r.ResourceID, ClientID: r.ClientID, RedirectURIs: r.RedirectUris,
 		PKCE: r.Pkce, CreatedAt: r.CreatedAt, RotatedAt: r.RotatedAt}
 }

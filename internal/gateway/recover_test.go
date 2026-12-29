@@ -179,7 +179,7 @@ func TestPanicEndsOneConnection(t *testing.T) {
 				time.Sleep(20 * time.Millisecond)
 			}
 			require.LessOrEqual(t, runtime.NumGoroutine(), before, "goroutines")
-			require.Eventually(t, func() bool { return slices.Equal(tc.ends, e.reasons()) }, 5*time.Second, 5*time.Millisecond, "%v", e.reasons())
+			require.Eventually(t, func() bool { return slices.Equal(tc.ends, e.endReasons()) }, 5*time.Second, 5*time.Millisecond, "%v", e.endReasons())
 			require.Error(t, startShell(t, other), "the connector runs and fails")
 			require.Contains(t, scrape(t, e.reg), panicsTotal+"1\n")
 
@@ -190,16 +190,6 @@ func TestPanicEndsOneConnection(t *testing.T) {
 			require.NotContains(t, log, "s3cret-value")
 		})
 	}
-}
-
-// reasons are the ends of sessions the server got.
-func (e *sshEnv) reasons() (out []string) {
-	e.f.with(func(f *fakeControl) {
-		for _, end := range f.ends {
-			out = append(out, end.reason)
-		}
-	})
-	return out
 }
 
 // tracked is how many connections b counts.

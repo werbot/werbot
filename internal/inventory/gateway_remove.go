@@ -98,7 +98,7 @@ type removal struct {
 // most, and deletes. It returns how many had not finished. A removal that fails opens the
 // instances again; the mark of a server that dies loses its force after 30 s.
 func (g *Gateways) remove(ctx context.Context, r *removal) (int, error) {
-	p, err := gatewayAdmin(ctx)
+	p, err := manager(ctx)
 	if err != nil {
 		return 0, err
 	}

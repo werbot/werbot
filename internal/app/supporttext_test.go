@@ -101,15 +101,15 @@ func TestSupportMarkForCustomer(t *testing.T) {
 		VALUES ($1, $2, $3, '10.0.0.1', 'exec', 'uptime', $4)`, s.customer.ID, s.staff, s.customer.Resource, s.request)
 	const get = "/werbot.v1.SessionService/GetSession"
 	mark := `"supportRequestId":"` + s.request.String() + `"`
-	assert.Contains(t, s.ok(t, s.owner, get, idBody(own)), mark)
-	assert.NotContains(t, s.ok(t, s.owner, get, idBody(s.customer.Session)), "supportRequestId")
+	assert.Contains(t, s.ok(t, s.owner, get, byID(own)), mark)
+	assert.NotContains(t, s.ok(t, s.owner, get, byID(s.customer.Session)), "supportRequestId")
 	assert.Contains(t, s.ok(t, s.owner, "/werbot.v1.SessionService/ListSessions", "{}"), mark)
 
-	seen := s.ok(t, s.support, get, idBody(own))
+	seen := s.ok(t, s.support, get, byID(own))
 	assert.Contains(t, seen, `"command":"uptime"`)
 	assert.NotContains(t, seen, "textHidden")
-	assert.Contains(t, s.ok(t, s.support, get, idBody(s.customer.Session)), `"textHidden":true`)
-	assert.NotContains(t, s.ok(t, s.owner, get, idBody(s.customer.Session)), "textHidden")
+	assert.Contains(t, s.ok(t, s.support, get, byID(s.customer.Session)), `"textHidden":true`)
+	assert.NotContains(t, s.ok(t, s.owner, get, byID(s.customer.Session)), "textHidden")
 }
 
 // TestSupportConfigFieldsAreDecided asks whether support may read a new text field of a

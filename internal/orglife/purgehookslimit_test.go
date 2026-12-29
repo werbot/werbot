@@ -54,7 +54,7 @@ func TestPurgeHoldsHaveNoLimit(t *testing.T) {
 		from, to func()
 	}{
 		{"legal_holds_unreadable", func() { r.holds = func(int) ([]recordings.Window, error) { return nil, broken } }, func() { r.holds = nil }},
-		{"legal_holds_unreadable", func() { r.asOwner(t, unreadableHolds["no right"][0]) }, func() { r.asOwner(t, unreadableHolds["no right"][1]) }},
+		{"legal_holds_unreadable", func() { r.migrate(t, unreadableHolds["no right"][0]) }, func() { r.migrate(t, unreadableHolds["no right"][1]) }},
 		{"legal_hold", func() { r.hold(t, r.a.ID) }, func() { r.release(t, r.a.ID) }},
 	} {
 		wait.from()
