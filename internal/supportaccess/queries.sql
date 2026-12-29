@@ -140,8 +140,8 @@ ORDER BY until DESC LIMIT 1;
 -- name: MSPParent :one
 -- The parent of the organization, and whether the person is an enabled owner or admin
 -- there; support of the parent is neither. After LockMemberships both stay so until the
--- transaction ends: a parent never changes. No row: the organization has none, or there is
--- no such organization.
+-- transaction ends: the parent changes only under the lock of the organization. No row:
+-- the organization has none, or there is no such organization.
 SELECT p.id, p.name, EXISTS (SELECT 1 FROM membership m WHERE m.org_id = p.id AND m.user_id = @user_id
     AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL AND m.support_request_id IS NULL) AS admin
 FROM organization o JOIN organization p ON p.id = o.parent_id WHERE o.id = @org_id;

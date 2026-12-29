@@ -123,6 +123,10 @@ func (x *orgRaces) memberOperations() []orgOperation {
 		})},
 		{"create an organization", x.create},
 		{raceCreateChild, x.by(raceParents, x.createChild)},
+		{raceDetach, x.by(raceMembers+" AND o.parent_id IS NOT NULL", func(ctx context.Context, _ *rand.Rand, p principal.Principal) error {
+			_, err := x.life.Detach(ctx, p.OrgID)
+			return err
+		})},
 	}
 }
 

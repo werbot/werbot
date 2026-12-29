@@ -138,7 +138,8 @@ Everything else about parents and children is in [Organizations of an MSP](msp.m
 - an owner revokes it;
 - support ends it;
 - the person loses the right of an instance admin, or one of their own memberships is disabled or removed, or their role in an organization of their own changes from owner or admin to member, or such an organization signs them out (a password reset included);
-- their account or your organization is deleted.
+- their account or your organization is deleted;
+- for an entry of an MSP: your organization is [detached](msp.md#detach-a-child) from it.
 
 The server refuses the next request at once. Sessions through a connected gateway end too: after a revoke within 2 seconds, with the end reason `terminated` or `access_revoked`; at the end of the time with the end reason `support_access` and the line `Session closed: support access ended`. A live view closes with [code `4003`](web-terminal.md#close-codes). After the end the gateway sends no more input to the target; what the machine of the target has already received stays there ([Ending sessions](jit.md#ending-sessions)).
 
@@ -154,7 +155,7 @@ Every event that support causes has `data.support_request_id`, with the exceptio
 | `support_access.emergency` | Support asked for an emergency access. |
 | `support_access.approve`, `.deny` | An owner decided. |
 | `support_access.start` | The access began. |
-| `support_access.end` | It ended. `data.reason` says why, such as `expired`, `ended` (by support), `account_deleted`, `organization_deleted`, `requester_disabled`, `requester_removed`, `requester_signed_out`, `requester_not_admin` or `msp_blocked` (the [MSP](msp.md#when-the-parent-loses-msp) was blocked). |
+| `support_access.end` | It ended. `data.reason` says why, such as `expired`, `ended` (by support), `account_deleted`, `organization_deleted`, `msp_detached`, `requester_disabled`, `requester_removed`, `requester_signed_out`, `requester_not_admin` or `msp_blocked` (the [MSP](msp.md#when-the-parent-loses-msp) was blocked). |
 | `support_access.revoke` | An owner ended it. |
 | `support_access.expire` | A request ran out without a decision, or nobody can use it any more. |
 | `support_access.withdraw` | Support took a request back. |
@@ -166,7 +167,7 @@ For an entry of an [MSP](msp.md#what-is-in-which-journal) the data also has `mod
 
 When somebody closes an access that was already over, `data.access_lost` says why it ended.
 
-The audit log of the installation has `instance.support_access.request`, `.emergency`, `.withdraw` and `.notify_failed`, with the organization and without the reason of the request. It has `.end` when support ends the access itself, and `.end` or `.expire` when the organization is deleted or its MSP is blocked. Decisions of an owner and an end by the clock are only in the audit log of the organization.
+The audit log of the installation has `instance.support_access.request`, `.emergency`, `.withdraw` and `.notify_failed`, with the organization and without the reason of the request. It has `.end` when support ends the access itself, and `.end` or `.expire` when the organization is deleted or detached from its MSP, or when its MSP is blocked. Decisions of an owner and an end by the clock are only in the audit log of the organization.
 
 ## My support requests
 

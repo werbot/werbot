@@ -203,6 +203,9 @@ func (o hostOrgs) SetLimit(ctx context.Context, childID uuid.UUID, limit sdk.Lim
 		if err := orgstate.LockNotDeleted(ctx, tx, childID); err != nil {
 			return err
 		}
+		if _, err := instance.GetChild(ctx, tx, p.OrgID, childID); err != nil { // detached meanwhile
+			return err
+		}
 		if err := limits.Set(ctx, tx, childID, limit, value, "msp:"+p.UserID.String()); err != nil {
 			return err
 		}

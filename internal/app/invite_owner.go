@@ -15,11 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/cli"
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/platform/config"
-	"github.com/werbot/werbot/internal/platform/db"
-	"github.com/werbot/werbot/internal/platform/logging"
 	"github.com/werbot/werbot/internal/platform/metrics"
-	"github.com/werbot/werbot/internal/platform/secretbox"
-	"github.com/werbot/werbot/internal/platform/tlsca"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/sdk"
 )
@@ -74,43 +70,23 @@ type invitedOwner struct {
 // does, for whether an owner can sign in depends on them, and starts none of them: the
 // emails wait in the queue for the server.
 func inviteOwner(ctx context.Context, env cli.Env, opts Options, mods []sdk.Module, orgID uuid.UUID, email string) (done invitedOwner, err error) {
-	cfg, err := config.Load(env.Getenv)
-	if err != nil {
-		return done, err
-	}
-	box, err := secretbox.New(cfg.SecretKey, cfg.PreviousSecretKeys)
-	if err != nil {
-		return done, err
-	}
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
-	if err != nil {
-		return done, err
-	}
-	defer pool.Close()
-	ca, err := tlsca.LoadOrCreate(ctx, tlsca.PostgresStore(pool), box) // the server has created it; another secret key fails here
-	if err != nil {
-		return done, err
-	}
-	logger, reg := logging.New(env.Stderr, "warn", cfg.LogFormat), metrics.NewRegistry()
-	s, err := newServices(ctx, cfg, pool, box, ca, nil, reg, logger) // no signer: nothing here writes a recording
-	if err != nil {
-		return done, err
-	}
-	defer s.Keys.Close()
-	if err := errors.Join(loadLicenses(ctx, cfg, pool, s, opts.LicenseKeys, logger), s.Plans.SetSource(opts.OrgPlans)); err != nil {
-		return done, err
-	}
-	host, err := initModules(ctx, http.NewServeMux(), pool, s, mods, &subscriptions{}, reg, cfg.AuditRetention, cfg.SafeHTTPAllow, logger)
-	if err != nil {
-		return done, err
-	}
-	defer host.Close()
-	standing, _, err := marksOf(cfg, pool).Look(ctx) // it changes nothing, so before the invitation
-	if err != nil {
-		return done, err
-	}
-	done.waits = heldMail(standing)
-	done.OperatorInvite, err = s.Identity.InviteOwnerByOperator(ctx, orgID, email)
+	err = withServices(ctx, env, func(cfg config.Config, s *services, reg *metrics.Registry) error {
+		if err := errors.Join(loadLicenses(ctx, cfg, s.pool, s, opts.LicenseKeys, s.Logger), s.Plans.SetSource(opts.OrgPlans)); err != nil {
+			return err
+		}
+		host, err := initModules(ctx, http.NewServeMux(), s.pool, s, mods, &subscriptions{}, reg, cfg.AuditRetention, cfg.SafeHTTPAllow, s.Logger)
+		if err != nil {
+			return err
+		}
+		defer host.Close()
+		standing, _, err := marksOf(cfg, s.pool).Look(ctx) // it changes nothing, so before the invitation
+		if err != nil {
+			return err
+		}
+		done.waits = heldMail(standing)
+		done.OperatorInvite, err = s.Identity.InviteOwnerByOperator(ctx, orgID, email)
+		return err
+	})
 	return done, err
 }
 

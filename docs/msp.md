@@ -6,7 +6,7 @@ Below, "parent" is the organization of the MSP and "child" is an organization th
 
 ## Parent and child
 
-There is one level: a child cannot have children (`child organization cannot have children`), and a parent cannot be a child. A child gets its parent when the MSP creates it. After that nobody can move it to another parent or detach it, and an organization that exists already cannot become a child.
+There is one level: a child cannot have children (`child organization cannot have children`), and a parent cannot be a child. A child gets its parent when the MSP creates it. After that nobody can move it to another parent, only whoever runs the server can [detach it](#detach-a-child), and an organization that exists already cannot become a child.
 
 A child is an ordinary organization in everything else. It has its own members, sign-in, keys, recordings and settings, and PostgreSQL keeps its rows apart from those of the parent. In the cloud it has its own plan and its own subscription.
 
@@ -143,7 +143,7 @@ Single sign-on that the child requires does not apply to an entry.
 
 ## When an access ends
 
-An access ends at its time, when an owner of the child revokes it, when the MSP admin ends it, or when the child is deleted. It also ends at once when the person
+An access ends at its time, when an owner of the child revokes it, when the MSP admin ends it, or when the child is deleted or [detached](#detach-a-child). It also ends at once when the person
 
 - is no longer an owner or admin of an organization in which they were one, also when the identity provider or SCIM changed the role;
 - is disabled in or removed from an organization of their own, or signed out by one;
@@ -161,11 +161,14 @@ A request of somebody who is no longer an owner or admin of the parent cannot be
 | `member.invite` | Child | The first owner was invited, or invited again. |
 | `settings.update` | Child | An owner changed **MSP access**, with the new value in `msp_access`. |
 | `msp.child.create`, `msp.child.invite`, `msp.child.limit`, `msp.child.enter` | Parent | Who of the MSP created a child, invited its owner, changed a quota or asked to enter. `msp.child.enter` is written with the request: with `approval` in `mode` it does not say that an owner approved it or that anybody entered. |
+| `organization.detach` | Child | Whoever runs the server [detached](#detach-a-child) the child: `msp_parent_org_id` and `msp_parent_org_name` of the former parent, and the quotas that went, in `limits`. |
+| `msp.child.detach` | Parent | A child was detached: `child_id` and `name`. |
 | `msp.report_key.rotate` | Parent | An owner made a new key for the signature of the usage report. |
 | `instance.org.create` | Installation | A child was created, with `parent_id`. |
-| `instance.support_access.*` | Installation | An entry was asked for or ended by the MSP, as for support. |
+| `instance.org.detach` | Installation | A child was detached, with the former parent in `parent_id`. |
+| `instance.support_access.*` | Installation | An entry was asked for or ended by the MSP, or ended because the child was detached, as for support. |
 
-The [usage report](https://docs.werbot.com/enterprise/msp/#usage-report) of the MSP has the number of people and agents active in each child for whole UTC days of the last 400 days, without today. A child whose data is being deleted or is gone is not in it, so the MSP downloads the report before that.
+The [usage report](https://docs.werbot.com/enterprise/msp/#usage-report) of the MSP has the number of people and agents active in each child for whole UTC days of the last 400 days, without today. A child whose data is being deleted or is gone is not in it, and neither is one that was detached, so the MSP downloads the report before that.
 
 What an MSP admin does during an entry is in the journal of the child, marked with `data.support_request_id`. It does not count as [use](usage.md#who-is-active) of the child and takes no place in its plan.
 
@@ -173,7 +176,38 @@ What an MSP admin does during an entry is in the journal of the child, marked wi
 
 The parent cannot delete a child. An owner of the child [deletes it](organizations.md#suspend-delete-and-restore-an-organization), or an instance admin, who is also the one to delete a child whose first owner never came.
 
-A parent cannot be deleted while it has a child: `organization has child organizations`. A child that waits for its deletion still counts, until its data is removed. That takes at least 30 days, and longer while a legal hold or a retention keeps its data. So the order is: delete every child, wait for the end of the purges, delete the parent. In the cloud [cancel the subscription of the parent first](https://docs.werbot.com/cloud/billing/#leave-as-an-msp), or it goes on being charged all that time.
+A parent cannot be deleted while it has a child: `organization has child organizations`. A child that waits for its deletion still counts, until its data is removed. That takes at least 30 days, and longer while a legal hold or a retention keeps its data. So the order is: delete every child, wait for the end of the purges, delete the parent. A child that wants to stay is [detached](#detach-a-child) instead, which takes effect at once. In the cloud [cancel the subscription of the parent first](https://docs.werbot.com/cloud/billing/#leave-as-an-msp), or it goes on being charged all that time.
+
+## Detach a child
+
+A customer who leaves the MSP keeps the organization: whoever runs the server takes it out from under the parent, after an owner of the child has asked for it. In the cloud that is the operator of the cloud. There is no button and no API for it.
+
+```sh
+werbot-server detach-organization <id>
+werbot-server detach-organization --yes <id>
+```
+
+The first command changes nothing: it names the organization and its MSP, or says why it is refused, and ends with an error. Compare both names with the request of the customer, then run it with `--yes`.
+
+With the compose files: `docker compose exec werbot /werbot-server detach-organization <id>`. The Enterprise binary is `werbot-ee`. An instance admin finds the id under **Instance, Organizations**. With `--yes` the command prints the names of both organizations and the quotas that it removed.
+
+**Before you run it with `--yes`, the MSP downloads its [usage report](https://docs.werbot.com/enterprise/msp/#usage-report).** The child leaves the report at once, also for the days before, and the MSP then has no numbers for its last invoice.
+
+What happens, all together or not at all:
+
+- The child has no parent any more. The MSP does not see it, cannot set a quota and cannot enter.
+- An access of the MSP that runs ends, and an entry that waits expires, with the reason `msp_detached`. Support of the installation is not touched.
+- The quotas of the MSP go, so the limits of the child's own plan apply. **MSP access** is on **Approval** again.
+- Everything else stays: people, resources, recordings, policies and, in the cloud, the plan and the subscription. **People of the MSP who are ordinary members or owners of the child stay too.** An owner of the child removes them.
+- In the cloud the child counts among the 3 organizations on Free of its owner again. An owner who has more keeps them all, but creates or restores no other one on Free.
+
+It is refused
+
+- when the organization has no parent (`organization has no parent`);
+- when it has no enabled owner, who alone could decide for it afterwards (`organization has no enabled owner`; one of the MSP's people who is an owner counts, so make sure that the customer has an owner of their own): [invite one](organizations.md#invite-an-owner-on-the-server) first, and run the command when they have accepted;
+- while the organization is blocked, waits for its deletion or is being purged. Resume or restore it first. A suspended one can be detached and stays suspended.
+
+No command brings the parent back. The values of the removed quotas are in the event `organization.detach`.
 
 ## When the parent loses `msp`
 
@@ -187,11 +221,11 @@ None of this suspends, blocks or freezes a child.
 
 While a child itself is blocked, the parent can neither enter it nor change its quotas. The child stays in the list and in the usage report.
 
-A parent without `msp` still cannot be deleted before its children.
+A parent without `msp` still cannot be deleted while it has children.
 
 ## Limits
 
 - In a parent organization that enforces SSO and has not verified the domain of its people, only an owner who signs in with a password can enter a child organization.
-- A customer who leaves the MSP cannot take the child out from under the parent. Until it is deleted, the parent sees its name, state and numbers and can set quotas. The owner can keep the MSP out: set **MSP access** to `approval`, deny its requests and remove its people from the members.
+- A customer who leaves the MSP cannot take the child out from under the parent alone: whoever runs the server [detaches it](#detach-a-child). Until then the parent sees its name, state and numbers and can set quotas. The owner can keep the MSP out: set **MSP access** to `approval`, deny its requests and remove its people from the members.
 - An access that runs outlives a change to `approval` and the loss of `msp`, by at most 4 hours.
 - [Limits of support access](support-access.md#limits), such as those of a gateway without its link to the server, apply to an entry too.

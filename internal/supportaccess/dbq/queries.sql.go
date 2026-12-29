@@ -749,8 +749,8 @@ type MSPParentRow struct {
 
 // The parent of the organization, and whether the person is an enabled owner or admin
 // there; support of the parent is neither. After LockMemberships both stay so until the
-// transaction ends: a parent never changes. No row: the organization has none, or there is
-// no such organization.
+// transaction ends: the parent changes only under the lock of the organization. No row:
+// the organization has none, or there is no such organization.
 func (q *Queries) MSPParent(ctx context.Context, arg MSPParentParams) (MSPParentRow, error) {
 	row := q.db.QueryRow(ctx, mSPParent, arg.UserID, arg.OrgID)
 	var i MSPParentRow

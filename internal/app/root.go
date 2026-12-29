@@ -76,6 +76,7 @@ func NewRootCommand(env cli.Env, opts Options) *cobra.Command {
 		recordingsCommand(env),
 		installationCommand(env),
 		inviteOwnerCommand(env, opts),
+		detachOrganizationCommand(env),
 		cli.VersionCommand(env),
 		&cobra.Command{
 			Use: "healthcheck", Short: "Probe /healthz of the local server", Args: cobra.NoArgs,

@@ -27,6 +27,7 @@ import (
 
 const (
 	raceCreateChild = "create a child organization"
+	raceDetach      = "detach a child organization"
 	raceParents     = raceOwners + " AND o.state = 'active' AND o.parent_id IS NULL"
 	// raceChildren is how many child organizations there are at most: they keep their
 	// parents from being deleted.

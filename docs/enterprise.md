@@ -223,4 +223,4 @@ Explaining command and plan approvals through an LLM is part of both editions an
 ## Roadmap
 
 - Multi-region: not planned.
-- Several organizations in one installation: available ([organizations.md](organizations.md)). Organizations under a parent organization: available with the module `msp` ([msp.md](msp.md)). There is one level, and a child cannot be moved or detached.
+- Several organizations in one installation: available ([organizations.md](organizations.md)). Organizations under a parent organization: available with the module `msp` ([msp.md](msp.md)). There is one level, and a child cannot be moved to another parent. Whoever runs the server can [detach it](msp.md#detach-a-child).

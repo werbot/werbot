@@ -145,7 +145,7 @@ A session that is running during the change keeps its recording in the gateway u
 
 An owner deletes the organization on **Organization, Organization data**, an instance admin under **Instance, Organizations**. Who can do what, the refusals and how to restore are in [organizations.md](organizations.md#suspend-delete-and-restore-an-organization). The data stays for at least 30 days. Then an hourly job, the purge, removes it for good. An active legal hold refuses a deletion. A suspended organization cannot release a hold, so an instance admin resumes it first ([organizations.md](organizations.md#suspend-delete-and-restore-an-organization)). A Community build [counts the holds of Enterprise too](organizations.md#legal-holds-after-a-move-back-to-community).
 
-First end the [support access](support-access.md), then delete. The organization of an MSP can be deleted only after [all its children](msp.md#delete-a-child-or-a-parent) are purged.
+First end the [support access](support-access.md), then delete. The organization of an MSP can be deleted only after [all its children](msp.md#delete-a-child-or-a-parent) are purged or [detached](msp.md#detach-a-child).
 
 Take what you need before the purge date:
 

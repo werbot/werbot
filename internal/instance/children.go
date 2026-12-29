@@ -13,8 +13,9 @@ import (
 )
 
 // The functions of this file work in the caller's tx, which runs as werbot_system. The
-// caller checks who may run them and audits who did it. A child stays a child of the same
-// parent, so what they answer about that holds without a lock.
+// caller checks who may run them and audits who did it. Only orglife.Lifecycle.Detach
+// takes a child away from its parent, under the lock of the child: whoever changes the child
+// asks once more after orgstate.LockNotDeleted.
 
 // errOrgNotFound has the text of orgstate.RequireActive: a stranger learns nothing.
 var errOrgNotFound = fmt.Errorf("organization not found: %w", apperr.ErrNotFound)

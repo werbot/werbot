@@ -3,6 +3,7 @@ package orglife
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,12 +37,15 @@ type lifeRig struct {
 // supportCalls is a Support that records its calls. internal/supportaccess tests the
 // real one.
 type supportCalls struct {
+	mu    sync.Mutex // two operations can meet
 	calls []string
 	on    func(tx pgx.Tx, call string) error // nil: nothing
 }
 
 func (s *supportCalls) called(tx pgx.Tx, call string, org uuid.UUID) error {
+	s.mu.Lock()
 	s.calls = append(s.calls, call+" "+org.String())
+	s.mu.Unlock()
 	if s.on == nil {
 		return nil
 	}
@@ -62,6 +66,10 @@ func (s *supportCalls) LockEntrants(_ context.Context, tx pgx.Tx, org uuid.UUID)
 
 func (s *supportCalls) OrgBlocked(_ context.Context, tx pgx.Tx, org uuid.UUID) (pgx.Tx, error) {
 	return tx, s.called(tx, "leave children", org)
+}
+
+func (s *supportCalls) OrgDetached(_ context.Context, tx pgx.Tx, org uuid.UUID) error {
+	return s.called(tx, "detach", org)
 }
 
 func newLifeRig(t *testing.T) *lifeRig {
@@ -126,7 +134,7 @@ func (r *lifeRig) pending(t *testing.T, org uuid.UUID, user *uuid.UUID) {
 	r.exec(t, "UPDATE organization SET state = 'pending_deletion', purge_after = now() + interval '30 days', deleted_by = $2 WHERE id = $1", org, user)
 }
 
-// notified runs do and returns the notifications of both channels it sent.
+// notified runs do and returns the notifications of the three channels it sent.
 func (r *lifeRig) notified(t *testing.T, do func()) (got []string) {
 	t.Helper()
 	cfg := dbtest.LoginPool(t, r.pool).Config().ConnConfig.Copy()
@@ -134,7 +142,7 @@ func (r *lifeRig) notified(t *testing.T, do func()) (got []string) {
 	conn, err := pgx.ConnectConfig(t.Context(), cfg)
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, conn.Close(context.WithoutCancel(t.Context()))) }()
-	for _, channel := range []string{pgnotify.OrgChanged, pgnotify.OrgStateChanged} {
+	for _, channel := range []string{pgnotify.OrgChanged, pgnotify.OrgStateChanged, pgnotify.OrgPlanChanged} {
 		_, err := conn.Exec(t.Context(), "LISTEN "+channel)
 		require.NoError(t, err)
 	}

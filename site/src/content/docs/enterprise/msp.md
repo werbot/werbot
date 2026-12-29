@@ -21,7 +21,7 @@ On your own installation, [verify the email domain](/sso/#verified-domains) of y
 
 If the invitation expired or went to a wrong address, use **Invite again** in the list. The earlier link stops working. This is possible until the first person has joined.
 
-You can create 20 organizations an hour. An organization cannot be moved to another MSP or detached from yours later.
+You can create 20 organizations an hour. An organization cannot be moved to another MSP. When the customer leaves you, whoever runs the server [detaches it](/msp/#detach-a-child). It is then gone from your usage report, also for past days, so download the report first.
 
 In the cloud a new organization is on [Free](/cloud/plans/), and its owner subscribes to another plan. Your subscription does not cover it. If you began with a trial, you can have at most 3 organizations of customers until the [first payment](/cloud/billing/#customers-of-an-msp) for your own subscription.
 
@@ -76,7 +76,7 @@ org_id,org_name,humans,agents,from,to
 
 The period is made of whole UTC days. `from` is in it and `to` is not, so October is `2026-10-01` to `2026-11-01`. Over the API both are midnights UTC, and another time is refused. The numbers are kept for 400 days, so `from` can be at most 400 days ago. `to` can be today at the latest: the present day is not over and is not in the report.
 
-Organizations whose data is being deleted or is gone are not in the report, whatever the period, and the report does not say that they are missing. Download the report of a period before that. The data of a deleted organization stays for [at least 30 days](/organization-data/#delete-the-organization).
+Organizations whose data is being deleted or is gone, and those that were [detached](/msp/#detach-a-child), are not in the report, whatever the period, and the report does not say that they are missing. Download the report of a period before that. The data of a deleted organization stays for [at least 30 days](/organization-data/#delete-the-organization).
 
 A name that a spreadsheet would read as a formula begins with `'` in the file.
 
@@ -102,4 +102,4 @@ The organizations of your customers keep working in each case, and quotas that a
 
 ## Delete
 
-Your customers delete their organizations themselves. You can delete yours only when none is left: `organization has child organizations`. One that was deleted counts until its data is removed, at least 30 days later. In the cloud [cancel your subscription first](/cloud/billing/#leave-as-an-msp).
+Your customers delete their organizations themselves. You can delete yours only when none is left under it: `organization has child organizations`. One that was deleted counts until its data is removed, at least 30 days later. In the cloud [cancel your subscription first](/cloud/billing/#leave-as-an-msp).

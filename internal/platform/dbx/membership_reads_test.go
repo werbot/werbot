@@ -73,6 +73,7 @@ var membershipReads = map[string]membershipRead{
 	"internal/modules/orgsparent.go parentName": {permanent, "support of the parent does not manage its children"},
 	"internal/modules/services.go recipients":   {permanent, "mail of modules by role"},
 
+	"internal/orglife/detach.go lockChild":               {permanent, "support does not own the child"},
 	"internal/orglife/exportrows.go writeRows":           {permanent, "support is not among the exported users"},
 	"internal/orglife/lifecyclelock.go lockAsOwner":      {owners, "who asks is still an owner"},
 	"internal/orglife/lifecyclelock.go lockOrg":          {owners, "an owner asked for the deletion"},

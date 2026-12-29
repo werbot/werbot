@@ -156,7 +156,8 @@ func (s *Service) AccountDeleted(ctx context.Context, tx pgx.Tx, userID uuid.UUI
 }
 
 // deleted is the end of an open request with status whose account or organization is
-// being deleted. No owner has denied a pending one, so it expires.
+// being deleted, or whose organization is being detached from its parent. No owner has
+// denied a pending one, so it expires.
 func deleted(status, reason string) closing {
 	c := byTheSystem(status, reason)
 	c.reason = reason
