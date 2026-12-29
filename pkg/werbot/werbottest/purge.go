@@ -75,3 +75,11 @@ func PurgeTables(t testing.TB, pool *pgxpool.Pool, org uuid.UUID) {
 	_, err := orglife.PurgeTables(context.Background(), pool, org)
 	require.NoError(t, err)
 }
+
+// KeysWithoutOrg lists, as "table.columns -> table", the foreign keys between two tables
+// with an org_id, those of modules too, that do not have org_id on both sides at the
+// same position.
+func KeysWithoutOrg(t testing.TB, tx pgx.Tx) []string {
+	t.Helper()
+	return dbtest.KeysWithoutOrg(t, tx)
+}
