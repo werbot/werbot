@@ -28,7 +28,7 @@ A person has one open request per organization at a time, and can send at most 5
 
 When the installation can send email, every enabled owner gets one with the reason. Open **Organization, Security, Support access** (the email links there) and open the request. The window shows who asks, the role, the duration, the reason, the ticket and [what support can and cannot do](#what-support-can-and-cannot-do).
 
-- **Approve** starts the access at once, for the duration that was asked. **Deny** refuses the request. If an owner denies a request of support, support cannot start an emergency access for 24 hours. The denial of an [MSP](#msp-access) request does not stop one.
+- **Approve** starts the access at once, for the duration that was asked. **Deny** refuses the request. If an owner denies the request, support cannot start an emergency access for 24 hours. The denial of an [MSP](#msp-access) request does not stop one.
 - **Revoke** ends a running access at any time.
 - Approve, Deny and Revoke ask for a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) if the owner has one or your organization requires it. Give every owner a second factor before you let support in.
 
