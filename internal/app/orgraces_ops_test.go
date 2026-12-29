@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -148,6 +149,9 @@ func (x *orgRaces) create(ctx context.Context, r *rand.Rand) error {
 		org, err = x.d.Identity.CreateOrganization(ctx, tx, uuid.NewString(), user)
 		return err
 	})
+	if connect.CodeOf(err) == connect.CodeUnavailable {
+		return errors.Join(err, apperr.ErrUnavailable) // as inviteToChild: another one holds the accounts
+	}
 	for range 3 {
 		if err == nil {
 			err = x.provision(ctx, org)
