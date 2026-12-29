@@ -4,7 +4,7 @@ Werbot keeps the rows of each organization apart inside PostgreSQL with row-leve
 
 ## Requirements
 
-- **PostgreSQL 18.7 or newer.** The server refuses to start on PostgreSQL older than 18 (`postgresql 18 or newer required`) and logs a warning on 18.0 to 18.6 (`postgresql older than 18.7 (CVE-2026-120154)`); the check runs at every start (`internal/platform/db/roles.go`). The compose files in `deploy/` use `postgres:18-alpine`, which follows the 18.x patch releases.
+- **PostgreSQL 18.7 or newer.** On an older one `werbot-server server`, `werbot-server migrate` and `werbot-server migrate --check` stop before they change anything, for example with `PostgreSQL 18.6 is too old: Werbot needs 18.7 or newer (CVE-2026-120154)` and what to do (`internal/platform/db/roles.go`). The compose files in `deploy/` use `postgres:18-alpine`, which follows the 18.x patch releases, but only `docker compose pull` fetches a newer one: `docker compose up -d` keeps the image that the host has.
 - **Roles.** The login of `WERBOT_DATABASE_URL` either may create roles (`CREATEROLE` or superuser), or a database administrator created them once with the SQL that `werbot-server migrate --print-roles-sql` prints ([Without CREATEROLE](#without-createrole)).
 - **PgBouncer in session mode only**, as before ([scaling.md](scaling.md#postgresql)): every pool connection keeps `SET ROLE werbot_app` for the session, and `LISTEN` and River need session mode too.
 
@@ -30,10 +30,11 @@ The error reads `database roles missing: run "werbot-server migrate --print-role
 
 `werbot-server server` and `werbot-server migrate` (Enterprise: `werbot-ee server` and `werbot-ee migrate`) run these steps under the start-up advisory lock, before any migration:
 
-1. Without the roles or the login's membership: create them when the login may create roles; otherwise stop with the error above.
-2. Grant schema `public` to the roles. A login that owns the werbot database grants it itself; a login that does not own it relies on the administrator's roles SQL, run in that database, and gets the error above until then.
-3. Give `werbot_owner` every object in schema `public` that the login owns: tables and partitions, views, materialized views, foreign tables, sequences that do not belong to a table column, functions, procedures, and enum, domain and composite types. Members of extensions stay with the extension.
-4. Check the roles ([Roles](#roles)).
+1. Check the version of PostgreSQL ([Requirements](#requirements)).
+2. Without the roles or the login's membership: create them when the login may create roles; otherwise stop with the error above.
+3. Grant schema `public` to the roles. A login that owns the werbot database grants it itself; a login that does not own it relies on the administrator's roles SQL, run in that database, and gets the error above until then.
+4. Give `werbot_owner` every object in schema `public` that the login owns: tables and partitions, views, materialized views, foreign tables, sequences that do not belong to a table column, functions, procedures, and enum, domain and composite types. Members of extensions stay with the extension.
+5. Check the roles ([Roles](#roles)).
 
 The steps run in one transaction, and a second run changes nothing. The migrations then run as `werbot_owner`. After start, every connection of the server's pool runs `SET ROLE werbot_app` with no organization: a query outside a transaction helper sees no organization row and may write none.
 

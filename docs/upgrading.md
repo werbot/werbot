@@ -134,7 +134,7 @@ Only owners create, change and delete OIDC identity providers ([sso.md](sso.md))
 
 This release keeps the rows of each organization apart in PostgreSQL with row-level security, in every edition ([database-roles.md](database-roles.md)). Check these changes before you upgrade:
 
-- **PostgreSQL 18.7.** The server refuses to start on PostgreSQL older than 18 and logs a warning on 18.0 to 18.6 (`postgresql older than 18.7 (CVE-2026-120154)`). Check the version with `SHOW server_version;` and update PostgreSQL to the newest 18.x first.
+- **PostgreSQL 18.7.** The new server does not start on an older one, also not on 18.0 to 18.6: `PostgreSQL 18.6 is too old: Werbot needs 18.7 or newer (CVE-2026-120154)`. It changes nothing in the database before that check. Look at the version with `SHOW server_version;` and update your own or a managed PostgreSQL to the newest 18.x first. With the compose files `docker compose pull` does it, as in the steps below ([Upgrade with Docker Compose](#upgrade-with-docker-compose)).
 - **Database roles.** The first start creates the roles `werbot_owner`, `werbot_app` and `werbot_system` when the login of `WERBOT_DATABASE_URL` may create roles. The compose files in `deploy/` log in as the PostgreSQL superuser, so they need nothing more. Otherwise print the SQL with the new binary before the upgrade, `werbot-server migrate --print-roles-sql` (Enterprise: `werbot-ee migrate --print-roles-sql`), and have a database administrator run it once ([Without CREATEROLE](database-roles.md#without-createrole)). Without the roles the new server does not start: `database roles missing: run "werbot-server migrate --print-roles-sql"`.
 - **Stop every server replica.** At its first start the new server gives every object the login owns in schema `public` to `werbot_owner`. From then on the login holds no table privilege of its own. A replica of an earlier release does not switch roles: with a login that is not a superuser it fails on its queries. Stop every replica before you start the new version, as always ([Upgrade a cluster](#upgrade-a-cluster)).
 - **Migrations.** `00760` grants the roles their rights and adds the functions that put row-level security on a table. `00761` turns it on for every table and partition except the installation tables (the table in [Policies](database-roles.md#policies)), existing data included; it changes no rows. In Enterprise, each module's migration `00002_rls` (`00003_rls` for `links`, `pagerduty` and `worm`) does the same for the module's `ee_*` tables at the same start, and `worm` gives each `ee_legal_hold_session` row the organization of its hold. `00762` adds the organization to `notify.channel` jobs that are not finished yet. They run at server start as usual. A row without an organization (`org_id` is `NULL`), such as an installation audit event, is visible only to installation work.
@@ -288,6 +288,8 @@ docker compose pull && docker compose up -d --wait
 
 With one container, `up -d` is a full stop: the old container stops before the new one starts.
 
+Do not leave out `pull`: it also renews PostgreSQL (`postgres:18-alpine`). `up -d` alone keeps the PostgreSQL image that the host has, and on one before 18.7 the new server does not start. `docker compose pull postgres` and the same `up` repair that.
+
 ## Upgrade from the beta
 
 The last `0.x` release (the public beta) upgrades to `1.x` in place, with all its data. For the Docker Compose quick start, run in its directory:
@@ -324,7 +326,7 @@ For the example in `deploy/`, stop the server and web only (a plain `stop` with 
 docker compose -f docker-compose.cluster.yaml stop web server
 docker compose -f docker-compose.cluster.yaml exec -T postgres pg_dump -U werbot -Fc werbot > werbot-$(date +%F).dump
 # set WERBOT_VERSION in .env
-docker compose -f docker-compose.cluster.yaml pull server web
+docker compose -f docker-compose.cluster.yaml pull postgres server web
 docker compose -f docker-compose.cluster.yaml up -d --wait
 docker compose -f docker-compose.cluster.yaml --profile gateways up -d --no-deps gateway-1
 # gateway-1 online under Gateways, then:

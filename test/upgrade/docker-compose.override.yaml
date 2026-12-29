@@ -5,7 +5,7 @@
 # every variable; each secret is a throwaway test-only value.
 services:
   postgres:
-    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     ports: ["127.0.0.1::5432"] # TableCounts of TestUpgradeFromPreviousMinor
 
   werbot:

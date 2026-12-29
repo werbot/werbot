@@ -78,7 +78,7 @@ networks:
 
 services:
   postgres:
-    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     command: ["postgres", "-c", "log_min_duration_statement=250"] # slow statements show up in `docker compose logs postgres`
     environment:
       POSTGRES_USER: werbot
@@ -130,6 +130,7 @@ services:
       <<: *gateway-env
       WERBOT_GATEWAY_NAME: gw1
       WERBOT_GATEWAY_MAX_SESSIONS: "10000"
+      WERBOT_GATEWAY_MAX_SESSIONS_PER_USER: "0" # no limit: the load opens thousands of sessions as one user
     networks: { public: { ipv4_address: 10.231.0.21 }, private: {} }
 
   gw2:
@@ -140,6 +141,7 @@ services:
       <<: *gateway-env
       WERBOT_GATEWAY_NAME: gw2
       WERBOT_GATEWAY_MAX_SESSIONS: ${GW2_MAX_SESSIONS:-10000}
+      WERBOT_GATEWAY_MAX_SESSIONS_PER_USER: "0"
     networks: { public: { ipv4_address: 10.231.0.22 }, private: {} }
 
   target:
@@ -191,7 +193,7 @@ services:
     networks: { copynet: {} }
 
   copydb:
-    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     profiles: [copy]
     environment: { POSTGRES_USER: werbot, POSTGRES_PASSWORD: werbot, POSTGRES_DB: werbot }
     healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "werbot", "-d", "werbot"], interval: 1s, timeout: 3s, retries: 60 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -63,7 +62,8 @@ const readySQL = `SELECT session_user::text,
 
 // EnsureRoles prepares the roles for this database; the caller holds
 // BootstrapLock. It runs as the session user (SET LOCAL ROLE NONE) in one
-// transaction: (1) without the roles or the membership it runs RolesSQL if
+// transaction and refuses a PostgreSQL that is too old (checkServer). Then:
+// (1) without the roles or the membership it runs RolesSQL if
 // the login has CREATEROLE or is a superuser, else returns ErrRolesMissing;
 // (2) it grants schema public (the login must own the database, else the DBA
 // did it with RolesSQL); (3) it gives werbot_owner every object of public
@@ -73,6 +73,9 @@ func EnsureRoles(ctx context.Context, pool *pgxpool.Pool) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SET LOCAL ROLE NONE"); err != nil {
 			return fmt.Errorf("ensure roles: %w", err)
+		}
+		if err := checkServer(tx.QueryRow(ctx, versionSQL)); err != nil {
+			return err
 		}
 		if err := createRoles(ctx, tx); err != nil {
 			return err
@@ -144,9 +147,9 @@ END $$`
 // roleNames are $1 of checkRolesSQL: owner, app, system.
 var roleNames = []string{RoleOwner, RoleApp, RoleSystem}
 
-// checkRolesSQL returns server_version_num and the first problem of the
-// roles $1 (owner, app, system) for the session user, or NULL.
-const checkRolesSQL = `SELECT current_setting('server_version_num')::int, (
+// checkRolesSQL returns the first problem of the roles $1 (owner, app,
+// system) for the session user, or NULL.
+const checkRolesSQL = `SELECT (
     SELECT reason FROM (
         SELECT 1 AS o, n || ' missing' AS reason FROM unnest($1::text[]) n
             WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = n)
@@ -177,20 +180,19 @@ const checkRolesSQL = `SELECT current_setting('server_version_num')::int, (
 // to each without inheriting their privileges, that werbot_app and
 // werbot_system are members neither of werbot_owner nor of each other (a
 // policy TO werbot_system applies to its members) and that schema public is
-// granted. A problem is ErrRolesMissing wrapping the reason. PostgreSQL older
-// than 18 is an error.
+// granted. A problem is ErrRolesMissing wrapping the reason. A PostgreSQL that
+// is too old is another error, and comes first (checkServer).
 func CheckRoles(ctx context.Context, pool *pgxpool.Pool) error {
+	if err := checkServer(pool.QueryRow(ctx, versionSQL)); err != nil {
+		return err
+	}
 	return checkRoles(pool.QueryRow(ctx, checkRolesSQL, roleNames))
 }
 
 func checkRoles(row pgx.Row) error {
-	var version int
 	var reason *string
-	if err := row.Scan(&version, &reason); err != nil {
+	if err := row.Scan(&reason); err != nil {
 		return fmt.Errorf("check roles: %w", err)
-	}
-	if err := checkVersion(version); err != nil {
-		return err
 	}
 	if reason != nil {
 		return fmt.Errorf("%w: %s", ErrRolesMissing, *reason)
@@ -198,13 +200,26 @@ func checkRoles(row pgx.Row) error {
 	return nil
 }
 
-// checkVersion refuses PostgreSQL before 18 and warns before 18.7.
-func checkVersion(num int) error {
-	switch {
-	case num < 180000:
-		return errors.New("postgresql 18 or newer required")
-	case num < 180007:
-		slog.Warn("postgresql older than 18.7 (CVE-2026-120154)", "server_version_num", num)
+// minVersion is the oldest server_version_num that Werbot accepts: 18.7, which
+// repairs CVE-2026-120154.
+const minVersion = 180007
+
+const versionSQL = "SELECT current_setting('server_version_num')::int"
+
+// checkServer reads the row of versionSQL. It stands before every question
+// about the roles: an old PostgreSQL may answer those with an error of its own.
+func checkServer(row pgx.Row) error {
+	var num int
+	if err := row.Scan(&num); err != nil {
+		return fmt.Errorf("check postgresql version: %w", err)
 	}
-	return nil
+	return checkVersion(num)
+}
+
+func checkVersion(num int) error {
+	if num >= minVersion {
+		return nil
+	}
+	return fmt.Errorf("PostgreSQL %d.%d is too old: Werbot needs 18.7 or newer (CVE-2026-120154); update PostgreSQL to the newest 18.x, "+
+		`with the compose files of Werbot by "docker compose pull postgres" and "docker compose up -d --wait"`, num/10000, num%10000)
 }

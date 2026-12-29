@@ -36,6 +36,7 @@ What runs (project `werbot`):
 - Keep `.env` and a copy of `WERBOT_SECRET_KEY`: it decrypts stored credentials, and a backup is useless without it ([upgrading.md](upgrading.md#backup)).
 - The `werbot` service stops within `stop_grace_period: 90s`: the built-in gateway drains its sessions (`WERBOT_GATEWAY_DRAIN_TIMEOUT`, `30s`, plus up to 20 s for sessions that ignore the drain), then the relay, the HTTP servers and the job queue stop (up to 33 s).
 - The image is public and needs no login. If `docker compose up` fails with `denied` from `ghcr.io`, Docker sends a stale stored login: run `docker logout ghcr.io` and retry.
+- `up` does not renew an image that this host already has. If the log of `werbot` says `PostgreSQL 18.6 is too old`, run `docker compose pull postgres` and `docker compose up -d --wait`.
 - Pin `WERBOT_VERSION` to a release tag. Upgrades: [upgrading.md](upgrading.md#upgrade-with-docker-compose).
 - More settings (SMTP, trusted proxies, S3 for recordings) go into `.env`: [configuration.md](configuration.md).
 
@@ -98,7 +99,7 @@ For example `werbot-server_1.2.0_linux_amd64.tar.gz`. `werbot-server` is support
 
    On macOS the binaries are not notarized; remove the quarantine flag first: `xattr -d com.apple.quarantine ./werbot-server ./werbot`.
 
-The server needs PostgreSQL 18 and three variables: `WERBOT_DATABASE_URL`, `WERBOT_SECRET_KEY` (`openssl rand -base64 32`) and `WERBOT_PUBLIC_URL`. Start it with `werbot-server server --with-gateway` (API, UI and a built-in gateway in one process) or `werbot-server server` (without the gateway). All variables: [configuration.md](configuration.md).
+The server needs PostgreSQL 18.7 or newer ([database-roles.md](database-roles.md#requirements)) and three variables: `WERBOT_DATABASE_URL`, `WERBOT_SECRET_KEY` (`openssl rand -base64 32`) and `WERBOT_PUBLIC_URL`. Start it with `werbot-server server --with-gateway` (API, UI and a built-in gateway in one process) or `werbot-server server` (without the gateway). All variables: [configuration.md](configuration.md).
 
 A systemd unit on Linux:
 

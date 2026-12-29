@@ -15,7 +15,7 @@ How to move between Community and Enterprise, what a license change does and in 
 
 1. Make a [backup](/upgrading/#backup).
 2. Stop every server replica and `werbot-server web`.
-3. Start, in their place, a `werbot-ee` release built on the running core version or a newer one (its release notes name it): `werbot-ee server` and `werbot-ee web` ([Install](/enterprise/install/)). With Docker Compose, add `docker-compose.ee.yaml` and run `docker compose -f docker-compose.yaml -f docker-compose.ee.yaml up -d --wait`.
+3. Start, in their place, a `werbot-ee` release built on the running core version or a newer one (its release notes name it): `werbot-ee server` and `werbot-ee web` ([Install](/enterprise/install/)). With Docker Compose, add `docker-compose.ee.yaml` and run `docker compose -f docker-compose.yaml -f docker-compose.ee.yaml pull`, which also renews PostgreSQL, then the same with `up -d --wait`.
 4. Upload the license ([License](/enterprise/license/#upload)).
 5. Move the gateway pools whose sessions will use Enterprise modules to `werbot-ee gateway`, one instance at a time ([Gateways](/enterprise/install/#gateways)).
 

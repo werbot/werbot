@@ -71,7 +71,10 @@ func TestCheckRolesRejects(t *testing.T) {
 }
 
 func TestCheckVersion(t *testing.T) {
-	assert.EqualError(t, db.CheckVersion(170009), "postgresql 18 or newer required")
-	assert.NoError(t, db.CheckVersion(180006), "older than 18.7 only warns")
+	for num, version := range map[int]string{180006: "18.6", 180000: "18.0", 170009: "17.9"} {
+		assert.EqualError(t, db.CheckVersion(num), "PostgreSQL "+version+" is too old: Werbot needs 18.7 or newer (CVE-2026-120154); "+
+			"update PostgreSQL to the newest 18.x, with the compose files of Werbot by \"docker compose pull postgres\" and \"docker compose up -d --wait\"")
+	}
 	assert.NoError(t, db.CheckVersion(180007))
+	assert.NoError(t, db.CheckVersion(190000))
 }

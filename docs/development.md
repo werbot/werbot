@@ -34,6 +34,8 @@ WERBOT_SMTP_HOST=localhost WERBOT_SMTP_PORT=27025 WERBOT_SMTP_FROM=werbot@localh
 WERBOT_PUBLIC_URL=http://localhost:8080 ./bin/werbot-server server
 ```
 
+`make dev-db` keeps the PostgreSQL image that Docker already has. When the server or the tests stop with `PostgreSQL 18.6 is too old`, run `docker compose -f deploy/docker-compose.test.yaml pull testdb` and `make dev-db` again.
+
 ## Local test data
 
 `scripts/migrate` runs goose migrations on request against `MIGRATE_DATABASE_URL`, by default the `werbot_dev` database of `make dev-db` (created on first use):
