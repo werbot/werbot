@@ -13,6 +13,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countClassRules = `-- name: CountClassRules :one
+SELECT count(*) FROM command_class_rule WHERE org_id = $1
+`
+
+func (q *Queries) CountClassRules(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countClassRules, orgID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countRuleRefs = `-- name: CountRuleRefs :one
 SELECT (SELECT count(*) FROM resource r WHERE r.org_id = $1 AND r.id = ANY($2::uuid[]))::int AS resources,
        (SELECT count(*) FROM membership m WHERE m.org_id = $1 AND m.user_id = ANY($3::uuid[])
@@ -933,6 +944,17 @@ func (q *Queries) ListTerminalRules(ctx context.Context, orgID uuid.UUID) ([]Ter
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockClassRules = `-- name: LockClassRules :exec
+SELECT pg_advisory_xact_lock(1464028242, hashtext(CAST($1::uuid AS text)))
+`
+
+// Creations of one organization run one at a time, so the limit check and the
+// insert see each other. Namespace WCLR of the two-key form.
+func (q *Queries) LockClassRules(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockClassRules, orgID)
+	return err
 }
 
 const notifyGeoIPChanged = `-- name: NotifyGeoIPChanged :exec

@@ -14,6 +14,7 @@ import (
 // target's own: only the loopback is no egress. A path nobody can tell from the
 // arguments (hidesFile) is one that cannot be computed.
 func (c *Classifier) AnalyzePlaceless(command string, rules PathSet) (a Analysis, hits, outside []string) {
+	c = c.counted()
 	a = c.analyze(command, "", "~", pathWalk{hidden: c.hidesFile})
 	unknown := map[Access]bool{AccessRead: a.Unresolved, AccessWrite: a.Unresolved}
 	a.Paths = slices.DeleteFunc(a.Paths, func(r PathRef) bool {

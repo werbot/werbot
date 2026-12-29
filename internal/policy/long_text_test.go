@@ -55,6 +55,26 @@ func TestLongCommandWaitsForAPlace(t *testing.T) {
 	}
 }
 
+// A command below the length that waits does so when the class rules of the organization
+// make it dear.
+func TestDearCommandWaitsForAPlace(t *testing.T) {
+	e := setup(t)
+	r := e.resource(t, e.org)
+	e.bind(e.org, e.owner, r)
+	noTurns(t, sqlclass.NewQueue(0, 1))
+	test := func() error {
+		ctx, cancel := context.WithTimeout(e.ctx, 2*time.Second)
+		defer cancel()
+		_, err := e.svc.TestCommand(ctx, e.org, e.owner, r, "ls"+strings.Repeat(" /srv", 800), "", ip10, time.Time{})
+		return err
+	}
+	require.NoError(t, test(), "control: no class rules")
+	_, err := e.sys.Exec(t.Context(), `INSERT INTO command_class_rule (org_id, pattern, classes)
+		SELECT $1, repeat('a', 250) || i, '{write}' FROM generate_series(1, 4) i`, e.org)
+	require.NoError(t, err)
+	require.ErrorIs(t, test(), apperr.ErrUnavailable)
+}
+
 // A long command waits behind those of who asks, not of the member it is tried for; at a
 // start it is the user of the session, whose gateway asks.
 func TestLongCommandIsOfTheCaller(t *testing.T) {

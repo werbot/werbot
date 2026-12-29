@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/shellclass"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
@@ -70,6 +72,29 @@ func TestLongCommandWithoutAPlace(t *testing.T) {
 
 		require.True(t, commandAllowed(e.p.ctl.Policy(), req, KindExec), "a running session")
 	})
+}
+
+// A shorter command that the class rules make dear waits like a long one, at its start and
+// when the sweeper asks again.
+func TestDearCommandWithoutAPlace(t *testing.T) {
+	e := newExecEnv(t)
+	dear := "ls" + strings.Repeat(" /srv", 800)
+	takeTurns(t, sqlclass.NewQueue(0, 1))
+	s, err := e.p.Open(t.Context(), e.cmdReq("x", KindExec, dear))
+	require.NoError(t, err, "control: no class rules")
+	defer e.p.abort(s)
+	require.Empty(t, e.p.reevaluate(time.Now(), true), "control")
+
+	pol := *e.p.ctl.Policy()
+	pol.classifier, err = shellclass.New(slices.Repeat([]shellclass.Override{{Pattern: strings.Repeat("a", 250), Classes: []shellclass.Class{shellclass.Write}}}, 4))
+	require.NoError(t, err)
+	e.f.setPolicy(&pol)
+	require.Len(t, e.p.reevaluate(time.Now(), true), 1, "the sweeper leaves it for its turn")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	running, _ := e.p.active.evaluationOf(s.ID)
+	_, req, _ := e.p.authorizeCommand(ctx, &pol, running.req, commandInput{Text: dear, Cwd: "~"}, nil)
+	require.Equal(t, []string{"opaque"}, req.Classes)
 }
 
 // What decides on a long command is read after the wait for its place: a rule that asks for an

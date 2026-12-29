@@ -11,7 +11,7 @@ A resource of type `mongodb` lets a user open a normal MongoDB connection (`mong
 | `tls_mode`, `ca_pem` | `verify-full` (default), `verify-ca` or `disable`; `ca_pem` as for [PostgreSQL](databases.md#tls-to-the-database), required for `verify-ca`. |
 | `auth_db` | Database the password is checked in. Empty means `admin`. |
 | `allowed_databases` | Up to 64 globs (`path.Match` syntax, each 1 to 256 bytes) that limit the databases a client may use. Empty allows any. See [Databases](#databases). |
-| `secret_tables` | Up to 64 globs over `db.collection` (each must hold a dot, up to 255 characters). A command that reads a matching collection gets the class `secrets`. |
+| `secret_tables` | Up to 64 globs over `db.collection` (each must hold a dot, up to 255 characters). A command that reads a matching collection gets the class `secrets`. So does a command with very many or very long names, as for [databases](databases.md#requests-with-very-many-names). |
 | `username` | Database user the gateway logs in as, up to 256 bytes. Required for a `password`; empty is allowed with a `client_cert`. |
 | `agent_username` | Database user AI agents log in as, with the [agent credential](#agent-credential). Empty: agents get no access. |
 

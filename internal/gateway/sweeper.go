@@ -139,7 +139,7 @@ func (p *Pipeline) reevaluate(now time.Time, all bool) (long []evaluation) {
 		return nil
 	}
 	for _, e := range p.active.toEvaluate(pol.Version(), all) {
-		if !sqlclass.Long(e.req.Command) {
+		if !sqlclass.Long(e.req.Command, pol.patternBytes()) {
 			p.check(e)
 		} else if _, ok := recheck(pol, e.beside(), now); ok {
 			long = append(long, e)
@@ -157,10 +157,11 @@ func (p *Pipeline) reevaluate(now time.Time, all bool) (long []evaluation) {
 // The sweeper takes none: a running session does not end because others are busy.
 func (p *Pipeline) stillAllowed(ctx context.Context, id uuid.UUID) error {
 	e, version := p.active.evaluationOf(id)
-	if version == p.ctl.Policy().Version() {
+	pol := p.ctl.Policy()
+	if version == pol.Version() {
 		return nil
 	}
-	placed := sqlclass.CheckLong(ctx, e.req.User.ID.String(), e.req.Command, func() { p.check(e) }) // reads the policy after the wait
+	placed := sqlclass.CheckLong(ctx, e.req.User.ID.String(), e.req.Command, pol.patternBytes(), func() { p.check(e) }) // reads the policy after the wait
 	if cause := p.active.causeOf(id); cause != nil || placed {
 		return cause
 	}

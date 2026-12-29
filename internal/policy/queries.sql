@@ -84,6 +84,14 @@ SELECT (SELECT count(*) FROM resource r WHERE r.org_id = @org_id AND r.id = ANY(
 -- name: ListClassRules :many
 SELECT * FROM command_class_rule WHERE org_id = @org_id ORDER BY pattern;
 
+-- name: LockClassRules :exec
+-- Creations of one organization run one at a time, so the limit check and the
+-- insert see each other. Namespace WCLR of the two-key form.
+SELECT pg_advisory_xact_lock(1464028242, hashtext(CAST(@org_id::uuid AS text)));
+
+-- name: CountClassRules :one
+SELECT count(*) FROM command_class_rule WHERE org_id = @org_id;
+
 -- name: CreateClassRule :one
 INSERT INTO command_class_rule (org_id, pattern, classes, created_by) VALUES (@org_id, @pattern, @classes, @created_by)
 RETURNING *;

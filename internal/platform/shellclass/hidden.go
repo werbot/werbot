@@ -111,9 +111,11 @@ func programReads(name string, args []word) bool {
 
 // knows reports a program whose class comes from the table or a class rule.
 func (c *Classifier) knows(name string, args []word) bool {
+	if _, listed := rules[name]; listed || strings.HasPrefix(name, "mkfs.") {
+		return true
+	}
 	_, ruled := c.match(name, args)
-	_, listed := rules[name]
-	return ruled || listed || strings.HasPrefix(name, "mkfs.")
+	return ruled
 }
 
 // mayNameFile reports an argument that is not "-" and not an option without a value; a

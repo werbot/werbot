@@ -12,6 +12,14 @@ func (p *Policy) Analyze(command, resourceHost, cwd string) shellclass.Analysis 
 	return p.classifier.Analyze(command, resourceHost, cwd)
 }
 
+// patternBytes are the bytes of the class rule patterns of p (sqlclass.Long).
+func (p *Policy) patternBytes() int {
+	if p == nil {
+		return 0
+	}
+	return p.classifier.PatternBytes()
+}
+
 // analyzePlaceless is Analyze and the path rules of p for a command whose home and
 // working folder nobody knows.
 func (p *Policy) analyzePlaceless(command string) (a shellclass.Analysis, hits, outside []string) {

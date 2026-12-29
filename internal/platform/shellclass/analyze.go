@@ -12,10 +12,10 @@ import (
 // paths unresolved). A path that cannot be computed sets Unresolved and adds
 // opaque to the classes. The class pass and the path pass walk the same parse.
 func (c *Classifier) Analyze(command, resourceHost, cwd string) Analysis {
-	return c.analyze(command, resourceHost, cwd, pathWalk{})
+	return c.counted().analyze(command, resourceHost, cwd, pathWalk{})
 }
 
-// analyze is Analyze with the path walk w.
+// analyze is Analyze with the path walk w, on a counted c.
 func (c *Classifier) analyze(command, resourceHost, cwd string, w pathWalk) Analysis {
 	f, exact, ok := parse(command, 0)
 	if !ok {
@@ -24,6 +24,12 @@ func (c *Classifier) analyze(command, resourceHost, cwd string, w pathWalk) Anal
 	s := c.classes(f, resourceHost, 0)
 	w.unresolved = !exact
 	w.file(f, scope{cwd: startCwd(cwd)})
+	if c.left < 0 { // nobody knows which overrides match the rest: any may
+		w.unresolved = true
+		for _, o := range c.overrides {
+			s |= o.classes
+		}
+	}
 	if w.unresolved {
 		s |= opaque
 	}

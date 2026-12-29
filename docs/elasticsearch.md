@@ -8,7 +8,7 @@ A resource of type `elasticsearch` lets a user reach Elasticsearch over HTTP thr
 | --- | --- |
 | `url` | `http://host[:port]` or `https://host[:port]`, up to 2048 bytes: no user name, query or fragment, and a path that is empty or `/`. Without a port: `9200`. |
 | `ca_pem` | PEM CA certificates that verify an `https` server, up to 65 536 bytes. Empty uses the system roots. It is ignored for an `http` url. |
-| `secret_tables` | Up to 64 globs (`path.Match` syntax, each up to 255 characters) over index names. A request that reads a matching index gets the class `secrets`. |
+| `secret_tables` | Up to 64 globs (`path.Match` syntax, each up to 255 characters) over index names. A request that reads a matching index gets the class `secrets`. So does a request with very many or very long names, as for [databases](databases.md#requests-with-very-many-names). |
 | `username` | Elasticsearch user the gateway logs in as, up to 256 bytes. Required for a `password` credential. |
 | `agent_username` | Elasticsearch user AI agents log in as with a `password` credential, with the [agent credential](#agent-credential). An API key names its own user. Empty: agents with a password get no access. |
 

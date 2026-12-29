@@ -126,7 +126,7 @@ func classCacheOf(name string) *classCache {
 func (g *Guard) classify(ctx context.Context, text string, sha [32]byte, db string) *classified {
 	c := g.cached(ctx, text, sha)
 	if len(g.secretTables) == 0 || slices.Contains(c.res.Classes, shellclass.Secrets) ||
-		(!g.secret(c.tables, db) && !g.secret(c.writes, db)) {
+		!g.secret(c, db) {
 		return c
 	}
 	r := c.res
@@ -160,18 +160,15 @@ func (g *Guard) cached(ctx context.Context, text string, sha [32]byte) *classifi
 	return c
 }
 
-// secret reports whether one of tables matches a secret table glob. With
-// QualifyTables a table is matched both as reported and as "<db>.<table>":
-// a reported name joins schema and table with a dot, so a dotted name may
-// be a table of db whose name holds a dot.
-func (g *Guard) secret(tables []string, db string) bool {
-	for _, t := range tables {
-		if sqlclass.SecretTable(t, g.secretTables) ||
-			(g.qualify && db != "" && sqlclass.SecretTable(g.names.name(db, t), g.secretTables)) {
-			return true
-		}
+// secret reports whether c touches a secret table. With QualifyTables a table
+// is matched both as reported and as "<db>.<table>": a reported name joins
+// schema and table with a dot, so a dotted name may be a table of db whose
+// name holds a dot.
+func (g *Guard) secret(c *classified, db string) bool {
+	if !g.qualify {
+		db = ""
 	}
-	return false
+	return sqlclass.TouchesSecret(c.tables, c.writes, g.secretTables, db, g.names.name)
 }
 
 // maxQualifiedNames bounds the qualified names one Guard keeps.

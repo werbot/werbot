@@ -35,7 +35,7 @@ A resource of type `postgres` lets a user open a normal PostgreSQL connection th
 | `ca_pem` | PEM CA certificates that verify the database, up to 65 536 bytes. Required for `verify-ca`; for `verify-full` empty uses the system roots. |
 | `record_params` | Records the values of bind parameters in the query log. On when unset. |
 | `username` | Database role the gateway logs in as, 1 to 63 bytes. |
-| `secret_tables` | Up to 64 globs over `schema.table` (`path.Match` syntax, each up to 255 bytes). A query that reads a matching table gets the class `secrets`. |
+| `secret_tables` | Up to 64 globs over `schema.table` (`path.Match` syntax, each up to 255 bytes). A query that reads a matching table gets the class `secrets`. A query with very many or very long table names gets it too: see [Requests with very many names](#requests-with-very-many-names). |
 | `agent_username` | Database role AI agents log in as, up to 63 bytes, with the [agent credential](#agent-credential). Empty: agents get no access. |
 
 ### TLS to the database
@@ -133,6 +133,10 @@ The classifier parses with libpg_query (the PostgreSQL 17 grammar, compiled to W
 - While the session's `standard_conforming_strings` is not `on`, or its `client_encoding` is `SJIS`, `SHIFT_JIS_2004`, `BIG5`, `GBK`, `UHC`, `GB18030` or `JOHAB`, every operation is `opaque`: the database could split such text unlike the classifier. The gateway drops the client's start parameters `standard_conforming_strings` and `backslash_quote` and sends `standard_conforming_strings=on`.
 
 For people, classes are what policy rules work with. For agents, the guarantee is the rights of the [agent credential](#agent-credential): the classifier only decides what is tried.
+
+### Requests with very many names
+
+The names in a request are matched with the globs of `secret_tables` up to a bound: the bytes of all its table names times the bytes of all globs is at most 32 million. A request above it is not matched and gets the class `secrets`. The bound is the same for MySQL, Elasticsearch and MongoDB. An ordinary request is far below it: with 64 globs of 30 bytes it may hold 16 KB of names. A name that is matched a second time as `<session database>.<name>` counts with both. PostgreSQL has built-in globs for its password tables, so a query with more than about 340 KB of table names is `secrets` without any `secret_tables`.
 
 ### Denials
 
@@ -256,7 +260,7 @@ A resource of type `mysql` lets a user open a normal MySQL or MariaDB connection
 | `tls_mode`, `ca_pem` | `verify-full` (default), `verify-ca` or `disable`; `ca_pem` as `ca_pem` of PostgreSQL, required for `verify-ca`. |
 | `record_params` | Records the values of prepared statement parameters. On when unset. |
 | `username` | Account the gateway logs in as, 1 to 80 bytes, no spaces or control characters. |
-| `secret_tables` | Up to 64 globs over `db.table` (each up to 255 bytes). A query that reads a matching table gets `secrets`. A name without a database is matched as `<session database>.<table>`; a table the classifier reports without a schema is matched both as written and as `<session database>.<name>`, so a table whose name holds a dot is covered too (a table of another database read from this session may be marked `secrets` extra). |
+| `secret_tables` | Up to 64 globs over `db.table` (each up to 255 bytes). A query that reads a matching table gets `secrets`. A name without a database is matched as `<session database>.<table>`; a table the classifier reports without a schema is matched both as written and as `<session database>.<name>`, so a table whose name holds a dot is covered too (a table of another database read from this session may be marked `secrets` extra). A query with very many or very long names gets `secrets` too: see [Requests with very many names](#requests-with-very-many-names). |
 | `agent_username` | Account AI agents log in as, with the [agent credential](agents.md#mysql-and-mariadb-databases). Empty: agents get no access. |
 
 Matching is case sensitive on the spelling in the text. On a server with `lower_case_table_names` 1 or 2 add the other spellings to the globs. The `mysql` schema is always `secrets`.

@@ -25,6 +25,7 @@ const (
 	maxSelectorResources = 100
 	maxSelectorLabels    = 8
 	maxPatternBytes      = 255 // class rule pattern
+	maxClassRules        = 500 // of an organization: every command is matched with all of them
 )
 
 // CommandRuleInput describes a command rule.
@@ -233,6 +234,19 @@ func (s *Service) ListClassRules(ctx context.Context, orgID uuid.UUID) ([]ClassR
 	return out, err
 }
 
+// checkClassRuleLimit refuses a class rule beyond maxClassRules; creations of
+// orgID wait for each other until the transaction ends.
+func checkClassRuleLimit(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) error {
+	if err := st.LockClassRules(ctx, orgID); err != nil {
+		return err
+	}
+	n, err := st.CountClassRules(ctx, orgID)
+	if err == nil && n >= maxClassRules {
+		err = fmt.Errorf("class rule limit reached (%d): %w", maxClassRules, apperr.ErrFailedPrecondition)
+	}
+	return err
+}
+
 // CreateClassRule adds a class rule to orgID; the pattern must compile as
 // the classifier compiles it.
 func (s *Service) CreateClassRule(ctx context.Context, orgID uuid.UUID, pattern string, classes []string) (ClassRule, error) {
@@ -247,6 +261,9 @@ func (s *Service) CreateClassRule(ctx context.Context, orgID uuid.UUID, pattern 
 	}
 	var out ClassRule
 	err := s.apply(ctx, orgID, "class rule", func(st *dbq.Queries, actor uuid.UUID) (change, error) {
+		if err := checkClassRuleLimit(ctx, st, orgID); err != nil {
+			return change{}, err
+		}
 		row, err := st.CreateClassRule(ctx, dbq.CreateClassRuleParams{OrgID: orgID, Pattern: pattern, Classes: classes, CreatedBy: &actor})
 		out = toClassRule(row)
 		return classRuleChange("class_rule.create", row), err

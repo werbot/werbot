@@ -137,7 +137,7 @@ func (p *Pipeline) authorizeCommand(ctx context.Context, pol *Policy, req Access
 	}
 	var d Decision
 	var err error
-	if sqlclass.Long(in.Text) { // it waits for its place
+	if sqlclass.Long(in.Text, pol.patternBytes()) { // it waits for its place
 		pol, req, d, err = p.decideAgain(ctx, req, in)
 	} else {
 		req = pol.withCommand(req, in)
@@ -185,7 +185,7 @@ func (p *Pipeline) decideAgain(ctx context.Context, req AccessRequest, in comman
 		}
 		d = pol.Decide(cur)
 	}
-	if !sqlclass.CheckLong(ctx, req.User.ID.String(), in.Text, func() { decide(true) }) {
+	if !sqlclass.CheckLong(ctx, req.User.ID.String(), in.Text, p.ctl.Policy().patternBytes(), func() { decide(true) }) {
 		decide(false)
 	}
 	return pol, cur, d, err

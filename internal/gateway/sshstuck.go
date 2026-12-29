@@ -73,7 +73,7 @@ func (p *Pipeline) granted(id uuid.UUID) func() bool {
 		}
 		_, cause := p.stale(now)
 		var ok bool
-		if sqlclass.TryLong(e.req.User.ID.String(), e.req.Command, func() { _, ok = recheck(pol, e, now) }) {
+		if sqlclass.TryLong(e.req.User.ID.String(), e.req.Command, pol.patternBytes(), func() { _, ok = recheck(pol, e, now) }) {
 			undecided = time.Time{}
 			return ok && cause == nil
 		}

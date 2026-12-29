@@ -26,7 +26,8 @@ type SessionStart struct {
 // passes: the gateway has asked for them, and the server is not told how. A long command
 // waits for its place first, so the policy is the one after the wait.
 func (s *Service) AllowsStart(ctx context.Context, orgID uuid.UUID, in SessionStart) (ok bool, err error) {
-	if !sqlclass.CheckLong(ctx, in.UserID.String(), in.Command, func() { ok, err = s.allowsStart(ctx, orgID, in) }) {
+	// no class rules counted (0): they are read after the wait, and few starts are decided at once
+	if !sqlclass.CheckLong(ctx, in.UserID.String(), in.Command, 0, func() { ok, err = s.allowsStart(ctx, orgID, in) }) {
 		return false, errNoTurn
 	}
 	return ok, err

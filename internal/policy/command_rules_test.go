@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // auditData returns the data of the audit events of action, as JSON texts.
@@ -142,4 +144,91 @@ func TestClassRuleCRUD(t *testing.T) {
 	assert.Equal(t, []string{`{"classes": ["write"], "pattern": "./deploy.sh"}`, `{"classes": ["destructive", "write"], "pattern": "deploy*"}`},
 		auditData(t, e, "class_rule.create"))
 	assert.Equal(t, []string{`{"classes": ["write"], "pattern": "./deploy.sh"}`}, auditData(t, e, "class_rule.delete"))
+}
+
+// fillClassRules stores class rules of org straight in the table until it has n.
+func (e env) fillClassRules(t *testing.T, org uuid.UUID, n int) {
+	t.Helper()
+	_, err := e.sys.Exec(t.Context(), `INSERT INTO command_class_rule (org_id, pattern, classes)
+		SELECT $1, 'saved-' || i, '{write}' FROM generate_series((SELECT count(*) FROM command_class_rule WHERE org_id = $1) + 1, $2) i`, org, n)
+	require.NoError(t, err)
+}
+
+// countClassRules is the number of stored class rules of org.
+func (e env) countClassRules(t *testing.T, org uuid.UUID) (n int) {
+	t.Helper()
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT count(*) FROM command_class_rule WHERE org_id = $1", org).Scan(&n))
+	return n
+}
+
+// An organization creates at most 500 class rules; another one has its own
+// 500. Rules saved above the limit stay in force and can be deleted.
+func TestClassRuleLimit(t *testing.T) {
+	e := setup(t)
+	orgB := dbtest.Org(t, e.pool)
+	ownerB := dbtest.User(t, e.pool, orgB, "owner")
+	e.fillClassRules(t, orgB, 3)
+	e.fillClassRules(t, e.org, 499)
+	last, err := e.svc.CreateClassRule(e.ctx, e.org, "last", []string{"read"})
+	require.NoError(t, err, "the 500th")
+
+	_, err = e.svc.CreateClassRule(e.ctx, e.org, "more", []string{"read"})
+	require.ErrorIs(t, err, apperr.ErrFailedPrecondition)
+	assert.ErrorContains(t, err, "class rule limit reached (500)")
+	assert.Equal(t, 500, e.countClassRules(t, e.org))
+	assert.Len(t, auditData(t, e, "class_rule.create"), 1, "a refused rule writes no event")
+	ctxB := principal.With(context.Background(), principal.Principal{UserID: ownerB, OrgID: orgB, Role: "owner"})
+	_, err = e.svc.CreateClassRule(ctxB, orgB, "more", []string{"read"})
+	require.NoError(t, err, "another organization")
+	assert.Equal(t, 4, e.countClassRules(t, orgB))
+
+	e.fillClassRules(t, e.org, 502)
+	list, err := e.svc.ListClassRules(e.ctx, e.org)
+	require.NoError(t, err)
+	assert.Len(t, list, 502)
+	snap, err := e.svc.Snapshot(e.ctx, e.org)
+	require.NoError(t, err)
+	assert.Len(t, snap.ClassRules, 502, "saved above the limit, still in force")
+	require.NoError(t, e.svc.DeleteClassRule(e.ctx, e.org, last.ID))
+	_, err = e.svc.CreateClassRule(e.ctx, e.org, "more", []string{"read"})
+	require.ErrorIs(t, err, apperr.ErrFailedPrecondition, "501 are left")
+	_, err = e.sys.Exec(t.Context(), "DELETE FROM command_class_rule WHERE org_id = $1 AND pattern IN ('saved-1', 'saved-2')", e.org)
+	require.NoError(t, err)
+	_, err = e.svc.CreateClassRule(e.ctx, e.org, "more", []string{"read"})
+	require.NoError(t, err, "a deleted rule makes room")
+}
+
+// Of two creations at once only one becomes the 500th rule. A table lock
+// holds the inserts back until both wait.
+func TestClassRuleLimitConcurrent(t *testing.T) {
+	e := setup(t)
+	e.fillClassRules(t, e.org, 499)
+	tx, err := e.sys.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	_, err = tx.Exec(t.Context(), "LOCK TABLE command_class_rule IN SHARE MODE")
+	require.NoError(t, err)
+
+	errs := make(chan error, 2)
+	for _, pattern := range []string{"one", "two"} {
+		go func() {
+			_, err := e.svc.CreateClassRule(e.ctx, e.org, pattern, []string{"read"})
+			errs <- err
+		}()
+	}
+	require.Eventually(t, func() bool {
+		var waiting int
+		err := e.sys.QueryRow(t.Context(), `SELECT count(*) FROM pg_locks
+			WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&waiting)
+		return err == nil && waiting == 2
+	}, 10*time.Second, 10*time.Millisecond, "both creations wait")
+	require.NoError(t, tx.Commit(t.Context()))
+
+	first, second := <-errs, <-errs
+	if first != nil {
+		first, second = second, first
+	}
+	require.NoError(t, first)
+	require.ErrorIs(t, second, apperr.ErrFailedPrecondition)
+	assert.Equal(t, 500, e.countClassRules(t, e.org))
 }

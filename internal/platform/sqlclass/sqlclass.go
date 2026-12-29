@@ -31,6 +31,11 @@ const (
 	maxGlobLen = 255
 )
 
+// maxSecretWork bounds the comparisons of one request with the secret table
+// globs: path.Match compares up to every byte of a name with every byte of a
+// glob. That much takes about 0.1 s; an ordinary request is far below it.
+const maxSecretWork = 32_000_000
+
 // Options tune one classification.
 type Options struct {
 	SecretTables []string // globs over "schema.table" (path.Match)
@@ -128,11 +133,42 @@ func MarkSecrets(r Result, globs []string) Result {
 	if len(globs) == 0 || slices.Contains(r.Classes, shellclass.Secrets) {
 		return r
 	}
-	secret := func(t string) bool { return SecretTable(t, globs) }
-	if slices.ContainsFunc(r.Tables, secret) || slices.ContainsFunc(r.WriteTables, secret) {
+	if TouchesSecret(r.Tables, r.WriteTables, globs, "", nil) {
 		r.Classes = Merge(r.Classes, []shellclass.Class{shellclass.Secrets})
 	}
 	return r
+}
+
+// TouchesSecret reports whether a request on tables and writes touches a table
+// that matches one of globs. With a db each table is matched as it is and as
+// qualify(db, table), its "<db>.<table>" name. A request with more names than
+// maxSecretWork allows to match is taken as one that does.
+func TouchesSecret(tables, writes, globs []string, db string, qualify func(db, table string) string) bool {
+	if overSecretWork(tables, writes, globs, db) {
+		return true
+	}
+	secret := func(t string) bool {
+		return SecretTable(t, globs) || (db != "" && SecretTable(qualify(db, t), globs))
+	}
+	return slices.ContainsFunc(tables, secret) || slices.ContainsFunc(writes, secret)
+}
+
+// overSecretWork reports whether the bytes of all names, qualified ones too,
+// times the bytes of all globs are above maxSecretWork.
+func overSecretWork(tables, writes, globs []string, db string) bool {
+	names := size(tables) + size(writes)
+	if db != "" {
+		names += names + int64(len(tables)+len(writes))*int64(len(db)+1)
+	}
+	return names*size(globs) > maxSecretWork
+}
+
+// size is the number of bytes of all texts.
+func size(texts []string) (n int64) {
+	for _, t := range texts {
+		n += int64(len(t))
+	}
+	return n
 }
 
 // SecretTable reports whether table matches one of the secret table globs

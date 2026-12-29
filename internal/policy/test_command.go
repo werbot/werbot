@@ -72,7 +72,7 @@ func (s *Service) testCommand(ctx context.Context, orgID uuid.UUID, sub subject,
 	}
 	c.req.Kind = "exec"
 	var out CommandResult
-	if !sqlclass.CheckLong(ctx, actor(ctx).String(), command, func() { out, err = c.analyzed(command, cwd) }) {
+	if !sqlclass.CheckLong(ctx, actor(ctx).String(), command, c.snap.patternBytes(), func() { out, err = c.analyzed(command, cwd) }) {
 		err = errNoTurn
 	}
 	if err != nil {
@@ -153,6 +153,14 @@ func classifier(snap Snapshot) (*shellclass.Classifier, error) {
 		return nil, fmt.Errorf("policy: class rules: %w", err)
 	}
 	return c, nil
+}
+
+// patternBytes are the bytes of the class rule patterns of s (sqlclass.Long).
+func (s Snapshot) patternBytes() (n int) {
+	for _, r := range s.ClassRules {
+		n += len(r.Pattern)
+	}
+	return n
 }
 
 func validCwd(cwd string) bool {

@@ -33,6 +33,12 @@ const (
 const (
 	maxCommand = 64 << 10 // longer commands are opaque without parsing
 	maxDepth   = 8        // deeper wrapper or "-c" nesting is opaque
+
+	// maxRuleWork bounds the comparisons of one command with the overrides, 0.15
+	// to 0.4 s: each pattern field takes up to its bytes times those of the word.
+	// A command that needs more has the classes of all overrides besides its own
+	// and is opaque, so it is never of fewer classes than with all comparisons.
+	maxRuleWork = 70_000_000
 )
 
 // classOrder lists the classes in ascending order; bit i of a set stands for classOrder[i].
@@ -82,6 +88,18 @@ type override struct {
 // It is safe for concurrent use.
 type Classifier struct {
 	overrides []override // more fields first, then by pattern
+	patterns  int        // bytes of all patterns
+	left      int        // of maxRuleWork, in the copy for one command (counted)
+}
+
+// PatternBytes are the bytes of the patterns a command is compared with.
+func (c *Classifier) PatternBytes() int { return c.patterns }
+
+// counted returns the copy of c that analyzes one command.
+func (c *Classifier) counted() *Classifier {
+	one := *c
+	one.left = maxRuleWork
+	return &one
 }
 
 // New checks and orders the overrides. A blank or malformed pattern, or an
@@ -94,6 +112,7 @@ func New(overrides []Override) (*Classifier, error) {
 			return nil, err
 		}
 		c.overrides = append(c.overrides, r)
+		c.patterns += len(o.Pattern)
 	}
 	slices.SortFunc(c.overrides, func(a, b override) int {
 		if n := len(b.fields) - len(a.fields); n != 0 {
@@ -125,17 +144,20 @@ func compileOverride(o Override) (override, error) {
 	return override{pattern: o.Pattern, fields: fields, classes: of(o.Classes...)}, nil
 }
 
-// match returns the classes of the first override that matches the command.
+// match returns the classes of the first override that matches the command;
+// once c.left is below zero nothing matches, and analyze adds what may be missing.
 func (c *Classifier) match(name string, args []word) (set, bool) {
 	for _, o := range c.overrides {
-		if o.matches(name, args) {
+		if o.matches(name, args, &c.left) {
 			return o.classes, true
 		}
 	}
 	return 0, false
 }
 
-func (o override) matches(name string, args []word) bool {
+// matches takes the work it does from left. The end of a word counts as a byte:
+// an empty word costs the reading of the pattern too.
+func (o override) matches(name string, args []word, left *int) bool {
 	if len(args) < len(o.fields) {
 		return false
 	}
@@ -143,6 +165,9 @@ func (o override) matches(name string, args []word) bool {
 		text := name
 		if i > 0 {
 			text = args[i].text
+		}
+		if *left -= len(f) * (len(text) + 1); *left < 0 {
+			return false
 		}
 		if ok, _ := path.Match(f, text); !ok || !args[i].lit {
 			return false

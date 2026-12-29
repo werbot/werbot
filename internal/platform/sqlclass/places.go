@@ -15,6 +15,9 @@ const (
 	WaitLimit = 10 * time.Second
 	// longText is the longest text CheckLong lets through without a place.
 	longText = 4 << 10
+	// dearText is the most work, the bytes of a command times those of the patterns
+	// it is compared with, that it lets through without one: about 0.02 s.
+	dearText = 4_000_000
 )
 
 var (
@@ -37,14 +40,17 @@ func dearCount(limit int64, cpus int) int {
 	return max(1, min(int(total/DearMemory), cpus/2, 4))
 }
 
-// Long reports whether CheckLong waits with text.
-func Long(text string) bool { return len(text) > longText }
+// Long reports whether CheckLong waits with text, a command that is compared with
+// patterns bytes of class rule patterns.
+func Long(text string, patterns int) bool {
+	return len(text) > longText || len(text)*patterns > dearText
+}
 
-// CheckLong calls check, which parses text, a command for a shell that person sent. A long
-// one waits for one of the Turns, and a person has one at a time; false: it got none until
-// ctx ended or WaitLimit was over.
-func CheckLong(ctx context.Context, person, text string, check func()) bool {
-	if !Long(text) {
+// CheckLong calls check, which parses text, a command for a shell that person sent. One
+// that is Long waits for one of the Turns, and a person has one at a time; false: it got
+// none until ctx ended or WaitLimit was over.
+func CheckLong(ctx context.Context, person, text string, patterns int, check func()) bool {
+	if !Long(text, patterns) {
 		check()
 		return true
 	}
@@ -54,8 +60,8 @@ func CheckLong(ctx context.Context, person, text string, check func()) bool {
 }
 
 // TryLong is CheckLong without the wait.
-func TryLong(person, text string, check func()) bool {
-	if !Long(text) {
+func TryLong(person, text string, patterns int, check func()) bool {
+	if !Long(text, patterns) {
 		check()
 		return true
 	}
