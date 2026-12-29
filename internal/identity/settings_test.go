@@ -25,7 +25,7 @@ import (
 var defaultSettings = OrgSettings{CLISessionTTL: 168 * time.Hour, CLISessionMax: 720 * time.Hour,
 	GrantDefaultTTL: 8 * time.Hour, GrantMaxTTL: 14 * 24 * time.Hour, RequestPendingTTL: time.Hour,
 	CommandApprovalTTL: 5 * time.Minute, LockMode: "best_effort", MaskOutput: "agents", RequireMFA: "off",
-	MCPAllowedClientDomains: []string{}, SupportEmergencyAccess: "allowed"}
+	MCPAllowedClientDomains: []string{}, SupportEmergencyAccess: "allowed", MSPAccess: "approval"}
 
 func TestSetupCreatesOrgSetting(t *testing.T) {
 	svc, pool, _ := newTestService(t)

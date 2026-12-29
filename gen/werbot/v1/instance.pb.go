@@ -30,6 +30,7 @@ type InstanceOrganization struct {
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // "active", "suspended" or "pending_deletion"
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	ParentId      string                 `protobuf:"bytes,5,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"` // as Organization.parent_id
 	Members       int64                  `protobuf:"varint,6,opt,name=members,proto3" json:"members,omitempty"`
 	Active_30D    int64                  `protobuf:"varint,7,opt,name=active_30d,json=active30d,proto3" json:"active_30d,omitempty"` // people active in the organization on the last 30 UTC days, today included
 	unknownFields protoimpl.UnknownFields
@@ -92,6 +93,13 @@ func (x *InstanceOrganization) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *InstanceOrganization) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
 }
 
 func (x *InstanceOrganization) GetMembers() int64 {
@@ -1255,13 +1263,14 @@ var File_werbot_v1_instance_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_instance_proto_rawDesc = "" +
 	"\n" +
-	"\x18werbot/v1/instance.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15werbot/v1/audit.proto\"\xc4\x01\n" +
+	"\x18werbot/v1/instance.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15werbot/v1/audit.proto\"\xe1\x01\n" +
 	"\x14InstanceOrganization\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x129\n" +
 	"\n" +
-	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x18\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1b\n" +
+	"\tparent_id\x18\x05 \x01(\tR\bparentId\x12\x18\n" +
 	"\amembers\x18\x06 \x01(\x03R\amembers\x12\x1d\n" +
 	"\n" +
 	"active_30d\x18\a \x01(\x03R\tactive30d\"5\n" +

@@ -32,13 +32,14 @@ func (s *lifeServer) settingsOf(t *testing.T, org uuid.UUID) (settings string, e
 }
 
 // TestEmergencySettingWithoutActiveOrganization: on a built server an owner turns the
-// emergency access of support off, and on again, also while the organization is suspended
-// or its plan is frozen, with a fresh second factor and an event as always. Every other
-// setting stays closed then, also beside this one, and so is this one to everybody else
-// and in an organization that is being deleted.
+// emergency access of support off, and on again, and says how an MSP enters, also while the
+// organization is suspended or its plan is frozen, with a fresh second factor and an event
+// as always. Every other setting stays closed then, also beside one of these, and so are
+// these to everybody else and in an organization that is being deleted.
 func TestEmergencySettingWithoutActiveOrganization(t *testing.T) {
 	const both = `{"settings": {"supportEmergencyAccess": "disabled", "requireMfa": "all"}, "updateMask": "`
 	const emergencyOnly, otherOnly, beside = both + `supportEmergencyAccess"}`, both + `requireMfa"}`, both + `supportEmergencyAccess,requireMfa"}`
+	const mspOnly, besideMSP = `{"settings": {"mspAccess": "standing"}, "updateMask": "mspAccess"}`, `{"settings": {"mspAccess": "standing", "requireMfa": "all"}, "updateMask": "mspAccess,requireMfa"}`
 	s, src := startPlanServer(t)
 	b := dbtest.NewTenant(t, s.pool, "b")
 	src.set(b.ID, sdk.Plan{State: sdk.PlanActive})
@@ -47,7 +48,7 @@ func TestEmergencySettingWithoutActiveOrganization(t *testing.T) {
 	settingsB, _ := s.settingsOf(t, b.ID)
 	active := dbtest.NewTenant(t, s.pool, "active")
 	src.set(active.ID, sdk.Plan{State: sdk.PlanActive})
-	for _, body := range []string{emergencyOnly, beside} {
+	for _, body := range []string{emergencyOnly, beside, mspOnly, besideMSP} {
 		s.ok(t, s.freshClientIn(t, active.ID, active.Owner), updateSettings, body) // control
 	}
 	for _, c := range []struct {
@@ -84,23 +85,29 @@ func TestEmergencySettingWithoutActiveOrganization(t *testing.T) {
 			}
 			for who, hc := range others {
 				refused(who, hc, emergencyOnly, c.refusal)
+				refused(who, hc, mspOnly, c.refusal)
 			}
-			for _, body := range []string{otherOnly, beside, both + `"}`} {
+			for _, body := range []string{otherOnly, beside, besideMSP, both + `"}`} {
 				refused("owner", owner, body, c.refusal)
 				refused("owner with an old second factor", stale, body, c.refusal)
 			}
 			if !c.open {
 				refused("owner", owner, emergencyOnly, c.refusal)
+				refused("owner", owner, mspOnly, c.refusal)
 				return
 			}
 			refused("owner with an old second factor", stale, emergencyOnly, "mfa required")
-			for _, value := range []string{"disabled", "allowed"} {
-				s.ok(t, owner, updateSettings, `{"settings": {"supportEmergencyAccess": "`+value+`"}, "updateMask": "supportEmergencyAccess"}`)
+			refused("owner with an old second factor", stale, mspOnly, "mfa required")
+			for _, set := range []struct{ field, column, value string }{
+				{"supportEmergencyAccess", "support_emergency_access", "disabled"}, {"supportEmergencyAccess", "support_emergency_access", "allowed"},
+				{"mspAccess", "msp_access", "standing"}, {"mspAccess", "msp_access", "approval"},
+			} {
+				s.ok(t, owner, updateSettings, `{"settings": {"`+set.field+`": "`+set.value+`"}, "updateMask": "`+set.field+`"}`)
 				var stored, told string
-				require.NoError(t, s.sys.QueryRow(t.Context(), `SELECT support_emergency_access, (SELECT data::text FROM audit_event
+				require.NoError(t, s.sys.QueryRow(t.Context(), `SELECT `+set.column+`, (SELECT data::text FROM audit_event
 					WHERE org_id = $1 AND actor_user_id = $2 AND action = 'settings.update' ORDER BY id DESC LIMIT 1) FROM org_setting WHERE org_id = $1`, tn.ID, tn.Owner).Scan(&stored, &told))
-				assert.Equal(t, value, stored)
-				assert.JSONEq(t, `{"fields": ["support_emergency_access"], "support_emergency_access": "`+value+`"}`, told)
+				assert.Equal(t, set.value, stored)
+				assert.JSONEq(t, `{"fields": ["`+set.column+`"], "`+set.column+`": "`+set.value+`"}`, told)
 			}
 		})
 	}
@@ -110,7 +117,7 @@ func TestEmergencySettingWithoutActiveOrganization(t *testing.T) {
 
 // TestSettingsBehindGateWithoutGuard: a SettingsService that is mounted without
 // orglife.GuardSettings changes nothing for an owner in a suspended organization or with a
-// frozen plan, not even the setting of the emergency access.
+// frozen plan, not even who enters it from outside.
 func TestSettingsBehindGateWithoutGuard(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	s := &lifeServer{pool: pool, sys: dbtest.SystemPool(t, pool)}
@@ -130,7 +137,7 @@ func TestSettingsBehindGateWithoutGuard(t *testing.T) {
 			return res.Code
 		}
 		settings, events := s.settingsOf(t, tn.ID)
-		for field, value := range map[string]string{"supportEmergencyAccess": "disabled", "maskOutput": "all"} {
+		for field, value := range map[string]string{"supportEmergencyAccess": "disabled", "mspAccess": "standing", "maskOutput": "all"} {
 			assert.Equal(t, http.StatusUnauthorized, update(field, value), "%s: %s", name, field)
 		}
 		now, told := s.settingsOf(t, tn.ID)

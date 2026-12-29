@@ -53,6 +53,10 @@ type OrgSettings struct {
 	// SupportEmergencyAccess says whether support can start an emergency access
 	// without an owner: "allowed" | "disabled". Only an owner may change it.
 	SupportEmergencyAccess string
+	// MSPAccess says whether an owner approves each entry of an admin of the parent
+	// organization: "approval" | "standing". Only an owner may change it. Without a
+	// parent nobody enters, and it has no effect.
+	MSPAccess string
 }
 
 // LLMConfigured reports whether base URL, model and key are all set.
@@ -71,7 +75,7 @@ func settingsFromRow(r dbq.GetOrgSettingsRow) OrgSettings {
 		RequestPendingTTL: sec(r.RequestPendingTtlSecs), CommandApprovalTTL: sec(r.CommandApprovalTtlSecs), LockMode: r.LockMode, MaskOutput: r.MaskOutput,
 		RequireMFA: r.RequireMfa, MCPAllowedClientDomains: r.McpAllowedClientDomains, RecordingRetention: sec(r.RecordingRetentionSecs),
 		LLMBaseURL: r.LlmBaseUrl, LLMModel: r.LlmModel, LLMKeySet: r.LlmKeySet, SSOEnforced: r.SsoEnforced,
-		SupportEmergencyAccess: r.SupportEmergencyAccess}
+		SupportEmergencyAccess: r.SupportEmergencyAccess, MSPAccess: r.MspAccess}
 }
 
 // Settings returns the settings of orgID without a subject, for adapters in
@@ -89,12 +93,16 @@ func (s *Service) Settings(ctx context.Context, orgID uuid.UUID) (OrgSettings, e
 	return out, nil
 }
 
+// ownerSettings are the paths that only an owner may change, as they decide who enters the
+// organization without being a member. The event about a change has their new values.
+var ownerSettings = []string{"support_emergency_access", "msp_access"}
+
 // mayUpdate refuses who may not change the settings named by paths.
 func mayUpdate(p principal.Principal, paths []string) error {
 	switch {
 	case !isManager(p):
 		return apperr.ErrPermissionDenied
-	case p.Role != principal.RoleOwner && slices.Contains(paths, "support_emergency_access"):
+	case p.Role != principal.RoleOwner && slices.ContainsFunc(paths, func(path string) bool { return slices.Contains(ownerSettings, path) }):
 		return fmt.Errorf("owner role required: %w", apperr.ErrPermissionDenied)
 	}
 	return nil
@@ -102,7 +110,7 @@ func mayUpdate(p principal.Principal, paths []string) error {
 
 // UpdateSettings writes the fields of in named by paths (proto field names)
 // and returns the stored settings. Only owner and admin may call it, and only an
-// owner with support_emergency_access.
+// owner with one of ownerSettings.
 func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in OrgSettings, paths []string) (OrgSettings, error) {
 	if err := mayUpdate(p, paths); err != nil {
 		return OrgSettings{}, err
@@ -132,7 +140,7 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 			McpAllowedClientDomains: out.MCPAllowedClientDomains,
 			RecordingRetentionSecs:  out.RecordingRetention.Seconds(),
 			LlmBaseUrl:              out.LLMBaseURL, LlmModel: out.LLMModel,
-			SupportEmergencyAccess: out.SupportEmergencyAccess,
+			SupportEmergencyAccess: out.SupportEmergencyAccess, MspAccess: out.MSPAccess,
 		})
 		if err != nil {
 			return err
@@ -155,12 +163,15 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 	return out, err
 }
 
-// changeData is what the event about a change of paths to out says: the fields, and
-// whether emergency access is allowed now when it is one of them.
+// changeData is what the event about a change of paths to out says: the fields, and the
+// new values of ownerSettings among them.
 func changeData(out OrgSettings, paths []string) map[string]any {
 	data := map[string]any{"fields": paths}
 	if slices.Contains(paths, "support_emergency_access") {
 		data["support_emergency_access"] = out.SupportEmergencyAccess
+	}
+	if slices.Contains(paths, "msp_access") {
+		data["msp_access"] = out.MSPAccess
 	}
 	return data
 }
@@ -247,6 +258,8 @@ func applyMode(cur *OrgSettings, in OrgSettings, path string) bool {
 		cur.SSOEnforced = in.SSOEnforced
 	case "support_emergency_access":
 		cur.SupportEmergencyAccess = in.SupportEmergencyAccess
+	case "msp_access":
+		cur.MSPAccess = in.MSPAccess
 	case "llm_base_url":
 		cur.LLMBaseURL = in.LLMBaseURL
 	case "llm_model":

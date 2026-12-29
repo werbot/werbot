@@ -148,6 +148,8 @@ message SupportAccessInfo {
   string user = 3;
   // Started without an owner's approval.
   bool emergency = 4;
+  // As SupportAccessRequest.msp_name.
+  string msp_name = 5;
 }
 
 message RequestPasswordResetRequest {
@@ -234,6 +236,8 @@ message MyOrganization {
   Role role = 3;
   // "active", "suspended" or "pending_deletion".
   string state = 4;
+  // As Organization.parent_id.
+  string parent_id = 5;
   // Set when the caller may open the organization only through its identity
   // providers: SwitchOrganization refuses it.
   repeated LoginMethod sso_methods = 6;

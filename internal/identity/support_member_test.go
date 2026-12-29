@@ -184,6 +184,7 @@ var membershipReads = map[string]string{
 	"GetSessionInfo":  "after the sign-in", "ListOrgMembers": "the snapshot: masks need the teams until the sessions have ended",
 	"IsMemberEmail": "no invitation meanwhile", "TeamAndMemberExist": "after the sign-in of a manager",
 	"CreateMFAChallenge": "gives nothing: the start of the session asks",
+	"HasMembers":         "a temporary one counts too: somebody is in",
 }
 
 // TestIdentityMembershipReads: a query that reads the membership has a decision, and

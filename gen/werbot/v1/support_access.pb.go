@@ -55,7 +55,10 @@ type SupportAccessRequest struct {
 	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// At least one owner did not get the email about the request.
-	MailFailed    bool `protobuf:"varint,18,opt,name=mail_failed,json=mailFailed,proto3" json:"mail_failed,omitempty"`
+	MailFailed bool `protobuf:"varint,18,opt,name=mail_failed,json=mailFailed,proto3" json:"mail_failed,omitempty"`
+	// Name of the parent organization at the time of the request, when an admin
+	// of that MSP asks; empty: support of the installation.
+	MspName       string `protobuf:"bytes,19,opt,name=msp_name,json=mspName,proto3" json:"msp_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -214,6 +217,13 @@ func (x *SupportAccessRequest) GetMailFailed() bool {
 		return x.MailFailed
 	}
 	return false
+}
+
+func (x *SupportAccessRequest) GetMspName() string {
+	if x != nil {
+		return x.MspName
+	}
+	return ""
 }
 
 type RequestAccessRequest struct {
@@ -891,7 +901,7 @@ var File_werbot_v1_support_access_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_support_access_proto_rawDesc = "" +
 	"\n" +
-	"\x1ewerbot/v1/support_access.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14werbot/v1/user.proto\"\xb9\x05\n" +
+	"\x1ewerbot/v1/support_access.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14werbot/v1/user.proto\"\xd4\x05\n" +
 	"\x14SupportAccessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x19\n" +
@@ -917,7 +927,8 @@ const file_werbot_v1_support_access_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1f\n" +
 	"\vmail_failed\x18\x12 \x01(\bR\n" +
-	"mailFailed\"\x98\x02\n" +
+	"mailFailed\x12\x19\n" +
+	"\bmsp_name\x18\x13 \x01(\tR\amspName\"\x98\x02\n" +
 	"\x14RequestAccessRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12\"\n" +
 	"\x06reason\x18\x02 \x01(\tB\n" +

@@ -58,6 +58,7 @@ type SessionInfo struct {
 	// with the last one only.
 	OrgState   string
 	PurgeAfter *time.Time
+	ParentID   *uuid.UUID // of the organization; nil at the top level
 	Support    []SupportBanner
 }
 

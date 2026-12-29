@@ -10,6 +10,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rpcid"
 )
 
 // GetSetupState is public: the UI shows the setup page until the installation is set
@@ -94,7 +95,7 @@ func (h *Handler) GetSession(ctx context.Context, _ *connect.Request[werbotv1.Ge
 	}
 	res := &werbotv1.GetSessionResponse{
 		User:                  userToProto(info.User),
-		Organization:          &werbotv1.Organization{Id: info.OrgID.String(), Name: info.OrgName},
+		Organization:          &werbotv1.Organization{Id: info.OrgID.String(), Name: info.OrgName, ParentId: rpcid.String(info.ParentID)},
 		Role:                  roleToProto(info.Role),
 		MfaEnrollmentRequired: EnrollmentRequired(ctx),
 		InstanceAdmin:         p.InstanceAdmin,
@@ -208,7 +209,8 @@ func (h *Handler) ListMyOrganizations(ctx context.Context, _ *connect.Request[we
 	res := &werbotv1.ListMyOrganizationsResponse{CanCreateOrganization: mine.CanCreate, Restricted: mine.Restricted}
 	for _, o := range mine.Organizations {
 		res.Organizations = append(res.Organizations, &werbotv1.MyOrganization{
-			Id: o.ID.String(), Name: o.Name, Role: roleToProto(o.Role), State: o.State, SsoMethods: methodsToProto(o.SSOMethods),
+			Id: o.ID.String(), Name: o.Name, Role: roleToProto(o.Role), State: o.State,
+			ParentId: rpcid.String(o.ParentID), SsoMethods: methodsToProto(o.SSOMethods),
 		})
 	}
 	return connect.NewResponse(res), nil

@@ -100,8 +100,7 @@ func isDomain(word string) bool {
 }
 
 // inviteNames reads the names that an invitation of p to email shows, unless the plan of the
-// organization has no place left or email is a member's. On a cloud neither has a web
-// address: an old one may.
+// organization has no place left, email is a member's or checkShownNames refuses them.
 func (s *Service) inviteNames(ctx context.Context, p principal.Principal, org limits.Org, email string) (orgName, inviter string, err error) {
 	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		if err := org.Check(ctx, tx, sdk.LimitActiveHumans); err != nil {
@@ -115,13 +114,22 @@ func (s *Service) inviteNames(ctx context.Context, p principal.Principal, org li
 		orgName, inviter = info.OrgName, info.Name
 		return err
 	})
-	switch {
-	case err != nil || !s.cfg.PlanLimits.Cloud():
-		return orgName, inviter, err
-	case hasWebAddress(inviter):
-		return "", "", errInviterName
-	case hasWebAddress(orgName):
-		return "", "", errInviteOrgName
+	if err == nil {
+		err = s.checkShownNames(orgName, inviter)
 	}
-	return orgName, inviter, nil
+	return orgName, inviter, err
+}
+
+// checkShownNames refuses the names that an invitation would show when, on a cloud, one of
+// them has a web address: an old one may.
+func (s *Service) checkShownNames(orgName, inviter string) error {
+	switch {
+	case !s.cfg.PlanLimits.Cloud():
+		return nil
+	case hasWebAddress(inviter):
+		return errInviterName
+	case hasWebAddress(orgName):
+		return errInviteOrgName
+	}
+	return nil
 }

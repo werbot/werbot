@@ -55,20 +55,23 @@ func TestGateLeavesEmergencySetting(t *testing.T) {
 	}
 }
 
-// TestOnlyEmergencySetting: what the interceptor takes for the one setting.
-func TestOnlyEmergencySetting(t *testing.T) {
+// TestOnlyEntrySettings: what the interceptor takes for a change of these settings alone.
+func TestOnlyEntrySettings(t *testing.T) {
 	for name, c := range map[string]struct {
 		paths []string
 		want  bool
 	}{
-		"it":            {[]string{"support_emergency_access"}, true},
+		"emergency":     {[]string{"support_emergency_access"}, true},
+		"MSP":           {[]string{"msp_access"}, true},
+		"both":          {[]string{"msp_access", "support_emergency_access"}, true},
 		"nothing":       {nil, false},
 		"another":       {[]string{"require_mfa"}, false},
 		"another last":  {[]string{"support_emergency_access", "require_mfa"}, false},
 		"another first": {[]string{"require_mfa", "support_emergency_access"}, false},
+		"beside both":   {[]string{"support_emergency_access", "msp_access", "require_mfa"}, false},
 	} {
 		msg := &werbotv1.UpdateSettingsRequest{UpdateMask: &fieldmaskpb.FieldMask{Paths: c.paths}}
-		assert.Equal(t, c.want, onlyEmergencySetting(connect.NewRequest(msg)), name)
+		assert.Equal(t, c.want, onlyEntrySettings(connect.NewRequest(msg)), name)
 	}
-	assert.False(t, onlyEmergencySetting(connect.NewRequest(&werbotv1.CreateTeamRequest{})), "another request")
+	assert.False(t, onlyEntrySettings(connect.NewRequest(&werbotv1.CreateTeamRequest{})), "another request")
 }

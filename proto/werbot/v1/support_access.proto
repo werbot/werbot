@@ -83,6 +83,9 @@ message SupportAccessRequest {
   google.protobuf.Timestamp created_at = 17;
   // At least one owner did not get the email about the request.
   bool mail_failed = 18;
+  // Name of the parent organization at the time of the request, when an admin
+  // of that MSP asks; empty: support of the installation.
+  string msp_name = 19;
 }
 
 message RequestAccessRequest {

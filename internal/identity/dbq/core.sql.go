@@ -428,7 +428,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access, msp_access
 FROM org_setting WHERE org_id = $1
 `
 
@@ -449,6 +449,7 @@ type GetOrgSettingsRow struct {
 	LlmKeySet               bool
 	SsoEnforced             bool
 	SupportEmergencyAccess  string
+	MspAccess               string
 }
 
 func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSettingsRow, error) {
@@ -471,6 +472,7 @@ func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSe
 		&i.LlmKeySet,
 		&i.SsoEnforced,
 		&i.SupportEmergencyAccess,
+		&i.MspAccess,
 	)
 	return i, err
 }
@@ -524,7 +526,7 @@ func (q *Queries) GetResetUser(ctx context.Context, email string) (GetResetUserR
 }
 
 const getSessionInfo = `-- name: GetSessionInfo :one
-SELECT u.id, u.email, u.login, u.name, u.created_at, o.name AS org_name, o.state AS org_state, o.purge_after, m.role
+SELECT u.id, u.email, u.login, u.name, u.created_at, o.name AS org_name, o.state AS org_state, o.purge_after, o.parent_id, m.role
 FROM membership m
 JOIN users u ON u.id = m.user_id
 JOIN organization o ON o.id = m.org_id
@@ -545,6 +547,7 @@ type GetSessionInfoRow struct {
 	OrgName    string
 	OrgState   string
 	PurgeAfter *time.Time
+	ParentID   *uuid.UUID
 	Role       string
 }
 
@@ -560,6 +563,7 @@ func (q *Queries) GetSessionInfo(ctx context.Context, arg GetSessionInfoParams) 
 		&i.OrgName,
 		&i.OrgState,
 		&i.PurgeAfter,
+		&i.ParentID,
 		&i.Role,
 	)
 	return i, err
@@ -853,7 +857,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access, msp_access
 FROM org_setting WHERE org_id = $1 FOR UPDATE
 `
 
@@ -874,6 +878,7 @@ type LockOrgSettingsRow struct {
 	LlmKeySet               bool
 	SsoEnforced             bool
 	SupportEmergencyAccess  string
+	MspAccess               string
 }
 
 func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrgSettingsRow, error) {
@@ -896,6 +901,7 @@ func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrg
 		&i.LlmKeySet,
 		&i.SsoEnforced,
 		&i.SupportEmergencyAccess,
+		&i.MspAccess,
 	)
 	return i, err
 }
@@ -1186,8 +1192,9 @@ UPDATE org_setting SET
     llm_base_url = $12,
     llm_model = $13,
     support_emergency_access = $14,
+    msp_access = $15,
     updated_at = now()
-WHERE org_id = $15
+WHERE org_id = $16
 `
 
 type UpdateOrgSettingsParams struct {
@@ -1205,6 +1212,7 @@ type UpdateOrgSettingsParams struct {
 	LlmBaseUrl              string
 	LlmModel                string
 	SupportEmergencyAccess  string
+	MspAccess               string
 	OrgID                   uuid.UUID
 }
 
@@ -1224,6 +1232,7 @@ func (q *Queries) UpdateOrgSettings(ctx context.Context, arg UpdateOrgSettingsPa
 		arg.LlmBaseUrl,
 		arg.LlmModel,
 		arg.SupportEmergencyAccess,
+		arg.MspAccess,
 		arg.OrgID,
 	)
 	return err

@@ -56,7 +56,7 @@ WHERE id = @id AND org_id = @org_id;
 DELETE FROM user_session WHERE id = @id AND org_id = @org_id;
 
 -- name: GetSessionInfo :one
-SELECT u.id, u.email, u.login, u.name, u.created_at, o.name AS org_name, o.state AS org_state, o.purge_after, m.role
+SELECT u.id, u.email, u.login, u.name, u.created_at, o.name AS org_name, o.state AS org_state, o.purge_after, o.parent_id, m.role
 FROM membership m
 JOIN users u ON u.id = m.user_id
 JOIN organization o ON o.id = m.org_id
@@ -257,7 +257,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access, msp_access
 FROM org_setting WHERE org_id = @org_id;
 
 -- name: LockOrgSettings :one
@@ -269,7 +269,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced, support_emergency_access, msp_access
 FROM org_setting WHERE org_id = @org_id FOR UPDATE;
 
 -- name: UpdateOrgSettings :exec
@@ -288,6 +288,7 @@ UPDATE org_setting SET
     llm_base_url = @llm_base_url,
     llm_model = @llm_model,
     support_emergency_access = @support_emergency_access,
+    msp_access = @msp_access,
     updated_at = now()
 WHERE org_id = @org_id;
 

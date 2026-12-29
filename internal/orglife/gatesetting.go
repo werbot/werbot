@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"connectrpc.com/connect"
 
@@ -14,15 +15,15 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// An owner can always say whether support may start an emergency access, also in a
-// suspended organization and with a frozen plan: support can start one there. All
+// An owner can always say whether support may start an emergency access and how an MSP
+// enters, also in a suspended organization and with a frozen plan: both can enter there. All
 // settings have one procedure, and the gate does not read the request. So it lets the
 // owner through with the refusal in the context and without the principal, so that no
 // handler serves the request before GuardSettings gives it back. GuardSettings has the
-// request and answers the refusal unless this setting is the only one that is named.
+// request and answers the refusal unless no other setting is named.
 
-// emergencySetting is the path of the setting in update_mask.
-const emergencySetting = "support_emergency_access"
+// entrySettings are the paths of these settings in update_mask.
+var entrySettings = []string{"support_emergency_access", "msp_access"}
 
 // held is a request that the gate has refused and left to GuardSettings: who asks, and
 // the refusal.
@@ -35,7 +36,7 @@ type heldKey struct{}
 
 // leave returns r for GuardSettings, with err, the refusal of admit, and with the
 // principal held back; false: the gate refuses r itself. Only an owner in a browser may
-// change the setting then.
+// change the settings then.
 func leave(r *http.Request, err error) (*http.Request, bool) {
 	p, _ := principal.From(r.Context())
 	if r.URL.Path != werbotv1connect.SettingsServiceUpdateSettingsProcedure || !errors.Is(err, orgstate.ErrSuspended) && !errors.Is(err, orgstate.ErrFrozen) ||
@@ -46,13 +47,13 @@ func leave(r *http.Request, err error) (*http.Request, bool) {
 }
 
 // GuardSettings refuses a change of settings that Gate has left to it (leave), unless it
-// is one of the emergency access alone: then the principal comes back. It comes before
+// names entrySettings alone: then the principal comes back. It comes before
 // every other interceptor, so that the refusal is the first answer, as that of Gate is.
 func GuardSettings() connect.Interceptor {
 	return connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			if h, left := ctx.Value(heldKey{}).(held); left {
-				if !onlyEmergencySetting(req) {
+				if !onlyEntrySettings(req) {
 					return nil, apperr.ToConnect(h.refusal)
 				}
 				ctx = principal.With(ctx, h.p)
@@ -62,9 +63,9 @@ func GuardSettings() connect.Interceptor {
 	})
 }
 
-// onlyEmergencySetting reports whether req changes the setting and no other one.
-func onlyEmergencySetting(req connect.AnyRequest) bool {
+// onlyEntrySettings reports whether req changes one of entrySettings and no other setting.
+func onlyEntrySettings(req connect.AnyRequest) bool {
 	m, _ := req.Any().(*werbotv1.UpdateSettingsRequest)
 	paths := m.GetUpdateMask().GetPaths()
-	return len(paths) == 1 && paths[0] == emergencySetting
+	return len(paths) > 0 && !slices.ContainsFunc(paths, func(path string) bool { return !slices.Contains(entrySettings, path) })
 }

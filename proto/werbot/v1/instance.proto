@@ -48,6 +48,7 @@ message InstanceOrganization {
   string name = 2;
   string state = 3; // "active", "suspended" or "pending_deletion"
   google.protobuf.Timestamp created_at = 4;
+  string parent_id = 5; // as Organization.parent_id
   int64 members = 6;
   int64 active_30d = 7; // people active in the organization on the last 30 UTC days, today included
 }

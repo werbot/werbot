@@ -18,7 +18,7 @@ func settingsToProto(o OrgSettings) *werbotv1.OrgSettings {
 		RequestPendingTtl: durationpb.New(o.RequestPendingTTL), CommandApprovalTtl: durationpb.New(o.CommandApprovalTTL), LockMode: o.LockMode, MaskOutput: o.MaskOutput,
 		RequireMfa: o.RequireMFA, McpAllowedClientDomains: o.MCPAllowedClientDomains,
 		LlmBaseUrl: o.LLMBaseURL, LlmModel: o.LLMModel, LlmConfigured: o.LLMConfigured(), SsoEnforced: o.SSOEnforced,
-		SupportEmergencyAccess: o.SupportEmergencyAccess} // llm_api_key is write-only
+		SupportEmergencyAccess: o.SupportEmergencyAccess, MspAccess: o.MSPAccess} // llm_api_key is write-only
 	if o.RecordingRetention != 0 { // unset: keep forever
 		out.RecordingRetention = durationpb.New(o.RecordingRetention)
 	}
@@ -56,7 +56,7 @@ func (h *Handler) UpdateSettings(ctx context.Context, req *connect.Request[werbo
 		MCPAllowedClientDomains: in.GetMcpAllowedClientDomains(),
 		RecordingRetention:      in.GetRecordingRetention().AsDuration(),
 		LLMBaseURL:              in.GetLlmBaseUrl(), LLMModel: in.GetLlmModel(), LLMAPIKey: in.GetLlmApiKey(),
-		SSOEnforced: in.GetSsoEnforced(), SupportEmergencyAccess: in.GetSupportEmergencyAccess(),
+		SSOEnforced: in.GetSsoEnforced(), SupportEmergencyAccess: in.GetSupportEmergencyAccess(), MSPAccess: in.GetMspAccess(),
 	}, req.Msg.GetUpdateMask().GetPaths())
 	if err != nil {
 		return nil, apperr.ToConnect(err)

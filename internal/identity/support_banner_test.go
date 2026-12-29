@@ -23,6 +23,17 @@ import (
 // admin names it beside others or with the value that it has. Everything else stays
 // open to an admin, and the settings of another organization stay.
 func TestSettingsSupportEmergencyAccess(t *testing.T) {
+	ownerSetting(t, "support_emergency_access", "allowed", "disabled", (*werbotv1.OrgSettings).GetSupportEmergencyAccess)
+}
+
+// TestSettingsMSPAccess: the same for how an MSP enters.
+func TestSettingsMSPAccess(t *testing.T) {
+	ownerSetting(t, "msp_access", "approval", "standing", (*werbotv1.OrgSettings).GetMspAccess)
+}
+
+// ownerSetting tests the setting of an owner, whose default is standard.
+func ownerSetting(t *testing.T, setting, standard, changed string, answer func(*werbotv1.OrgSettings) string) {
+	t.Helper()
 	svc, pool, _ := newTestService(t)
 	h, org, other := NewHandler(svc), seedOrg(t, pool, "Acme"), seedOrg(t, pool, "Other")
 	seedUser(t, pool, org, "olga", principal.RoleOwner)
@@ -31,49 +42,49 @@ func TestSettingsSupportEmergencyAccess(t *testing.T) {
 	admin, _ := loginCtx(t, svc, "adam")
 	update := func(ctx context.Context, value string, paths ...string) error {
 		_, err := h.UpdateSettings(ctx, connect.NewRequest(&werbotv1.UpdateSettingsRequest{UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
-			Settings: &werbotv1.OrgSettings{SupportEmergencyAccess: value, RequireMfa: "off", CliSessionTtl: durationpb.New(12 * time.Hour)}}))
+			Settings: &werbotv1.OrgSettings{SupportEmergencyAccess: value, MspAccess: value, RequireMfa: "off", CliSessionTtl: durationpb.New(12 * time.Hour)}}))
 		return err
 	}
 	now := func(org uuid.UUID) (stored string) {
 		t.Helper()
-		require.NoError(t, pool.QueryRow(t.Context(), "SELECT support_emergency_access FROM org_setting WHERE org_id = $1", org).Scan(&stored))
+		require.NoError(t, pool.QueryRow(t.Context(), "SELECT "+setting+" FROM org_setting WHERE org_id = $1", org).Scan(&stored))
 		return stored
 	}
 	events := func() int { return count(t, pool, "SELECT count(*) FROM audit_event WHERE action = 'settings.update'") }
 	// told is the value in the newest event; nil when it has none.
 	told := func() (value *string) {
 		t.Helper()
-		require.NoError(t, pool.QueryRow(t.Context(), `SELECT data->>'support_emergency_access' FROM audit_event
-			WHERE action = 'settings.update' ORDER BY id DESC LIMIT 1`).Scan(&value))
+		require.NoError(t, pool.QueryRow(t.Context(), `SELECT data->>$1::text FROM audit_event
+			WHERE action = 'settings.update' ORDER BY id DESC LIMIT 1`, setting).Scan(&value))
 		return value
 	}
-	require.Equal(t, "allowed", now(org), "the default")
+	require.Equal(t, standard, now(org), "the default")
 
-	for _, paths := range [][]string{{"support_emergency_access"}, {"require_mfa", "support_emergency_access"}} {
-		for _, value := range []string{"disabled", "allowed"} {
+	for _, paths := range [][]string{{setting}, {"require_mfa", setting}} {
+		for _, value := range []string{changed, standard} {
 			assertRefused(t, update(admin, value, paths...), "owner role required: permission denied", value, paths)
 		}
 	}
-	assert.Equal(t, "allowed", now(org))
+	assert.Equal(t, standard, now(org))
 	assert.Zero(t, events())
-	require.NoError(t, update(admin, "disabled", "cli_session_ttl"), "the value without its path is not asked for")
+	require.NoError(t, update(admin, changed, "cli_session_ttl"), "the value without its path is not asked for")
 	assert.Nil(t, told())
-	assert.Equal(t, "allowed", now(org))
+	assert.Equal(t, standard, now(org))
 
-	require.NoError(t, update(owner, "disabled", "support_emergency_access"))
-	assert.Equal(t, "disabled", now(org))
-	assert.Equal(t, "allowed", now(other))
+	require.NoError(t, update(owner, changed, setting))
+	assert.Equal(t, changed, now(org))
+	assert.Equal(t, standard, now(other))
 	assert.Equal(t, 2, events())
-	assert.Equal(t, new("disabled"), told(), "the event says what the owner chose")
+	assert.Equal(t, new(changed), told(), "the event says what the owner chose")
 	got, err := h.GetSettings(admin, connect.NewRequest(&werbotv1.GetSettingsRequest{}))
 	require.NoError(t, err)
-	assert.Equal(t, "disabled", got.Msg.GetSettings().GetSupportEmergencyAccess(), "an admin reads it")
+	assert.Equal(t, changed, answer(got.Msg.GetSettings()), "an admin reads it")
 	require.NoError(t, update(admin, "", "require_mfa"))
-	assert.Equal(t, "disabled", now(org), "another change keeps it")
+	assert.Equal(t, changed, now(org), "another change keeps it")
 	for _, value := range []string{"maybe", ""} {
-		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(update(owner, value, "support_emergency_access")), value)
+		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(update(owner, value, setting)), value)
 	}
-	assert.Equal(t, "disabled", now(org))
+	assert.Equal(t, changed, now(org))
 }
 
 // TestGetSessionSupportAccess: the banner is what SetSupportAccess reads for the

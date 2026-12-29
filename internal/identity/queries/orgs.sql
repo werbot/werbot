@@ -1,7 +1,7 @@
 -- name: ListUserOrganizations :many
 -- The organizations where the membership of the user is enabled and not expired,
 -- by name; with only_org_id that one alone. support: a temporary member.
-SELECT o.id, o.name, o.state, m.role, s.sso_enforced, (m.support_request_id IS NOT NULL)::bool AS support
+SELECT o.id, o.name, o.state, o.parent_id, m.role, s.sso_enforced, (m.support_request_id IS NOT NULL)::bool AS support
 FROM membership m
 JOIN organization o ON o.id = m.org_id
 JOIN org_setting s ON s.org_id = m.org_id

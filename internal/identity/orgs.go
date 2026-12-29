@@ -35,10 +35,11 @@ var (
 
 // MyOrganization is an organization the caller may open. State is one of
 // orgstate. SSOMethods are its identity providers when the caller's role signs
-// in only through them; a temporary member needs none.
+// in only through them; a temporary member needs none. ParentID is nil at the top level.
 type MyOrganization struct {
 	ID                uuid.UUID
 	Name, Role, State string
+	ParentID          *uuid.UUID
 	SSOMethods        []LoginMethod
 }
 
@@ -71,7 +72,7 @@ func (s *Service) ListMyOrganizations(ctx context.Context) (MyOrganizations, err
 		return MyOrganizations{}, err
 	}
 	for _, r := range rows {
-		o := MyOrganization{ID: r.ID, Name: r.Name, Role: r.Role, State: r.State}
+		o := MyOrganization{ID: r.ID, Name: r.Name, Role: r.Role, State: r.State, ParentID: r.ParentID}
 		if r.SsoEnforced && r.Role != principal.RoleOwner && !r.Support {
 			if o.SSOMethods, err = s.orgIdPs(ctx, r.ID); err != nil {
 				return MyOrganizations{}, err

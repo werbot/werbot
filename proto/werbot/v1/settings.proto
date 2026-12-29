@@ -87,12 +87,22 @@ message OrgSettings {
   bool llm_configured = 15;
   // Whether support can start an emergency access without the approval of an
   // owner (SupportAccessService): "allowed" (default) or "disabled". Only an
-  // owner may change it. In a suspended organization and with a frozen plan it
-  // is the only setting that can be changed: in the web UI, and by a request
-  // that names no other one.
+  // owner may change it. In a suspended organization and with a frozen plan
+  // only this setting and msp_access can be changed: in the web UI, and by a
+  // request that names no other one.
   string support_emergency_access = 16 [
     (buf.validate.field).string = {
       in: ["allowed", "disabled"]
+    },
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
+  // How an admin of the parent organization, an MSP, enters this one:
+  // "approval" (default), an owner approves every request, or "standing", without
+  // an approval. Only an owner may change it. It has no effect in an organization
+  // without a parent.
+  string msp_access = 17 [
+    (buf.validate.field).string = {
+      in: ["approval", "standing"]
     },
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
   ];

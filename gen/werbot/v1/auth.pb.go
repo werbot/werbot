@@ -895,7 +895,9 @@ type SupportAccessInfo struct {
 	// Name and login of the person, as SupportAccessRequest.requester_name.
 	User string `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
 	// Started without an owner's approval.
-	Emergency     bool `protobuf:"varint,4,opt,name=emergency,proto3" json:"emergency,omitempty"`
+	Emergency bool `protobuf:"varint,4,opt,name=emergency,proto3" json:"emergency,omitempty"`
+	// As SupportAccessRequest.msp_name.
+	MspName       string `protobuf:"bytes,5,opt,name=msp_name,json=mspName,proto3" json:"msp_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -956,6 +958,13 @@ func (x *SupportAccessInfo) GetEmergency() bool {
 		return x.Emergency
 	}
 	return false
+}
+
+func (x *SupportAccessInfo) GetMspName() string {
+	if x != nil {
+		return x.MspName
+	}
+	return ""
 }
 
 type RequestPasswordResetRequest struct {
@@ -1823,6 +1832,8 @@ type MyOrganization struct {
 	Role  Role                   `protobuf:"varint,3,opt,name=role,proto3,enum=werbot.v1.Role" json:"role,omitempty"`
 	// "active", "suspended" or "pending_deletion".
 	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	// As Organization.parent_id.
+	ParentId string `protobuf:"bytes,5,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
 	// Set when the caller may open the organization only through its identity
 	// providers: SwitchOrganization refuses it.
 	SsoMethods    []*LoginMethod `protobuf:"bytes,6,rep,name=sso_methods,json=ssoMethods,proto3" json:"sso_methods,omitempty"`
@@ -1884,6 +1895,13 @@ func (x *MyOrganization) GetRole() Role {
 func (x *MyOrganization) GetState() string {
 	if x != nil {
 		return x.State
+	}
+	return ""
+}
+
+func (x *MyOrganization) GetParentId() string {
+	if x != nil {
+		return x.ParentId
 	}
 	return ""
 }
@@ -2039,14 +2057,15 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\x0einstance_admin\x18\x05 \x01(\bR\rinstanceAdmin\x12C\n" +
 	"\x0esupport_access\x18\x06 \x03(\v2\x1c.werbot.v1.SupportAccessInfoR\rsupportAccess\x12-\n" +
 	"\x12organization_state\x18\a \x01(\tR\x11organizationState\x12T\n" +
-	"\x18organization_purge_after\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x16organizationPurgeAfter\"\x9f\x01\n" +
+	"\x18organization_purge_after\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x16organizationPurgeAfter\"\xba\x01\n" +
 	"\x11SupportAccessInfo\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x129\n" +
 	"\n" +
 	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x12\n" +
 	"\x04user\x18\x03 \x01(\tR\x04user\x12\x1c\n" +
-	"\temergency\x18\x04 \x01(\bR\temergency\"?\n" +
+	"\temergency\x18\x04 \x01(\bR\temergency\x12\x19\n" +
+	"\bmsp_name\x18\x05 \x01(\tR\amspName\"?\n" +
 	"\x1bRequestPasswordResetRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\"\x1e\n" +
@@ -2098,12 +2117,13 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\x17can_create_organization\x18\x02 \x01(\bR\x15canCreateOrganization\x12\x1e\n" +
 	"\n" +
 	"restricted\x18\x03 \x01(\bR\n" +
-	"restricted\"\xa8\x01\n" +
+	"restricted\"\xc5\x01\n" +
 	"\x0eMyOrganization\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x0f.werbot.v1.RoleR\x04role\x12\x14\n" +
-	"\x05state\x18\x04 \x01(\tR\x05state\x127\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x1b\n" +
+	"\tparent_id\x18\x05 \x01(\tR\bparentId\x127\n" +
 	"\vsso_methods\x18\x06 \x03(\v2\x16.werbot.v1.LoginMethodR\n" +
 	"ssoMethods\"<\n" +
 	"\x19SwitchOrganizationRequest\x12\x1f\n" +

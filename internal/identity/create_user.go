@@ -45,14 +45,22 @@ func (s *Service) CreateUserTx(ctx context.Context, tx pgx.Tx, email, name, pass
 	return id, markEmailVerified(ctx, tx, id, user.Email)
 }
 
-// newUser is the account to create, validated, without a login. The address is ASCII, for
-// the login form takes no other; that of an IDN has punycode. The password is hashed
+// checkEmail refuses what is no address of a mailbox. email is normalized and must be ASCII,
+// for the login form takes no other; that of an IDN has punycode.
+func checkEmail(email string) error {
+	a, err := mail.ParseAddress(email)
+	if err != nil || a.Address != email || len(email) > 254 || strings.ContainsFunc(email, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return fmt.Errorf("a valid email is required: %w", apperr.ErrInvalidArgument)
+	}
+	return nil
+}
+
+// newUser is the account to create, validated, without a login. The password is hashed
 // before the insert, for which others with the same login wait.
 func (s *Service) newUser(ctx context.Context, email, name, password string) (dbq.CreateUserParams, error) {
 	email = normalizeEmail(email)
-	a, err := mail.ParseAddress(email)
-	if err != nil || a.Address != email || len(email) > 254 || strings.ContainsFunc(email, func(r rune) bool { return r > unicode.MaxASCII }) {
-		return dbq.CreateUserParams{}, fmt.Errorf("a valid email is required: %w", apperr.ErrInvalidArgument)
+	if err := checkEmail(email); err != nil {
+		return dbq.CreateUserParams{}, err
 	}
 	if err := s.checkName("name", name); err != nil {
 		return dbq.CreateUserParams{}, err
