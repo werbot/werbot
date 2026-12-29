@@ -26,6 +26,7 @@ const messages: Partial<Record<Code, () => string>> = {
 // the answers of the server for an organization that is not active or whose plan is frozen, or that only an instance admin restores, and for one Free organization too many
 const orgStates: Partial<Record<string, () => string>> = {
 	'organization suspended': m.error_org_suspended,
+	'organization blocked': m.error_org_blocked,
 	'organization pending deletion': m.error_org_pending_deletion,
 	'organization is being purged': m.error_org_purging,
 	'organization frozen': m.error_org_frozen,
@@ -61,7 +62,7 @@ const refusedState: Partial<Record<string, () => string>> = {
 	'request is not pending': m.error_request_not_pending,
 	'access is not active': m.error_support_not_active,
 	'requester is no longer an instance admin': m.error_support_requester_not_admin,
-	'requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any':
+	'requester needs an enabled membership in an organization of their own that is neither blocked nor being deleted, and no disabled membership in any':
 		m.error_support_requester_no_org,
 	'requester is no longer an admin of the parent organization': m.error_support_requester_not_parent_admin,
 	'already a member of the organization': m.error_support_requester_member,

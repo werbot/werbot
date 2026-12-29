@@ -19,7 +19,7 @@ A request waits 12 hours for a decision. After that it shows as **Expired**, as 
 An instance admin can ask if they:
 
 - have a second factor of their own (authenticator app or passkey);
-- have an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any organization;
+- have an enabled membership in an organization of their own that is neither blocked nor being deleted, and no disabled membership in any organization;
 - are not a member of your organization.
 
 A person has one open request per organization at a time, and can send at most 5 per clock hour to one organization, refused ones included. Sending a request needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). An organization that is being deleted takes no request.
@@ -154,7 +154,7 @@ Every event that support causes has `data.support_request_id`, with the exceptio
 | `support_access.emergency` | Support asked for an emergency access. |
 | `support_access.approve`, `.deny` | An owner decided. |
 | `support_access.start` | The access began. |
-| `support_access.end` | It ended. `data.reason` says why, such as `expired`, `ended` (by support), `account_deleted`, `organization_deleted`, `requester_disabled`, `requester_removed`, `requester_signed_out` or `requester_not_admin`. |
+| `support_access.end` | It ended. `data.reason` says why, such as `expired`, `ended` (by support), `account_deleted`, `organization_deleted`, `requester_disabled`, `requester_removed`, `requester_signed_out`, `requester_not_admin` or `msp_blocked` (the [MSP](msp.md#when-the-parent-loses-msp) was blocked). |
 | `support_access.revoke` | An owner ended it. |
 | `support_access.expire` | A request ran out without a decision, or nobody can use it any more. |
 | `support_access.withdraw` | Support took a request back. |
@@ -166,7 +166,7 @@ For an entry of an [MSP](msp.md#what-is-in-which-journal) the data also has `mod
 
 When somebody closes an access that was already over, `data.access_lost` says why it ended.
 
-The audit log of the installation has `instance.support_access.request`, `.emergency`, `.withdraw` and `.notify_failed`, with the organization and without the reason of the request. It has `.end` when support ends the access itself, and `.end` or `.expire` when the organization is deleted. Decisions of an owner and an end by the clock are only in the audit log of the organization.
+The audit log of the installation has `instance.support_access.request`, `.emergency`, `.withdraw` and `.notify_failed`, with the organization and without the reason of the request. It has `.end` when support ends the access itself, and `.end` or `.expire` when the organization is deleted or its MSP is blocked. Decisions of an owner and an end by the clock are only in the audit log of the organization.
 
 ## My support requests
 
@@ -190,6 +190,7 @@ In your organization the banner of their own access has **End access** too. How 
 - **Connection tests:** 10 per clock hour for an organization, all of support together. Your own tests do not count.
 - **`PolicySimulationService/WhoCanAccess`** (Enterprise) shares its limit of 20 calls an hour for an organization with your own policy simulations.
 - **A suspended organization** still takes requests, also for emergency access, and its owners still decide and can turn emergency access off and change **MSP access**. A running access goes on until its end. Support can sign in again and read, but no session through a gateway runs.
+- **A blocked organization** takes no requests, and nobody decides about one. A running access goes on until its end, but opens nothing while the organization is blocked.
 
 ## Self-hosted installations
 

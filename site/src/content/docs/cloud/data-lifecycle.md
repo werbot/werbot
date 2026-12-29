@@ -2,7 +2,7 @@
 title: Data lifecycle
 ---
 
-Werbot Cloud is not open yet. This page says how long it keeps the data of an organization, how the owner gets a copy, and what a suspension and a deletion do.
+Werbot Cloud is not open yet. This page says how long it keeps the data of an organization, how the owner gets a copy, and what a suspension, a block and a deletion do.
 
 ## Retention by plan
 
@@ -64,6 +64,10 @@ The operator of Werbot Cloud can suspend an organization. Everybody is signed ou
 - retention goes on, so old data is deleted as before.
 
 A suspension has no end date and does not lead to a deletion by itself. When the operator ends it, the organization can be used again. What the suspension ended does not come back by itself: people sign in, agents are started and MCP clients are connected again.
+
+### Block
+
+In a serious case, such as abuse, the operator can block an organization. Then nobody can read, export or delete its data. Members can sign in, see that the organization is blocked, use their profile and change to another organization. An owner can still open the [Billing Portal](/cloud/billing/#the-billing-portal), because the subscription goes on. No data is deleted by retention meanwhile, and audit sinks wait. If you need your data, ask support for it in writing. [What stays open](/failure-modes/#a-blocked-organization) has the details.
 
 ## Delete the organization
 

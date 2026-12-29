@@ -12,6 +12,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -106,13 +107,17 @@ type channelWorker struct {
 
 // Work delivers the notification of job to its channel: a channel that is
 // not registered, an approval that is gone or a summary of nothing cancels the
-// job, a channel whose feature is not enforced in the organization drops it. An
-// error or a panic of the channel fails the job, so River retries.
+// job, a channel whose feature is not enforced in the organization drops it. That of a
+// blocked organization waits. An error or a panic of the channel fails the job, so River
+// retries.
 func (w *channelWorker) Work(ctx context.Context, job *river.Job[NotifyChannelArgs]) error {
 	kind := job.Args.Channel
 	c, ok := w.h.channels[kind]
 	if !ok {
 		return river.JobCancel(fmt.Errorf("approval channel %q is not registered", kind))
+	}
+	if err := orgstate.HoldWhileBlocked(ctx, w.h.cfg.Pool, job.Args.N.OrgID); err != nil {
+		return err
 	}
 	if !c.m.Grant(ctx, job.Args.N.OrgID, c.ch.Feature()).Enforce {
 		w.count(kind, "dropped")

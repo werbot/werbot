@@ -152,3 +152,32 @@ func TestChannelSummarySuspended(t *testing.T) {
 	r.summarize(t, a)
 	require.Eventually(t, func() bool { return r.summaries() == 2 }, 20*time.Second, 20*time.Millisecond, "active again")
 }
+
+// TestBlockedChannelsWait: a chat gets nothing about the requests of a blocked organization,
+// which still expire. What was to be said waits until it is active again.
+func TestBlockedChannelsWait(t *testing.T) {
+	r := newSummaryRig(t)
+	a := r.asked(t)
+	set := func(sql string, args ...any) {
+		t.Helper()
+		_, err := r.sys.Exec(t.Context(), sql, args...)
+		require.NoError(t, err)
+	}
+	held := func() (n int) {
+		require.NoError(t, r.sys.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'notify.channel' AND state = 'scheduled'
+			AND scheduled_at > now() AND attempted_at IS NOT NULL`).Scan(&n))
+		return n
+	}
+	set("UPDATE organization SET state = 'blocked' WHERE id = $1", r.f.OrgID)
+	set("UPDATE approval SET expires_at = now() - interval '1 minute' WHERE id = $1", a.ID)
+	n, err := r.s.Access.Expire(t.Context())
+	require.NoError(t, err)
+	require.EqualValues(t, 1, n)
+	require.Eventually(t, func() bool { return held() == 2 }, 20*time.Second, 20*time.Millisecond, "the change and the denial")
+	assert.Len(t, r.slack.of(sdk.NotifyApproval), 1, "from before the block")
+	assert.Empty(t, r.slack.of(sdk.NotifyDenial))
+
+	set("UPDATE organization SET state = 'active' WHERE id = $1", r.f.OrgID)
+	set("UPDATE river_job SET scheduled_at = now(), state = 'available' WHERE kind = 'notify.channel' AND state = 'scheduled'")
+	require.Eventually(t, func() bool { return len(r.slack.of(sdk.NotifyDenial)) == 1 && len(r.slack.of(sdk.NotifyApproval)) == 2 }, 20*time.Second, 20*time.Millisecond)
+}

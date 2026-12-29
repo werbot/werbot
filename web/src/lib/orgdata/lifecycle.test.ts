@@ -23,6 +23,7 @@ test('only an owner of an organization that waits for its deletion may try to re
 		['pending_deletion', 'admin'],
 		['pending_deletion', 'member'],
 		['suspended', 'owner'],
+		['blocked', 'owner'],
 		['active', 'owner'],
 		['', 'owner']
 	]) {
@@ -33,6 +34,7 @@ test('only an owner of an organization that waits for its deletion may try to re
 test('each state has a word, and a state of a newer server shows as sent', () => {
 	expect(stateLabel('active')).toBe(m.instance_orgs_state_active());
 	expect(stateLabel('suspended')).toBe(m.instance_orgs_state_suspended());
+	expect(stateLabel('blocked')).toBe(m.instance_orgs_state_blocked());
 	expect(stateLabel('pending_deletion')).toBe(m.instance_orgs_state_pending());
 	expect(stateLabel('archived')).toBe('archived');
 });
@@ -54,8 +56,9 @@ describe('the banner of a pending deletion', () => {
 });
 
 test('an instance admin gets the actions that the state allows', () => {
-	expect(orgActions('active')).toEqual(['suspend', 'delete']);
-	expect(orgActions('suspended')).toEqual(['resume', 'delete']);
+	expect(orgActions('active')).toEqual(['suspend', 'block', 'delete']);
+	expect(orgActions('suspended')).toEqual(['block', 'resume', 'delete']);
+	expect(orgActions('blocked')).toEqual(['suspend', 'resume', 'delete']);
 	expect(orgActions('pending_deletion')).toEqual(['resume']);
 	expect(orgActions('archived')).toEqual([]);
 });

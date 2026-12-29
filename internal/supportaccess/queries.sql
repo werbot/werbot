@@ -90,7 +90,7 @@ RETURNING *;
 -- name: LockMemberships :many
 -- The membership that lets owner decide about the organization, and the own ones of
 -- requester (NULL: not asked), which decide whether they may support others: opens, an
--- enabled one in an organization that is not being deleted, and blocks, a disabled one,
+-- enabled one in an organization that is neither blocked nor being deleted, and blocks, a disabled one,
 -- wherever else it is. A disabled one in the organization itself is not locked: it does
 -- not decide, nor block the requester, who is a member then, and whoever changes a member
 -- there locks the owners first. Whoever disables or removes a membership has done it
@@ -99,11 +99,12 @@ RETURNING *;
 -- by organization, and in each one the enabled owners before anybody else, as whoever
 -- changes a member locks them; so the owners alone are in the order of
 -- identity.ensureDeletable.
--- The organizations are not locked: a deletion that comes after this look ends no access
--- of its members, so it is as one that comes after the start.
+-- The organizations are not locked: a deletion or a block that comes after this look ends no
+-- access of its members but the entries of a parent (readMSP), so it is as one that comes
+-- after the start.
 SELECT (m.org_id = @org_id AND m.user_id = @owner AND m.role = 'owner')::bool AS decides,
        (m.user_id IS NOT DISTINCT FROM sqlc.narg(requester)::uuid AND m.disabled_at IS NULL
-           AND EXISTS (SELECT 1 FROM organization o WHERE o.id = m.org_id AND o.state <> 'pending_deletion'))::bool AS opens,
+           AND EXISTS (SELECT 1 FROM organization o WHERE o.id = m.org_id AND o.state IN ('active', 'suspended')))::bool AS opens,
        (m.user_id IS NOT DISTINCT FROM sqlc.narg(requester)::uuid AND m.disabled_at IS NOT NULL)::bool AS blocks
 FROM membership m
 WHERE m.support_request_id IS NULL AND (m.disabled_at IS NULL OR m.org_id <> @org_id)
@@ -250,3 +251,15 @@ WHERE (s.ended_at IS NULL OR s.lost_at IS NOT NULL AND s.gateway_instance_id IS 
   AND s.terminate_requested_at IS NULL AND (r.status <> 'active'
     OR EXISTS (SELECT 1 FROM membership m WHERE m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_at IS NOT NULL))
 GROUP BY r.id;
+
+-- name: OpenEntries :many
+-- The open requests of a parent organization for its children, in the order of OpenRequests.
+SELECT * FROM support_access_request
+WHERE org_id IN (SELECT id FROM organization WHERE parent_id = @parent_id) AND msp_name <> '' AND status IN ('pending', 'active')
+ORDER BY requested_by, org_id, id;
+
+-- name: LockEntrantsNow :many
+-- LockRequestersNow for OpenEntries.
+SELECT id FROM users WHERE id IN (SELECT requested_by FROM support_access_request
+    WHERE org_id IN (SELECT id FROM organization WHERE parent_id = @parent_id) AND msp_name <> '' AND status IN ('pending', 'active'))
+ORDER BY id FOR NO KEY UPDATE SKIP LOCKED;

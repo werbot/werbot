@@ -44,7 +44,7 @@ func TestAgentRunInactiveOrg(t *testing.T) {
 		require.NoError(t, sys.QueryRow(t.Context(), "SELECT count(*) FROM agent_run WHERE org_id = $1", org).Scan(&n))
 		return n
 	}
-	for state, want := range map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.PendingDeletion: orgstate.ErrPendingDeletion} {
+	for state, want := range map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.Blocked: orgstate.ErrBlocked, orgstate.PendingDeletion: orgstate.ErrPendingDeletion} {
 		exec(t, sys, setState, f.OrgID, orgstate.Active)
 		for way, start := range inA {
 			require.NoError(t, start(), "%s: active", way)

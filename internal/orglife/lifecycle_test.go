@@ -165,6 +165,7 @@ func TestLifecycleCallerLost(t *testing.T) {
 		"delete":          {"active", "permission denied", func() error { _, err := r.life.Delete(t.Context(), ownerOf(r.a), r.a.Name); return err }},
 		"restore":         {"pending_deletion", "permission denied", func() error { return r.life.Restore(t.Context(), ownerOf(r.a)) }},
 		"suspend":         {"active", "instance admin required: permission denied", func() error { return r.life.Suspend(t.Context(), r.admin, r.a.ID) }},
+		"block":           {"active", "instance admin required: permission denied", func() error { return r.life.Block(t.Context(), r.admin, r.a.ID) }},
 		"resume":          {"suspended", "instance admin required: permission denied", func() error { return r.life.Resume(t.Context(), r.admin, r.a.ID) }},
 		"delete by admin": {"active", "instance admin required: permission denied", func() error { _, err := r.life.DeleteByAdmin(t.Context(), r.admin, r.a.ID); return err }},
 	}

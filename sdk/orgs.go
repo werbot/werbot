@@ -11,8 +11,8 @@ import (
 type OrgInfo struct {
 	ID   uuid.UUID
 	Name string
-	// State is active, suspended, pending_deletion, or purging once the purge
-	// of the child has begun.
+	// State is active, suspended, blocked, pending_deletion, or purging once the
+	// purge of the child has begun.
 	State     string
 	CreatedAt time.Time
 	// Limits holds the quotas set for the child, also those that the

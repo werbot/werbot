@@ -30,6 +30,8 @@
 
 {#if orgState === 'suspended'}
 	<Banner tone="warning">{m.banner_org_suspended()}</Banner>
+{:else if orgState === 'blocked'}
+	<Banner tone="alert">{m.error_org_blocked()}</Banner>
 {:else if orgState === 'pending_deletion'}
 	<Banner tone="alert">
 		<span class="row">

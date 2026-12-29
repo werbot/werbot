@@ -17,7 +17,7 @@ import (
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
-// TestSuspendEndsLiveSessions: a suspension and a deletion end the live SSH
+// TestSuspendEndsLiveSessions: a suspension, a block and a deletion end the live SSH
 // sessions of the organization within 2 s (access_revoked), their recordings
 // are finished and the gateway lets nobody in, until the organization is active
 // again. The sessions of another organization, on its own gateway, go on.
@@ -57,6 +57,7 @@ func TestSuspendEndsLiveSessions(t *testing.T) {
 	go func() { inB <- waitB() }()
 	for verb, change := range map[string]func() error{
 		"suspend": func() error { return life.Suspend(t.Context(), admin, org) },
+		"block":   func() error { return life.Block(t.Context(), admin, org) },
 		"delete":  func() error { _, err := life.DeleteByAdmin(t.Context(), admin, org); return err },
 	} {
 		t.Run(verb, func(t *testing.T) {

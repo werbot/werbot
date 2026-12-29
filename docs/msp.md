@@ -179,7 +179,13 @@ A parent cannot be deleted while it has a child: `organization has child organiz
 
 The children stay as they are, with their plans and data, and the quotas go on. Creating a child, inviting its owner, setting a quota, entering and the usage report are closed. The parent can still list its children and [remove a quota](#remove-a-quota). An access that runs goes on until its end, at most 4 hours, and an owner of the child can still approve a request that waits.
 
-The same is closed while the plan of the parent is frozen or its license has expired, except that lists and the report can be read. A suspended parent can only read. In these states too, an access that runs goes on until its end, and an owner of the child can approve a request that waits. None of this suspends or freezes a child.
+The same is closed while the plan of the parent is frozen or its license has expired, except that lists and the report can be read. A suspended parent can only read. In these states too, an access that runs goes on until its end, and an owner of the child can approve a request that waits.
+
+A parent that an instance admin [blocks](failure-modes.md#a-blocked-organization) loses its accesses at once: those that run end and the requests that wait expire, both with the reason `msp_blocked` in the audit log of the child. They do not come back when the parent is active again.
+
+None of this suspends, blocks or freezes a child.
+
+While a child itself is blocked, the parent can neither enter it nor change its quotas. The child stays in the list and in the usage report.
 
 A parent without `msp` still cannot be deleted before its children.
 

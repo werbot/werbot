@@ -96,7 +96,7 @@ func TestOwnOrgBeingDeleted(t *testing.T) {
 			require.Equal(t, statusActive, s.now(t, elsewhere.ID).Status, "control")
 			err := do()
 			require.ErrorIs(t, err, ErrNoOwnOrg)
-			require.EqualError(t, err, "requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any: failed precondition")
+			require.EqualError(t, err, "requester needs an enabled membership in an organization of their own that is neither blocked nor being deleted, and no disabled membership in any: failed precondition")
 			assert.Equal(t, before, s.all(t))
 			assert.Equal(t, requests, one[string](t, s.stand, "SELECT json_agg(r ORDER BY id)::text FROM support_access_request r"))
 			s.resume(t)

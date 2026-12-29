@@ -54,8 +54,7 @@ type SessionInfo struct {
 	OrgID   uuid.UUID
 	OrgName string
 	Role    string
-	// OrgState is orgstate.Active, Suspended or PendingDeletion; PurgeAfter is set
-	// with the last one only.
+	// OrgState is a state of orgstate; PurgeAfter is set with PendingDeletion only.
 	OrgState   string
 	PurgeAfter *time.Time
 	ParentID   *uuid.UUID // of the organization; nil at the top level

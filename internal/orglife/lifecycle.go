@@ -2,6 +2,7 @@ package orglife
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -69,32 +70,56 @@ func NewLifecycle(pool *pgxpool.Pool, stores *Stores, holds func(context.Context
 		deleting: make(chan struct{}, 1)}
 }
 
-// Suspend suspends the active organization orgID and signs everybody out of it. A
-// support access stays: its time goes on, and support signs in again to read, as a
-// member does.
+// Suspend suspends the active organization orgID and signs everybody out of it; a blocked
+// one can be read again then. A support access stays: its time goes on, and support signs
+// in again to read, as a member does.
 func (l *Lifecycle) Suspend(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error {
 	return l.system(ctx, func(tx pgx.Tx) error {
-		o, err := lockAsAdmin(ctx, tx, orgID, admin)
-		if err == nil {
-			err = orgstate.Check(o.state, o.purging)
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "UPDATE organization SET state = $2 WHERE id = $1", orgID, orgstate.Suspended); err != nil {
-			return fmt.Errorf("orglife: suspend: %w", err)
-		}
-		if err := l.signOut(clientip.Hide(ctx), tx, orgID); err != nil {
-			return fmt.Errorf("orglife: sign out: %w", err)
-		}
-		if err := orgstate.RequireAdmin(ctx, tx, admin.UserID); err != nil { // the sign-out can have waited
-			return err
-		}
-		return changedByAdmin(ctx, tx, admin, o, "suspend", nil)
+		return l.stop(ctx, tx, admin, orgID, orgstate.Suspended, orgstate.ErrBlocked, "suspend")
 	})
 }
 
-// Resume makes the suspended or deleted organization orgID active, unless its
+// Block is Suspend that closes reading too. An active or a suspended organization is
+// blocked. A managed service provider leaves the organizations that it manages: its
+// entries into them end and those that wait are closed (Support).
+func (l *Lifecycle) Block(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error {
+	return l.system(ctx, func(tx pgx.Tx) error {
+		if err := l.support.LockEntrants(ctx, tx, orgID); err != nil {
+			return fmt.Errorf("orglife: lock who is in the child organizations: %w", err)
+		}
+		return l.stop(ctx, tx, admin, orgID, orgstate.Blocked, orgstate.ErrSuspended, "block")
+	})
+}
+
+// stop gives the active organization orgID, or one whose refusal is from, the state to,
+// signs everybody out of it and audits verb.
+func (l *Lifecycle) stop(ctx context.Context, tx pgx.Tx, admin principal.Principal, orgID uuid.UUID, to string, from error, verb string) error {
+	o, err := lockAsAdmin(ctx, tx, orgID, admin)
+	if err == nil {
+		err = orgstate.Check(o.state, o.purging)
+	}
+	if err != nil && !errors.Is(err, from) {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "UPDATE organization SET state = $2 WHERE id = $1", orgID, to); err != nil {
+		return fmt.Errorf("orglife: %s: %w", verb, err)
+	}
+	ending := clientip.Hide(ctx) // no log of an organization shows an address of an instance admin
+	if to == orgstate.Blocked {
+		if tx, err = l.support.OrgBlocked(ending, tx, orgID); err != nil {
+			return err // as it is: a client reads the refusal
+		}
+	}
+	if err := l.signOut(ending, tx, orgID); err != nil {
+		return fmt.Errorf("orglife: sign out: %w", err)
+	}
+	if err := orgstate.RequireAdmin(ctx, tx, admin.UserID); err != nil { // the sign-out can have waited
+		return err
+	}
+	return changedByAdmin(ctx, tx, admin, o, verb, nil)
+}
+
+// Resume makes the suspended, blocked or deleted organization orgID active, unless its
 // purge has begun.
 func (l *Lifecycle) Resume(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error {
 	return l.system(ctx, func(tx pgx.Tx) error {

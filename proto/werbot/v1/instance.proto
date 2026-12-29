@@ -16,13 +16,15 @@ service InstanceService {
   // Creates an organization and invites its owner by email. The caller does
   // not become a member.
   rpc CreateOrganization(InstanceServiceCreateOrganizationRequest) returns (InstanceServiceCreateOrganizationResponse);
-  // Suspends an active organization and signs everybody out of it. The three
-  // methods that change a state need a fresh second factor.
+  // Suspends an organization, which then only shows its data, or blocks it
+  // (close_reading), which closes reading too. Signs everybody out of it.
+  // FailedPrecondition when it is in that state already or marked for deletion.
+  // The three methods that change a state need a fresh second factor.
   rpc SuspendOrganization(SuspendOrganizationRequest) returns (SuspendOrganizationResponse);
-  // Makes a suspended or deleted organization active again. FailedPrecondition
+  // Makes a suspended, blocked or deleted organization active again. FailedPrecondition
   // once its data is being removed.
   rpc ResumeOrganization(ResumeOrganizationRequest) returns (ResumeOrganizationResponse);
-  // Marks an active or suspended organization for deletion, as its owner does
+  // Marks an active, suspended or blocked organization for deletion, as its owner does
   // (OrganizationService.DeleteOrganization); its owner cannot restore it.
   rpc DeleteOrganization(InstanceServiceDeleteOrganizationRequest) returns (InstanceServiceDeleteOrganizationResponse);
   rpc GetInstanceSettings(GetInstanceSettingsRequest) returns (GetInstanceSettingsResponse);
@@ -46,7 +48,7 @@ service InstanceService {
 message InstanceOrganization {
   string id = 1;
   string name = 2;
-  string state = 3; // "active", "suspended" or "pending_deletion"
+  string state = 3; // "active", "suspended", "blocked" or "pending_deletion"
   google.protobuf.Timestamp created_at = 4;
   string parent_id = 5; // as Organization.parent_id
   int64 members = 6;
@@ -78,6 +80,10 @@ message InstanceServiceCreateOrganizationResponse {
 
 message SuspendOrganizationRequest {
   string org_id = 1 [(buf.validate.field).string.uuid = true];
+  // Nobody reads or exports the data of the organization either: its state is
+  // "blocked", not "suspended". Without it a blocked organization becomes
+  // suspended and can be read again.
+  bool close_reading = 2;
 }
 message SuspendOrganizationResponse {}
 

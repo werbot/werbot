@@ -208,6 +208,8 @@ What each area does while a function is missing, and what is caught up when it r
 
 An organization that is suspended or waits for its deletion can only be read, and this holds for the modules too: a module method whose name starts with `Get` or `List` works, any other answers `organization suspended` or `organization pending deletion`, also `SearchAudit`, a simulation, a test of settings or a decision in an access review. The addresses of modules under `/api/ee/` are closed to a signed-in user as a whole, so a stored compliance report cannot be downloaded there; an export of the organization has its data. The state and the plan of the caller's organization do not close two services of the module `cloud`: `SignupService`, for the sign-up to Werbot Cloud, and `CloudOperatorService`, for its instance admins. What each state allows: [failure-modes.md](failure-modes.md#an-organization-that-is-not-active).
 
+A blocked organization cannot be read either: every method of a module answers `organization blocked`, except those two services and the billing portal for an owner. While an organization is blocked SCIM answers every request `403` `organization is not active`, also a reading one, so a person whom the directory deactivates meanwhile stays enabled. After the return start a full synchronization in the directory and compare the members.
+
 ## Mixed gateway pools
 
 Run one edition per gateway pool. Modules that work on the gateway run only in `werbot-ee gateway`. Each gateway instance reports the modules it initialized in its heartbeat, and the Gateways page shows them per instance.

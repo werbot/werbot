@@ -60,13 +60,13 @@ func (l *Lifecycle) Delete(ctx context.Context, p principal.Principal, confirmNa
 	})
 }
 
-// DeleteByAdmin is Delete for the active or suspended organization orgID, which no
-// owner can restore then, also when admin is one: a suspension would end that way.
+// DeleteByAdmin is Delete for the active, suspended or blocked organization orgID, which
+// no owner can restore then, also when admin is one: a suspension would end that way.
 // So deleted_by stays NULL; the audit log of the installation names admin.
 func (l *Lifecycle) DeleteByAdmin(ctx context.Context, admin principal.Principal, orgID uuid.UUID) (time.Time, error) {
 	return l.delete(ctx, orgID, admin.UserID, false, func(tx pgx.Tx) (lockedOrg, error) {
 		o, err := lockAsAdmin(ctx, tx, orgID, admin)
-		if err == nil && o.state != orgstate.Suspended {
+		if err == nil && o.state != orgstate.Suspended && o.state != orgstate.Blocked {
 			err = orgstate.Check(o.state, o.purging)
 		}
 		return o, err

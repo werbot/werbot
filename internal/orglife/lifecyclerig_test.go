@@ -56,6 +56,14 @@ func (s *supportCalls) OrgDeleted(_ context.Context, tx pgx.Tx, org uuid.UUID) e
 	return s.called(tx, "end", org)
 }
 
+func (s *supportCalls) LockEntrants(_ context.Context, tx pgx.Tx, org uuid.UUID) error {
+	return s.called(tx, "lock entrants", org)
+}
+
+func (s *supportCalls) OrgBlocked(_ context.Context, tx pgx.Tx, org uuid.UUID) (pgx.Tx, error) {
+	return tx, s.called(tx, "leave children", org)
+}
+
 func newLifeRig(t *testing.T) *lifeRig {
 	t.Helper()
 	r := &lifeRig{storesRig: newStoresRig(t), log: &syncLog{}, support: &supportCalls{}}

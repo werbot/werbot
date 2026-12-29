@@ -64,6 +64,7 @@ type Support interface {
 // Whether the caller is one is the check of this package; both audits are its own.
 type Lifecycle interface {
 	Suspend(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error
+	Block(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error
 	Resume(ctx context.Context, admin principal.Principal, orgID uuid.UUID) error
 	// DeleteByAdmin returns when the data of the organization goes at the earliest.
 	DeleteByAdmin(ctx context.Context, admin principal.Principal, orgID uuid.UUID) (time.Time, error)

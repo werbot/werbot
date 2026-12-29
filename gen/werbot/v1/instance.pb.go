@@ -28,7 +28,7 @@ type InstanceOrganization struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // "active", "suspended" or "pending_deletion"
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // "active", "suspended", "blocked" or "pending_deletion"
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	ParentId      string                 `protobuf:"bytes,5,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"` // as Organization.parent_id
 	Members       int64                  `protobuf:"varint,6,opt,name=members,proto3" json:"members,omitempty"`
@@ -363,8 +363,12 @@ func (x *InstanceServiceCreateOrganizationResponse) GetOrganization() *InstanceO
 }
 
 type SuspendOrganizationRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// Nobody reads or exports the data of the organization either: its state is
+	// "blocked", not "suspended". Without it a blocked organization becomes
+	// suspended and can be read again.
+	CloseReading  bool `protobuf:"varint,2,opt,name=close_reading,json=closeReading,proto3" json:"close_reading,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -404,6 +408,13 @@ func (x *SuspendOrganizationRequest) GetOrgId() string {
 		return x.OrgId
 	}
 	return ""
+}
+
+func (x *SuspendOrganizationRequest) GetCloseReading() bool {
+	if x != nil {
+		return x.CloseReading
+	}
+	return false
 }
 
 type SuspendOrganizationResponse struct {
@@ -1289,9 +1300,10 @@ const file_werbot_v1_instance_proto_rawDesc = "" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\n" +
 	"ownerEmail\"p\n" +
 	")InstanceServiceCreateOrganizationResponse\x12C\n" +
-	"\forganization\x18\x01 \x01(\v2\x1f.werbot.v1.InstanceOrganizationR\forganization\"=\n" +
+	"\forganization\x18\x01 \x01(\v2\x1f.werbot.v1.InstanceOrganizationR\forganization\"b\n" +
 	"\x1aSuspendOrganizationRequest\x12\x1f\n" +
-	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12#\n" +
+	"\rclose_reading\x18\x02 \x01(\bR\fcloseReading\"\x1d\n" +
 	"\x1bSuspendOrganizationResponse\"<\n" +
 	"\x19ResumeOrganizationRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x1c\n" +

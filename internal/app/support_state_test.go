@@ -31,7 +31,7 @@ func TestSupportOutsideStateGate(t *testing.T) {
 			assert.Equal(t, [2]int{1, 1}, s.told(t, id, "request"), home)
 		} else {
 			_, got = s.ask(t, s.samHome, requestAccess, askFor(s.customer.ID))
-			assert.Contains(t, got, "requester needs an enabled membership in an organization of their own that is not being deleted")
+			assert.Contains(t, got, "requester needs an enabled membership in an organization of their own that is neither blocked nor being deleted")
 			id = s.waiting(t)
 		}
 		dbtest.GrantSupport(t, s.pool, id)

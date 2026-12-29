@@ -792,7 +792,7 @@ type GetSessionResponse struct {
 	// Support accesses to the organization that go on now, the next one to end
 	// first. Every member sees them.
 	SupportAccess []*SupportAccessInfo `protobuf:"bytes,6,rep,name=support_access,json=supportAccess,proto3" json:"support_access,omitempty"`
-	// "active", "suspended" or "pending_deletion".
+	// "active", "suspended", "blocked" or "pending_deletion".
 	OrganizationState string `protobuf:"bytes,7,opt,name=organization_state,json=organizationState,proto3" json:"organization_state,omitempty"`
 	// When the data of an organization that is pending deletion goes at the
 	// earliest; else unset.
@@ -1830,7 +1830,7 @@ type MyOrganization struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Role  Role                   `protobuf:"varint,3,opt,name=role,proto3,enum=werbot.v1.Role" json:"role,omitempty"`
-	// "active", "suspended" or "pending_deletion".
+	// "active", "suspended", "blocked" or "pending_deletion".
 	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
 	// As Organization.parent_id.
 	ParentId string `protobuf:"bytes,5,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`

@@ -26,7 +26,7 @@ func setState(t *testing.T, sys *pgxpool.Pool, org uuid.UUID, state string) {
 }
 
 // inactive are the states nobody votes in, with their refusals.
-var inactive = map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.PendingDeletion: orgstate.ErrPendingDeletion}
+var inactive = map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.Blocked: orgstate.ErrBlocked, orgstate.PendingDeletion: orgstate.ErrPendingDeletion}
 
 // ballots are the ways to vote on approval id of f's organization.
 func ballots(t *testing.T, svc *access.Service, pool *pgxpool.Pool, f dbtest.Fixture) map[string]func(id uuid.UUID, d string) error {

@@ -5,7 +5,7 @@
 	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
 	import { auth, system } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
-	import { itemFor, navSections, pageSection } from '#lib/shell/nav.js';
+	import { blockedSections, itemFor, navSections, pageSection } from '#lib/shell/nav.js';
 	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft } from '#lib/shell/leftovers.svelte.js';
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
@@ -24,18 +24,23 @@
 	let { data, children }: LayoutProps = $props();
 
 	let manager = $derived(data.session.role === Role.OWNER || data.session.role === Role.ADMIN);
+	const blocked = $derived(data.session.organizationState === 'blocked');
 	// owner, admin or member: the role names of #lib/features
 	let role = $derived(roleName(data.session.role));
 	let viewer = $derived({ user: data.session.user?.id ?? '', org: data.session.organization?.id ?? '', role });
 	// after the first paint: the entries of lacking functions show once something of theirs turns out to be left
 	$effect(() => {
 		void page.url.pathname; // what got no answer is asked again at the next page
+		if (blocked) return; // nothing is answered there
 		askLeftovers(viewer, data.features);
 	});
 	// leaving the app, by signing out for one
 	onDestroy(forgetLeftovers);
 	// a session of support has no console of the installation
-	const menu = (left: string[]) => navSections(manager, { features: data.features.features, left }, role, data.session.instanceAdmin && !data.support);
+	const menu = (left: string[]) => {
+		const all = navSections(manager, { features: data.features.features, left }, role, data.session.instanceAdmin && !data.support);
+		return blocked ? blockedSections(all) : all;
+	};
 	const support = liveBanners(
 		() => data.session,
 		() => auth.getSession({})
@@ -86,7 +91,8 @@
 					<!-- the time in a line changes each minute: a screen reader does not read that out -->
 					<Banner tone="warning">{#each held as line, i (i)}<span class="held" aria-live="off">{line}</span>{/each}</Banner>
 				{/if}
-				<OrgBanner session={data.session} />
+				<!-- the page of a blocked organization says it itself -->
+				{#if page.url.pathname !== '/blocked'}<OrgBanner session={data.session} />{/if}
 				<SupportBanners list={support.list} own={data.ownAccesses} />
 				{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
 			</div>

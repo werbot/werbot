@@ -131,10 +131,10 @@ func constText(e ast.Expr) string {
 	return ""
 }
 
-// TestSupportDecidesEveryPath: every pattern that the server mounts has its decision,
-// every decision has a pattern, and the gate follows it. The gate has a database that
-// does not answer here, so what needs an event is unavailable.
-func TestSupportDecidesEveryPath(t *testing.T) {
+// decidesEveryPath checks that decisions has every pattern that the public mux gets and no
+// other one; what names the question in a failure.
+func decidesEveryPath(t *testing.T, decisions map[string]string, what string) {
+	t.Helper()
 	mounted, others := map[string]bool{}, map[string]bool{}
 	sourceFiles(t, func(rel string, fset *token.FileSet, f *ast.File) {
 		patterns := mountedPatterns(fset, f)
@@ -149,15 +149,22 @@ func TestSupportDecidesEveryPath(t *testing.T) {
 		}
 		for at, pattern := range patterns {
 			mounted[pattern] = true
-			assert.Contains(t, supportPaths, pattern, "%s: decide what support may do with the path", at)
+			assert.Contains(t, decisions, pattern, "%s: decide %s", at, what)
 		}
 	})
-	for pattern := range supportPaths {
+	for pattern := range decisions {
 		assert.True(t, mounted[pattern], "%s has a decision but nobody mounts it", pattern)
 	}
 	for other := range otherMuxes {
 		assert.True(t, others[other], "%s mounts nothing", other)
 	}
+}
+
+// TestSupportDecidesEveryPath: every pattern that the server mounts has its decision,
+// every decision has a pattern, and the gate follows it. The gate has a database that
+// does not answer here, so what needs an event is unavailable.
+func TestSupportDecidesEveryPath(t *testing.T) {
+	decidesEveryPath(t, supportPaths, "what support may do with the path")
 
 	pool, err := pgxpool.New(t.Context(), "postgres://nobody@127.0.0.1:1/none?connect_timeout=1")
 	require.NoError(t, err)

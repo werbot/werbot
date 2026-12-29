@@ -36,7 +36,8 @@ type gate struct {
 // (procedures, classify):
 //
 //   - suspended: reading, and the start and the download of an export;
-//   - pending deletion: the same to an owner, and the restore; nothing to others;
+//   - blocked: nothing but the portal of the payments, and that to an owner;
+//   - pending deletion: as suspended to an owner, and the restore; nothing to others;
 //   - from the begin of the purge: nothing;
 //   - active with a frozen plan: reading, exports, access, what only takes access
 //     away and the deletion of the organization, no other settings.
@@ -98,6 +99,8 @@ func openTo(p principal.Principal) served {
 	switch {
 	case p.OrgState == orgstate.Suspended:
 		return inSuspended
+	case p.OrgState == orgstate.Blocked && p.Role == principal.RoleOwner:
+		return inBlocked
 	case p.OrgState == orgstate.PendingDeletion && p.Role == principal.RoleOwner:
 		return inPending
 	}

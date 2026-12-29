@@ -24,7 +24,7 @@ import (
 //	support  suspended, frozen plan: an owner decides about support access
 //	frozen   frozen plan: access, what only takes it away, and what the comments in
 //	         procedures say
-//	always   outside the gate, also during the purge
+//	always   outside the gate, also during the purge and while blocked (blockedOpen)
 //	closed   nowhere but in an active organization whose plan is not frozen;
 //	         UpdateSettings: but for one setting (leave)
 //
@@ -212,7 +212,7 @@ func TestGateCloud(t *testing.T) {
 		}
 	}
 	assert.ElementsMatch(t, append(slices.Clone(cloudOutside), "CloudService/OpenPortal"), entries, "a new entry needs its own decision")
-	assert.Equal(t, inSuspended|inFrozen, classify(http.MethodPost, eePrefix+"CloudService/OpenPortal", nil))
+	assert.Equal(t, inSuspended|inBlocked|inFrozen, classify(http.MethodPost, eePrefix+"CloudService/OpenPortal", nil))
 
 	r := newGateRig()
 	member := principal.Principal{UserID: uuid.New(), OrgID: r.b, Role: principal.RoleMember, OrgState: orgstate.Suspended}
@@ -235,8 +235,8 @@ func TestGateCloud(t *testing.T) {
 }
 
 // TestGateOpenPortalInSuspended: the portal of the payments is open to a suspended
-// organization and in a frozen plan, but not during the deletion. A checkout and a
-// change of the plan need an organization that is not suspended.
+// and a blocked organization and in a frozen plan, but not during the deletion. A checkout
+// and a change of the plan need an active organization.
 func TestGateOpenPortalInSuspended(t *testing.T) {
 	const portal, checkout, change = eePrefix + "CloudService/OpenPortal",
 		eePrefix + "CloudService/StartCheckout", eePrefix + "CloudService/ChangePlan"
@@ -252,6 +252,7 @@ func TestGateOpenPortalInSuspended(t *testing.T) {
 		{name: "active", p: owner(r.b, orgstate.Active)},
 		{name: "active, frozen plan", p: owner(r.a, orgstate.Active)},
 		{name: "suspended", p: owner(r.b, orgstate.Suspended), checkout: refusedSuspended, change: refusedSuspended},
+		{name: "blocked", p: owner(r.b, orgstate.Blocked), checkout: refusedBlocked, change: refusedBlocked},
 		{name: "pending deletion", p: owner(r.b, orgstate.PendingDeletion), portal: refusedPending, checkout: refusedPending, change: refusedPending},
 	} {
 		for procedure, want := range map[string]string{portal: tc.portal, checkout: tc.checkout, change: tc.change} {

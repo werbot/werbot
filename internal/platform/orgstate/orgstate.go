@@ -18,6 +18,7 @@ import (
 const (
 	Active          = "active"
 	Suspended       = "suspended"        // an instance admin stopped it
+	Blocked         = "blocked"          // an instance admin stopped it and closed reading too
 	PendingDeletion = "pending_deletion" // its purge waits for organization.purge_after
 )
 
@@ -25,6 +26,7 @@ const (
 // one whose plan is frozen (sdk.PlanFrozen): its settings do not change.
 var (
 	ErrSuspended       = fmt.Errorf("organization suspended: %w", apperr.ErrFailedPrecondition)
+	ErrBlocked         = fmt.Errorf("organization blocked: %w", apperr.ErrFailedPrecondition)
 	ErrPendingDeletion = fmt.Errorf("organization pending deletion: %w", apperr.ErrFailedPrecondition)
 	ErrPurging         = fmt.Errorf("organization is being purged: %w", apperr.ErrFailedPrecondition)
 	ErrFrozen          = fmt.Errorf("organization frozen: %w", apperr.ErrFailedPrecondition)
@@ -58,6 +60,8 @@ func Check(state string, purging bool) error {
 		return nil
 	case state == Suspended:
 		return ErrSuspended
+	case state == Blocked:
+		return ErrBlocked
 	case state == PendingDeletion:
 		return ErrPendingDeletion
 	}

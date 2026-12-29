@@ -32,6 +32,9 @@ const (
 	maxDownloads = 2
 	// downloadIdle ends a download whose client takes nothing for that long.
 	downloadIdle = 5 * time.Minute
+	// downloadLook is the time between two looks at the state of the organization while a
+	// download goes on, and how long one may take.
+	downloadLook = 2 * time.Second
 )
 
 // exportDownload is the handler of NewExportDownload.
@@ -41,6 +44,7 @@ type exportDownload struct {
 	fresh  func(context.Context) error
 	logger *slog.Logger
 	idle   time.Duration // downloadIdle
+	look   time.Duration // downloadLook
 
 	mu     sync.Mutex
 	active map[uuid.UUID]int // downloads by organization
@@ -49,7 +53,8 @@ type exportDownload struct {
 // NewExportDownload serves GET /api/exports/{id}: the archive of a ready export,
 // opened, to an owner with a session cookie for which freshMFA is nil. It asks
 // freshMFA once for each request, HEAD too, before it looks for the export; a
-// download that runs goes on. An export that is unknown, of another
+// download that runs goes on, but one of an organization that is blocked meanwhile
+// ends within 5 seconds. An export that is unknown, of another
 // organization, not ready or expired is 404. org_export.download is committed
 // before the first byte. The size is known before, and a failure after the first
 // byte ends the connection, so a client can tell a cut file from a whole one.
@@ -57,7 +62,7 @@ type exportDownload struct {
 // HEAD answers with the headers alone and is no download. There are no ranges: a
 // segment opens only after all segments before it. logger nil is slog.Default().
 func NewExportDownload(pool *pgxpool.Pool, stores *Stores, freshMFA func(context.Context) error, logger *slog.Logger) http.Handler {
-	return &exportDownload{pool: pool, stores: stores, fresh: freshMFA, logger: cmp.Or(logger, slog.Default()), idle: downloadIdle, active: map[uuid.UUID]int{}}
+	return &exportDownload{pool: pool, stores: stores, fresh: freshMFA, logger: cmp.Or(logger, slog.Default()), idle: downloadIdle, look: downloadLook, active: map[uuid.UUID]int{}}
 }
 
 func (d *exportDownload) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -138,7 +143,8 @@ func (x readyExport) headers(h http.Header) {
 // send answers with the archive. What is wrong with the key, the storage or the
 // first segment gets an error status.
 func (d *exportDownload) send(w http.ResponseWriter, r *http.Request, p principal.Principal, x readyExport) {
-	ctx := r.Context()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
 	archive, err := d.open(ctx, x)
 	if errors.Is(err, fs.ErrNotExist) { // it may have been replaced and deleted since it was found
 		if _, now := d.find(ctx, x.Org, x.ExportID.String()); now != nil {
@@ -159,7 +165,7 @@ func (d *exportDownload) send(w http.ResponseWriter, r *http.Request, p principa
 		return
 	}
 	x.headers(w.Header())
-	n, err := io.Copy(steadyWriter{w, http.NewResponseController(w), d.idle}, archive)
+	n, err := d.copyWhileOpen(ctx, cancel, w, archive, x.Org)
 	if err == nil && n != x.size() {
 		err = fmt.Errorf("%w: %d bytes instead of %d", errTruncated, n, x.size())
 	}
@@ -216,20 +222,6 @@ func (d *exportDownload) leave(org uuid.UUID) {
 	if d.active[org]--; d.active[org] == 0 {
 		delete(d.active, org)
 	}
-}
-
-// steadyWriter gives the client idle for each write: a download has no total
-// limit, but one that nobody reads ends. The server takes the deadline away
-// before the next request of the connection.
-type steadyWriter struct {
-	w    io.Writer
-	rc   *http.ResponseController
-	idle time.Duration
-}
-
-func (s steadyWriter) Write(p []byte) (int, error) {
-	_ = s.rc.SetWriteDeadline(time.Now().Add(s.idle))
-	return s.w.Write(p)
 }
 
 // refuse answers a download that did not begin.

@@ -75,13 +75,15 @@ type InstanceServiceClient interface {
 	// Creates an organization and invites its owner by email. The caller does
 	// not become a member.
 	CreateOrganization(context.Context, *connect.Request[v1.InstanceServiceCreateOrganizationRequest]) (*connect.Response[v1.InstanceServiceCreateOrganizationResponse], error)
-	// Suspends an active organization and signs everybody out of it. The three
-	// methods that change a state need a fresh second factor.
+	// Suspends an organization, which then only shows its data, or blocks it
+	// (close_reading), which closes reading too. Signs everybody out of it.
+	// FailedPrecondition when it is in that state already or marked for deletion.
+	// The three methods that change a state need a fresh second factor.
 	SuspendOrganization(context.Context, *connect.Request[v1.SuspendOrganizationRequest]) (*connect.Response[v1.SuspendOrganizationResponse], error)
-	// Makes a suspended or deleted organization active again. FailedPrecondition
+	// Makes a suspended, blocked or deleted organization active again. FailedPrecondition
 	// once its data is being removed.
 	ResumeOrganization(context.Context, *connect.Request[v1.ResumeOrganizationRequest]) (*connect.Response[v1.ResumeOrganizationResponse], error)
-	// Marks an active or suspended organization for deletion, as its owner does
+	// Marks an active, suspended or blocked organization for deletion, as its owner does
 	// (OrganizationService.DeleteOrganization); its owner cannot restore it.
 	DeleteOrganization(context.Context, *connect.Request[v1.InstanceServiceDeleteOrganizationRequest]) (*connect.Response[v1.InstanceServiceDeleteOrganizationResponse], error)
 	GetInstanceSettings(context.Context, *connect.Request[v1.GetInstanceSettingsRequest]) (*connect.Response[v1.GetInstanceSettingsResponse], error)
@@ -259,13 +261,15 @@ type InstanceServiceHandler interface {
 	// Creates an organization and invites its owner by email. The caller does
 	// not become a member.
 	CreateOrganization(context.Context, *connect.Request[v1.InstanceServiceCreateOrganizationRequest]) (*connect.Response[v1.InstanceServiceCreateOrganizationResponse], error)
-	// Suspends an active organization and signs everybody out of it. The three
-	// methods that change a state need a fresh second factor.
+	// Suspends an organization, which then only shows its data, or blocks it
+	// (close_reading), which closes reading too. Signs everybody out of it.
+	// FailedPrecondition when it is in that state already or marked for deletion.
+	// The three methods that change a state need a fresh second factor.
 	SuspendOrganization(context.Context, *connect.Request[v1.SuspendOrganizationRequest]) (*connect.Response[v1.SuspendOrganizationResponse], error)
-	// Makes a suspended or deleted organization active again. FailedPrecondition
+	// Makes a suspended, blocked or deleted organization active again. FailedPrecondition
 	// once its data is being removed.
 	ResumeOrganization(context.Context, *connect.Request[v1.ResumeOrganizationRequest]) (*connect.Response[v1.ResumeOrganizationResponse], error)
-	// Marks an active or suspended organization for deletion, as its owner does
+	// Marks an active, suspended or blocked organization for deletion, as its owner does
 	// (OrganizationService.DeleteOrganization); its owner cannot restore it.
 	DeleteOrganization(context.Context, *connect.Request[v1.InstanceServiceDeleteOrganizationRequest]) (*connect.Response[v1.InstanceServiceDeleteOrganizationResponse], error)
 	GetInstanceSettings(context.Context, *connect.Request[v1.GetInstanceSettingsRequest]) (*connect.Response[v1.GetInstanceSettingsResponse], error)

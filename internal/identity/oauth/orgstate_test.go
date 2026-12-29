@@ -34,7 +34,7 @@ func grantRefusals(state error) map[string]string {
 // session, code or agent profile, also to a caller whose session is still there;
 // the code is not spent and works once the organization is active again.
 func TestCLIGrantInactiveOrg(t *testing.T) {
-	for state, refusal := range map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.PendingDeletion: orgstate.ErrPendingDeletion} {
+	for state, refusal := range map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.Blocked: orgstate.ErrBlocked, orgstate.PendingDeletion: orgstate.ErrPendingDeletion} {
 		want := grantRefusals(refusal)
 		for name, g := range cliGrants {
 			t.Run(name+", "+state, func(t *testing.T) {
@@ -116,7 +116,7 @@ func TestTokenExchangeInactiveOrg(t *testing.T) {
 	s := newAgentStand(t, ag)
 	form := exchangeForm(sponsorToken(t, s, s.fx.MemberID))
 	require.Equal(t, http.StatusOK, postToken(t, s, form, "").Status, "positive control")
-	for _, refusal := range []error{orgstate.ErrSuspended, orgstate.ErrPendingDeletion, orgstate.ErrPurging} {
+	for _, refusal := range []error{orgstate.ErrSuspended, orgstate.ErrBlocked, orgstate.ErrPendingDeletion, orgstate.ErrPurging} {
 		ag.err = fmt.Errorf("start: %w", refusal)
 		res := postToken(t, s, form, "")
 		assert.Equal(t, "invalid_grant", res.Error, refusal)

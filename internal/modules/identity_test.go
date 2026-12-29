@@ -30,6 +30,7 @@ func TestHostIdentityMapsErrors(t *testing.T) {
 		fmt.Errorf("team: %w", apperr.ErrAlreadyExists):    sdk.ErrAlreadyExists,
 		fmt.Errorf("email: %w", apperr.ErrInvalidArgument): sdk.ErrInvalidArgument,
 		orgstate.ErrSuspended:                              sdk.ErrOrgInactive,
+		orgstate.ErrBlocked:                                sdk.ErrOrgInactive,
 		orgstate.ErrPendingDeletion:                        sdk.ErrOrgInactive,
 		orgstate.ErrPurging:                                sdk.ErrOrgInactive,
 	} {

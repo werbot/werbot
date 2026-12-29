@@ -393,7 +393,7 @@ export type GetSessionResponse = Message<"werbot.v1.GetSessionResponse"> & {
   supportAccess: SupportAccessInfo[];
 
   /**
-   * "active", "suspended" or "pending_deletion".
+   * "active", "suspended", "blocked" or "pending_deletion".
    *
    * @generated from field: string organization_state = 7;
    */
@@ -853,7 +853,7 @@ export type MyOrganization = Message<"werbot.v1.MyOrganization"> & {
   role: Role;
 
   /**
-   * "active", "suspended" or "pending_deletion".
+   * "active", "suspended", "blocked" or "pending_deletion".
    *
    * @generated from field: string state = 4;
    */

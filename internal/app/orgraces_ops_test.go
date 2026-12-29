@@ -52,6 +52,9 @@ func (x *orgRaces) operations() []orgOperation {
 		orgOperation{"suspend", x.by(raceAdmins+" AND o.state = 'active'", func(ctx context.Context, _ *rand.Rand, p principal.Principal) error {
 			return x.life.Suspend(ctx, p, p.OrgID)
 		})},
+		orgOperation{"block", x.by(raceAdmins+" AND o.state IN ('active', 'suspended')", func(ctx context.Context, _ *rand.Rand, p principal.Principal) error {
+			return x.life.Block(ctx, p, p.OrgID)
+		})},
 		orgOperation{"resume", x.by(raceAdmins+" AND o.state <> 'active'", func(ctx context.Context, _ *rand.Rand, p principal.Principal) error {
 			return x.life.Resume(ctx, p, p.OrgID)
 		})},

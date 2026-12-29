@@ -15,7 +15,7 @@ import (
 )
 
 // inactive are the states nobody joins in, with their refusals.
-var inactive = map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.PendingDeletion: orgstate.ErrPendingDeletion}
+var inactive = map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.Blocked: orgstate.ErrBlocked, orgstate.PendingDeletion: orgstate.ErrPendingDeletion}
 
 const (
 	setState = "UPDATE organization SET state = $2, purge_after = CASE $2 WHEN 'pending_deletion' THEN now() + interval '30 days' END WHERE id = $1"
@@ -72,13 +72,13 @@ func (s *limitStand) joins(org uuid.UUID, idp uuid.UUID, logins ...string) map[s
 }
 
 // TestNoJoinInactiveOrg: nobody gets a new or an enabled membership in a
-// suspended organization or one that is to be deleted, by any way; nothing is
+// suspended or blocked organization or one that is to be deleted, by any way; nothing is
 // written, and the same person gets in once the organization is active again. B
 // takes people all the time.
 func TestNoJoinInactiveOrg(t *testing.T) {
 	s := newLimitStand(t)
-	inA := s.joins(s.a, seedProvider(t, s.pool, s.a, "corp", true), "control", orgstate.Suspended, orgstate.PendingDeletion)
-	inB := s.joins(s.b, seedProvider(t, s.pool, s.b, "corp-b", true), "b-suspended", "b-pending")
+	inA := s.joins(s.a, seedProvider(t, s.pool, s.a, "corp", true), "control", orgstate.Suspended, orgstate.Blocked, orgstate.PendingDeletion)
+	inB := s.joins(s.b, seedProvider(t, s.pool, s.b, "corp-b", true), "b-"+orgstate.Suspended, "b-"+orgstate.Blocked, "b-"+orgstate.PendingDeletion)
 	for way, enter := range inA {
 		before := count(t, s.pool, enabled, s.a)
 		require.NoError(t, enter("control"), way)
@@ -91,7 +91,7 @@ func TestNoJoinInactiveOrg(t *testing.T) {
 			require.ErrorIs(t, enter(state), want, "%s, %s", way, state)
 			assert.Equal(t, before, s.state(), "%s, %s", way, state)
 			assert.Len(t, s.mails.Sent(), mails, "%s, %s", way, state)
-			require.NoError(t, inB[way](map[string]string{orgstate.Suspended: "b-suspended", orgstate.PendingDeletion: "b-pending"}[state]), "B, %s", way)
+			require.NoError(t, inB[way]("b-"+state), "B, %s", way)
 		}
 		s.setState(s.a, orgstate.Active)
 		for way, enter := range inA {

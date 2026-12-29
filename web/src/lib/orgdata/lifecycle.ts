@@ -23,17 +23,19 @@ export function stateLabel(state: string): string {
 	const words: Partial<Record<string, () => string>> = {
 		active: m.instance_orgs_state_active,
 		suspended: m.instance_orgs_state_suspended,
+		blocked: m.instance_orgs_state_blocked,
 		pending_deletion: m.instance_orgs_state_pending
 	};
 	return words[state]?.() ?? state;
 }
 
-export type OrgAction = 'suspend' | 'resume' | 'delete';
+export type OrgAction = 'suspend' | 'block' | 'resume' | 'delete';
 
 /** What an instance admin can do with an organization in state. */
 export function orgActions(state: string): OrgAction[] {
-	if (state === 'active') return ['suspend', 'delete'];
-	if (state === 'suspended') return ['resume', 'delete'];
+	if (state === 'active') return ['suspend', 'block', 'delete'];
+	if (state === 'suspended') return ['block', 'resume', 'delete'];
+	if (state === 'blocked') return ['suspend', 'resume', 'delete'];
 	return state === 'pending_deletion' ? ['resume'] : [];
 }
 

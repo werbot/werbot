@@ -14,6 +14,7 @@ import (
 
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/jobs"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/rate"
 )
 
@@ -93,8 +94,12 @@ type requestMailWorker struct {
 
 // Work counts one mail for each approver and queues it, or the summary for those who have had
 // MailsAtOnce. An attempt that fails after the count leaves more to the summary, never less.
+// The mails of a blocked organization wait.
 func (w *requestMailWorker) Work(ctx context.Context, job *river.Job[RequestMailArgs]) error {
 	in, s := job.Args, w.s
+	if err := orgstate.HoldWhileBlocked(ctx, s.pool, in.Org); err != nil {
+		return err
+	}
 	var now, later []uuid.UUID
 	for _, id := range in.To {
 		ok, err := rate.Allow(ctx, s.pool, "approval_mail:"+in.Org.String()+":"+in.RequesterID.String()+":"+id.String(), MailsAtOnce, MailWindow)
@@ -208,9 +213,13 @@ type summaryMailWorker struct {
 	s *Service
 }
 
-// Work sends the number of the requests that wait; none, no message.
+// Work sends the number of the requests that wait; none, no message. The summary of a
+// blocked organization waits.
 func (w *summaryMailWorker) Work(ctx context.Context, job *river.Job[SummaryMailArgs]) error {
 	in, s := job.Args, w.s
+	if err := orgstate.HoldWhileBlocked(ctx, s.pool, in.Org); err != nil {
+		return err
+	}
 	return completing(ctx, s, in.Org, job, func(st *dbq.Queries, tx pgx.Tx) error {
 		e, err := s.evaluator(ctx, st, in.Org)
 		if err != nil {

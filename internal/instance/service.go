@@ -136,11 +136,15 @@ func (s *Service) CreateOrganization(ctx context.Context, name, ownerEmail strin
 	return out, err
 }
 
-// SuspendOrganization suspends the organization orgID (Lifecycle.Suspend).
-func (s *Service) SuspendOrganization(ctx context.Context, orgID string) error {
+// SuspendOrganization suspends the organization orgID (Lifecycle.Suspend), or blocks it
+// (Lifecycle.Block) when closeReading.
+func (s *Service) SuspendOrganization(ctx context.Context, orgID string, closeReading bool) error {
 	p, id, err := adminOf(ctx, orgID)
 	if err != nil {
 		return err
+	}
+	if closeReading {
+		return s.life.Block(ctx, p, id)
 	}
 	return s.life.Suspend(ctx, p, id)
 }

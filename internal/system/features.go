@@ -10,6 +10,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/license"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -22,8 +23,8 @@ const (
 // GetFeatures returns the edition, the license state, and the features, plan
 // and LLM of the caller's organization; any member, not agent tokens. Only
 // instance admins get the expiry, the limits and the usage of the license,
-// only owners and admins the limits and the usage of the organization; outbound
-// says who gets what about a held server.
+// only owners and admins the limits and the usage of the organization, unless it is
+// blocked; outbound says who gets what about a held server.
 func (s *Service) GetFeatures(ctx context.Context, _ *connect.Request[werbotv1.GetFeaturesRequest]) (*connect.Response[werbotv1.GetFeaturesResponse], error) {
 	p, err := principal.Require(ctx)
 	if err == nil && p.IsAgent() {
@@ -73,7 +74,7 @@ func (s *Service) orgPlan(ctx context.Context, p principal.Principal, out *werbo
 	if s.cfg.OrgPlan == nil {
 		return nil
 	}
-	plan, err := s.cfg.OrgPlan(ctx, p.OrgID, p.Manager())
+	plan, err := s.cfg.OrgPlan(ctx, p.OrgID, p.Manager() && p.OrgState != orgstate.Blocked)
 	if err != nil {
 		return err
 	}

@@ -40,7 +40,7 @@ test('the organizations of the form are those of every page that can be asked fo
 	const org = (id: string, state = 'active') => ({ id, name: `Org ${id}`, state });
 	client.listOrganizations
 		.mockResolvedValueOnce({ organizations: [org('own'), org('a')], nextPage: 2 })
-		.mockResolvedValueOnce({ organizations: [org('b', 'suspended'), org('c', 'pending_deletion')], nextPage: 0 });
+		.mockResolvedValueOnce({ organizations: [org('b', 'suspended'), org('c', 'pending_deletion'), org('e', 'blocked')], nextPage: 0 });
 	expect(await requestable()).toEqual([
 		{ value: 'a', label: 'Org a' },
 		{ value: 'b', label: 'Org b' }

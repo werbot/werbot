@@ -34,13 +34,16 @@ export function supportBanners(s: Pick<GetSessionResponse, 'supportAccess'>): { 
  * Of a session of support, the ids of the caller's own requests among the accesses that go on; null in any other
  * session. Only an instance admin has one, or an admin of the MSP, whom the login tells from the members of the
  * organization: a login never changes. A list that cannot be read counts as support, with no id: the pages hide more,
- * the server decides anyway.
+ * the server decides anyway. A blocked organization has no list: there the login alone tells, so that an instance admin
+ * whose own organization it is keeps the console.
  */
 export async function ownAccesses(
-	s: Pick<GetSessionResponse, 'instanceAdmin' | 'supportAccess' | 'user'>,
+	s: Pick<GetSessionResponse, 'instanceAdmin' | 'organizationState' | 'supportAccess' | 'user'>,
 	list: (req: { mine: boolean; status: string }) => Promise<{ requests: { id: string }[] }>
 ): Promise<string[] | null> {
-	if (!s.supportAccess.some((a) => s.instanceAdmin || (a.mspName && requester(a.user).login === s.user?.login))) return null;
+	const byLogin = s.supportAccess.filter((a) => requester(a.user).login === s.user?.login);
+	if (s.organizationState === 'blocked') return byLogin.length > 0 ? byLogin.map((a) => a.requestId) : null;
+	if (!byLogin.some((a) => a.mspName) && !(s.instanceAdmin && s.supportAccess.length > 0)) return null;
 	try {
 		const { requests } = await list({ mine: true, status: 'active' });
 		const own = s.supportAccess.map((a) => a.requestId).filter((id) => requests.some((r) => r.id === id));

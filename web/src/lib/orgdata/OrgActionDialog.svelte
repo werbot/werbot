@@ -20,6 +20,13 @@
 			done: m.instance_orgs_suspended,
 			run: (orgId) => instance.suspendOrganization({ orgId })
 		},
+		block: {
+			label: m.instance_orgs_block,
+			icon: 'lock',
+			confirm: m.instance_orgs_block_confirm,
+			done: m.instance_orgs_blocked,
+			run: (orgId) => instance.suspendOrganization({ orgId, closeReading: true })
+		},
 		resume: {
 			label: m.instance_orgs_resume,
 			icon: 'timer-play',
@@ -58,7 +65,7 @@
 			toast({ tone: 'success', text: actions[action].done() });
 			asking = undefined;
 			const own = org.id === page.data.session.organization?.id;
-			// a suspension and a deletion end every sign-in to the organization, this one too when it is the admin's own
+			// a suspension, a block and a deletion end every sign-in to the organization, this one too when it is the admin's own
 			if (own && action !== 'resume') await goto('/login');
 			else {
 				onchanged();

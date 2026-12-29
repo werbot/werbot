@@ -90,8 +90,8 @@ test.describe('life cycle', () => {
 		await removeFactors(page);
 	});
 
-	test('an owner exports, deletes and restores, and an instance admin suspends, resumes and deletes', async ({ page, browser }) => {
-		test.setTimeout(240_000);
+	test('an owner exports, deletes and restores, and an instance admin suspends, blocks, resumes and deletes', async ({ page, browser }) => {
+		test.setTimeout(300_000);
 		await addVirtualAuthenticator(page);
 		await page.goto('/login');
 		await loginWithNext(page);
@@ -189,6 +189,46 @@ test.describe('life cycle', () => {
 			await openOrg(page, OWNER.org);
 			await page.goto(INSTANCE_PAGE);
 			await expect(banner(page).getByText(en.banner_org_suspended)).toBeVisible();
+			await act(page, OWNER.org, en.instance_orgs_resume, en.instance_orgs_resumed, en.instance_orgs_state_active);
+			await expect(banner(page)).toHaveCount(0);
+		});
+
+		await test.step('the instance admin blocks the first organization, its member sees only why, and it is resumed', async () => {
+			await openOrg(page, SECOND);
+			await page.goto(INSTANCE_PAGE);
+			await act(page, OWNER.org, en.instance_orgs_block, en.instance_orgs_blocked, en.instance_orgs_state_blocked, 'block-dialog');
+			await pageScreens(page, 'instance-blocked', true);
+
+			const ctx = await browser.newContext();
+			try {
+				const bob = await ctx.newPage();
+				await bob.goto('/login');
+				await loginWithNext(bob, BOB);
+				await expect(bob).toHaveURL('/blocked');
+				await expect(bob.getByRole('heading', { name: en.blocked_title })).toBeVisible();
+				await expect(bob.getByText(en.blocked_text)).toBeVisible();
+				await pageScreens(bob, 'blocked');
+				await bob.goto('/resources');
+				await expect(bob).toHaveURL('/blocked');
+				await bob.goto('/profile');
+				await expect(bob).toHaveURL('/profile');
+				await expect(banner(bob).getByText(en.error_org_blocked)).toBeVisible();
+
+				await act(page, OWNER.org, en.instance_orgs_resume, en.instance_orgs_resumed, en.instance_orgs_state_active);
+				await bob.goto('/blocked');
+				await expect(bob).toHaveURL('/');
+			} finally {
+				await ctx.close();
+			}
+		});
+
+		await test.step('an admin whose own organization is blocked opens the console and resumes it', async () => {
+			const { organizations: mine } = await rpc<{ organizations: Org[] }>(page, 'werbot.v1.AuthService/ListMyOrganizations', {});
+			await rpc(page, 'werbot.v1.InstanceService/SuspendOrganization', { orgId: mine.find((o) => o.name === OWNER.org)!.id, closeReading: true });
+			await openOrg(page, OWNER.org);
+			await page.goto('/');
+			await expect(page).toHaveURL('/blocked');
+			await page.goto(INSTANCE_PAGE);
 			await act(page, OWNER.org, en.instance_orgs_resume, en.instance_orgs_resumed, en.instance_orgs_state_active);
 			await expect(banner(page)).toHaveCount(0);
 		});

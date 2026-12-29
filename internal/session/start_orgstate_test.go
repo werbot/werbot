@@ -37,7 +37,7 @@ func TestStartRejectsInactiveOrg(t *testing.T) {
 	const sessions, audits = "SELECT count(*) FROM session WHERE org_id = $1",
 		"SELECT count(*) FROM audit_event WHERE org_id = $1 AND action = 'session.start'"
 
-	for state, want := range map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.PendingDeletion: orgstate.ErrPendingDeletion} {
+	for state, want := range map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.Blocked: orgstate.ErrBlocked, orgstate.PendingDeletion: orgstate.ErrPendingDeletion} {
 		t.Run(state, func(t *testing.T) {
 			e.setState(t, orgstate.Active)
 			open, err := e.svc.Start(t.Context(), a)

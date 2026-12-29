@@ -34,6 +34,7 @@ func TestRequireActive(t *testing.T) {
 	}{
 		{"state = 'active'", nil, ""},
 		{"state = 'suspended'", orgstate.ErrSuspended, "organization suspended: failed precondition"},
+		{"state = 'blocked'", orgstate.ErrBlocked, "organization blocked: failed precondition"},
 		{"state = 'pending_deletion', purge_after = now()", orgstate.ErrPendingDeletion, "organization pending deletion: failed precondition"},
 		{"purge_started_at = now()", orgstate.ErrPurging, "organization is being purged: failed precondition"},
 	} {
@@ -108,8 +109,8 @@ func TestRequireActiveBusy(t *testing.T) {
 	}))
 }
 
-// TestLockNotDeleted: an active and a suspended organization pass, one that is being
-// deleted and an unknown one do not. Of two transactions the second one waits, also
+// TestLockNotDeleted: an active and a suspended organization pass, a blocked one, one that is
+// being deleted and an unknown one do not. Of two transactions the second one waits, also
 // for one that only shares the row.
 func TestLockNotDeleted(t *testing.T) {
 	pool, _ := dbtest.New(t)
@@ -127,6 +128,7 @@ func TestLockNotDeleted(t *testing.T) {
 	for set, want := range map[string]error{
 		"state = 'active', purge_after = NULL, purge_started_at = NULL":             nil,
 		"state = 'suspended', purge_after = NULL, purge_started_at = NULL":          nil,
+		"state = 'blocked', purge_after = NULL, purge_started_at = NULL":            orgstate.ErrBlocked,
 		"state = 'pending_deletion', purge_after = now(), purge_started_at = NULL":  orgstate.ErrPendingDeletion,
 		"state = 'pending_deletion', purge_after = now(), purge_started_at = now()": orgstate.ErrPurging,
 	} {

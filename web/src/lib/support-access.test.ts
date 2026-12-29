@@ -79,6 +79,13 @@ test('a session of support is one whose own request is among the accesses that g
 	const msp = create(GetSessionResponseSchema, { user: { login: 'ann' }, supportAccess: [{ requestId: 'r1', user: 'Ann Lee (ann)', mspName: 'Northwind' }] });
 	expect(await ownAccesses(msp, mine('r1'))).toEqual(['r1']);
 	expect(await ownAccesses(msp, mine())).toBeNull();
+	// a blocked organization answers no list: the own console stays open while somebody else is there
+	const blocked = create(GetSessionResponseSchema, { instanceAdmin: true, organizationState: 'blocked', user: { login: 'ann' }, supportAccess: [{ requestId: 'r1', user: 'Bob (bob)' }] });
+	const never = mine('r1');
+	expect(await ownAccesses(blocked, never)).toBeNull();
+	blocked.supportAccess[0].user = 'Ann Lee (ann)';
+	expect(await ownAccesses(blocked, never)).toEqual(['r1']);
+	expect(never).not.toHaveBeenCalled();
 	// nobody else asks: without an access, or without the right of an instance admin while only support or the MSP admin of another login is here
 	const list = mine('r1');
 	msp.user!.login = 'bob';

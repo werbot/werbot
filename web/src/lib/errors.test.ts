@@ -59,6 +59,7 @@ test('a plan limit refusal says which limit, also through refusal', () => {
 test('the state of the organization has its own text, also through refusal', () => {
 	const answers: [string, string][] = [
 		['organization suspended', m.error_org_suspended()],
+		['organization blocked', m.error_org_blocked()],
 		['organization pending deletion', m.error_org_pending_deletion()],
 		['organization is being purged', m.error_org_purging()],
 		['organization frozen', m.error_org_frozen()]
@@ -122,7 +123,7 @@ test('the refusals of support access have their own words', () => {
 		['access is not active: failed precondition', Code.FailedPrecondition, m.error_support_not_active],
 		['requester is no longer an instance admin: failed precondition', Code.FailedPrecondition, m.error_support_requester_not_admin],
 		[
-			'requester needs an enabled membership in an organization of their own that is not being deleted, and no disabled membership in any: failed precondition',
+			'requester needs an enabled membership in an organization of their own that is neither blocked nor being deleted, and no disabled membership in any: failed precondition',
 			Code.FailedPrecondition,
 			m.error_support_requester_no_org
 		],

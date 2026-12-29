@@ -114,9 +114,16 @@ func TestNotifyExpiringPerOrg(t *testing.T) {
 	require.NoError(t, err)
 	e.exec(t, "UPDATE ssh_host SET hostname = 'c', cert_expires_at = now() + interval '1 day' WHERE id = $1", c.HostID)
 
+	e.exec(t, "UPDATE organization SET state = 'blocked'")
 	n, err := hosts.NotifyExpiring(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, 3, n)
+	assert.Zero(t, n, "no mail tells of a blocked organization")
+	assert.Empty(t, emails.take())
+	e.exec(t, "UPDATE organization SET state = CASE id WHEN $1 THEN 'suspended' ELSE 'active' END", e.org)
+
+	n, err = hosts.NotifyExpiring(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 3, n, "after the block, and suspended as before")
 	got := map[string]string{}
 	for _, m := range emails.take() {
 		got[m.to] = m.data["hosts"]

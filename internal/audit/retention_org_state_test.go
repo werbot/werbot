@@ -58,3 +58,21 @@ func TestAuditRetentionDeletionDuringRun(t *testing.T) {
 	require.True(t, asked)
 	e.left(t, e.a, 60, 5)
 }
+
+// TestAuditRetentionBlocked: a blocked organization keeps every event. Its plan deletes them
+// when it is active again.
+func TestAuditRetentionBlocked(t *testing.T) {
+	e := newOrgEnv(t)
+	e.plans.days[e.a], e.plans.days[e.b] = 30, 30
+	e.events(t, e.a, 90, 31, 5)
+	e.events(t, e.b, 90, 31, 5)
+	e.setState(t, e.a, "blocked")
+	e.runOrgs(t, 0)
+	e.left(t, e.a, 90, 31, 5)
+	e.left(t, e.b, 5)
+	require.Zero(t, e.gapCount(t, e.a))
+
+	e.setState(t, e.a, "active")
+	e.runOrgs(t, 0)
+	e.left(t, e.a, 5)
+}

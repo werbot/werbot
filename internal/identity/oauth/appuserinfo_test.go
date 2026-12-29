@@ -57,6 +57,13 @@ func TestAppUserinfo(t *testing.T) {
 	refused("membership cannot be read")
 	s.about.users.err = nil
 
+	exec(t, s.stand, "UPDATE organization SET state = 'suspended' WHERE id = $1", s.fx.OrgID)
+	works("suspended organization")
+	exec(t, s.stand, "UPDATE organization SET state = 'blocked' WHERE id = $1", s.fx.OrgID)
+	refused("blocked organization")
+	exec(t, s.stand, "UPDATE organization SET state = 'active' WHERE id = $1", s.fx.OrgID)
+	works("active again")
+
 	cli := sponsorToken(t, s.stand, s.fx.MemberID)
 	status, _, body := s.userinfo(t, cli)
 	assert.Equal(t, http.StatusOK, status)

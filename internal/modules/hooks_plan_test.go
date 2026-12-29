@@ -161,7 +161,8 @@ func TestNotifyChannelByOrgPlan(t *testing.T) {
 	ch := &fakeChannel{stubChannel: stubChannel{"slack", sdk.FeatureChatOps}, got: make(chan sdk.Notification, 8)}
 	mod := channelModule("m", nil, ch)
 	mod.Features = append(mod.Features, sdk.FeatureOnCall) // B has the module, not the feature of the channel
-	host := New(Config{Logger: slog.New(slog.DiscardHandler), Mutating: map[string]bool{}, Plans: plans, Metrics: metrics.NewRegistry(),
+	pool, _ := dbtest.New(t)                               // the worker asks whether the organization is blocked
+	host := New(Config{Pool: pool, Logger: slog.New(slog.DiscardHandler), Mutating: map[string]bool{}, Plans: plans, Metrics: metrics.NewRegistry(),
 		Grant: grants{sdk.FeatureChatOps: full, sdk.FeatureOnCall: full}.fn, Access: access.New(nil, nil, nil, access.Config{})}, []sdk.Module{mod})
 	require.NoError(t, host.Init(t.Context(), http.NewServeMux(), river.NewWorkers()))
 	work := func(org uuid.UUID) (sent []uuid.UUID) {

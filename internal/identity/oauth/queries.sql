@@ -298,7 +298,9 @@ RETURNING client_id;
 SELECT * FROM oidc_app_client WHERE client_id = @client_id;
 
 -- name: GetAppClientByID :one
-SELECT * FROM oidc_app_client WHERE id = @id;
+-- No row while the organization is blocked: a token from before the block tells nothing of it.
+SELECT c.* FROM oidc_app_client c
+WHERE c.id = @id AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = c.org_id AND o.state = 'blocked');
 
 -- name: GetPendingAppRequest :one
 -- The pending request of an application client; no row for another kind.

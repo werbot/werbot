@@ -136,6 +136,8 @@ func TestGateStates(t *testing.T) {
 		{"active", orgstate.Active, principal.RoleMember, false, gateRequests, ""},
 		{"suspended", orgstate.Suspended, principal.RoleMember, false, append([]string{startExport}, reads...), refusedSuspended},
 		{"suspended, owner, frozen plan", orgstate.Suspended, principal.RoleOwner, true, append([]string{startExport}, reads...), refusedSuspended},
+		{"blocked, owner", orgstate.Blocked, principal.RoleOwner, false, outside, refusedBlocked},
+		{"blocked, member, frozen plan", orgstate.Blocked, principal.RoleMember, true, outside, refusedBlocked},
 		{"pending deletion, owner", orgstate.PendingDeletion, principal.RoleOwner, false, append([]string{startExport, restoreOrg}, reads...), refusedPending},
 		{"pending deletion, admin", orgstate.PendingDeletion, principal.RoleAdmin, false, outside, refusedPending},
 		{"purge, owner", principal.OrgPurging, principal.RoleOwner, false, outside, refusedPurging},

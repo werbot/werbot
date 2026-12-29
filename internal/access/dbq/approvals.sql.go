@@ -324,7 +324,8 @@ WITH expired AS (
     RETURNING id, org_id, kind, step, requester_user_id, resource_id, label_selector
 )
 SELECT e.id, e.org_id, e.kind, e.step, e.label_selector, e.requester_user_id, u.email AS requester_email,
-    coalesce(r.name, '')::text AS resource_name
+    coalesce(r.name, '')::text AS resource_name,
+    EXISTS (SELECT 1 FROM organization o WHERE o.id = e.org_id AND o.state = 'blocked') AS org_blocked
 FROM expired e
 JOIN users u ON u.id = e.requester_user_id
 LEFT JOIN resource r ON r.id = e.resource_id AND r.org_id = e.org_id
@@ -340,6 +341,7 @@ type ExpireApprovalsRow struct {
 	RequesterUserID uuid.UUID
 	RequesterEmail  string
 	ResourceName    string
+	OrgBlocked      bool
 }
 
 // Every organization: a pending approval past its deadline or the deadline of its step expires; one of concurrent runs wins each row.
@@ -361,6 +363,7 @@ func (q *Queries) ExpireApprovals(ctx context.Context) ([]ExpireApprovalsRow, er
 			&i.RequesterUserID,
 			&i.RequesterEmail,
 			&i.ResourceName,
+			&i.OrgBlocked,
 		); err != nil {
 			return nil, err
 		}

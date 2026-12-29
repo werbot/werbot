@@ -201,6 +201,7 @@ func TestLifecycleLocksAccountFirst(t *testing.T) {
 		do   func() error
 	}{
 		{"suspend", func() error { return r.life.Suspend(t.Context(), r.admin, r.a.ID) }},
+		{"block", func() error { return r.life.Block(t.Context(), r.admin, r.a.ID) }},
 		{"resume", func() error { return r.life.Resume(t.Context(), r.admin, r.a.ID) }},
 		{"delete by admin", func() error { _, err := r.life.DeleteByAdmin(t.Context(), r.admin, r.a.ID); return err }},
 		{"restore", func() error {

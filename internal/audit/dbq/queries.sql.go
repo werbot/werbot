@@ -236,7 +236,7 @@ SELECT k.id, k.kind, k.format, k.categories, k.config, k.secret_ciphertext, k.ke
        (greatest(k.cursor_xid, k.query_cursor_xid)::text::bigint
            > pg_snapshot_xmax(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::bool AS ahead
 FROM audit_sink k
-WHERE k.id = $1 AND k.org_id = $2
+WHERE k.id = $1 AND k.org_id = $2 AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = k.org_id AND o.state = 'blocked')
 `
 
 type GetSinkForExportParams struct {
@@ -263,7 +263,8 @@ type GetSinkForExportRow struct {
 	Ahead            bool
 }
 
-// ahead: a cursor is above the counter of PostgreSQL, so new events would be behind it.
+// No row for a blocked organization, whose job can have waited in the queue. ahead: a
+// cursor is above the counter of PostgreSQL, so new events would be behind it.
 func (q *Queries) GetSinkForExport(ctx context.Context, arg GetSinkForExportParams) (GetSinkForExportRow, error) {
 	row := q.db.QueryRow(ctx, getSinkForExport, arg.ID, arg.OrgID)
 	var i GetSinkForExportRow
@@ -398,10 +399,10 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 
 const listEnabledSinks = `-- name: ListEnabledSinks :many
 
-SELECT id, org_id
-FROM audit_sink
-WHERE enabled
-ORDER BY id
+SELECT k.id, k.org_id
+FROM audit_sink k
+WHERE k.enabled AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = k.org_id AND o.state = 'blocked')
+ORDER BY k.id
 `
 
 type ListEnabledSinksRow struct {
@@ -410,7 +411,8 @@ type ListEnabledSinksRow struct {
 }
 
 // Export schedule (audit.export.schedule). A system job over every
-// organization's sinks.
+// organization's sinks. Nothing leaves a blocked organization: its sinks wait, are not
+// behind and alert nobody, and go on from their cursors when it is not blocked any more.
 func (q *Queries) ListEnabledSinks(ctx context.Context) ([]ListEnabledSinksRow, error) {
 	rows, err := q.db.Query(ctx, listEnabledSinks)
 	if err != nil {
@@ -675,9 +677,10 @@ func (q *Queries) LockSink(ctx context.Context, sinkID uuid.UUID) error {
 }
 
 const markFailingSinksAlerted = `-- name: MarkFailingSinksAlerted :many
-UPDATE audit_sink SET alerted_at = now()
-WHERE enabled AND failing_since < now() - interval '1 hour' AND alerted_at IS NULL
-RETURNING id, org_id, name, failing_since, coalesce(last_error, '')::text AS last_error
+UPDATE audit_sink k SET alerted_at = now()
+WHERE k.enabled AND k.failing_since < now() - interval '1 hour' AND k.alerted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = k.org_id AND o.state = 'blocked')
+RETURNING k.id, k.org_id, k.name, k.failing_since, coalesce(k.last_error, '')::text AS last_error
 `
 
 type MarkFailingSinksAlertedRow struct {
@@ -1036,7 +1039,8 @@ SELECT k.id, extract(epoch FROM now() - least(coalesce(k.last_success_at, k.crea
      WHERE k.categories && '{queries,tool_calls}' AND q.org_id = k.org_id
        AND (q.xid, q.id) > (k.query_cursor_xid, k.query_cursor_id) ORDER BY q.xid, q.id LIMIT 1)))::bigint AS lag_seconds
 FROM audit_sink k
-WHERE ($1::uuid IS NULL AND k.enabled) OR k.org_id = $1::uuid
+WHERE ($1::uuid IS NULL AND k.enabled AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = k.org_id AND o.state = 'blocked'))
+   OR k.org_id = $1::uuid
 ORDER BY k.id
 `
 

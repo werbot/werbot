@@ -151,7 +151,7 @@ func runOnce(ctx context.Context, d Deps, org, sinkID uuid.UUID, s Stream) (st s
 }
 
 // lockedSink takes the sink's lock and reads it; ok is false when another
-// Run holds the lock or the sink is gone, disabled or of another org.
+// Run holds the lock or the sink is gone, disabled, of another org or of a blocked one.
 func lockedSink(ctx context.Context, q *dbq.Queries, org, sinkID uuid.UUID) (dbq.GetSinkForExportRow, bool, error) {
 	locked, err := q.TryLockSink(ctx, sinkID)
 	if err != nil || !locked {

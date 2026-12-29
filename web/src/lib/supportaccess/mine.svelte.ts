@@ -11,7 +11,7 @@ import { m } from '#lib/paraglide/messages.js';
 
 /**
  * The organizations that access can be asked for: every page of the installation, without the caller's own and those
- * that are being deleted.
+ * that are blocked or being deleted.
  */
 export async function requestable(): Promise<SelectOption[]> {
 	const mine = new Set((await auth.listMyOrganizations({})).organizations.map((o) => o.id));
@@ -19,7 +19,7 @@ export async function requestable(): Promise<SelectOption[]> {
 	let next = 1;
 	while (next) {
 		const res = await instance.listOrganizations({ page: next, pageSize: 200 });
-		found.push(...res.organizations.filter((o) => o.state !== 'pending_deletion' && !mine.has(o.id)).map((o) => ({ value: o.id, label: o.name })));
+		found.push(...res.organizations.filter((o) => o.state !== 'blocked' && o.state !== 'pending_deletion' && !mine.has(o.id)).map((o) => ({ value: o.id, label: o.name })));
 		next = res.nextPage;
 	}
 	return found;

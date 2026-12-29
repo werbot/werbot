@@ -26,7 +26,7 @@ Stripe computes the tax from your billing address and your tax ID.
 
 ## The Billing Portal
 
-The Billing Portal of Stripe is where an owner changes the card, reads invoices, enters a tax ID and cancels the subscription at the end of the period. It also works while the organization is suspended. Starting a subscription and changing the plan do not. A suspension does not stop the subscription: cancel it in the Portal if you do not want to go on paying.
+The Billing Portal of Stripe is where an owner changes the card, reads invoices, enters a tax ID and cancels the subscription at the end of the period. It also works while the organization is suspended or blocked. Starting a subscription and changing the plan do not. Neither stops the subscription: cancel it in the Portal if you do not want to go on paying.
 
 ## Change between Team and Enterprise
 

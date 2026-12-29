@@ -11,7 +11,7 @@ import (
 )
 
 // TestGateSupportExemptions: an owner decides about support in a suspended organization
-// and with a frozen plan, not in one that is being deleted. A request and the end of
+// and with a frozen plan, not in one that is blocked or being deleted. A request and the end of
 // the own access pass in every state, which is that of the person's own organization.
 func TestGateSupportExemptions(t *testing.T) {
 	const service, update = "/werbot.v1.SupportAccessService/", "/werbot.v1.ResourceService/UpdateResource"
@@ -27,6 +27,7 @@ func TestGateSupportExemptions(t *testing.T) {
 		{"suspended", orgstate.Suspended, principal.RoleOwner, false, refusedSuspended, "", ""},
 		{"suspended, frozen plan", orgstate.Suspended, principal.RoleOwner, true, refusedSuspended, "", ""},
 		{"frozen plan", orgstate.Active, principal.RoleOwner, true, refusedFrozen, "", ""},
+		{"blocked", orgstate.Blocked, principal.RoleOwner, false, refusedBlocked, refusedBlocked, refusedBlocked},
 		{"pending deletion, owner", orgstate.PendingDeletion, principal.RoleOwner, false, refusedPending, refusedPending, ""},
 		{"pending deletion, admin", orgstate.PendingDeletion, principal.RoleAdmin, false, refusedPending, refusedPending, refusedPending},
 		{"purge", principal.OrgPurging, principal.RoleOwner, false, refusedPurging, refusedPurging, refusedPurging},

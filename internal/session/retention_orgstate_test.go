@@ -67,3 +67,45 @@ func TestRecordingRetentionDeletionDuringPass(t *testing.T) {
 	assert.True(t, e.kept(t, e.f.OrgID, inA))
 	assert.False(t, e.kept(t, b.OrgID, inB), "B")
 }
+
+// TestRecordingRetentionBlocked: a blocked organization keeps its recordings, those a plan
+// and those a rule let go, also when the block commits after the pass has chosen its
+// organizations. Active again, it loses them. B loses its own all the time.
+func TestRecordingRetentionBlocked(t *testing.T) {
+	e, plans := newRecEnv(t), newRecPlans()
+	b := dbtest.Seed(t, e.pool)
+	planned, ruled := e.recorded(t, e.f, "8 days"), e.recorded(t, e.f, "8 days")
+	e.exec(t, "UPDATE recording SET retain_until = now() - interval '1 hour' WHERE session_id = $1", ruled)
+	plans.days[e.f.OrgID], plans.days[b.OrgID] = 7, 7
+	during := func(ctx context.Context, org uuid.UUID) (func(context.Context, pgx.Tx, time.Duration) (time.Duration, error), func() error, error) {
+		if org == e.f.OrgID {
+			e.exec(t, setState, org, "blocked")
+		}
+		return plans.keep(ctx, org)
+	}
+	for name, pass := range map[string]func() (int, error){
+		"blocked during the pass": func() (int, error) {
+			return session.ApplyRecordingRetention(t.Context(), e.pool, session.StaticStores(e.store, "fs"), e.keys, nil, during, time.Now(), nil)
+		},
+		"blocked before": func() (int, error) {
+			return session.ApplyRecordingRetention(t.Context(), e.pool, session.StaticStores(e.store, "fs"), e.keys, nil, func(ctx context.Context, org uuid.UUID) (func(context.Context, pgx.Tx, time.Duration) (time.Duration, error), func() error, error) {
+				assert.NotEqual(t, e.f.OrgID, org, "a blocked organization is not chosen")
+				return plans.keep(ctx, org)
+			}, time.Now(), nil)
+		},
+	} {
+		e.exec(t, setState, e.f.OrgID, map[bool]string{true: "blocked", false: "active"}[name == "blocked before"])
+		inB := e.recorded(t, b, "8 days")
+		n, err := pass()
+		require.NoError(t, err, name)
+		assert.Equal(t, 1, n, name)
+		assert.False(t, e.kept(t, b.OrgID, inB), "%s: B", name)
+		assert.True(t, e.kept(t, e.f.OrgID, planned), name)
+		assert.True(t, e.kept(t, e.f.OrgID, ruled), "%s: retain_until", name)
+		assert.Empty(t, e.retentionEvents(t, e.f.OrgID), name)
+	}
+	e.exec(t, setState, e.f.OrgID, "active")
+	n, err := e.planned(t, plans, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+}

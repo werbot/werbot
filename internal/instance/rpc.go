@@ -40,15 +40,15 @@ func (h *Handler) CreateOrganization(ctx context.Context, req *connect.Request[w
 	return connect.NewResponse(&werbotv1.InstanceServiceCreateOrganizationResponse{Organization: toProto(o)}), nil
 }
 
-// SuspendOrganization suspends an active organization.
+// SuspendOrganization suspends or, with close_reading, blocks an organization.
 func (h *Handler) SuspendOrganization(ctx context.Context, req *connect.Request[werbotv1.SuspendOrganizationRequest]) (*connect.Response[werbotv1.SuspendOrganizationResponse], error) {
-	if err := h.svc.SuspendOrganization(ctx, req.Msg.GetOrgId()); err != nil {
+	if err := h.svc.SuspendOrganization(ctx, req.Msg.GetOrgId(), req.Msg.GetCloseReading()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	return connect.NewResponse(&werbotv1.SuspendOrganizationResponse{}), nil
 }
 
-// ResumeOrganization makes a suspended or deleted organization active again.
+// ResumeOrganization makes a suspended, blocked or deleted organization active again.
 func (h *Handler) ResumeOrganization(ctx context.Context, req *connect.Request[werbotv1.ResumeOrganizationRequest]) (*connect.Response[werbotv1.ResumeOrganizationResponse], error) {
 	if err := h.svc.ResumeOrganization(ctx, req.Msg.GetOrgId()); err != nil {
 		return nil, apperr.ToConnect(err)

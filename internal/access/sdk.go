@@ -39,6 +39,7 @@ var sdkErrs = []struct{ core, sdk error }{
 	{errChatDisabled, sdk.ErrNotEligible},
 	{errAlreadyVoted, sdk.ErrNotEligible},
 	{orgstate.ErrSuspended, sdk.ErrNotEligible},
+	{orgstate.ErrBlocked, sdk.ErrNotEligible},
 	{orgstate.ErrPendingDeletion, sdk.ErrNotEligible},
 	{orgstate.ErrPurging, sdk.ErrNotEligible},
 	{errNotPending, sdk.ErrNotPending},

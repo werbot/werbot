@@ -130,7 +130,8 @@ func (s *storage) openSession(ctx context.Context, flow string, orgID uuid.UUID,
 
 // inactiveOrg reports whether err is the refusal of an organization that is not active.
 func inactiveOrg(err error) bool {
-	return errors.Is(err, orgstate.ErrSuspended) || errors.Is(err, orgstate.ErrPendingDeletion) || errors.Is(err, orgstate.ErrPurging)
+	return errors.Is(err, orgstate.ErrSuspended) || errors.Is(err, orgstate.ErrBlocked) || errors.Is(err, orgstate.ErrPendingDeletion) ||
+		errors.Is(err, orgstate.ErrPurging)
 }
 
 // errInactiveOrg tells a client that an organization that is not active gives no token.

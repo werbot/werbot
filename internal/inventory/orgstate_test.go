@@ -18,7 +18,7 @@ func (e env) setState(t *testing.T, org uuid.UUID, state string) {
 }
 
 // inactive are the states nothing enrolls in, with their refusals.
-var inactive = map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.PendingDeletion: orgstate.ErrPendingDeletion}
+var inactive = map[string]error{orgstate.Suspended: orgstate.ErrSuspended, orgstate.Blocked: orgstate.ErrBlocked, orgstate.PendingDeletion: orgstate.ErrPendingDeletion}
 
 // TestEnrollInactiveOrg: no gateway instance enrolls in an organization that is
 // not active and the token keeps its use; an enrolled instance goes on renewing

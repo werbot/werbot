@@ -133,7 +133,7 @@ The guarded actions:
 - the own organization: delete, restore;
 - [support access](support-access.md): ask for it, approve, deny, revoke, and switch into the organization that gave it; ending your own access needs no factor;
 - children of an [MSP](msp.md) (Enterprise): create, invite the first owner, set or remove a quota, enter, generate the signing key of the usage report;
-- the installation: create, suspend, resume and delete an organization, change the installation settings, delete an account, take the right of an instance admin away ([organizations.md](organizations.md)); the Enterprise license: upload, delete;
+- the installation: create, suspend, block, resume and delete an organization, change the installation settings, delete an account, take the right of an instance admin away ([organizations.md](organizations.md)); the Enterprise license: upload, delete;
 - OIDC clients of applications: create, change, rotate the secret, delete ([idp.md](idp.md));
 - cloud consoles (`gcp_console`, `azure_portal`): create, change the settings; a new name or new labels ask for nothing ([idp-consoles.md](idp-consoles.md#before-you-start));
 - the signing key for cloud consoles: make the next key, put it to use ([idp-consoles.md](idp-consoles.md#change-the-signing-key)).

@@ -15,7 +15,8 @@ const (
 	inSuspended served = 1 << iota
 	inPending          // to an owner
 	inFrozen
-	always // outside the gate: in every state, to every member, also during the purge
+	inBlocked // to an owner; reading is not
+	always    // outside the gate: in every state, to every member, also during the purge
 
 	reading = inSuspended | inPending | inFrozen
 )
@@ -39,8 +40,9 @@ var procedures = map[string]served{
 	werbotv1connect.SupportAccessServiceDenyRequestProcedure:    inSuspended | inFrozen,
 	werbotv1connect.SupportAccessServiceRevokeAccessProcedure:   inSuspended | inFrozen,
 	// The portal of the payments, of werbot-ee: a suspended organization goes there to
-	// pay. inSuspended alone would close it in a frozen plan.
-	"/werbot.ee.v1.CloudService/OpenPortal": inSuspended | inFrozen,
+	// pay, and a blocked one, which still pays, to end that. inSuspended alone would close
+	// it in a frozen plan.
+	"/werbot.ee.v1.CloudService/OpenPortal": inSuspended | inBlocked | inFrozen,
 	// Removes the settings of the own bucket and no object.
 	werbotv1connect.OrgStorageServiceDeleteStorageProcedure: inFrozen,
 

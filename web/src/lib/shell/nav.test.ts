@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { groupHeading, itemFor, navSections as sections, pageSection, sectionFor, type NavSection, type SectionId } from './nav';
+import { blockedRedirect, blockedSections, groupHeading, itemFor, navSections as sections, pageSection, sectionFor, type NavSection, type SectionId } from './nav';
 
 // stand-ins for the EE overlay: every item needs a feature, so the core tests below see none of them
 vi.mock('#lib/ext/nav.js', () => ({
@@ -54,6 +54,19 @@ test('the instance section is shown to instance admins only, whatever the role',
 	expect(hrefs(ext)).toEqual([...instance, '/ee/instance']);
 	expect(sections(true, { features: ['saml'] }, 'owner', false).flatMap(hrefs)).not.toContain('/ee/instance');
 	expect(sectionFor(navSections(false, true), '/instance/audit').id).toBe('instance');
+});
+
+test('a blocked organization opens the reason, the own account and the installation', () => {
+	for (const open of ['/blocked', '/profile', '/profile/mfa', '/profile/delete/token', '/instance/organizations', '/ee/instance']) expect(blockedRedirect(open), open).toBe('');
+	for (const closed of ['/', '/resources', '/profile/keys', '/profile/cli-sessions', '/settings/organization', '/requests', '/instances', '/ee/oncall']) {
+		expect(blockedRedirect(closed), closed).toBe('/blocked');
+	}
+	expect(blockedSections(navSections(true)).map((s) => [s.id, s.href, hrefs(s)])).toEqual([
+		['dashboard', '/', []],
+		['profile', '/profile', ['/profile', '/profile/mfa']]
+	]);
+	expect(blockedSections(navSections(false, true)).map((s) => s.id)).toEqual(['dashboard', 'instance', 'profile']);
+	expect(sectionFor(blockedSections(navSections(true)), '/blocked').id).toBe('dashboard');
 });
 
 test('dashboard has no column', () => {

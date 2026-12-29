@@ -95,6 +95,9 @@ func (in NewRequest) readMSP(ctx context.Context, tx pgx.Tx) error {
 	if err := in.msp.readParent(ctx, tx, in); err != nil {
 		return err
 	}
+	if err := parentOpen(ctx, tx, in.msp.parent); err != nil {
+		return err
+	}
 	q := dbq.New(tx)
 	standing, err := q.MSPStanding(ctx, in.OrgID)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !standing {

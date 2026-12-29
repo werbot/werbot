@@ -137,7 +137,7 @@ func (r *OrgRetention) organizations(ctx context.Context) (orgs []*orgPass, err 
 
 // turn deletes days of o for r.slice; more means that some may be left. The
 // plan is that of the turn, the hold windows are read again for every day. An
-// organization that is to be deleted loses nothing: its owner can bring it back.
+// organization that is blocked or to be deleted loses nothing: it can come back.
 func (r *OrgRetention) turn(ctx context.Context, o *orgPass, now time.Time) (more bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, r.limit)
 	defer cancel()
@@ -169,9 +169,9 @@ func (r *OrgRetention) cutoff(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, k
 	if err != nil || !r.shorter(d) {
 		return time.Time{}, err
 	}
-	var deleting bool
-	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM organization WHERE id = $1 AND state = $2)", orgID, orgstate.PendingDeletion).Scan(&deleting)
-	if err != nil || deleting {
+	var keeps bool
+	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM organization WHERE id = $1 AND state NOT IN ($2, $3))", orgID, orgstate.Active, orgstate.Suspended).Scan(&keeps)
+	if err != nil || keeps {
 		return time.Time{}, err
 	}
 	return utcDay(now.Add(-d)), nil

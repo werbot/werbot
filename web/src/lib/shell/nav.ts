@@ -128,6 +128,30 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 	];
 }
 
+// what a blocked organization still opens (internal/orglife/gateclass.go): why it is, the own account and the second factor
+const BLOCKED_PAGE = '/blocked';
+const openPages = ['/profile', '/profile/mfa'];
+const openTrees = [BLOCKED_PAGE, '/instance', '/profile/delete'];
+
+/**
+ * where a page of a blocked organization leads instead, '' when it stays open; the pages of the installation, those of an
+ * edition too, are guarded by themselves
+ */
+export function blockedRedirect(pathname: string): string {
+	const instance = navItems.filter((i) => i.section === 'instance').map((i) => i.href);
+	return openPages.includes(pathname) || [...openTrees, ...instance].some((href) => matches(pathname, href)) ? '' : BLOCKED_PAGE;
+}
+
+/** the menu in a blocked organization: the pages that it still opens, and the dashboard, which leads to the reason */
+export function blockedSections(sections: NavSection[]): NavSection[] {
+	return sections
+		.map((s) => {
+			const items = s.items.filter((i) => !blockedRedirect(i.href));
+			return { ...s, items, href: items[0]?.href ?? '/' };
+		})
+		.filter((s) => s.id === 'dashboard' || s.items.length > 0);
+}
+
 /** the group subheading to show before item i: only where the group changes, and only in a column with more than one group */
 export function groupHeading(items: NavItem[], i: number): string {
 	const label = items[i].group?.();

@@ -205,11 +205,12 @@ A plan that is not known freezes no core setting. If the source of plans fails l
 
 ## An organization that is not active
 
-An instance admin can suspend an organization, and an owner or an instance admin can delete it. A deleted organization keeps its data until its purge begins. Both changes sign everybody out of the organization at once. Who signs in again gets:
+An instance admin can suspend or block an organization, and an owner or an instance admin can delete it. A deleted organization keeps its data until its purge begins. Each of these changes signs everybody out of the organization at once. Who signs in again gets:
 
 | State | Works | Any other request answers |
 | --- | --- | --- |
 | Suspended | Reading, recordings included, for every member as far as the role allows. The owner starts and downloads [exports](organization-data.md), approves, denies and revokes [support access](support-access.md), turns its [emergency access](support-access.md#emergency-access) off or on, and changes [**MSP access**](msp.md#who-lets-the-msp-in). | `organization suspended` |
+| Blocked | Nothing of the organization, for no role. [What stays open](#a-blocked-organization). | `organization blocked` |
 | Pending deletion | An owner reads, exports and restores the organization. Other members see that it is being deleted and can read nothing. | `organization pending deletion` |
 | Purge has begun | Nothing, for nobody | `organization is being purged` |
 
@@ -217,9 +218,9 @@ Reading makes nothing new: the list of the SSH CAs leaves out a CA that the orga
 
 **A suspension does not stop the owner from reading and exporting the data of the organization.** It stops access to resources and every change, except the decisions of the owners about [support access](support-access.md) and the settings of its emergency access and of **MSP access**. An owner of a suspended organization can still read its audit log, play its recordings and download all of it as an export, once a day and with a fresh second factor. The audit log has `org_export.start`, with the state of the organization in `organization_state`, and `org_export.download`.
 
-Also refused: accepting an invitation (the link stays unused), a first sign-in through an identity provider that would make a member, a CLI, MCP or device login that was approved earlier, an agent run, a decision on an access request, a command approval, a new session, and the enrollment of a gateway or host (the join token stays unused). While a deletion or suspension is being made, an agent run, an enrollment, an approval or accepting an invitation can answer `organization is being changed, try again later`.
+Also refused: accepting an invitation (the link stays unused), a first sign-in through an identity provider that would make a member, a CLI, MCP or device login that was approved earlier, an agent run, a decision on an access request, a command approval, a new session, and the enrollment of a gateway or host (the join token stays unused). While a deletion, a suspension or a block is being made, an agent run, an enrollment, an approval or accepting an invitation can answer `organization is being changed, try again later`.
 
-The gateways of the organization get an empty policy. Open sessions end with `access_revoked`, usually within about 2 seconds. Recordings of the ended sessions still upload, and certificate renewal goes on. Audit sinks go on sending. Recording retention, and the audit retention of a plan, wait while the organization is pending deletion and go on while it is suspended. `WERBOT_AUDIT_RETENTION` still drops whole months for all organizations. Mail about old gateway versions is not sent. Werbot Enterprise does not rotate passwords while the organization is not active: the passwords of the sessions that a suspension or a deletion ended rotate after the organization is resumed or restored, once for each resource. If they must change sooner, set new passwords on those targets yourself, and store them in Werbot right after the organization is resumed or restored: without an admin credential a rotation has to log in with the stored password. A rotation that had already set the new password is still stored. After the purge nobody rotates them: [set new passwords yourself](organization-data.md#delete-the-organization).
+The gateways of the organization get an empty policy. Open sessions end with `access_revoked`, usually within about 2 seconds. Recordings of the ended sessions still upload, and certificate renewal goes on. Audit sinks go on sending, except while the organization is blocked. Recording retention, and the audit retention of a plan, wait while the organization is blocked or pending deletion and go on while it is suspended. `WERBOT_AUDIT_RETENTION` still drops whole months for all organizations. Mail about old gateway versions is not sent. Werbot Enterprise does not rotate passwords while the organization is not active: the passwords of the sessions that a suspension, a block or a deletion ended rotate after the organization is resumed or restored, once for each resource. If they must change sooner, set new passwords on those targets yourself, and store them in Werbot right after the organization is resumed or restored: without an admin credential a rotation has to log in with the stored password. A rotation that had already set the new password is still stored. After the purge nobody rotates them: [set new passwords yourself](organization-data.md#delete-the-organization).
 
 Signing in, the second factor, the profile and the change to another organization work in every state, and so do the pages of an instance admin. Requests outside the RPC services answer `403` with the same text, a download of an export `409`. When the server cannot tell the state of an organization, it refuses the request as unavailable.
 
@@ -227,6 +228,31 @@ What an identity provider sends goes on, as far as it takes access away: disabli
 
 - **SCIM** (Enterprise) answers `403` `organization is not active` to a new member, to enabling a member, to adding somebody to a team and to making somebody an admin. A request that adds and removes members of a group is refused as a whole, so its removals are not applied either until the provider sends them again. After the organization is resumed or restored, run a full synchronization at the provider.
 - **Shared Signals** (Enterprise): an `account-enabled` is recorded as `rejected` for good, also when the provider sends the same event again. After the organization is resumed or restored, an admin enables that person on the Members page.
+
+### A blocked organization
+
+A block closes reading too. For every role, the owner and support included, any request about the organization answers `organization blocked`. These work:
+
+- signing in and out, the profile, the second factor, and the change to another organization;
+- the web UI shows a page with the reason; the API has it as `organization_state` in the answer of `AuthService/GetSession`;
+- an owner opens the billing portal of Werbot Cloud: the subscription goes on, so an owner can cancel it;
+- an instance admin opens the pages under **Instance**, also when the blocked organization is their own, and can resume it there.
+
+What a block does to work that runs:
+
+- Sessions end as with a suspension. **A gateway without a link to the server** does not learn of the block, nor of a suspension: with the [lock mode](jit.md#lock-mode) `strict` it ends its sessions 60 to 65 seconds after it notices the loss, with `best_effort` they go on until the link is back or their time is over. It opens no new session in either mode ([below](#a-gateway-without-a-link-to-the-server)).
+- A download of an export stops within 5 seconds. The file is not complete; download it again when the organization is active or suspended. A download of any organization also stops when the server cannot read the state from the database twice in a row, about 4 seconds. An export that is being made goes on and can be downloaded then, before its 7 days are over.
+- When the organization is an [MSP](msp.md), its accesses to its children end at once, and its requests that wait expire. The children are not blocked.
+- Support access to the organization itself is closed with everything else, and can be used again after the block until its end.
+
+What waits, and goes on by itself when the organization is active or suspended again:
+
+- Audit sinks send nothing. The events stay and go out afterwards, unless `WERBOT_AUDIT_RETENTION` has dropped their month. `werbot_audit_sink_lag_seconds` has no series for these sinks meanwhile, and no alert is mailed.
+- Recording retention, and the audit retention of a plan, delete nothing. The next run deletes what became too old in between.
+- The emails and chat messages about access requests and command approvals, and the email about host certificates that expire soon. They go out within 10 minutes and one hour after the return. A request still expires in time; the email that says so is not sent.
+- With Werbot Enterprise, tickets in Jira and ServiceNow: none is opened or written to.
+
+A block does not reach what is outside Werbot: recordings in an [own bucket](organization-data.md#own-recording-bucket) stay readable to whoever has the keys of that bucket, and so does everything that was downloaded or sent before.
 
 ## An organization without an owner who can sign in
 

@@ -486,9 +486,11 @@ func (q *Queries) GetAppClientByClientID(ctx context.Context, clientID string) (
 }
 
 const getAppClientByID = `-- name: GetAppClientByID :one
-SELECT id, org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce, created_at, rotated_at FROM oidc_app_client WHERE id = $1
+SELECT c.id, c.org_id, c.resource_id, c.client_id, c.secret_ciphertext, c.key_id, c.redirect_uris, c.pkce, c.created_at, c.rotated_at FROM oidc_app_client c
+WHERE c.id = $1 AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = c.org_id AND o.state = 'blocked')
 `
 
+// No row while the organization is blocked: a token from before the block tells nothing of it.
 func (q *Queries) GetAppClientByID(ctx context.Context, id uuid.UUID) (OidcAppClient, error) {
 	row := q.db.QueryRow(ctx, getAppClientByID, id)
 	var i OidcAppClient

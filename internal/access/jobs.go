@@ -34,7 +34,7 @@ func (s *Service) Expire(ctx context.Context) (int64, error) {
 				Status: StatusExpired, Step: int(r.Step)}, nil); err != nil {
 				return err
 			}
-			if ApprovalKind(r.Kind) != KindAccess {
+			if ApprovalKind(r.Kind) != KindAccess || r.OrgBlocked { // nothing leaves a blocked organization
 				continue
 			}
 			var sel map[string]string

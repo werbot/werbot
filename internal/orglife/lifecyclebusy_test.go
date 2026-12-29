@@ -79,6 +79,7 @@ func TestLifecycleBusy(t *testing.T) {
 			return apperr.ToConnect(err)
 		}},
 		"suspend": {"active", notChanged, func() error { return apperr.ToConnect(r.life.Suspend(t.Context(), r.admin, r.a.ID)) }},
+		"block":   {"active", notChanged, func() error { return apperr.ToConnect(r.life.Block(t.Context(), r.admin, r.a.ID)) }},
 		"resume":  {"suspended", notChanged, func() error { return apperr.ToConnect(r.life.Resume(t.Context(), r.admin, r.a.ID)) }},
 	} {
 		r.exec(t, `UPDATE organization SET state = $2, deleted_by = $3, purge_after = CASE WHEN $2 = 'pending_deletion' THEN now() END WHERE id = $1`,
