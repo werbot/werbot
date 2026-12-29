@@ -31,6 +31,7 @@ var (
 	errSigningKey  = fmt.Errorf("organization holds the installation signing key; rotate it to built-in keys first: %w", apperr.ErrFailedPrecondition)
 	errLastOfAdmin = fmt.Errorf("the last organization of an instance admin cannot be deleted: an instance admin must be able to manage the installation from another organization; "+
 		"that takes an enabled membership in one that is not being deleted, and there a sign-in with a password or a verified email domain: %w", apperr.ErrFailedPrecondition)
+	errHasChildren  = fmt.Errorf("organization has child organizations: %w", apperr.ErrFailedPrecondition)
 	errNoOtherOwner = fmt.Errorf("this organization cannot be deleted: no other organization that is not being deleted has an active owner: %w", apperr.ErrFailedPrecondition)
 	// The cause of these two is for the operator: it goes to the log.
 	errHoldsUnread     = fmt.Errorf("the legal holds cannot be read, try again later: %w", apperr.ErrUnavailable)
@@ -148,7 +149,9 @@ func (l *Lifecycle) lockDeletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUI
 	return o, l.notHeld(ctx, in(tx), orgID)
 }
 
-// deletable refuses, whoever asks, when no other organization that is not being
+// deletable refuses, whoever asks, an organization with a child organization, whatever
+// the state of the child is: the child needs its row. orgstate.RequireActive keeps tx from
+// missing one that is being created. It refuses when no other organization that is not being
 // deleted has an owner who can sign in (orgstate.OwnerRemains): the purge could take
 // the last accounts, and an installation always keeps an account. It refuses the
 // organization whose key store signs for the installation, and one of an instance admin
@@ -160,13 +163,15 @@ func deletable(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	var signs, hasAdmin bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM oauth_signing_key WHERE org_id = $1),
+	var hasChildren, signs, hasAdmin bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM organization WHERE parent_id = $1), EXISTS (SELECT 1 FROM oauth_signing_key WHERE org_id = $1),
 		EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 AND u.instance_admin
-			AND m.support_request_id IS NULL)`, orgID).Scan(&signs, &hasAdmin); err != nil {
-		return fmt.Errorf("orglife: look for the signing key and an instance admin: %w", err)
+			AND m.support_request_id IS NULL)`, orgID).Scan(&hasChildren, &signs, &hasAdmin); err != nil {
+		return fmt.Errorf("orglife: look for child organizations, the signing key and an instance admin: %w", err)
 	}
 	switch {
+	case hasChildren:
+		return errHasChildren
 	case !remains:
 		return errNoOtherOwner
 	case signs:

@@ -28,7 +28,9 @@ import (
 // purge among them. After each one these rules hold:
 //
 //   - an organization that is not being deleted has an owner who can sign in;
-//   - every organization has an enabled owner, also while it is being deleted;
+//   - every organization has an enabled owner, also while it is being deleted; a child
+//     organization has no member at all before its owner accepts the invitation;
+//   - an organization that is being deleted has no child organization;
 //   - an account exists;
 //   - an organization keeps its data until its own purge begins;
 //   - nobody has support access to an organization that is being deleted, nor waits for it;
@@ -59,6 +61,7 @@ func TestOrgLifecycleRaces(t *testing.T) {
 			require.NoError(t, x.sys.QueryRow(t.Context(), "SELECT count(*) FROM audit_event WHERE action = 'organization.purged'").Scan(&purged))
 			t.Logf("seed %d: %d organizations purged, done %v, refused %v", seed, purged, x.done, x.refused)
 			assert.True(t, purged > 0 || !admins || t.Failed(), "no organization was purged: the round says nothing about the purge")
+			assert.True(t, x.done[raceCreateChild] > 0 || t.Failed(), "no owner of a child organization accepted")
 		})
 	}
 }
@@ -118,23 +121,29 @@ func (x *orgRaces) fail(op, rule string) {
 // broken returns the rule that the database breaks, "" for none.
 func (x *orgRaces) broken(ctx context.Context) (rule string, err error) {
 	err = pgx.BeginTxFunc(ctx, x.sys, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
-		var ownerless, robbed, supported string
+		var ownerless, parents, robbed, supported string
 		var owner, account bool
 		if err := tx.QueryRow(ctx, `WITH org AS (SELECT o.id, o.state, EXISTS (SELECT 1 FROM membership m
 				WHERE m.org_id = o.id AND m.role = 'owner' AND m.disabled_at IS NULL) AS owned,
+				o.parent_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.org_id = o.id AND m.support_request_id IS NULL)
+					AND NOT EXISTS (SELECT 1 FROM audit_event a WHERE a.org_id = o.id AND a.action = 'member.accept') AS invited,
+				EXISTS (SELECT 1 FROM organization c WHERE c.parent_id = o.id) AS parent,
 				o.id = ANY($1) AND o.purge_started_at IS NULL AND NOT EXISTS (SELECT 1 FROM team t WHERE t.org_id = o.id) AS robbed FROM organization o)
-			SELECT coalesce(string_agg(id || ' ' || state, ', ') FILTER (WHERE NOT owned), ''), coalesce(string_agg(id::text, ', ') FILTER (WHERE robbed), ''),
+			SELECT coalesce(string_agg(id || ' ' || state, ', ') FILTER (WHERE NOT owned AND NOT invited), ''),
+				coalesce(string_agg(id::text, ', ') FILTER (WHERE parent AND state = 'pending_deletion'), ''), coalesce(string_agg(id::text, ', ') FILTER (WHERE robbed), ''),
 				coalesce(bool_or(owned AND state <> 'pending_deletion'), false), EXISTS (SELECT 1 FROM users),
 				coalesce(string_agg(id::text, ', ') FILTER (WHERE state = 'pending_deletion' AND (
 					EXISTS (SELECT 1 FROM support_access_request r WHERE r.org_id = org.id AND r.status IN ('pending', 'active'))
 					OR EXISTS (SELECT 1 FROM membership m WHERE m.org_id = org.id AND m.support_request_id IS NOT NULL))), '')
-			FROM org`, x.first).Scan(&ownerless, &robbed, &owner, &account, &supported); err != nil {
+			FROM org`, x.first).Scan(&ownerless, &parents, &robbed, &owner, &account, &supported); err != nil {
 			return err
 		}
 		admin, err := orgstate.AdminRemains(ctx, tx, uuid.Nil, uuid.Nil)
 		switch {
 		case ownerless != "":
 			rule = "no enabled owner in " + ownerless
+		case parents != "":
+			rule = "a child organization is left under " + parents
 		case robbed != "":
 			rule = "data is gone, but no purge has begun, in " + robbed
 		case supported != "":

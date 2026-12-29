@@ -119,6 +119,7 @@ func (x *orgRaces) memberOperations() []orgOperation {
 			return err
 		})},
 		{"create an organization", x.create},
+		{raceCreateChild, x.by(raceParents, x.createChild)},
 	}
 }
 
@@ -131,7 +132,7 @@ func (x *orgRaces) create(ctx context.Context, r *rand.Rand) error {
 	var org uuid.UUID
 	err = dbx.System(ctx, x.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
 		var full bool
-		if err := tx.QueryRow(ctx, "SELECT count(*) >= $1 FROM organization", x.most).Scan(&full); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) >= $1 FROM organization WHERE parent_id IS NULL", x.most).Scan(&full); err != nil {
 			return err
 		}
 		if full {

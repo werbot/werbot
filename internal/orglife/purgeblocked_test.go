@@ -24,6 +24,9 @@ const (
 	purgedOrg = "organization.purged"
 	// signingKey makes the key store of the organization $A sign for the installation.
 	signingKey = "INSERT INTO oauth_signing_key (id, ciphertext, key_id, public_jwk, org_id) VALUES (1, 'x', 'x', '{}', $A)"
+	// childOf gives the organization $A a child, and childless takes it away again.
+	childOf   = "INSERT INTO organization (name, parent_id) VALUES ('child', $A)"
+	childless = "DELETE FROM organization WHERE parent_id = $A"
 )
 
 // TestPurgeBlocked: whatever forbids the purge leaves A as it is, all of it, and is told
@@ -96,6 +99,7 @@ func TestPurgeBlocked(t *testing.T) {
 			r.exec(t, "UPDATE users SET instance_admin = id IN ($1, $2)", r.a.Owner, r.b.Admin)
 			r.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'admin' WHERE user_id = $1", r.b.Admin)
 		}, sql("UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE org_id <> $A")},
+		"child organization":        {"child_organizations", 24, sql(childOf), sql(childless)},
 		"key of the installation":   {"signing_key", 24, sql(signingKey), sql("DELETE FROM oauth_signing_key")},
 		"no right to list versions": {"storage", 0, bucket(func(req *http.Request) bool { return req.URL.Query().Has("versions") }), works},
 		"no right to list objects":  {"storage", 0, bucket(func(req *http.Request) bool { return req.URL.Query().Has("list-type") }), works},

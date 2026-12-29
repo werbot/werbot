@@ -15,20 +15,21 @@ import (
 )
 
 // TestPurgeLastLook: what forbids a purge is asked again in the last transaction: A became the
-// last organization of an instance admin, or has the key of the installation, since the
-// steps before. The purge ends when that is over.
+// last organization of an instance admin, or has the key of the installation or a child,
+// since the steps before. The purge ends when that is over.
 func TestPurgeLastLook(t *testing.T) {
 	t.Parallel()
 	for reason, sql := range map[string][2]string{
 		"last_admin_organization": {"UPDATE users SET instance_admin = id = '$A'", "UPDATE users SET instance_admin = id = '$B'"},
 		"signing_key":             {signingKey, "DELETE FROM oauth_signing_key"},
+		"child_organizations":     {childOf, childless},
 	} {
 		t.Run(reason, func(t *testing.T) {
 			t.Parallel()
 			r := newPurgerRig(t)
 			do := func(sql string) {
 				t.Helper()
-				if reason == "signing_key" {
+				if reason != "last_admin_organization" {
 					sql = strings.ReplaceAll(sql, "$A", "'"+r.a.ID.String()+"'")
 				}
 				r.exec(t, strings.NewReplacer("$A", r.a.Owner.String(), "$B", r.b.Owner.String()).Replace(sql))

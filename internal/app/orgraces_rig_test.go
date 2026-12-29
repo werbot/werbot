@@ -38,7 +38,7 @@ type orgRaces struct {
 	purger  *orglife.Purger
 	support *supportaccess.Service
 	admins  bool        // the installation has instance admins
-	most    int         // organizations; a new one takes the place of a purged one
+	most    int         // organizations without a parent; a new one takes the place of a purged one
 	first   []uuid.UUID // the organizations of the start: each has a team, which no operation touches
 	stop    context.CancelFunc
 	// purgePIDs are the processes of PostgreSQL that work for purger.

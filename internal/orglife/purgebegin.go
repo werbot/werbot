@@ -95,6 +95,8 @@ func (r *purgeRun) lock(ctx context.Context, tx pgx.Tx) (started bool, err error
 // keeps accounts from being deleted.
 func (r *purgeRun) purgeable(ctx context.Context, tx pgx.Tx) error {
 	switch err := deletable(ctx, tx, r.org); {
+	case errors.Is(err, errHasChildren):
+		return &hindrance{reason: hinderChildren, err: err, postpone: true}
 	case errors.Is(err, errSigningKey):
 		return &hindrance{reason: hinderSigningKey, err: err, postpone: true}
 	case errors.Is(err, errLastOfAdmin):

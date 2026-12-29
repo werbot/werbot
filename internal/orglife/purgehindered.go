@@ -19,6 +19,7 @@ const (
 	hinderRetention       = "retention"
 	hinderRetentionUnread = "retention_unreadable"
 	hinderLastAdmin       = "last_admin_organization"
+	hinderChildren        = "child_organizations"
 	hinderNoOwner         = "no_other_owner"
 	hinderLastAccount     = "last_account"
 	hinderSigningKey      = "signing_key"
