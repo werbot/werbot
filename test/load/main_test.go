@@ -39,8 +39,8 @@ var (
 	agentRuns = flag.Int("load.agent-runs", 20, "L5: agent runs (werbot mcp processes), one agent each")
 	agentRate = flag.Int("load.agent-rate", 1000, "L5: ssh_exec calls per minute in total")
 	agentFor  = flag.Duration("load.agent-duration", 10*time.Minute, "L5: agent exec load length (at most 1h)")
-	relays    = flag.Int("load.relays", 500, "L5: web terminals relayed from server2 through server1")
-	relayHold = flag.Duration("load.relay-hold", 2*time.Minute, "L5: hold time of the relayed terminals")
+	relays    = flag.Int("load.relays", 500, "L5: web terminals, then SSH clients, relayed from server2 through server1")
+	relayHold = flag.Duration("load.relay-hold", 2*time.Minute, "L5: hold time of the relayed terminals and SSH clients")
 
 	l6Samples  = flag.Int("load.l6-samples", 5000, "L6: measured operations per scenario")
 	l6Sessions = flag.Int("load.l6-sessions", 50, "L6: background sessions per protocol, 20 ops/s each")
@@ -61,7 +61,7 @@ func TestMain(m *testing.M) {
 	}
 	// a client and a gateway->target connection per session on this host, both ends counted;
 	// the L1 mix adds a client and an echo end per TCP connection and a socket per UDP binding
-	// L5: a browser and a target connection per relayed terminal
+	// L5: a client and a target connection per relayed terminal or SSH client (one load after the other)
 	// L6: an SSH connection per background session of each of the three databases
 	need := 4*max(*sessions, 0) + 2*max(*tcpConns, 0) + max(*udpBinds, 0) + 2*max(*relays, 0) + 3*max(*l6Sessions, 0) + 1024
 	var lim syscall.Rlimit

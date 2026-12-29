@@ -30,7 +30,8 @@ const targetPassword = "load-password"
 // the Docker bridge gateway address, where host.docker.internal of the gateways
 // points (host-gateway), not on 0.0.0.0: no LAN exposure of a password login
 // (ruling G12). A shell writes "ready\r\n", then outputPerSec bytes of printable
-// text each second, until the client types exit or closes. It lives as long as the test process.
+// text each second, until the client types exit or closes. A line "say <word>"
+// is answered with "<word>\r\n". It lives as long as the test process.
 func startTarget(t testing.TB) (port int, setOutput func(bytesPerSec int)) {
 	t.Helper()
 	ln, err := net.Listen("tcp", net.JoinHostPort(bridgeIP(t), "0"))
@@ -73,6 +74,7 @@ func shell(s gliderssh.Session, perSec *atomic.Int64) {
 			if err != nil || bytes.Contains(in, []byte("exit")) {
 				return
 			}
+			in = say(s, in)
 		}
 	}()
 	if _, err := io.WriteString(s, "ready\r\n"); err != nil {
@@ -94,6 +96,20 @@ func shell(s gliderssh.Session, perSec *atomic.Int64) {
 				}
 			}
 		}
+	}
+}
+
+// say answers the "say <word>" lines of in and returns what follows the last line.
+func say(w io.Writer, in []byte) []byte {
+	for {
+		line, rest, ok := bytes.Cut(in, []byte("\r"))
+		if !ok {
+			return in
+		}
+		if word, ok := bytes.CutPrefix(line, []byte("say ")); ok {
+			_, _ = w.Write(append(bytes.Clone(word), "\r\n"...)) // a failed write ends the next Read too
+		}
+		in = rest
 	}
 }
 

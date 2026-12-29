@@ -29,6 +29,10 @@ import (
 func TestBudgets(t *testing.T) {
 	assert.Equal(t, int64(840_000_000), GatewayBudget(2500)) // 10 §10.1
 	assert.Equal(t, int64(200_000_000), GatewayBudget(0))
+	assert.Equal(t, int64(200_000_000), SSHBudget(0))
+	assert.Equal(t, int64(200_000_000), SSHBudget(166))
+	assert.Equal(t, int64(200_200_000), SSHBudget(167))
+	assert.Equal(t, int64(400_000_000), SSHBudget(500))
 	assert.Equal(t, int64(300_000_000+64_000*202), ServerBudget(202))
 }
 
@@ -106,9 +110,10 @@ func TestText(t *testing.T) {
 	}
 }
 
-// TestSessionAgainstShell runs the load client against the target shell over
-// plain SSH (no gateway): ready, output during hold, exit closes the session.
-func TestSessionAgainstShell(t *testing.T) {
+// localShell serves the target shell at 1 KiB a second over plain SSH on
+// loopback; stand has only the keys that session needs.
+func localShell(t *testing.T) (addr string, stand *cluster.Stand) {
+	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	client, err := gossh.NewSignerFromKey(key)
@@ -128,9 +133,15 @@ func TestSessionAgainstShell(t *testing.T) {
 	}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
+	return ln.Addr().String(), &cluster.Stand{Key: client, HostKey: host.PublicKey()}
+}
 
+// TestSessionAgainstShell runs the load client against the target shell over
+// plain SSH (no gateway): ready, output during hold, exit closes the session.
+func TestSessionAgainstShell(t *testing.T) {
+	addr, stand := localShell(t)
 	start := time.Now()
-	r := session(t.Context(), &cluster.Stand{Key: client, HostKey: host.PublicKey()}, ln.Addr().String(), 2500*time.Millisecond, true)
+	r := session(t.Context(), stand, addr, 2500*time.Millisecond, true)
 	require.NoError(t, r.Err)
 	assert.Positive(t, r.Connect)
 	assert.GreaterOrEqual(t, r.Bytes, int64(len("ready\r\n")+2*1024), "two ticks of output during the hold")

@@ -27,9 +27,14 @@ import (
 const l6Warmup = 200
 
 // GatewayBudget is the RSS budget of a gateway instance (10 §10.1) in decimal
-// units: 2 500 sessions -> 840 000 000. It holds for every session kind; a UDP
+// units: 2 500 sessions -> 840 000 000. It holds for every session kind but SSH (SSHBudget); a UDP
 // session with 32 flows takes about 512 KiB (stage 6b), the L1 mix uses one flow per binding.
 func GatewayBudget(active int64) int64 { return 200_000_000 + 256_000*active }
+
+// SSHBudget is the RSS budget of a gateway instance with active SSH sessions,
+// direct or relayed, in decimal units: 500 sessions -> 400 000 000. It covers
+// what 500 of them with light traffic take; up to 166 sessions it is 200 MB.
+func SSHBudget(active int64) int64 { return max(200_000_000, 100_000_000+600_000*active) }
 
 // ServerBudget is the RSS budget of a server replica (10 §10.1); streams are
 // the tunnel streams plus the relay streams (browsers and bridges).
