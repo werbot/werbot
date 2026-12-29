@@ -59,7 +59,7 @@ func (s *supportServer) insert(t *testing.T, sql string, args ...any) (id uuid.U
 
 // digest is the md5 of the rows with org by table, and of its organization row.
 // (test/tenancy has a wider one, but it imports this package.)
-func (s *supportServer) digest(t *testing.T, org uuid.UUID) map[string]string {
+func (s *lifeServer) digest(t *testing.T, org uuid.UUID) map[string]string {
 	t.Helper()
 	rows, err := s.sys.Query(t.Context(), `SELECT c.relname::text, md5(query_to_xml(format('SELECT t.* FROM %I t WHERE t.%I = %L ORDER BY t::text',
 			c.relname, a.attname, $1::uuid), true, false, '')::text)

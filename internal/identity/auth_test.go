@@ -97,16 +97,22 @@ func TestLogin(t *testing.T) {
 	ctx := context.Background()
 	orgID := seedOrg(t, pool, "Acme")
 	userID := seedUser(t, pool, orgID, "alice", principal.RoleOwner)
+	uses := func() (n int) {
+		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM usage_daily").Scan(&n))
+		return n
+	}
 
+	_, wrongPw := svc.Login(ctx, "alice@example.com", "wrong horse battery", "test")
+	assert.ErrorIs(t, wrongPw, apperr.ErrUnauthenticated)
+	assert.Zero(t, uses(), "a wrong password is no use")
 	res, err := svc.Login(ctx, "alice@example.com", testPassword, "test")
 	require.NoError(t, err)
+	assert.Equal(t, 1, uses(), "control: a login is one")
 	p, err := svc.AuthenticateSession(ctx, res.Token)
 	require.NoError(t, err)
 	assert.NotEqual(t, uuid.Nil, p.SessionID)
 	assert.Equal(t, principal.Principal{UserID: userID, OrgID: orgID, Role: principal.RoleOwner, SessionID: p.SessionID, AuthMethod: principal.AuthMethodCookie, OrgState: "active"}, p)
 
-	_, wrongPw := svc.Login(ctx, "alice@example.com", "wrong horse battery", "test")
-	assert.ErrorIs(t, wrongPw, apperr.ErrUnauthenticated)
 	_, unknown := svc.Login(ctx, "bob@example.com", testPassword, "test")
 	assert.ErrorIs(t, unknown, apperr.ErrUnauthenticated)
 	assert.Equal(t, wrongPw.Error(), unknown.Error())

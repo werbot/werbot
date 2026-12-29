@@ -95,13 +95,14 @@ func (s *lifeServer) instance(t *testing.T, method string) {
 
 // TestGateCoversModules: in an organization that an instance admin suspended, the
 // changing methods of modules and their plain paths are closed like those of the
-// core, and so is VerifyDomain; reading goes on. They work again after the
-// suspension, and in B all the time.
+// core, and so is VerifyDomain; reading goes on and no row changes. They work again
+// after the suspension, and in B all the time.
 func TestGateCoversModules(t *testing.T) {
 	s := startLifeServer(t)
 	const set, get, path = "/werbot.ee.v1.CompatService/Set", "/werbot.ee.v1.CompatService/Get", "GET /api/ee/compat/"
 	const verify, domains = "/werbot.v1.OrganizationService/VerifyDomain", "/werbot.v1.OrganizationService/ListDomains"
-	unknownDomain := `{"id": "` + uuid.NewString() + `"}`
+	const create = "/werbot.v1.TeamService/CreateTeam"
+	unknownDomain := `{"id": "` + uuid.NewString() + `", "name": "ops"}` // the name of the team of create
 	open := func(hc *http.Client, who string) {
 		t.Helper()
 		for _, request := range []string{set, get, path, domains} {
@@ -119,18 +120,22 @@ func TestGateCoversModules(t *testing.T) {
 	code, _ := s.ask(t, before, domains, "{}")
 	assert.Equal(t, http.StatusUnauthorized, code, "the suspension signed everybody out")
 	inA := clientIn(t, s.sys, s.a, s.ownerA)
+	rows := s.digest(t, s.a)
 	for _, request := range []string{get, domains} {
 		s.ok(t, inA, request, "{}")
 	}
-	for request, want := range map[string]int{set: http.StatusBadRequest, verify: http.StatusBadRequest, path: http.StatusForbidden, "GET /api/terminal": http.StatusForbidden} {
+	for request, want := range map[string]int{set: http.StatusBadRequest, verify: http.StatusBadRequest, create: http.StatusBadRequest, path: http.StatusForbidden, "GET /api/terminal": http.StatusForbidden} {
 		code, body := s.ask(t, inA, request, unknownDomain)
 		assert.Equal(t, want, code, request)
 		assert.Contains(t, body, "organization suspended", request)
 	}
+	assert.Equal(t, rows, s.digest(t, s.a), "the rows of A")
 	open(s.inB, "B while A is suspended")
 
 	s.instance(t, "ResumeOrganization")
 	open(inA, "A again")
+	s.ok(t, inA, create, unknownDomain)
+	assert.NotEqual(t, rows["team"], s.digest(t, s.a)["team"], "control: the digest sees a new team")
 }
 
 // TestGateExports: the owner starts an export of a suspended organization and
