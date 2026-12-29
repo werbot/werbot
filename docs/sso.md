@@ -170,17 +170,32 @@ A user created by an IdP has no password. `Login` answers as for a wrong passwor
 
 ## Hourly check and CLI renewal
 
-Werbot keeps the IdP refresh token of each linked user (sealed with the [key of the organization](organization-data.md#keys)). The job `idp.recheck` runs every 10 minutes and takes up to 100 links with a refresh token that were not checked for 50 minutes. It marks each link as checked before it asks the IdP, so a link is asked by one caller at a time:
+Werbot keeps the IdP refresh token of each linked user (sealed with the [key of the organization](organization-data.md#keys)). The job `idp.recheck` runs every 10 minutes and takes the links with a refresh token that were not checked for 50 minutes, those that wait longest first ([how many](#how-many-people-one-run-checks)). It marks each link as checked before it asks the IdP, so a link is asked by one caller at a time, and takes the mark back from those that it did not ask about:
 
 - The IdP accepts the token: the check passes and a new refresh token, when issued, replaces the old one.
 - The IdP answers `invalid_grant` (user disabled or deleted, session ended, token revoked): Werbot ends the cookie sessions of the user in the IdP's organization, revokes the CLI sessions there with the reason `idp`, drops the token and writes the audit event `idp.recheck.revoke`. A connection to a gateway from before that opens no new session. The support access of the user to other organizations ends too.
-- The IdP is unreachable (network error, timeout, 5xx without the OAuth error `invalid_grant` in its body): nothing changes. Sessions stay, and the link is asked again 50 minutes later. An unreachable IdP does not hold back the links of other IdPs.
+- The IdP is unreachable (network error, timeout, 5xx without the OAuth error `invalid_grant` in its body): nothing changes. Sessions stay, and the link is asked again 50 minutes later. An unreachable IdP does not hold back the links of other IdPs. When the IdP has issued a new refresh token and its answer is lost on the way, or cannot be stored, Werbot asks with the old one the next time: an IdP that accepts each token once then refuses it, and the user has to sign in again.
 - The IdP refuses the token, but other work holds the locks of the user: Werbot tries up to 3 times. After that nothing has changed, and the next run asks about the link again.
 - Werbot cannot open the stored token, because the data key of the organization is lost or cannot be read: the IdP is not asked and nothing changes. The log has `idp recheck: links` with the organization. [Restore the key](organization-data.md#restore-a-lost-key), or end the sessions yourself.
 
 The same check runs when a CLI session renews its token ([cli.md](cli.md)) and refreshes only links not checked for 50 minutes. If the IdP refuses, the renewal fails and the sessions of the user are revoked. If the IdP is unreachable, the renewal goes on.
 
-Worst case: a user disabled at the IdP keeps access for up to about 1 hour (the 50 minutes of the check interval plus the 10 minutes between job runs), or until the next CLI renewal that finds the link stale. While the [installation waits for its confirmation](failure-modes.md#a-restored-backup-and-a-copy-of-the-database), the job does not run, so it can take longer. Short-lived CLI certificates (1 hour) end the rest. To cut access at once, lock the user ([jit.md](jit.md#locks)). The check ends the sessions in the IdP's organization only: a session the user switched to another organization stays until that organization removes the member or the session expires.
+Worst case: a user disabled at the IdP keeps access for up to about 1 hour (the 50 minutes of the check interval plus the 10 minutes between job runs, and up to 5 minutes of the run itself), or until the next CLI renewal that finds the link stale. It can be about 2 hours for a user about whom the IdP gave no answer, and for all who were due when a server crashed in the middle of a run (a normal stop gives them back). While the [installation waits for its confirmation](failure-modes.md#a-restored-backup-and-a-copy-of-the-database), the job does not run, so it can take longer. Short-lived CLI certificates (1 hour) end the rest. To cut access at once, lock the user ([jit.md](jit.md#locks)). The check ends the sessions in the IdP's organization only: a session the user switched to another organization stays until that organization removes the member or the session expires.
+
+### How many people one run checks
+
+A run lasts up to 5 minutes and begins no new check in its last 45 seconds. It asks one IdP about up to 4 people at once, and about one person until the IdP has answered for the first time. All OIDC IdPs of an installation together get up to 16 requests at once. The directories (LDAP) have the same limits and their own 16, so neither waits for the other. The hour of the last section holds as long as one run is enough for all who are due:
+
+| Time for one person | People of one IdP | People of all OIDC IdPs |
+| --- | --- | --- |
+| 0.1 s | 10,200 | 40,800 |
+| 0.5 s | 2,040 | 8,160 |
+| 1 s | 1,020 | 4,080 |
+| 5 s | 204 | 816 |
+
+The numbers are calculated: 255 seconds × 4 (or 16) requests ÷ the time for one person, which is the answer of the IdP and the work of Werbot after it. A disabled person takes longer than an active one, because their sessions end.
+
+With more people, or an IdP that is slower, the check comes later than after an hour: those who are left are first in line 10 minutes later, and so on. A slow IdP does not take the time of the others: a free place goes to the IdP whose requests took the least time so far. An IdP that does not answer the first request, or 4 in a row, is left alone until the next run, for example when it limits the number of requests. One replica does the run, so more replicas do not make it faster.
 
 ### No refresh token, no check
 
@@ -246,12 +261,12 @@ The login page shows `/login?error=sso` as the toast `Sign-in with the identity 
 
 ### Recheck of connector links
 
-The `idp.recheck` job (every 10 minutes, links not checked for 50 minutes, up to 100) asks each connector about its stale links after the OIDC links (`internal/identity/oidclogin/recheck.go:196`, `internal/identity/recheck_connectors.go:35`):
+The `idp.recheck` job (every 10 minutes, links not checked for 50 minutes) asks each connector about its stale links, beside the OIDC links and [as many in a run](#how-many-people-one-run-checks) (`internal/identity/oidclogin/recheck.go:208`, `internal/identity/recheck_connectors.go:37`):
 
-- The user is inactive (deleted or disabled in the directory): Werbot disables the membership with the source `recheck:<kind>:<idp_id>` ([Disabling a member](#disabling-a-member), `internal/identity/recheck_connectors.go:103`). The last enabled owner stays enabled and only loses the cookie and CLI sessions (`idp.recheck.revoke`) and the support access to other organizations; a connection to a gateway from before that opens no new session. A user who is active again is not reactivated.
+- The user is inactive (deleted or disabled in the directory): Werbot disables the membership with the source `recheck:<kind>:<idp_id>` ([Disabling a member](#disabling-a-member), `internal/identity/recheck_connectors.go:110`). The last enabled owner stays enabled and only loses the cookie and CLI sessions (`idp.recheck.revoke`) and the support access to other organizations; a connection to a gateway from before that opens no new session. A user who is active again is not reactivated.
 - The user is active: the mapping is synced from the user's current groups (`idp.recheck.sync` when anything changed).
 - The IdP or directory is unreachable, or the check fails or times out (10 seconds per link): nothing changes, and the link is asked again 50 minutes later.
-- The answer cannot be applied because other work holds the locks of the user: Werbot tries up to 3 times. After that nothing has changed, and the next run asks about the link again (`sdk.LinkReleaser`).
+- The answer cannot be applied because other work holds the locks of the user: Werbot tries up to 3 times. After that nothing has changed, and the next run asks about the link again (`sdk.LinkReleaser`). So does a link that a run had no time for.
 
 A CLI renewal ([cli.md](cli.md)) rechecks only OIDC links. Connector links are rechecked only by `idp.recheck`, so a user disabled in the directory keeps access for up to about 1 hour. To cut access at once, lock the user ([jit.md](jit.md#locks)).
 

@@ -86,6 +86,18 @@ func TestRecheckBusy(t *testing.T) {
 		after, _ = s.linkState()
 		assert.Empty(t, after)
 	})
+	t.Run("a renewal", func(t *testing.T) {
+		s, bob, asked, held := busy(t)
+		require.ErrorIs(t, RecheckUser(t.Context(), s.store, s.svc, s.cfg, s.org, bob), ErrIdPRejected)
+		cookies, _ := s.sessions(bob)
+		assert.Equal(t, 1, cookies, "not applied")
+		assert.EqualValues(t, 1, asked.Load())
+
+		require.NoError(t, held.Rollback(t.Context()))
+		require.ErrorIs(t, RecheckUser(t.Context(), s.store, s.svc, s.cfg, s.org, bob), ErrIdPRejected, "asked again at once")
+		cookies, _ = s.sessions(bob)
+		assert.Zero(t, cookies)
+	})
 	t.Run("another error", func(t *testing.T) {
 		s, _, asked, held := busy(t)
 		require.NoError(t, held.Rollback(t.Context()))

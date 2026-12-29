@@ -58,7 +58,8 @@ type AuthConnector interface {
 	// or returns ErrNotSupported. An unknown or disabled idpID is
 	// ErrNotFound: the core then asks the next connector.
 	Password(ctx context.Context, idpID uuid.UUID, login, password string) (IdPRef, ExternalIdentity, error)
-	// Recheck returns the current state of subject at idpID.
+	// Recheck returns the current state of subject at idpID. The core calls it for
+	// up to 4 subjects of an idpID at once.
 	Recheck(ctx context.Context, idpID uuid.UUID, subject string) (RecheckResult, error)
 	// StaleLinks claims at most limit links checked longer than olderThan
 	// ago, oldest first: it marks them checked now (FOR UPDATE SKIP LOCKED),
@@ -69,7 +70,8 @@ type AuthConnector interface {
 // LinkReleaser is an optional part of an AuthConnector with StaleLinks: the
 // core type-asserts it. ReleaseLink makes the claimed link of subject at idpID
 // due again, so the next StaleLinks returns it. The core calls it when the
-// database was too busy to apply the answer of Recheck; without it a user whom
+// database was too busy to apply the answer of Recheck, and for a link that it
+// did not ask for, several of them at once; without it a user whom
 // the identity provider reports inactive stays enabled for olderThan longer.
 type LinkReleaser interface {
 	ReleaseLink(ctx context.Context, idpID uuid.UUID, subject string) error

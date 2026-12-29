@@ -3,6 +3,7 @@ package oidclogin
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -74,6 +75,40 @@ func TestRecheckJobRunsBoth(t *testing.T) {
 	s.exec("INSERT INTO user_session (token_hash, user_id, org_id, expires_at) VALUES ('\\x02', $1, $2, now() + interval '1 day')", carol, s.org)
 	assert.Error(t, work(s, failingStaleLinks{s.store}, carol), "the OIDC part's error is the job's")
 	assert.Zero(t, carolSessions(s, carol), "the connector links are checked all the same")
+}
+
+// askedConnector is an inactiveConnector that tells when it is asked.
+type askedConnector struct {
+	inactiveConnector
+	asked chan struct{}
+}
+
+func (c *askedConnector) Recheck(context.Context, uuid.UUID, string) (sdk.RecheckResult, error) {
+	close(c.asked)
+	return sdk.RecheckResult{}, errors.New("directory unavailable")
+}
+
+// TestRecheckJobBeside: the links of the connectors do not wait for a slow OIDC provider,
+// which answers here once the connector was asked.
+func TestRecheckJobBeside(t *testing.T) {
+	s := newStand(t)
+	s.linked(2 * time.Hour)
+	before, _ := s.linkState()
+	conn := &askedConnector{inactiveConnector{link: []sdk.ExternalLink{{Ref: sdk.IdPRef{OrgID: s.org, IdPID: uuid.New()}, Subject: "sub-carol"}}}, make(chan struct{})}
+	conns, op := identity.NewConnectors(), s.op.Client().Transport
+	require.NoError(t, conns.Add(conn))
+	svc := identity.New(s.app, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: s.box, Keys: s.keys, Connectors: conns})
+	s.cfg.HTTPClient = &http.Client{Timeout: 5 * time.Second, Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		select {
+		case <-conn.asked:
+			return op.RoundTrip(r)
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	})}
+	require.NoError(t, (&recheckWorker{store: s.store, svc: svc, cfg: s.cfg}).Work(t.Context(), nil))
+	after, _ := s.linkState()
+	assert.NotEqual(t, before, after, "the provider took the token")
 }
 
 func TestRecheckJobTimeout(t *testing.T) {

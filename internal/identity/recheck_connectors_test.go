@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,13 +19,16 @@ import (
 )
 
 // fakeConnector is a connector whose StaleLinks claims links in order (a
-// claimed link is not handed out again) and whose Recheck answers recheck.
+// claimed link is not handed out again) and whose Recheck answers recheck, or
+// recheckOf for the subject.
 type fakeConnector struct {
 	sdk.AuthConnector // the calls a recheck makes are overridden
 	kind              string
 	links             []sdk.ExternalLink
 	staleErr          error
 	recheck           func(ctx context.Context) (sdk.RecheckResult, error)
+	recheckOf         func(ctx context.Context, subject string) (sdk.RecheckResult, error)
+	mu                sync.Mutex // of asked, and of links when several are given back
 	asked             []string
 	link              sdk.ExternalLink // what releasingConnector gives back
 }
@@ -39,7 +43,12 @@ func (c *fakeConnector) StaleLinks(_ context.Context, _ time.Duration, limit int
 }
 
 func (c *fakeConnector) Recheck(ctx context.Context, _ uuid.UUID, subject string) (sdk.RecheckResult, error) {
+	c.mu.Lock()
 	c.asked = append(c.asked, subject)
+	c.mu.Unlock()
+	if c.recheckOf != nil {
+		return c.recheckOf(ctx, subject)
+	}
 	return c.recheck(ctx)
 }
 

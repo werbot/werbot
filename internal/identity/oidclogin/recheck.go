@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,8 +16,9 @@ import (
 	"github.com/werbot/werbot/internal/platform/jobs"
 )
 
-// idp.recheck runs every RecheckInterval over up to RecheckBatch links not
-// checked for RecheckAfter: an IdP refusal ends the user's sessions within 1 h.
+// idp.recheck runs every RecheckInterval over the links not checked for
+// RecheckAfter, which it claims RecheckBatch at a time: an IdP refusal ends the
+// user's sessions within 1 h.
 const (
 	RecheckInterval = 10 * time.Minute
 	RecheckAfter    = 50 * time.Minute
@@ -26,26 +28,30 @@ const (
 // ErrIdPRejected means an IdP refused a user's refresh token (invalid_grant).
 var ErrIdPRejected = errors.New("identity provider rejected the user") //nolint:revive // name fixed by contract
 
-// Recheck claims up to RecheckBatch links not checked for RecheckAfter and
-// refreshes them at their IdPs (the idp.recheck job). A new refresh token is
+// Recheck claims the links not checked for RecheckAfter and
+// refreshes them at their IdPs (the idp.recheck job, identity.LinkCheck). A new refresh token is
 // stored sealed; an explicit invalid_grant revokes the user's sessions and ends
 // the support access to other organizations; an
 // unreachable IdP (network, timeout, 5xx, discovery) keeps the sessions and
 // its links wait for the next window. It returns store errors, also those of
 // single links, after the check of the others.
-// ponytail: one batch per run (600 links/h); loop over batches if installs outgrow it.
 func Recheck(ctx context.Context, store IdPStore, s *identity.Service, cfg Config) error {
-	links, err := store.StaleLinks(ctx, RecheckAfter, RecheckBatch)
-	if err != nil { // River logs the error of a job as information only
-		slog.Default().Warn("idp recheck: links", "err", err)
-	}
 	c := newChecker(store, s, cfg)
-	errs := []error{err}
-	for _, l := range links {
-		_, err := c.check(ctx, l)
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
+	return identity.LinkCheck[Link]{
+		ID: func(l Link) identity.LinkID { return identity.LinkID{IDP: l.IdPID, Subject: l.Subject} },
+		Claim: func(ctx context.Context) ([]Link, error) {
+			links, err := store.StaleLinks(ctx, RecheckAfter, RecheckBatch)
+			if err != nil { // River logs the error of a job as information only
+				slog.Default().Warn("idp recheck: links", "err", err)
+			}
+			return links, err
+		},
+		Check: func(ctx context.Context, l Link) error {
+			_, err := c.check(ctx, l)
+			return err
+		},
+		Release: c.release,
+	}.Run(ctx)
 }
 
 // RecheckUser claims and refreshes the links of userID in orgID not checked
@@ -59,7 +65,12 @@ func RecheckUser(ctx context.Context, store IdPStore, s *identity.Service, cfg C
 	}
 	c := newChecker(store, s, cfg)
 	for _, l := range links {
-		rejected, _ := c.check(ctx, l) // logged by check
+		rejected, err := c.check(ctx, l) // logged by check
+		if errors.Is(err, identity.ErrNotSignedOut) {
+			if err := c.release(ctx, l); err != nil {
+				slog.Default().Warn("idp recheck: store", "org_id", orgID, "user_id", userID, "err", err)
+			}
+		}
 		if rejected {
 			return ErrIdPRejected
 		}
@@ -67,12 +78,13 @@ func RecheckUser(ctx context.Context, store IdPStore, s *identity.Service, cfg C
 	return nil
 }
 
-// checker refreshes links; each IdP is looked up and discovered once.
+// checker refreshes links; each IdP is looked up and discovered once, as its
+// first link is checked alone (identity.LinkCheck).
 type checker struct {
 	store   IdPStore
 	svc     *identity.Service
 	cfg     Config
-	parties map[uuid.UUID]party
+	parties sync.Map // of party by the id of the IdP
 }
 
 // party is the relying party of an IdP: err says that the IdP could not be read
@@ -83,15 +95,15 @@ type party struct {
 }
 
 func newChecker(store IdPStore, s *identity.Service, cfg Config) *checker {
-	return &checker{store: store, svc: s, cfg: cfg, parties: map[uuid.UUID]party{}}
+	return &checker{store: store, svc: s, cfg: cfg}
 }
 
 // check refreshes l at its IdP. rejected reports an invalid_grant (the
 // user's sessions revoked unless err says otherwise); an unreachable IdP is
-// logged and gives neither; err is a store error, logged too.
+// logged and gives identity.ErrNoAnswer; any other err is a store error, logged too.
 func (c *checker) check(ctx context.Context, l Link) (rejected bool, err error) {
 	rejected, err = c.refresh(ctx, l)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrNoAnswer) {
 		slog.Default().Warn("idp recheck: store", "org_id", l.OrgID, "idp_id", l.IdPID, "user_id", l.UserID, "err", err)
 	}
 	return rejected, err
@@ -104,7 +116,7 @@ func (c *checker) refresh(ctx context.Context, l Link) (rejected bool, err error
 		return false, p.err
 	case p.down != nil:
 		unreachable(l, p.down)
-		return false, nil
+		return false, identity.ErrNoAnswer
 	}
 	tokens, err := rp.RefreshTokens[*oidc.IDTokenClaims](ctx, p.rp, l.Refresh, "", "")
 	if err == nil {
@@ -114,7 +126,7 @@ func (c *checker) refresh(ctx context.Context, l Link) (rejected bool, err error
 		return true, c.revoke(ctx, l)
 	}
 	unreachable(l, err)
-	return false, nil
+	return false, identity.ErrNoAnswer
 }
 
 // unreachable logs why the IdP of l gave no answer (never a token).
@@ -125,25 +137,27 @@ func unreachable(l Link, err error) {
 // revoke ends the sessions of l's user, then drops the refused token with
 // the audit; a failure after the first step is retried once l is stale again,
 // with the token that is still there. When the database is too busy for the
-// first step, l is stale at once, so the next run retries it.
+// first step (identity.ErrNotSignedOut), the caller releases l.
 func (c *checker) revoke(ctx context.Context, l Link) error {
-	err := c.svc.RevokeUserSessions(ctx, l.OrgID, l.UserID, "idp")
-	if errors.Is(err, identity.ErrNotSignedOut) {
-		err = errors.Join(err, c.store.UpdateLink(ctx, l, nil, time.Now().Add(-RecheckAfter)))
-	}
-	if err != nil {
+	if err := c.svc.RevokeUserSessions(ctx, l.OrgID, l.UserID, "idp"); err != nil {
 		return err
 	}
 	return c.store.RevokeLink(ctx, l)
 }
 
+// release makes l stale, with the token that is still there: the next run or renewal
+// asks about it, before every link that is stale by its age.
+func (c *checker) release(ctx context.Context, l Link) error {
+	return c.store.UpdateLink(ctx, l, nil, time.Unix(0, 0))
+}
+
 // party is the relying party of IdP id, discovered on first use. An IdP deleted
 // meanwhile, and its links with it, is down.
 func (c *checker) party(ctx context.Context, id uuid.UUID) party {
-	p, ok := c.parties[id]
-	if ok {
-		return p
+	if known, ok := c.parties.Load(id); ok {
+		return known.(party)
 	}
+	var p party
 	idp, err := c.store.Get(ctx, id)
 	switch {
 	case err == nil:
@@ -151,9 +165,9 @@ func (c *checker) party(ctx context.Context, id uuid.UUID) party {
 	case errors.Is(err, errNotFound):
 		p.down = err
 	default:
-		p.err = err
+		return party{err: err} // the next link tries again
 	}
-	c.parties[id] = p
+	c.parties.Store(id, p)
 	return p
 }
 
@@ -181,20 +195,23 @@ type recheckWorker struct {
 	cfg   Config
 }
 
-// recheckTimeout bounds one idp.recheck run (River's default is 1 min): room
-// for the OIDC part and one 10 s Recheck timeout for each of about 25
-// unresponsive connector IdPs (an IdP that fails is skipped for the rest of
-// the run). Past it the claimed links left wait for the next window. It
-// stays under RecheckInterval, so runs do not pile up.
+// recheckTimeout bounds one idp.recheck run (River's default is 1 min). Shortly
+// before its end no new link is asked for, and the next run goes on with those
+// that are left. It stays under RecheckInterval, so runs do not pile up.
 const recheckTimeout = 5 * time.Minute
 
 // Timeout implements river.Worker.
 func (*recheckWorker) Timeout(*river.Job[RecheckArgs]) time.Duration { return recheckTimeout }
 
-// Work rechecks the OIDC links, then the links of the auth connectors; an
-// error of one part does not stop the other.
+// Work rechecks the OIDC links and beside them the links of the auth connectors:
+// neither takes the time of the other, and an error of one does not stop the other.
 func (w *recheckWorker) Work(ctx context.Context, _ *river.Job[RecheckArgs]) error {
-	return errors.Join(Recheck(ctx, w.store, w.svc, w.cfg), w.svc.RecheckConnectors(ctx, RecheckAfter, RecheckBatch))
+	var oidcErr, connErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { oidcErr = Recheck(ctx, w.store, w.svc, w.cfg) })
+	wg.Go(func() { connErr = w.svc.RecheckConnectors(ctx, RecheckAfter, RecheckBatch) })
+	wg.Wait()
+	return errors.Join(oidcErr, connErr)
 }
 
 // RegisterJobs adds the idp.recheck worker and returns its periodic job

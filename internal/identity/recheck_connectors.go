@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,60 +23,70 @@ const connectorRecheckTimeout = 10 * time.Second
 // (dbx.Again). Nothing has changed, so the link must not count as checked.
 var ErrNotSignedOut = fmt.Errorf("the database is busy, the answer of the identity provider is not applied: %w", apperr.ErrUnavailable)
 
-// RecheckConnectors claims, per auth connector, up to limit links not checked
-// for olderThan and asks the connector for each user's state (the connector
-// part of idp.recheck). An inactive user is deprovisioned (reason idp); the
+// RecheckConnectors claims, per auth connector, the links not checked for olderThan, up to
+// limit at a time, and asks the connector for each user's state (the connector
+// part of idp.recheck, LinkCheck). An inactive user is deprovisioned (reason idp); the
 // last enabled owner only loses the sessions of the organization
 // (idp.recheck.revoke when any ended) and the support access to others. An
 // active one gets the mapping of the link's IdP synced from its groups
 // (idp.recheck.sync when anything changed). A Recheck error or timeout keeps everything: the link
-// stays claimed until olderThan passes again. An answer that a busy database did
+// that was asked about stays claimed until olderThan passes again. An answer that a busy database did
 // not take (ErrNotSignedOut) makes the link due in the next run (sdk.LinkReleaser).
-// It returns StaleLinks and store errors; one connector's error does not stop the others.
+// It returns StaleLinks and store errors. The connectors run beside each other, so none
+// takes the time of another one.
 func (s *Service) RecheckConnectors(ctx context.Context, olderThan time.Duration, limit int) error {
-	var errs []error
-	for _, c := range s.cfg.Connectors.All() {
-		errs = append(errs, s.recheckConnector(ctx, c, olderThan, limit))
+	conns := s.cfg.Connectors.All()
+	errs := make([]error, len(conns))
+	var wg sync.WaitGroup
+	for i, c := range conns {
+		wg.Go(func() { errs[i] = s.recheckConnector(ctx, c, olderThan, limit) })
 	}
+	wg.Wait()
 	return errors.Join(errs...)
 }
 
-// recheckConnector rechecks the stale links of c. After the first error or
-// timeout of an IdP the rest of its links wait for the next window, so an
-// unresponsive IdP costs one timeout per run; after ErrNotSupported all
-// links of c do.
+// recheckConnector rechecks the stale links of c. An IdP that does not answer the
+// first call costs one timeout, and the rest of its links are due in the next run.
 func (s *Service) recheckConnector(ctx context.Context, c sdk.AuthConnector, olderThan time.Duration, limit int) error {
-	links, err := c.StaleLinks(ctx, olderThan, limit)
-	if err != nil {
-		return fmt.Errorf("idp recheck: %s links: %w", c.Kind(), err)
-	}
-	down := map[uuid.UUID]bool{}
-	var errs []error
-	for _, l := range links {
-		if down[l.Ref.IdPID] {
-			continue
-		}
-		rctx, cancel := context.WithTimeout(ctx, connectorRecheckTimeout)
-		r, err := c.Recheck(rctx, l.Ref.IdPID, l.Subject)
-		cancel()
-		if err != nil {
-			s.logger().Warn("idp recheck: connector gave no answer",
-				"kind", c.Kind(), "idp_id", l.Ref.IdPID, "err", err)
-			if errors.Is(err, sdk.ErrNotSupported) {
-				break
+	var unsupported sync.Once // c has no answer for any IdP
+	return LinkCheck[sdk.ExternalLink]{
+		ID: func(l sdk.ExternalLink) LinkID { return LinkID{l.Ref.IdPID, l.Subject} },
+		Claim: func(ctx context.Context) ([]sdk.ExternalLink, error) {
+			links, err := c.StaleLinks(ctx, olderThan, limit)
+			if err != nil {
+				err = fmt.Errorf("idp recheck: %s links: %w", c.Kind(), err)
 			}
-			down[l.Ref.IdPID] = true
-			continue
-		}
-		errs = append(errs, s.applyRecheck(ctx, c, l, r))
-	}
-	return errors.Join(errs...)
+			return links, err
+		},
+		Check: func(ctx context.Context, l sdk.ExternalLink) error {
+			rctx, cancel := context.WithTimeout(ctx, connectorRecheckTimeout)
+			r, err := c.Recheck(rctx, l.Ref.IdPID, l.Subject)
+			cancel()
+			if err == nil {
+				return s.applyRecheck(ctx, c, l, r)
+			}
+			warn := func() {
+				s.logger().Warn("idp recheck: connector gave no answer",
+					"kind", c.Kind(), "idp_id", l.Ref.IdPID, "err", err)
+			}
+			if errors.Is(err, sdk.ErrNotSupported) {
+				unsupported.Do(warn)
+			} else {
+				warn()
+			}
+			return ErrNoAnswer
+		},
+		Release: func(ctx context.Context, l sdk.ExternalLink) error {
+			if releaser, ok := c.(sdk.LinkReleaser); ok {
+				return releaser.ReleaseLink(ctx, l.Ref.IdPID, l.Subject)
+			}
+			return nil
+		},
+	}.Run(ctx)
 }
 
 // applyRecheck applies the answer r of c about l in one transaction, which is tried
 // again when the database is busy; c is not asked again.
-// ponytail: one link at a time, up to 10 s for a busy one, so about 35 of them use up the
-// job; do them side by side when that happens.
 func (s *Service) applyRecheck(ctx context.Context, c sdk.AuthConnector, l sdk.ExternalLink, r sdk.RecheckResult) error {
 	l.Ref.Kind = c.Kind()
 	err := dbx.Again(ctx, ErrNotSignedOut, func(ctx context.Context, fn func(pgx.Tx) error) error {
@@ -86,13 +97,9 @@ func (s *Service) applyRecheck(ctx context.Context, c sdk.AuthConnector, l sdk.E
 		}
 		return s.syncLinkTx(ctx, tx, l, r.Groups)
 	})
-	if !errors.Is(err, ErrNotSignedOut) {
-		return err
-	}
-	s.logger().Warn("idp recheck: answer not applied, the database is busy",
-		"kind", l.Ref.Kind, "org_id", l.Ref.OrgID, "idp_id", l.Ref.IdPID, "user_id", l.UserID)
-	if releaser, ok := c.(sdk.LinkReleaser); ok {
-		err = errors.Join(err, releaser.ReleaseLink(ctx, l.Ref.IdPID, l.Subject))
+	if errors.Is(err, ErrNotSignedOut) {
+		s.logger().Warn("idp recheck: answer not applied, the database is busy",
+			"kind", l.Ref.Kind, "org_id", l.Ref.OrgID, "idp_id", l.Ref.IdPID, "user_id", l.UserID)
 	}
 	return err
 }

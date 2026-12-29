@@ -114,17 +114,22 @@ func (s *Store) SealRefresh(ctx context.Context, orgID uuid.UUID, refresh string
 // concurrent caller never gets it, and it comes back after olderThan. A link
 // whose token cannot be opened, or whose next token could not be sealed, is part
 // of the error, not of the links, and keeps its token: an organization without
-// its key does not stop the checks of the others.
-func (s *Store) StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]Link, error) {
-	var rows []dbq.UserIdpLink
-	err := dbx.System(ctx, s.pool, dbx.ReasonMaintenance, func(tx pgx.Tx) (err error) {
-		rows, err = dbq.New(tx).StaleLinks(ctx, dbq.StaleLinksParams{OlderSecs: olderThan.Seconds(), Lim: int32(min(limit, 1000))}) //nolint:gosec // capped
-		return err
-	})
-	if err != nil {
-		return nil, err
+// its key does not stop the checks of the others, whose links come next.
+func (s *Store) StaleLinks(ctx context.Context, olderThan time.Duration, limit int) (links []Link, err error) {
+	for {
+		var rows []dbq.UserIdpLink
+		failed := dbx.System(ctx, s.pool, dbx.ReasonMaintenance, func(tx pgx.Tx) (err error) {
+			rows, err = dbq.New(tx).StaleLinks(ctx, dbq.StaleLinksParams{OlderSecs: olderThan.Seconds(), Lim: int32(min(limit, 1000))}) //nolint:gosec // capped
+			return err
+		})
+		if failed != nil || len(rows) == 0 {
+			return nil, errors.Join(err, failed)
+		}
+		links, failed = s.openLinks(ctx, rows)
+		if err = errors.Join(err, failed); len(links) > 0 {
+			return links, err
+		}
 	}
-	return s.openLinks(ctx, rows)
 }
 
 // UserStaleLinks claims, as StaleLinks does, the links of userID in orgID

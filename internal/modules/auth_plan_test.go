@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,4 +177,47 @@ func TestStaleLinksStopsWithRun(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, links, 2, "a and b, whose plan was asked for before the run stopped")
 	assert.Equal(t, []uuid.UUID{a, b}, asked)
+}
+
+// batchesConnector hands out one batch of links after the other.
+type batchesConnector struct {
+	stubConnector
+	batches [][]uuid.UUID // of organizations
+	asked   int
+}
+
+func (c *batchesConnector) StaleLinks(context.Context, time.Duration, int) (out []sdk.ExternalLink, _ error) {
+	if c.asked++; c.asked <= len(c.batches) {
+		for _, org := range c.batches[c.asked-1] {
+			out = append(out, sdk.ExternalLink{Ref: sdk.IdPRef{OrgID: org}})
+		}
+	}
+	return out, nil
+}
+
+// TestStaleLinksAfterOrgsWithoutPlan: a whole batch of organizations without the feature does
+// not hide the links that come after it.
+func TestStaleLinksAfterOrgsWithoutPlan(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	plans, _ := planned(t, map[uuid.UUID]sdk.Plan{a: planOf(sdk.FeatureSAML), b: planOf(sdk.FeatureLDAP)})
+	conns := identity.NewConnectors()
+	inner := &batchesConnector{stubConnector: stubConnector{kind: "saml", feature: sdk.FeatureSAML}, batches: [][]uuid.UUID{{b, b}, {b}, {b, a}}}
+	var h sdk.Host
+	newTestHost(t, Config{Connectors: conns, Plans: plans}, grants{sdk.FeatureSAML: full}, connectorModule(inner, &h, sdk.FeatureSAML))
+	c, _ := conns.Get("saml")
+	links, err := c.StaleLinks(t.Context(), time.Hour, 2)
+	require.NoError(t, err)
+	require.Len(t, links, 1)
+	assert.Equal(t, a, links[0].Ref.OrgID)
+
+	links, err = c.StaleLinks(t.Context(), time.Hour, 2)
+	require.NoError(t, err)
+	assert.Empty(t, links)
+	assert.Equal(t, 4, inner.asked, "none are left: asked once")
+
+	inner.asked, inner.batches = 0, slices.Repeat([][]uuid.UUID{{b}}, 50)
+	links, err = c.StaleLinks(t.Context(), time.Hour, 2)
+	require.NoError(t, err)
+	assert.Empty(t, links)
+	assert.Equal(t, 10, inner.asked, "an end also for a connector that always has more")
 }

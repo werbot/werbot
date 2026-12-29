@@ -20,6 +20,8 @@ type releasingConnector struct{ *fakeConnector }
 
 func (c releasingConnector) ReleaseLink(_ context.Context, idpID uuid.UUID, subject string) error {
 	if l := (sdk.ExternalLink{Ref: c.link.Ref, UserID: c.link.UserID, Subject: subject}); idpID == l.Ref.IdPID {
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		c.links = append(c.links, l)
 	}
 	return nil

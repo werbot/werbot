@@ -148,12 +148,20 @@ func (c licensedConnector) ReleaseLink(ctx context.Context, idpID uuid.UUID, sub
 	return nil
 }
 
-func (c licensedConnector) StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]sdk.ExternalLink, error) {
-	if !c.licensed() {
-		return nil, nil
+// staleTries is how many times in a row StaleLinks asks the connector for more when no
+// organization of the links it got has the feature: the next ones may have it.
+const staleTries = 10
+
+func (c licensedConnector) StaleLinks(ctx context.Context, olderThan time.Duration, limit int) (links []sdk.ExternalLink, err error) {
+	for try := 0; try < staleTries && c.licensed(); try++ {
+		links, err = c.AuthConnector.StaleLinks(ctx, olderThan, limit)
+		got := len(links)
+		// ponytail: a source that hangs costs 2 s per organization with a cold
+		// plan; the links left when ctx ends wait for the next window.
+		links = slices.DeleteFunc(links, func(l sdk.ExternalLink) bool { return ctx.Err() != nil || !c.granted(ctx, l.Ref.OrgID) })
+		if err != nil || got == 0 || len(links) > 0 || ctx.Err() != nil {
+			break
+		}
 	}
-	links, err := c.AuthConnector.StaleLinks(ctx, olderThan, limit)
-	// ponytail: a source that hangs costs 2 s per organization with a cold
-	// plan; the links left when ctx ends wait for the next window.
-	return slices.DeleteFunc(links, func(l sdk.ExternalLink) bool { return ctx.Err() != nil || !c.granted(ctx, l.Ref.OrgID) }), err
+	return links, err
 }
