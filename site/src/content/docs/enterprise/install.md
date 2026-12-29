@@ -48,9 +48,10 @@ services:
     healthcheck: { test: ["CMD", "/werbot-ee", "healthcheck"], interval: 10s, timeout: 5s, retries: 6, start_period: 30s }
 ```
 
-For PKCS #11 key stores use the tag `${WERBOT_VERSION}-pkcs11` in it. Then start:
+For PKCS #11 key stores use the tag `${WERBOT_VERSION}-pkcs11` in it. Then start. `pull` also renews a PostgreSQL image that this host already has:
 
 ```sh
+docker compose -f docker-compose.yaml -f docker-compose.ee.yaml pull
 docker compose -f docker-compose.yaml -f docker-compose.ee.yaml up -d --wait
 ```
 
