@@ -148,7 +148,7 @@ func TestReinviteOwner(t *testing.T) {
 	}
 	refused(apperr.ErrNotFound, s.alice, uuid.New())
 	refused(apperr.ErrUnauthenticated, t.Context(), child)
-	for state, want := range map[string]error{"state = 'suspended'": orgstate.ErrSuspended,
+	for state, want := range map[string]error{"state = 'suspended', purge_after = NULL": orgstate.ErrSuspended,
 		"state = 'pending_deletion', purge_after = now() + interval '30 days'": orgstate.ErrPendingDeletion} {
 		_, err := s.pool.Exec(t.Context(), "UPDATE organization SET "+state+" WHERE id = $1", child)
 		require.NoError(t, err)

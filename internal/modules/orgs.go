@@ -61,10 +61,7 @@ func (o hostOrgs) Create(ctx context.Context, parentID uuid.UUID, name, ownerEma
 		return uuid.Nil, apperr.ToConnect(err)
 	}
 	ownerEmail = strings.ToLower(strings.TrimSpace(ownerEmail)) // as identity stores it
-	if err := o.cfg.Identity.CheckOrganizationName(name); err != nil {
-		return uuid.Nil, apperr.ToConnect(err)
-	}
-	if err := o.countChild(ctx, p, ownerEmail); err != nil {
+	if err := o.countChild(ctx, p, name, ownerEmail); err != nil {
 		return uuid.Nil, apperr.ToConnect(err)
 	}
 	err = o.change(context.WithoutCancel(ctx), p, func(ctx context.Context, tx pgx.Tx, _ string) (err error) {
@@ -78,15 +75,19 @@ func (o hostOrgs) Create(ctx context.Context, parentID uuid.UUID, name, ownerEma
 }
 
 // countChild counts one more child of the parent and its invitation to ownerEmail; the
-// counts commit on their own. A refused caller comes before them and costs no letter. A
-// child never gets children (organization_parent_check), so it is asked here alone.
-func (o hostOrgs) countChild(ctx context.Context, p principal.Principal, ownerEmail string) error {
+// counts commit on their own. A refused caller and a refused organization come before them
+// and cost no letter. A child never gets children (organization_parent_check), so it is
+// asked here alone.
+func (o hostOrgs) countChild(ctx context.Context, p principal.Principal, name, ownerEmail string) error {
 	if err := o.read(ctx, p, func(tx pgx.Tx) error {
 		nested, err := instance.IsChild(ctx, tx, p.OrgID)
 		if err == nil && nested {
 			err = errNoGrandchildren
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return o.cfg.Identity.CheckCreateOrganization(ctx, tx, name)
 	}); err != nil {
 		return err
 	}

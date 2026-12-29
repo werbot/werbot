@@ -77,6 +77,8 @@ const refusedState: Partial<Record<string, () => string>> = {
 	'no active owner could sign in after this: an owner needs a password or an enabled identity provider': m.error_no_owner_sign_in,
 	'organization already has members': m.error_org_has_members,
 	'child organization cannot have children': m.error_org_child_no_children,
+	'with a second organization no instance admin could manage the installation: verify the email domain of your organization, or make somebody an instance admin who signs in with a password':
+		m.error_org_second,
 	'this session is bound to the identity provider of your organization: have the organization verify the domain of your email and sign in again, or sign in with a password and a second factor if the organization allows it':
 		m.error_msp_idp_bound
 };

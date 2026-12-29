@@ -51,11 +51,17 @@ func newOrgsRig(t *testing.T) *orgsRig {
 	r := &orgsRig{pool: pool, sys: dbtest.SystemPool(t, pool), mails: &dbtest.Mails{},
 		a: dbtest.NewTenant(t, pool, "a"), b: dbtest.NewTenant(t, pool, "b")}
 	r.c, r.d = dbtest.NewChildTenant(t, pool, r.a.ID, "c"), dbtest.NewChildTenant(t, pool, r.b.ID, "d")
-	svc := identity.New(pool, r.mails, identity.Config{Logger: slog.New(slog.DiscardHandler), WebURL: "https://w.example.test"})
-	support := supportaccess.New(supportaccess.Config{Pool: pool, Identity: svc, Emails: refMails{r.mails}, WebURL: "https://w.example.test", MailDelivery: true})
-	r.orgs = keepHost(t, Config{Pool: pool, Identity: svc, Support: support}, sdk.Module{Name: "t"}).Orgs()
+	r.serve(t)
 	r.ofB, r.ofD = dbtest.Rows(t, pool, r.b.ID), dbtest.Rows(t, pool, r.d.ID)
 	return r
+}
+
+// serve makes orgs, sdk.Orgs of a server on the pool.
+func (r *orgsRig) serve(t *testing.T) {
+	t.Helper()
+	svc := identity.New(r.pool, r.mails, identity.Config{Logger: slog.New(slog.DiscardHandler), WebURL: "https://w.example.test"})
+	support := supportaccess.New(supportaccess.Config{Pool: r.pool, Identity: svc, Emails: refMails{r.mails}, WebURL: "https://w.example.test", MailDelivery: true})
+	r.orgs = keepHost(t, Config{Pool: r.pool, Identity: svc, Support: support}, sdk.Module{Name: "t"}).Orgs()
 }
 
 // untouched: b and its child have the rows that they had.

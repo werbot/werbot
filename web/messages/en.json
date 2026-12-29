@@ -1952,6 +1952,7 @@
 	"error_support_emergency_denied": "An owner denied support access in the last 24 hours. Emergency access is possible again at {time}.",
 	"error_instance_admin_required": "Only an instance admin can do this.",
 	"error_last_admin": "No other instance admin could manage the installation, so nothing has changed. First make another one able to manage it.",
+	"error_org_second": "With a second organization no instance admin could manage the installation, so nothing was created. First verify the email domain of your organization, or make somebody an instance admin who signs in with a password.",
 	"error_no_owner_sign_in": "No active owner could sign in after this, so nothing has changed. First make sure that an owner has a Werbot password or can use another identity provider.",
 	"error_admin_not_removed": "The server is busy, and the right has not been taken away. Try again later.",
 	"error_admin_gone": "{login} is not an instance admin any more.",

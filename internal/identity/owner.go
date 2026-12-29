@@ -94,6 +94,25 @@ func ensureAdminRemains(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error 
 	return err
 }
 
+var errSecondOrganization = fmt.Errorf("with a second organization no instance admin could manage the installation: verify the email domain of your organization, "+
+	"or make somebody an instance admin who signs in with a password: %w", apperr.ErrFailedPrecondition)
+
+// managesAlone reports whether the installation has only one organization and somebody can
+// manage it. A second one can take that away: a provider without a verified domain then
+// opens only sessions that are bound to their organization (orgstate.Managers). A third one
+// changes nothing, so only the creation of the second one locks the installation, until the
+// transaction ends. The caller can have locks that come after this one: it does not wait.
+func managesAlone(ctx context.Context, tx pgx.Tx) (bool, error) {
+	var alone bool
+	if err := tx.QueryRow(ctx, "SELECT count(*) = 1 FROM (SELECT FROM organization LIMIT 2) o").Scan(&alone); err != nil || !alone {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, "SELECT FROM installation FOR UPDATE NOWAIT"); err != nil {
+		return false, apperr.Busy(err)
+	}
+	return orgstate.AdminRemains(ctx, tx, uuid.Nil, uuid.Nil)
+}
+
 // ensureNotLastOwner fails with ErrFailedPrecondition when userID is the only
 // enabled owner of orgID (a disabled owner never counts as the remaining
 // one). It locks the owner rows until the transaction ends, so two

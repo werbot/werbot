@@ -19,14 +19,16 @@ import (
 //     whoever waits there holds nothing. Somebody who accepts an invitation, sets a new
 //     password or confirms an email address stands in no queue: each has a token that works
 //     once, and has the account alone, where nobody passes a waiter;
-//  1. the installation;
+//  1. the installation. The creation of the second organization takes it later and does not
+//     wait (managesAlone);
 //  2. the queue of the account (QueueForDeletion), of several by id: a start, the deletion of
 //     the account, or the purge of an organization;
 //  3. the account;
-//  4. the organization;
+//  4. the organization, of a parent and its child the parent first;
 //  5. the queues of the organization: that of its changes (the nil UUID as the person), then
 //     the owners and the member by id; of several organizations by org_id;
-//  6. the memberships: the owners by id, then the member;
+//  6. the memberships: the owners by id, then the member. An entry of an MSP admin then reads
+//     the settings of the organization (supportaccess.EnterMSP), before the temporary membership;
 //  7. the support access request.
 //
 // An owner who joins while the queues are taken is locked without a queue: the change waits

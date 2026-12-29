@@ -28,6 +28,8 @@ A parent can create at most 20 children per clock hour; then the answer is `too 
 
 The setting `org_creation` does not apply here. With `msp` in the license of your own installation, an owner or admin of **any** top level organization can create children, also when `org_creation` is `admins`.
 
+**On your own installation, verify the email domain of the parent before you create the first child.** That child is the second organization of the installation, and this changes how the people of the parent sign in. While the parent has not [verified the domain](sso.md#verified-domains) of a person's email, the login page does not offer its identity providers for that address, and an instance admin who signs in through one cannot manage the installation ([restricted sessions](organizations.md#accounts-shared-by-several-organizations)). When no instance admin could manage the installation any more, the child is not created: `with a second organization no instance admin could manage the installation`. Verify the domain of an instance admin's email, or whoever runs the server [makes somebody with a password an instance admin](organizations.md#make-a-user-an-instance-admin). Only instance admins are checked: other people can still lose their way in. Passwords and open sessions work as before, so an owner or admin who is signed in can still verify the domain. When no owner can sign in any more, whoever runs the server [invites one](organizations.md#invite-an-owner-on-the-server).
+
 ### Invite the first owner again
 
 If the invitation expired or the address was wrong, an owner or admin of the parent invites the first owner again, to the same address or another one. All earlier links of the child stop working. This is possible only while the child is active and has no member. When somebody has joined, the answer is `organization already has members`, and the child invites its people itself. When no owner of a child can sign in any more, whoever runs the server [invites one there](organizations.md#invite-an-owner-on-the-server).
@@ -123,6 +125,8 @@ The person who enters
 - gives a reason of 10 to 1000 characters.
 
 One person can send at most 5 entries per clock hour to one child, refused ones included; then the answer is `too many support requests`. The person has one open request there at a time. Opening the child after that works only in the browser and needs a second factor passed within the last 5 minutes.
+
+The request can also be sent to the API with the token of a CLI session (`werbot.ee.v1.MSPService/EnterChild`). The [second factor](mfa.md#fresh-mfa-for-admin-actions) must then be one of this CLI session within the last 5 minutes. The token stays in the parent and opens nothing in the child, also while an access runs. An agent token cannot enter.
 
 An entry with `standing` starts only when the installation can send email (`WERBOT_SMTP_HOST`) and the child has an enabled owner. Without email it is refused with `email delivery is not configured`, without such an owner with `no enabled owner to notify`. An entry that waits for an approval works without email, but then no owner gets one: ask an owner to open **Organization, Security, Support access**.
 

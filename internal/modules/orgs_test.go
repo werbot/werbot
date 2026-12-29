@@ -231,3 +231,25 @@ func TestOrgsInviteOwner(t *testing.T) {
 	assert.Len(t, r.mails.Sent(), 3)
 	r.untouched(t)
 }
+
+// TestOrgsCreateKeepsAdmin: the first child is the second organization of the installation.
+// It is refused, and nobody is invited, while its only instance admin signs in through a
+// provider without a verified domain; with the domain it is made.
+func TestOrgsCreateKeepsAdmin(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	r := &orgsRig{pool: pool, sys: dbtest.SystemPool(t, pool), mails: &dbtest.Mails{}, a: dbtest.NewTenant(t, pool, "a")}
+	r.serve(t)
+	r.exec(t, "UPDATE users SET instance_admin = true, password_hash = '' WHERE id = $1", r.a.Owner)
+	before := dbtest.Rows(t, pool, r.a.ID)
+	_, err := r.orgs.Create(r.admin(t), r.a.ID, "Acme", "o@acme.test")
+	refusal(t, err, connect.CodeFailedPrecondition, "with a second organization no instance admin could manage the installation: "+
+		"verify the email domain of your organization, or make somebody an instance admin who signs in with a password", "first child")
+	assert.Equal(t, 1, r.count(t, organizationsSQL))
+	assert.Equal(t, before, dbtest.Rows(t, pool, r.a.ID))
+	assert.Empty(t, r.mails.Sent())
+	assert.Zero(t, r.count(t, "SELECT count(*) FROM rate_limit"), "a refusal costs no letter")
+
+	r.exec(t, "UPDATE users SET email = 'owner@' || $2 WHERE id = $1", r.a.Owner, r.a.DomainName)
+	_, err = r.orgs.Create(r.admin(t), r.a.ID, "Acme", "o@acme.test")
+	require.NoError(t, err)
+}

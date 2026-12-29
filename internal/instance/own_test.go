@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 )
 
 // TestCreateOwnOrganization: with org_creation admins only the instance
@@ -110,4 +112,19 @@ func TestCreateOwnOrganizationBound(t *testing.T) {
 		require.NoError(t, err, "control: %s", who)
 	}
 	assert.Equal(t, orgs+2, s.count(t, "organization"))
+}
+
+// TestSecondOrganizationNeedsAdmin: neither way to create the second organization leaves an
+// installation that nobody can manage: its instance admin has no password and no verified
+// domain.
+func TestSecondOrganizationNeedsAdmin(t *testing.T) {
+	s := newStand(t)
+	s.exec(t, "UPDATE users SET password_hash = '' WHERE id = $1", s.OwnerID)
+	const refused = "with a second organization no instance admin could manage the installation"
+	_, err := s.api.CreateOrganization(t.Context(), connect.NewRequest(&werbotv1.InstanceServiceCreateOrganizationRequest{Name: "Second", OwnerEmail: "o@example.test"}))
+	assertCode(t, connect.CodeFailedPrecondition, refused, err, "for somebody else")
+	_, err = s.create(t, s.Client, "Second")
+	assertCode(t, connect.CodeFailedPrecondition, refused, err, "for oneself")
+	assert.Equal(t, 1, s.count(t, "organization"))
+	assert.Zero(t, s.count(t, "one_time_token WHERE kind = 'invite'"))
 }

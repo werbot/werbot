@@ -12,27 +12,55 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // The functions of this file work in the caller's tx, which runs as
 // werbot_system. The caller checks who may run them and audits who did it.
 
-// CheckOrganizationName is apperr.ErrInvalidArgument for what cannot be the name of an
-// organization (checkName): for a caller who counts something before CreateOrganization.
-func (s *Service) CheckOrganizationName(name string) error {
-	return s.checkName("organization name", name)
+// CheckCreateOrganization is the refusal of CreateOrganization for an organization without
+// members, and tx is as before: for a caller who counts something before it.
+func (s *Service) CheckCreateOrganization(ctx context.Context, tx pgx.Tx, name string) error {
+	try, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	_, refusal := s.CreateOrganization(ctx, try, name, uuid.Nil)
+	if err := try.Rollback(ctx); err != nil {
+		return err
+	}
+	return refusal
 }
 
 // CreateOrganization creates the organization name with default settings and
 // returns its id; ownerUserID becomes its owner, uuid.Nil leaves it without
-// members. ErrInvalidArgument: CheckOrganizationName refuses the name. ErrNotFound: the account of the
-// owner is gone.
+// members. ErrInvalidArgument: checkName refuses the name. ErrNotFound: the account of the
+// owner is gone. ErrFailedPrecondition: it is the second organization, and nobody could
+// manage the installation any more.
 func (s *Service) CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error) {
-	if err := s.CheckOrganizationName(name); err != nil {
+	if err := s.checkName("organization name", name); err != nil {
 		return uuid.Nil, err
 	}
-	st := newStore(tx)
+	managed, err := managesAlone(ctx, tx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	orgID, err := createOrganization(ctx, newStore(tx), name, ownerUserID)
+	if err != nil || !managed {
+		return orgID, err
+	}
+	remains, err := orgstate.AdminRemains(ctx, tx, uuid.Nil, uuid.Nil)
+	if err == nil && !remains {
+		err = errSecondOrganization
+	}
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return orgID, nil
+}
+
+func createOrganization(ctx context.Context, st *dbq.Queries, name string, ownerUserID uuid.UUID) (uuid.UUID, error) {
 	orgID, err := st.CreateOrganization(ctx, name)
 	if err != nil {
 		return uuid.Nil, err

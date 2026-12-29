@@ -219,6 +219,11 @@ test('the refusals about an MSP and its child organizations have their own words
 		[Code.FailedPrecondition, 'organization has child organizations: failed precondition', m.error_org_has_children()],
 		[Code.FailedPrecondition, 'organization already has members: failed precondition', m.error_org_has_members()],
 		[Code.FailedPrecondition, 'child organization cannot have children: failed precondition', m.error_org_child_no_children()],
+		[
+			Code.FailedPrecondition,
+			'with a second organization no instance admin could manage the installation: verify the email domain of your organization, or make somebody an instance admin who signs in with a password: failed precondition',
+			m.error_org_second()
+		],
 		[Code.FailedPrecondition, 'requester is no longer an admin of the parent organization: failed precondition', m.error_support_requester_not_parent_admin()],
 		[
 			Code.FailedPrecondition,

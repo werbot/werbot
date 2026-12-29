@@ -17,6 +17,8 @@ Creating, inviting, setting or removing a quota, entering and generating the sig
 
 **Create child organization** asks for the name and the email address of the first owner, who gets an invitation that is valid for 7 days. Use the address of the customer: whoever accepts it controls the organization. You do not become a member.
 
+On your own installation, [verify the email domain](/sso/#verified-domains) of your organization before you create the first one. As soon as there is a second organization, the login page offers your identity providers only for addresses of a verified domain, and an instance admin who signs in through one without it cannot manage the installation. When that would leave nobody who manages it, the organization is not created. [More about this](/msp/#create-a-child).
+
 If the invitation expired or went to a wrong address, use **Invite again** in the list. The earlier link stops working. This is possible until the first person has joined.
 
 You can create 20 organizations an hour. An organization cannot be moved to another MSP or detached from yours later.
