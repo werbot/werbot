@@ -1,6 +1,6 @@
 # Support access
 
-Support access lets a person who runs the installation work in your organization for a short time, to help you. [Instance admins](organizations.md#instance-admins) can ask for it. If a managed service provider (MSP) created your organization, its owners and admins can too: [below](#msp-access). An owner of your organization approves each request, with two exceptions that every owner gets an email about: an [emergency access](#emergency-access), and an entry of an MSP that an owner has allowed in advance. It ends by itself.
+Support access lets a person who runs the installation work in your organization for a short time, to help you. [Instance admins](organizations.md#instance-admins) can ask for it. If a managed service provider (MSP) created your organization, its owners and admins can too: [below](#msp-access). An owner of your organization approves each request, with two exceptions that every owner gets an email about: an [emergency access](#emergency-access), and an entry of an MSP that an owner has allowed in advance. It ends by itself. Whoever controls the server can reach the data [without it](#who-controls-the-server).
 
 Below, "you" is an owner or admin of the organization, and "support" is the person who has the access.
 
@@ -193,9 +193,9 @@ In your organization the banner of their own access has **End access** too. How 
 - **A suspended organization** still takes requests, also for emergency access, and its owners still decide and can turn emergency access off and change **MSP access**. A running access goes on until its end. Support can sign in again and read, but no session through a gateway runs.
 - **A blocked organization** takes no requests, and nobody decides about one. A running access goes on until its end, but opens nothing while the organization is blocked.
 
-## Self-hosted installations
+## Who controls the server
 
-Support access governs what people can do through Werbot. Whoever controls the server and the database of a self-hosted installation does not need it to reach the data.
+Support access governs what people can do through Werbot. Whoever controls the server and the database of an installation does not need it to reach the data: no owner approves that, and the audit log of the organization does not show it. In your own installation these are your administrators, in Werbot Cloud the people who run it ([Who can reach your data](https://docs.werbot.com/cloud/data-lifecycle/#who-can-reach-your-data)).
 
 ## Calls open to anybody
 

@@ -37,9 +37,10 @@ The organization does not need a unique name. After an error, such as a password
 
 The page signs you in when the account is ready. If that fails, it shows a link to the sign-in page: use the email address and the password. Then:
 
-1. Set up a [second factor](/mfa/).
+1. Set up a [second factor](/mfa/) and make recovery codes. The sign-up gives you none.
 2. Install your first [gateway](/gateway-install/).
 3. Invite the others under **People, Members**. [Plans](/cloud/plans/) has the limits of Free.
+4. Make a second person an owner. Nobody in the organization can reset [lost factors](/mfa/#lost-factors). If you lose all of yours, the other owner can still manage the organization.
 
 ## If you have an account already
 

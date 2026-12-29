@@ -93,7 +93,7 @@ As in the core ([Deprecation](/api-stability/#deprecation)): a field, method, se
 
 - `werbot-ee vX.Y.Z` is built on the core release `vX.Y.*` and serves its `werbot.v1` and `gateway.v1` APIs unchanged.
 - Server replicas and `werbot-ee web` run the same version N.
-- A gateway runs N or N-1, the previous minor release: `werbot-ee gateway` or `werbot-server gateway`. A gateway newer than the server is not supported.
+- A server accepts gateways N, N-1 and N-2, its own minor release and the two before it: `werbot-ee gateway` or `werbot-server gateway` ([Gateway versions](/gateway/#versions)). A gateway newer than the server is not supported.
 - A client of `werbot.ee.v1` from an older `1.x` release works with a newer server.
 
 ## Not covered

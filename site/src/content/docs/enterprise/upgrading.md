@@ -62,7 +62,7 @@ Each state change writes the audit event `license.state` in every organization; 
 2. Stop every server replica and `werbot-ee web`. Replicas of different versions do not run together.
 3. Start the new `werbot-ee server`. One replica applies the core and module migrations under an advisory lock; the others wait.
 4. Start `werbot-ee web` of the same version.
-5. Upgrade the gateways one instance at a time, each online under Gateways before the next one. A gateway of the previous minor release keeps working until then.
+5. Upgrade the gateways one instance at a time, each online under Gateways before the next one. The server accepts gateways of the two previous minor releases until then ([Gateway versions](/gateway/#versions)).
 
 With Docker Compose this is the core procedure with both files ([Upgrade a cluster](/upgrading/#upgrade-a-cluster)): set the new `WERBOT_VERSION` in `.env`, then `docker compose -f docker-compose.yaml -f docker-compose.ee.yaml pull` and `up -d --wait`.
 

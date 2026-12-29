@@ -1,6 +1,6 @@
 # Data of an organization
 
-Every organization has a data key of its own. Werbot encrypts the secrets and the session recordings of the organization with it, so a value of one organization does not open with the key of another. [Deleting the organization](#delete-the-organization) destroys that key.
+Every organization has a data key of its own. Werbot encrypts the secrets and the session recordings of the organization with it, so a value of one organization does not open with the key of another. [Deleting the organization](#delete-the-organization) destroys that key in the database; earlier backups of the database [still have it](#what-stays).
 
 ## Keys
 
@@ -150,7 +150,7 @@ First end the [support access](support-access.md), then delete. The organization
 Take what you need before the purge date:
 
 - Download an [export](#export). It has no stored secrets, and recordings can be missing from it. The purge deletes the exports that lie in the storage of the installation.
-- With Enterprise password rotation only Werbot knows the passwords that rotation set, and it does not show them. Before you delete the organization, turn rotation off and set a new password on each target yourself. No export has these passwords, and after the purge nobody has them.
+- With Enterprise password rotation only Werbot knows the passwords that rotation set, and it does not show them. Before you delete the organization, turn rotation off and set a new password on each target yourself. No export has these passwords, and after the purge only a backup of the database from before still has them.
 
 ### Idle organizations in a cloud
 
@@ -194,7 +194,7 @@ A purge that has begun cannot be stopped or undone. A server that stops in the m
 - A former bucket or directory of the installation of the same kind as the present one: the purge does not know it, and `organization.purged` does not name it. The operator deletes `orgs/<organization id>/` and `<organization id>/` there ([before you change the storage](configuration.md#session-recordings)).
 - Your own bucket, the present one and earlier ones: the purge deletes nothing there. With Enterprise it only turns off the S3 legal holds that Werbot set and that released holds left, in the bucket that is set. When recordings of a released hold lie in a bucket that was removed, does not answer or refuses, the purge [waits for the module](failure-modes.md#a-module-that-fails). Recordings stay under `<prefix><organization id>/`, exports under `<prefix><organization id>/exports/`. Without the key they cannot be opened, except the `manifest.json` of each recording. Delete them yourself.
 - Accounts that belong to another organization, also with a disabled membership, and accounts of instance admins. People who were removed from the organization before the purge keep their accounts.
-- Downloaded exports, events that audit sinks received, and backups. A database backup from before the purge holds the data key, encrypted with `WERBOT_SECRET_KEY`. With both, what stayed can be read again.
+- Downloaded exports, events that audit sinks received, and backups. A database backup from before the purge holds the data key, encrypted with `WERBOT_SECRET_KEY`. With both, what stayed can be read again. In Werbot Cloud these backups are gone after [up to 43 days](https://docs.werbot.com/cloud/data-lifecycle/#backups).
 - The events about the organization in the audit log of the installation, with its id and name. The last one, `organization.purged`, lists what stayed and where. It also keeps the id of the account that asked for the deletion, also when that account is deleted.
 
 Other servers can keep opened CA and key store signers and Jira access tokens of the organization in memory until they restart. Restart them if that matters.

@@ -25,6 +25,7 @@ export default defineConfig({
           items: [{ slug: 'gateway' }, { slug: 'gateway-install' }, { slug: 'web' }, { slug: 'scaling' }, { slug: 'database-roles' }, { slug: 'organization-data' }, { slug: 'audit-export' }, { slug: 'vault' }, { slug: 'failure-modes' }, { slug: 'security' }],
         },
         { label: 'Enterprise', items: [{ slug: 'enterprise' }, { autogenerate: { directory: 'enterprise' } }] },
+        { label: 'Cloud', items: [{ autogenerate: { directory: 'cloud' } }] },
         { label: 'Migration', items: [{ slug: 'migrate-from-boundary' }] },
         { label: 'Contributing', items: [{ slug: 'development' }] },
       ],

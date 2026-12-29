@@ -200,7 +200,7 @@ Staff of the installation get into an organization through [support access](supp
 - **Closed by default.** Support calls only the methods and paths of the [table](support-access.md#methods-and-paths). It changes no settings and reads no stored secret.
 - **Visible.** The audit log marks what support causes, and writes a view of a recording or a live session before it shows anything.
 - **Gateways.** A gateway that has lost its link does not learn of a revoke. Use the [lock mode](jit.md#lock-mode) `strict` where you let support in ([limits](support-access.md#limits)).
-- **Outside its reach.** Whoever controls the server and the database of an installation does not need support access.
+- **Outside its reach.** Whoever controls the server and the database of an installation, in Werbot Cloud the people who run it, does not need support access. No owner approves that, and the audit log of the organization does not show it ([support-access.md](support-access.md#who-controls-the-server)).
 
 ## Command policies
 

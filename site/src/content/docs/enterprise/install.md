@@ -81,7 +81,7 @@ When the online instances of a pool report different module sets, the pool is **
 ## Compatibility
 
 - `werbot-ee vX.Y.Z` is built on the core release `vX.Y.*`: the release workflow refuses a core of another minor, an untagged core commit and a `replace` directive. Enterprise patch releases can come without a new core tag, so the patch numbers of the two may differ; the release notes of each Enterprise release name its core version.
-- A gateway runs the server's version N or the previous minor release N-1: `werbot-ee gateway` or `werbot-server gateway` of `vX.(Y-1)`. A gateway newer than the server is not supported ([Version skew](/api-stability/#version-skew)).
+- A server accepts gateways of its own minor release N and of the two before it, N-1 and N-2: `werbot-ee gateway` or `werbot-server gateway` ([Gateway versions](/gateway/#versions)). A gateway newer than the server is not supported ([Version skew](/api-stability/#version-skew)).
 - The `werbot` client of any `1.x` release works with a newer server.
 - The Enterprise API: [API stability](/enterprise/api-stability/). Upgrades and the move back to Community: [Upgrading](/enterprise/upgrading/).
 

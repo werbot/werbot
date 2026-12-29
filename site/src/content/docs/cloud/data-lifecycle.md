@@ -19,6 +19,18 @@ A legal hold, a function of the plan Enterprise, keeps the recordings and events
 
 A sign-up that nobody finished is removed about a day after its link expired. The operator can see refused sign-ups with the email address and the client address for up to 90 days.
 
+## Backups
+
+Werbot Cloud makes backups of its database. They hold what the database holds: the audit log, the query log, the settings, the stored secrets and the encryption key of the organization. When Werbot removes something from the database, it is gone from the backups after up to 43 days. For a deleted organization these days begin with the [removal](#delete-the-organization), not with the click on delete.
+
+The recordings are not in these backups. The storage of Werbot Cloud has one copy of each recording, and nothing brings back a copy that is lost there. An [export](#export) that you download is a second one. On Team and Enterprise you can also keep new recordings in [your own bucket](/organization-data/#own-recording-bucket).
+
+## Who can reach your data
+
+Our support enters your organization through a [support access](/support-access/). An owner approves it, except for an emergency access, which an owner can turn off. The audit log of your organization shows it.
+
+The people who run Werbot Cloud can also get into its servers, its database, its storage and its backups, for example to repair a failed update or to restore a backup. No owner of yours approves that, and your audit log does not show it. Werbot encrypts the secrets that it stores, the recordings and the exports, but the servers have the keys. Names, settings, the audit log and the query log are not encrypted by Werbot in the database.
+
 ## Change to a smaller plan
 
 A plan gets smaller in these ways. The audit log of the organization shows each of them:
@@ -83,6 +95,7 @@ After that date Werbot removes the recordings and exports in its storage, destro
 
 These stay, among others:
 
+- your data in the [backups](#backups) of the database, for up to 43 days after the removal. The encryption key of the organization is in them too. Until then, whoever has such a backup and the [installation key](/organization-data/#keys) of the cloud can read what stayed;
 - what lies in a bucket of your own, although most of it cannot be read without the key. Delete it yourself;
 - accounts of people who also belong to another organization or were removed from yours before;
 - files that you downloaded and events that your audit sinks received;

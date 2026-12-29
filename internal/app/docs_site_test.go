@@ -73,6 +73,87 @@ func TestSiteEnterpriseSection(t *testing.T) {
 	}
 }
 
+// siteAnchors maps the address of every page of the site to its headings, and written
+// those of the pages written straight into the site to their files.
+func siteAnchors(t *testing.T) (anchors map[string][]string, written map[string]string) {
+	t.Helper()
+	anchors, written = map[string][]string{"/": nil}, map[string]string{}
+	for _, p := range docPages {
+		anchors["/"+p+"/"], _ = headings(t, "../../docs/"+p+".md")
+	}
+	files, err := filepath.Glob("../../site/src/content/docs/*/*.md")
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	for _, p := range files {
+		path := "/" + filepath.Base(filepath.Dir(p)) + "/"
+		if name := strings.TrimSuffix(filepath.Base(p), ".md"); name != "index" {
+			path += name + "/"
+		}
+		require.NotContains(t, anchors, path, "two pages have the address %s", path)
+		anchors[path], _ = headings(t, p)
+		written[path] = p
+	}
+	return anchors, written
+}
+
+// TestSiteLinks: no link of the site leads to a page or a heading that is not there. A
+// page of docs/ names the pages written straight into the site by their full address;
+// TestDocsIndexAndLinks has its links to other pages of docs/.
+func TestSiteLinks(t *testing.T) {
+	anchors, written := siteAnchors(t)
+	check := func(src, link string) {
+		target, frag, _ := strings.Cut(link, "#")
+		list, found := anchors[target]
+		if assert.True(t, found, "%s links to missing page %s", src, link) && frag != "" {
+			assert.Contains(t, list, frag, "%s links to missing heading %s", src, link)
+		}
+	}
+	for self, src := range written {
+		_, text := sitePage(t, src)
+		for _, m := range mdLink.FindAllStringSubmatch(text, -1) {
+			if strings.HasPrefix(m[1], "#") {
+				check(src, self+m[1])
+			} else if !strings.Contains(m[1], ":") {
+				check(src, m[1])
+			}
+		}
+	}
+	docs, err := filepath.Glob("../../docs/*.md")
+	require.NoError(t, err)
+	for _, src := range append(docs, "../../README.md") {
+		raw, err := os.ReadFile(src) //nolint:gosec // a page of this repository
+		require.NoError(t, err)
+		for _, m := range mdLink.FindAllStringSubmatch(string(raw), -1) {
+			if link, ok := strings.CutPrefix(m[1], "https://docs.werbot.com"); ok {
+				check(src, link)
+			}
+		}
+	}
+}
+
+// TestSiteCloudSection: the group Cloud of the sidebar begins with the index, and the
+// index links every other page of the group. None is a draft: the build leaves a draft
+// out, and the links to it lead nowhere.
+func TestSiteCloudSection(t *testing.T) {
+	cfg, err := os.ReadFile("../../site/astro.config.mjs")
+	require.NoError(t, err)
+	assert.Contains(t, string(cfg), "{ label: 'Cloud', items: [{ autogenerate: { directory: 'cloud' } }] }")
+
+	const dir = "../../site/src/content/docs/cloud/"
+	front, index := sitePage(t, dir+"index.md")
+	assert.Contains(t, front, "\n  order: 0")
+	pages, err := filepath.Glob(dir + "*.md")
+	require.NoError(t, err)
+	require.Greater(t, len(pages), 1)
+	for _, p := range pages {
+		front, _ := sitePage(t, p)
+		assert.NotContains(t, front, "draft: true", "%s is not published", p)
+		if name := strings.TrimSuffix(filepath.Base(p), ".md"); name != "index" {
+			assert.Contains(t, index, "](/cloud/"+name+"/)", "the index does not link %s", p)
+		}
+	}
+}
+
 // TestSiteCloudPages: the pages about Werbot Cloud say the numbers of the core.
 // Those of the plans and of the sign-up are in werbot-ee, whose parity tests
 // compare them with these pages. docs/enterprise.md links the page of the plans.
