@@ -76,7 +76,10 @@ func (r *Relay) link(ctx context.Context, url string, ticketID uuid.UUID, gw Pip
 	// limit gw takes the rest of the stream; a slower one reads error instead of
 	// closed, which ends its session the same way, and can miss the last frames.
 	tr := endWatcher{r.tr, func() { time.AfterFunc(httpserver.CloseLimit, func() { _ = l.Close(ReasonError) }) }}
-	cs := relayv1connect.NewRelayServiceClient(&http.Client{Transport: tr}, url, connect.WithReadMaxBytes(pipeReadMaxBytes)).Pipe(ctx)
+	// Neither side compresses: SSH bytes are encrypted and terminal frames are
+	// small, and a client for one stream would keep its gzip windows with it.
+	cs := relayv1connect.NewRelayServiceClient(&http.Client{Transport: tr}, url, connect.WithReadMaxBytes(pipeReadMaxBytes),
+		connect.WithAcceptCompression("gzip", nil, nil)).Pipe(ctx)
 	// The end of ctx alone does not wake a Send that waits for the replica's
 	// window once the response has started: net/http does it only when something
 	// else moves on the connection. Closing the response does.
