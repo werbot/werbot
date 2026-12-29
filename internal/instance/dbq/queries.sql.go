@@ -40,6 +40,70 @@ func (q *Queries) HasEmail(ctx context.Context, arg HasEmailParams) (bool, error
 	return exists, err
 }
 
+const isChild = `-- name: IsChild :one
+SELECT EXISTS (SELECT 1 FROM organization WHERE id = $1 AND parent_id IS NOT NULL)
+`
+
+func (q *Queries) IsChild(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isChild, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listChildren = `-- name: ListChildren :many
+SELECT o.id, o.name, o.created_at,
+    (CASE WHEN o.purge_started_at IS NOT NULL THEN 'purging' ELSE o.state END)::text AS state,
+    EXISTS (SELECT 1 FROM membership m WHERE m.org_id = o.id AND m.role = 'owner' AND m.support_request_id IS NULL) AS owned,
+    coalesce(s.msp_access, 'approval')::text AS msp_access
+FROM organization o LEFT JOIN org_setting s ON s.org_id = o.id
+WHERE o.parent_id = $1::uuid AND ($2::uuid IS NULL OR o.id = $2)
+ORDER BY o.name, o.id
+`
+
+type ListChildrenParams struct {
+	ParentID uuid.UUID
+	ID       *uuid.UUID
+}
+
+type ListChildrenRow struct {
+	ID        uuid.UUID
+	Name      string
+	CreatedAt time.Time
+	State     string
+	Owned     bool
+	MspAccess string
+}
+
+// The children of @parent_id by name, or only the one with @id. A child that is being
+// purged can have lost its settings.
+func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]ListChildrenRow, error) {
+	rows, err := q.db.Query(ctx, listChildren, arg.ParentID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChildrenRow
+	for rows.Next() {
+		var i ListChildrenRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.State,
+			&i.Owned,
+			&i.MspAccess,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInstanceAdmins = `-- name: ListInstanceAdmins :many
 SELECT id, name, login, email FROM users WHERE instance_admin
 ORDER BY created_at, id LIMIT $2 OFFSET $1
@@ -84,11 +148,11 @@ func (q *Queries) ListInstanceAdmins(ctx context.Context, arg ListInstanceAdmins
 }
 
 const listOrganizations = `-- name: ListOrganizations :many
-SELECT o.id, o.name, o.state, o.created_at,
+SELECT o.id, o.name, o.state, o.created_at, o.parent_id,
     (SELECT count(*) FROM membership m WHERE m.org_id = o.id AND m.support_request_id IS NULL) AS members,
     (SELECT count(DISTINCT u.subject_id) FROM usage_daily u
      WHERE u.org_id = o.id AND u.kind = 'human' AND u.day > $1::date - 30) AS active_30d
-FROM (SELECT id, name, state, created_at FROM organization
+FROM (SELECT id, name, state, created_at, parent_id FROM organization
       WHERE $2::uuid IS NULL OR id = $2
       ORDER BY created_at, id LIMIT $4 OFFSET $3) o
 ORDER BY o.created_at, o.id
@@ -106,6 +170,7 @@ type ListOrganizationsRow struct {
 	Name      string
 	State     string
 	CreatedAt time.Time
+	ParentID  *uuid.UUID
 	Members   int64
 	Active30d int64
 }
@@ -133,6 +198,7 @@ func (q *Queries) ListOrganizations(ctx context.Context, arg ListOrganizationsPa
 			&i.Name,
 			&i.State,
 			&i.CreatedAt,
+			&i.ParentID,
 			&i.Members,
 			&i.Active30d,
 		); err != nil {
@@ -158,9 +224,11 @@ func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) error {
 const ownedOrganizations = `-- name: OwnedOrganizations :many
 SELECT o.id FROM membership m JOIN organization o ON o.id = m.org_id
 WHERE m.user_id = $1 AND m.role = 'owner' AND m.disabled_at IS NULL AND o.state <> 'pending_deletion'
+    AND o.parent_id IS NULL
 `
 
-// The organizations that the user owns, without those being deleted.
+// The organizations that the user owns, without those being deleted and without
+// the children of a managed service provider, which are its customers.
 func (q *Queries) OwnedOrganizations(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, ownedOrganizations, userID)
 	if err != nil {
@@ -190,4 +258,22 @@ func (q *Queries) SetOrgCreation(ctx context.Context, orgCreation string) (strin
 	var org_creation string
 	err := row.Scan(&org_creation)
 	return org_creation, err
+}
+
+const setParent = `-- name: SetParent :execrows
+UPDATE organization SET parent_id = $1::uuid WHERE id = $2 AND parent_id IS NULL
+`
+
+type SetParentParams struct {
+	ParentID uuid.UUID
+	ID       uuid.UUID
+}
+
+// The trigger organization_parent_check keeps the hierarchy at one level.
+func (q *Queries) SetParent(ctx context.Context, arg SetParentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setParent, arg.ParentID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

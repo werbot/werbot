@@ -115,6 +115,23 @@ func (q *Queries) CountRelaySessions(ctx context.Context, orgID uuid.UUID) (int6
 	return count, err
 }
 
+const deleteOrgLimit = `-- name: DeleteOrgLimit :execrows
+DELETE FROM org_limit WHERE org_id = $1 AND "limit" = $2
+`
+
+type DeleteOrgLimitParams struct {
+	OrgID    uuid.UUID
+	LimitKey string
+}
+
+func (q *Queries) DeleteOrgLimit(ctx context.Context, arg DeleteOrgLimitParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOrgLimit, arg.OrgID, arg.LimitKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getOrgLimit = `-- name: GetOrgLimit :many
 SELECT value FROM org_limit WHERE org_id = $1 AND "limit" = $2
 `
@@ -139,6 +156,36 @@ func (q *Queries) GetOrgLimit(ctx context.Context, arg GetOrgLimitParams) ([]int
 			return nil, err
 		}
 		items = append(items, value)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLimitsOfOrgs = `-- name: ListLimitsOfOrgs :many
+SELECT org_id, "limit", value FROM org_limit WHERE org_id = ANY($1::uuid[])
+`
+
+type ListLimitsOfOrgsRow struct {
+	OrgID uuid.UUID
+	Limit string
+	Value int64
+}
+
+func (q *Queries) ListLimitsOfOrgs(ctx context.Context, orgIds []uuid.UUID) ([]ListLimitsOfOrgsRow, error) {
+	rows, err := q.db.Query(ctx, listLimitsOfOrgs, orgIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLimitsOfOrgsRow
+	for rows.Next() {
+		var i ListLimitsOfOrgsRow
+		if err := rows.Scan(&i.OrgID, &i.Limit, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -184,4 +231,29 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 func (q *Queries) LockLimit(ctx context.Context, lockKey string) error {
 	_, err := q.db.Exec(ctx, lockLimit, lockKey)
 	return err
+}
+
+const setOrgLimit = `-- name: SetOrgLimit :execrows
+INSERT INTO org_limit (org_id, "limit", value, set_by) VALUES ($1, $2, $3, $4)
+ON CONFLICT (org_id, "limit") DO UPDATE SET value = excluded.value, set_by = excluded.set_by, updated_at = now()
+`
+
+type SetOrgLimitParams struct {
+	OrgID    uuid.UUID
+	LimitKey string
+	Value    int64
+	SetBy    string
+}
+
+func (q *Queries) SetOrgLimit(ctx context.Context, arg SetOrgLimitParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setOrgLimit,
+		arg.OrgID,
+		arg.LimitKey,
+		arg.Value,
+		arg.SetBy,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -97,7 +97,7 @@ func organizations(ctx context.Context, q *dbq.Queries, arg dbq.ListOrganization
 	rows, err := q.ListOrganizations(ctx, arg)
 	out := make([]Organization, len(rows))
 	for i, r := range rows {
-		out[i] = Organization{ID: r.ID, Name: r.Name, State: r.State, CreatedAt: r.CreatedAt, Members: r.Members, Active30d: r.Active30d}
+		out[i] = Organization{ID: r.ID, Name: r.Name, State: r.State, CreatedAt: r.CreatedAt, ParentID: r.ParentID, Members: r.Members, Active30d: r.Active30d}
 	}
 	return out, err
 }

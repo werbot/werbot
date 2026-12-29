@@ -79,6 +79,7 @@ type Organization struct {
 	ID                 uuid.UUID
 	Name, State        string
 	CreatedAt          time.Time
+	ParentID           *uuid.UUID // nil: no child of another organization
 	Members, Active30d int64
 }
 

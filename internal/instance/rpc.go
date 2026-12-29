@@ -147,8 +147,12 @@ func (h *OrgHandler) CreateOrganization(ctx context.Context, req *connect.Reques
 }
 
 func toProto(o Organization) *werbotv1.InstanceOrganization {
-	return &werbotv1.InstanceOrganization{Id: o.ID.String(), Name: o.Name, State: o.State,
+	out := &werbotv1.InstanceOrganization{Id: o.ID.String(), Name: o.Name, State: o.State,
 		CreatedAt: timestamppb.New(o.CreatedAt), Members: o.Members, Active_30D: o.Active30d}
+	if o.ParentID != nil {
+		out.ParentId = o.ParentID.String()
+	}
+	return out
 }
 
 func settingsToProto(s Settings) *werbotv1.InstanceSettings {

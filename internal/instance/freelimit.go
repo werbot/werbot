@@ -79,13 +79,20 @@ func (s *Service) freeLimit(ctx context.Context, user uuid.UUID) (func(pgx.Tx) e
 // RestoreLimit is the limit at the restore of org by its owner user
 // (orglife.Lifecycle.RestoreLimit): freeLimit, as at a creation, when org is on
 // Free. Its check is nil when no limit applies. Instance admins have none, as
-// long as they are one.
+// long as they are one, and a child of another organization is not counted.
 func (s *Service) RestoreLimit(ctx context.Context, user, org uuid.UUID) (func(pgx.Tx) error, error) {
 	if !s.Limits.Cloud() {
 		return nil, nil
 	}
 	if principal.RequireInstanceAdmin(ctx) == nil {
 		return func(tx pgx.Tx) error { return orgstate.RequireAdmin(ctx, tx, user) }, nil
+	}
+	var child bool
+	if err := s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) (err error) {
+		child, err = IsChild(ctx, tx, org)
+		return err
+	}); err != nil || child {
+		return nil, err
 	}
 	if free, err := s.free(ctx, org); err != nil || !free {
 		return nil, err

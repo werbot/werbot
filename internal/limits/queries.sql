@@ -6,6 +6,16 @@ SELECT value FROM org_limit WHERE org_id = @org_id AND "limit" = @limit_key;
 -- name: ListOrgLimits :many
 SELECT "limit", value FROM org_limit WHERE org_id = @org_id;
 
+-- name: SetOrgLimit :execrows
+INSERT INTO org_limit (org_id, "limit", value, set_by) VALUES (@org_id, @limit_key, @value, @set_by)
+ON CONFLICT (org_id, "limit") DO UPDATE SET value = excluded.value, set_by = excluded.set_by, updated_at = now();
+
+-- name: DeleteOrgLimit :execrows
+DELETE FROM org_limit WHERE org_id = @org_id AND "limit" = @limit_key;
+
+-- name: ListLimitsOfOrgs :many
+SELECT org_id, "limit", value FROM org_limit WHERE org_id = ANY(@org_ids::uuid[]);
+
 -- name: LockLimit :exec
 -- Until the transaction ends. A count that follows as a statement of its own
 -- sees what the holder before committed (READ COMMITTED).

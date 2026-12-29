@@ -148,7 +148,7 @@ func TestInstanceOrganizationFields(t *testing.T) {
 	for i := range fields.Len() {
 		got[string(fields.Get(i).Name())] = int(fields.Get(i).Number())
 	}
-	assert.Equal(t, map[string]int{"id": 1, "name": 2, "state": 3, "created_at": 4, "members": 6, "active_30d": 7}, got)
+	assert.Equal(t, map[string]int{"id": 1, "name": 2, "state": 3, "created_at": 4, "parent_id": 5, "members": 6, "active_30d": 7}, got)
 }
 
 func TestInstanceRequestRules(t *testing.T) {
