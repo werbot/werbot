@@ -85,8 +85,8 @@ test('the console of the installation is closed to a session of support', async 
 	await expect(visit(false, false)).rejects.toMatchObject({ location: '/' });
 });
 
-// the emails and the window say the same words to the customer. The Enterprise build of the web has no server beside
-// it, so the test runs only in the core tree
+// the emails and the window say the same words to the customer. The Enterprise build copies the email templates beside
+// its web, so the test runs there too; a web tree without ../internal skips it
 test.skipIf(!existsSync('../internal'))('the text for the customer is that of the emails', () => {
 	const read = (name: string) => readFileSync(`../internal/notify/templates/${name}.html`, 'utf8');
 	const scope = read('support_scope').replace(/^\{\{define "support_scope"\}\}|\{\{end\}\}\n?$/g, '');

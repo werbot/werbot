@@ -112,6 +112,8 @@ func TestModuleReadableSchema(t *testing.T) {
 		"organization.id": "uuid", "organization.state": "text",
 		// stage 48: the versions of the gateways of an organization
 		"gateway_instance.org_id": "uuid", "gateway_instance.version": "text", "gateway_instance.last_seen_at": "timestamp with time zone",
+		// stage 49: a letter about the plan is not written while the purge runs
+		"organization.purge_started_at": "timestamp with time zone",
 	}
 	maps.Copy(want, stage39ReadableColumns)
 	tables := map[string]bool{}
