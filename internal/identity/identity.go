@@ -69,6 +69,7 @@ type SupportBanner struct {
 	ExpiresAt time.Time
 	User      string
 	Emergency bool
+	MSPName   string // the parent organization that the person comes from; "": support
 }
 
 // SetupInput is the first owner and organization created by Setup.

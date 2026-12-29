@@ -62,7 +62,7 @@ var plainNames = map[string]string{
 	"internal/session": "acs_url agent_run_id app_session_id at before break_glass bytes cert_sha256 chunks classes code count db db_name decision duration_us error " +
 		"failed front gateway_instance_id header_sso_unverified held key_fingerprint key_id kind left_out mode mount parent_id path paths reason reasons refetch " +
 		"resource_id rows session_id sp stage store t tables transport version version_id", // path: of a secret in a store; acs_url: eventFor cuts it
-	"internal/supportaccess": "access_lost duration expires_at method object org_id reason requester_name role session_id ticket user_id",
+	"internal/supportaccess": "access_lost child_id duration expires_at method mode msp msp_parent_org_id msp_parent_org_name name object org_id reason request_id requester_name role session_id ticket user_id", // msp: of a letter, no event has it
 	"internal/system":        "customer expires_at features from license_id to via",
 }
 

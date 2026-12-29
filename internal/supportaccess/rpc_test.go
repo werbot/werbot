@@ -195,7 +195,7 @@ func TestBannerHasNoAddress(t *testing.T) {
 		return out
 	}
 	got := active()
-	assert.Equal(t, []Active{{r.ID, r.ExpiresAt, s.loginOf(t, s.staff), true}}, got)
+	assert.Equal(t, []Active{{r.ID, r.ExpiresAt, s.loginOf(t, s.staff), true, ""}}, got)
 	raw, err := json.Marshal(got)
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "@")

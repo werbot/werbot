@@ -106,7 +106,7 @@ func (h *Handler) GetSession(ctx context.Context, _ *connect.Request[werbotv1.Ge
 	}
 	for _, a := range info.Support {
 		res.SupportAccess = append(res.SupportAccess, &werbotv1.SupportAccessInfo{RequestId: a.RequestID.String(),
-			ExpiresAt: timestamppb.New(a.ExpiresAt), User: a.User, Emergency: a.Emergency})
+			ExpiresAt: timestamppb.New(a.ExpiresAt), User: a.User, Emergency: a.Emergency, MspName: a.MSPName})
 	}
 	return connect.NewResponse(res), nil
 }

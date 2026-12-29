@@ -25,8 +25,8 @@ type Mailer interface {
 // SendEmailArgs is the send_email job. Template is "invite", "owner_invited", "password_reset",
 // "email_change", "email_taken", "account_deletion", "access_request", "access_requests_waiting", "access_decision", "break_glass",
 // "agent_alert", "host_cert_expiring", "gateway_version_notice", "audit_sink_failing", "license_expiring",
-// "license_over_limit", "support_access_requested" or "support_access_emergency" (or a module template
-// of AddTemplate); SealedData is the secretbox-sealed JSON of the template data, so links with one-time
+// "license_over_limit", "support_access_requested", "support_access_emergency" or "msp_access_started" (or a module
+// template of AddTemplate); SealedData is the secretbox-sealed JSON of the template data, so links with one-time
 // tokens never sit in river_job in clear. Ref is what the email is about when
 // somebody has to know that it was not sent (Worker.Failed).
 type SendEmailArgs struct {
@@ -43,7 +43,7 @@ func (SendEmailArgs) Kind() string { return "send_email" }
 
 // urgent are the templates that go before all others: somebody waits for the link or for help,
 // or hears that somebody else was let in.
-var urgent = map[string]bool{"password_reset": true, "invite": true, "owner_invited": true, "email_change": true, "account_deletion": true, "break_glass": true, "support_access_emergency": true}
+var urgent = map[string]bool{"password_reset": true, "invite": true, "owner_invited": true, "email_change": true, "account_deletion": true, "break_glass": true, "support_access_emergency": true, "msp_access_started": true}
 
 // InsertOpts routes every email job to the email queue, the urgent ones to its front.
 func (a SendEmailArgs) InsertOpts() river.InsertOpts {
@@ -86,8 +86,14 @@ var subjects = map[string]func(d map[string]string) string{
 	"license_expiring": func(d map[string]string) string {
 		return "Werbot Enterprise license " + d["status"] + ": expires " + d["expires_at"]
 	},
-	"license_over_limit":       func(map[string]string) string { return "Werbot Enterprise license limits exceeded" },
-	"support_access_requested": func(d map[string]string) string { return "Support access requested for " + d["org"] },
+	"license_over_limit": func(map[string]string) string { return "Werbot Enterprise license limits exceeded" },
+	"support_access_requested": func(d map[string]string) string {
+		if d["msp"] != "" {
+			return "MSP " + d["msp"] + " requests access to " + d["org"]
+		}
+		return "Support access requested for " + d["org"]
+	},
+	"msp_access_started":       func(d map[string]string) string { return "MSP " + d["msp"] + " started access to " + d["org"] },
 	"support_access_emergency": func(d map[string]string) string { return "Emergency support access to " + d["org"] + " started" },
 }
 
@@ -98,7 +104,7 @@ var funcs = template.FuncMap{"lines": func(s string) []string { return strings.S
 var templates = func() map[string]*template.Template {
 	m := make(map[string]*template.Template, len(subjects))
 	for name := range subjects {
-		m[name] = template.Must(template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/support_scope.html", "templates/"+name+".html")).
+		m[name] = template.Must(template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/support_scope.html", "templates/msp_scope.html", "templates/"+name+".html")).
 			Option("missingkey=error")
 	}
 	return m

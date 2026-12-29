@@ -110,10 +110,6 @@ WHERE m.support_request_id IS NULL AND (m.disabled_at IS NULL OR m.org_id <> @or
   AND (m.user_id = sqlc.narg(requester)::uuid OR (m.org_id = @org_id AND m.user_id = @owner))
 ORDER BY m.org_id, (m.role = 'owner' AND m.disabled_at IS NULL) DESC, m.user_id FOR SHARE OF m;
 
--- name: RecordApproval :one
--- After the start: the membership comes before the request.
-UPDATE support_access_request SET decided_by = @decided_by WHERE id = @id RETURNING *;
-
 -- name: RequestFacts :one
 -- What decides about a new request. It is a statement of its own after the lock of
 -- the organization: only so it sees what a transaction that had the lock before
@@ -130,14 +126,43 @@ FROM organization o WHERE o.id = @org_id;
 -- name: EmergencyBlock :one
 -- What closes the emergency access to the organization the longest: an emergency
 -- access, from its start and whatever became of it, or a denial by an owner. A request
--- that is denied without somebody who did it counts as little as one that has expired.
+-- that is denied without somebody who did it counts as little as one that has expired,
+-- and one of the parent organization says nothing about support.
 -- As RequestFacts it comes after the lock of the organization.
 SELECT (status = 'denied')::bool AS denied,
        ((CASE status WHEN 'denied' THEN decided_at ELSE started_at END) + interval '24 hours')::timestamptz AS until
 FROM support_access_request
 WHERE org_id = @org_id AND (emergency AND started_at > now() - interval '24 hours'
-    OR status = 'denied' AND decided_by IS NOT NULL AND decided_at > now() - interval '24 hours')
+    OR status = 'denied' AND msp_name = '' AND decided_by IS NOT NULL AND decided_at > now() - interval '24 hours')
 ORDER BY until DESC LIMIT 1;
+
+-- name: MSPParent :one
+-- The parent of the organization, and whether the person is an enabled owner or admin
+-- there; support of the parent is neither. After LockMemberships both stay so until the
+-- transaction ends: a parent never changes. No row: the organization has none, or there is
+-- no such organization.
+SELECT p.id, p.name, EXISTS (SELECT 1 FROM membership m WHERE m.org_id = p.id AND m.user_id = @user_id
+    AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL AND m.support_request_id IS NULL) AS admin
+FROM organization o JOIN organization p ON p.id = o.parent_id WHERE o.id = @org_id;
+
+-- name: ParentOf :one
+SELECT parent_id FROM organization WHERE id = @org_id;
+
+-- name: MSPStanding :one
+-- Whether the parent enters without an approval. A change of the setting waits, or this
+-- waits for it. No row: there are no settings, and the parent asks.
+SELECT (msp_access = 'standing')::bool AS standing FROM org_setting WHERE org_id = @org_id FOR SHARE;
+
+-- name: MSPRefused :one
+-- Whether an owner has denied a request of the parent or revoked an access of it, whoever
+-- had it, within the time. The membership tells a revocation whose request nobody has
+-- closed yet (endAccess).
+SELECT EXISTS (SELECT 1 FROM support_access_request r
+    LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_reason = 'revoked'
+    WHERE r.org_id = @org_id AND r.msp_name <> ''
+      AND r.created_at > now() - make_interval(secs => @within_secs::float8) - interval '1 day' -- none is open for a day
+      AND CASE WHEN r.status = 'denied' THEN r.decided_at WHEN r.status = 'revoked' THEN r.expires_at ELSE m.disabled_at END
+        > now() - make_interval(secs => @within_secs::float8));
 
 -- name: EnabledOwners :many
 -- email_verified_at is not asked for: accounts from before that column have none.
@@ -148,9 +173,9 @@ ORDER BY u.id;
 -- name: InsertRequest :one
 -- No row: the person has an open request in the organization.
 INSERT INTO support_access_request (org_id, requested_by, requester_name, requester_email, reason, ticket, role,
-    duration, emergency, expires_at)
+    duration, emergency, msp_name, expires_at)
 VALUES (@org_id, @requested_by, @requester_name, @requester_email, @reason, @ticket, @role,
-    make_interval(secs => @duration_secs::float8), @emergency, now() + make_interval(secs => @decision_secs::float8))
+    make_interval(secs => @duration_secs::float8), @emergency, @msp_name, now() + make_interval(secs => @decision_secs::float8))
 ON CONFLICT (org_id, requested_by) WHERE status IN ('pending', 'active') DO NOTHING
 RETURNING *;
 
@@ -161,8 +186,10 @@ SELECT (now() + make_interval(secs => @duration_secs::float8))::timestamptz AS e
 WHERE id = @id AND org_id = @org_id AND requested_by = @requested_by AND status = 'pending' AND expires_at > now();
 
 -- name: StartRequest :one
+-- After the membership, which comes before the request. decided_by: the owner who approves
+-- it (NULL: it starts without one).
 UPDATE support_access_request SET status = 'active', role = @role, duration = make_interval(secs => @duration_secs::float8),
-    started_at = now(), expires_at = @expires_at, decided_at = coalesce(decided_at, now())
+    started_at = now(), expires_at = @expires_at, decided_at = coalesce(decided_at, now()), decided_by = @decided_by
 WHERE id = @id AND org_id = @org_id AND requested_by = @requested_by AND status = 'pending' AND expires_at > now()
 RETURNING *;
 
@@ -193,7 +220,7 @@ ORDER BY effective.status IN ('pending', 'active') DESC, r.created_at DESC, r.id
 -- name: ActiveAccesses :many
 -- status and granted_to are for the indexes: the banner asks at every page of every
 -- member. An access has both.
-SELECT r.id, m.expires_at::timestamptz AS expires_at, r.requester_name, r.emergency
+SELECT r.id, m.expires_at::timestamptz AS expires_at, r.requester_name, r.emergency, r.msp_name
 FROM support_access_request r JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.granted_to AND m.support_request_id = r.id
 WHERE r.org_id = @org_id AND r.status = 'active' AND m.support_request_id IS NOT NULL AND m.disabled_at IS NULL AND m.expires_at > now()
 ORDER BY m.expires_at, r.id;

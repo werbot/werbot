@@ -29,12 +29,12 @@ func (s *Service) Grant(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID,
 	if _, err := lock(ctx, tx, orgID, userID); err != nil {
 		return time.Time{}, err
 	}
-	r, err := s.start(ctx, tx, orgID, userID, role, d, reason, requestID)
+	r, err := s.start(ctx, tx, orgID, userID, role, d, reason, requestID, nil)
 	return r.ExpiresAt, err
 }
 
-// start is Grant under the locks of lock.
-func (s *Service) start(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, role string, d time.Duration, reason string, requestID uuid.UUID) (Request, error) {
+// start is Grant under the locks of lock, by the owner decidedBy (nil: without one).
+func (s *Service) start(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, role string, d time.Duration, reason string, requestID uuid.UUID, decidedBy *uuid.UUID) (Request, error) {
 	q := dbq.New(tx)
 	ends, err := q.AccessEnd(ctx, dbq.AccessEndParams{ID: requestID, OrgID: orgID, RequestedBy: &userID, DurationSecs: d.Seconds()})
 	if err != nil {
@@ -44,7 +44,7 @@ func (s *Service) start(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID,
 		return Request{}, err
 	}
 	row, err := q.StartRequest(ctx, dbq.StartRequestParams{ID: requestID, OrgID: orgID, RequestedBy: &userID, Role: role,
-		DurationSecs: d.Seconds(), ExpiresAt: ends})
+		DurationSecs: d.Seconds(), ExpiresAt: ends, DecidedBy: decidedBy})
 	if err != nil {
 		return Request{}, notPending(err)
 	}

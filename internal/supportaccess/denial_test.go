@@ -179,9 +179,9 @@ func TestDenialMeetsEmergency(t *testing.T) {
 func TestEmergencyBlockUsesIndexes(t *testing.T) {
 	s := newStand(t)
 	s.exec(t, `INSERT INTO support_access_request (org_id, requested_by, requester_name, requester_email, reason, role, duration, emergency,
-			status, decided_by, decided_at, started_at, expires_at, created_at)
+			status, decided_by, decided_at, started_at, expires_at, created_at, msp_name)
 		SELECT $1, $2, 'x', '', 'A session does not start', 'admin', '1 hour', n % 2 = 0, CASE n % 2 WHEN 0 THEN 'ended' ELSE 'denied' END,
-			$3, at, CASE n % 2 WHEN 0 THEN at END, at, at
+			$3, at, CASE n % 2 WHEN 0 THEN at END, at, at, CASE n % 2 WHEN 0 THEN '' ELSE 'MSP' END
 		FROM (SELECT n, now() - interval '2 days' - n * interval '1 minute' AS at FROM generate_series(1, 20000) AS n) AS old`, s.a.ID, s.staff, s.a.Owner)
 	_, err := dbtest.OwnerPool(t, s.pool).Exec(t.Context(), "ANALYZE support_access_request")
 	require.NoError(t, err)
@@ -201,6 +201,11 @@ func TestEmergencyBlockUsesIndexes(t *testing.T) {
 			_, err := dbq.New(tx).EmergencyBlock(t.Context(), s.a.ID)
 			assert.ErrorIs(t, err, pgx.ErrNoRows)
 			return nil
+		}), int64(10), "of 20000 requests")
+		assert.Less(t, read(func() error {
+			refused, err := dbq.New(tx).MSPRefused(t.Context(), dbq.MSPRefusedParams{OrgID: s.a.ID, WithinSecs: MSPApprovalAfter.Seconds()})
+			assert.False(t, refused)
+			return err
 		}), int64(10), "of 20000 requests")
 		assert.GreaterOrEqual(t, read(func() error {
 			_, err := tx.Exec(t.Context(), "SELECT count(*) FROM support_access_request WHERE reason <> ''")

@@ -31,30 +31,28 @@ const (
 var errNotOwner = fmt.Errorf("owner role required: %w", apperr.ErrPermissionDenied)
 
 // Approve starts the access of the pending request id with the role and the duration
-// that it asks for. The requester must still be an instance admin with a second
-// factor. An organization that is being deleted refuses, a suspended one does not.
+// that it asks for. The requester must still be an instance admin, or an owner or admin of
+// the parent organization that asks (Request.MSPName), with a second factor. An
+// organization that is being deleted refuses, a suspended one does not.
 func (s *Service) Approve(ctx context.Context, p principal.Principal, id uuid.UUID) (Request, error) {
 	return s.decide(ctx, p, id, approve, func(tx pgx.Tx, r Request) (Request, error) {
 		if r.Status != statusPending {
 			return Request{}, ErrNotPending
 		}
 		requester := *r.RequestedBy // there is one while the request is open
-		if err := stillAllowed(ctx, tx, r.OrgID, requester); err != nil {
+		if err := stillAllowed(ctx, tx, r, requester); err != nil {
 			return Request{}, err
 		}
 		if err := audit(ctx, tx, r, &p.UserID, approve, txStart, nil); err != nil {
 			return Request{}, err
 		}
-		if _, err := s.start(ctx, tx, r.OrgID, requester, r.Role, r.Duration, r.Reason, r.ID); err != nil {
-			return Request{}, err
-		}
-		row, err := dbq.New(tx).RecordApproval(ctx, dbq.RecordApprovalParams{ID: r.ID, DecidedBy: &p.UserID})
-		return fromRow(row), err
+		return s.start(ctx, tx, r.OrgID, requester, r.Role, r.Duration, r.Reason, r.ID, &p.UserID)
 	})
 }
 
 // Deny refuses the pending request id, and with it every emergency access to the
-// organization for a day: it has the lock under which one starts. An organization that
+// organization for a day, or every entry of the parent organization without an approval
+// (MSPApprovalAfter): it has the lock under which one starts. An organization that
 // is being deleted refuses, as nothing can start there.
 func (s *Service) Deny(ctx context.Context, p principal.Principal, id uuid.UUID) (Request, error) {
 	return s.decide(ctx, p, id, deny, func(tx pgx.Tx, r Request) (Request, error) {
@@ -186,18 +184,33 @@ func read(ctx context.Context, tx pgx.Tx, id uuid.UUID, mine func(Request) bool)
 
 var errNoRequest = fmt.Errorf("support request not found: %w", apperr.ErrNotFound)
 
-// stillAllowed refuses a requester who has lost what a new request asks for. tx has
-// the lock of the account.
-func stillAllowed(ctx context.Context, tx pgx.Tx, orgID, requester uuid.UUID) error {
-	q := dbq.New(tx)
-	if _, err := q.LockInstanceAdmin(ctx, requester); errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotAdmin
-	} else if err != nil {
+// stillAllowed refuses a requester who has lost what a new request such as r asks for. tx
+// has the locks of the account and of the memberships.
+func stillAllowed(ctx context.Context, tx pgx.Tx, r Request, requester uuid.UUID) error {
+	if err := stillAdmin(ctx, tx, r, requester); err != nil {
 		return err
 	}
-	facts, err := q.RequestFacts(ctx, dbq.RequestFactsParams{OrgID: orgID, RequestedBy: requester})
+	facts, err := dbq.New(tx).RequestFacts(ctx, dbq.RequestFactsParams{OrgID: r.OrgID, RequestedBy: requester})
 	if err == nil && !facts.HasFactor {
 		err = ErrNoMFAFactor
+	}
+	return err
+}
+
+// stillAdmin refuses a requester who does not have the role any more by which r was made:
+// that of an instance admin says nothing about the parent organization, nor the other way
+// round.
+func stillAdmin(ctx context.Context, tx pgx.Tx, r Request, requester uuid.UUID) error {
+	if r.MSPName != "" {
+		parent, err := dbq.New(tx).MSPParent(ctx, dbq.MSPParentParams{OrgID: r.OrgID, UserID: requester})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && !parent.Admin {
+			return ErrNotParentAdmin
+		}
+		return err
+	}
+	_, err := dbq.New(tx).LockInstanceAdmin(ctx, requester)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotAdmin
 	}
 	return err
 }

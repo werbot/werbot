@@ -179,3 +179,43 @@ func TestSupportFooter(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, strings.Count(html, "If you did not expect this email, you can ignore it."))
 }
+
+// The text about an admin of the parent organization, for the customer. The window of the
+// approval has it word for word too.
+var mspScope = []string{"An MSP admin does not change your settings.",
+	"An MSP admin can see your resources, members, policies, settings, sessions and audit log; test connections that you have set up; " +
+		"connect to a resource only with access that a person in your organization gives" + supportViews,
+	"An MSP admin does not see passwords, keys and other secrets, the text of commands and queries outside a recording, " +
+		"or the full address of audit sinks and MCP servers.",
+	strings.Replace(supportCannot, "Support", "An MSP admin", 1),
+	"For daily work, invite the person as an ordinary member of your organization instead."}
+
+// TestMSPMailSaysWhatIsAllowed: both emails about an entry from the parent organization
+// name it, say word for word what its admin can and cannot do and never speak of support.
+func TestMSPMailSaysWhatIsAllowed(t *testing.T) {
+	for name, c := range map[string]struct{ subject, begin string }{
+		"support_access_requested": {"MSP North <2> requests access to Acme <1>", "There is no access until an owner approves"},
+		"msp_access_started":       {"MSP North <2> started access to Acme <1>", "No owner had to approve it, because standing access is on"},
+	} {
+		data := supportData()
+		data["msp"], data["ticket"] = "North <2>", ""
+		data["url"] = "https://w.example.test/x"
+		subject, html, err := Render(name, data)
+		require.NoError(t, err)
+		assert.Equal(t, c.subject, subject)
+		assert.Contains(t, html, "&lt;script&gt;x&lt;/script&gt;")
+		assert.NotContains(t, html, "<script>")
+		text := tag.ReplaceAllString(html, "")
+		for _, p := range mspScope {
+			assert.Contains(t, "\n"+text, "\n"+p+"\n", "%s: a paragraph of its own", name)
+		}
+		for _, s := range []string{"Sam of North &lt;2&gt;, the parent organization of Acme &lt;1&gt;", c.begin,
+			"every entry from North &lt;2&gt; needs an approval for 24 hours", "2026-12-23T10:00:00Z", data["url"]} {
+			assert.Contains(t, text+html, s, name)
+		}
+		assert.NotContains(t, strings.ToLower(text), "support", name)
+	}
+	data := supportData()
+	_, _, err := Render("msp_access_started", data)
+	assert.Error(t, err, "it needs the name of the parent")
+}

@@ -58,7 +58,7 @@ func (q *Queries) AccessNow(ctx context.Context, requestID *uuid.UUID) (AccessNo
 }
 
 const activeAccesses = `-- name: ActiveAccesses :many
-SELECT r.id, m.expires_at::timestamptz AS expires_at, r.requester_name, r.emergency
+SELECT r.id, m.expires_at::timestamptz AS expires_at, r.requester_name, r.emergency, r.msp_name
 FROM support_access_request r JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.granted_to AND m.support_request_id = r.id
 WHERE r.org_id = $1 AND r.status = 'active' AND m.support_request_id IS NOT NULL AND m.disabled_at IS NULL AND m.expires_at > now()
 ORDER BY m.expires_at, r.id
@@ -69,6 +69,7 @@ type ActiveAccessesRow struct {
 	ExpiresAt     time.Time
 	RequesterName string
 	Emergency     bool
+	MspName       string
 }
 
 // status and granted_to are for the indexes: the banner asks at every page of every
@@ -87,6 +88,7 @@ func (q *Queries) ActiveAccesses(ctx context.Context, orgID uuid.UUID) ([]Active
 			&i.ExpiresAt,
 			&i.RequesterName,
 			&i.Emergency,
+			&i.MspName,
 		); err != nil {
 			return nil, err
 		}
@@ -194,7 +196,7 @@ SELECT (status = 'denied')::bool AS denied,
        ((CASE status WHEN 'denied' THEN decided_at ELSE started_at END) + interval '24 hours')::timestamptz AS until
 FROM support_access_request
 WHERE org_id = $1 AND (emergency AND started_at > now() - interval '24 hours'
-    OR status = 'denied' AND decided_by IS NOT NULL AND decided_at > now() - interval '24 hours')
+    OR status = 'denied' AND msp_name = '' AND decided_by IS NOT NULL AND decided_at > now() - interval '24 hours')
 ORDER BY until DESC LIMIT 1
 `
 
@@ -205,7 +207,8 @@ type EmergencyBlockRow struct {
 
 // What closes the emergency access to the organization the longest: an emergency
 // access, from its start and whatever became of it, or a denial by an owner. A request
-// that is denied without somebody who did it counts as little as one that has expired.
+// that is denied without somebody who did it counts as little as one that has expired,
+// and one of the parent organization says nothing about support.
 // As RequestFacts it comes after the lock of the organization.
 func (q *Queries) EmergencyBlock(ctx context.Context, orgID uuid.UUID) (EmergencyBlockRow, error) {
 	row := q.db.QueryRow(ctx, emergencyBlock, orgID)
@@ -371,9 +374,9 @@ func (q *Queries) GetRequest(ctx context.Context, id uuid.UUID) (SupportAccessRe
 
 const insertRequest = `-- name: InsertRequest :one
 INSERT INTO support_access_request (org_id, requested_by, requester_name, requester_email, reason, ticket, role,
-    duration, emergency, expires_at)
+    duration, emergency, msp_name, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    make_interval(secs => $8::float8), $9, now() + make_interval(secs => $10::float8))
+    make_interval(secs => $8::float8), $9, $10, now() + make_interval(secs => $11::float8))
 ON CONFLICT (org_id, requested_by) WHERE status IN ('pending', 'active') DO NOTHING
 RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name
 `
@@ -388,6 +391,7 @@ type InsertRequestParams struct {
 	Role           string
 	DurationSecs   float64
 	Emergency      bool
+	MspName        string
 	DecisionSecs   float64
 }
 
@@ -403,6 +407,7 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (S
 		arg.Role,
 		arg.DurationSecs,
 		arg.Emergency,
+		arg.MspName,
 		arg.DecisionSecs,
 	)
 	var i SupportAccessRequest
@@ -697,6 +702,71 @@ func (q *Queries) LockTemporaryMember(ctx context.Context, arg LockTemporaryMemb
 	return i, err
 }
 
+const mSPParent = `-- name: MSPParent :one
+SELECT p.id, p.name, EXISTS (SELECT 1 FROM membership m WHERE m.org_id = p.id AND m.user_id = $1
+    AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL AND m.support_request_id IS NULL) AS admin
+FROM organization o JOIN organization p ON p.id = o.parent_id WHERE o.id = $2
+`
+
+type MSPParentParams struct {
+	UserID uuid.UUID
+	OrgID  uuid.UUID
+}
+
+type MSPParentRow struct {
+	ID    uuid.UUID
+	Name  string
+	Admin bool
+}
+
+// The parent of the organization, and whether the person is an enabled owner or admin
+// there; support of the parent is neither. After LockMemberships both stay so until the
+// transaction ends: a parent never changes. No row: the organization has none, or there is
+// no such organization.
+func (q *Queries) MSPParent(ctx context.Context, arg MSPParentParams) (MSPParentRow, error) {
+	row := q.db.QueryRow(ctx, mSPParent, arg.UserID, arg.OrgID)
+	var i MSPParentRow
+	err := row.Scan(&i.ID, &i.Name, &i.Admin)
+	return i, err
+}
+
+const mSPRefused = `-- name: MSPRefused :one
+SELECT EXISTS (SELECT 1 FROM support_access_request r
+    LEFT JOIN membership m ON m.support_request_id IS NOT NULL AND m.support_request_id = r.id AND m.disabled_reason = 'revoked'
+    WHERE r.org_id = $1 AND r.msp_name <> ''
+      AND r.created_at > now() - make_interval(secs => $2::float8) - interval '1 day' -- none is open for a day
+      AND CASE WHEN r.status = 'denied' THEN r.decided_at WHEN r.status = 'revoked' THEN r.expires_at ELSE m.disabled_at END
+        > now() - make_interval(secs => $2::float8))
+`
+
+type MSPRefusedParams struct {
+	OrgID      uuid.UUID
+	WithinSecs float64
+}
+
+// Whether an owner has denied a request of the parent or revoked an access of it, whoever
+// had it, within the time. The membership tells a revocation whose request nobody has
+// closed yet (endAccess).
+func (q *Queries) MSPRefused(ctx context.Context, arg MSPRefusedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mSPRefused, arg.OrgID, arg.WithinSecs)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const mSPStanding = `-- name: MSPStanding :one
+SELECT (msp_access = 'standing')::bool AS standing FROM org_setting WHERE org_id = $1 FOR SHARE
+`
+
+// Whether the parent enters without an approval. A change of the setting waits, or this
+// waits for it. No row: there are no settings, and the parent asks.
+func (q *Queries) MSPStanding(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, mSPStanding, orgID)
+	var standing bool
+	err := row.Scan(&standing)
+	return standing, err
+}
+
 const markMailFailed = `-- name: MarkMailFailed :one
 UPDATE support_access_request SET mail_failed_at = now() WHERE id = $1 AND mail_failed_at IS NULL
 RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name
@@ -783,6 +853,17 @@ func (q *Queries) OpenRequests(ctx context.Context, arg OpenRequestsParams) ([]S
 	return items, nil
 }
 
+const parentOf = `-- name: ParentOf :one
+SELECT parent_id FROM organization WHERE id = $1
+`
+
+func (q *Queries) ParentOf(ctx context.Context, orgID uuid.UUID) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, parentOf, orgID)
+	var parent_id *uuid.UUID
+	err := row.Scan(&parent_id)
+	return parent_id, err
+}
+
 const queueForEnd = `-- name: QueueForEnd :exec
 SELECT pg_advisory_xact_lock(support_end_queue($1::uuid, $2::uuid))
 `
@@ -797,43 +878,6 @@ type QueueForEndParams struct {
 func (q *Queries) QueueForEnd(ctx context.Context, arg QueueForEndParams) error {
 	_, err := q.db.Exec(ctx, queueForEnd, arg.OrgID, arg.UserID)
 	return err
-}
-
-const recordApproval = `-- name: RecordApproval :one
-UPDATE support_access_request SET decided_by = $1 WHERE id = $2 RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name
-`
-
-type RecordApprovalParams struct {
-	DecidedBy *uuid.UUID
-	ID        uuid.UUID
-}
-
-// After the start: the membership comes before the request.
-func (q *Queries) RecordApproval(ctx context.Context, arg RecordApprovalParams) (SupportAccessRequest, error) {
-	row := q.db.QueryRow(ctx, recordApproval, arg.DecidedBy, arg.ID)
-	var i SupportAccessRequest
-	err := row.Scan(
-		&i.ID,
-		&i.OrgID,
-		&i.RequestedBy,
-		&i.RequesterName,
-		&i.RequesterEmail,
-		&i.Reason,
-		&i.Ticket,
-		&i.Role,
-		&i.Duration,
-		&i.Emergency,
-		&i.Status,
-		&i.DecidedBy,
-		&i.DecidedAt,
-		&i.StartedAt,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.MailFailedAt,
-		&i.GrantedTo,
-		&i.MspName,
-	)
-	return i, err
 }
 
 const requestFacts = `-- name: RequestFacts :one
@@ -912,8 +956,8 @@ func (q *Queries) SessionsLeft(ctx context.Context) ([]SessionsLeftRow, error) {
 
 const startRequest = `-- name: StartRequest :one
 UPDATE support_access_request SET status = 'active', role = $1, duration = make_interval(secs => $2::float8),
-    started_at = now(), expires_at = $3, decided_at = coalesce(decided_at, now())
-WHERE id = $4 AND org_id = $5 AND requested_by = $6 AND status = 'pending' AND expires_at > now()
+    started_at = now(), expires_at = $3, decided_at = coalesce(decided_at, now()), decided_by = $4
+WHERE id = $5 AND org_id = $6 AND requested_by = $7 AND status = 'pending' AND expires_at > now()
 RETURNING id, org_id, requested_by, requester_name, requester_email, reason, ticket, role, duration, emergency, status, decided_by, decided_at, started_at, expires_at, created_at, mail_failed_at, granted_to, msp_name
 `
 
@@ -921,16 +965,20 @@ type StartRequestParams struct {
 	Role         string
 	DurationSecs float64
 	ExpiresAt    time.Time
+	DecidedBy    *uuid.UUID
 	ID           uuid.UUID
 	OrgID        uuid.UUID
 	RequestedBy  *uuid.UUID
 }
 
+// After the membership, which comes before the request. decided_by: the owner who approves
+// it (NULL: it starts without one).
 func (q *Queries) StartRequest(ctx context.Context, arg StartRequestParams) (SupportAccessRequest, error) {
 	row := q.db.QueryRow(ctx, startRequest,
 		arg.Role,
 		arg.DurationSecs,
 		arg.ExpiresAt,
+		arg.DecidedBy,
 		arg.ID,
 		arg.OrgID,
 		arg.RequestedBy,

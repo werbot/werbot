@@ -10,6 +10,7 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
+	"github.com/werbot/werbot/internal/supportaccess/dbq"
 )
 
 // requestVerb is the action of a new request.
@@ -18,6 +19,15 @@ func requestVerb(r Request) string {
 		return "emergency"
 	}
 	return "request"
+}
+
+// mode is how a request of a parent organization starts: by the approval of an owner, or
+// without one.
+func (r Request) mode() string {
+	if r.Standing {
+		return "standing"
+	}
+	return "approval"
 }
 
 // terms are what r asks for, for the events about it.
@@ -40,8 +50,17 @@ func auditInstance(ctx context.Context, tx pgx.Tx, r Request, actor *uuid.UUID, 
 	return write(ctx, tx, nil, r, actor, "instance.support_access."+verb, at, data, map[string]any{"org_id": r.OrgID})
 }
 
+// write writes the event, for a request of a parent organization with that one and
+// whether an owner decides about it (mode).
 func write(ctx context.Context, tx pgx.Tx, org *uuid.UUID, r Request, actor *uuid.UUID, action string, at time.Time, data, more map[string]any) error {
 	maps.Copy(more, data)
+	if r.MSPName != "" {
+		parent, err := dbq.New(tx).ParentOf(ctx, r.OrgID)
+		if err != nil {
+			return err
+		}
+		more["mode"], more["msp_parent_org_id"], more["msp_parent_org_name"] = r.mode(), parent, r.MSPName
+	}
 	e := auditlog.Event{OrgID: org, ActorUserID: actor, ActorKind: auditlog.ActorKind(actor), Action: action,
 		TargetType: "support_access_request", TargetID: r.ID.String(), Data: more, SupportRequestID: &r.ID, At: at}
 	if actor != nil {

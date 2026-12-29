@@ -25,9 +25,20 @@ func (s *Service) notify(ctx context.Context, tx pgx.Tx, r Request, owners []dbq
 	expires := r.ExpiresAt.UTC().Format(time.RFC3339)
 	template, title := "support_access_requested", "Support access requested"
 	text := fmt.Sprintf("%s requests %s access to %s for %s.", r.RequesterName, r.Role, r.OrgName, short(r.Duration))
-	if r.Emergency {
+	data := map[string]string{"org": r.OrgName, "requester": r.RequesterName,
+		"reason": r.Reason, "ticket": r.Ticket, "role": r.Role, "duration": short(r.Duration), "expires_at": expires, "url": url}
+	switch {
+	case r.Emergency:
 		template, title = "support_access_emergency", "Emergency support access"
 		text = fmt.Sprintf("%s started emergency %s access to %s until %s.", r.RequesterName, r.Role, r.OrgName, expires)
+	case r.MSPName != "":
+		data["msp"] = r.MSPName
+		title = "Access requested by MSP " + r.MSPName
+		text = fmt.Sprintf("%s of MSP %s requests %s access to %s for %s.", r.RequesterName, r.MSPName, r.Role, r.OrgName, short(r.Duration))
+		if r.Standing {
+			template, title = "msp_access_started", "Access by MSP "+r.MSPName+" started"
+			text = fmt.Sprintf("%s of MSP %s started %s access to %s until %s.", r.RequesterName, r.MSPName, r.Role, r.OrgName, expires)
+		}
 	}
 	if r.Ticket != "" {
 		text += " Ticket: " + r.Ticket + "."
@@ -36,8 +47,7 @@ func (s *Service) notify(ctx context.Context, tx pgx.Tx, r Request, owners []dbq
 	ids := make([]uuid.UUID, len(owners))
 	for i, o := range owners {
 		ids[i] = o.ID
-		if err := s.cfg.Emails.EnqueueRefTx(ctx, tx, o.Email, template, r.ID, map[string]string{"org": r.OrgName, "requester": r.RequesterName,
-			"reason": r.Reason, "ticket": r.Ticket, "role": r.Role, "duration": short(r.Duration), "expires_at": expires, "url": url}); err != nil {
+		if err := s.cfg.Emails.EnqueueRefTx(ctx, tx, o.Email, template, r.ID, data); err != nil {
 			return err
 		}
 	}

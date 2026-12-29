@@ -110,7 +110,7 @@ func respond[T any](res *T, err error) (*connect.Response[T], error) {
 func toProto(r Request, p principal.Principal) *werbotv1.SupportAccessRequest {
 	out := &werbotv1.SupportAccessRequest{Id: r.ID.String(), OrgId: r.OrgID.String(), OrgName: r.OrgName, RequestedBy: rpcid.String(r.RequestedBy),
 		RequesterName: r.RequesterName, Reason: r.Reason, Ticket: r.Ticket, Role: werbotv1.Role(werbotv1.Role_value["ROLE_"+strings.ToUpper(r.Role)]), Duration: durationpb.New(r.Duration),
-		Emergency: r.Emergency, Status: r.Status, ExpiresAt: timestamppb.New(r.ExpiresAt), CreatedAt: timestamppb.New(r.CreatedAt), MailFailed: r.MailFailed}
+		Emergency: r.Emergency, Status: r.Status, ExpiresAt: timestamppb.New(r.ExpiresAt), CreatedAt: timestamppb.New(r.CreatedAt), MailFailed: r.MailFailed, MspName: r.MSPName}
 	if p.InstanceAdmin {
 		out.RequesterEmail = r.RequesterEmail
 	}

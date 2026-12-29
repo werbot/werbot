@@ -25,7 +25,12 @@ type NewRequest struct {
 	Role               string // principal.RoleAdmin or RoleMember
 	Duration           time.Duration
 	Emergency          bool
+
+	msp *mspEntry // of an admin of the parent organization (EnterMSP); nil: support of the installation
 }
+
+// atOnce reports whether the access starts without an owner's approval.
+func (in NewRequest) atOnce() bool { return in.Emergency || in.standing() }
 
 // RequestAccess is Create for the caller, an instance admin, who is in.RequestedBy
 // whatever it was, at most RequestLimit times within RequestWindow for one
@@ -39,6 +44,20 @@ func (s *Service) RequestAccess(ctx context.Context, in NewRequest) (Request, er
 	}
 	p, _ := principal.From(ctx)
 	in.RequestedBy = p.UserID
+	return s.counted(ctx, in, func(tx pgx.Tx) (Request, error) {
+		// Once more, under the lock: an emergency access has no other check of it.
+		if _, err := dbq.New(tx).LockInstanceAdmin(ctx, in.RequestedBy); errors.Is(err, pgx.ErrNoRows) {
+			return Request{}, fmt.Errorf("instance admin required: %w", apperr.ErrPermissionDenied)
+		} else if err != nil {
+			return Request{}, err
+		}
+		return s.createTold(ctx, tx, in)
+	})
+}
+
+// counted runs fn, which makes the request in, in a transaction of its own (about) when
+// the person has not asked too often (RequestLimit).
+func (s *Service) counted(ctx context.Context, in NewRequest, fn func(tx pgx.Tx) (Request, error)) (Request, error) {
 	// It commits on its own, before the transaction: a refused request counts.
 	ok, err := rate.Allow(ctx, s.cfg.Pool, "support_request:"+in.RequestedBy.String()+":"+in.OrgID.String(), RequestLimit, RequestWindow)
 	if err != nil {
@@ -48,24 +67,22 @@ func (s *Service) RequestAccess(ctx context.Context, in NewRequest) (Request, er
 		return Request{}, ErrTooManyRequests
 	}
 	s.endOver(ctx, in.OrgID, in.RequestedBy)
-	return s.about(ctx, in.OrgID, in.RequestedBy, func(tx pgx.Tx) (Request, error) {
-		// Once more, under the lock: an emergency access has no other check of it.
-		if _, err := dbq.New(tx).LockInstanceAdmin(ctx, in.RequestedBy); errors.Is(err, pgx.ErrNoRows) {
-			return Request{}, fmt.Errorf("instance admin required: %w", apperr.ErrPermissionDenied)
-		} else if err != nil {
-			return Request{}, err
-		}
-		out, err := s.Create(ctx, tx, in)
-		if err != nil {
-			return Request{}, err
-		}
-		return out, auditInstance(ctx, tx, out, out.RequestedBy, requestVerb(out), txStart, terms(out))
-	})
+	return s.about(ctx, in.OrgID, in.RequestedBy, fn)
+}
+
+// createTold is Create with the event in the audit log of the installation.
+func (s *Service) createTold(ctx context.Context, tx pgx.Tx, in NewRequest) (Request, error) {
+	out, err := s.Create(ctx, tx, in)
+	if err != nil {
+		return Request{}, err
+	}
+	return out, auditInstance(ctx, tx, out, out.RequestedBy, requestVerb(out), txStart, terms(out))
 }
 
 // Create makes the request in and tells the enabled owners, in the caller's tx, which
-// runs as werbot_system; an emergency request starts at once (start). It takes the
-// locks of its transaction in the order account, organization, membership, request.
+// runs as werbot_system; an emergency request and one of a parent organization that needs
+// no approval start at once (start). It takes the locks of its transaction in the order
+// account, organization, membership, request.
 // Whether the person may support the organization at all is for the caller to check.
 func (s *Service) Create(ctx context.Context, tx pgx.Tx, in NewRequest) (Request, error) {
 	in.Reason, in.Ticket = strings.TrimSpace(in.Reason), strings.TrimSpace(in.Ticket)
@@ -74,6 +91,9 @@ func (s *Service) Create(ctx context.Context, tx pgx.Tx, in NewRequest) (Request
 	}
 	who, err := lock(ctx, tx, in.OrgID, in.RequestedBy)
 	if err != nil {
+		return Request{}, err
+	}
+	if err := in.readMSP(ctx, tx); err != nil {
 		return Request{}, err
 	}
 	if err := s.closeExpired(ctx, tx, in.OrgID, in.RequestedBy); err != nil {
@@ -87,13 +107,14 @@ func (s *Service) Create(ctx context.Context, tx pgx.Tx, in NewRequest) (Request
 	if err != nil {
 		return Request{}, err
 	}
+	r.Standing = in.standing()
 	data := terms(r)
 	data["reason"] = r.Reason
 	if err := audit(ctx, tx, r, r.RequestedBy, requestVerb(r), txStart, data); err != nil {
 		return Request{}, err
 	}
-	if r.Emergency {
-		if r, err = s.start(ctx, tx, r.OrgID, in.RequestedBy, r.Role, r.Duration, r.Reason, r.ID); err != nil {
+	if in.atOnce() {
+		if r, err = s.start(ctx, tx, r.OrgID, in.RequestedBy, r.Role, r.Duration, r.Reason, r.ID, nil); err != nil {
 			return Request{}, err
 		}
 	}
@@ -141,7 +162,7 @@ func emergencyOpen(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
 func insert(ctx context.Context, tx pgx.Tx, in NewRequest, who dbq.LockRequesterRow) (Request, error) {
 	row, err := dbq.New(tx).InsertRequest(ctx, dbq.InsertRequestParams{OrgID: in.OrgID, RequestedBy: &in.RequestedBy, RequesterName: shownName(who),
 		RequesterEmail: who.Email, Reason: in.Reason, Ticket: in.Ticket, Role: in.Role, DurationSecs: in.Duration.Seconds(),
-		Emergency: in.Emergency, DecisionSecs: DecisionTTL.Seconds()})
+		Emergency: in.Emergency, MspName: in.mspName(), DecisionSecs: DecisionTTL.Seconds()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Request{}, ErrOpenRequest
 	}
@@ -155,9 +176,9 @@ func (s *Service) admit(in NewRequest, facts dbq.RequestFactsRow, owners int) er
 		return ErrAlreadyMember
 	case !facts.HasFactor:
 		return ErrNoMFAFactor
-	case !in.Emergency:
+	case !in.atOnce():
 		return nil
-	case !facts.EmergencyAllowed:
+	case in.Emergency && !facts.EmergencyAllowed:
 		return ErrEmergencyDisabled
 	case !s.cfg.MailDelivery:
 		return ErrNoMailDelivery
