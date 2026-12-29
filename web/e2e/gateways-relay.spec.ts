@@ -80,7 +80,7 @@ test('relay switch keeps the addresses and the address form keeps the switch', a
 	// saving the addresses leaves the switch alone
 	await drawer.getByLabel(en.gateways_ssh_address_label).fill('gw2.example.test:2222');
 	const updated = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.GatewayService/UpdateGateway'));
-	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
+	await drawer.locator('form', { has: page.getByLabel(en.gateways_ssh_address_label) }).getByRole('button', { name: en.gateways_ssh_address_save }).click();
 	expect((await updated).ok()).toBe(true);
 	await page.reload();
 	await page.getByRole('button', { name: POOL, exact: true }).click();
