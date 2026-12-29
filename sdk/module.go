@@ -155,6 +155,8 @@ type Host interface {
 	AddAuditSink(k AuditSinkKind)
 	// Identity is the core identity service; usable from Init on.
 	Identity() Identity
+	// Orgs manages the children of the caller's organization (orgs.go); usable from Init on.
+	Orgs() Orgs
 	// Approvals is the core approval service; usable from Init on.
 	Approvals() Approvals
 	// WebURL is the address of the web UI (WERBOT_WEB_URL) without a

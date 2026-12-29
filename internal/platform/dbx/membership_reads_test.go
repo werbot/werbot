@@ -70,6 +70,7 @@ var membershipReads = map[string]membershipRead{
 
 	"internal/limits/queries.sql CountHumans": {permanent, "support takes no place"},
 
+	"internal/modules/orgs.go parentName":     {permanent, "support of the parent does not manage its children"},
 	"internal/modules/services.go recipients": {permanent, "mail of modules by role"},
 
 	"internal/orglife/exportrows.go writeRows":           {permanent, "support is not among the exported users"},

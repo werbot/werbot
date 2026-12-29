@@ -18,12 +18,18 @@ import (
 // The functions of this file work in the caller's tx, which runs as
 // werbot_system. The caller checks who may run them and audits who did it.
 
+// CheckOrganizationName is apperr.ErrInvalidArgument for what cannot be the name of an
+// organization (checkName): for a caller who counts something before CreateOrganization.
+func (s *Service) CheckOrganizationName(name string) error {
+	return s.checkName("organization name", name)
+}
+
 // CreateOrganization creates the organization name with default settings and
 // returns its id; ownerUserID becomes its owner, uuid.Nil leaves it without
-// members. ErrInvalidArgument: checkName refuses the name. ErrNotFound: the account of the
+// members. ErrInvalidArgument: CheckOrganizationName refuses the name. ErrNotFound: the account of the
 // owner is gone.
 func (s *Service) CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error) {
-	if err := s.checkName("organization name", name); err != nil {
+	if err := s.CheckOrganizationName(name); err != nil {
 		return uuid.Nil, err
 	}
 	st := newStore(tx)

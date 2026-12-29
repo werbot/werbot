@@ -28,7 +28,7 @@ import (
 // werbotImplemented method of its package, so a minor release may add methods.
 var sealed = []string{
 	"Host", "GatewayHost", "Auth", "Identity", "Approvals", "Access", "Policy", "Sessions", "LLM",
-	"Credentials", "Usage", "Limits", "Jobs", "Leader", "Metrics", "Counter", "Gauge", "Histogram",
+	"Credentials", "Usage", "Limits", "Orgs", "Jobs", "Leader", "Metrics", "Counter", "Gauge", "Histogram",
 	"gateway.GateControl", "recordings.Store", "secrets.Auth", "secrets.WorkloadIdentity", "secrets.Dialer",
 }
 
@@ -83,7 +83,7 @@ func interfacesOf(f *ast.File) map[string]bool {
 }
 
 func TestSDKInterfacesClassified(t *testing.T) {
-	assert.Len(t, sealed, 23)
+	assert.Len(t, sealed, 24)
 	assert.Len(t, module, 21)
 	got := sdkInterfaces(t)
 	assert.Len(t, got, len(sealed)+len(module), "every exported sdk interface is classified")

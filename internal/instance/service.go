@@ -119,7 +119,7 @@ func (s *Service) CreateOrganization(ctx context.Context, name, ownerEmail strin
 		if err := stillAdmin(ctx, tx, p, err); err != nil {
 			return err
 		}
-		if err := auditOrgCreate(ctx, tx, p, id, name); err != nil {
+		if err := AuditOrgCreate(ctx, tx, p, id, name, nil); err != nil {
 			return err
 		}
 		created, err := organizations(ctx, q, dbq.ListOrganizationsParams{ID: &id, RowLimit: 1})
@@ -285,12 +285,6 @@ func stillAdmin(ctx context.Context, tx pgx.Tx, p principal.Principal, err error
 		return lost
 	}
 	return err
-}
-
-// auditOrgCreate records instance.org.create for the organization id.
-func auditOrgCreate(ctx context.Context, tx pgx.Tx, p principal.Principal, id uuid.UUID, name string) error {
-	return audit(ctx, tx, p, auditlog.Event{Action: "instance.org.create", TargetType: "organization", TargetID: id.String(),
-		Data: map[string]any{"org_id": id.String(), "name": name}})
 }
 
 // audit writes e by p; without e.OrgID it is an event of the installation.

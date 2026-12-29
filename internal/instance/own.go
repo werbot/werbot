@@ -54,7 +54,7 @@ func (s *Service) CreateOwnOrganization(ctx context.Context, name string) (uuid.
 			TargetID: id.String(), Data: map[string]any{"name": name}}); err != nil {
 			return err
 		}
-		return auditOrgCreate(ctx, tx, p, id, name)
+		return AuditOrgCreate(ctx, tx, p, id, name, nil)
 	})
 	if err != nil {
 		return uuid.Nil, err
@@ -89,4 +89,14 @@ func (s *Service) admitUser(ctx context.Context, user uuid.UUID) error {
 		err = fmt.Errorf("too many organizations created, try again later: %w", apperr.ErrResourceExhausted)
 	}
 	return err
+}
+
+// AuditOrgCreate records instance.org.create by p for the organization id, a child of
+// parent (nil: it has none).
+func AuditOrgCreate(ctx context.Context, tx pgx.Tx, p principal.Principal, id uuid.UUID, name string, parent *uuid.UUID) error {
+	data := map[string]any{"org_id": id.String(), "name": name}
+	if parent != nil {
+		data["parent_id"] = parent.String()
+	}
+	return audit(ctx, tx, p, auditlog.Event{Action: "instance.org.create", TargetType: "organization", TargetID: id.String(), Data: data})
 }

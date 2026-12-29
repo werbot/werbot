@@ -49,10 +49,10 @@ var plainNames = map[string]string{
 	"internal/identity/oauth": "[claimOrg] [claimRun] act agent_id client_id expires_at flow hostname label pkce reason " +
 		"redirect_uris resource_id scope sub", // redirect_uris: eventFor cuts them
 	"internal/identity/oidclogin": "allow_signup enabled idp_id issuer name subject",
-	"internal/instance":           "email name org_creation org_id",
+	"internal/instance":           "email name org_creation org_id parent_id",
 	"internal/inventory": "at base_type ca_generation cert_sha256 client_ip detail domain expires_at fingerprint gateway_id hash host_id hostname " +
 		"instance_id instances max_uses minimum name new new_hash not_after old_hash relay serial sessions sessions_unconfirmed ssh_address status token_id tool type ws_url",
-	"internal/modules":   "aud exp iat iss jti nbf sub",
+	"internal/modules":   "aud child_id exp iat iss jti limit msp_parent_org_id msp_parent_org_name name nbf owner_email sub value",
 	"internal/orgdomain": "domain reason",
 	"internal/orglife": "accounts bucket by bytes code complete deleted_at deleted_by emptied endpoint exports hooks_failed left " +
 		"module modules modules_left modules_left_complete name new_skipped_recordings objects objects_locked org_id " +

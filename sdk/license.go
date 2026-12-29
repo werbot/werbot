@@ -28,13 +28,14 @@ const (
 	FeaturePolicySimulation  Feature = "policy_simulation"
 	FeatureAIAssistant       Feature = "ai_assistant"
 	FeatureCloud             Feature = "cloud"
+	FeatureMSP               Feature = "msp"
 )
 
 var features = []Feature{
 	FeatureSAML, FeatureLDAP, FeatureSCIM, FeatureSSF, FeatureApprovalChains, FeatureOnCall, FeatureChatOps,
 	FeatureITSM, FeatureSIEM, FeatureCloudSecrets, FeatureDynamicDBUsers, FeatureRotation, FeatureModeratedSessions,
 	FeaturePIIMasking, FeatureWORM, FeatureKMS, FeatureAccessReviews, FeatureComplianceReports,
-	FeaturePolicySimulation, FeatureAIAssistant, FeatureCloud,
+	FeaturePolicySimulation, FeatureAIAssistant, FeatureCloud, FeatureMSP,
 }
 
 // Features returns every feature key Module.Features may name.
