@@ -145,6 +145,20 @@ func (s *sqlOf) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error)
 	return nil, errors.New("recorded")
 }
 
+// genericPlan is the plan of sql, whose $n have no values, as text.
+func genericPlan(t *testing.T, conn *pgx.Conn, sql string) string {
+	t.Helper()
+	// The simple protocol sends $n unbound, as GENERIC_PLAN needs.
+	res, err := conn.PgConn().Exec(bg, "EXPLAIN (GENERIC_PLAN, COSTS OFF) "+sql).ReadAll()
+	require.NoError(t, err)
+	var plan strings.Builder
+	for _, row := range res[0].Rows {
+		plan.Write(row[0])
+		plan.WriteByte('\n')
+	}
+	return plan.String()
+}
+
 // The active-set check must stay O(rows + ids) under a generic plan too.
 func TestEndMissingPlanIsHashed(t *testing.T) {
 	e := setup(t)
@@ -154,15 +168,8 @@ func TestEndMissingPlanIsHashed(t *testing.T) {
 	conn, err := e.pool.Acquire(bg)
 	require.NoError(t, err)
 	defer conn.Release()
-	// The simple protocol sends $n unbound, as GENERIC_PLAN needs.
-	res, err := conn.Conn().PgConn().Exec(bg, "EXPLAIN (GENERIC_PLAN, COSTS OFF) "+rec.sql).ReadAll()
-	require.NoError(t, err)
-	var plan strings.Builder
-	for _, row := range res[0].Rows {
-		plan.Write(row[0])
-		plan.WriteByte('\n')
-	}
-	assert.Contains(t, plan.String(), "hashed SubPlan", plan.String())
+	plan := genericPlan(t, conn.Conn(), rec.sql)
+	assert.Contains(t, plan, "hashed SubPlan", plan)
 }
 
 func TestEndMissingLargeActiveSet(t *testing.T) {

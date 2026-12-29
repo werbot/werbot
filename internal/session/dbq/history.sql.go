@@ -180,7 +180,7 @@ SELECT s.id, s.started_at, coalesce(r.sponsor_user_id, s.user_id)::uuid AS user_
        coalesce(s.classes, '{}')::text[] AS classes, s.client_ip,
        coalesce((SELECT a.data->>'db_name' FROM audit_event a
                  WHERE a.org_id = s.org_id AND a.action = 'session.start' AND a.data->>'session_id' = s.id::text
-                   AND a.created_at BETWEEN s.started_at - interval '1 minute' AND s.started_at + interval '1 minute'
+                   AND a.created_at BETWEEN (SELECT s.started_at - interval '1 minute') AND (SELECT s.started_at + interval '1 minute')
                  ORDER BY a.created_at, a.id LIMIT 1), '')::text AS db_name
 FROM session s
 LEFT JOIN agent_run r ON r.id = s.agent_run_id AND r.org_id = s.org_id
@@ -219,7 +219,9 @@ type HistorySessionsRow struct {
 // Allowed sessions. An agent's session names its run, the run's agent and its
 // sponsor as the user. db_name is that of the session.start audit row the
 // start statement wrote (data.session_id); created_at within a minute of
-// started_at keeps the lookup to one partition.
+// started_at keeps the lookup to one partition and few rows. Each bound is a
+// subquery: row-level security keeps one computed in the comparison away from
+// the index.
 func (q *Queries) HistorySessions(ctx context.Context, arg HistorySessionsParams) ([]HistorySessionsRow, error) {
 	rows, err := q.db.Query(ctx, historySessions,
 		arg.OrgID,
