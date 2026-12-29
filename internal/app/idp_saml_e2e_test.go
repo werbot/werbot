@@ -5,6 +5,8 @@ import (
 	"encoding/pem"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/connector/console"
+	"github.com/werbot/werbot/internal/samlidp"
 	"github.com/werbot/werbot/internal/samlidp/samltest"
 )
 
@@ -126,6 +129,45 @@ func TestSAMLConsoleE2E(t *testing.T) {
 	require.NoError(t, err)
 	emailRefused("a changed email")
 	signInTo(t, a.apps, gcp, &werbotv1.OpenConsoleRequest{ResourceId: gcpID.String()})
+}
+
+// The same sign-in from the cloud when the users reach only `werbot web`: the metadata, the
+// request in both bindings, from the site of the cloud, and the page that answers it.
+func TestSAMLConsoleThroughWeb(t *testing.T) {
+	a := startServerAt(t, freeAddr(t), freeAddr(t))
+	azure := startSP(t, azureEntity)
+	id := a.addConsoleOf(t, azure)
+	a.verifyEmail(t)
+	info := a.idpInfo(t)
+	require.Equal(t, a.url+"/saml/"+a.orgID(t).String()+"/metadata", info.GetMetadataUrl())
+	azure.learn(t, info.GetMetadataUrl())
+	require.Len(t, azure.certs, 1)
+
+	got := signInTo(t, a.apps, azure, a.consolePage(t, azure.redirected(t, a.web)))
+	assert.Equal(t, azure.request(), got.InResponseTo)
+	assert.Equal(t, a.alice, got.NameID)
+	assert.Equal(t, relayState, got.relayState)
+
+	post := func(doc string) (int, string) {
+		form := samltest.PostParams(doc, relayState).Encode()
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, a.url+"/saml/"+a.orgID(t).String()+"/sso", strings.NewReader(form))
+		require.NoError(t, err)
+		r.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Origin": {azure.URL}, "Sec-Fetch-Site": {"cross-site"}}
+		res, err := http.DefaultTransport.RoundTrip(r)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		return res.StatusCode, res.Header.Get("Location")
+	}
+	doc := samltest.AuthnRequest("_posted", azureEntity, azure.URL+"/acs")
+	code, location := post(doc + strings.Repeat(" ", samlidp.MaxRequestBytes-len(doc)))
+	require.Equal(t, http.StatusSeeOther, code, "the largest request")
+	page, err := url.Parse(location)
+	require.NoError(t, err)
+	req := a.consolePage(t, page)
+	assert.Equal(t, id.String(), req.GetResourceId())
+	assert.Equal(t, "_posted", signInTo(t, a.apps, azure, req).InResponseTo)
+	code, _ = post(doc + strings.Repeat(" ", 4*samlidp.MaxRequestBytes))
+	assert.Equal(t, http.StatusBadRequest, code, "too large: the answer of the server")
 }
 
 // An MFA rule holds for a console with the factor that the browser session

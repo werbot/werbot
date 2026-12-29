@@ -42,15 +42,25 @@ const (
 // with the apps domain, and no gateway process: nothing can use the tunnel.
 // front only answers where the helpers of the apps stack look for a gateway.
 func startServerOnly(t *testing.T) *appsStack {
+	addr := freeAddr(t)
+	return startServerAt(t, addr, addr)
+}
+
+// startServerAt is startServerOnly with the server on addr and its users on public: when
+// that is another address, `werbot web` runs there and every client goes through it.
+func startServerAt(t *testing.T, addr, public string) *appsStack {
 	t.Helper()
 	ctx := context.Background()
 	pool, dbURL := dbtest.New(t)
-	addr := freeAddr(t)
 	r := startRun(t, []string{"server"}, env(map[string]string{
-		"WERBOT_DATABASE_URL": dbURL, "WERBOT_HTTP_ADDR": addr, "WERBOT_PUBLIC_URL": "http://" + addr,
+		"WERBOT_DATABASE_URL": dbURL, "WERBOT_HTTP_ADDR": addr, "WERBOT_PUBLIC_URL": "http://" + public,
 		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": freeAddr(t), "WERBOT_DATA_DIR": t.TempDir(),
 		"WERBOT_ENV": "development",
 	})).healthy(t)
+	if public != addr {
+		r = startRun(t, []string{"web"}, env(map[string]string{"WERBOT_HTTP_ADDR": public, // of the replica here, web does not read it
+			"WERBOT_WEB_ADDR": public, "WERBOT_WEB_API_URL": r.api})).healthy(t)
+	}
 
 	hc, _ := jarClient(t, http.DefaultTransport)
 	auth := werbotv1connect.NewAuthServiceClient(hc, r.api)

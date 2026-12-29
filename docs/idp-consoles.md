@@ -23,7 +23,7 @@ We have not tried this page with a real cloud yet. The addresses and limits come
 - You are an owner or an admin. Only an owner changes the signing key.
 - With a second factor, Werbot asks for it when you create a console and when you change its addresses, NameID format, attributes or tenant. A new name or new labels need none ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)).
 - For Azure every person needs a [verified email](#consoles-that-need-a-verified-email) in Werbot. Without SMTP on the server many cannot get one.
-- `WERBOT_PUBLIC_URL` is an `https://` address that the browsers of your users reach. The SAML addresses are below it, at `/saml/<organization id>/`. `werbot-server web` does not pass this path on: with a [separate web UI](web.md) the browsers need the address of the server too.
+- `WERBOT_PUBLIC_URL` is an `https://` address that the browsers of your users reach. The SAML addresses are below it, at `/saml/<organization id>/`. With a [separate web UI](web.md) they still begin with `WERBOT_PUBLIC_URL`, not with the address of the UI. `werbot-server web` passes this path on to the server, so the load balancer of `WERBOT_PUBLIC_URL` may send it to either of them.
 - A new `WERBOT_PUBLIC_URL` changes the entity ID and the sign-in URL. Set up every cloud again after such a change.
 - The clock of the server is right. An assertion is valid from one minute before it is made until five minutes after.
 - The cloud keeps an administrator who can sign in without Werbot.

@@ -86,8 +86,9 @@ func parseAPIURL(s string) (*url.URL, error) {
 const connectPrefix = "/werbot."
 
 // apiPrefixes are the paths proxied to the API server: Connect, /api/, the
-// OAuth authorization server of the CLI and the SSH relay.
-var apiPrefixes = []string{connectPrefix, "/api/", "/oauth/", "/.well-known/", "/v1/ssh/"}
+// OAuth authorization server of the CLI, the SAML identity provider and the SSH
+// relay. TestWebProxiesServerPaths holds them against the routes of the server.
+var apiPrefixes = []string{connectPrefix, "/api/", "/oauth/", "/.well-known/", "/saml/", "/v1/ssh/"}
 
 // mcpPath is the remote MCP endpoint of the API server and installPath its
 // gateway install script: each is proxied as this exact path only.

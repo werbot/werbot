@@ -37,6 +37,8 @@ func TestWebCrossOriginProtection(t *testing.T) {
 		{"foreign Origin without Sec-Fetch-Site", "POST", rpc, map[string]string{"Origin": "https://other.example.test"}, false},
 		{"origin of the API server", "POST", rpc, map[string]string{"Origin": upstream.URL}, false},
 		{"SAML callback", "POST", "/api/sso/saml/callback", cross, true},
+		{"SAML request", "POST", "/saml/00000000-0000-7000-8000-000000000001/sso", cross, true},
+		{"another SAML path", "POST", "/saml/00000000-0000-7000-8000-000000000001/metadata", cross, false},
 		{"mcp", "POST", "/mcp", cross, true},
 	} {
 		before := calls.Load()
