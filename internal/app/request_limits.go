@@ -22,6 +22,7 @@ import (
 var endAccess = map[string]bool{
 	werbotv1connect.AuthServiceLogoutProcedure:                 true,
 	werbotv1connect.AuthServiceGetSessionProcedure:             true, // without it nobody gets to a page
+	werbotv1connect.SystemServiceGetFeaturesProcedure:          true, // without it the menu has no functions
 	werbotv1connect.AuthServiceListMyOrganizationsProcedure:    true,
 	werbotv1connect.AuthServiceSwitchOrganizationProcedure:     true,
 	werbotv1connect.AuthServiceBeginStepUpProcedure:            true,
@@ -39,8 +40,10 @@ var endAccess = map[string]bool{
 }
 
 // operatorServices are the services of who runs the installation, whatever happens in the
-// organization they are signed in to. The second one is of werbot-ee.
-var operatorServices = []string{"/" + werbotv1connect.InstanceServiceName + "/", "/werbot.ee.v1.CloudOperatorService/"}
+// organization they are signed in to. The last two are of werbot-ee: the console, and the
+// list of the plans, without which its pages do not open.
+var operatorServices = []string{"/" + werbotv1connect.InstanceServiceName + "/", "/" + werbotv1connect.LicenseServiceName + "/",
+	"/werbot.ee.v1.CloudOperatorService/", "/werbot.ee.v1.CloudService/ListPlans"}
 
 // endsAccess reports whether path has the second bucket of ratelimit.Middleware.
 func endsAccess(path string) bool {

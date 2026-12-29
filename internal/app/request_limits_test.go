@@ -232,7 +232,7 @@ func TestMemberLoopLeavesTheOwner(t *testing.T) {
 }
 
 // TestEndsAccessNames: every name exists, and who has a second factor can give it for what asks
-// for one. CloudOperatorService is of werbot-ee.
+// for one. CloudOperatorService and CloudService are of werbot-ee.
 func TestEndsAccessNames(t *testing.T) {
 	exists := func(path string) bool {
 		d, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(strings.ReplaceAll(strings.Trim(path, "/"), "/", ".")))
@@ -248,11 +248,12 @@ func TestEndsAccessNames(t *testing.T) {
 	}
 	assert.Positive(t, asks)
 	assert.True(t, endsAccess(werbotv1connect.AuthServiceBeginStepUpProcedure) && endsAccess(werbotv1connect.AuthServiceCompleteStepUpProcedure))
-	assert.True(t, exists(operatorServices[0]))
+	assert.True(t, exists(operatorServices[0]) && exists(operatorServices[1]))
 	assert.True(t, endsAccess(werbotv1connect.InstanceServiceSuspendOrganizationProcedure))
 	assert.True(t, endsAccess("/werbot.ee.v1.CloudOperatorService/ListAbuse"))
+	assert.True(t, endsAccess("/werbot.ee.v1.CloudService/ListPlans"))
 	assert.False(t, exists("/werbot.v1.AuthService/Gone"), "control")
-	for _, path := range []string{listTeams, "/werbot.v1.AuthService/", "/werbot.v1.AuthService/Logout/", "/werbot.ee.v1.CloudOperatorServices/X", "/api/exports/x", ""} {
+	for _, path := range []string{listTeams, "/werbot.v1.AuthService/", "/werbot.v1.AuthService/Logout/", "/werbot.ee.v1.CloudOperatorServices/X", "/werbot.ee.v1.CloudService/GetPlan", "/api/exports/x", ""} {
 		assert.False(t, endsAccess(path), path)
 	}
 }
