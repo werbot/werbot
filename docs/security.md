@@ -54,11 +54,9 @@ Each rpm and the metadata of both repositories at `https://pkg.werbot.com` are s
 
 Fingerprints, as `gpg --show-keys --fingerprint gpg.key` prints them:
 
-- Primary key (certifies, kept offline): not published yet.
-- First signing subkey (signs the releases): not published yet.
-- Second signing subkey (the reserve): not published yet.
-
-They are added here and on the website before the first release that ships the packages.
+- Primary key (certifies, kept offline): `CDEF A542 2EF4 16BF 6039  5EDB 469C 2173 7E31 A0AB`
+- First signing subkey (signs the releases): `A573 1D60 9E3E CCFC 6C47  AA8A AF25 BAF0 3F81 1C86`
+- Second signing subkey (the reserve): `D4A8 ED48 43BA 5A41 5018  73EB C862 781E AA8A BF49`
 
 Compare the fingerprints of `gpg.key` with these before you trust the key. `dnf` shows the fingerprint of a signing subkey when it imports a key, `gpg` shows all three. `apt-get` and `dnf` then refuse a package or an index that this key did not sign ([gateway-install.md](gateway-install.md#packages)). How the key is made, kept and rotated: [pkg-repo.md](maintainers/pkg-repo.md) and [pkg-repo-upkeep.md](maintainers/pkg-repo-upkeep.md). `install.sh` downloads no key: the server serves it with the public key of its own release inside, so the key and the script come from one place.
 

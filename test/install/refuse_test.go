@@ -3,7 +3,6 @@
 package install
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,9 +12,10 @@ import (
 const ownUnit = "/etc/systemd/system/werbot-gateway.service"
 
 // TestInstallRefusedBeforeChange: each of these refusals ends with 1 and its text before anything on the
-// machine changes (the names under /etc, /usr, /var, /root and /opt stay the same): no key in the script and
-// no --repo-key, a key file that is no key or does not exist, and a unit of the user that would replace the
-// unit of the package. The unit stays as it is; after it is moved away the same call installs (control).
+// machine changes (the names under /etc, /usr, /var, /root and /opt stay the same): a key file that is no key or
+// does not exist, and a unit of the user that would replace the unit of the package. The unit stays as it is;
+// after it is moved away the same call installs (control). Before them, a repository that the key of the server
+// did not sign is refused and leaves nothing installed.
 func TestInstallRefusedBeforeChange(t *testing.T) {
 	t.Parallel()
 	s := needStand(t)
@@ -23,21 +23,13 @@ func TestInstallRefusedBeforeChange(t *testing.T) {
 	m := s.newMachine(t, debian, "refused")
 	m.sh(`echo "mine" > /srv/notakey.asc`)
 
-	// without --repo-key the key of the server decides: it has none until the owner commits deploy/pkg/werbot.asc
-	// (refusal before any change); with one it is not the key that signed the test repository
-	script := string(s.script(t))
-	keyless := strings.Contains(script, "\nWERBOT_KEY=''\n")
-	require.True(t, keyless || strings.Contains(script, "\nWERBOT_KEY='-----BEGIN PGP PUBLIC KEY BLOCK-----"), "the script carries no key or a PGP block, nothing else")
-	t.Logf("the served script has a key: %v", !keyless)
-	if keyless {
-		m.requireRefused(s, p, "no key", "this server was built without the key of the package repository", "--repo", repoURL)
-	} else {
-		out, code, _ := m.installRaw(s, "--token", p.token, "--repo", repoURL)
-		assert.Equal(t, 1, code, out)
-		assert.Contains(t, out, "cannot install werbot from "+repoURL)
-		assert.Regexp(t, "(?i)not signed|signature", out, "the key of the server did not sign the test repository")
-		m.requireNotInstalled(debian)
-	}
+	// without --repo-key the key of the server decides: it is not the key that signed the test repository
+	require.Contains(t, string(s.script(t)), "\nWERBOT_KEY='-----BEGIN PGP PUBLIC KEY BLOCK-----", "the served script carries the key of the package repository")
+	out, code, _ := m.installRaw(s, "--token", p.token, "--repo", repoURL)
+	assert.Equal(t, 1, code, out)
+	assert.Contains(t, out, "cannot install werbot from "+repoURL)
+	assert.Regexp(t, "(?i)not signed|signature", out, "the key of the server did not sign the test repository")
+	m.requireNotInstalled(debian)
 	// the checks of the key files come after the one of the unit, so the unit is not there yet
 	for _, c := range []struct {
 		name, text string
@@ -55,7 +47,7 @@ func TestInstallRefusedBeforeChange(t *testing.T) {
 	assert.Zero(t, s.tokenUses(t, p.id, p.tokenID), "no token was spent")
 
 	m.sh("rm " + ownUnit)
-	out, code, _ := m.install(s, "--token", p.token)
+	out, code, _ = m.install(s, "--token", p.token)
 	require.Zero(t, code, "the same call installs once the unit is moved away: %s", out)
 	_, code = m.run("dpkg -s werbot")
 	assert.Zero(t, code)

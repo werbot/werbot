@@ -99,8 +99,8 @@ func (s *stand) url() string { return "http://127.0.0.1:" + s.port }
 
 var durationHour = durationpb.New(time.Hour)
 
-// The repository mounted into the machines and its key: the server was built without the key of
-// pkg.werbot.com, so every install names the key of the test repository (--repo-key).
+// The repository mounted into the machines and its key: the server carries the key of pkg.werbot.com, which did
+// not sign it, so every install names the key of the test repository (--repo-key).
 const (
 	repoURL = "file:///srv/werbot-repo"
 	repoKey = "/srv/werbot-repo/gpg.key"

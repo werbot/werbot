@@ -9,8 +9,8 @@ import _ "embed" // the go:embed directives below
 //go:embed install.sh
 var InstallScript string
 
-// PackageKey is the public key of the package repository, ASCII armor. It is
-// empty until the owner creates the key (docs/maintainers/pkg-repo.md).
+// PackageKey is the public key of the package repository, ASCII armor
+// (docs/maintainers/pkg-repo.md).
 //
 //go:embed pkg/werbot.asc
 var PackageKey string

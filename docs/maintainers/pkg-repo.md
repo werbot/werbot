@@ -115,7 +115,7 @@ Copy `gpg.key`, `werbot-pkg-key.env` and `werbot-ci-subkey.asc` to the machine o
 
 ## 3. Put the public key in the repository
 
-The file `deploy/pkg/werbot.asc` is in the repository and empty. `install.sh` embeds it, and the release job publishes it as `gpg.key`. Until it holds a valid key, a stable tag stops at its start (`pkg-key`) and the `install.sh` of every server refuses to install. In the checkout (a pull request, as any change):
+The file `deploy/pkg/werbot.asc` holds the public key. `install.sh` embeds it, and the release job publishes it as `gpg.key`. Without a valid key in it, a stable tag stops at its start (`pkg-key`) and the `install.sh` of every server refuses to install. In the checkout (a pull request, as any change):
 
 ```sh
 cp /path/to/gpg.key deploy/pkg/werbot.asc
