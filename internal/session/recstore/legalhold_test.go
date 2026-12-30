@@ -19,7 +19,7 @@ import (
 )
 
 // TestS3LegalHoldOf: the answer is that of the version asked for, and an object that
-// never had a legal hold has none, in the words of AWS and of SeaweedFS. Every other
+// never had a legal hold has none, in the words of AWS, SeaweedFS and Ceph. Every other
 // answer is an error with the code of the storage, never a no: also a document
 // without a status.
 func TestS3LegalHoldOf(t *testing.T) {
@@ -48,7 +48,7 @@ func TestS3LegalHoldOf(t *testing.T) {
 		}
 		return true
 	}
-	for _, code := range []string{"NoSuchObjectLockConfiguration", "NoSuchObjectLegalHold"} {
+	for _, code := range []string{"NoSuchObjectLockConfiguration", "NoSuchObjectLegalHold", "ObjectLockConfigurationNotFoundError"} {
 		status, answer = http.StatusNotFound, code
 		on, err := s.LegalHoldOf(t.Context(), held)
 		require.NoError(t, err, code)
@@ -59,6 +59,7 @@ func TestS3LegalHoldOf(t *testing.T) {
 		answer, code string
 	}{
 		{http.StatusForbidden, "AccessDenied", "AccessDenied"},
+		{http.StatusBadRequest, "InvalidRequest", "InvalidRequest"}, // a bucket without Object Lock
 		{http.StatusNotFound, "NoSuchVersion", "NoSuchVersion"},
 		{http.StatusNotImplemented, "NotImplemented", "NotImplemented"},
 		{http.StatusOK, `<LegalHold></LegalHold>`, "not an S3 answer"},

@@ -152,7 +152,8 @@ func (s *S3) LegalHoldOf(ctx context.Context, o recordings.Object) (bool, error)
 		VersionId: versionID(o.Version),
 	})
 	switch errorCode(err) {
-	case "NoSuchObjectLockConfiguration", "NoSuchObjectLegalHold": // AWS and SeaweedFS: it never had one
+	// AWS, SeaweedFS and Ceph: it never had one. AWS and Ceph say InvalidRequest of a bucket without Object Lock.
+	case "NoSuchObjectLockConfiguration", "NoSuchObjectLegalHold", "ObjectLockConfigurationNotFoundError":
 		return false, nil
 	}
 	if err == nil && out.LegalHold != nil {
