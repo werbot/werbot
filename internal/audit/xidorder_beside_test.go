@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -96,8 +97,9 @@ func TestKeepOrderBesideInstallationLock(t *testing.T) {
 }
 
 // TestKeepOrderBesideRetention: a transaction that has read the events and reads the sinks
-// next, as the retention of an organization, is a deadlock. PostgreSQL ends KeepOrder, which
-// has waited longer, and it tries again.
+// next, as the retention of an organization, is a deadlock. PostgreSQL ends the one that looks
+// for it last: KeepOrder, which tries again, or on a busy machine the other, which has changed
+// nothing then. KeepOrder gets through either way.
 func TestKeepOrderBesideRetention(t *testing.T) {
 	t.Parallel()
 	e := movedEnv(t)
@@ -107,9 +109,14 @@ func TestKeepOrderBesideRetention(t *testing.T) {
 	_, err = run.Exec(t.Context(), "SELECT 1 FROM audit_event LIMIT 1")
 	require.NoError(t, err)
 	done := e.keepOrderBehind(t, run)
-	_, err = run.Exec(t.Context(), "SELECT 1 FROM audit_sink")
-	require.NoError(t, err)
-	require.NoError(t, run.Commit(t.Context()))
+	if _, err = run.Exec(t.Context(), "SELECT 1 FROM audit_sink"); err != nil {
+		var ended *pgconn.PgError
+		require.ErrorAs(t, err, &ended)
+		require.Equal(t, "40P01", ended.Code)
+		require.NoError(t, run.Rollback(t.Context()))
+	} else {
+		require.NoError(t, run.Commit(t.Context()))
+	}
 	require.NoError(t, <-done)
 }
 

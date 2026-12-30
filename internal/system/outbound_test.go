@@ -32,7 +32,7 @@ func newOutboundRig(t *testing.T) *outboundRig {
 	_, err := r.sys.Exec(t.Context(), "DELETE FROM gateway_instance")
 	require.NoError(t, err)
 	r.s = &system.Standing{Held: system.HeldChanged, Unconfirmed: true, Since: time.Now().Add(-time.Hour).Truncate(time.Second),
-		Recorded: system.Binding{Cluster: "4711", Address: "werbot.example.test"}, Now: system.Binding{Cluster: "4712", Address: "werbot.example.test:8443"},
+		Recorded: system.Binding{Cluster: "7450000000000004711", Address: "werbot.example.test"}, Now: system.Binding{Cluster: "7450000000000004712", Address: "werbot.example.test:8443"},
 		Changed: []string{"cluster", "address"}}
 	r.svc = system.New(system.Config{Outbound: func() (bool, *system.Standing) { return r.held, r.s }, GatewaysLeft: r.inst.GatewaysLeft})
 	return r
@@ -104,7 +104,7 @@ func TestGetFeaturesOutbound(t *testing.T) {
 	assert.True(t, r.s.Since.Equal(in.GetStoppedSince().AsTime()))
 	assert.True(t, first.Equal(in.GetGateways().GetUntil().AsTime()), "of all organizations")
 	assert.EqualValues(t, 2, in.GetGateways().GetExpired())
-	assert.NotContains(t, o.String(), "471", "no cluster number")
+	assert.NotContains(t, o.String(), "745000000000000471", "no cluster number")
 
 	r.s.Now.Address = "other.example.test"
 	assert.True(t, r.as(t, owner, nil).GetGateways().GetHostChanged())
