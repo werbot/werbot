@@ -39,7 +39,6 @@ func (c *counted) Read(p []byte) (int, error) {
 // requireStart checks that got is a start of counted without a gap.
 func requireStart(t *testing.T, got []byte) {
 	t.Helper()
-	require.GreaterOrEqual(t, len(got), shedAfter/2, "positive control: the target got input")
 	for i := 0; i+8 <= len(got); i += 8 {
 		if n := binary.BigEndian.Uint64(got[i:]); n != uint64(i/8) {
 			t.Fatalf("a gap: byte %d of the %d that the target got is byte %d of the input", i, len(got), 8*n)
@@ -69,6 +68,12 @@ func (s *sink) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+func (s *sink) size() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.got)
+}
+
 func (s *sink) keep(c net.Conn) { _, s.err = io.Copy(s, c) }
 
 // bytes is what the first connection brought.
@@ -87,9 +92,9 @@ func (s *sink) bytes(t *testing.T) []byte {
 // shedCase sends counted through one kind of session until it fails.
 type shedCase struct {
 	typ string
-	// start starts the target. send returns the error that the client sees, got what the
-	// target has at the end.
-	start  func(t *testing.T) (cfg []byte, send func(t *testing.T, c *gossh.Client, in io.Reader) error, got func(t *testing.T) []byte)
+	// start starts the target. send returns the error that the client sees, size is what the
+	// target has so far, got what it has at the end.
+	start  func(t *testing.T) (cfg []byte, send sendFunc, size sizeFunc, got gotFunc)
 	goesOn bool // the session goes on: only one of its connections was shed
 }
 
@@ -115,19 +120,22 @@ func TestShedChannelKeepsInputWhole(t *testing.T) {
 }
 
 func inputStaysWhole(t *testing.T, c shedCase) {
-	cfg, send, got := c.start(t)
+	cfg, send, size, got := c.start(t)
 	f := gateway.NewShedFront(t, realConnectors[c.typ], cfg)
 	client := f.Client(t)
 	sent := make(chan error, 1)
 	go func() { sent <- send(t, client, &counted{}) }()
+	// before the break: it drops what is on its way to the target, more on a busy machine
+	require.Eventually(t, func() bool { return size() >= shedAfter/2 }, 10*time.Second, time.Millisecond, "positive control: the target gets input")
 	f.Shed(t, shedAfter)
+	var err error
 	select {
-	case err := <-sent:
-		require.Error(t, err, "the client sees the end of a success")
+	case err = <-sent:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the client still sends")
 	}
 	requireStart(t, got(t))
+	require.Error(t, err, "the client sees the end of a success")
 	if c.goesOn {
 		require.Empty(t, f.Reasons())
 		assert.Regexp(t, `connection to a remote forward ended, .* session_id=[0-9a-f-]{36} origin=127\.0\.0\.1:\d+`, f.Log())
@@ -152,12 +160,13 @@ func sshConfig(t *testing.T, addr string) []byte {
 
 type (
 	sendFunc = func(t *testing.T, c *gossh.Client, in io.Reader) error
+	sizeFunc = func() int
 	gotFunc  = func(t *testing.T) []byte
 )
 
 // shedExec writes the input into a file at the target.
-func shedExec(pty bool) func(t *testing.T) ([]byte, sendFunc, gotFunc) {
-	return func(t *testing.T) ([]byte, sendFunc, gotFunc) {
+func shedExec(pty bool) func(t *testing.T) ([]byte, sendFunc, sizeFunc, gotFunc) {
+	return func(t *testing.T) ([]byte, sendFunc, sizeFunc, gotFunc) {
 		home := t.TempDir()
 		tg := sshtest.StartTarget(t, gateway.ShedSecret, nil, sshtest.Shell(home))
 		send := func(_ *testing.T, c *gossh.Client, in io.Reader) error {
@@ -171,7 +180,19 @@ func shedExec(pty bool) func(t *testing.T) ([]byte, sendFunc, gotFunc) {
 			s.Stdin = in
 			return s.Run("cat > in")
 		}
-		return sshConfig(t, tg.Addr), send, func(t *testing.T) []byte { return fileOf(t, tg, filepath.Join(home, "in")) }
+		in := filepath.Join(home, "in")
+		return sshConfig(t, tg.Addr), send, sizeOf(in), func(t *testing.T) []byte { return fileOf(t, tg, in) }
+	}
+}
+
+// sizeOf is the size of a file, 0 before there is one.
+func sizeOf(name string) sizeFunc {
+	return func() int {
+		fi, err := os.Stat(name)
+		if err != nil {
+			return 0
+		}
+		return int(fi.Size())
 	}
 }
 
@@ -194,21 +215,21 @@ func fileOf(t *testing.T, tg *sshtest.Target, name string) []byte {
 }
 
 // shedForward sends the input through the target to a port behind it.
-func shedForward(t *testing.T) ([]byte, sendFunc, gotFunc) {
+func shedForward(t *testing.T) ([]byte, sendFunc, sizeFunc, gotFunc) {
 	far := newSink(t)
 	tg := sshtest.StartTarget(t, gateway.ShedSecret, nil)
-	return sshConfig(t, tg.Addr), sendTo(far.addr), far.bytes
+	return sshConfig(t, tg.Addr), sendTo(far.addr), far.size, far.bytes
 }
 
-func shedTCP(t *testing.T) ([]byte, sendFunc, gotFunc) {
+func shedTCP(t *testing.T) ([]byte, sendFunc, sizeFunc, gotFunc) {
 	far := newSink(t)
 	host, port := splitAddr(t, far.addr)
 	got := func(t *testing.T) []byte {
 		b := far.bytes(t)
-		require.ErrorIs(t, far.err, syscall.ECONNRESET, "the target cannot tell the break from an end")
+		assert.ErrorIs(t, far.err, syscall.ECONNRESET, "the target cannot tell the break from an end")
 		return b
 	}
-	return config(map[string]any{"host": host, "ports": []any{map[string]any{"port": port}}}), sendTo(far.addr), got
+	return config(map[string]any{"host": host, "ports": []any{map[string]any{"port": port}}}), sendTo(far.addr), far.size, got
 }
 
 func sendTo(addr string) sendFunc {
@@ -223,7 +244,7 @@ func sendTo(addr string) sendFunc {
 }
 
 // shedRemoteForward answers a connection to a port of the target with the input.
-func shedRemoteForward(t *testing.T) ([]byte, sendFunc, gotFunc) {
+func shedRemoteForward(t *testing.T) ([]byte, sendFunc, sizeFunc, gotFunc) {
 	tg := sshtest.StartTarget(t, gateway.ShedSecret, nil)
 	far := &sink{done: make(chan struct{})}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -247,7 +268,7 @@ func shedRemoteForward(t *testing.T) ([]byte, sendFunc, gotFunc) {
 		_, err = io.Copy(conn, in)
 		return err
 	}
-	return sshConfig(t, tg.Addr), send, far.bytes
+	return sshConfig(t, tg.Addr), send, far.size, far.bytes
 }
 
 // TestInputEndsAsTheClientEndsIt: with no channel shed, the target gets the whole input and

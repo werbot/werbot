@@ -17,14 +17,15 @@ import (
 )
 
 // shedSFTP writes the input into a file, many requests at a time as OpenSSH does.
-func shedSFTP(t *testing.T) ([]byte, sendFunc, gotFunc) {
+func shedSFTP(t *testing.T) ([]byte, sendFunc, sizeFunc, gotFunc) {
 	sshtest.SFTPServer(t)
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	tg := sshtest.StartTarget(t, gateway.ShedSecret, nil, sshtest.SFTP(home))
+	name := filepath.Join(home, "in")
 	got := func(t *testing.T) []byte {
 		t.Helper()
-		name, last := filepath.Join(home, "in"), int64(-1)
+		last := int64(-1)
 		require.Eventually(t, func() bool { // the server of the target ends after the connection
 			fi, err := os.Stat(name)
 			same := err == nil && fi.Size() == last
@@ -37,7 +38,7 @@ func shedSFTP(t *testing.T) ([]byte, sendFunc, gotFunc) {
 		require.NoError(t, err)
 		return b
 	}
-	return sshConfig(t, tg.Addr), sendSFTP, got
+	return sshConfig(t, tg.Addr), sendSFTP, sizeOf(name), got
 }
 
 type channelRW struct {
