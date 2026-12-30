@@ -279,7 +279,7 @@ Store `WERBOT_SECRET_KEY`, and the keys in `WERBOT_SECRET_KEY_PREVIOUS` if there
 
 1. Read the release notes.
 2. Make a [backup](#backup).
-3. Set the new tag in `.env`: `WERBOT_VERSION=v1.2.0`.
+3. Set the new tag in `.env`: `WERBOT_VERSION=v1.3.0`.
 4. Run:
 
 ```sh
@@ -299,7 +299,7 @@ docker compose stop werbot
 docker compose exec -T postgres pg_dump -U werbot -Fc werbot > werbot-$(date +%F).dump
 docker run --rm -v werbot_werbot-data:/data -v "$PWD":/backup busybox \
   tar -czf /backup/werbot-data-$(date +%F).tar.gz -C /data .
-# set WERBOT_VERSION=v1.2.0 in .env
+# set WERBOT_VERSION=v1.3.0 in .env (v1.2.0 first if you run standalone gateways, see step 3)
 docker compose pull && docker compose up -d --wait
 ```
 

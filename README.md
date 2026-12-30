@@ -44,7 +44,7 @@
 You need Docker with Compose v2. Run in an empty directory:
 
 ```sh
-export WERBOT_VERSION=v1.2.0
+export WERBOT_VERSION=v1.3.0
 mkdir werbot && cd werbot
 curl -fsSLO https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/docker-compose.yaml
 curl -fsSL https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/.env.example -o .env

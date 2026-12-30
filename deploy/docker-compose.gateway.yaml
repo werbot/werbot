@@ -6,7 +6,7 @@ x-logging: &logging
 
 services:
   gateway:
-    image: ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.2.0}
+    image: ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.3.0}
     command: ["gateway"]
     restart: unless-stopped
     stop_grace_period: 60s # gateway drain (30s) + 20s for the sessions + 10s margin
