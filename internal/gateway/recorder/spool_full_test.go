@@ -42,7 +42,7 @@ func TestSpoolWritableNeedsRoomForAChunk(t *testing.T) {
 // While the disk is full and 64 sign-ins at a time ask for room, the chunks go out that
 // make it. It counts the questions for each chunk, not time.
 func TestSpoolFullDiskDrains(t *testing.T) {
-	const chunks = 200
+	const chunks = 1000 // with 200 the average varies by the factor of ten
 	up := &fakeUploader{}
 	sp := openSpool(t, t.TempDir(), up, 0)
 	_, _ = appendN(t, sp, uuid.New(), chunks)
@@ -62,5 +62,7 @@ func TestSpoolFullDiskDrains(t *testing.T) {
 	runSpool(t, sp)
 	wg.Wait()
 	t.Logf("asked %d times while %d chunks went out", asked.Load(), chunks)
-	require.Less(t, asked.Load(), int64(20*chunks))
+	// Measured on 1, 2 and 4 processors: at most 21 for a chunk, and 63 to 131 when the
+	// questions do not queue in Spool.writers.
+	require.Less(t, asked.Load(), int64(40*chunks))
 }
