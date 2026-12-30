@@ -30,41 +30,34 @@ const maxReplayChunk = 1 << 20
 // errChunkTooLarge is a chunk that decompresses past maxReplayChunk.
 var errChunkTooLarge = fmt.Errorf("recording chunk decompresses past %d bytes", maxReplayChunk)
 
-// maxReplays caps the replays one handler runs at once, of recordings in the storage
-// of the installation and once more of those in own buckets: each copies the whole
-// chain into a temporary file.
-// ponytail: one cap per replica; per-principal limits if one user can starve the others.
-const maxReplays = 4
+// The replays that one handler runs at once: each copies the whole chain into a
+// temporary file.
+const (
+	maxReplays    = 8 // of recordings in the storage of the installation
+	maxOrgReplays = 4 // of them those of one organization
+	maxOwnReplays = 4 // of recordings in own buckets
+)
 
 // replayPlaces are the places of the replays of one handler. An own bucket that
 // answers just in time for each chunk keeps its place for hours, so an organization
 // has one place for its own bucket and none of the others wait for it.
-// ponytail: maxReplays such buckets still keep the other own buckets out; one place
-// for each organization without a common cap if that happens.
-type replayPlaces struct {
-	installation chan struct{}
-	own          *dbx.Places
-}
+// ponytail: maxOwnReplays such buckets still keep the other own buckets out; one
+// place for each organization without a common cap if that happens.
+type replayPlaces struct{ installation, own *dbx.Places }
 
 func newReplayPlaces() replayPlaces {
-	return replayPlaces{installation: make(chan struct{}, maxReplays), own: dbx.NewPlaces(maxReplays, 1)}
+	return replayPlaces{installation: dbx.NewPlaces(maxReplays, maxOrgReplays), own: dbx.NewPlaces(maxOwnReplays, 1)}
 }
 
 // do runs fn in a place for a recording of orgID in the store kind. Without a free
-// one it is dbx.ErrNoPlace, for an own bucket after a short wait; fn has not run then,
-// nor when ctx ended before.
+// one after a short wait it is dbx.ErrNoPlace, and the error of ctx when that ends
+// first; fn has not run then.
 func (p replayPlaces) do(ctx context.Context, orgID uuid.UUID, kind string, fn func()) error {
+	places := p.installation
 	if isOwn(kind) {
-		return p.own.Do(ctx, []uuid.UUID{orgID}, func() error { fn(); return nil })
+		places = p.own
 	}
-	select {
-	case p.installation <- struct{}{}:
-		defer func() { <-p.installation }()
-		fn()
-		return nil
-	default:
-		return dbx.ErrNoPlace
-	}
+	return places.Do(ctx, []uuid.UUID{orgID}, func() error { fn(); return nil })
 }
 
 // replayExt maps a replay file extension to the recording format it serves.
@@ -86,7 +79,7 @@ func replayFile(name string) (id uuid.UUID, format string, ok bool) {
 // {session_id}.querylog: the recording of a session the principal may see, as
 // one asciicast v2 stream or one NDJSON querylog; an extension that is not the
 // format of the session's recording is not found.
-// A replay without a free place (replayPlaces) gets 503 with Retry-After.
+// A replay that gets no place (replayPlaces) in time gets 503 with Retry-After.
 // logger nil is slog.Default().
 func NewReplayHandler(svc *Service, rec *Recordings, logger *slog.Logger) http.Handler {
 	logger = cmp.Or(logger, slog.Default())

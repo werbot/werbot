@@ -28,6 +28,14 @@ func (e recEnv) oneChunk(t *testing.T) {
 	require.NoError(t, e.finish(t, 1, sumLen(gz), hashes[0]))
 }
 
+// anotherOrg is e for one more organization, which has a session of its own.
+func anotherOrg(t *testing.T, e recEnv) recEnv {
+	t.Helper()
+	e.f = dbtest.Seed(t, e.pool)
+	e.sid = e.f.StartSession(t, e.pool, e.f.MemberID)
+	return e
+}
+
 // replayRoute is the replay route of one server for several organizations.
 type replayRoute struct {
 	h       http.Handler
@@ -88,9 +96,7 @@ func busy(t *testing.T, answer <-chan *httptest.ResponseRecorder, within time.Du
 // installation go on.
 func TestReplayOwnBucketKeepsOthers(t *testing.T) {
 	a, b, p, _ := twoOrgs(t)
-	c := a
-	c.f = dbtest.Seed(t, a.pool)
-	c.sid = c.f.StartSession(t, c.pool, c.f.MemberID)
+	c := anotherOrg(t, a)
 	slow := hangingBucket{recstore.NewFS(t.TempDir()), make(chan struct{}, 8), make(chan struct{})}
 	p.own[a.f.OrgID], p.own[b.f.OrgID] = ownBucket{slow, bucketA}, ownBucket{recstore.NewFS(t.TempDir()), bucketB}
 	for _, e := range []recEnv{a, b, c} {
@@ -130,33 +136,86 @@ func (s slowInstall) For(ctx context.Context, org uuid.UUID, kind string, enc in
 	return store, err
 }
 
-// TestReplayInstallationPlaces: four replays of recordings in the storage of the
-// installation run at once, also of one organization, and the next is refused at once.
-// They take no place of an own bucket.
-func TestReplayInstallationPlaces(t *testing.T) {
+// slowRoute is a replay route whose storage of the installation keeps every replay open
+// until release. own has its recording in an own bucket, orgs have theirs there.
+type slowRoute struct {
+	*replayRoute
+	own     recEnv
+	orgs    [3]recEnv
+	asked   chan struct{}
+	release func()
+}
+
+func newSlowRoute(t *testing.T) slowRoute {
+	t.Helper()
 	a, b, p, _ := twoOrgs(t)
 	p.own[a.f.OrgID] = ownBucket{recstore.NewFS(t.TempDir()), bucketA}
-	slow := slowInstall{p, make(chan struct{}, 8), make(chan struct{})}
+	slow := slowInstall{p, make(chan struct{}, 16), make(chan struct{})}
 	a.rec = session.NewRecordings(a.pool, slow, a.keys, a.signer, nil, nil)
 	b.rec = a.rec
-	a.oneChunk(t)
-	b.oneChunk(t)
-	route := newReplayRoute(t, a)
-	release := sync.OnceFunc(func() { close(slow.release) })
-	t.Cleanup(release)
+	r := slowRoute{own: a, orgs: [3]recEnv{b, anotherOrg(t, a), anotherOrg(t, a)}, asked: slow.asked}
+	for _, e := range append(r.orgs[:], a) {
+		e.oneChunk(t)
+	}
+	r.replayRoute = newReplayRoute(t, a)
+	r.release = sync.OnceFunc(func() { close(slow.release) })
+	t.Cleanup(r.release) // before the replays are awaited
+	return r
+}
 
-	var open []<-chan *httptest.ResponseRecorder
-	for range 4 {
-		open = append(open, route.open(t, b))
-		<-slow.asked
+// hold opens n replays of e and returns when all of them have their places.
+func (r slowRoute) hold(t *testing.T, e recEnv, n int) (open []<-chan *httptest.ResponseRecorder) {
+	t.Helper()
+	for range n {
+		answer := r.open(t, e)
+		select {
+		case <-r.asked:
+		case w := <-answer:
+			require.Fail(t, "a replay has no place", "%d %s", w.Code, w.Body)
+		case <-time.After(10 * time.Second):
+			require.Fail(t, "a replay has no place in time")
+		}
+		open = append(open, answer)
 	}
-	busy(t, route.open(t, b), 3*time.Second, "the fifth one does not wait")
-	served(t, route.open(t, a), "an own bucket")
-	release()
+	return open
+}
+
+// TestReplayPlacesOfOrganization: an organization has four places for recordings in the
+// storage of the installation. Its fifth replay waits and is refused, that of another
+// organization runs meanwhile.
+func TestReplayPlacesOfOrganization(t *testing.T) {
+	r := newSlowRoute(t)
+	full, other := r.orgs[0], r.orgs[1]
+	open := r.hold(t, full, 4)
+	fifth := r.open(t, full)
+	open = append(open, r.hold(t, other, 1)...)
+	assert.Empty(t, fifth, "the fifth one still waits")
+	busy(t, fifth, 10*time.Second, "the fifth one of the organization")
+	assert.Empty(t, r.asked, "the refused replay asked nothing of the storage")
+
+	r.release()
 	for _, answer := range open {
-		served(t, answer, "one of the four")
+		served(t, answer, "one with a place")
 	}
-	served(t, route.open(t, b), "the places are free again")
+	served(t, r.open(t, full), "the places are free again")
+}
+
+// TestReplayPlacesOfServer: eight replays of recordings in the storage of the installation
+// run at once; the next one is refused, also of an organization that has none. They take no
+// place of an own bucket.
+func TestReplayPlacesOfServer(t *testing.T) {
+	r := newSlowRoute(t)
+	open := append(r.hold(t, r.orgs[0], 4), r.hold(t, r.orgs[1], 4)...)
+	ninth := r.open(t, r.orgs[2])
+	served(t, r.open(t, r.own), "an own bucket")
+	busy(t, ninth, 10*time.Second, "the ninth one of the server")
+	assert.Empty(t, r.asked, "the refused replay asked nothing of the storage")
+
+	r.release()
+	for _, answer := range open {
+		served(t, answer, "one of the eight")
+	}
+	served(t, r.open(t, r.orgs[2]), "the places are free again")
 }
 
 // panicking is a bucket whose Get panics while on.
@@ -193,7 +252,7 @@ func TestReplayPlaceAfterPanic(t *testing.T) {
 				return w.Code
 			}
 			broken = true
-			for range 5 { // more than there are places
+			for range 9 { // more than there are places
 				assert.PanicsWithValue(t, "broken", func() { replay() })
 			}
 			broken = false

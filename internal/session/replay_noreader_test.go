@@ -22,8 +22,8 @@ import (
 )
 
 // TestReplayPlaceWithoutReader: clients that do not read their replay give its place back
-// after the limit of the server, so four of them do not keep everybody else out. A replay
-// that is read arrives as a whole.
+// after the limit of the server, so four of them do not keep the others of their organization
+// out. A replay that is read arrives as a whole.
 func TestReplayPlaceWithoutReader(t *testing.T) {
 	const size = 1 << 20 // of a chunk; the whole is more than the buffers of two sockets
 	e := newRecEnv(t)
@@ -42,7 +42,7 @@ func TestReplayPlaceWithoutReader(t *testing.T) {
 	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(session.New(e.pool), e.rec, slog.New(slog.DiscardHandler)))
 	srv := httptest.NewServer(httpserver.Pace(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mux.ServeHTTP(w, r.WithContext(principal.With(r.Context(), *owner)))
-	}), httpserver.Limits{Answer: time.Second}))
+	}), httpserver.Limits{Answer: 8 * time.Second})) // longer than a replay waits for its place
 	defer srv.Close()
 	for range 4 {
 		conn, err := net.Dial("tcp", srv.Listener.Addr().String()) //nolint:noctx // the test closes it
@@ -63,7 +63,7 @@ func TestReplayPlaceWithoutReader(t *testing.T) {
 		return res.StatusCode, n
 	}
 	code, _ := get()
-	require.Equal(t, http.StatusServiceUnavailable, code, "control: every place is taken")
+	require.Equal(t, http.StatusServiceUnavailable, code, "control: every place of the organization is taken")
 	require.Eventually(t, func() bool {
 		code, n := get()
 		return code == http.StatusOK && assert.Equal(t, int64(16*size), n)

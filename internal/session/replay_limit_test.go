@@ -35,7 +35,8 @@ func (g *gateStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int
 	return g.RecordingStore.Get(ctx, orgID, sessionID, seq, version)
 }
 
-// busyReplays is a replay route with maxReplays replays held open inside the store.
+// busyReplays is a replay route with all places of one organization held open inside
+// the store.
 type busyReplays struct {
 	e       recEnv
 	gate    *gateStore
@@ -72,7 +73,7 @@ func (b *busyReplays) get(t *testing.T, r *http.Request) *httptest.ResponseRecor
 	b.started.Go(func() { b.h.ServeHTTP(w, r); close(served) })
 	select {
 	case <-served:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second): // a replay waits up to 5 s for its place
 		t.Fatal("replay did not answer: the cap did not refuse it")
 	}
 	return w
@@ -83,7 +84,7 @@ func (b *busyReplays) getOwn(t *testing.T, path string) *httptest.ResponseRecord
 	return b.get(t, request(t.Context(), b.e.as(b.e.f.OwnerID), path))
 }
 
-func TestReplayCapPerReplica(t *testing.T) {
+func TestReplayCapPerOrganization(t *testing.T) {
 	b := newBusyReplays(t)
 	w := b.getOwn(t, castPath(b.e.sid))
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
