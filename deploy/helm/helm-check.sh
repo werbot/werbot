@@ -27,7 +27,7 @@ refuses() {
 rules() { # rules <flags>: the rules of the ClusterRole are exactly stdin, so a right too many fails
 	cat >"$t/want"
 	render "$@" --show-only templates/rbac.yaml
-	sed -n '/^rules:/,/^---/{/^---/!p;}' "$t/out" >"$t/rules"
+	sed -n '/^rules:/,/^---/{/^---/!{/^$/!p;};}' "$t/out" >"$t/rules" # Helm 4 keeps blank lines that Helm 3 trims
 	diff "$t/want" "$t/rules" >&2 || { echo "helm-check: ClusterRole rules differ: $*" >&2; exit 1; }
 }
 

@@ -177,7 +177,7 @@ func TestKubeExecChild(t *testing.T) {
 // returns its exit code and removes the file.
 func TestConnectKubernetesExec(t *testing.T) {
 	g, cfg := startCluster(t, clusterInfo, nil)
-	t.Setenv("TMPDIR", t.TempDir())
+	useTempDir(t)
 	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "the-user's-own"))
 	out := filepath.Join(t.TempDir(), "path")
 	t.Setenv(kubeOut, out)
@@ -202,7 +202,7 @@ func TestConnectKubernetesExec(t *testing.T) {
 func TestConnectKubernetesKubeconfigRemoved(t *testing.T) {
 	t.Run("the command does not start", func(t *testing.T) {
 		_, cfg := startCluster(t, clusterInfo, nil)
-		t.Setenv("TMPDIR", t.TempDir())
+		useTempDir(t)
 		cfg.Exec = filepath.Join(t.TempDir(), "missing")
 		require.ErrorContains(t, startRun(t, cfg).wait(t), "missing")
 		noKubeconfigLeft(t)
@@ -210,7 +210,7 @@ func TestConnectKubernetesKubeconfigRemoved(t *testing.T) {
 	t.Run("a later resource fails", func(t *testing.T) {
 		_, cfg := startCluster(t, clusterInfo, nil)
 		cfg.Specs = append(cfg.Specs, cfg.Specs[0]) // the same local port
-		t.Setenv("TMPDIR", t.TempDir())
+		useTempDir(t)
 		require.ErrorContains(t, startRun(t, cfg).wait(t), "is busy")
 		noKubeconfigLeft(t)
 	})

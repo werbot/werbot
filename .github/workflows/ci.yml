@@ -45,9 +45,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # linux/amd64, built CI-style, plus 2 MiB of headroom each: ./cmd/werbot
-      # (client) 33 728 280 bytes, ./cmd/werbot-server 123 285 893 bytes
-      MAX_CLIENT_BYTES: 35825432
-      MAX_SERVER_BYTES: 125383045
+      # (client) 36 336 139 bytes, ./cmd/werbot-server 134 755 030 bytes
+      MAX_CLIENT_BYTES: 38433291
+      MAX_SERVER_BYTES: 136852182
     steps:
       - uses: actions/checkout@v7
         with:

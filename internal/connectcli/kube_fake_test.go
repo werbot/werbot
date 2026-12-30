@@ -146,11 +146,20 @@ type cluster struct {
 
 var kubectlLine = regexp.MustCompile(`kubectl --kubeconfig "([^"]+)"`)
 
+// useTempDir makes a new directory the one for temporary files: TMPDIR, on
+// Windows TMP.
+func useTempDir(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+}
+
 // startConnected runs cfg and reads the printed kubeconfig as kubectl does,
 // from its path only.
 func startConnected(t *testing.T, cfg Config) *cluster {
 	t.Helper()
-	t.Setenv("TMPDIR", t.TempDir())
+	useTempDir(t)
 	c := &cluster{running: startRun(t, cfg), addr: "127.0.0.1:" + strconv.Itoa(int(cfg.Specs[0].LocalPort))}
 	require.Eventually(t, func() bool { return kubectlLine.MatchString(c.stdout.String()) },
 		5*time.Second, 5*time.Millisecond, "stdout %q, stderr %q", c.stdout.String(), c.stderr.String())
