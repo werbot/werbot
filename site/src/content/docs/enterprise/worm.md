@@ -14,7 +14,7 @@ Owners and admins manage it in **Organization → Recording retention** (`/setti
 Rules need recordings in an S3 bucket with Object Lock ([Session recordings](/configuration/#session-recordings)). The page shows the state of the bucket that new recordings of your organization go to at the top, in words: "Recordings are stored on the file system, which cannot lock them…" for the file system, "The recordings bucket cannot lock objects…" for a bucket without Object Lock, and "Object Lock is on in the recordings bucket." (with its default retention, if any) when rules can lock.
 
 - Object Lock can only be turned on when the bucket is created, and it turns on versioning. An existing bucket without it cannot lock: create a new one.
-- **AWS S3** works. **SeaweedFS** works from 3.94 (tested with 4.48).
+- **AWS S3** works. **Hetzner Object Storage** works (tested in `nbg1`). **SeaweedFS** works from 3.94 (tested with 4.48).
 - **Cloudflare R2** has no S3 Object Lock API: rules are refused there and Werbot sends no lock request.
 - **MinIO** Community Edition is archived and not supported.
 - Recordings on the file system cannot be locked.
@@ -110,7 +110,7 @@ S3 keeps one legal hold for an object version and does not say who set it. Befor
 S3 does not delete such an object, whatever the retention of the recording says. Werbot keeps the recording and tries to delete it again every day. If nobody needs the legal hold any more, the owner of the bucket turns it off, with a credential that has `s3:PutObjectLegalHold`:
 
 ```sh
-aws s3api put-object-legal-hold --bucket BUCKET --key KEY --version-id VERSION --legal-hold Status=OFF
+aws s3api put-object-legal-hold --bucket BUCKET --key KEY --version-id=VERSION --legal-hold Status=OFF
 ```
 
 For a whole list, with `ENDPOINT` as `https://s3.REGION.amazonaws.com` or the address of your storage:
