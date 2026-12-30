@@ -37,7 +37,7 @@ func (a *activeSessions) closeOnNewParts(sum [32]byte) {
 // snapshot ran before the add and did not see it.
 func (p *Pipeline) track(id uuid.UUID, t *tracked) {
 	p.active.add(id, t)
-	p.active.closeStale(id, p.cfg.Runtime.partsSum()) // read after the add: a later snapshot's closeOnNewParts sees the session
+	p.active.closeStale(id, p.cfg.Runtime.newPartsSum()) // read after the add: a later snapshot's closeOnNewParts sees the session
 }
 
 // closeStale ends session id when it is an agent's warm session that opened on

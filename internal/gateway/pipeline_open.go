@@ -251,12 +251,15 @@ func (p *Pipeline) resolveAll(ctx context.Context, secs []Secret) (out []Secret,
 
 // snapshotApplied gives the resolver the secret stores, Licenses the grants
 // and the Runtime the module parts of a snapshot that compiled, before its
-// Policy, so a session opened next sees them; the tunnel calls it on its
-// stream goroutine only.
+// Policy, so a session opened next sees them. Then it closes the agents' warm
+// sessions opened on other module parts (closeOnNewParts), so none of them
+// serves a call the new Policy allows. The tunnel calls it on its stream
+// goroutine only.
 func (p *Pipeline) snapshotApplied(s *gatewayv1.Snapshot) {
 	p.resolver.Update(s.GetSecretStores())
 	p.cfg.Licenses.Set(s.GetLicense())
 	p.cfg.Runtime.applyParts(s)
+	p.active.closeOnNewParts(p.cfg.Runtime.newPartsSum())
 }
 
 // moduleSnapshotTimeout bounds the module callbacks of one snapshot.
@@ -264,12 +267,10 @@ const moduleSnapshotTimeout = 5 * time.Second
 
 // modulesApplied runs the module callbacks of a snapshot whose Policy is
 // stored (after snapshotApplied, so with its grants and parts); they share a
-// deadline of moduleSnapshotTimeout. Then it closes the agents' warm
-// sessions opened on other module parts (closeOnNewParts). The tunnel calls it
-// on its stream goroutine only.
+// deadline of moduleSnapshotTimeout. The tunnel calls it on its stream
+// goroutine only.
 func (p *Pipeline) modulesApplied(s *gatewayv1.Snapshot) {
 	ctx, cancel := context.WithTimeout(p.stop, moduleSnapshotTimeout)
 	defer cancel()
 	p.cfg.Runtime.runCallbacks(ctx, s)
-	p.active.closeOnNewParts(p.cfg.Runtime.partsSum())
 }

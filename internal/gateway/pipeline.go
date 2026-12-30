@@ -190,6 +190,9 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest, s *Session) (AccessR
 	if pol, req, err = p.authorizeCommand(ctx, pol, withExecAction(req, r, typ), commandInput{Text: r.Command, Cwd: "~", Shown: r.approval()}, r.Notice); err != nil {
 		return req, err
 	}
+	if err := p.cfg.Runtime.awaitCallbacks(ctx); err != nil { // pol is final: the modules must know its snapshot
+		return req, err
+	}
 	var gates []Gate
 	var filter *Filter
 	parts := p.cfg.Runtime.partsSum() // before the filters are asked: a newer one closes an agent's warm session (closeOnNewParts)
