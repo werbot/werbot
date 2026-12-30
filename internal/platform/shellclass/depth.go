@@ -10,8 +10,7 @@ import (
 )
 
 // Bounds of what stands inside each other in one text. The parser and every walk over its
-// tree call themselves once more for each level, so without them a short text takes much of
-// the memory of the process for the stack alone. No text a person writes comes near them.
+// tree call themselves once more for each level. No text a person writes comes near them.
 const (
 	shortText = 1 << 10  // a text up to this length cannot go deep
 	maxFrames = 16 << 10 // calls of the parser inside each other

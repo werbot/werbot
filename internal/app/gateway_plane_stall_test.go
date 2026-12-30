@@ -22,8 +22,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 )
 
-// stalledStreams browsers stop reading at once: at 256 KiB each they hold
-// more than the 1 MiB Go gives a whole connection by default.
+// stalledStreams browsers stop reading at once.
 const stalledStreams = 5
 
 // Browsers that stop reading hold only their own streams: another call of the

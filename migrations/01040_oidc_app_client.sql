@@ -1,5 +1,5 @@
 -- +goose Up
--- Connectors track (К3): the confidential OIDC client of an application
+-- Connectors track: the confidential OIDC client of an application
 -- resource (the secret is sealed), the authorization request kind app and the
 -- nonce its ID token returns.
 CREATE TABLE oidc_app_client (

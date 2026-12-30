@@ -97,7 +97,7 @@ func unavailable(err error) error {
 }
 
 // withoutURL is the cause of a *url.Error, whose text has the URL, and any
-// other err as it is: a path or a query can hold a token.
+// other err as it is.
 func withoutURL(err error) error {
 	if ue, ok := errors.AsType[*url.Error](err); ok {
 		return ue.Err

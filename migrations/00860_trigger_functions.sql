@@ -3,9 +3,8 @@
 -- deletes the membership (a deleted account). The foreign key deletes as the
 -- table owner past row-level security, and only a BEFORE trigger runs inside
 -- that deletion: AFTER, the same function found no binding, because
--- werbot_owner has no policy on access_binding. The search_path of every
--- trigger function is fixed: a temporary table or function of the calling
--- session must not stand in for one of Werbot.
+-- werbot_owner has no policy on access_binding. Every trigger
+-- function sets its own search_path, so a name in it is always that of Werbot.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION access_binding_drop_member() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$

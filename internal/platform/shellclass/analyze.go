@@ -121,10 +121,9 @@ const maxClauses = 16
 
 // clause walks if, while, for and case; a cwd change in any of its lists
 // makes the cwd unknown for the whole clause, which is then walked again with
-// it unknown. The clauses inside it start with an unknown cwd then, or a cd in
-// front of every inner clause would double the walks with each of them. A
-// first walk with a known cwd goes to a separate pathWalk and is kept only when
-// no list changes the cwd. So a clause is walked once with a known cwd and once
+// it unknown. The clauses inside it start with an unknown cwd then. A first
+// walk with a known cwd goes to a separate pathWalk and is kept only when no
+// list changes the cwd. So a clause is walked once with a known cwd and once
 // more for every clause around it that changes the cwd; maxClauses bounds that.
 // Any other command is unresolved.
 func (w *pathWalk) clause(cmd syntax.Command, sc scope) string {

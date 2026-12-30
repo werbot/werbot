@@ -198,11 +198,11 @@ func (b *windowBudget) deregisterConn(cw *connWindow) {
 }
 
 // estimate is the charged memory of one connection: the occupancy of every channel
-// (charged from the moment it opened, no grace), plus base cost ONLY for the unbounded
-// abuse — a channel WITHOUT a session slot, and a connection WITHOUT any session. Slotted
-// sessions are bounded by MaxSessions, so charging them base would wrongly close
-// thousands of honest idle sessions. On top comes what its ended channels hold. evictToLowWaterLocked ranks by the same occupancy, so
-// the eviction target and the stop condition share one basis. Caller holds b.mu.
+// (charged from the moment it opened, no grace), plus base cost ONLY for a channel WITHOUT
+// a session slot and a connection WITHOUT any session. Slotted sessions are bounded by
+// MaxSessions, so charging them base would wrongly close thousands of honest idle sessions.
+// On top comes what its ended channels hold. evictToLowWaterLocked ranks by the same
+// occupancy, so the eviction target and the stop condition share one basis. Caller holds b.mu.
 func (b *windowBudget) estimate(t *connTrack) int64 {
 	sum := int64(windowConnXfer) // per-connection transport overhead x/crypto holds beyond the occupancy estimate (see the const)
 	for ch := range t.channels {

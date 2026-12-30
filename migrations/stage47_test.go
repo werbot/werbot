@@ -93,9 +93,9 @@ func TestDropBindingsOnAccountDeletion(t *testing.T) {
 	}
 }
 
-// TestDropBindingsIgnoresTemporaryTable: a temporary table of the session
-// does not stand in for access_binding in the trigger.
-func TestDropBindingsIgnoresTemporaryTable(t *testing.T) {
+// TestDropBindingsSearchPath: the trigger works on access_binding of Werbot,
+// whatever tables the session has.
+func TestDropBindingsSearchPath(t *testing.T) {
 	d := newRLSDB(t)
 	sys := dbtest.SystemPool(t, d.login)
 	a, b := dbtest.Org(t, sys), dbtest.Org(t, sys)
@@ -159,7 +159,7 @@ func TestLeftoverBindingsRemoved(t *testing.T) {
 
 // looseFunctions lists the functions outside the system schemas that a
 // trigger runs or that run as their owner and do not fix exactly the
-// search_path of Werbot, which puts the temporary tables of a session last.
+// search_path of Werbot.
 func looseFunctions(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	return one[[]string](t, pool, `SELECT coalesce(array_agg(p.proname::text ORDER BY p.proname), '{}') FROM pg_proc p
@@ -170,8 +170,8 @@ func looseFunctions(t *testing.T, pool *pgxpool.Pool) []string {
 }
 
 // TestTriggerFunctionsFixSearchPath: every function of the core that a
-// trigger runs or that runs as its owner fixes its search_path. Before 00860
-// the check finds the three trigger functions; a new one without a
+// trigger runs or that runs as its owner sets its search_path. The part below
+// 00860 shows that the check finds functions without one; a new one without a
 // search_path, or with another one, is found too.
 func TestTriggerFunctionsFixSearchPath(t *testing.T) {
 	owner := ownerDB(t)

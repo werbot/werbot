@@ -62,12 +62,12 @@ var unexportedNames = regexp.MustCompile(`^((.*_)?(ciphertext|hash|key_id|xid)|w
 
 // unexportedColumns stay out of an export beside those of unexportedNames.
 var unexportedColumns = with(eeUnexportedColumns, map[string]string{
-	"audit_sink.last_error":  "an old one can have the address of a syslog sink with a token",
+	"audit_sink.last_error":  "free text about a sink, with its address",
 	"org_export.enc_key":     "id of the data key",
 	"org_limit.set_by":       "an operator or another organization",
 	"org_storage.access_key": "one half of the credential of the bucket",
 	"recording.enc_key":      "id of the data key",
-	"resource_health.error":  "can have the address of an MCP server with a token",
+	"resource_health.error":  "free text about a target, with its address",
 
 	"support_access_request.requester_email": "an address of the installation, not of the organization",
 })

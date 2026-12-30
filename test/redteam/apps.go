@@ -26,7 +26,7 @@ import (
 	"github.com/werbot/werbot/test/wildcard"
 )
 
-// Apps of the red-team stand (stage К1): site resources of pool-a on
+// Apps of the red-team stand: site resources of pool-a on
 // httpecho (test/targets/apps.yaml) under appsDomain, reached through the
 // https front of gw1 and gw2 with a certificate made in the test.
 const (

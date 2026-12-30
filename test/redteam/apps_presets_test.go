@@ -22,10 +22,10 @@ import (
 	"github.com/werbot/werbot/internal/e2e/cloudapi"
 )
 
-// TestRedteamK2AgentAdminPathDenied (К2 §7): an agent never reaches an
+// TestRedteamPresetsAgentAdminPathDenied: an agent never reaches an
 // administration path of an application; the query log keeps the refusal
 // with its class.
-func TestRedteamK2AgentAdminPathDenied(t *testing.T) {
+func TestRedteamPresetsAgentAdminPathDenied(t *testing.T) {
 	const name, admin = "rt-grafana", "/api/admin/users"
 	seen, site := newObserver(t), newCloudSite(t, name, &sitev1.Config{Preset: "grafana"}, "")
 	a := st.StartAgent(t, home, "rt-k2-admin", "redteam")
@@ -45,10 +45,10 @@ func TestRedteamK2AgentAdminPathDenied(t *testing.T) {
 	assert.Equal(t, []any{"deny", []any{"admin"}}, decisions["POST "+admin])
 }
 
-// TestRedteamK2DestructiveNeedsApproval (К2 §7): a person's destructive
+// TestRedteamPresetsDestructiveNeedsApproval: a person's destructive
 // request reaches the cloud only after another person approves it; an agent's
 // is refused and asks for no approval.
-func TestRedteamK2DestructiveNeedsApproval(t *testing.T) {
+func TestRedteamPresetsDestructiveNeedsApproval(t *testing.T) {
 	const name = "rt-do"
 	seen, site := newObserver(t), newCloudSite(t, name, &sitev1.Config{Preset: "digitalocean"}, cloudCredential)
 	a := st.StartAgent(t, home, "rt-k2-destructive", "redteam")
@@ -86,10 +86,10 @@ func TestRedteamK2DestructiveNeedsApproval(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, approvals, site.id))
 }
 
-// TestRedteamK2SecretsNotExposed (К2 §7 check 39): the secret fields of a
+// TestRedteamPresetsSecretsNotExposed: the secret fields of a
 // cloud's answer and the cloud's token reach no agent, transcript, query log,
 // audit event or log of Werbot; a person sees the answer as it is.
-func TestRedteamK2SecretsNotExposed(t *testing.T) {
+func TestRedteamPresetsSecretsNotExposed(t *testing.T) {
 	const name, servers = "rt-hetzner", "/v1/servers"
 	site := newCloudSite(t, name, &sitev1.Config{Preset: "hetzner"}, cloudCredential)
 	a := st.StartAgent(t, home, "rt-k2-masking", "redteam")
@@ -120,12 +120,12 @@ func TestRedteamK2SecretsNotExposed(t *testing.T) {
 	}
 }
 
-// TestRedteamK2HeaderSSOClientHeadersIgnored (К2 §7 check 26): an application
+// TestRedteamPresetsHeaderSSOClientHeadersIgnored: an application
 // with header sign-on sees the login and the role of the Werbot session only,
 // whatever the client sends under the names of those headers in any spelling.
-// The header of gitea is on К1's list for every site; those of
+// The header of gitea is on the list for every site; those of
 // opensearch-dashboards are kept from the client by the preset alone.
-func TestRedteamK2HeaderSSOClientHeadersIgnored(t *testing.T) {
+func TestRedteamPresetsHeaderSSOClientHeadersIgnored(t *testing.T) {
 	alice := []string{"alice"}
 	for name, tc := range map[string]struct {
 		cfg  *sitev1.Config
@@ -154,10 +154,10 @@ func TestRedteamK2HeaderSSOClientHeadersIgnored(t *testing.T) {
 	}
 }
 
-// TestRedteamK2BudgetHolds (К2 §7): through one gateway a resource sends its
+// TestRedteamPresetsBudgetHolds: through one gateway a resource sends its
 // cloud no more requests than the budget of its preset; the ones past it get
 // 429 with Retry-After and stay on the gateway.
-func TestRedteamK2BudgetHolds(t *testing.T) {
+func TestRedteamPresetsBudgetHolds(t *testing.T) {
 	const (
 		perMinute = 250 // of digitalocean: the bucket starts full and refills evenly
 		atLeast   = 200 // pass: the setup takes only a few requests

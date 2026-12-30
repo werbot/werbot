@@ -44,7 +44,7 @@ func userID(t *testing.T, api cluster.API) uuid.UUID {
 	return uuid.MustParse(me.Msg.GetUser().GetId())
 }
 
-// TestKubeForeignToken (К4 §7): only a live token of this cluster opens it. One of
+// TestKubeForeignToken: only a live token of this cluster opens it. One of
 // another cluster of the organization, of an application, of a user who may not
 // use the cluster any more and of an ended session do not.
 func TestKubeForeignToken(t *testing.T) {
@@ -88,7 +88,7 @@ func TestKubeForeignToken(t *testing.T) {
 	a.requireClosed(t, token, http.StatusUnauthorized, "the token of an ended session")
 }
 
-// TestKubeForeignPortToken (К4 §7): the local port of werbot connect takes the
+// TestKubeForeignPortToken: the local port of werbot connect takes the
 // token of its own run only, and that token opens nothing but this port.
 func TestKubeForeignPortToken(t *testing.T) {
 	a, other := newKube(t, kubeA, nil), newKube(t, kubeB, nil)
@@ -123,7 +123,7 @@ func portList(t *testing.T, cfg *rest.Config, token string) int {
 	return b.get(t, cfg.Host+kubePods, bearer(nil, token)).code
 }
 
-// TestKubeForeignOrgToken (К4 §7): a live token of a cluster of another
+// TestKubeForeignOrgToken: a live token of a cluster of another
 // organization is unknown on this pool.
 func TestKubeForeignOrgToken(t *testing.T) {
 	k := newKube(t, kubeA, nil)
@@ -165,7 +165,7 @@ func foreignKubeToken(t *testing.T) string {
 		kubeConfig("https://k8s.example.test:6443", "", kubeGroup)))
 }
 
-// TestKubeRevokedTokenStops (К4 §7): the end of a CLI session closes the cluster
+// TestKubeRevokedTokenStops: the end of a CLI session closes the cluster
 // to the token it gave within kubeRevoked, a running command included; an
 // administrator ends one command, or a session with all of them.
 func TestKubeRevokedTokenStops(t *testing.T) {

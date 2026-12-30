@@ -1,5 +1,5 @@
 -- +goose Up
--- Connectors track (К1): the pool's apps domain (<slug>.<apps_domain>) and
+-- Connectors track: the pool's apps domain (<slug>.<apps_domain>) and
 -- the wildcard certificate the gateway serves for it.
 ALTER TABLE gateway
     ADD COLUMN apps_domain text NOT NULL DEFAULT ''

@@ -114,7 +114,7 @@ const sAMLKey = `-- name: SAMLKey :one
 SELECT org_id, cert_pem, key_ciphertext, key_id, next_cert_pem, next_key_ciphertext, next_key_id, rotated_at FROM saml_idp_key WHERE org_id = $1
 `
 
-// The SAML signing key of an organization (К3): the current key and, during a
+// The SAML signing key of an organization: the current key and, during a
 // rotation, the next one. The private keys are sealed.
 // The key of the organization; no row before its first use.
 func (q *Queries) SAMLKey(ctx context.Context, orgID uuid.UUID) (SamlIdpKey, error) {

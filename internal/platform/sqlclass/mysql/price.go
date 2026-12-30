@@ -9,8 +9,7 @@ import (
 const (
 	// maxPrice is the most a text may cost to be light: the slowest one found
 	// takes the parser 55 ms and 30 MiB. 1 MiB of ordinary rows costs about
-	// 150,000. 1 MiB of commas takes half a second and 320 MiB, with joins a
-	// second.
+	// 150,000.
 	maxPrice = 180_000
 	// mostPrice is the most a text may cost to be parsed at all: up to it no text
 	// found takes over 173 MiB, past it up to 370. Rows of one digit up to 1 MiB

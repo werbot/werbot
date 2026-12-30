@@ -45,7 +45,7 @@ func (i *innocent) requireGoesOn(t *testing.T) {
 	require.True(t, c.Running && c.StartedAt.Equal(i.started), "the gateway restarted")
 }
 
-// TestKubeHostileExec (К4 §7): a cluster that redirects an exec, switches to
+// TestKubeHostileExec: a cluster that redirects an exec, switches to
 // something else, breaks its frames or tells a status that is none gives the
 // client an error, never a success; the session has the code the client read or
 // none; nothing follows the redirect, and the other sessions go on.
@@ -76,7 +76,7 @@ func TestKubeHostileExec(t *testing.T) {
 	other.requireGoesOn(t)
 }
 
-// TestKubeHostileExitCode (К4 §7): an exit code that does not fit a session is none:
+// TestKubeHostileExitCode: an exit code that does not fit a session is none:
 // the client gets an error, and the session names no other code, least of all 0.
 func TestKubeHostileExitCode(t *testing.T) {
 	h := newHostile(t)
@@ -96,7 +96,7 @@ func TestKubeHostileExitCode(t *testing.T) {
 	}
 }
 
-// TestKubeHostileEndless (К4 §7): an exec and an answer without an end stop when the
+// TestKubeHostileEndless: an exec and an answer without an end stop when the
 // session is terminated or the client leaves, at the cluster too.
 func TestKubeHostileEndless(t *testing.T) {
 	other, h := newInnocent(t), newHostile(t)
@@ -140,7 +140,7 @@ func TestKubeHostileEndless(t *testing.T) {
 	other.requireGoesOn(t)
 }
 
-// TestKubeHostileAnswer (К4 §7): a cluster that answers a plain request with a switch
+// TestKubeHostileAnswer: a cluster that answers a plain request with a switch
 // of protocols, with half an answer or with none gives the client an error; its
 // redirect is not followed and carries no credential.
 func TestKubeHostileAnswer(t *testing.T) {

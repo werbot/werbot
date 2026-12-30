@@ -30,7 +30,7 @@ import (
 	"github.com/werbot/werbot/test/wildcard"
 )
 
-// Werbot as identity provider (stage К3). The tests play the application and
+// Werbot as identity provider. The tests play the application and
 // the cloud console: both talk to the server only, and no gateway takes part.
 const (
 	oidcAppName = "rt-idp-app"

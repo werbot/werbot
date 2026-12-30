@@ -133,9 +133,8 @@ func ptyRequest(n uint32, rest string) *gossh.Request {
 	return &gossh.Request{Type: "pty-req", Payload: append(binary.BigEndian.AppendUint32(nil, n), "xterm"+rest...)}
 }
 
-// the length of the terminal name is checked before the library reads it: a name longer than
-// the rest of the request is refused, every other request goes on as it came.
-func TestGuardChecksPtyNameLength(t *testing.T) {
+// a malformed pty-req is refused, every other request goes on as it came.
+func TestGuardRefusesMalformedPty(t *testing.T) {
 	const size = "\x00\x00\x00\x78\x00\x00\x00\x28" // 120x40
 	for _, n := range []uint32{6, 9, 1 << 16, math.MaxInt32, math.MaxInt32 + 1, math.MaxUint32} {
 		req := ptyRequest(n, "")
@@ -156,8 +155,8 @@ func TestGuardChecksPtyNameLength(t *testing.T) {
 	}
 }
 
-// a client that sends no pixel sizes or no modes gets its PTY; one whose terminal name is
-// longer than the request is refused, and its connection goes on.
+// a client that sends no pixel sizes or no modes gets its PTY; one with a malformed request
+// is refused, and its connection goes on.
 func TestGuardPtyRequestForms(t *testing.T) {
 	c := newSSHEnv(t, Config{}).client(t, "alice+spy")
 	const size, pixels, modes = "\x00\x00\x00\x78\x00\x00\x00\x28", "\x00\x00\x00\x00\x00\x00\x00\x00", "\x00\x00\x00\x01\x00"

@@ -32,7 +32,7 @@ const (
 	appsP99      = 5 * time.Millisecond
 )
 
-// TestApps is the load of the https front (K1, 13 §3.6): one gateway instance
+// TestApps is the load of the https front: one gateway instance
 // holds -load.app-sessions http sessions (one app login each) and serves
 // -load.app-rate requests a second for -load.app-duration, once straight to
 // the upstream and once through the front. Added p99 ≤ 5 ms; RSS of the

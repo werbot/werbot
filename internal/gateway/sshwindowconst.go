@@ -82,8 +82,7 @@ const (
 	// connection can buffer about this much in transport and bufio state beyond its channel
 	// windows, so the base grows with min(wireIn, windowConnWireCap).
 	windowConnWireCap = 256 << 10
-	// windowMaxChannelsPerConn caps the open channels of one connection, so a single
-	// connection cannot pin unbounded per-channel base by opening thousands of channels.
+	// windowMaxChannelsPerConn caps the open channels of one connection.
 	windowMaxChannelsPerConn = 512
 	// windowOwnChannels of them are for the channels the client opens itself. The connections
 	// to all its remote forwards share the rest: they come from others, and must not keep the

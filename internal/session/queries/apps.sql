@@ -1,4 +1,4 @@
--- App login codes and app sessions of the https front (К1). Codes, tokens
+-- App login codes and app sessions of the https front. Codes, tokens
 -- and states are stored only as SHA-256; every TTL is checked against the
 -- database clock.
 

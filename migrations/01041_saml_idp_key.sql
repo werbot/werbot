@@ -1,5 +1,5 @@
 -- +goose Up
--- Connectors track (К3): the SAML IdP signing key of an organization (private
+-- Connectors track: the SAML IdP signing key of an organization (private
 -- keys are sealed) and the next key of a rotation.
 CREATE TABLE saml_idp_key (
     org_id uuid PRIMARY KEY REFERENCES organization(id) ON DELETE CASCADE,

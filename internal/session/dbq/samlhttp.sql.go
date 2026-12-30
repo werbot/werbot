@@ -25,7 +25,7 @@ type SAMLConsoleParams struct {
 	AcsUrl string
 }
 
-// The public SAML routes (К3): nobody is signed in, the organization comes
+// The public SAML routes: nobody is signed in, the organization comes
 // from the path.
 // The only console of the organization with this entity ID and, when acs_url is
 // not empty, this ACS URL; no row when there is none or several.

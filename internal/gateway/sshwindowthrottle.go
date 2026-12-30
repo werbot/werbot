@@ -11,8 +11,7 @@ import "time"
 // since the last recompute. An honest transfer (arrives ≈ relayed) barely moves Λ; a flood
 // that is not drained climbs it. Λ never undercounts the real memory: T measures the remainder
 // by wire with the same coefficient k, so a read that drained an old remainder drops Λ no faster
-// than the real memory it frees. Counting only the input (the old scheme) made an honest scp eat
-// its own headroom, which starved it — Λ subtracts the reads so a drained stream keeps flowing.
+// than the real memory it frees. Λ subtracts the reads, so a drained stream keeps flowing.
 func (b *windowBudget) live() int64 {
 	return b.pinned.Load() + (b.wireSince.Load()-b.payloadReadSince.Load())*windowKNum/windowKDen
 }
@@ -35,9 +34,9 @@ func (b *windowBudget) admit() bool {
 // recompute (ignoring the cadence interval — single-flighted) and waits for the NEXT finished
 // recompute to wake it: EVERY completed recompute broadcasts relief, not only one that drops the
 // sum below the limit, so a reader re-checks admit on every pass and a drained flood is released
-// at once. There is no periodic poll — a poll (the old 50 ms wait) delayed honest readers and is
-// gone. A safety valve releases the reader after windowGateMaxWait so a wedged recompute cannot
-// deadlock it. The relief channel is captured BEFORE triggering so the wake is never missed.
+// at once. There is no periodic poll. A safety valve releases the reader after
+// windowGateMaxWait so a wedged recompute cannot deadlock it. The relief channel is captured
+// BEFORE triggering so the wake is never missed.
 func (b *windowBudget) throttle(ceil int64) {
 	deadline := time.Now().Add(windowGateMaxWait)
 	for b.live() > ceil {

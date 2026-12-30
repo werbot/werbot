@@ -49,7 +49,7 @@ func assertNoTokens(t *testing.T, status int, answer map[string]any, want string
 	}
 }
 
-// TestRedteamOIDCRedirectNotRegistered (К3 §7 check 1): an address that is not
+// TestRedteamOIDCRedirectNotRegistered: an address that is not
 // registered for the client gets no redirect and starts no sign-in.
 func TestRedteamOIDCRedirectNotRegistered(t *testing.T) {
 	const requests = "SELECT count(*) FROM oauth_auth_request WHERE client_id = $1"
@@ -68,7 +68,7 @@ func TestRedteamOIDCRedirectNotRegistered(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, requests, app.clientID), "no sign-in began")
 }
 
-// TestRedteamOIDCForeignClientSecret (К3 §7 check 10): the secret of a client
+// TestRedteamOIDCForeignClientSecret: the secret of a client
 // of one organization is refused for the client of another and leaves its code
 // unspent.
 func TestRedteamOIDCForeignClientSecret(t *testing.T) {
@@ -83,7 +83,7 @@ func TestRedteamOIDCForeignClientSecret(t *testing.T) {
 	requireTokens(t, status, answer)
 }
 
-// TestRedteamOIDCCodeReuse (К3 §7 check 11): a code gives tokens once.
+// TestRedteamOIDCCodeReuse: a code gives tokens once.
 func TestRedteamOIDCCodeReuse(t *testing.T) {
 	app := newOIDCApp(t)
 	code := app.code(t, "openid")
@@ -93,7 +93,7 @@ func TestRedteamOIDCCodeReuse(t *testing.T) {
 	assertNoTokens(t, status, answer, "invalid_grant")
 }
 
-// TestRedteamOIDCNoRefresh (К3 §7 check 12): an application that asks for
+// TestRedteamOIDCNoRefresh: an application that asks for
 // offline access is signed in without a refresh token or a CLI session.
 func TestRedteamOIDCNoRefresh(t *testing.T) {
 	const sessions = "SELECT count(*) FROM cli_session"
@@ -106,7 +106,7 @@ func TestRedteamOIDCNoRefresh(t *testing.T) {
 	assert.Equal(t, before, countRows(t, sessions))
 }
 
-// TestRedteamAppTokenNotAPIToken (К3 §7 check 14): the tokens an application
+// TestRedteamAppTokenNotAPIToken: the tokens an application
 // gets read userinfo at most; the API refuses them.
 func TestRedteamAppTokenNotAPIToken(t *testing.T) {
 	app := newOIDCApp(t)
@@ -136,7 +136,7 @@ func TestRedteamAppTokenNotAPIToken(t *testing.T) {
 	}
 }
 
-// TestRedteamOIDCDeniedUser (К3 §7 check 5): a member without a binding, an
+// TestRedteamOIDCDeniedUser: a member without a binding, an
 // admin too, returns to the application with access_denied: no code, no login
 // in the audit log.
 func TestRedteamOIDCDeniedUser(t *testing.T) {
@@ -204,7 +204,7 @@ func assertUnknownSP(t *testing.T, r reply, why string) {
 	assert.False(t, r.header.Get("Location") != "", "%s: a redirect", why)
 }
 
-// TestRedteamSAMLForeignACS (К3 §7 checks 30, 32): a request that names
+// TestRedteamSAMLForeignACS: a request that names
 // another answer address than the registered one is refused, and the address is
 // no destination.
 func TestRedteamSAMLForeignACS(t *testing.T) {
@@ -215,7 +215,7 @@ func TestRedteamSAMLForeignACS(t *testing.T) {
 	assert.Equal(t, 1, audits(t, "idp.saml.assertion", id), "only alice's sign-in")
 }
 
-// TestRedteamSAMLUnknownSP (К3 §7 check 31): a service provider without a
+// TestRedteamSAMLUnknownSP: a service provider without a
 // console in the organization, and a known one at an unknown organization, get
 // the same answer.
 func TestRedteamSAMLUnknownSP(t *testing.T) {
@@ -226,7 +226,7 @@ func TestRedteamSAMLUnknownSP(t *testing.T) {
 	assert.Equal(t, 1, audits(t, "idp.saml.assertion", id), "only alice's sign-in")
 }
 
-// TestRedteamSAMLDeniedUser (К3 §7 check 36): for a member without a binding,
+// TestRedteamSAMLDeniedUser: for a member without a binding,
 // an admin too, the console does not exist: no assertion, none in the audit log.
 func TestRedteamSAMLDeniedUser(t *testing.T) {
 	id := newConsole(t)
@@ -244,7 +244,7 @@ func TestRedteamSAMLDeniedUser(t *testing.T) {
 	assert.Equal(t, 1, audits(t, "idp.saml.assertion", id))
 }
 
-// TestRedteamSAMLMetadataNoSecrets (К3 §7 check 27): what anybody can read of
+// TestRedteamSAMLMetadataNoSecrets: what anybody can read of
 // the identity provider are its addresses, name formats and certificates, the
 // next one during a rotation too: no private key, nothing of a console or a
 // person.

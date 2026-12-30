@@ -1,5 +1,5 @@
 -- +goose Up
--- App sessions and one-time login codes of the https front (К1), the link
+-- App sessions and one-time login codes of the https front, the link
 -- from a session to its app session, and the https front / http kind values.
 CREATE TABLE app_session (
     id uuid PRIMARY KEY DEFAULT uuidv7(),

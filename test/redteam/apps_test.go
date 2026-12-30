@@ -25,7 +25,7 @@ import (
 // whose other headers it must not.
 const visible = "X-Rt-Visible"
 
-// TestRedteamAppsTrustedHeaders (К1 §7): headers an upstream trusts as set
+// TestRedteamAppsTrustedHeaders: headers an upstream trusts as set
 // by a proxy (httpproxy.DefaultStrip), in any case and with "_" for "-",
 // never reach the application; an ordinary header does.
 func TestRedteamAppsTrustedHeaders(t *testing.T) {
@@ -55,7 +55,7 @@ func TestRedteamAppsTrustedHeaders(t *testing.T) {
 	}
 }
 
-// TestRedteamAppsWerbotSecrets (К1 §7 check 34): the app session cookie,
+// TestRedteamAppsWerbotSecrets: the app session cookie,
 // Werbot-Token and the local port's session token never reach the
 // application, the sessions' query logs, the audit, query and job tables or
 // the server and gateway logs; an ordinary cookie and header do reach it.
@@ -100,7 +100,7 @@ func TestRedteamAppsWerbotSecrets(t *testing.T) {
 	}
 }
 
-// TestRedteamAppsCodeReplay (К1 §7): a login code opens one app session;
+// TestRedteamAppsCodeReplay: a login code opens one app session;
 // the same code again is refused.
 func TestRedteamAppsCodeReplay(t *testing.T) {
 	id := apps(t, appA)[appA]
@@ -111,7 +111,7 @@ func TestRedteamAppsCodeReplay(t *testing.T) {
 	requireLoginRefused(t, b.redeem(t, code, state), "the second use")
 }
 
-// TestRedteamAppsCodeOtherBrowser (К1 §7): a login code is refused without
+// TestRedteamAppsCodeOtherBrowser: a login code is refused without
 // the state cookie of the browser it was issued to, and stays unspent.
 func TestRedteamAppsCodeOtherBrowser(t *testing.T) {
 	id := apps(t, appA)[appA]
@@ -124,7 +124,7 @@ func TestRedteamAppsCodeOtherBrowser(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, b.redeem(t, code, state).code, "the code is unspent")
 }
 
-// TestRedteamAppsCrossResource (К1 §7 check 19): the login code and the app
+// TestRedteamAppsCrossResource: the login code and the app
 // session of one application give no access to another.
 func TestRedteamAppsCrossResource(t *testing.T) {
 	ids := apps(t, appA, appB)
@@ -142,7 +142,7 @@ func TestRedteamAppsCrossResource(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, b.redeem(t, code, state).code, "the code on its own app")
 }
 
-// TestRedteamAppsForeignOrg (К1 §7 check 19): an app session of another
+// TestRedteamAppsForeignOrg: an app session of another
 // organization is unknown on this pool (authentication required) and gives
 // no access to its application, which is unknown here too.
 func TestRedteamAppsForeignOrg(t *testing.T) {
@@ -154,7 +154,7 @@ func TestRedteamAppsForeignOrg(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, b.get(t, appURL(foreignApp, "/echo"), withApp(nil, foreign)).code)
 }
 
-// TestRedteamAppsForeignOrigin (К1 §7, carry T4a-b): a WebSocket and a
+// TestRedteamAppsForeignOrigin: a WebSocket and a
 // plain POST from another origin, another application of the apps domain
 // included, are refused; the application's own origin passes.
 func TestRedteamAppsForeignOrigin(t *testing.T) {
@@ -178,7 +178,7 @@ func TestRedteamAppsForeignOrigin(t *testing.T) {
 	}
 }
 
-// TestRedteamAppsServiceNamespace (К1 §7 check 29): paths under
+// TestRedteamAppsServiceNamespace: paths under
 // /.werbot/, written plainly, with dot segments, encoded or with doubled
 // slashes, are the front's and never reach the application.
 func TestRedteamAppsServiceNamespace(t *testing.T) {
@@ -201,7 +201,7 @@ func TestRedteamAppsServiceNamespace(t *testing.T) {
 	}
 }
 
-// TestRedteamLocalPortNoToken (К1 §7): the HTTP local port of werbot
+// TestRedteamLocalPortNoToken: the HTTP local port of werbot
 // connect refuses a request without its token, with another token or with
 // a foreign Host.
 func TestRedteamLocalPortNoToken(t *testing.T) {

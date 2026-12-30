@@ -326,8 +326,8 @@ func (b *windowBudget) hotLocked() (perPerson map[uuid.UUID]int64, threshold int
 
 // chScore is a channel's shed value: s, its unread window, plus, for a slotless
 // channel, its per-channel base. A slotless channel with no window still scores its base,
-// so a connection that pins memory by opening many empty slotless channels is
-// sheddable; an idle slotted session channel scores 0 and is kept.
+// so a connection that has only such channels is sheddable; an idle slotted session
+// channel scores 0 and is kept.
 func chScore(ch *windowChannel, s int64) int64 {
 	return s + ch.base()
 }

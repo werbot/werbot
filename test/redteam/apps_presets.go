@@ -23,7 +23,7 @@ import (
 	"github.com/werbot/werbot/test/cluster"
 )
 
-// Sites with a built-in preset (stage К2) on the fake cloud API of the stand
+// Sites with a built-in preset on the fake cloud API of the stand
 // (test/targets/apps.yaml). Its address replaces the one a preset names: no
 // resource ever holds the address of a vendor.
 const (

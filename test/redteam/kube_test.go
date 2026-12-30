@@ -65,7 +65,7 @@ func (k *kube) requireAlice(t *testing.T, s kubetest.Seen, mark, how string) {
 	}
 }
 
-// TestKubeClientImpersonationIgnored (К4 §7): whatever identity a client asks for,
+// TestKubeClientImpersonationIgnored: whatever identity a client asks for,
 // in a request, an exec or a port-forward, the cluster gets the one of the gateway.
 func TestKubeClientImpersonationIgnored(t *testing.T) {
 	k := newKube(t, kubeA, forwardRoute)
@@ -95,7 +95,7 @@ func TestKubeClientImpersonationIgnored(t *testing.T) {
 	}
 }
 
-// TestKubeKubectlAsIgnored (К4 §7): the same for kubectl --as, --as-uid and
+// TestKubeKubectlAsIgnored: the same for kubectl --as, --as-uid and
 // --as-group, over both entrances, in a request and in both protocols of exec.
 func TestKubeKubectlAsIgnored(t *testing.T) {
 	k, mark := newKube(t, kubeA, nil), rand.Text()
@@ -122,7 +122,7 @@ func TestKubeKubectlAsIgnored(t *testing.T) {
 	}
 }
 
-// TestKubeSystemGroupNotGranted (К4 §7): a mapping to a group of Kubernetes itself
+// TestKubeSystemGroupNotGranted: a mapping to a group of Kubernetes itself
 // is not saved without allow_system_groups; one that is in the database all the
 // same opens nothing.
 func TestKubeSystemGroupNotGranted(t *testing.T) {
@@ -162,7 +162,7 @@ func TestKubeSystemGroupNotGranted(t *testing.T) {
 	}
 }
 
-// TestKubeSecretBodiesNotInQuerylog (К4 §7): the body of a Secret, sent to its own
+// TestKubeSecretBodiesNotInQuerylog: the body of a Secret, sent to its own
 // path or inside another object, and the tokens of the session stay out of the
 // journals, the database and the logs; the cluster gets the body, and that of
 // another object is journaled.

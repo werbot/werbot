@@ -382,8 +382,7 @@ func TestWindowBudgetEvictionStopsAtLowWater(t *testing.T) {
 
 // the throttle is ALIVE — reading is admitted while the live estimate
 // (pinned + k×input since the last recompute) stays at or under limit×1.25, and blocked
-// past it. The old scheme set b.over after evicting to 85%, so it was never true; this
-// guards against that regression.
+// past it.
 func TestWindowAdmitLiveEstimate(t *testing.T) {
 	b := newTestBudget(40 << 20) // ceiling = 50 MiB
 	b.pinned.Store(40 << 20)     // the last recompute measured T = limit
@@ -750,8 +749,7 @@ func TestWindowChannelStuckStillChargedWhileNeighbourDrains(t *testing.T) {
 
 // A packet is read and counted BEFORE the throttle blocks the return, so the bytes wait
 // in the transport buffer, never in a channel window — the overshoot is one packet per
-// connection whatever the reader count. The old gate() ran before Read, so a blocked reader
-// had not yet counted (or read) its packet; this guards that regression.
+// connection whatever the reader count.
 func TestWindowReadReadsBeforeBlocking(t *testing.T) {
 	b := newTestBudget(10 << 20)
 	b.pinned.Store(100 << 20) // T over the ceiling, so Λ > limit×1.25: admit is false
@@ -783,10 +781,9 @@ func TestWindowReadReadsBeforeBlocking(t *testing.T) {
 }
 
 // Honest traffic is not starved by a flood: the live counter Λ subtracts the payload relayed
-// out, so raw input that is fully drained does NOT keep the budget over the ceiling. The old
-// scheme counted only input, so an honest scp ate its own headroom (the 0.4 MB/s starvation).
-// This replaces the old per-connection exception: there is now no per-connection floor, every
-// over-ceiling reader waits, and an honest stream flows only because its reads lower Λ.
+// out, so raw input that is fully drained does NOT keep the budget over the ceiling. There
+// is no per-connection floor: every over-ceiling reader waits, and an honest stream flows
+// because its reads lower Λ.
 func TestWindowLiveCounterSubtractsReads(t *testing.T) {
 	b := newTestBudget(10 << 20)
 	b.wireSince.Store(100 << 20) // a lot of input arrived since the last recompute
@@ -948,9 +945,8 @@ func TestWindowPerPersonSumsToTotal(t *testing.T) {
 
 // after alice's channels are mass-evicted their memory is still draining. When live input is
 // over the limit again, the next pass must keep alice HOT (through drainingBy) so the honest
-// streams beside her are not swept up beside her. Proven red by dropping the
-// drainingBy term from hotLocked (then anyHot=false and an honest stream is evicted).
-func TestWindowDrainingKeepsAttackerHotBobSurvives(t *testing.T) {
+// streams beside her are not swept up with her.
+func TestWindowDrainingKeepsLargestHolderHot(t *testing.T) {
 	alice := uuid.New()
 	b := newTestBudget(40 << 20) // quarter = 10 MiB
 	stream := func(p uuid.UUID, wire int64) *windowChannel {

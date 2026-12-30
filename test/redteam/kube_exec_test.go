@@ -20,7 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/gateway/kubeproxy/kubetest"
 )
 
-// TestKubeExecAlwaysRecorded (К4 §7): each exec and attach of kubectl, over both
+// TestKubeExecAlwaysRecorded: each exec and attach of kubectl, over both
 // entrances and both protocols, runs in a child session with a recording, and the
 // cluster is told that session.
 func TestKubeExecAlwaysRecorded(t *testing.T) {
@@ -49,7 +49,7 @@ func TestKubeExecAlwaysRecorded(t *testing.T) {
 	}
 }
 
-// TestKubeExecPathSpellings (К4 §7): an exec or attach whose path is written in
+// TestKubeExecPathSpellings: an exec or attach whose path is written in
 // another way runs in a recorded child session or not at all. The same request
 // without an upgrade, which no API server runs, reaches the cluster by the one path
 // the gateway read or not at all.
@@ -108,7 +108,7 @@ var (
 	}
 )
 
-// TestKubeUpgradeForms (К4 §7): on the paths of exec, attach and port-forward an
+// TestKubeUpgradeForms: on the paths of exec, attach and port-forward an
 // upgrade of another form is refused, whatever its method; an exec by another
 // method that is served is recorded as any other.
 func TestKubeUpgradeForms(t *testing.T) {
@@ -140,7 +140,7 @@ func TestKubeUpgradeForms(t *testing.T) {
 	assert.Equal(t, seen, len(k.seen()), "the cluster got a refused upgrade")
 }
 
-// TestKubeProxyUpgradeRefused (К4 §7): a proxy subresource leads to a server
+// TestKubeProxyUpgradeRefused: a proxy subresource leads to a server
 // behind the API server, where the gateway records nothing: no upgrade passes
 // through one, whatever its method and headers, nor does a request that a kubelet
 // would run a command for. Other requests on the same paths do.
@@ -174,7 +174,7 @@ func TestKubeProxyUpgradeRefused(t *testing.T) {
 	assert.Equal(t, seen, len(k.seen()), "the cluster got a refused request for a node")
 }
 
-// TestKubePortForwardJournaled (К4 §7): each port-forward the cluster got has its
+// TestKubePortForwardJournaled: each port-forward the cluster got has its
 // lines in the journal of its session.
 func TestKubePortForwardJournaled(t *testing.T) {
 	k := newKube(t, kubeA, forwardRoute)
@@ -204,7 +204,7 @@ func TestKubePortForwardJournaled(t *testing.T) {
 
 var forwardRoute = map[string]http.HandlerFunc{kubetest.ForwardPath: kubetest.Forward(func(string, io.ReadWriteCloser) error { return nil })}
 
-// TestKubeExecNeedsChild (К4 §7): when the child session of a command cannot
+// TestKubeExecNeedsChild: when the child session of a command cannot
 // start, because a policy denies it or no server answers, nothing runs in the
 // cluster, over both protocols; before and after that it does.
 func TestKubeExecNeedsChild(t *testing.T) {

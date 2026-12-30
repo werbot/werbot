@@ -1,4 +1,4 @@
--- The public SAML routes (К3): nobody is signed in, the organization comes
+-- The public SAML routes: nobody is signed in, the organization comes
 -- from the path.
 
 -- name: SAMLConsole :one

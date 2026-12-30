@@ -54,11 +54,10 @@ func tunnelHosts(publicURL string) []string {
 // variable for the tests.
 var tunnelPing = 15 * time.Second
 
-// tunnelHTTP2 pings a silent gateway (tunnelPing) and keeps a stream whose
-// client stopped reading from blocking the other calls of its gateway: Go's
-// defaults, 1 MiB per stream and per connection, let one such stream fill the
-// connection. Here it holds at most 256 KiB, and the connection has room for
-// 256 of them, more than the 250 streams Go serves at once on it. Go documents a
+// tunnelHTTP2 pings a silent gateway (tunnelPing) and gives each stream a
+// receive window of its own, so that a stream waits only for its own client: a
+// stream holds at most 256 KiB, and the connection has room for 256 of them,
+// more than the 250 streams Go serves at once on it. Go documents a
 // smaller range (less than 4 MiB) for the connection but accepts this value, and
 // TestTunnelReceiveWindows guards it. The gateway sizes the write buffer of
 // each open stream by MaxReadFrameSize: 512 KiB at Go's default, 16 KiB here.

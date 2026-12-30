@@ -33,7 +33,7 @@ type AppResourceRow struct {
 	AppsDomain string
 }
 
-// App login codes and app sessions of the https front (К1). Codes, tokens
+// App login codes and app sessions of the https front. Codes, tokens
 // and states are stored only as SHA-256; every TTL is checked against the
 // database clock.
 // The type, subdomain (slug, else name) and pool of a resource of the

@@ -17,9 +17,8 @@ import (
 	"github.com/werbot/werbot/internal/mcpserver"
 )
 
-// twoCommands are texts in which a shell reads two commands: the second one
-// creates the file "second" in the home directory. Every rule must answer for
-// both of them.
+// twoCommands are texts of two commands, the second of which creates the file
+// "second" in the home directory. Every rule must answer for both of them.
 var twoCommands = map[string]string{
 	"backslash before CR LF":           "echo a \\\r\ntouch second",
 	"CR before a hash":                 "echo a\r# ; touch second",

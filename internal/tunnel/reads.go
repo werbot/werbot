@@ -84,12 +84,11 @@ func (r *reads) remember(org, key, user uuid.UUID) {
 
 // reading runs fn in a place of who and of org. The calls of who take turns by lane: the
 // gateway asks about a key before its client has proved to have it, so whoever offers the key
-// of somebody else from one address holds up the sign-ins from that address (source), not
-// those from others and not the starts. Two ways to hold them up remain: many addresses, and
-// the address of the victim, for example behind a balancer that hides the clients. Nothing in
-// fn waits for a system outside, another place or, but for readingApp, a lock. Without a place
-// in time the answer is Unavailable: the gateway tells its user to try again and reports no
-// denial.
+// of somebody else from one address waits with the sign-ins from that address (source), not
+// with those from others and not with the starts. The address has to be that of the client,
+// also behind a balancer. Nothing in fn waits for a system outside, another place or, but for
+// readingApp, a lock. Without a place in time the answer is Unavailable: the gateway tells its
+// user to try again and reports no denial.
 func (h *Handler) reading(ctx context.Context, org, who uuid.UUID, lane string, fn func() error) error {
 	ran := false
 	err := h.reads.places.Do(ctx, []uuid.UUID{uuid.NewSHA1(who, []byte(lane)), who, org}, func() error { ran = true; return fn() })

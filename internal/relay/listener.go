@@ -36,11 +36,10 @@ func (r *Relay) server() (*http.Server, error) {
 		ReadHeaderTimeout: 10 * time.Second,
 		// MaxReadFrameSize: a bridging client sizes each stream's write buffer
 		// by it (512 KB at the 1 MB default, 16 KB here)
-		// MaxReceiveBufferPerConnection: room for all 1000 streams with browsers
-		// that stopped reading; 16 of them fill the 1 MiB default and block every
-		// other stream from that replica. Go documents a smaller range (less than
-		// 4 MiB) but accepts this value, and TestStalledBrowsersKeepReplicaStreams
-		// guards it.
+		// MaxReceiveBufferPerConnection: room for the full windows of all 1000
+		// streams, so that a stream waits only for its own browser. Go documents a
+		// smaller range (less than 4 MiB) but accepts this value, and
+		// TestStalledBrowsersKeepReplicaStreams guards it.
 		HTTP2: &http.HTTP2Config{SendPingTimeout: 5 * time.Second, PingTimeout: 5 * time.Second,
 			MaxReceiveBufferPerStream: 64 << 10, MaxReceiveBufferPerConnection: 64 << 20,
 			MaxConcurrentStreams: 1000, MaxReadFrameSize: 16 << 10},

@@ -1,4 +1,4 @@
-# Apps targets of the red-team stand (stage К1, test/redteam/apps.go): the
+# Apps targets of the red-team stand (test/redteam/apps.go): the
 # red-team TestMain passes this file after the two of test/cluster (relative
 # paths resolve against test/cluster). httpecho is the web application of the
 # site resources, cloudapi the fake cloud API of the preset scenarios

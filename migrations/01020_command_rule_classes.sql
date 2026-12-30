@@ -1,5 +1,5 @@
 -- +goose Up
--- Command rules and class rules gain admin (К2). The list is the full track
+-- Command rules and class rules gain admin. The list is the full track
 -- list, so migrations of the track apply in any order.
 ALTER TABLE command_rule
     DROP CONSTRAINT command_rule_classes_check,

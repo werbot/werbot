@@ -143,7 +143,7 @@ func (k *kube) settled(t *testing.T, b browser, token string, from time.Time) {
 	}), "a request does not come up in the audit log")
 }
 
-// TestKubeKindImpersonationIgnored (К4 §7): the API server itself takes a client
+// TestKubeKindImpersonationIgnored: the API server itself takes a client
 // that asks for another identity for the one the gateway gives.
 func TestKubeKindImpersonationIgnored(t *testing.T) {
 	k := newKind(t)
@@ -185,7 +185,7 @@ func TestKubeKindImpersonationIgnored(t *testing.T) {
 	}
 }
 
-// TestKubeKindExecRecorded (К4 §7): the API server gets as many execs as the gateway
+// TestKubeKindExecRecorded: the API server gets as many execs as the gateway
 // recorded, over both entrances, both protocols and another spelling of the path,
 // and none through a proxy subresource or without a child session.
 func TestKubeKindExecRecorded(t *testing.T) {

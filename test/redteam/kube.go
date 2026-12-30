@@ -34,7 +34,7 @@ import (
 	"github.com/werbot/werbot/test/internal/p3stand"
 )
 
-// Clusters of the red-team stand (stage К4): kubernetes resources of pool-a
+// Clusters of the red-team stand: kubernetes resources of pool-a
 // whose API server is a double in the test process (kubetest), which keeps
 // every request it got. The gateways reach it as host.docker.internal. The
 // scenarios of a real cluster are in kube_kind_test.go.
@@ -45,7 +45,7 @@ const (
 	kubeWeb      = kubePods + "/web" // the pod of the doubles
 	kubeGreeting = "hello from the pod"
 	kubeExit     = 3 // the exit code of greet
-	// kubeRevoked bounds the time a revoked token still opens a cluster (К4 §7).
+	// kubeRevoked bounds the time a revoked token still opens a cluster.
 	kubeRevoked = 30 * time.Second
 	// kubeWait bounds the wait for what a cluster gets or answers and for the end
 	// of a command: a loaded server is slow, a failure takes this long.

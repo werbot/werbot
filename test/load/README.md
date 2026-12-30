@@ -329,7 +329,7 @@ Run of 2026-12-18 (finished 16:33 UTC), default profile, exit code 0, with the f
 | Run | Commit | Failed requests | Added p99 (direct / front) | Gateway RSS (start / after open / after load) | Pass |
 |---|---|---|---|---|---|
 | 1 | ed499a2a | 0 | 4.847 ms | max 642.9 MB | FAIL (RSS) |
-| 2 | K1c-f round 1 (not committed) | 0 | 4.896 ms | max 264.8 MB | PASS |
+| 2 | a build between the two (not committed) | 0 | 4.896 ms | max 264.8 MB | PASS |
 | 3 | f2c4dcf1 | 0 (0 direct, 0 through the front) | 4.934 ms (0.452 / 5.386 ms) | 63.9 / 151.1 / 267.6 MB | PASS |
 
 Run 1 missed the RSS budget: the database guard of each gateway session allocated a 1024-entry channel of values, about 393 kB a session. The channel now holds pointers (8bb5fc24).

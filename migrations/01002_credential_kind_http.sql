@@ -1,6 +1,6 @@
 -- +goose Up
--- credential.kind gains basic and cookie (К1). The list is the full track
--- list (К12's keytab included), so migrations of the track apply in any order.
+-- credential.kind gains basic and cookie. The list is the full track
+-- list (keytab included), so migrations of the track apply in any order.
 ALTER TABLE credential
     DROP CONSTRAINT credential_kind_check,
     ADD CONSTRAINT credential_kind_check CHECK (kind IN ('password', 'private_key', 'client_cert', 'api_key', 'headers', 'oauth_client_secret', 'ssh_ca',

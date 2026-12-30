@@ -1,4 +1,4 @@
--- The SAML signing key of an organization (К3): the current key and, during a
+-- The SAML signing key of an organization: the current key and, during a
 -- rotation, the next one. The private keys are sealed.
 
 -- name: SAMLKey :one
