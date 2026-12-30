@@ -38,7 +38,7 @@ Run of 2026-12-29, all three subtests, default profile (500 relayed terminals an
 | Field | Value |
 |---|---|
 | Date | 2026-12-29 (1 075 s without the image build) |
-| Werbot commit | d009029a with uncompressed frames between the replicas and the SSH budget |
+| Werbot commit | 5c27b1d6 with uncompressed frames between the replicas and the SSH budget |
 | Host | 8 vCPU Intel Xeon Gold 6548N (KVM), 31 GiB RAM; nothing else runs on it |
 | Kernel | 6.8.0-155-generic |
 | Docker, Compose, Go | 29.1.3, 5.5.0, 1.27.5 |
@@ -275,13 +275,13 @@ The two prod-redis misses of this trial were closed by the release-gate run abov
 
 | Field | Value |
 |---|---|
-| Werbot commits | v1.2.0 (two runs), dbc40901 (three), 69271b56 (two, and one of the whole L6) |
+| Werbot commits | v1.2.0 (two runs), 4cbb8467 (three), 373ecdef (two, and one of the whole L6) |
 | Host | 8 vCPU Intel Xeon Platinum 8358 (KVM), 31 GiB RAM |
 | OS, kernel | Ubuntu 24.04.5 LTS, 6.8.0-155-generic |
 | Docker, Compose, Go | 29.1.3, 5.5.0, 1.27.5 |
 | Command | `make load LOAD_TESTS=L6/DatabaseOverhead`, default profile |
 
-| Metric | Criterion | v1.2.0 | dbc40901 | 69271b56 |
+| Metric | Criterion | v1.2.0 | 4cbb8467 | 373ecdef |
 |---|---|---|---|---|
 | prod-db stream (Werbot / direct) | ≥ 90 % | 64.4–67.5 % | 63.1–67.0 % | 63.6–67.8 % |
 | prod-db repeated added p50 | ≤ 0.100 ms | 0.118–0.120 ms | 0.122–0.136 ms | 0.120–0.129 ms |
@@ -310,17 +310,17 @@ The sessions are idle during the direct run. After 30 seconds without a request 
 
 ### Apps stand and results
 
-Runs of 2026-12-22, default profile. Host: 8 vCPU Intel Xeon Platinum 8358, 31 GiB RAM, Ubuntu 24.04.5, kernel 6.8.0-155-generic, Docker 29.1.3, Compose 5.5.0, Go 1.27.5. No request failed in any run. 35858905 is the commit before the gateway checks site sessions ahead of time (c2093599); it ran with the same test, between the runs of 666b3b68.
+Runs of 2026-12-22, default profile. Host: 8 vCPU Intel Xeon Platinum 8358, 31 GiB RAM, Ubuntu 24.04.5, kernel 6.8.0-155-generic, Docker 29.1.3, Compose 5.5.0, Go 1.27.5. No request failed in any run. 7d73fea2 is the commit before the gateway checks site sessions ahead of time (45a7cd1c); it ran with the same test, between the runs of 55fd2976.
 
 | Commit | Added p99 | First request after 1m idle, p99 | Gateway RSS after load | Pass |
 |---|---|---|---|---|
-| 666b3b68 | 4.161 ms | 109.757 ms | 281.4 MB | PASS |
-| 666b3b68 | 4.075 ms | 56.798 ms | 278.9 MB | PASS |
-| 666b3b68 | 4.550 ms | 505.033 ms | 312.4 MB | PASS |
-| 666b3b68 | 4.296 ms | 88.995 ms | 275.5 MB | PASS |
-| 666b3b68 | 4.181 ms | 82.571 ms | 285.8 MB | PASS |
-| 35858905 | 5.320 ms | 58.070 ms | 272.8 MB | FAIL (p99) |
-| 35858905 | 6.988 ms | 79.516 ms | 292.9 MB | FAIL (p99) |
+| 55fd2976 | 4.161 ms | 109.757 ms | 281.4 MB | PASS |
+| 55fd2976 | 4.075 ms | 56.798 ms | 278.9 MB | PASS |
+| 55fd2976 | 4.550 ms | 505.033 ms | 312.4 MB | PASS |
+| 55fd2976 | 4.296 ms | 88.995 ms | 275.5 MB | PASS |
+| 55fd2976 | 4.181 ms | 82.571 ms | 285.8 MB | PASS |
+| 7d73fea2 | 5.320 ms | 58.070 ms | 272.8 MB | FAIL (p99) |
+| 7d73fea2 | 6.988 ms | 79.516 ms | 292.9 MB | FAIL (p99) |
 
 The test makes all 1000 sessions come back within half a second, so the reference row is the latency of 1000 checks at once.
 
@@ -328,11 +328,11 @@ Run of 2026-12-18 (finished 16:33 UTC), default profile, exit code 0, with the f
 
 | Run | Commit | Failed requests | Added p99 (direct / front) | Gateway RSS (start / after open / after load) | Pass |
 |---|---|---|---|---|---|
-| 1 | ed499a2a | 0 | 4.847 ms | max 642.9 MB | FAIL (RSS) |
+| 1 | dc8162c7 | 0 | 4.847 ms | max 642.9 MB | FAIL (RSS) |
 | 2 | a build between the two (not committed) | 0 | 4.896 ms | max 264.8 MB | PASS |
-| 3 | f2c4dcf1 | 0 (0 direct, 0 through the front) | 4.934 ms (0.452 / 5.386 ms) | 63.9 / 151.1 / 267.6 MB | PASS |
+| 3 | 733beeee | 0 (0 direct, 0 through the front) | 4.934 ms (0.452 / 5.386 ms) | 63.9 / 151.1 / 267.6 MB | PASS |
 
-Run 1 missed the RSS budget: the database guard of each gateway session allocated a 1024-entry channel of values, about 393 kB a session. The channel now holds pointers (8bb5fc24).
+Run 1 missed the RSS budget: the database guard of each gateway session allocated a 1024-entry channel of values, about 393 kB a session. The channel now holds pointers (6c6e8e47).
 
 ## Stand
 
