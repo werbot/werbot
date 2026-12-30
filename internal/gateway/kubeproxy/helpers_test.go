@@ -225,6 +225,15 @@ func (e *env) journal(t testing.TB) []line {
 	return out
 }
 
+// lineOf is the one line of the journal that match takes. The line of an allowed request is
+// written after its answer, so its place says nothing.
+func (e *env) lineOf(t testing.TB, match func(l line) bool) line {
+	t.Helper()
+	got := slices.DeleteFunc(e.journal(t), func(l line) bool { return !match(l) })
+	require.Len(t, got, 1)
+	return got[0]
+}
+
 // refusals is the journal without the lines of the allowed requests. Such a line is written
 // after the answer, so it can stand behind the refusal of a later request.
 func (e *env) refusals(t testing.TB, allowed int) []line {

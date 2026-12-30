@@ -135,9 +135,11 @@ func TestToolCallLog(t *testing.T) {
 	h.secret = gateway.Secret{Kind: "bearer", Value: []byte(secret)}
 	status, body := h.post(callBody("echo", `{"q":"x","password":"p","o":{"api_key":"k"},"s":"`+secret+`"}`), nil)
 	require.Equal(t, 200, status)
+	h.callLines(1)
 	big := `{"q":"` + strings.Repeat("x", 10<<10) + `"}`
 	status, _ = h.post(callBody("echo", big), nil)
 	require.Equal(t, 200, status)
+	h.callLines(2)
 	status, _ = h.post(`{"jsonrpc":"2.0","method":"notifications/initialized"}`, nil)
 	require.Equal(t, 202, status)
 	status, _ = h.post(`{"jsonrpc":"2.0","id":9,"method":"tools/list"}`, nil)

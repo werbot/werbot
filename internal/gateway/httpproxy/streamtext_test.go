@@ -124,13 +124,13 @@ func TestStreamTextEnds(t *testing.T) {
 	}
 }
 
-// startText starts a textReader whose filter holds "b" back and, once the reader
+// startText starts a textReader whose filter holds "bc" back and, once the reader
 // has "a\n", waits in its late write for the next call. up is the upstream's end.
 func startText(t *testing.T, sf *quietFilter) (r *textReader, up *io.PipeWriter) {
 	t.Helper()
 	src, up := io.Pipe()
 	r = &textReader{src: src, filter: gateway.NewFilter(sf)}
-	go func() { _, _ = io.WriteString(up, "a\nb") }()
+	go func() { _, _ = io.WriteString(up, "a\nbc") }()
 	part, err := r.next()
 	require.NoError(t, err)
 	require.Equal(t, "a\n", string(part))
@@ -141,6 +141,10 @@ func startText(t *testing.T, sf *quietFilter) (r *textReader, up *io.PipeWriter)
 // A break of the upstream does not take what the filter has given before it.
 func TestTextReaderBreakKeepsLateWrite(t *testing.T) {
 	r, up := startText(t, newQuietFilter())
+	first := make([]byte, 1) // read, so the late write runs and waits: a break just before it would take it
+	_, err := io.ReadFull(r.pr, first)
+	require.NoError(t, err)
+	require.Equal(t, "b", string(first))
 	require.NoError(t, up.CloseWithError(io.ErrUnexpectedEOF))
 	assert.Never(t, func() bool {
 		select {
@@ -152,7 +156,7 @@ func TestTextReaderBreakKeepsLateWrite(t *testing.T) {
 	}, 50*time.Millisecond, 5*time.Millisecond, "the copy ended before its write was read")
 	part, err := r.next()
 	require.NoError(t, err)
-	assert.Equal(t, "b", string(part))
+	assert.Equal(t, "c", string(part))
 	_, err = r.next()
 	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
 	require.NoError(t, r.Close())
