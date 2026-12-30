@@ -47,7 +47,7 @@ func (s *S3) DeletePages(ctx context.Context, prefix string, maxKeys int32) (del
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.deleteLimit)
 	defer cancel()
-	d := &deletion{s: s, prefix: full, org: org, maxKeys: maxKeys, stays: map[version]int{}}
+	d := &deletion{s: s, prefix: full, org: org, maxKeys: maxKeys, byKey: s.isR2(), stays: map[version]int{}}
 	err = d.run(ctx)
 	if over := ctx.Err(); over != nil && errors.Is(err, over) {
 		err = fmt.Errorf("%w: %w", ErrUnfinished, err)

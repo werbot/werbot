@@ -169,7 +169,7 @@ func (s *S3) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int, versi
 }
 
 func (s *S3) get(ctx context.Context, key, version string) (io.ReadCloser, error) {
-	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key), VersionId: versionID(version)})
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key), VersionId: s.versionID(version)})
 	if err != nil {
 		var nsk *types.NoSuchKey
 		if errors.As(err, &nsk) || errorCode(err) == "NoSuchVersion" {
@@ -228,7 +228,7 @@ func (s *S3) Delete(ctx context.Context, orgID, sessionID uuid.UUID, objects []r
 		if !strings.HasPrefix(o.Key, prefix) {
 			return fmt.Errorf("recstore: delete %s: not an object of recording %s", o.Key, prefix)
 		}
-		ids[i] = types.ObjectIdentifier{Key: aws.String(o.Key), VersionId: versionID(o.Version)}
+		ids[i] = types.ObjectIdentifier{Key: aws.String(o.Key), VersionId: s.versionID(o.Version)}
 	}
 	var errs error
 	for batch := range slices.Chunk(ids, deleteBatch) {

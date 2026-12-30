@@ -57,6 +57,8 @@ type Server struct {
 	// SeaweedFS confirms deletions as SeaweedFS 4.48 does, not as AWS: no
 	// version id for "null", a delete marker by DeleteMarkerVersionId only.
 	SeaweedFS bool
+	// R2 answers as Cloudflare R2 does; R2Client sets it.
+	R2 bool
 
 	mu      sync.Mutex
 	objects map[string][]*Version // key → versions, oldest first
@@ -86,7 +88,9 @@ func New(t testing.TB) *Server {
 				Error(w, http.StatusNotFound, "NoSuchBucket")
 				return
 			}
-			h(w, r, body)
+			if !f.refusedByR2(w, r) {
+				h(w, r, body)
+			}
 		})
 	}
 	route("PUT /{bucket}/{key...}", f.put)

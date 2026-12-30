@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptrace"
-	"net/url"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -25,7 +23,7 @@ import (
 // LockConfig reads the Object Lock configuration of the bucket. Cloudflare R2
 // is refused without a request; a bucket without a configuration is {Enabled: false}.
 func (s *S3) LockConfig(ctx context.Context) (recordings.LockConfig, error) {
-	if u, err := url.Parse(s.endpoint); err == nil && strings.HasSuffix(strings.ToLower(u.Hostname()), ".r2.cloudflarestorage.com") {
+	if s.isR2() {
 		return recordings.LockConfig{}, fmt.Errorf("%w: Cloudflare R2 does not support the S3 Object Lock API; use AWS S3 or SeaweedFS 3.94 or later", recordings.ErrLockUnsupported)
 	}
 	out, err := s.client.GetObjectLockConfiguration(ctx, &s3.GetObjectLockConfigurationInput{Bucket: aws.String(s.bucket)})

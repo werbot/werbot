@@ -37,8 +37,13 @@ func (f *Server) put(w http.ResponseWriter, r *http.Request, body []byte) {
 	case q.Has("uploadId"):
 		f.putPart(w, q.Get("uploadId"), q.Get("partNumber"), body)
 	default:
+		id := f.add(key, body, false)
+		if f.R2 {
+			f.next++
+			id = fmt.Sprintf("%032x", f.next)
+		}
 		w.Header().Set("ETag", etag(body))
-		w.Header().Set("X-Amz-Version-Id", f.add(key, body, false))
+		w.Header().Set("X-Amz-Version-Id", id)
 	}
 }
 

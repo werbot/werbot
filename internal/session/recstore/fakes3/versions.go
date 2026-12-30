@@ -137,6 +137,9 @@ func (f *Server) deleteObjects(w http.ResponseWriter, r *http.Request, body []by
 	f.deletes = append(f.deletes, len(req.Objects))
 	var answer strings.Builder
 	for _, o := range req.Objects {
+		if f.R2 {
+			o.VersionID = "" // it deletes the object and names no version
+		}
 		markerID, ok := f.remove(o.Key, o.VersionID)
 		switch {
 		case !ok:
