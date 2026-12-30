@@ -199,8 +199,8 @@ func countersOf(id uuid.UUID, c *gatewayv1.SessionCounters) Counters {
 // denialOf converts d; an empty or invalid user id, session id, agent run id,
 // client IP or time stays unset.
 func denialOf(d *gatewayv1.Denial) Denial {
-	out := Denial{KeyFingerprint: d.GetKeyFingerprint(), Resource: d.GetResource(), Kind: d.GetKind(),
-		Target: d.GetTarget(), Reason: d.GetReason(), Classes: d.GetClasses(), Paths: d.GetPaths(), Reasons: d.GetReasons(),
+	out := Denial{KeyFingerprint: storable(d.GetKeyFingerprint()), Resource: storable(d.GetResource()), Kind: storable(d.GetKind()),
+		Target: storable(d.GetTarget()), Reason: d.GetReason(), Classes: d.GetClasses(), Paths: storableAll(d.GetPaths()), Reasons: storableAll(d.GetReasons()),
 		UserID: validID(d.GetUserId()), SessionID: validID(d.GetSessionId()), AgentRunID: validID(d.GetAgentRunId())}
 	if ip, err := netip.ParseAddr(d.GetClientIp()); err == nil {
 		out.ClientIP = ip.Unmap()
