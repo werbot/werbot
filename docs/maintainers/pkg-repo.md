@@ -123,7 +123,7 @@ cp /path/to/gpg.key deploy/pkg/werbot.asc
 gpg --show-keys --with-colons deploy/pkg/werbot.asc | awk -F: '/^fpr:/ { print $10 }'
 ```
 
-Expect three lines: `$FPR`, `$SUB1` and `$SUB2`, in this order. The same check, as the release runs it: `sh deploy/pkg-repo.sh --check-key deploy/pkg/werbot.asc "$SUB1"` exits 0 and prints nothing (gpg may say once that it created `~/.gnupg`). Commit the file and merge it. In the same pull request put all three fingerprints, in this order and with these names, into the section "Package signing" of `docs/security.md` (the lines of the three roles) and on the website: `$FPR` is the primary key (certifies, kept offline), `$SUB1` the first signing subkey (signs the releases), `$SUB2` the second signing subkey (the reserve). `gpg --show-keys --fingerprint deploy/pkg/werbot.asc` prints them in the same order. A user compares them with `gpg.key` before the first install, and `dnf` shows the fingerprint of the signing subkey, not the primary one.
+Expect three lines: `$FPR`, `$SUB1` and `$SUB2`, in this order. The same check, as the release runs it: `sh deploy/pkg-repo.sh --check-key deploy/pkg/werbot.asc "$SUB1"` exits 0 and prints nothing (gpg may say once that it created `~/.gnupg`). Commit the file and merge it. In the same pull request put all three fingerprints, in this order and with these names, into the section "Package signing" of `docs/security.md` (the lines of the three roles) and on the website: `$FPR` is the primary key (certifies, kept offline), `$SUB1` the first signing subkey (signs the releases), `$SUB2` the second signing subkey (the reserve). `gpg --show-keys --fingerprint --with-subkey-fingerprint deploy/pkg/werbot.asc` prints them in the same order. A user compares them with `gpg.key` before the first install, and `dnf` shows the fingerprint of the signing subkey, not the primary one.
 
 ## 4. GitHub environment `release`
 
@@ -147,6 +147,7 @@ Expect `["required_reviewers"]` (other rules may be listed too) and `["v*","tag"
 1. Create an S3-compatible bucket that anyone can read, without a public listing.
 2. Create two access keys: an admin key (read, write, delete; for the rehearsal and for pruning, keep it with you) and a CI key that can list, read and write this bucket and has no delete right.
 3. Point `pkg.werbot.com` at the bucket, or at a CDN in front of it, with TLS. If a CDN caches, give `apt/dists/*` and `rpm/*/repodata/repomd.xml*` a cache time of a few minutes: clients read them first, and a long cache time hides a new release. The upload sets `Cache-Control: no-cache` on them already.
+4. On Cloudflare, add a cache rule for this name (**Caching**, **Cache Rules**): hostname equals `pkg.werbot.com`, **Bypass cache**. Without it Cloudflare caches the `.gz` indexes and replaces their `no-cache` with the Browser Cache TTL of the zone, so a proxy or mirror can keep an old `Packages.gz` beside a new `InRelease`, and `apt` refuses the repository. Check it after the upload of step 7: `curl -sSI https://pkg.werbot.com/rehearsal/apt/dists/stable/main/binary-amd64/Packages.gz` shows `cache-control: no-cache`.
 
 Set the variables for the rest of the page (the admin key now; the CI key goes into GitHub in step 6):
 

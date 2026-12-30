@@ -79,7 +79,7 @@ The script installs the package `werbot` from the repository at `https://pkg.wer
 ```sh
 # Debian, Ubuntu
 curl -fsSLO https://pkg.werbot.com/gpg.key
-gpg --show-keys --fingerprint gpg.key              # compare it
+gpg --show-keys --fingerprint --with-subkey-fingerprint gpg.key    # compare it
 sudo install -D -m 0644 gpg.key /etc/apt/keyrings/werbot.asc
 echo 'deb [signed-by=/etc/apt/keyrings/werbot.asc] https://pkg.werbot.com/apt stable main' | sudo tee /etc/apt/sources.list.d/werbot.list
 sudo apt-get update && sudo apt-get install werbot=1.3.0
@@ -88,7 +88,7 @@ sudo apt-get update && sudo apt-get install werbot=1.3.0
 ```sh
 # Rocky, RHEL, CentOS, Fedora
 curl -fsSLO https://pkg.werbot.com/gpg.key
-gpg --show-keys --fingerprint gpg.key              # compare it
+gpg --show-keys --fingerprint --with-subkey-fingerprint gpg.key    # compare it
 sudo install -D -m 0644 gpg.key /etc/pki/rpm-gpg/RPM-GPG-KEY-werbot
 ```
 

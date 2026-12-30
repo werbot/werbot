@@ -52,13 +52,13 @@ docker buildx imagetools inspect ghcr.io/werbot/werbot:v1.3.0 --format '{{ json 
 
 Each rpm and the metadata of both repositories at `https://pkg.werbot.com` are signed with one GnuPG key; a deb is checked by its hash in the signed index. Its primary key (RSA 4096) is kept offline. Two signing subkeys sign: CI holds only the first, so the second can take over without any action on your machines. `https://pkg.werbot.com/gpg.key` holds the primary key and both subkeys.
 
-Fingerprints, as `gpg --show-keys --fingerprint gpg.key` prints them:
+Fingerprints, as `gpg --show-keys --fingerprint --with-subkey-fingerprint gpg.key` prints them:
 
 - Primary key (certifies, kept offline): `CDEF A542 2EF4 16BF 6039  5EDB 469C 2173 7E31 A0AB`
 - First signing subkey (signs the releases): `A573 1D60 9E3E CCFC 6C47  AA8A AF25 BAF0 3F81 1C86`
 - Second signing subkey (the reserve): `D4A8 ED48 43BA 5A41 5018  73EB C862 781E AA8A BF49`
 
-Compare the fingerprints of `gpg.key` with these before you trust the key. `dnf` shows the fingerprint of a signing subkey when it imports a key, `gpg` shows all three. `apt-get` and `dnf` then refuse a package or an index that this key did not sign ([gateway-install.md](gateway-install.md#packages)). How the key is made, kept and rotated: [pkg-repo.md](maintainers/pkg-repo.md) and [pkg-repo-upkeep.md](maintainers/pkg-repo-upkeep.md). `install.sh` downloads no key: the server serves it with the public key of its own release inside, so the key and the script come from one place.
+Compare the fingerprints of `gpg.key` with these before you trust the key. `dnf` shows the fingerprint of a signing subkey when it imports a key, `gpg` shows all three with the command above. `apt-get` and `dnf` then refuse a package or an index that this key did not sign ([gateway-install.md](gateway-install.md#packages)). How the key is made, kept and rotated: [pkg-repo.md](maintainers/pkg-repo.md) and [pkg-repo-upkeep.md](maintainers/pkg-repo-upkeep.md). `install.sh` downloads no key: the server serves it with the public key of its own release inside, so the key and the script come from one place.
 
 Running `curl | sh` trusts two parties: your Werbot server, which serves the script over TLS, and the package repository whose key the script carries. A compromised server could serve another script. Run the command only against a server you trust, read the script first (`curl -fsSL <server>/install.sh | less`), or install the packages by hand after you compared the fingerprint. The script refuses an `http://` server unless it is on loopback, and it never turns a signature check off. Where its token can be seen: [gateway-install.md](gateway-install.md#where-the-token-can-be-seen).
 
