@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -20,7 +22,9 @@ import (
 // no parts and no unavailable module, and ignores snapshots.
 type Runtime struct {
 	parts       atomic.Pointer[map[string][]byte]
-	partsDone   atomic.Pointer[[32]byte] // partsSum: the digest of the parts the callbacks last ran on
+	partsNew    atomic.Pointer[[32]byte]      // newPartsSum: the digest of parts
+	partsDone   atomic.Pointer[[32]byte]      // partsSum: the digest of the parts the callbacks last ran on
+	applying    atomic.Pointer[chan struct{}] // closed once the callbacks of the last snapshot have run; nil: they have
 	unavailable atomic.Pointer[map[string]bool]
 	calls       atomic.Pointer[tunnelClient]   // the tunnel of Call; nil: none yet
 	reports     atomic.Pointer[reportSink]     // the spool of Report; nil: none yet
@@ -86,13 +90,22 @@ func (rt *Runtime) Available(modules []string) []string {
 
 // applyParts stores the parts of s before its Policy: a module whose part
 // failed on the server keeps its previous part. It and a module still
-// unavailable from the last callbacks are unavailable from now on.
+// unavailable from the last callbacks are unavailable from now on. A session
+// waits for the callbacks (awaitCallbacks) from here on.
 func (rt *Runtime) applyParts(s *gatewayv1.Snapshot) {
 	if rt == nil {
 		return
 	}
+	rt.mu.Lock()
+	if len(rt.callbacks) > 0 {
+		done := make(chan struct{})
+		rt.applying.Store(&done)
+	}
+	rt.mu.Unlock()
 	parts, down := rt.partsOf(s)
 	rt.parts.Store(&parts)
+	sum := digestParts(parts)
+	rt.partsNew.Store(&sum)
 	if old := rt.unavailable.Load(); old != nil {
 		maps.Copy(down, *old)
 	}
@@ -116,9 +129,35 @@ func (rt *Runtime) runCallbacks(ctx context.Context, s *gatewayv1.Snapshot) {
 		}
 	}
 	rt.setUnavailable(down)
-	if m := rt.parts.Load(); m != nil {
-		sum := digestParts(*m)
-		rt.partsDone.Store(&sum)
+	rt.partsDone.Store(rt.partsNew.Load())
+	if done := rt.applying.Swap(nil); done != nil {
+		close(*done)
+	}
+}
+
+// awaitCallbacks returns once the module callbacks of the last applied
+// snapshot have run. A session that has loaded a Policy calls it before it
+// asks a module, so the module knows the snapshot of that Policy or a later
+// one. It is ErrNotReady after moduleSnapshotTimeout and the cause of ctx when
+// the client leaves; without callbacks it never waits.
+func (rt *Runtime) awaitCallbacks(ctx context.Context) error {
+	if rt == nil {
+		return nil
+	}
+	done := rt.applying.Load()
+	if done == nil {
+		return nil
+	}
+	late := time.NewTimer(moduleSnapshotTimeout)
+	defer late.Stop()
+	select {
+	case <-*done:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case <-late.C:
+		rt.log.Warn("session: refused, the modules have not applied the last snapshot", "timeout", moduleSnapshotTimeout)
+		return fmt.Errorf("%w: the modules have not applied the last snapshot", ErrNotReady)
 	}
 }
 
@@ -130,7 +169,20 @@ func (rt *Runtime) partsSum() [32]byte {
 	if rt == nil {
 		return [32]byte{}
 	}
-	if sum := rt.partsDone.Load(); sum != nil {
+	return sumOf(&rt.partsDone)
+}
+
+// newPartsSum is partsSum of the last applied snapshot, also before its
+// callbacks have run.
+func (rt *Runtime) newPartsSum() [32]byte {
+	if rt == nil {
+		return [32]byte{}
+	}
+	return sumOf(&rt.partsNew)
+}
+
+func sumOf(p *atomic.Pointer[[32]byte]) [32]byte {
+	if sum := p.Load(); sum != nil {
 		return *sum
 	}
 	return [32]byte{}

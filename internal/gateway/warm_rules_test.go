@@ -132,6 +132,50 @@ func TestRulesChangeWhileAgentStreamOpens(t *testing.T) {
 	require.Equal(t, []string{"access_revoked"}, ended(t, e, s.ID, done))
 }
 
+// TestRulesChangeClosesAgentStreamBeforePolicy: an agent's open stream session
+// ends before the Policy of a snapshot with other module parts is stored, so it
+// serves no call that this Policy allows.
+func TestRulesChangeClosesAgentStreamBeforePolicy(t *testing.T) {
+	e, _, _ := rulesEnv(t, true)
+	s, client, done := e.runEnding(t)
+	require.Equal(t, "a\n", lineTrip(t, client, "a\n"), "positive control: it serves")
+	e.p.snapshotApplied(&gatewayv1.Snapshot{ModuleParts: map[string][]byte{"pii": []byte("mask")}}) // the tunnel stores the Policy after it
+	require.Equal(t, []string{"access_revoked"}, ended(t, e, s.ID, done))
+}
+
+// TestNewPartsWhileAgentStreamStarts: other module parts that arrive while the
+// server starts an agent's stream session end it as soon as it is tracked,
+// before their callbacks have run.
+func TestNewPartsWhileAgentStreamStarts(t *testing.T) {
+	e, _, _ := rulesEnv(t, true)
+	e.f.onStart = func(context.Context) {
+		e.p.snapshotApplied(&gatewayv1.Snapshot{ModuleParts: map[string][]byte{"pii": []byte("mask")}})
+	}
+	s, _, done := e.runEnding(t)
+	require.Equal(t, []string{"access_revoked"}, ended(t, e, s.ID, done))
+}
+
+// TestAgentStreamOpenedOnNewRulesStays: an agent's session that waited for the
+// callbacks of a snapshot runs on its rules, so that snapshot does not end it.
+func TestAgentStreamOpenedOnNewRulesStays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e, _, _ := rulesEnv(t, true)
+		run := make(chan struct{})
+		e.p.cfg.Runtime.OnSnapshot("slow", func(context.Context) error { <-run; return nil })
+		snap := &gatewayv1.Snapshot{ModuleParts: map[string][]byte{"pii": []byte("mask")}}
+		e.p.snapshotApplied(snap)
+		go e.p.modulesApplied(snap)
+		open := (&moduleRules{pipeEnv: e}).opening(t.Context(), e.streamReq("fq"))
+		require.Empty(t, open)
+		run <- struct{}{}
+		o := <-open
+		synctest.Wait()
+		require.NoError(t, o.err)
+		require.NoError(t, e.p.active.causeOf(o.s.ID))
+		e.p.abort(o.s)
+	})
+}
+
 // TestRulesUnchangedKeepAgentStream: a snapshot with the same module parts
 // leaves an agent's stream session open.
 func TestRulesUnchangedKeepAgentStream(t *testing.T) {
