@@ -89,7 +89,9 @@ func (k *kindStack) terminated(t *testing.T, ends []kubectlBin) {
 }
 
 // accessRevoked: without its binding everything of kubectl ends within 30 s and
-// no new request passes, through the front and through werbot connect.
+// no new request passes, through the front and through werbot connect. Only the
+// front has to say why: over werbot connect each connection of kubectl is the
+// stream of a session, which carries nothing more once that session ended.
 func (k *kindStack) accessRevoked(t *testing.T, bin kubectlBin) {
 	front := k.login(t, "prod")
 	connected, _ := k.connect(t)
@@ -115,9 +117,7 @@ func (k *kindStack) accessRevoked(t *testing.T, bin kubectlBin) {
 	})
 	a.endWithin(t, asked, revoked)
 	b.endWithin(t, asked, revoked)
-	for way, l := range map[string]long{"the front": a, "werbot connect": b} {
-		assert.Contains(t, l.exec.errOut.String(), "werbot: session closed: access revoked", way)
-	}
+	assert.Contains(t, a.exec.errOut.String(), "werbot: session closed: access revoked")
 	assert.NotZero(t, front.run(t, nil, "get", "pods").code, "the front")
 	assert.NotZero(t, connected.run(t, nil, "get", "pods").code, "werbot connect")
 }
