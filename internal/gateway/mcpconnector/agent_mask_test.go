@@ -61,10 +61,10 @@ func TestAgentMaskAfterRefresh(t *testing.T) {
 		require.False(t, isErr)
 		require.Equal(t, `{"a":"[masked] [masked]"}`, text, "refresh %d", i+1)
 	}
-	calls := toolCalls(h.entries(3))
-	last := calls[len(calls)-1].Params[0]
-	if strings.Contains(last, "fresh-token") {
-		t.Fatal("a refreshed credential reached the querylog")
+	for _, c := range h.callLines(2) {
+		if strings.Contains(c.Params[0], "fresh-token") {
+			t.Fatal("a refreshed credential reached the querylog")
+		}
 	}
 }
 

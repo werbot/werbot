@@ -163,10 +163,9 @@ func TestPortForwardRestricted(t *testing.T) {
 		requireStatus(t, res, http.StatusForbidden, "Forbidden", "werbot: port forwarding is restricted for this session")
 		require.Len(t, e.api.Requests(), 1)
 		require.Equal(t, conns, e.api.Conns())
-		e.closeFn()
-		got := parseLine(t, e.sink.kept()[1])
-		require.Equal(t, "deny", got.Decision)
-		require.Equal(t, http.StatusForbidden, got.Status)
+		got := e.refusals(t, 1)
+		require.Len(t, got, 1)
+		require.Equal(t, []any{"deny", http.StatusForbidden}, []any{got[0].Decision, got[0].Status})
 	}
 }
 

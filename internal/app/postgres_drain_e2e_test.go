@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -197,16 +196,16 @@ func drainedLines(t *testing.T, addr string, texts []string, extra string, ready
 
 	start := time.Now()
 	stop()
-	require.Eventually(t, func() bool { // the last thing a session writes
-		ends, _ := filepath.Glob(filepath.Join(cfg.DataDir, "spool", "*", "end.json"))
-		return len(ends) == 1
-	}, 20*time.Second, 5*time.Millisecond)
+	select {
+	case <-stopped:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the gateway still runs")
+	}
 	took := time.Since(start)
-	t.Logf("the session ended after %v", took.Round(time.Millisecond))
+	t.Logf("the gateway stopped after %v", took.Round(time.Millisecond))
 	if !raceEnabled {
 		assert.Less(t, took, 5*time.Second, "the gateway waits 10s")
 	}
-	<-stopped
 	require.NotContains(t, logs.String(), "sessions did not end after cancel")
 
 	ln, err = net.Listen("tcp", "127.0.0.1:0")

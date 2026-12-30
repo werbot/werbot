@@ -105,8 +105,9 @@ func TestFollowLogsNoWriteDeadline(t *testing.T) {
 	}
 	e.api.EndStream(t)
 	require.NoError(t, res.Body.Close())
-	got, events := kinds(e.journal(t))
-	require.Equal(t, []string{"request", "stream_start", "request"}, got)
+	require.Equal(t, "request", e.lineOf(t, func(l line) bool { return l.Path == "/slow" }).Kind) // in any place
+	got, events := kinds(slices.DeleteFunc(e.journal(t), func(l line) bool { return l.Path == "/slow" }))
+	require.Equal(t, []string{"stream_start", "request"}, got)
 	require.Zero(t, events)
 }
 

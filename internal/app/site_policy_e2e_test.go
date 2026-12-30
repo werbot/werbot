@@ -47,9 +47,10 @@ func TestE2ESiteAgentAdminRefused(t *testing.T) {
 	_, after := up.seen()
 	assert.Equal(t, before, after, "the refused request never reaches the application")
 
-	const denial = `SELECT count(*) FROM audit_event WHERE action = 'session.deny' AND target_id = $1`
+	// a read before the binding was there has a denial of its own
+	const denial = `SELECT count(*) FROM audit_event WHERE action = 'session.deny' AND target_id = $1 AND data->>'target' = 'POST /api/admin/users?name=***'`
 	require.Eventually(t, func() bool { return a.count(t, denial, id.String()) == 1 }, 10*time.Second, 50*time.Millisecond)
-	assert.Equal(t, 1, a.count(t, denial+` AND data->>'target' = 'POST /api/admin/users?name=***' AND data->'classes' = '["admin"]'`, id.String()))
+	assert.Equal(t, 1, a.count(t, denial+` AND data->'classes' = '["admin"]'`, id.String()))
 	assert.Zero(t, a.count(t, `SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0`, marker))
 
 	sid := a.lastSession(t, httpsfront.Name, id)

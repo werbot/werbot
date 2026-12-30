@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -209,10 +208,7 @@ func TestFilterFailsClosed(t *testing.T) {
 				return
 			}
 			require.Equal(t, http.StatusOK, e.do(t, http.MethodGet, "/version", "").StatusCode, "the session goes on")
-			all := e.journal(t) // the request after it can have its line first
-			i := slices.IndexFunc(all, func(l line) bool { return l.Kind == "request" && l.Path == podsPath })
-			require.GreaterOrEqual(t, i, 0)
-			require.Equal(t, tc.logged, all[i].Error)
+			require.Equal(t, tc.logged, e.lineOf(t, func(l line) bool { return l.Kind == "request" && l.Path == podsPath }).Error)
 		})
 	}
 	e := newFiltered(t, &panFilter{}, map[string]http.HandlerFunc{"GET /x": saying(200, "application/json", `{"a":"boom `+testPAN+`"}`), "GET /y": saying(200, "text/plain", testPAN)})
