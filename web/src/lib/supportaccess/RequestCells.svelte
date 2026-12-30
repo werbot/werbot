@@ -26,7 +26,7 @@
 
 <style>
 	.reason {
-		max-width: 320px;
+		max-width: 260px;
 	}
 
 	.reason span {

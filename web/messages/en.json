@@ -1450,7 +1450,7 @@
 	"resources_kube_mode_in_cluster": "Gateway inside the cluster",
 	"resources_kube_mode_kubeconfig": "Kubeconfig",
 	"resources_kube_mode_unavailable": "{name} (not available yet)",
-	"resources_kube_slug_hint": "https://<slug>.<apps domain>. Empty: resource name",
+	"resources_kube_slug_hint": "<slug>.<apps domain>. Empty: resource name",
 	"resources_kube_server": "API server URL",
 	"resources_kube_ca_pem": "CA certificate (PEM, optional)",
 	"resources_kube_kubeconfig_later": "Add it on the Credentials tab after saving",

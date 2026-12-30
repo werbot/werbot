@@ -7,6 +7,7 @@
 	import type { ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import ResourceForm, { type ResourceValues } from '#lib/resources/ResourceForm.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import '#lib/supportaccess/tall-window.css';
 	import { categoryIcon, categoryLabel, groupTypes } from './icons.js';
 	import { typeKey, typeTiles } from './presets.js';
 	import TileGrid from './TileGrid.svelte';
@@ -70,7 +71,8 @@
 </script>
 
 <Modal bind:open plain title={m.resources_new()} width={720}>
-	<div class={['body', step === 3 && 'body--form', step === 2 && tiles.length > 12 && 'body--long']}>
+	<!-- step 3 and a long list of types are tall: the scroll stays for screens smaller than a laptop's -->
+	<div class={['body', step === 3 && 'body--form', (step === 3 || (step === 2 && tiles.length > 12)) && 'tall-window']}>
 		{#if types}
 			<div class="steps">
 				{#if step === 2}<Button scheme="g" variant="plain" iconLeft="arrows/chevron-left" onclick={back}>{m.resources_back()}</Button>{/if}
@@ -104,16 +106,6 @@
 	/* step 3: the sticky footer carries the bottom padding */
 	.body--form {
 		padding-bottom: 0;
-	}
-
-	/* step 3 and a long list of types are tall: they may use more of the viewport than the modal's 13vh offset
-	   and 74vh cap, so they fit without an inner scroll on a laptop screen; the scroll stays for smaller ones */
-	:global(.miso-modal-overlay):has(.body--form, .body--long) {
-		padding-block: 5vh;
-	}
-
-	:global(.miso-modal):has(.body--form, .body--long) {
-		max-height: 90vh;
 	}
 
 	.steps {

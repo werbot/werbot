@@ -45,7 +45,7 @@
 <Modal open={!!request} {onclose} title={msp ? m.support_access_msp_window_title() : m.support_access_window_title()} width={720} footer={decidable ? buttons : undefined}>
 	{#if view}
 		<!-- the whole text must fit without scrolling -->
-		<div class={['support-window tall-window', msp && 'msp']}>
+		<div class="support-window tall-window">
 			<div class="facts">
 				{#if who.name}<PropertyRow label={m.requests_requester()}>{@render box(who.name)}</PropertyRow>{/if}
 				<!-- the login says who it is, the name is free text: the login stands by itself and is never cut -->
@@ -141,7 +141,7 @@
 	}
 
 	@media (max-width: 640px) {
-		/* no room to spare: with the longest name and ticket the last block ends just above the buttons */
+		/* no room to spare: the longest name, ticket and reason, and a wide font, still leave all of the text in view */
 		.support-window {
 			gap: var(--miso-sp-04);
 		}
@@ -150,9 +150,9 @@
 			max-height: 44px;
 		}
 
-		/* the text about an MSP is longer */
-		.msp p:not(.reason) {
-			line-height: 17px;
+		.support-window p:not(.reason) {
+			font: var(--miso-font-ui-12-reg);
+			line-height: 16px;
 		}
 
 		:global(.miso-modal:has(.support-window) .miso-modal__content) {

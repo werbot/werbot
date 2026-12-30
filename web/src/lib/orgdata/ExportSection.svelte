@@ -6,6 +6,7 @@
 	import type { ExportList } from '#lib/orgdata/exportList.svelte.js';
 	import { exportLink, exportStatus } from '#lib/orgdata/exports.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import '#lib/supportaccess/tall-window.css';
 
 	let { model }: { model: ExportList } = $props();
 
@@ -75,9 +76,11 @@
 </SettingsCard>
 
 <Modal bind:open={model.asking} title={m.orgdata_export_start()}>
-	<p>{m.orgdata_export_has()}</p>
-	<p>{m.orgdata_export_has_not()} {m.orgdata_export_typed()}</p>
-	<p>{m.orgdata_export_rules()} {#if model.list.some(exportLink)}{m.orgdata_export_replaces()}{/if}</p>
+	<div class="tall-window">
+		<p>{m.orgdata_export_has()}</p>
+		<p>{m.orgdata_export_has_not()} {m.orgdata_export_typed()}</p>
+		<p>{m.orgdata_export_rules()} {#if model.list.some(exportLink)}{m.orgdata_export_replaces()}{/if}</p>
+	</div>
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (model.asking = false)}>{m.common_cancel()}</Button>
 		<Button size={40} variant="solid" onclick={model.start}>{m.orgdata_export_start()}</Button>
