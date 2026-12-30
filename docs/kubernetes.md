@@ -287,7 +287,13 @@ Tested on kind clusters with Kubernetes 1.35.8 and 1.36.4 (containerd), with `ku
 
 `kubectl get pods` shows only `Error from server (Forbidden): unknown` when the API server refuses the impersonation during discovery; `kubectl get --raw /api` shows the reason. After a change of the ClusterRole the API server kept its old decision for about 10 seconds.
 
-Not verified by us: clusters of the clouds, CRI-O, Lens, k9s, the wildcard certificate and DNS of a real installation, load balancers, `kubectl` and `werbot kube` on Windows and macOS, and the Enterprise PII module.
+Also tested on one managed cluster, DigitalOcean with Kubernetes 1.36.6, through a gateway outside the cluster, with a wildcard certificate of Let's Encrypt and public DNS:
+
+- the same `kubectl` versions over WebSocket and SPDY, with copies, port-forward, command rules, masking, terminate and revoke, and the RBAC of the chart;
+- k9s 0.60.0, through the https front and through `werbot connect`: list, log and a shell in a pod;
+- Lens 2026.12 on macOS, also through both: list, log, a terminal in a pod and port forwarding.
+
+Not verified by us: the clusters of other clouds, CRI-O, the chart in a managed cluster with its load balancer, the audit log of a managed cluster, `kubectl` and `werbot kube` on Windows, and the Enterprise PII module.
 
 ## Limits of this version
 
