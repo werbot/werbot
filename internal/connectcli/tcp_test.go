@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -168,6 +169,10 @@ func TestConnectInputAfterLeaving(t *testing.T) {
 	close(read)
 	select {
 	case n := <-got:
+		if runtime.GOOS == "windows" { // the reset drops what the client has not read from its socket yet
+			assert.Greater(t, n, 2<<20, "the window and what the client holds")
+			return
+		}
 		assert.Equal(t, len(input), n)
 	case <-time.After(10 * time.Second):
 		t.Fatal("the target got no end of input")
