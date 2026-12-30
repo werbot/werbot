@@ -42,14 +42,14 @@ func TestUpgradeSealedSecrets(t *testing.T) {
 	for name, run := range x.oldServer(t) {
 		require.NoError(t, run(), "the second v1.2 server before the upgrade: %s", name)
 	}
-	unmoved := st.unmoved(t)
+	unmoved, columns := st.unmoved(t), st.ciphertextColumns(t)
 
 	st.run(t, "stop", "server2", "werbot") // the standalone gateway keeps running
 	st.env["WERBOT_VERSION"] = candidate
 	st.run(t, "run", "--rm", "--no-deps", "werbot", "migrate")
 	db := st.sealedDB(t)
 	before := db.must(t)
-	requireEveryKind(t, before, x.second)
+	requireEveryKind(t, before, columns, x.second)
 	for _, v := range before {
 		require.Equal(t, db.keyID, v.KeyID, "%s: migrations move nothing", v.Column)
 	}
@@ -92,14 +92,24 @@ func (s *stand) fromV12(t *testing.T, dir string) string {
 	return strings.TrimPrefix(upgradeFrom, "v")
 }
 
-// requireEveryKind checks the seed: the first organization has a value in
-// every sealed column of the catalog that v1.2.0 has, the second one some.
-func requireEveryKind(t *testing.T, vs []sealedValue, second string) {
+// ciphertextColumns are the names of the columns for stored secrets in the version of the database that runs now.
+func (s *stand) ciphertextColumns(t *testing.T) []string {
 	t.Helper()
+	return strings.Fields(s.psql(t, `SELECT table_name || '.' || column_name FROM information_schema.columns
+		WHERE table_schema = 'public' AND column_name ~ '(^|_)ciphertext$'`))
+}
+
+// requireEveryKind checks the seed: the first organization has a value in every sealed column of the
+// catalog that was in old, the columns before the upgrade, the second one some. v1.2
+// cannot have written to a column that the migrations added.
+func requireEveryKind(t *testing.T, vs []sealedValue, old []string, second string) {
+	t.Helper()
+	require.Subset(t, st.ciphertextColumns(t), old, "a renamed column would not be checked")
 	columns := strings.Fields(st.psql(t, `SELECT DISTINCT c.table_name || '.' || c.column_name FROM information_schema.columns c
 		JOIN pg_policies p ON p.schemaname = c.table_schema AND p.tablename = c.table_name AND p.policyname = 'org_isolation'
-		WHERE c.table_schema = 'public' AND c.column_name ~ '(^|_)ciphertext$'
-			AND c.table_name <> 'org_storage'`))
+		WHERE c.table_schema = 'public' AND c.column_name ~ '(^|_)ciphertext$'`))
+	columns = slices.DeleteFunc(columns, func(c string) bool { return !slices.Contains(old, c) })
+	t.Logf("sealed columns of the release: %s", strings.Join(columns, " "))
 	require.NotEmpty(t, columns)
 	for _, c := range columns {
 		assert.True(t, slices.ContainsFunc(vs, func(v sealedValue) bool { return v.Column == c && v.Org != second }), "the seed has no %s", c)
