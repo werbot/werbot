@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -222,6 +223,16 @@ func (e *env) journal(t testing.TB) []line {
 		require.NoError(t, json.Unmarshal([]byte(l), &out[i]))
 	}
 	return out
+}
+
+// refusals is the journal without the lines of the allowed requests. Such a line is written
+// after the answer, so it can stand behind the refusal of a later request.
+func (e *env) refusals(t testing.TB, allowed int) []line {
+	t.Helper()
+	all := e.journal(t)
+	got := slices.DeleteFunc(slices.Clone(all), func(l line) bool { return l.Decision == "allow" })
+	require.Len(t, got, len(all)-allowed)
+	return got
 }
 
 // status is the Status in body.

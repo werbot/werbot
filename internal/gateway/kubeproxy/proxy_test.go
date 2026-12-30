@@ -103,7 +103,7 @@ func TestAmbiguousPathRejected(t *testing.T) {
 		requireStatus(t, res, 400, "BadRequest", "werbot: ambiguous request path")
 	}
 	require.Len(t, e.api.Requests(), 1)
-	got := e.journal(t)[1:]
+	got := e.refusals(t, 1)
 	require.Len(t, got, len(paths))
 	for i, l := range got {
 		require.Equal(t, []any{"request", "deny", 400, "werbot: ambiguous request path"}, []any{l.Kind, l.Decision, l.Status, l.Error}, paths[i])
@@ -146,7 +146,7 @@ func TestUpgradeRefused(t *testing.T) {
 		}
 	}
 	require.Len(t, e.api.Requests(), 1)
-	got := e.journal(t)[1:]
+	got := e.refusals(t, 1)
 	require.Len(t, got, n)
 	for _, l := range got {
 		require.Equal(t, "deny", l.Decision)
@@ -181,7 +181,7 @@ func TestNodeProxyCommandRefused(t *testing.T) {
 		requireStatus(t, ask(line, "Content-Length: 0"), 400, "BadRequest", "werbot: this path of a node is not supported")
 	}
 	require.Len(t, e.api.Requests(), len(passes))
-	got := e.journal(t)[len(passes):]
+	got := e.refusals(t, len(passes))
 	require.Len(t, got, len(refused))
 	for i, l := range got {
 		require.Equal(t, []any{"request", "deny", 400, "werbot: this path of a node is not supported"}, []any{l.Kind, l.Decision, l.Status, l.Error}, refused[i])
