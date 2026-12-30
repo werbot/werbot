@@ -15,19 +15,19 @@ import (
 )
 
 // agentSession starts a session of the fixture's owner on ResourceID for a run of agent "claude".
-func agentSession(t *testing.T, pool *pgxpool.Pool, f dbtest.Fixture) (session, run uuid.UUID) {
+func agentSession(t *testing.T, sys *pgxpool.Pool, f dbtest.Fixture) (session, run uuid.UUID) {
 	t.Helper()
-	run = dbtest.AgentRun(t, pool, f.OrgID, dbtest.Agent(t, pool, f.OrgID, f.OwnerID, "claude"), 10, 1)
-	session = f.StartSession(t, pool, f.OwnerID)
-	_, err := pool.Exec(t.Context(), "UPDATE session SET agent_run_id = $1 WHERE id = $2", run, session)
+	run = dbtest.AgentRun(t, sys, f.OrgID, dbtest.Agent(t, sys, f.OrgID, f.OwnerID, "claude"), 10, 1)
+	session = f.StartSession(t, sys, f.OwnerID)
+	_, err := sys.Exec(t.Context(), "UPDATE session SET agent_run_id = $1 WHERE id = $2", run, session)
 	require.NoError(t, err)
 	return session, run
 }
 
-func queryEvent(t *testing.T, pool *pgxpool.Pool, org, session uuid.UUID, kind, text, db string) uuid.UUID {
+func queryEvent(t *testing.T, sys *pgxpool.Pool, org, session uuid.UUID, kind, text, db string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, pool.QueryRow(t.Context(),
+	require.NoError(t, sys.QueryRow(t.Context(),
 		`INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, tables, decision, rows, duration_us)
 		 VALUES ($1, $2, now() - interval '1 second', $3, $4, $5, '{read}', '{users}', 'allow', 3, 42) RETURNING id`,
 		org, session, kind, text, db).Scan(&id))
@@ -36,20 +36,21 @@ func queryEvent(t *testing.T, pool *pgxpool.Pool, org, session uuid.UUID, kind, 
 
 func TestReadEnrichment(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	plain := f.StartSession(t, pool, f.MemberID)
-	agentS, run := agentSession(t, pool, f)
+	agentS, run := agentSession(t, sys, f)
 	resource := f.ResourceID.String()
 
-	commitEvent(t, pool, &f.OrgID, auditlog.Event{ActorUserID: &f.MemberID, ActorKind: "user", Action: "session.start",
+	commitEvent(t, sys, &f.OrgID, auditlog.Event{ActorUserID: &f.MemberID, ActorKind: "user", Action: "session.start",
 		TargetType: "resource", TargetID: resource, IP: netip.MustParseAddr("10.0.0.1"), Data: map[string]any{"session_id": plain, "bytes": int64(1) << 60}})
-	commitEvent(t, pool, &f.OrgID, auditlog.Event{ActorUserID: &f.OwnerID, ActorKind: "user", Action: "session.deny",
+	commitEvent(t, sys, &f.OrgID, auditlog.Event{ActorUserID: &f.OwnerID, ActorKind: "user", Action: "session.deny",
 		TargetType: "resource", TargetID: "web", Data: map[string]any{"agent_run_id": run}})
-	commitEvent(t, pool, &f.OrgID, auditlog.Event{ActorUserID: &f.OwnerID, ActorKind: "user", Action: "session.start",
+	commitEvent(t, sys, &f.OrgID, auditlog.Event{ActorUserID: &f.OwnerID, ActorKind: "user", Action: "session.start",
 		TargetType: "resource", TargetID: resource, Data: map[string]any{"session_id": agentS}})
-	commitEvent(t, pool, &f.OrgID, auditlog.Event{ActorUserID: &f.OwnerID, ActorKind: "user", Action: "session.terminate",
+	commitEvent(t, sys, &f.OrgID, auditlog.Event{ActorUserID: &f.OwnerID, ActorKind: "user", Action: "session.terminate",
 		TargetType: "session", TargetID: plain.String()})
-	commitEvent(t, pool, &f.OrgID, auditlog.Event{ActorUserID: &f.OwnerID, ActorKind: "user", Action: "member.invite"})
+	commitEvent(t, sys, &f.OrgID, auditlog.Event{ActorUserID: &f.OwnerID, ActorKind: "user", Action: "member.invite"})
 
 	b := readWant(t, pool, f.OrgID, StreamAudit, 5)
 	ns := b.Events
@@ -88,11 +89,12 @@ func TestReadEnrichment(t *testing.T) {
 
 func TestReadQueries(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
-	session, run := agentSession(t, pool, f)
-	q := queryEvent(t, pool, f.OrgID, session, "query", "SELECT 1", "")
-	tool := queryEvent(t, pool, f.OrgID, session, "tool_call", "list_tables", "")
-	named := queryEvent(t, pool, f.OrgID, session, "query", "SELECT 2", "app")
+	session, run := agentSession(t, sys, f)
+	q := queryEvent(t, sys, f.OrgID, session, "query", "SELECT 1", "")
+	tool := queryEvent(t, sys, f.OrgID, session, "tool_call", "list_tables", "")
+	named := queryEvent(t, sys, f.OrgID, session, "query", "SELECT 2", "app")
 
 	b := readWant(t, pool, f.OrgID, StreamQueries, 3)
 	require.Equal(t, []uuid.UUID{q, tool, named}, ids(b.Events))
@@ -122,10 +124,11 @@ func TestReadQueries(t *testing.T) {
 // is a session of org B never gets B's user, resource, session or agent.
 func TestReadQueriesOrgIsolation(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
-	bSession, _ := agentSession(t, pool, b)
-	queryEvent(t, pool, b.OrgID, bSession, "query", "SELECT b", "")
-	mine := queryEvent(t, pool, a.OrgID, bSession, "query", "SELECT a", "")
+	bSession, _ := agentSession(t, sys, b)
+	queryEvent(t, sys, b.OrgID, bSession, "query", "SELECT b", "")
+	mine := queryEvent(t, sys, a.OrgID, bSession, "query", "SELECT a", "")
 
 	got := readWant(t, pool, a.OrgID, StreamQueries, 1)
 	require.Equal(t, []uuid.UUID{mine}, ids(got.Events))

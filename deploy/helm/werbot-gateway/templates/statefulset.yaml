@@ -1,0 +1,83 @@
+{{- include "werbot-gateway.validate" . -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "werbot-gateway.fullname" . }}
+  labels:
+    {{- include "werbot-gateway.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "werbot-gateway.fullname" . }}
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      {{- include "werbot-gateway.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "werbot-gateway.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- if (.Values.kubernetes).inCluster }}
+      serviceAccountName: {{ include "werbot-gateway.fullname" . | quote }}
+      automountServiceAccountToken: true
+      {{- end }}
+      terminationGracePeriodSeconds: 60 # worst drain: 30s sessions + 10s cancelled ones + 10s spool ends = 50s
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532 # the volume belongs to root otherwise, and the gateway cannot write its identity
+        fsGroupChangePolicy: OnRootMismatch # no walk over the volume at every start, key files keep mode 0600
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gateway
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
+          args: ["gateway"]
+          env:
+            - name: WERBOT_GATEWAY_SERVER_URL
+              value: {{ .Values.serverURL | quote }}
+            - name: WERBOT_GATEWAY_DATA_DIR
+              value: /var/lib/werbot/gateway
+            - name: WERBOT_GATEWAY_JOIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "werbot-gateway.secretName" . | quote }}
+                  key: WERBOT_GATEWAY_JOIN_TOKEN
+                  optional: true # only the first start reads it; without an identity the gateway then says so itself
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- if (.Values.https).enabled }}
+            - name: WERBOT_GATEWAY_HTTPS_ADDR
+              value: {{ printf ":%d" (int .Values.https.port) | quote }}
+            {{- /* /readyz for the probe below, and /metrics */}}
+            - name: WERBOT_GATEWAY_HTTP_ADDR
+              value: ":9090"
+          ports:
+            - name: https
+              containerPort: {{ int .Values.https.port }}
+          readinessProbe: # keeps a pod that cannot reach the server, or drains, out of the Service
+            httpGet:
+              path: /readyz
+              port: 9090
+            {{- end }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/werbot
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size | quote }}

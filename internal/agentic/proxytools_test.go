@@ -60,6 +60,7 @@ func TestListProxyToolsHandler(t *testing.T) {
 // A run token reaches ListProxyTools only while its run is active.
 func TestListProxyToolsNeedsActiveRun(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	p := f.Principal(f.MemberID)
@@ -67,6 +68,6 @@ func TestListProxyToolsNeedsActiveRun(t *testing.T) {
 	ctx := principal.With(bg, p)
 	require.True(t, agentic.AgentProcedures[werbotv1connect.AgentServiceListProxyToolsProcedure])
 	require.NoError(t, callThrough(ctx, svc, werbotv1connect.AgentServiceListProxyToolsProcedure))
-	end(t, pool, run, "1 second")
+	end(t, sys, run, "1 second")
 	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(callThrough(ctx, svc, werbotv1connect.AgentServiceListProxyToolsProcedure)))
 }

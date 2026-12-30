@@ -24,6 +24,7 @@ var jobsNow = time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC)
 type jobsEnv struct {
 	svc  *Service
 	pool *pgxpool.Pool
+	sys  *pgxpool.Pool // werbot_system: test SQL
 	cfg  JobsConfig
 }
 
@@ -32,7 +33,7 @@ func newJobsEnv(t *testing.T) jobsEnv {
 	pool, _ := dbtest.New(t)
 	cfg := DefaultJobsConfig()
 	cfg.Now = func() time.Time { return jobsNow }
-	return jobsEnv{svc: New(Deps{Pool: pool, Logger: slog.New(slog.DiscardHandler)}), pool: pool, cfg: cfg}
+	return jobsEnv{svc: New(Deps{Pool: pool, Logger: slog.New(slog.DiscardHandler)}), pool: pool, sys: dbtest.SystemPool(t, pool), cfg: cfg}
 }
 
 // serve returns e with both feed URLs pointing at a server answering h.

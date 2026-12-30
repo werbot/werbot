@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -15,10 +16,11 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// provision runs Provision of in for orgID in its own transaction.
+// provision runs Provision of in for orgID in its own werbot_system
+// transaction: Provision finds and creates users outside the organization.
 func provision(t *testing.T, svc *Service, pool *pgxpool.Pool, orgID uuid.UUID, in ProvisionInput) (id uuid.UUID, created bool, err error) {
 	t.Helper()
-	err = dbx.InOrg(context.Background(), pool, orgID, uuid.Nil, func(tx pgx.Tx) (err error) {
+	err = dbx.System(context.Background(), pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
 		id, created, err = svc.Provision(context.Background(), tx, orgID, in)
 		return err
 	})
@@ -64,11 +66,13 @@ func TestProvisionExistingUser(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	org, other := seedOrg(t, pool, "acme"), seedOrg(t, pool, "other")
 	bob := seedUser(t, pool, other, "bob", principal.RoleAdmin)
+	setEmailVerified(t, pool, bob)
+	verifyDomain(t, pool, org, "example.com")
 	dave := seedUser(t, pool, org, "dave", principal.RoleAdmin)
 
 	id, created, err := provision(t, svc, pool, org, ProvisionInput{Email: "BOB@example.com", Name: "ignored"})
 	require.NoError(t, err)
-	assert.Equal(t, []any{bob, false}, []any{id, created}, "the user of another organization joins")
+	assert.Equal(t, []any{bob, false}, []any{id, created}, "the user of another organization joins by the verified domain")
 	assert.Equal(t, principal.RoleMember, roleOf(t, pool, org, bob))
 	assert.Equal(t, principal.RoleAdmin, roleOf(t, pool, other, bob), "the other membership stays")
 	assert.Equal(t, "bob", userRow(t, pool, bob)[2], "the user is not changed")
@@ -93,4 +97,27 @@ func TestProvisionPasswordUnusable(t *testing.T) {
 		_, err = svc.Login(context.Background(), "eve@example.com", password, "test")
 		require.ErrorIs(t, err, errInvalidCredentials, password)
 	}
+}
+
+// TestProvisionLeavesAccount: while others hold the membership, an organization that creates a
+// member again has the account, for which sign-ins to other organizations wait, for half a
+// second and not for as long as another change of a member waits (changeLockWait).
+func TestProvisionLeavesAccount(t *testing.T) {
+	s := newSignInStand(t, principal.RoleMember, false, false)
+	again := func() error {
+		return s.svc.ChangingMembers(t.Context(), s.org, func(ctx context.Context) error {
+			return dbx.System(ctx, s.svc.pool, "test", func(tx pgx.Tx) error {
+				id, _, err := s.svc.Provision(ctx, tx, s.org, ProvisionInput{Email: "bob@example.com"})
+				if err != nil {
+					return err
+				}
+				return s.svc.Reactivate(ctx, tx, s.org, id, "scim:x")
+			})
+		})
+	}
+	require.NoError(t, again(), "control: nobody holds it")
+	held(t, s.pool, memberRow+" FOR UPDATE", s.org, s.bob)
+	begin := time.Now()
+	require.True(t, apperr.IsBusy(again()))
+	assert.Less(t, time.Since(begin), 2*time.Second)
 }

@@ -5,11 +5,15 @@ import "github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 // freshMFAProcedures are the admin actions identity.RequireFreshMFA guards
 // (contract §3.6, owner decision O4): access decisions, approval policies,
 // locks, policy changes, bindings, gateways, membership, team membership,
-// resource credentials, mcp tool pin decisions, settings, identity
+// resource credentials, apps domain and its certificate, oidc clients of
+// applications, SAML signing key rotation, mcp tool pin decisions, settings, identity
 // providers, CA rotations, host revocations, host join tokens, audit sink
-// changes, secret store changes, license changes and moderating a session. A
-// break-glass access request and the factor changes of MFAService are gated
-// by the interceptor itself.
+// changes, secret store changes, license changes, moderating a session,
+// organization domain changes, changes of the own recording bucket, the start
+// of an export of the organization, its deletion and restore, the changes of
+// an instance admin, and the request for support access and an owner's decision
+// about it (SupportAccessService/EndAccess only takes access away). A break-glass access request and the factor changes of
+// MFAService are gated by the interceptor itself.
 func freshMFAProcedures() map[string]bool {
 	return map[string]bool{
 		werbotv1connect.AccessRequestServiceApproveProcedure:                   true,
@@ -43,6 +47,8 @@ func freshMFAProcedures() map[string]bool {
 		werbotv1connect.GatewayServiceCreateJoinTokenProcedure:                 true,
 		werbotv1connect.GatewayServiceCreateGatewayProcedure:                   true,
 		werbotv1connect.GatewayServiceDeleteGatewayProcedure:                   true,
+		werbotv1connect.GatewayServiceSetAppsDomainProcedure:                   true,
+		werbotv1connect.GatewayServiceDeleteAppsCertProcedure:                  true,
 		werbotv1connect.MemberServiceUpdateMemberRoleProcedure:                 true,
 		werbotv1connect.MemberServiceRemoveMemberProcedure:                     true,
 		werbotv1connect.MemberServiceInviteMemberProcedure:                     true,
@@ -73,5 +79,28 @@ func freshMFAProcedures() map[string]bool {
 		werbotv1connect.LicenseServiceSetLicenseProcedure:                      true,
 		werbotv1connect.LicenseServiceDeleteLicenseProcedure:                   true,
 		werbotv1connect.SessionServiceModerateSessionProcedure:                 true,
+		werbotv1connect.OrganizationServiceAddDomainProcedure:                  true,
+		werbotv1connect.OrganizationServiceVerifyDomainProcedure:               true,
+		werbotv1connect.OrganizationServiceDeleteDomainProcedure:               true,
+		werbotv1connect.OrganizationServiceDeleteOrganizationProcedure:         true,
+		werbotv1connect.OrganizationServiceRestoreOrganizationProcedure:        true,
+		werbotv1connect.OrgStorageServiceSetStorageProcedure:                   true,
+		werbotv1connect.OrgStorageServiceDeleteStorageProcedure:                true,
+		werbotv1connect.OrgExportServiceStartExportProcedure:                   true,
+		werbotv1connect.InstanceServiceCreateOrganizationProcedure:             true,
+		werbotv1connect.InstanceServiceSuspendOrganizationProcedure:            true,
+		werbotv1connect.InstanceServiceResumeOrganizationProcedure:             true,
+		werbotv1connect.InstanceServiceDeleteOrganizationProcedure:             true,
+		werbotv1connect.InstanceServiceUpdateInstanceSettingsProcedure:         true,
+		werbotv1connect.InstanceServiceDeleteUserProcedure:                     true,
+		werbotv1connect.InstanceServiceRemoveInstanceAdminProcedure:            true,
+		werbotv1connect.SupportAccessServiceRequestAccessProcedure:             true,
+		werbotv1connect.SupportAccessServiceApproveRequestProcedure:            true,
+		werbotv1connect.SupportAccessServiceDenyRequestProcedure:               true,
+		werbotv1connect.SupportAccessServiceRevokeAccessProcedure:              true,
+		werbotv1connect.AppServiceSetOIDCClientProcedure:                       true,
+		werbotv1connect.AppServiceRotateOIDCSecretProcedure:                    true,
+		werbotv1connect.AppServiceDeleteOIDCClientProcedure:                    true,
+		werbotv1connect.AppServiceRotateSAMLKeyProcedure:                       true,
 	}
 }

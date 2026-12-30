@@ -126,3 +126,22 @@ func webAuth(g *gw, ticket string) (*gatewayv1.AuthenticateUserResponse, error) 
 	resp.Msg.AuthenticatedAt = nil // the time of the call: TestAuthenticatedAtRoundTrip
 	return resp.Msg, nil
 }
+
+// A relay ticket of the calling instance is not a web ticket: AuthenticateUser
+// answers it as not found, while a web ticket of the same user resolves.
+func TestAuthenticateUserRejectsRelayTicket(t *testing.T) {
+	b, rt := newRealtimeBench(t, nil)
+	g := b.instance(t, b.org, uuid.New())
+	alice := User{ID: uuid.New(), Login: "alice"}
+	web, relay, ip := uuid.New(), uuid.New(), netip.MustParseAddr("203.0.113.7")
+	rt.set(func(r *realtimeFake) {
+		r.user = alice
+		r.tickets[web] = WebTicket{Mode: "web", Resource: "db", ClientIP: ip}
+		r.tickets[relay] = WebTicket{Mode: "relay", ClientIP: ip}
+	})
+	if m, err := webAuth(g, web.String()); err != nil || m.GetUserId() != alice.ID.String() {
+		t.Fatalf("web ticket: %v, %v; want alice", m, err)
+	}
+	_, err := webAuth(g, relay.String())
+	wantCode(t, err, connect.CodeNotFound, "")
+}

@@ -14,10 +14,10 @@ import (
 
 // evaluator loads the evaluator of orgID that asks the module rules of s
 // who may vote.
-func (s *Service) evaluator(ctx context.Context, st Store, orgID uuid.UUID) (evaluator, error) {
+func (s *Service) evaluator(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) (evaluator, error) {
 	e, err := loadEvaluator(ctx, st, orgID)
 	e.eligible = func(a Approval, user uuid.UUID) (bool, error) {
-		r, ok := s.Rule(a.Rule)
+		r, ok := s.Rule(ctx, orgID, a.Rule)
 		if !ok {
 			return false, ErrRuleUnavailable
 		}
@@ -26,11 +26,12 @@ func (s *Service) evaluator(ctx context.Context, st Store, orgID uuid.UUID) (eva
 	return e, err
 }
 
-// ruleEligible reports whether user may vote on the current step of a under
+// ruleEligible reports whether user, who has a vote (hasVote), may vote on the current step of a under
 // its module rule: never the requester (an agent's sponsor), always an
-// approver a module added to the step, else whom the rule finds eligible.
+// approver a module added to the step, else whom the rule finds eligible. Nobody may
+// when the requester is no longer a member, as under the core rule.
 func (e evaluator) ruleEligible(a Approval, user uuid.UUID) (bool, error) {
-	if _, member := e.members[user]; !member || user == a.RequesterID {
+	if _, asks := e.members[a.RequesterID]; !asks || user == a.RequesterID {
 		return false, nil
 	}
 	if a.addedApprover(user, a.Step) {
@@ -60,7 +61,7 @@ func (e evaluator) ruleOf(a Approval) (string, uuid.UUID, error) {
 // mail: under the module rule of its policies those the rule names, else
 // to, its approvers by policy. The caller refuses it when no one can
 // approve it once the hooks ran (started).
-func (s *Service) storePending(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, to []member, ttl time.Duration) ([]member, error) {
+func (s *Service) storePending(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a *Approval, to []member, ttl time.Duration) ([]member, error) {
 	rule, policyID, err := e.ruleOf(*a)
 	if err != nil {
 		return nil, err
@@ -79,9 +80,9 @@ func (s *Service) storePending(ctx context.Context, st Store, tx pgx.Tx, e evalu
 // createRuled stores a under module rule of policyID: the policy's snapshot
 // taken now, then a first evaluation without votes, which must leave a
 // pending.
-func (s *Service) createRuled(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, rule string, policyID uuid.UUID,
+func (s *Service) createRuled(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a *Approval, rule string, policyID uuid.UUID,
 	ttl time.Duration) ([]member, error) {
-	r, ok := s.Rule(rule)
+	r, ok := s.Rule(ctx, a.OrgID, rule)
 	if !ok {
 		return nil, ErrRuleUnavailable
 	}

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -24,11 +25,13 @@ const wsReadLimit = 64 << 10
 
 // Close codes of browser WebSockets by stream close reason.
 var closeCodes = map[string]websocket.StatusCode{
-	ReasonClosed:   websocket.StatusNormalClosure,
-	ReasonDenied:   4003,
-	ReasonNotFound: 4004,
-	ReasonLimit:    4008,
-	"mfa_required": 4001,
+	ReasonClosed:       websocket.StatusNormalClosure,
+	ReasonDenied:       4003,
+	ReasonNotFound:     4004,
+	ReasonLimit:        4008,
+	"mfa_required":     4001,
+	ReasonUserLimit:    4008,
+	ReasonSupportEnded: 4003,
 }
 
 // CloseCode is the WebSocket close code of a stream close reason; 1011 for
@@ -43,9 +46,14 @@ func CloseCode(reason string) websocket.StatusCode {
 // errorCode is the close code and reason of a stream that failed to open.
 // An unknown resource of a terminal looks like a denied one.
 func errorCode(err error, terminal bool) (websocket.StatusCode, string) {
+	if _, ok := errors.AsType[heldError](err); ok {
+		return CloseCode(ReasonHeld), ReasonHeld
+	}
 	switch {
 	case errors.Is(err, ErrLimit): // wraps ErrUnavailable
 		return CloseCode(ReasonLimit), ReasonLimit
+	case errors.Is(err, ErrUserLimit):
+		return CloseCode(ReasonUserLimit), ReasonUserLimit
 	case errors.Is(err, ErrAwaitTimeout), errors.Is(err, errNotRunning): // wrap ErrUnavailable
 		return websocket.StatusInternalError, ReasonError
 	case errors.Is(err, apperr.ErrUnavailable):
@@ -138,19 +146,24 @@ func (r *Relay) serveLive(w http.ResponseWriter, req *http.Request) {
 	})
 }
 
-// wsKind is what a browser stream carries each way.
+// wsKind is what a client's stream carries each way.
 type wsKind uint8
 
 const (
 	kindTerminal wsKind = iota // keystrokes and resizes in; output out
 	kindLive                   // nothing in; output and window sizes out
 	kindModerate               // moderator commands in; output, window sizes and moderation events out
+	kindSSH                    // bytes both ways, nothing else
 )
+
+// watches reports whether k only watches a session: it gets the window sizes
+// and sends no bytes.
+func (k wsKind) watches() bool { return k == kindLive || k == kindModerate }
 
 // serveWS upgrades the request, opens its stream and pumps both ways until
 // either side ends; a stream that fails to open closes with errorCode.
 func (r *Relay) serveWS(w http.ResponseWriter, req *http.Request, kind wsKind, open func(context.Context) (Pipe, error)) {
-	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{InsecureSkipVerify: true}) // Origin checked by WebSocketHandler
+	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{InsecureSkipVerify: true}) // Origin checked by WebSocketHandler, no matter to SSHHandler
 	if err != nil {
 		return // Accept answered the request
 	}
@@ -166,10 +179,27 @@ func (r *Relay) serveWS(w http.ResponseWriter, req *http.Request, kind wsKind, o
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	var wg sync.WaitGroup
+	if p, _ := principal.From(ctx); kind.watches() && p.SupportRequestID != nil {
+		left, reason := r.checkAccess(ctx, p, accessCheck) // before the view shows anything
+		if left <= 0 {
+			_ = pipe.Close(reason)
+			_ = conn.Close(CloseCode(reason), reason)
+			return
+		}
+		wg.Go(func() { r.endWithAccess(ctx, p, pipe, left) })
+	}
+	if kind == kindTerminal {
+		pipe = limitInput(ctx, pipe, conn)
+	}
 	wg.Go(func() { toBrowser(ctx, conn, pipe, kind) })
-	wg.Go(func() { r.pingBrowser(ctx, conn, pipe) })
-	fromBrowser(ctx, conn, pipe, kind)
+	var blocked atomic.Bool
+	wg.Go(func() { r.pingBrowser(ctx, conn, pipe, &blocked) })
+	fromBrowser(ctx, conn, pipe, kind, &blocked)
+	// From here only the handshake of a Close reads. It waits without a limit for
+	// the rest of a message that a lost client sent in part.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(10 * time.Second))
 	_ = pipe.Close(ReasonClosed)
 	cancel() // ends pingBrowser; toBrowser ends with the stream
 	wg.Wait()
@@ -198,10 +228,10 @@ func toBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind
 		case cmd != nil && kind == kindModerate:
 			err = conn.Write(ctx, websocket.MessageText, moderationText(cmd))
 		case cmd != nil:
-		case cols > 0 && kind != kindTerminal:
+		case cols > 0 && kind.watches():
 			b, _ := json.Marshal(resizeMsg{Type: "resize", Cols: cols, Rows: rows}) // ints only: never fails
 			err = conn.Write(ctx, websocket.MessageText, b)
-		case cols > 0: // a terminal's browser sets its own window
+		case cols > 0: // a terminal's browser sets its own window, an SSH client in the SSH session
 		default:
 			err = conn.Write(ctx, websocket.MessageBinary, d)
 		}
@@ -213,30 +243,42 @@ func toBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind
 
 // fromBrowser copies the terminal's keystrokes and in-bounds resizes, or a
 // moderator's commands, to the stream until the browser goes; a live view
-// drops all browser input, and malformed text is skipped.
-func fromBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind) {
+// drops all browser input, and malformed text is skipped. An SSH client sends
+// its connection's bytes, any text is skipped. While the gateway does not take
+// a message, probeBlocked watches the client; for a terminal blocked is set too.
+func fromBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind, blocked *atomic.Bool) {
 	for {
 		typ, b, err := conn.Read(ctx)
 		if err != nil {
 			return
 		}
-		switch {
-		case kind == kindModerate && typ == websocket.MessageText:
-			if c, ok := parseModeratorText(b); ok {
-				err = pipe.Command(c)
-			}
-		case kind != kindTerminal:
-		case typ == websocket.MessageBinary:
-			err = pipe.Write(b)
-		default:
-			if cols, rows, ok := parseResize(b); ok {
-				err = pipe.Resize(cols, rows)
-			}
-		}
+		stop := probeBlocked(ctx, conn, pipe)
+		blocked.Store(kind == kindTerminal) // only there it is a program that does not read
+		err = forward(pipe, kind, typ, b)
+		blocked.Store(false)
+		stop()
 		if err != nil {
 			return
 		}
 	}
+}
+
+// forward sends one message of the client to the stream.
+func forward(pipe Pipe, kind wsKind, typ websocket.MessageType, b []byte) error {
+	switch {
+	case kind == kindModerate && typ == websocket.MessageText:
+		if c, ok := parseModeratorText(b); ok {
+			return pipe.Command(c)
+		}
+	case kind.watches():
+	case typ == websocket.MessageBinary:
+		return pipe.Write(b)
+	case kind == kindTerminal:
+		if cols, rows, ok := parseResize(b); ok {
+			return pipe.Resize(cols, rows)
+		}
+	}
+	return nil
 }
 
 // parseResize reads a resize message with an in-bounds window.
@@ -246,26 +288,4 @@ func parseResize(b []byte) (cols, rows int, ok bool) {
 		return 0, 0, false
 	}
 	return m.Cols, m.Rows, inWindow(m.Cols, m.Rows)
-}
-
-// pingBrowser pings the browser every r.ping until ctx ends; an unanswered
-// ping closes the stream and drops the connection.
-func (r *Relay) pingBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe) {
-	t := time.NewTicker(r.ping)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		pctx, cancel := context.WithTimeout(ctx, r.ping)
-		err := conn.Ping(pctx)
-		cancel()
-		if err != nil && ctx.Err() == nil {
-			_ = pipe.Close(ReasonClosed)
-			_ = conn.CloseNow()
-			return
-		}
-	}
 }

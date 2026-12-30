@@ -5,7 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"net"
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -33,50 +33,57 @@ type webControl interface {
 	OpenStream(ctx context.Context, ticket uuid.UUID) (relayStream, error)
 }
 
+// streamOpen is an open_stream of the server: Kind names the input the ticket
+// is for; ClientIP is the address of a relayed SSH client, else invalid.
+type streamOpen struct {
+	Ticket   uuid.UUID
+	Kind     gatewayv1.OpenStreamKind
+	ClientIP netip.Addr
+}
+
 // webFront is the browser and internal entry: for every stream ticket the
 // server announces it opens the stream and serves a web terminal, a live
-// view, or an agent run's exec or stream on it.
+// view, or an agent run's exec or stream on it. A relayed SSH connection goes
+// to the listener relay instead.
 type webFront struct {
 	ctl   webControl
-	opens chan uuid.UUID
+	opens chan streamOpen
+	relay *relayListener
 	log   *slog.Logger
 
 	mu   sync.Mutex
 	seen map[uuid.UUID]time.Time // ticket ids taken, by when
 }
 
-var _ Front = (*webFront)(nil)
-
 func newWebFront(ctl webControl, logger *slog.Logger) *webFront {
-	return &webFront{ctl: ctl, opens: make(chan uuid.UUID, webQueue), log: logger, seen: map[uuid.UUID]time.Time{}}
+	return &webFront{ctl: ctl, opens: make(chan streamOpen, webQueue), relay: newRelayListener(),
+		log: logger, seen: map[uuid.UUID]time.Time{}}
 }
-
-func (*webFront) Name() string { return "web" }
 
 // Serve serves every enqueued ticket in its own goroutine until ctx ends,
 // then waits for them; it needs no listener. Its streams end with ctx.
-func (f *webFront) Serve(ctx context.Context, _ net.Listener, p *Pipeline) error {
+func (f *webFront) Serve(ctx context.Context, p *Pipeline) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case ticket := <-f.opens:
-			wg.Go(func() { f.open(ctx, p, ticket) })
+		case o := <-f.opens:
+			wg.Go(func() { f.open(ctx, p, o) })
 		}
 	}
 }
 
-// enqueue hands ticket to Serve without blocking the tunnel; a ticket seen
+// enqueue hands o to Serve without blocking the tunnel; a ticket seen
 // within ticketTTL is ignored: during a reconnect two Connect streams of this
 // instance both deliver it.
-func (f *webFront) enqueue(ticket uuid.UUID) {
-	if !f.firstSeen(ticket) {
+func (f *webFront) enqueue(o streamOpen) {
+	if !f.firstSeen(o.Ticket) {
 		return
 	}
 	select {
-	case f.opens <- ticket:
+	case f.opens <- o:
 	default:
 		f.log.Warn("web stream dropped")
 	}
@@ -105,9 +112,15 @@ func pruneOld[K comparable, V any](m map[K]V, at func(V) time.Time, ttl time.Dur
 	}
 }
 
-// open resolves ticket, opens its stream and serves it by the ticket's mode.
-// A ticket the server does not resolve (foreign, spent, expired) opens nothing.
-func (f *webFront) open(ctx context.Context, p *Pipeline, ticket uuid.UUID) {
+// open resolves the ticket of o, opens its stream and serves it by the ticket's
+// mode. A ticket the server does not resolve (foreign, spent, expired) opens
+// nothing. A relay ticket has no user or mode: openRelay takes it.
+func (f *webFront) open(ctx context.Context, p *Pipeline, o streamOpen) {
+	if o.Kind == gatewayv1.OpenStreamKind_OPEN_STREAM_KIND_RELAY {
+		f.openRelay(ctx, o)
+		return
+	}
+	ticket := o.Ticket
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel() // ends the stream
 	at := p.now()
@@ -218,8 +231,10 @@ func sendEvent(st relayStream, ev ObserveEvent) error {
 // streamCloseReason is the close reason of a stream whose Open failed with err.
 func streamCloseReason(err error) string {
 	switch {
-	case errors.Is(err, ErrBusy), errors.Is(err, ErrSpoolMax):
+	case errors.Is(err, ErrBusy), errors.Is(err, ErrSpoolMax), errors.Is(err, ErrTooManyApprovals):
 		return "limit"
+	case errors.Is(err, ErrTooManySessions):
+		return "user_limit"
 	case errors.Is(err, ErrDenied), errors.Is(err, ErrTargetNotAllowed), errors.Is(err, ErrUnsupportedType),
 		errors.Is(err, ErrUnsupportedKind), errors.Is(err, ErrApprovalDenied), errors.Is(err, ErrApprovalTimeout),
 		errors.Is(err, ErrShellDenied), errors.Is(err, ErrGateDenied), errors.Is(err, ErrFilterFailed), approvalPending(err):

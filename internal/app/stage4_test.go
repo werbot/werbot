@@ -37,6 +37,7 @@ import (
 type stage4 struct {
 	d    *services
 	pool *pgxpool.Pool
+	sys  *pgxpool.Pool // raw test SQL runs as werbot_system
 	res  *inventory.Handler
 	acc  *access.Handler
 	pol  *policy.Handler
@@ -56,9 +57,10 @@ func stage4Of(t *testing.T, pool *pgxpool.Pool, logger *slog.Logger) stage4 {
 	require.NoError(t, err)
 	d, err := newServices(context.Background(), config.Config{DataDir: t.TempDir()}, pool, box, ca, nil, metrics.NewRegistry(), logger)
 	require.NoError(t, err)
+	t.Cleanup(d.Keys.Close)
 	require.NoError(t, d.newJobs(pool, logger))
 	d.Licenses = system.NewLicenses(system.LicenseConfig{Pool: pool}) // not loaded: no license
-	return stage4{d: d, pool: pool, res: inventory.NewHandler(d.Inventory, d.Credential, accessibleResources{d.Policy}, d.Gateways, d.Access), acc: access.NewHandler(d.Access), pol: policy.NewHandler(d.Policy)}
+	return stage4{d: d, pool: pool, sys: dbtest.SystemPool(t, pool), res: inventory.NewHandler(d.Inventory, d.Credential, accessibleResources{d.Policy}, d.Gateways, d.Access), acc: access.NewHandler(d.Access), pol: policy.NewHandler(d.Policy)}
 }
 
 // org creates an organization with one user of role and returns the user's ctx.
@@ -159,13 +161,14 @@ func TestSnapshotWithoutPrincipal(t *testing.T) {
 // rules deny everything until the next geoip.refresh.
 func TestNewServicesReloadsGeoIP(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 
 	stage4Of(t, pool, logger)
 	assert.NotContains(t, logs.String(), "geoip reload failed", "no row is not an error")
 
-	_, err := pool.Exec(context.Background(), `INSERT INTO geoip_db (id, month, data) VALUES (1, '2026-11-01', '\x00')`)
+	_, err := sys.Exec(context.Background(), `INSERT INTO geoip_db (id, month, data) VALUES (1, '2026-11-01', '\x00')`)
 	require.NoError(t, err)
 	stage4Of(t, pool, logger)
 	assert.Contains(t, logs.String(), "geoip reload failed")

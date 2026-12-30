@@ -10,7 +10,19 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const clusterNumber = `-- name: ClusterNumber :one
+SELECT system_identifier::text FROM pg_control_system()
+`
+
+func (q *Queries) ClusterNumber(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, clusterNumber)
+	var system_identifier string
+	err := row.Scan(&system_identifier)
+	return system_identifier, err
+}
 
 const deleteLicense = `-- name: DeleteLicense :many
 DELETE FROM license RETURNING id
@@ -34,6 +46,36 @@ func (q *Queries) DeleteLicense(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const gatewaysLeft = `-- name: GatewaysLeft :one
+SELECT coalesce(min(i.cert_expires_at) FILTER (WHERE i.cert_expires_at > now()), 'epoch')::timestamptz AS until,
+       count(*) FILTER (WHERE i.cert_expires_at > $1 AND i.cert_expires_at <= now()) AS expired,
+       count(*) AS total
+FROM gateway_instance i
+JOIN gateway g ON g.id = i.gateway_id
+WHERE g.name <> 'local' AND ($2::uuid IS NULL OR g.org_id = $2::uuid)
+`
+
+type GatewaysLeftParams struct {
+	Since time.Time
+	OrgID *uuid.UUID
+}
+
+type GatewaysLeftRow struct {
+	Until   time.Time
+	Expired int64
+	Total   int64
+}
+
+// For the gateways outside the servers, so without the pool "local", of one organization or
+// of all: when the first certificate that is still valid ends (the epoch: there is none), and
+// how many have ended since.
+func (q *Queries) GatewaysLeft(ctx context.Context, arg GatewaysLeftParams) (GatewaysLeftRow, error) {
+	row := q.db.QueryRow(ctx, gatewaysLeft, arg.Since, arg.OrgID)
+	var i GatewaysLeftRow
+	err := row.Scan(&i.Until, &i.Expired, &i.Total)
+	return i, err
 }
 
 const getLicense = `-- name: GetLicense :one
@@ -90,6 +132,36 @@ func (q *Queries) InstallationID(ctx context.Context) (uuid.UUID, error) {
 	return id, err
 }
 
+const installationMarks = `-- name: InstallationMarks :one
+SELECT coalesce(i.bound_to, 'null')::jsonb AS bound_to, coalesce(i.stopped, 'null')::jsonb AS stopped, 'installation'::regclass::oid::bigint AS table_oid,
+       (SELECT d.oid FROM pg_catalog.pg_database d WHERE d.datname = current_database())::bigint AS database_oid,
+       (i.setup_at IS NOT NULL OR EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM organization))::bool AS set_up
+FROM installation i
+`
+
+type InstallationMarksRow struct {
+	BoundTo     []byte
+	Stopped     []byte
+	TableOid    int64
+	DatabaseOid int64
+	SetUp       bool
+}
+
+// The recorded marks, the JSON null for none, and those of this database. set_up: somebody
+// has set up the installation, or it has data that something else than Setup has created.
+func (q *Queries) InstallationMarks(ctx context.Context) (InstallationMarksRow, error) {
+	row := q.db.QueryRow(ctx, installationMarks)
+	var i InstallationMarksRow
+	err := row.Scan(
+		&i.BoundTo,
+		&i.Stopped,
+		&i.TableOid,
+		&i.DatabaseOid,
+		&i.SetUp,
+	)
+	return i, err
+}
+
 const installationUsage = `-- name: InstallationUsage :one
 SELECT active_users, active_agents, usage_at FROM installation
 `
@@ -105,6 +177,39 @@ func (q *Queries) InstallationUsage(ctx context.Context) (InstallationUsageRow, 
 	var i InstallationUsageRow
 	err := row.Scan(&i.ActiveUsers, &i.ActiveAgents, &i.UsageAt)
 	return i, err
+}
+
+const licenseMailEmails = `-- name: LicenseMailEmails :many
+SELECT DISTINCT u.email
+FROM membership m
+JOIN users u ON u.id = m.user_id
+WHERE m.disabled_at IS NULL AND m.support_request_id IS NULL AND (u.instance_admin OR m.role = 'owner' AND NOT EXISTS (
+    SELECT 1 FROM membership am JOIN users a ON a.id = am.user_id WHERE a.instance_admin AND am.disabled_at IS NULL
+        AND am.support_request_id IS NULL))
+ORDER BY u.email
+`
+
+// Instance admins with an enabled membership; without any, so that an expiring
+// license does not go unnoticed, the enabled owners of every organization. A
+// temporary membership of support does not count.
+func (q *Queries) LicenseMailEmails(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, licenseMailEmails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockInstallation = `-- name: LockInstallation :one
@@ -198,33 +303,47 @@ func (q *Queries) OrganizationIDs(ctx context.Context) ([]uuid.UUID, error) {
 	return items, nil
 }
 
-const ownerEmails = `-- name: OwnerEmails :many
-SELECT DISTINCT u.email
-FROM membership m
-JOIN users u ON u.id = m.user_id
-WHERE m.role = 'owner' AND m.disabled_at IS NULL
-ORDER BY u.email
+const organizationsToDelete = `-- name: OrganizationsToDelete :many
+SELECT name, purge_after::timestamptz AS due FROM organization WHERE state = 'pending_deletion' AND purge_after IS NOT NULL ORDER BY purge_after, id
 `
 
-// Enabled owners of every organization: in phase 4 an owner manages the license.
-func (q *Queries) OwnerEmails(ctx context.Context) ([]string, error) {
-	rows, err := q.db.Query(ctx, ownerEmails)
+type OrganizationsToDeleteRow struct {
+	Name string
+	Due  time.Time
+}
+
+func (q *Queries) OrganizationsToDelete(ctx context.Context) ([]OrganizationsToDeleteRow, error) {
+	rows, err := q.db.Query(ctx, organizationsToDelete)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []OrganizationsToDeleteRow
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var i OrganizationsToDeleteRow
+		if err := rows.Scan(&i.Name, &i.Due); err != nil {
 			return nil, err
 		}
-		items = append(items, email)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return items, nil
+}
+
+const setInstallationMarks = `-- name: SetInstallationMarks :exec
+UPDATE installation SET bound_to = $1::jsonb, stopped = nullif($2::jsonb, 'null')
+`
+
+type SetInstallationMarksParams struct {
+	BoundTo []byte
+	Stopped []byte
+}
+
+func (q *Queries) SetInstallationMarks(ctx context.Context, arg SetInstallationMarksParams) error {
+	_, err := q.db.Exec(ctx, setInstallationMarks, arg.BoundTo, arg.Stopped)
+	return err
 }
 
 const setLicenseState = `-- name: SetLicenseState :exec
@@ -238,15 +357,15 @@ func (q *Queries) SetLicenseState(ctx context.Context, state string) error {
 
 const updateInstallationUsage = `-- name: UpdateInstallationUsage :one
 UPDATE installation SET
-    active_users = (SELECT count(DISTINCT a.actor_user_id) FROM audit_event a
-                    WHERE a.action IN ('auth.login', 'session.start') AND a.created_at >= $1),
-    active_agents = (SELECT count(DISTINCT r.agent_id) FROM agent_run r WHERE r.started_at >= $1),
-    usage_at = $2::timestamptz
+    active_users = (SELECT count(DISTINCT u.subject_id) FROM usage_daily u WHERE u.kind = 'human' AND u.day > $1::date - 30),
+    active_agents = (SELECT count(DISTINCT u.subject_id) FROM usage_daily u WHERE u.kind = 'agent' AND u.day > $1::date - 30),
+    usage_at = $2::timestamptz,
+    setup_at = coalesce(setup_at, CASE WHEN EXISTS (SELECT 1 FROM users) THEN now() END)
 RETURNING active_users, active_agents
 `
 
 type UpdateInstallationUsageParams struct {
-	Since   time.Time
+	Today   pgtype.Date
 	UsageAt time.Time
 }
 
@@ -255,10 +374,11 @@ type UpdateInstallationUsageRow struct {
 	ActiveAgents int32
 }
 
-// Counts people who signed in or opened a session and agents that started a
-// run since @since. The created_at predicate prunes audit_event partitions.
+// Counts the people and agents with a usage_daily row on the last 30 UTC days,
+// today included, each once across organizations. An installation with an account is
+// set up, whoever made the account.
 func (q *Queries) UpdateInstallationUsage(ctx context.Context, arg UpdateInstallationUsageParams) (UpdateInstallationUsageRow, error) {
-	row := q.db.QueryRow(ctx, updateInstallationUsage, arg.Since, arg.UsageAt)
+	row := q.db.QueryRow(ctx, updateInstallationUsage, arg.Today, arg.UsageAt)
 	var i UpdateInstallationUsageRow
 	err := row.Scan(&i.ActiveUsers, &i.ActiveAgents)
 	return i, err

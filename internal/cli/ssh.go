@@ -1,18 +1,20 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
@@ -20,22 +22,54 @@ import (
 	"github.com/werbot/werbot/internal/connectcli"
 )
 
-// gatewayAddr splits the ssh_address of r into host and port.
-func gatewayAddr(r *werbotv1.AccessibleResource) (host, port string, err error) {
-	addr := r.GetSshAddress()
-	if addr == "" {
-		return "", "", fmt.Errorf("gateway address for %s is not set; ask an admin to set it on the Gateways page", r.GetName())
+// errNoAddress is the error for a resource whose pool has no address. It says where
+// to go: a type without kinds never has a gateway.
+func errNoAddress(r *werbotv1.AccessibleResource) error {
+	if len(r.GetKinds()) == 0 {
+		return fmt.Errorf("resource %s has no gateway session; open it in the web interface", r.GetName())
 	}
-	return net.SplitHostPort(addr) // the server stores host:port only
+	return fmt.Errorf("gateway address for %s is not set; ask an admin to set it on the Gateways page", r.GetName())
 }
 
-// serverHost is the host name of the server URL, without the port.
-func serverHost(server string) (string, error) {
+// sshServer is a Werbot server as part of ssh destinations: the host and port
+// of its URL ("" without one).
+type sshServer struct{ host, port string }
+
+func newSSHServer(server string) (sshServer, error) {
 	u, err := url.Parse(server)
 	if err != nil {
-		return "", err
+		return sshServer{}, err
 	}
-	return u.Hostname(), nil
+	return sshServer{u.Hostname(), u.Port()}, nil
+}
+
+// resourceHost is the host ssh is told for resource. ssh never dials it, but shares a
+// connection (ControlPath) between equal hosts, ports and users: resources of
+// one name on two servers must differ, so the port of the server goes with it.
+func (s sshServer) resourceHost(resource string) string { return resource + "." + s.host }
+
+// hostKeyName is the name ssh checks the host key of resource under. It holds no
+// address of the pool, so a printed config survives a change of them. It holds
+// the server, port included: an option above the blocks can give the blocks of
+// two servers one known_hosts file, and each must refuse the key of the other.
+func (s sshServer) hostKeyName(resource string) string {
+	return knownhosts.Normalize(net.JoinHostPort("werbot-resource-"+s.resourceHost(resource), cmp.Or(s.port, "22")))
+}
+
+// resourceName is the server's rule for the name of a resource (internal/inventory
+// and the CHECK of the table), which the client cannot import.
+var resourceName = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
+
+// wellNamed is rs without the resources whose name breaks the server's rule, one
+// line on stderr for each: OpenSSH runs commands from the configs they go into.
+func wellNamed(stderr io.Writer, rs []*werbotv1.AccessibleResource) []*werbotv1.AccessibleResource {
+	return slices.DeleteFunc(rs, func(r *werbotv1.AccessibleResource) bool {
+		if resourceName.MatchString(r.GetName()) {
+			return false
+		}
+		_, _ = fmt.Fprintf(stderr, "werbot: resource \"%s\" is left out: its name does not match %s\n", printable(r.GetName()), resourceName)
+		return true
+	})
 }
 
 // find returns the accessible resource called name.
@@ -48,86 +82,51 @@ func find(rs []*werbotv1.AccessibleResource, name string) (*werbotv1.AccessibleR
 	return nil, fmt.Errorf("resource %s not found or not accessible", name)
 }
 
-// sshArgs is the ssh argv for resource r with the profile key, certificate and
-// known_hosts in dir; a WebSocket-only pool is reached through exe proxy.
-func sshArgs(dir, exe string, r *werbotv1.AccessibleResource, login string, command []string) ([]string, error) {
+// sshArgs is the ssh argv for resource r of p with the profile key, certificate
+// and known_hosts in dir; exe proxy finds the way to the pool.
+func sshArgs(dir, exe string, srv sshServer, p *clientauth.Profile, r *werbotv1.AccessibleResource, command []string) ([]string, error) {
+	if connectcli.HostKeyAddr(endpoint(r)) == "" {
+		return nil, errNoAddress(r)
+	}
 	args := []string{
 		"-i", filepath.Join(dir, "id_ed25519"),
 		"-o", "CertificateFile=" + filepath.Join(dir, "id_ed25519-cert.pub"),
 		"-o", "UserKnownHostsFile=" + filepath.Join(dir, "known_hosts"),
 		"-o", "StrictHostKeyChecking=yes",
 		"-o", "IdentitiesOnly=yes",
+		"-o", "ProxyCommand=" + resourceProxy(exe, p, r.GetName(), runtime.GOOS),
+		"-o", "HostKeyAlias=" + srv.hostKeyName(r.GetName()),
 	}
-	user := login + "+" + r.GetName() + "@"
-	if wsOnly(r) {
-		args = append(args, "-o", "ProxyCommand="+proxyCommand(exe, r.GetName(), runtime.GOOS), "-o", "HostKeyAlias="+hostKeyAlias(r), user+r.GetName())
-		return append(args, command...), nil
+	if srv.port != "" {
+		args = append(args, "-p", srv.port)
 	}
-	host, port, err := gatewayAddr(r)
-	if err != nil {
-		return nil, err
-	}
-	args = append(args, "-p", port, user+host)
+	args = append(args, p.Login+"+"+r.GetName()+"@"+srv.resourceHost(r.GetName()))
 	return append(args, command...), nil
 }
 
-// hostLines are the address lines of an OpenSSH Host block for r: the
-// gateway host and port, or for a WebSocket-only pool the resource name, the
-// host key alias and the ProxyCommand proxy.
-func hostLines(r *werbotv1.AccessibleResource, proxy string) (string, error) {
-	if wsOnly(r) {
-		return fmt.Sprintf("  HostName %s\n  HostKeyAlias %s\n  ProxyCommand %s\n", r.GetName(), hostKeyAlias(r), proxy), nil
-	}
-	host, port, err := gatewayAddr(r)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("  HostName %s\n  Port %s\n", host, port), nil
-}
-
-// hostKeyAlias is the known_hosts name of the gateway host key of r.
-func hostKeyAlias(r *werbotv1.AccessibleResource) string {
-	return knownhosts.Normalize(connectcli.HostKeyAddr(endpoint(r)))
-}
-
-// sshConfig is an OpenSSH config block for every resource reachable with ssh.
-func sshConfig(dir, serverHost, login string, rs []*werbotv1.AccessibleResource) string {
+// sshConfig is an OpenSSH config block for every resource of p reachable with
+// ssh; werbot proxy finds the way to the pool on each connection. known_hosts
+// has every name of a block, so a missing one is refused and never a question.
+func sshConfig(dir string, srv sshServer, p *clientauth.Profile, rs []*werbotv1.AccessibleResource) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# werbot ssh-config for %s; the certificate is renewed by werbot ssh, ssh-config, connect and status\n", serverHost)
+	fmt.Fprintf(&b, "# werbot ssh-config for %s; the certificate is renewed by werbot ssh, ssh-config, connect and status\n", srv.host)
+	port := ""
+	if srv.port != "" {
+		port = "  Port " + srv.port + "\n"
+	}
 	for _, r := range rs {
 		if !slices.ContainsFunc(r.GetKinds(), func(k string) bool { return k == "terminal" || k == "exec" || k == "stream" }) {
 			continue
 		}
-		lines, err := hostLines(r, "werbot proxy %h")
-		if err != nil {
+		if connectcli.HostKeyAddr(endpoint(r)) == "" {
 			fmt.Fprintf(&b, "# %s: gateway address is not set\n", r.GetName())
 			continue
 		}
-		fmt.Fprintf(&b, "Host %s.%s\n%s  User %s+%s\n  IdentityFile %s\n  CertificateFile %s\n  UserKnownHostsFile %s\n  IdentitiesOnly yes\n",
-			r.GetName(), serverHost, lines, login, r.GetName(),
+		fmt.Fprintf(&b, "Host %[1]s\n  HostName %[1]s\n%s  HostKeyAlias %s\n  ProxyCommand %s\n  User %s+%s\n  IdentityFile %s\n  CertificateFile %s\n  UserKnownHostsFile %s\n  StrictHostKeyChecking yes\n  IdentitiesOnly yes\n",
+			srv.resourceHost(r.GetName()), port, srv.hostKeyName(r.GetName()), resourceProxy("werbot", p, r.GetName(), runtime.GOOS), p.Login, r.GetName(),
 			filepath.Join(dir, "id_ed25519"), filepath.Join(dir, "id_ed25519-cert.pub"), filepath.Join(dir, "known_hosts"))
 	}
 	return b.String()
-}
-
-// writeKnownHosts rewrites path with the host key of every gateway in rs, once
-// each, under the address the client checks it for (connectcli.HostKeyAddr).
-func writeKnownHosts(path string, rs []*werbotv1.AccessibleResource) error {
-	var lines []string
-	for _, r := range rs {
-		if connectcli.HostKeyAddr(endpoint(r)) == "" || r.GetHostKey() == "" {
-			continue
-		}
-		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(r.GetHostKey()))
-		if err != nil {
-			return fmt.Errorf("host key of %s: %w", r.GetName(), err)
-		}
-		line := knownhosts.Line([]string{hostKeyAlias(r)}, key)
-		if !slices.Contains(lines, line) {
-			lines = append(lines, line)
-		}
-	}
-	return clientauth.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"))
 }
 
 func sshCommand(env Env) *cobra.Command {
@@ -153,15 +152,19 @@ func sshCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			srv, err := newSSHServer(p.Server)
+			if err != nil {
+				return err
+			}
 			dir := clientauth.Dir(home, p.Server)
-			argv, err := sshArgs(dir, self, r, p.Login, args[1:])
+			argv, err := sshArgs(dir, self, srv, p, r, args[1:])
 			if err != nil {
 				return err
 			}
 			if _, err := p.Signer(cmd.Context(), home); err != nil {
 				return err
 			}
-			if err := writeKnownHosts(filepath.Join(dir, "known_hosts"), rs); err != nil {
+			if err := writeKnownHosts(env.Stderr, filepath.Join(dir, "known_hosts"), p, rs); err != nil {
 				return err
 			}
 			c := exec.CommandContext(cmd.Context(), "ssh", argv...) //nolint:gosec // fixed binary, every value is one argv entry
@@ -185,18 +188,19 @@ func sshConfigCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			rs = wellNamed(env.Stderr, rs)
 			if _, err := p.Signer(cmd.Context(), home); err != nil {
 				return err
 			}
 			dir := clientauth.Dir(home, p.Server)
-			if err := writeKnownHosts(filepath.Join(dir, "known_hosts"), rs); err != nil {
+			if err := writeKnownHosts(env.Stderr, filepath.Join(dir, "known_hosts"), p, rs); err != nil {
 				return err
 			}
-			host, err := serverHost(p.Server)
+			srv, err := newSSHServer(p.Server)
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprint(env.Stdout, sshConfig(dir, host, p.Login, rs))
+			_, err = fmt.Fprint(env.Stdout, sshConfig(dir, srv, p, rs))
 			return err
 		},
 	}

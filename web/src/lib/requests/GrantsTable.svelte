@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { Badge, Button, EmptyState, Modal, Table, toast } from '#lib/ui/index.js';
 	import FormField from '#lib/FormField.svelte';
 	import CellLead from '#lib/CellLead.svelte';
@@ -79,7 +80,7 @@
 
 <Modal open={revoking !== null} onclose={() => (revoking = null)} title={m.requests_grant_revoke()} width={480}>
 	<form id="revoke-grant" onsubmit={(e) => (e.preventDefault(), revoke())}>
-		<p>{m.requests_grant_revoke_confirm()}</p>
+		<p>{page.data.features.outbound?.stopped ? m.requests_grant_revoke_confirm_held() : m.requests_grant_revoke_confirm()}</p>
 		<FormField label={m.requests_reason()} bind:value={reason} maxlength={1024} />
 	</form>
 	{#snippet footer()}

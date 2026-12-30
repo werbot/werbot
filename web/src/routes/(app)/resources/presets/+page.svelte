@@ -3,7 +3,7 @@
 	import { Code, ConnectError } from '@connectrpc/connect';
 	import { Button, EmptyState, Label, MenuItem, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
 	import { presets } from '#lib/api.js';
-	import { failToast } from '#lib/errors.js';
+	import { failToast, orgStateText } from '#lib/errors.js';
 	import type { ResourcePreset } from '#lib/gen/werbot/v1/preset_pb.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
@@ -49,7 +49,7 @@
 			toast({ tone: 'success', text: m.common_deleted() });
 			await load();
 		} catch (e) {
-			failToast(ConnectError.from(e).code === Code.FailedPrecondition ? m.presets_delete_in_use() : e);
+			failToast(orgStateText(e) || (ConnectError.from(e).code === Code.FailedPrecondition ? m.presets_delete_in_use() : e));
 		}
 	}
 

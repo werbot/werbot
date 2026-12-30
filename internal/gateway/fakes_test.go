@@ -92,6 +92,7 @@ type fakeControl struct {
 	policy     *Policy
 	connected  bool
 	downSince  time.Time // DisconnectedSince
+	held       bool      // Held
 	user       User
 	authErr    error
 	byKey      map[string]User  // AuthenticateUser by fingerprint when set; unknown → NotFound
@@ -108,9 +109,16 @@ type fakeControl struct {
 	starts     []string // "<user id> <resource id> <ip>" + startCmd
 	ends       []endCall
 	pins       []string
+	pinSession uuid.UUID     // the session of the last PinHostKey
+	accessLeft time.Duration // of the support access in every StartSession answer; 0: none
 	events     []string
 	recs       []string
 	approvals  *fakeApprovals // the approval calls, fakes_approval_test.go
+}
+
+// CheckAppSession knows no app session.
+func (*fakeControl) CheckAppSession(context.Context, [32]byte, netip.Addr) (AppSession, error) {
+	return AppSession{}, connect.NewError(connect.CodeNotFound, nil)
 }
 
 func (f *fakeControl) AuthenticateUser(_ context.Context, id Identity, ip netip.Addr) (User, error) {
@@ -148,12 +156,17 @@ func (f *fakeControl) StartSession(ctx context.Context, userID, resourceID uuid.
 	if f.byKey == nil && userID != f.user.ID {
 		return started{}, fmt.Errorf("unexpected user %s", userID)
 	}
-	return started{ID: startedAs(paths, agent), Secret: Secret{Kind: "password", Value: []byte("s3cret-value")}}, nil
+	st := started{ID: startedAs(paths, agent), Secret: Secret{Kind: "password", Value: []byte("s3cret-value")}}
+	if f.accessLeft > 0 {
+		st.AccessEnds = time.Now().Add(f.accessLeft)
+	}
+	return st, nil
 }
 
-func (f *fakeControl) PinHostKey(_ context.Context, resourceID uuid.UUID, alg string, key []byte) error {
+func (f *fakeControl) PinHostKey(_ context.Context, sessionID, resourceID uuid.UUID, alg string, key []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.pinSession = sessionID
 	f.pins = append(f.pins, fmt.Sprintf("%s %s %s", resourceID, alg, key))
 	return f.pinErr
 }
@@ -195,6 +208,12 @@ func (f *fakeControl) DisconnectedSince() time.Time {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.downSince
+}
+
+func (f *fakeControl) Held() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.held
 }
 
 func (f *fakeControl) with(fn func(*fakeControl)) {

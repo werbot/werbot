@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -22,14 +23,17 @@ const (
 )
 
 // reqInfo is what the storage needs from the HTTP request op is serving:
-// the CLI's reported hostname and its address, and the approved device code
-// a poll found (op hands the token step only a *op.DeviceAuthorizationState).
-// A token exchange also carries werbot_client and werbot_reason, and its
-// grant from the validate step to the token step. resources are the
-// resource parameters (RFC 8707); cimd is the document of a URL client on
-// /oauth/authorize.
+// the CLI's reported hostname, its address and the organization it asks for
+// (werbot_org), and the approved device code a poll found (op hands the
+// token step only a *op.DeviceAuthorizationState). A token exchange also
+// carries werbot_client and werbot_reason, and its grant from the validate
+// step to the token step. resources are the resource parameters (RFC 8707);
+// cimd is the document of a URL client and app the application client on
+// /oauth/authorize; proof is the callbackProof an application's callback brings.
+// busy is set by the storage for busyAnswer.
 type reqInfo struct {
 	hostname       string
+	orgHint        string
 	ip             netip.Addr
 	device         *deviceGrant
 	exchange       bool
@@ -37,6 +41,9 @@ type reqInfo struct {
 	grant          *agentGrant
 	resources      []string
 	cimd           *ClientMetadata
+	app            *AppClient
+	proof          string
+	busy           bool
 }
 
 type reqInfoKey struct{}
@@ -57,15 +64,15 @@ func (ri *reqInfo) ipPtr() *netip.Addr {
 	return &ri.ip
 }
 
-// withReqInfo runs before op: it caps the body, refuses an authorization
-// request whose client or redirect_uri is not exactly werbot-cli on a
-// loopback /callback, or a URL client of clients (nil: none) on one of its
-// document's redirect_uris (400, never a redirect to it; 429 or 503 when
-// its document may not be fetched now), and records reqInfo.
-func withReqInfo(clients ClientResolver, next http.Handler) http.Handler {
+// withReqInfo runs before op: it caps and reads the form, refuses an
+// authorization request whose client or redirect_uri is not exactly
+// werbot-cli on a loopback /callback, or a URL client of clients (nil: none)
+// on one of its document's redirect_uris, or an application client of st on a
+// registered one (400, never a redirect to it; 429 or 503 when a document may
+// not be fetched now), and records reqInfo.
+func withReqInfo(clients ClientResolver, st *storage, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-		if err := r.ParseForm(); err != nil {
+		if err := readForm(w, r); err != nil {
 			status := http.StatusBadRequest
 			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 				status = http.StatusRequestEntityTooLarge
@@ -73,10 +80,13 @@ func withReqInfo(clients ClientResolver, next http.Handler) http.Handler {
 			http.Error(w, "invalid request", status)
 			return
 		}
-		ri := &reqInfo{hostname: cleanHostname(r.Form.Get("werbot_hostname")), ip: clientip.From(r.Context()), resources: r.Form["resource"]}
+		ri := &reqInfo{
+			hostname: cleanText(r.Form.Get("werbot_hostname"), maxHostname), orgHint: cleanText(r.Form.Get("werbot_org"), maxOrgHint),
+			ip: clientip.From(r.Context()), resources: r.Form["resource"],
+			proof: r.Form.Get("proof"),
+		}
 		if r.URL.Path == "/oauth/authorize" {
-			var status int
-			if ri.cimd, status = authorizeTarget(r.Context(), clients, r.Form); status != 0 {
+			if status := authorizeTarget(r.Context(), clients, st, r.Form, ri); status != 0 {
 				refuseAuthorize(w, status)
 				return
 			}
@@ -88,18 +98,38 @@ func withReqInfo(clients ClientResolver, next http.Handler) http.Handler {
 	})
 }
 
+// readForm parses the parameters of r, up to maxBody, and drops every name
+// that is not lower-case ASCII: op matches names without regard to letter
+// case, the checks before it do not, and both have to read the same ones. With
+// the form filled here op reads no multipart body.
+func readForm(w http.ResponseWriter, r *http.Request) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if err := r.ParseForm(); err != nil {
+		return err
+	}
+	for _, form := range []url.Values{r.Form, r.PostForm} {
+		maps.DeleteFunc(form, func(name string, _ []string) bool {
+			return strings.ContainsFunc(name, func(c rune) bool { return c > unicode.MaxASCII || unicode.IsUpper(c) })
+		})
+	}
+	return nil
+}
+
 // authorizeTarget checks the client and redirect_uri of an authorization
-// request: a URL client (clients set) through validCIMDAuthorize, which
-// returns its document; anything else through validAuthorizeTarget. The
-// status is 0 when the request may go on, else its refusal.
-func authorizeTarget(ctx context.Context, clients ClientResolver, form url.Values) (*ClientMetadata, int) {
-	if clients != nil && form.Get("client_id") != ClientCLI {
-		return validCIMDAuthorize(ctx, clients, form)
+// request: an application client through validAppAuthorize, a URL client
+// (clients set) through validCIMDAuthorize, anything else through
+// validAuthorizeTarget; ri keeps the client. The status is 0 when the request
+// may go on, else its refusal.
+func authorizeTarget(ctx context.Context, clients ClientResolver, st *storage, form url.Values, ri *reqInfo) (status int) {
+	switch id := form.Get("client_id"); {
+	case strings.HasPrefix(id, AppClientPrefix):
+		ri.app, status = st.validAppAuthorize(ctx, form)
+	case clients != nil && id != ClientCLI:
+		ri.cimd, status = validCIMDAuthorize(ctx, clients, form)
+	case !validAuthorizeTarget(form):
+		status = http.StatusBadRequest
 	}
-	if !validAuthorizeTarget(form) {
-		return nil, http.StatusBadRequest
-	}
-	return nil, 0
+	return status
 }
 
 // refuseAuthorize answers a refused authorization request without a redirect.
@@ -167,12 +197,12 @@ func exchangeInfo(r *http.Request, ri *reqInfo) {
 	}
 }
 
-// cleanHostname drops control characters and keeps at most maxHostname
-// bytes of valid UTF-8.
-func cleanHostname(s string) string {
+// cleanText drops control characters and keeps at most limit bytes of valid
+// UTF-8.
+func cleanText(s string, limit int) string {
 	s = dropControl(s)
-	if len(s) > maxHostname {
-		s = s[:maxHostname]
+	if len(s) > limit {
+		s = s[:limit]
 	}
 	return strings.ToValidUTF8(s, "")
 }

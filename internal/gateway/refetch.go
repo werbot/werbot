@@ -66,9 +66,14 @@ func (s *Session) redactSentAll(texts []string) []string {
 // redactFrom is text without the session's credential values of at least
 // minLen bytes, the longest value first.
 func (s *Session) redactFrom(text string, minLen int) string {
+	return redact(text, s.Secret.Kind, s.valuesFrom(minLen))
+}
+
+// valuesFrom are the maskValues of at least minLen bytes, the longest first.
+func (s *Session) valuesFrom(minLen int) [][]byte {
 	vs := slices.DeleteFunc(s.maskValues(), func(v []byte) bool { return len(v) < minLen })
 	slices.SortFunc(vs, func(a, b []byte) int { return cmp.Compare(len(b), len(a)) })
-	return redact(text, s.Secret.Kind, vs)
+	return vs
 }
 
 // refreshCredential is SessionHooks.RefreshCredential of s: one refetch of

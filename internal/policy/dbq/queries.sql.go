@@ -13,9 +13,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countClassRules = `-- name: CountClassRules :one
+SELECT count(*) FROM command_class_rule WHERE org_id = $1
+`
+
+func (q *Queries) CountClassRules(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countClassRules, orgID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countRuleRefs = `-- name: CountRuleRefs :one
 SELECT (SELECT count(*) FROM resource r WHERE r.org_id = $1 AND r.id = ANY($2::uuid[]))::int AS resources,
-       (SELECT count(*) FROM membership m WHERE m.org_id = $1 AND m.user_id = ANY($3::uuid[]))::int AS users,
+       (SELECT count(*) FROM membership m WHERE m.org_id = $1 AND m.user_id = ANY($3::uuid[])
+           AND (m.expires_at IS NULL OR m.expires_at > now()))::int AS users,
        (SELECT count(*) FROM team t WHERE t.org_id = $1 AND t.id = ANY($4::uuid[]))::int AS teams
 `
 
@@ -581,7 +593,8 @@ func (q *Queries) InsertSlot(ctx context.Context, arg InsertSlotParams) error {
 }
 
 const isMember = `-- name: IsMember :one
-SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = $1 AND user_id = $2)
+SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = $1 AND user_id = $2
+    AND (expires_at IS NULL OR expires_at > now()))
 `
 
 type IsMemberParams struct {
@@ -745,6 +758,36 @@ func (q *Queries) ListCustomPolicies(ctx context.Context, orgID uuid.UUID) ([]Cu
 			&i.CreatedBy,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnabledCustomPolicies = `-- name: ListEnabledCustomPolicies :many
+SELECT id, cedar FROM custom_policy WHERE org_id = $1 AND enabled ORDER BY name
+`
+
+type ListEnabledCustomPoliciesRow struct {
+	ID    uuid.UUID
+	Cedar string
+}
+
+// The texts that every check compiles; disabled ones, which have no bound together, are not read.
+func (q *Queries) ListEnabledCustomPolicies(ctx context.Context, orgID uuid.UUID) ([]ListEnabledCustomPoliciesRow, error) {
+	rows, err := q.db.Query(ctx, listEnabledCustomPolicies, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnabledCustomPoliciesRow
+	for rows.Next() {
+		var i ListEnabledCustomPoliciesRow
+		if err := rows.Scan(&i.ID, &i.Cedar); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -933,6 +976,28 @@ func (q *Queries) ListTerminalRules(ctx context.Context, orgID uuid.UUID) ([]Ter
 	return items, nil
 }
 
+const lockClassRules = `-- name: LockClassRules :exec
+SELECT pg_advisory_xact_lock(1464028242, hashtext(CAST($1::uuid AS text)))
+`
+
+// Creations of one organization run one at a time, so the limit check and the
+// insert see each other. Namespace WCLR of the two-key form.
+func (q *Queries) LockClassRules(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockClassRules, orgID)
+	return err
+}
+
+const lockCustomPolicies = `-- name: LockCustomPolicies :exec
+SELECT pg_advisory_xact_lock(1464029260, hashtext(CAST($1::uuid AS text)))
+`
+
+// Writes that enable a text of one organization run one at a time, so the check of the
+// sum and the write see each other. Namespace WCPL of the two-key form.
+func (q *Queries) LockCustomPolicies(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockCustomPolicies, orgID)
+	return err
+}
+
 const notifyGeoIPChanged = `-- name: NotifyGeoIPChanged :exec
 SELECT pg_notify('werbot_geoip_changed', '')
 `
@@ -945,6 +1010,20 @@ func (q *Queries) NotifyGeoIPChanged(ctx context.Context) error {
 type ReplaceBlocklistParams struct {
 	Cidr   netip.Prefix
 	Source string
+}
+
+const supportUsers = `-- name: SupportUsers :one
+SELECT coalesce(array_agg(user_id ORDER BY user_id), '{}')::uuid[] FROM membership
+WHERE org_id = $1 AND support_request_id IS NOT NULL
+`
+
+// The temporary members of support in ascending id order, also those whose access has
+// expired.
+func (q *Queries) SupportUsers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, supportUsers, orgID)
+	var column_1 []uuid.UUID
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const updateCommandRule = `-- name: UpdateCommandRule :one

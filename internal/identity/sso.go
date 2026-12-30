@@ -6,15 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
-	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
-	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -30,114 +26,40 @@ var (
 // Connector returns the module connector of kind.
 func (s *Service) Connector(kind string) (sdk.AuthConnector, bool) { return s.cfg.Connectors.Get(kind) }
 
-// LoginProviders lists the enabled identity providers of the installation for
-// the login page: the OIDC ones (kind "oidc") and those of the licensed module
-// connectors, sorted by name, then id.
-func (s *Service) LoginProviders(ctx context.Context) ([]sdk.IdPInfo, error) {
-	refs, err := s.IdentityProviders(ctx)
-	if err != nil {
-		return nil, err
-	}
-	idps, err := s.connectorProviders(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]sdk.IdPInfo, 0, len(refs)+len(idps))
-	for _, r := range refs {
-		out = append(out, sdk.IdPInfo{ID: r.ID, Name: r.Name, Kind: "oidc"})
-	}
-	out = append(out, idps...)
-	slices.SortFunc(out, func(a, b sdk.IdPInfo) int {
-		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID.String(), b.ID.String()))
-	})
-	return out, nil
-}
-
-// connectorProviders lists the identity providers of every connector in every
-// organization; Kind is the connector's, whatever List answered. A connector
-// whose List fails is logged and skipped for that organization: the others
-// and the OIDC providers stay usable.
-func (s *Service) connectorProviders(ctx context.Context) ([]sdk.IdPInfo, error) {
-	all := s.cfg.Connectors.All()
-	if len(all) == 0 {
-		return nil, nil
-	}
-	var orgs []uuid.UUID
-	if err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
-		orgs, err = dbq.New(tx).ListOrganizationIDs(ctx)
-		return err
-	}); err != nil {
-		return nil, err
-	}
-	var out []sdk.IdPInfo
-	for _, c := range all {
-		for _, org := range orgs {
-			infos, err := c.List(ctx, org)
-			if err != nil {
-				s.logger().Warn("identity provider list failed", "kind", c.Kind(), "org_id", org, "err", err)
-				continue
-			}
-			for _, i := range infos {
-				i.Kind = c.Kind()
-				out = append(out, i)
-			}
-		}
-	}
-	return out, nil
-}
-
 // LoginExternal checks login and password at the form identity provider
-// idpID of a licensed connector and signs the user in as ExternalLogin does:
-// a user with a second factor gets an MFAToken instead of a session. The
-// rate limits of Login count the attempt first, with the login lower-cased
-// in place of the email. A refused login, password or user is
-// errInvalidCredentials for every reason the connector has.
+// idpID of a licensed connector, in whatever organization it is, and signs the
+// user in as ExternalLogin does: a user with a second factor gets an MFAToken
+// instead of a session. The rate limits of Login count the attempt first, with
+// the login lower-cased in place of the email. A refused login, password or
+// user is errInvalidCredentials for every reason the connector has. A connector
+// that fails is logged by reason (never the login or password) and the next one
+// is asked; errProviderUnavailable when none of them has the provider.
 func (s *Service) LoginExternal(ctx context.Context, idpID uuid.UUID, login, password, userAgent string) (LoginResult, error) {
 	if err := s.limitLogin(ctx, strings.ToLower(login)); err != nil {
 		return LoginResult{}, err
 	}
-	c, err := s.formConnector(ctx, idpID)
-	if err != nil {
-		return LoginResult{}, err
-	}
-	ref, id, err := c.Password(ctx, idpID, login, password)
-	if err != nil {
-		return LoginResult{}, s.passwordError(c.Kind(), idpID, err)
-	}
-	ref.Kind, ref.Password = c.Kind(), true
-	return s.ExternalLogin(ctx, ref, id, userAgent)
-}
-
-// formConnector is the connector of the enabled form identity provider idpID.
-func (s *Service) formConnector(ctx context.Context, idpID uuid.UUID) (sdk.AuthConnector, error) {
-	idps, err := s.connectorProviders(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range idps {
-		if c, ok := s.Connector(p.Kind); ok && p.ID == idpID && p.Password {
-			return c, nil
+	var failed error
+	for _, c := range s.cfg.Connectors.All() {
+		ref, id, err := c.Password(ctx, idpID, login, password)
+		switch {
+		case err == nil:
+			ref.Kind, ref.Password = c.Kind(), true
+			return s.ExternalLogin(ctx, ref, id, userAgent)
+		case errors.Is(err, sdk.ErrInvalidCredentials):
+			return LoginResult{}, errInvalidCredentials
+		case !notItsProvider(err): // the provider may still be the next connector's
+			s.logger().Warn("external login failed", "kind", c.Kind(), "idp_id", idpID, "err", err)
+			failed = errProviderUnavailable
 		}
 	}
-	return nil, errProviderNotFound
+	return LoginResult{}, cmp.Or(failed, errProviderNotFound)
 }
 
-// passwordError maps an error of AuthConnector.Password: refused credentials
-// are errInvalidCredentials, a permission error (no license) stays, a vanished
-// provider is errProviderNotFound, anything
-// else is logged by reason (never the login or password) and answered as
-// errProviderUnavailable.
-func (s *Service) passwordError(kind string, idpID uuid.UUID, err error) error {
-	switch {
-	case errors.Is(err, sdk.ErrInvalidCredentials):
-		return errInvalidCredentials
-	case errors.Is(err, apperr.ErrPermissionDenied):
-		return err
-	case errors.Is(err, sdk.ErrNotFound):
-		return errProviderNotFound
-	}
-	s.logger().Warn("external login failed", "kind", kind, "idp_id", idpID, "err", err)
-	return errProviderUnavailable
+// notItsProvider reports whether err of AuthConnector.Password says that the
+// connector has no such form provider: it has no password logins, the provider
+// is unknown or disabled, or the connector is not licensed.
+func notItsProvider(err error) bool {
+	return errors.Is(err, sdk.ErrNotSupported) || errors.Is(err, sdk.ErrNotFound) || errors.Is(err, apperr.ErrPermissionDenied)
 }
 
 func (s *Service) logger() *slog.Logger { return cmp.Or(s.cfg.Logger, slog.Default()) }

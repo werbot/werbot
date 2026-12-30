@@ -42,10 +42,10 @@ func TestReadInOrgOneRoundTrip(t *testing.T) {
 	assert.Equal(t, org.String(), o)
 	assert.Equal(t, user.String(), u)
 	sent := log.reset()
-	require.Len(t, sent, 4, "one batch: BEGIN, the context, the statement, COMMIT: %q", sent)
+	require.Len(t, sent, 5, "one batch: BEGIN, the role, the context, the statement, COMMIT: %q", sent)
 	assert.Equal(t, "batch:BEGIN", sent[0])
-	assert.Contains(t, sent[1], "set_config('werbot.org_id', $1, true)")
-	assert.Equal(t, "batch:COMMIT", sent[3])
+	assert.Contains(t, sent[2], "set_config('werbot.org_id', $1, true)")
+	assert.Equal(t, "batch:COMMIT", sent[4])
 
 	// committed and is_local: the next transaction on the one connection sees nothing.
 	require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -66,18 +66,17 @@ func TestReadInOrgErrorRollsBack(t *testing.T) {
 	pool, _ := tracedPool(t)
 	ctx := context.Background()
 	pid := backendPID(t, pool)
-	err := dbx.ReadInOrg(pool, uuid.New(), uuid.Nil, func(r *dbx.Read) error {
+	org := uuid.New()
+	err := dbx.ReadInOrg(pool, org, uuid.Nil, func(r *dbx.Read) error {
 		var n int
-		return r.QueryRow(ctx, `WITH o AS (INSERT INTO organization (name) VALUES ('o') RETURNING id)
-			SELECT 1 / (count(*) - 1) FROM o`).Scan(&n)
+		return r.QueryRow(ctx, `WITH o AS (INSERT INTO organization (id, name) VALUES ($1, 'o') RETURNING id)
+			SELECT 1 / (count(*) - 1) FROM o`, org).Scan(&n)
 	})
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, "22012", pgErr.Code, "division by zero")
 
-	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM organization").Scan(&n))
-	assert.Zero(t, n, "the insert of the failed statement is rolled back")
+	assert.Zero(t, orgCount(t, pool, "o"), "the insert of the failed statement is rolled back")
 	assert.Equal(t, pid, backendPID(t, pool), "ROLLBACK keeps the connection: the pool does not replace it")
 }
 
@@ -142,8 +141,8 @@ func TestWriteAsync(t *testing.T) {
 	assert.Equal(t, org.String(), o)
 	assert.Equal(t, "off", mode)
 	sent := log.reset()
-	require.Len(t, sent, 5, "one batch: BEGIN, the context, the async commit, the statement, COMMIT: %q", sent)
-	assert.Equal(t, "batch:SET LOCAL synchronous_commit TO off", sent[2])
+	require.Len(t, sent, 6, "one batch: BEGIN, the role, the context, the async commit, the statement, COMMIT: %q", sent)
+	assert.Equal(t, "batch:SET LOCAL synchronous_commit TO off", sent[3])
 
 	require.NoError(t, dbx.SystemAsync(pool, dbx.ReasonRate, func(r *dbx.Read) error {
 		return r.QueryRow(ctx, "SELECT current_setting('werbot.org_id', true), current_setting('synchronous_commit')").Scan(&o, &mode)

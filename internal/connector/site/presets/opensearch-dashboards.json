@@ -1,0 +1,10 @@
+{
+  "name": "opensearch-dashboards",
+  "display_name": "OpenSearch Dashboards",
+  "sso_mode": "header",
+  "inject": {"credential": "none", "identity": {"x-proxy-user": "{login}", "x-proxy-roles": "{role}"}, "header_check": "allowlist"},
+  "role_map": {"target": "header:x-proxy-roles"},
+  "strip": ["x-proxy-*"],
+  "default_port": 5601,
+  "category": "applications"
+}

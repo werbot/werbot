@@ -1,0 +1,8 @@
+{
+  "name": "sonarqube",
+  "display_name": "SonarQube",
+  "sso_mode": "header",
+  "inject": {"credential": "none", "identity": {"X-Forwarded-Login": "{login}"}, "header_check": "none"},
+  "default_port": 9000,
+  "category": "applications"
+}

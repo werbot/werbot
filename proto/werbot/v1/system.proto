@@ -3,13 +3,14 @@ package werbot.v1;
 
 import "google/protobuf/timestamp.proto";
 import "werbot/v1/license.proto";
+import "werbot/v1/usage.proto";
 
 service SystemService {
   rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
   rpc ListCountries(ListCountriesRequest) returns (ListCountriesResponse);
   rpc GetClientIP(GetClientIPRequest) returns (GetClientIPResponse);
-  // Returns the edition and the licensed features; any signed-in member,
-  // not agent tokens.
+  // Returns the edition, the license state, and the features and plan of the
+  // caller's organization; any signed-in member, not agent tokens.
   rpc GetFeatures(GetFeaturesRequest) returns (GetFeaturesResponse);
 }
 message GetVersionRequest {}
@@ -36,7 +37,10 @@ message GetClientIPResponse {
 }
 
 message GetFeaturesRequest {}
-// With status "none" fields 3-5 are empty.
+// With status "none" fields 3-5 are empty. Only instance admins get
+// expires_at, limits and usage. Fields 8-11 are about the caller's
+// organization; only its owners and admins get plan_limits and usage_period.
+// Field 12 is about the installation; Outbound says who gets which part.
 message GetFeaturesResponse {
   // community or enterprise (a build with modules).
   string edition = 1;
@@ -48,6 +52,62 @@ message GetFeaturesResponse {
   LicenseUsage usage = 6;
   // The organization has an LLM endpoint for command explanations.
   bool llm_configured = 7;
+  // The name of the plan; empty without a source of plans and when the plan
+  // is unknown.
+  string plan = 8;
+  // active, past_due, frozen or free; empty when the plan is unknown.
+  string plan_state = 9;
+  // The limits of the organization by limit name; a missing key means no
+  // limit.
+  map<string, int64> plan_limits = 10;
+  // Who was active on the last 30 UTC days, today included.
+  UsageCounts usage_period = 11;
+  Outbound outbound = 12;
+}
+// Whether the server acts by itself. A stopped one answers the API and the web
+// interface, but sessions, mail and background jobs wait for its operator.
+message Outbound {
+  bool stopped = 1;
+  // While stopped, for owners and admins of an organization with gateways on
+  // other hosts, not for support access: the gateways of the organization.
+  GatewayReturn gateways = 2;
+  // Only for instance admins.
+  Installation installation = 3;
+}
+// How gateways on other hosts come back to a server that is stopped.
+message GatewayReturn {
+  // By themselves until then: the first of their certificates that is still
+  // valid ends. unset: none is valid.
+  google.protobuf.Timestamp until = 1;
+  // Gateways whose certificate has ended since the stop: they have to be
+  // connected again.
+  int64 expired = 2;
+  // The server has another host name than before: all of them have to be
+  // connected again.
+  bool host_changed = 3;
+}
+// Installation compares this server with the confirmed installation. Fields 3 to
+// 8 are only set while the server is stopped.
+message Installation {
+  // The address of this server, host[:port].
+  string address = 1;
+  // The server cannot read the number of its PostgreSQL cluster, so it does
+  // not notice a copy of the whole cluster under the same address.
+  bool cluster_unchecked = 2;
+  // changed: another database or address than the confirmed one.
+  // never_confirmed: only started with WERBOT_OUTBOUND=off yet.
+  // switched_off: WERBOT_OUTBOUND=off.
+  string reason = 3;
+  // The installation has to be confirmed with the command, also when reason is
+  // switched_off.
+  bool unconfirmed = 4;
+  // What differs from the confirmed installation: cluster, database, table,
+  // address.
+  repeated string changed = 5;
+  string confirmed_address = 6;
+  google.protobuf.Timestamp stopped_since = 7;
+  // All gateways on other hosts. unset: there are none to wait for.
+  GatewayReturn gateways = 8;
 }
 // The last count of active people and agents over 30 days.
 message LicenseUsage {

@@ -122,6 +122,7 @@ func TestCompleteMFAWrongCodeKeepsToken(t *testing.T) {
 
 func TestCompleteMFAAttemptLimit(t *testing.T) {
 	svc, pool, p := newMFATest(t)
+	dbtest.OneRateWindow(t, pool)
 	secret := dbtest.Fixture{}.TOTP(t, pool, svc.cfg.Box, p.UserID)
 	ctx := context.Background()
 	res := loginMFA(t, svc)

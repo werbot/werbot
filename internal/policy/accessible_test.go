@@ -44,7 +44,7 @@ func TestAccessibleResources(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got, "outside the schedule")
 
-	_, err = e.pool.Exec(context.Background(), "INSERT INTO ip_blocklist (cidr, source) VALUES ('203.0.113.0/24', 'test')")
+	_, err = e.sys.Exec(context.Background(), "INSERT INTO ip_blocklist (cidr, source) VALUES ('203.0.113.0/24', 'test')")
 	require.NoError(t, err)
 	got, err = e.svc.AccessibleResources(e.ctx, e.org, alice, netip.MustParseAddr("203.0.113.7"), at)
 	require.NoError(t, err)

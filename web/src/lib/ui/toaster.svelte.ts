@@ -29,7 +29,7 @@ export interface ToastOptions {
 	tone?: ToastTone;
 	/** overrides the tone default icon */
 	icon?: IconName;
-	/** auto-dismiss delay in ms; 0 keeps the toast until closed manually */
+	/** auto-dismiss delay in ms; 0 keeps the toast until closed manually; by default it grows with the text */
 	duration?: number;
 	/** collapse identical toasts into one with a counter (default true) */
 	group?: boolean;
@@ -75,10 +75,24 @@ function armTimer(id: number, duration: number): void {
 	}
 }
 
+// the toast that stands for the next message of success, while it shows; 0: none
+let instead = 0;
+
+/** Shows a toast in the place of the next success toast, which would say less about the same action. */
+export function toastInstead(options: ToastOptions): number {
+	return (instead = toast(options));
+}
+
 export function toast(options: ToastOptions = {}): number {
+	if (options.tone === 'success' && instead) {
+		const id = instead;
+		instead = 0;
+		if (toasts.some((item) => item.id === id)) return id;
+	}
 	const tone = options.tone ?? 'neutral';
 	const icon = options.icon ?? defaultIcons[tone];
-	const duration = options.duration ?? 5000;
+	// time to read it: 5 s, more for a text of over 83 characters
+	const duration = options.duration ?? Math.max(5000, 60 * ((options.title?.length ?? 0) + (options.text?.length ?? 0)));
 	const key = [tone, options.title ?? '', options.text ?? '', icon].join('\u0000');
 
 	if (options.group !== false) {

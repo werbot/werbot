@@ -15,8 +15,9 @@ import (
 // TestPlanApprovers: only who may approve a command on the resource of every
 // step approves the plan. Steps on r1 (agent policy, approvers bob and the
 // admin) and r2 (no policy: owner and admin): bob may not, the admin may.
-// The sponsor approves the plan of own agent, unless a step's policy has four
-// eyes. Only those who may decide get the mail and see can_decide.
+// The sponsor, here the admin, does not approve the plan of own agent while
+// others may approve its steps, even if nobody may approve all of them. Only
+// those who may decide get the mail and see can_decide.
 func TestPlanApprovers(t *testing.T) {
 	e := newPlanEnv(t)
 	r1 := dbtest.Resource(t, e.pool, e.f.OrgID, "r1", nil)
@@ -49,10 +50,9 @@ func TestPlanApprovers(t *testing.T) {
 	require.NoError(t, err)
 
 	_, adminRun := e.agentRun(t, e.f.AdminID, "admins")
-	own, err := e.svc.ProposePlan(bg, adminRun, access.PlanInput{Steps: planSteps("r1", "make deploy", "r2", "make deploy")})
-	require.NoError(t, err)
-	_, err = e.svc.Decide(bg, e.f.Principal(e.f.AdminID), own.ID, true, "")
-	require.NoError(t, err, "the sponsor approves the plan of own agent")
+	_, err = e.svc.ProposePlan(bg, adminRun, access.PlanInput{Steps: planSteps("r1", "make deploy", "r2", "make deploy")})
+	require.ErrorIs(t, err, apperr.ErrFailedPrecondition)
+	require.ErrorContains(t, err, "no one can approve this request", "bob approves on r1 only, the owner on r2 only")
 
 	setPolicy(t, e.pool, pol, `four_eyes = true, approvers = '{"users": ["`+e.f.AdminID.String()+`", "`+e.f.OwnerID.String()+`"]}'`)
 	four, err := e.svc.ProposePlan(bg, adminRun, access.PlanInput{Steps: planSteps("r1", "make deploy", "r2", "make deploy")})

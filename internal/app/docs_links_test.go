@@ -14,24 +14,29 @@ import (
 
 // When the page count changes, update README.md, site/astro.config.mjs and this list.
 var docPages = []string{
-	"agents", "api-stability", "audit-export", "cli", "configuration", "connect", "connectors", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "install", "jit", "llm", "mcp-proxy", "mcp-remote", "mfa",
-	"migrate-from-boundary", "mongodb", "policies", "redis", "scaling", "sdk", "security", "sftp", "ssh-ca", "ssh-hardening", "sso", "upgrading", "vault", "vnet",
+	"agents", "api-stability", "apps", "apps-presets", "audit-export", "cli", "configuration", "connect", "connectors", "database-roles", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "gateway-install", "idp", "idp-consoles", "install", "jit", "kubernetes", "kubernetes-sessions", "llm", "mcp-proxy", "mcp-remote", "mfa",
+	"migrate-from-boundary", "mongodb", "msp", "organization-data", "organizations", "policies", "redis", "scaling", "sdk", "security", "sftp", "ssh-ca", "ssh-hardening", "sso", "support-access", "upgrading", "usage", "vault", "vnet",
 	"web-terminal", "web",
 }
 
 // Anchors that plans, parity rows and other pages link to; they never change.
 var stableAnchors = map[string][]string{
 	"jit.md":                   {"access-requests", "approval-policies", "break-glass", "locks"},
+	"kubernetes.md":            {"modes", "rbac", "install"},
 	"policies.md":              {"classes", "command-rules", "custom-cedar", "command-approvals", "output-masking"},
 	"agents.md":                {"werbot-mcp", "limits", "kill-switch", "run-timeline"},
 	"mfa.md":                   {"ssh", "fresh-mfa-for-admin-actions"},
+	"idp.md":                   {"set-up-an-application", "applications"},
+	"idp-consoles.md":          {"change-the-signing-key", "unknown-service-provider"},
 	"sso.md":                   {"set-up-an-idp", "claims-mapping", "idp-unavailable"},
 	"cli.md":                   {"log-in", "commands"},
 	"web-terminal.md":          {"live-view"},
 	"migrate-from-boundary.md": {"mapping"},
 	"api-stability.md":         {"stable-surface", "deprecation", "version-skew", "not-covered"},
 	"sdk.md":                   {"implemented-by-werbot", "implemented-by-modules", "compatibility"},
-	"security.md":              {"threat-model", "supported-versions", "local-port"},
+	"security.md":              {"threat-model", "supported-versions", "local-port", "package-signing"},
+	"gateway.md":               {"relay", "versions"},
+	"gateway-install.md":       {"install", "packages", "docker", "helm", "upgrade"},
 	"failure-modes.md":         {"failure-matrix"},
 	"scaling.md":               {"mcp-affinity"},
 	"upgrading.md":             {"backup", "upgrade-a-cluster", "downgrade"},

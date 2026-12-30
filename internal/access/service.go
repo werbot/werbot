@@ -10,12 +10,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -31,6 +34,7 @@ type Config struct {
 	Maskers []ExplainMasker                         // run after Mask, in order
 
 	Channels ChannelQueue // nil: no approval channels
+	Jobs     JobQueue     // nil: every new request mails its approvers at once, however many there are
 
 	// Auto-approval conditions of manual policies (policy.ValidateApprovalCondition,
 	// policy.EvalApprovalCondition). Nil ValidateCondition refuses every
@@ -42,6 +46,11 @@ type Config struct {
 // EmailQueue queues an email inside the caller's transaction.
 type EmailQueue interface {
 	EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error
+}
+
+// JobQueue inserts a River job inside the caller's transaction (*river.Client).
+type JobQueue interface {
+	InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) (*rivertype.JobInsertResult, error)
 }
 
 // Settings are the organization settings of approvals and grants.
@@ -61,6 +70,8 @@ type Service struct {
 	settings SettingsSource
 	cfg      Config
 	reg      registry // approval rules and hooks of the modules
+	// the access requests at once that may ask a vendor (placed)
+	asking, emergencies *dbx.Places
 }
 
 // conditionHolds evaluates the auto condition cond on attrs; without
@@ -71,10 +82,15 @@ func (s *Service) conditionHolds(cond string, attrs map[string]any) bool {
 
 // New creates a Service. Bindings need neither emails nor settings (nil is fine there).
 func New(pool *pgxpool.Pool, emails EmailQueue, settings SettingsSource, cfg Config) *Service {
-	return &Service{pool: pool, emails: emails, settings: settings, cfg: cfg}
+	return &Service{pool: pool, emails: emails, settings: settings, cfg: cfg,
+		asking: dbx.RequestPlaces(pool), emergencies: dbx.EmergencyPlaces(pool)}
 }
 
-func (s *Service) tx(ctx context.Context, orgID, userID uuid.UUID, fn func(Store, pgx.Tx) error) error {
+// tx runs fn in a transaction of orgID. The gates of the modules' rules and
+// hooks load the plan of orgID before it opens (registry.warm): fn asks them
+// while it holds a connection and, on a vote, the row of the approval.
+func (s *Service) tx(ctx context.Context, orgID, userID uuid.UUID, fn func(*dbq.Queries, pgx.Tx) error) error {
+	s.reg.warm(ctx, orgID)
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
 
@@ -106,7 +122,10 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		}
 	}
 	var out Binding
-	err = s.tx(ctx, orgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, orgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
+		if err := orgstate.RequireActive(ctx, tx, orgID); err != nil { // CreateBinding locks the membership, the organization goes first
+			return err
+		}
 		row, err := st.CreateBinding(ctx, arg)
 		if err != nil {
 			return err
@@ -141,7 +160,7 @@ func (s *Service) Delete(ctx context.Context, orgID, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	return s.tx(ctx, orgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, orgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		return deleteBinding(ctx, st, tx, dbq.DeleteBindingParams{ID: id, OrgID: orgID}, &p.UserID, nil)
 	})
 }
@@ -152,7 +171,7 @@ func (s *Service) Delete(ctx context.Context, orgID, id uuid.UUID) error {
 func (s *Service) List(ctx context.Context, orgID uuid.UUID, resourceID *uuid.UUID) ([]Binding, error) {
 	p, _ := principal.From(ctx)
 	var out []Binding
-	err := s.tx(ctx, orgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListBindings(ctx, dbq.ListBindingsParams{OrgID: orgID, ResourceID: resourceID})
 		if err != nil {
 			return err

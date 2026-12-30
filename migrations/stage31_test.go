@@ -15,10 +15,11 @@ import (
 // chat_approve that existing policies get as false; down drops it and up
 // adds it again.
 func TestMigrationApprovalPolicyChat(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 	const col = `SELECT count(*) FROM information_schema.columns WHERE table_name = 'approval_policy'
 		AND column_name = 'chat_approve' AND is_nullable = 'NO' AND data_type = 'boolean' AND column_default = 'false'`
 	assert.Equal(t, 1, count22(t, pool, col))

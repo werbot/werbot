@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -89,7 +90,7 @@ type Spool struct {
 	opts  SpoolOptions
 	log   *slog.Logger
 	wake  chan struct{} // any new work
-	ended chan struct{} // a new session end: also cuts a retry pause short
+	ended chan struct{} // a new session end: overtakes an upload and cuts a retry pause short
 	total atomic.Int64
 	// writeFailed: the last write or mkdir failed (disk full or not writable);
 	// set under mu, read without it on every Pipeline.Open
@@ -100,7 +101,10 @@ type Spool struct {
 	// CPU in a Docker VM, mostly fsync; 7 fsyncs per short recorded session stay
 	// (durability). Per-session locks if a mutex profile on reference hardware
 	// shows appends waiting on mu.
-	mu       sync.Mutex
+	mu sync.Mutex
+	// writers is taken before mu by what syncs to the disk under it. They queue there,
+	// so the uploader waits for one of them at most, not for all.
+	writers  sync.Mutex
 	sessions map[uuid.UUID]*session
 	ends     map[uuid.UUID]sessionEnd // EndSession not delivered yet
 	// ponytail: rejected is kept for the process lifetime (16 bytes per refused
@@ -109,7 +113,7 @@ type Spool struct {
 	shut        bool                   // Shutdown ran: the directory may belong to a new Spool
 	reports     []spooledReport        // reports/ not delivered yet, by seq
 	reportSeq   int64                  // the seq of the next report
-	reportFails int                    // consecutive failed attempts of the first report; Run only
+	reportFails int                    // consecutive passes that failed the first report; Run only
 }
 
 // errShutdown is a write to a spool after Shutdown.
@@ -157,6 +161,8 @@ func OpenSpool(dir string, up Uploader, opts SpoolOptions, logger *slog.Logger) 
 
 // Append stores chunk seq of a session; it does not retain hash or gz.
 func (s *Spool) Append(sessionID uuid.UUID, seq int, hash, gz []byte) error {
+	s.writers.Lock()
+	defer s.writers.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.shut {
@@ -251,10 +257,5 @@ func (s *Spool) notify() {
 }
 
 func sortedKeys[V any](m map[uuid.UUID]V) []uuid.UUID {
-	ids := make([]uuid.UUID, 0, len(m))
-	for id := range m {
-		ids = append(ids, id)
-	}
-	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
-	return ids
+	return slices.SortedFunc(maps.Keys(m), func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 }

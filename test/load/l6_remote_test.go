@@ -89,7 +89,7 @@ func baoGet(ctx context.Context, bao string) error {
 // role whose password only OpenBao holds: the connects measure the fetch.
 func requireVaultApp(t *testing.T, dial dialer) {
 	t.Helper()
-	c, err := dialPG(t.Context(), dial, "alice", "")
+	c, err := DialPG(t.Context(), dial, "alice", "")
 	require.NoError(t, err, "connect to vault-db")
 	defer func() { _ = c.Close(context.Background()) }()
 	res, err := c.Exec(t.Context(), "SELECT current_user").ReadAll()

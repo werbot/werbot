@@ -23,8 +23,8 @@ type BearerVerifier interface {
 // authenticateBearer resolves an Authorization header to the principal of a
 // CLI access token: the token is verified without the database, then one
 // statement checks that its cli_session is live and the user still a member
-// and reads the user's MFA state (FreshAt: the newest second factor
-// verified for this cli_session).
+// and reads the instance admin flag and the user's MFA state (FreshAt: the
+// newest second factor verified for this cli_session).
 // An agent run token is its sponsor's principal with AgentID and RunID; a
 // session bound to an agent (an agent profile) admits only that agent's tokens.
 // A bad header or token and a revoked, expired or missing session give
@@ -53,8 +53,27 @@ func (s *Service) authenticateBearer(ctx context.Context, bearer BearerVerifier,
 	if row.AgentID != nil && (c.AgentID == nil || *c.AgentID != *row.AgentID) {
 		return principal.Principal{}, mfaState{}, fmt.Errorf("agent profile token: %w", apperr.ErrUnauthenticated)
 	}
-	return principal.Principal{
+	p := principal.Principal{
 		UserID: c.UserID, OrgID: c.OrgID, Role: row.Role, AuthMethod: principal.AuthMethodOAuth, CLISessionID: c.CLISessionID,
-		AgentID: c.AgentID, RunID: c.RunID,
-	}, mfaState{RequireMFA: row.RequireMfa, HasFactor: row.HasFactor, FreshAt: row.MfaAt}, nil
+		AgentID: c.AgentID, RunID: c.RunID, IdPBound: row.IdpBound, OrgState: row.OrgState,
+		SupportRequestID: row.SupportRequestID,
+	}
+	p.InstanceAdmin = row.InstanceAdmin && !p.IsAgent() // an agent run never manages the installation
+	return p, mfaState{RequireMFA: row.RequireMfa, HasFactor: row.HasFactor, FreshAt: row.MfaAt}, nil
+}
+
+// AuthenticateAccessToken resolves a raw CLI or agent run access token (not
+// a header) as authenticateBearer does: a refusal is ErrUnauthenticated, a
+// store failure is returned as is. A user who must enroll a second factor
+// first (the API's EnrollmentRequired; an agent's sponsor) is
+// ErrPermissionDenied.
+func (s *Service) AuthenticateAccessToken(ctx context.Context, v BearerVerifier, raw string) (principal.Principal, error) {
+	p, st, err := s.authenticateBearer(ctx, v, "Bearer "+raw)
+	if err != nil {
+		return principal.Principal{}, err
+	}
+	if !st.HasFactor && mfaRequired(st.RequireMFA, p) {
+		return principal.Principal{}, fmt.Errorf("%w: %w", errEnrollmentRequired, apperr.ErrPermissionDenied)
+	}
+	return p, nil
 }

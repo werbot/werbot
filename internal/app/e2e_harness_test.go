@@ -5,16 +5,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/tls"
-	"encoding/json"
 	"log/slog"
 	"maps"
 	"net"
 	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"regexp"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,11 +21,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
-	"github.com/werbot/werbot/gen/gateway/v1/gatewayv1connect"
 	sshv1 "github.com/werbot/werbot/gen/werbot/connector/ssh/v1"
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
-	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
@@ -51,6 +43,7 @@ type apiClients struct {
 // instance (gateway.Serve) and an in-process SSH target.
 type stack struct {
 	pool      *pgxpool.Pool
+	sys       *pgxpool.Pool // raw test SQL runs as werbot_system
 	api       apiClients
 	key       gossh.Signer // alice's key, added with AddSSHKey
 	gatewayID uuid.UUID
@@ -60,9 +53,10 @@ type stack struct {
 
 	dials, accepted atomic.Int64 // SSH connections of the test / accepted by the gateway listeners
 
-	url    string // http://<HTTPAddr>
-	alice  string // alice's user id
-	gwData string // DataDir of the first instance
+	url    string  // http://<HTTPAddr>
+	server replica // the server's Run; server.stop stops it before the test cleanup
+	alice  string  // alice's user id
+	gwData string  // DataDir of the first instance
 }
 
 // startStack runs the stack on a fresh database with 127.0.0.1 ports only;
@@ -77,6 +71,12 @@ func startStack(t *testing.T, opts ...sshtest.Option) *stack {
 // HTTP address (nil: none); it also returns alice's cookie client.
 func startStackEnv(t *testing.T, extra func(httpAddr string) map[string]string, opts ...sshtest.Option) (*stack, *http.Client) {
 	t.Helper()
+	return startStackWith(t, Options{}, extra, opts...)
+}
+
+// startStackWith is startStackEnv with RunWithOptions.
+func startStackWith(t *testing.T, o Options, extra func(httpAddr string) map[string]string, opts ...sshtest.Option) (*stack, *http.Client) {
+	t.Helper()
 	pool, dbURL := dbtest.New(t)
 	httpAddr := freeAddr(t)
 	vars := map[string]string{
@@ -87,8 +87,8 @@ func startStackEnv(t *testing.T, extra func(httpAddr string) map[string]string, 
 	if extra != nil {
 		maps.Copy(vars, extra(httpAddr))
 	}
-	r := startRun(t, []string{"server"}, env(vars)).healthy(t)
-	s := &stack{pool: pool, url: r.api, target: sshtest.StartTarget(t, "target-secret", nil, opts...)}
+	r := startRunWith(t, []string{"server"}, env(vars), o).healthy(t)
+	s := &stack{pool: pool, sys: dbtest.SystemPool(t, pool), url: r.api, server: r, target: sshtest.StartTarget(t, "target-secret", nil, opts...)}
 	ctx := context.Background()
 
 	hc, _ := jarClient(t, http.DefaultTransport)
@@ -136,78 +136,6 @@ func newSigner(t *testing.T) gossh.Signer {
 	signer, err := gossh.NewSignerFromKey(priv)
 	require.NoError(t, err)
 	return signer
-}
-
-// countingListener counts the connections the gateway accepts.
-type countingListener struct {
-	net.Listener
-	n *atomic.Int64
-}
-
-func (l countingListener) Accept() (net.Conn, error) {
-	c, err := l.Listener.Accept()
-	if err == nil {
-		l.n.Add(1)
-	}
-	return c, err
-}
-
-var tunnelUp = regexp.MustCompile(`(?m)^werbot_gateway_tunnel_connected 1$`)
-
-// startGateway runs a gateway instance in a new DataDir enrolling with token
-// and waits until its tunnel has a snapshot or Serve returned (its error).
-func (s *stack) startGateway(t *testing.T, token string) (sshAddr, dataDir string, err error) {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	dataDir = t.TempDir()
-	err = runUntilUp(t, func(ctx context.Context, reg *metrics.Registry) error {
-		cfg := gateway.Config{ServerURL: s.url, JoinToken: token, DataDir: dataDir, Name: "gw-test",
-			IdleTimeout: time.Minute, DrainTimeout: time.Second, MaxSessions: 100, Metrics: reg}
-		return gateway.Serve(ctx, cfg, countingListener{ln, &s.accepted}, slog.New(slog.DiscardHandler))
-	})
-	if err != nil {
-		return "", dataDir, err
-	}
-	return ln.Addr().String(), dataDir, nil
-}
-
-// runUntilUp runs the gateway instance of run (metrics in reg) until the test
-// cleanup and waits until its tunnel has a snapshot or run returned (its error).
-func runUntilUp(t *testing.T, run func(ctx context.Context, reg *metrics.Registry) error) error {
-	t.Helper()
-	reg := metrics.NewRegistry()
-	ctx, cancel := context.WithCancel(context.Background())
-	var serveErr error
-	stopped := make(chan struct{})
-	go func() {
-		defer close(stopped)
-		serveErr = run(ctx, reg)
-	}()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-stopped:
-		case <-time.After(15 * time.Second):
-			t.Error("gateway did not stop within 15s")
-		}
-	})
-	require.Eventually(t, func() bool {
-		select {
-		case <-stopped:
-			return true
-		default:
-		}
-		rec := httptest.NewRecorder()
-		reg.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-		return tunnelUp.MatchString(rec.Body.String())
-	}, 15*time.Second, 20*time.Millisecond)
-	select {
-	case <-stopped:
-		return serveErr
-	default:
-		return nil
-	}
 }
 
 // addResource creates a resource of typ in the pool "gw" with the target
@@ -258,43 +186,11 @@ func (s *stack) exec(t *testing.T, addr, user, cmd string) (out string, code int
 	return s.execKey(t, s.key, addr, user, cmd)
 }
 
-// instanceIdentity reads the gateway and instance ids an instance saved in dataDir.
-func instanceIdentity(t *testing.T, dataDir string) (gatewayID, instanceID uuid.UUID, tunnelURL string) {
-	t.Helper()
-	var st struct {
-		GatewayID  uuid.UUID `json:"gateway_id"`
-		InstanceID uuid.UUID `json:"instance_id"`
-		TunnelURL  string    `json:"tunnel_url"`
-	}
-	b, err := os.ReadFile(filepath.Join(dataDir, "gateway.json")) //nolint:gosec // test temp dir
-	require.NoError(t, err)
-	require.NoError(t, json.Unmarshal(b, &st))
-	return st.GatewayID, st.InstanceID, st.TunnelURL
-}
-
-// readData reads a file of an instance's DataDir.
-func readData(t *testing.T, dataDir, name string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(dataDir, name)) //nolint:gosec // test temp dir
-	require.NoError(t, err)
-	return b
-}
-
-// instanceClient is a tunnel client with the certificate of the instance in dataDir.
-func instanceClient(t *testing.T, dataDir string) gatewayv1connect.TunnelServiceClient {
-	t.Helper()
-	cert, err := tls.X509KeyPair(readData(t, dataDir, "gateway.crt"), readData(t, dataDir, "gateway.key"))
-	require.NoError(t, err)
-	_, _, turl := instanceIdentity(t, dataDir)
-	c, _ := tunnelClient(t, turl, readData(t, dataDir, "ca.crt"), cert)
-	return c
-}
-
 // count runs a count(*) query.
 func (s *stack) count(t *testing.T, query string, args ...any) int {
 	t.Helper()
 	var n int
-	require.NoError(t, s.pool.QueryRow(context.Background(), query, args...).Scan(&n))
+	require.NoError(t, s.sys.QueryRow(context.Background(), query, args...).Scan(&n))
 	return n
 }
 
@@ -304,6 +200,7 @@ func (s *stack) services(t *testing.T) *services {
 	o := testServeOpts(t, config.Config{SecretKey: bytes.Repeat([]byte{1}, 32)}, s.pool)
 	svc, err := newServices(context.Background(), config.Config{DataDir: t.TempDir()}, s.pool, o.Box, o.CA, o.Signer, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
+	t.Cleanup(svc.Keys.Close)
 	require.NoError(t, svc.newJobs(s.pool, slog.New(slog.DiscardHandler)))
 	return svc
 }

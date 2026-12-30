@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
+	import { page } from '$app/state';
 	import { Breadcrumbs } from '#lib/ui/index.js';
 	import type { Crumb } from '#lib/ui/index.js';
 
@@ -12,6 +14,12 @@
 	}
 
 	let { title, count, breadcrumbs, tabs, toolbar }: Props = $props();
+
+	// a page opened by its URL or by "back" shows its tab, also where the row is wider than the screen
+	const showActive: Attachment<HTMLElement> = (el) => {
+		void page.url.pathname;
+		el.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	};
 </script>
 
 <!-- work-area header (.headerConfig): crumbs, title + counter, toolbar, tabs -->
@@ -29,9 +37,9 @@
 		{/if}
 	</div>
 	{#if tabs}
-		<nav class="ph__tabs">{@render tabs()}</nav>
+		<nav class="ph__tabs" {@attach showActive}>{@render tabs()}</nav>
 	{:else}
-		<div class="ph__tabs ph__tabs--empty"></div>
+		<div class="ph__tabs"></div>
 	{/if}
 </header>
 
@@ -62,6 +70,13 @@
 
 	.ph__name--crumbs {
 		padding-top: 4px;
+	}
+
+	/* on a phone a wide toolbar moves under the title instead of cutting it */
+	@media (max-width: 640px) {
+		.ph__name {
+			flex-wrap: wrap;
+		}
 	}
 
 	/* .headerConfig__title-name>.in{font:ui-22-title-1-bold;padding:0 4px} */
@@ -103,7 +118,9 @@
 		display: flex;
 		height: 34px;
 		padding-left: 20px;
-		overflow: hidden;
+		/* on a phone a long row of tabs scrolls sideways */
+		overflow: auto hidden;
+		scrollbar-width: none;
 		white-space: nowrap;
 		/* live headerConfig flavor of the lib Tabs */
 		--miso-tabs-gap: 4px;
@@ -117,7 +134,8 @@
 		--miso-tabs-bar-inset: 0px;
 	}
 
-	.ph__tabs--empty {
+	/* no tab in the row: none was passed, or the snippet rendered nothing */
+	.ph__tabs:not(:has(> :global(*))) {
 		height: 8px;
 	}
 </style>

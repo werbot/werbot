@@ -2,11 +2,13 @@ package db_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -45,7 +47,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() }) // до pool.Close из dbtest: иначе Close ждёт соединения sqlDB
 	require.NoError(t, db.Migrate(context.Background(), sqlDB, migrations.FS))
 	var n int
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT count(*) FROM organization").Scan(&n))
+	require.NoError(t, dbtest.SystemPool(t, pool).QueryRow(context.Background(), "SELECT count(*) FROM organization").Scan(&n))
 	assert.Equal(t, 0, n)
 }
 
@@ -221,4 +223,76 @@ func TestWithLockWaitHonorsContext(t *testing.T) {
 
 	close(release)
 	assert.NoError(t, <-firstErr)
+}
+
+// A migration whose version is lower than the applied maximum (another
+// branch merged later) still applies instead of failing the whole run.
+func TestMigrateAllowsMissing(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := sql.Open("pgx", dbtest.Empty(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	mig := func(table string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE " + table + " (a int);\n-- +goose Down\nDROP TABLE " + table + ";\n")}
+	}
+	fsys := fstest.MapFS{"00001_a.sql": mig("mig_a"), "01000_c.sql": mig("mig_c")}
+	require.NoError(t, db.Migrate(ctx, sqlDB, fsys))
+
+	fsys["00500_b.sql"] = mig("mig_b")
+	require.NoError(t, db.Migrate(ctx, sqlDB, fsys))
+	for _, table := range []string{"mig_a", "mig_b", "mig_c"} {
+		var found bool
+		require.NoError(t, sqlDB.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&found))
+		assert.True(t, found, table)
+	}
+}
+
+// TestPending: the versions without a row, ascending, also below the applied
+// maximum; a look creates no version table.
+func TestPending(t *testing.T) {
+	pool, url := dbtest.New(t)
+	ctx := t.Context()
+	look, err := db.OpenReadOnly(ctx, url)
+	require.NoError(t, err)
+	t.Cleanup(look.Close)
+	file := func(table string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE " + table + " (id int);\n")}
+	}
+	fsys := fstest.MapFS{"00002_b.sql": file("pending_b")}
+	got, err := db.Pending(ctx, look, fsys, "goose_pending")
+	require.NoError(t, err)
+	assert.Equal(t, []int64{2}, got)
+	var exists bool
+	require.NoError(t, pool.QueryRow(ctx, "SELECT to_regclass('goose_pending') IS NOT NULL").Scan(&exists))
+	assert.False(t, exists)
+
+	sqlDB := stdlib.OpenDBFromPool(dbtest.OwnerPool(t, pool))
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	require.NoError(t, db.MigrateTable(ctx, sqlDB, fsys, "goose_pending"))
+	got, err = db.Pending(ctx, look, fsys, "goose_pending")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	fsys["00001_a.sql"], fsys["00003_c.sql"] = file("pending_a"), file("pending_c")
+	got, err = db.Pending(ctx, look, fsys, "goose_pending")
+	require.NoError(t, err)
+	assert.Equal(t, []int64{1, 3}, got)
+}
+
+// TestOpenReadOnly: PostgreSQL refuses a write that OpenBootstrap may do.
+func TestOpenReadOnly(t *testing.T) {
+	_, url := dbtest.New(t)
+	ctx := t.Context()
+	boot, err := db.OpenBootstrap(ctx, url)
+	require.NoError(t, err)
+	t.Cleanup(boot.Close)
+	_, err = boot.Exec(ctx, "CREATE TABLE written (id int)")
+	require.NoError(t, err)
+	look, err := db.OpenReadOnly(ctx, url)
+	require.NoError(t, err)
+	t.Cleanup(look.Close)
+	_, err = look.Exec(ctx, "DROP TABLE written")
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr)
+	assert.Equal(t, "25006", pgErr.Code)
 }

@@ -44,7 +44,7 @@ func (h *ConsentHandler) GetAuthRequest(ctx context.Context, req *connect.Reques
 		return nil, apperr.ToConnect(err)
 	}
 	res := &werbotv1.GetAuthRequestResponse{ClientId: info.ClientID, ClientHostname: info.Hostname, Scopes: info.Scopes,
-		ClientName: info.ClientName, ClientUri: info.ClientURI, AgentName: info.AgentName, Limits: info.Limits}
+		ClientName: info.ClientName, ClientUri: info.ClientURI, AgentName: info.AgentName, Limits: info.Limits, OrgHint: info.OrgHint}
 	if info.IP.IsValid() {
 		res.ClientIp = info.IP.String()
 	}
@@ -77,6 +77,19 @@ func (h *ConsentHandler) DenyAuthRequest(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(&werbotv1.DenyAuthRequestResponse{RedirectUrl: u}), nil
 }
 
+// ApproveAppAuthRequest approves the sign-in id to an application as the caller.
+func (h *ConsentHandler) ApproveAppAuthRequest(ctx context.Context, req *connect.Request[werbotv1.ApproveAppAuthRequestRequest]) (*connect.Response[werbotv1.ApproveAppAuthRequestResponse], error) {
+	pr, id, err := subjectAndID(ctx, req.Msg.GetId())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	u, err := h.p.ApproveAppAuthRequest(ctx, pr, id)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.ApproveAppAuthRequestResponse{RedirectUrl: u}), nil
+}
+
 // LookupDeviceCode shows the pending device sign-in of the typed user code.
 func (h *ConsentHandler) LookupDeviceCode(ctx context.Context, req *connect.Request[werbotv1.LookupDeviceCodeRequest]) (*connect.Response[werbotv1.LookupDeviceCodeResponse], error) {
 	pr, err := principal.Require(ctx)
@@ -87,7 +100,7 @@ func (h *ConsentHandler) LookupDeviceCode(ctx context.Context, req *connect.Requ
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	res := &werbotv1.LookupDeviceCodeResponse{ClientId: info.ClientID, ClientHostname: info.Hostname, Scopes: info.Scopes}
+	res := &werbotv1.LookupDeviceCodeResponse{ClientId: info.ClientID, ClientHostname: info.Hostname, Scopes: info.Scopes, OrgHint: info.OrgHint}
 	if info.IP.IsValid() {
 		res.ClientIp = info.IP.String()
 	}

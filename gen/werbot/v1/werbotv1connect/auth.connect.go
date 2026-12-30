@@ -38,6 +38,8 @@ const (
 	AuthServiceGetSetupStateProcedure = "/werbot.v1.AuthService/GetSetupState"
 	// AuthServiceSetupProcedure is the fully-qualified name of the AuthService's Setup RPC.
 	AuthServiceSetupProcedure = "/werbot.v1.AuthService/Setup"
+	// AuthServiceStartLoginProcedure is the fully-qualified name of the AuthService's StartLogin RPC.
+	AuthServiceStartLoginProcedure = "/werbot.v1.AuthService/StartLogin"
 	// AuthServiceLoginProcedure is the fully-qualified name of the AuthService's Login RPC.
 	AuthServiceLoginProcedure = "/werbot.v1.AuthService/Login"
 	// AuthServiceCompleteMFAProcedure is the fully-qualified name of the AuthService's CompleteMFA RPC.
@@ -52,6 +54,9 @@ const (
 	// AuthServiceResetPasswordProcedure is the fully-qualified name of the AuthService's ResetPassword
 	// RPC.
 	AuthServiceResetPasswordProcedure = "/werbot.v1.AuthService/ResetPassword"
+	// AuthServiceConfirmEmailChangeProcedure is the fully-qualified name of the AuthService's
+	// ConfirmEmailChange RPC.
+	AuthServiceConfirmEmailChangeProcedure = "/werbot.v1.AuthService/ConfirmEmailChange"
 	// AuthServiceBeginStepUpProcedure is the fully-qualified name of the AuthService's BeginStepUp RPC.
 	AuthServiceBeginStepUpProcedure = "/werbot.v1.AuthService/BeginStepUp"
 	// AuthServiceCompleteStepUpProcedure is the fully-qualified name of the AuthService's
@@ -63,12 +68,22 @@ const (
 	// AuthServiceLoginExternalProcedure is the fully-qualified name of the AuthService's LoginExternal
 	// RPC.
 	AuthServiceLoginExternalProcedure = "/werbot.v1.AuthService/LoginExternal"
+	// AuthServiceListMyOrganizationsProcedure is the fully-qualified name of the AuthService's
+	// ListMyOrganizations RPC.
+	AuthServiceListMyOrganizationsProcedure = "/werbot.v1.AuthService/ListMyOrganizations"
+	// AuthServiceSwitchOrganizationProcedure is the fully-qualified name of the AuthService's
+	// SwitchOrganization RPC.
+	AuthServiceSwitchOrganizationProcedure = "/werbot.v1.AuthService/SwitchOrganization"
 )
 
 // AuthServiceClient is a client for the werbot.v1.AuthService service.
 type AuthServiceClient interface {
 	GetSetupState(context.Context, *connect.Request[v1.GetSetupStateRequest]) (*connect.Response[v1.GetSetupStateResponse], error)
 	Setup(context.Context, *connect.Request[v1.SetupRequest]) (*connect.Response[v1.SetupResponse], error)
+	// Public: the ways to sign in with an email, asked before the password. The
+	// answer depends on the domain of the email and is the same whether or not an
+	// account exists.
+	StartLogin(context.Context, *connect.Request[v1.StartLoginRequest]) (*connect.Response[v1.StartLoginResponse], error)
 	// Checks the password. A user with a second factor gets no session yet:
 	// mfa_token and the methods to finish the login with CompleteMFA.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
@@ -79,20 +94,34 @@ type AuthServiceClient interface {
 	GetSession(context.Context, *connect.Request[v1.GetSessionRequest]) (*connect.Response[v1.GetSessionResponse], error)
 	RequestPasswordReset(context.Context, *connect.Request[v1.RequestPasswordResetRequest]) (*connect.Response[v1.RequestPasswordResetResponse], error)
 	ResetPassword(context.Context, *connect.Request[v1.ResetPasswordRequest]) (*connect.Response[v1.ResetPasswordResponse], error)
+	// Sets the new email of a profile change (ProfileService.UpdateProfile);
+	// public: the token from the email sent to the new address is the credential.
+	ConfirmEmailChange(context.Context, *connect.Request[v1.ConfirmEmailChangeRequest]) (*connect.Response[v1.ConfirmEmailChangeResponse], error)
 	// Starts a step-up: a fresh second factor for admin actions. A browser
 	// session gets the methods and the passkey options; a CLI token gets the
 	// TOTP method and, with a passkey, a challenge URL to confirm in the browser.
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// Finishes a step-up of the caller's credential (session or CLI token).
 	CompleteStepUp(context.Context, *connect.Request[v1.CompleteStepUpRequest]) (*connect.Response[v1.CompleteStepUpResponse], error)
-	// Public: the enabled identity providers of the installation, for the
-	// login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+	// Public: the enabled identity providers of the caller's organization, or,
+	// without a session, of the only organization of the installation (none when
+	// it has several): OIDC (start at /api/oidc/{id}/start), redirect connectors
 	// (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
 	ListIdentityProviders(context.Context, *connect.Request[v1.AuthServiceListIdentityProvidersRequest]) (*connect.Response[v1.AuthServiceListIdentityProvidersResponse], error)
 	// Public: checks login and password at a form identity provider (password
-	// true in ListIdentityProviders). Answers like Login: the session cookie,
-	// or, for a user with a second factor, the mfa_token for CompleteMFA.
+	// true in StartLogin and ListIdentityProviders). Answers like Login: the
+	// session cookie, or, for a user with a second factor, the mfa_token for
+	// CompleteMFA.
 	LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error)
+	// The organizations the caller may open. A session or CLI token that is
+	// limited to one organization gets only that one, with restricted.
+	ListMyOrganizations(context.Context, *connect.Request[v1.ListMyOrganizationsRequest]) (*connect.Response[v1.ListMyOrganizationsResponse], error)
+	// Opens another organization of the caller: sets the cookie of a new session
+	// there and ends the current one. Browser sessions only. FailedPrecondition:
+	// "organization requires sso" (sign in with one of the organization's
+	// sso_methods), "mfa required" (CompleteStepUp first) or "sign in again to
+	// open another organization" (restricted).
+	SwitchOrganization(context.Context, *connect.Request[v1.SwitchOrganizationRequest]) (*connect.Response[v1.SwitchOrganizationResponse], error)
 }
 
 // NewAuthServiceClient constructs a client for the werbot.v1.AuthService service. By default, it
@@ -116,6 +145,12 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+AuthServiceSetupProcedure,
 			connect.WithSchema(authServiceMethods.ByName("Setup")),
+			connect.WithClientOptions(opts...),
+		),
+		startLogin: connect.NewClient[v1.StartLoginRequest, v1.StartLoginResponse](
+			httpClient,
+			baseURL+AuthServiceStartLoginProcedure,
+			connect.WithSchema(authServiceMethods.ByName("StartLogin")),
 			connect.WithClientOptions(opts...),
 		),
 		login: connect.NewClient[v1.LoginRequest, v1.LoginResponse](
@@ -154,6 +189,12 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("ResetPassword")),
 			connect.WithClientOptions(opts...),
 		),
+		confirmEmailChange: connect.NewClient[v1.ConfirmEmailChangeRequest, v1.ConfirmEmailChangeResponse](
+			httpClient,
+			baseURL+AuthServiceConfirmEmailChangeProcedure,
+			connect.WithSchema(authServiceMethods.ByName("ConfirmEmailChange")),
+			connect.WithClientOptions(opts...),
+		),
 		beginStepUp: connect.NewClient[v1.BeginStepUpRequest, v1.BeginStepUpResponse](
 			httpClient,
 			baseURL+AuthServiceBeginStepUpProcedure,
@@ -178,6 +219,18 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("LoginExternal")),
 			connect.WithClientOptions(opts...),
 		),
+		listMyOrganizations: connect.NewClient[v1.ListMyOrganizationsRequest, v1.ListMyOrganizationsResponse](
+			httpClient,
+			baseURL+AuthServiceListMyOrganizationsProcedure,
+			connect.WithSchema(authServiceMethods.ByName("ListMyOrganizations")),
+			connect.WithClientOptions(opts...),
+		),
+		switchOrganization: connect.NewClient[v1.SwitchOrganizationRequest, v1.SwitchOrganizationResponse](
+			httpClient,
+			baseURL+AuthServiceSwitchOrganizationProcedure,
+			connect.WithSchema(authServiceMethods.ByName("SwitchOrganization")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -185,16 +238,20 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 type authServiceClient struct {
 	getSetupState         *connect.Client[v1.GetSetupStateRequest, v1.GetSetupStateResponse]
 	setup                 *connect.Client[v1.SetupRequest, v1.SetupResponse]
+	startLogin            *connect.Client[v1.StartLoginRequest, v1.StartLoginResponse]
 	login                 *connect.Client[v1.LoginRequest, v1.LoginResponse]
 	completeMFA           *connect.Client[v1.CompleteMFARequest, v1.CompleteMFAResponse]
 	logout                *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
 	getSession            *connect.Client[v1.GetSessionRequest, v1.GetSessionResponse]
 	requestPasswordReset  *connect.Client[v1.RequestPasswordResetRequest, v1.RequestPasswordResetResponse]
 	resetPassword         *connect.Client[v1.ResetPasswordRequest, v1.ResetPasswordResponse]
+	confirmEmailChange    *connect.Client[v1.ConfirmEmailChangeRequest, v1.ConfirmEmailChangeResponse]
 	beginStepUp           *connect.Client[v1.BeginStepUpRequest, v1.BeginStepUpResponse]
 	completeStepUp        *connect.Client[v1.CompleteStepUpRequest, v1.CompleteStepUpResponse]
 	listIdentityProviders *connect.Client[v1.AuthServiceListIdentityProvidersRequest, v1.AuthServiceListIdentityProvidersResponse]
 	loginExternal         *connect.Client[v1.LoginExternalRequest, v1.LoginExternalResponse]
+	listMyOrganizations   *connect.Client[v1.ListMyOrganizationsRequest, v1.ListMyOrganizationsResponse]
+	switchOrganization    *connect.Client[v1.SwitchOrganizationRequest, v1.SwitchOrganizationResponse]
 }
 
 // GetSetupState calls werbot.v1.AuthService.GetSetupState.
@@ -205,6 +262,11 @@ func (c *authServiceClient) GetSetupState(ctx context.Context, req *connect.Requ
 // Setup calls werbot.v1.AuthService.Setup.
 func (c *authServiceClient) Setup(ctx context.Context, req *connect.Request[v1.SetupRequest]) (*connect.Response[v1.SetupResponse], error) {
 	return c.setup.CallUnary(ctx, req)
+}
+
+// StartLogin calls werbot.v1.AuthService.StartLogin.
+func (c *authServiceClient) StartLogin(ctx context.Context, req *connect.Request[v1.StartLoginRequest]) (*connect.Response[v1.StartLoginResponse], error) {
+	return c.startLogin.CallUnary(ctx, req)
 }
 
 // Login calls werbot.v1.AuthService.Login.
@@ -237,6 +299,11 @@ func (c *authServiceClient) ResetPassword(ctx context.Context, req *connect.Requ
 	return c.resetPassword.CallUnary(ctx, req)
 }
 
+// ConfirmEmailChange calls werbot.v1.AuthService.ConfirmEmailChange.
+func (c *authServiceClient) ConfirmEmailChange(ctx context.Context, req *connect.Request[v1.ConfirmEmailChangeRequest]) (*connect.Response[v1.ConfirmEmailChangeResponse], error) {
+	return c.confirmEmailChange.CallUnary(ctx, req)
+}
+
 // BeginStepUp calls werbot.v1.AuthService.BeginStepUp.
 func (c *authServiceClient) BeginStepUp(ctx context.Context, req *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error) {
 	return c.beginStepUp.CallUnary(ctx, req)
@@ -257,10 +324,24 @@ func (c *authServiceClient) LoginExternal(ctx context.Context, req *connect.Requ
 	return c.loginExternal.CallUnary(ctx, req)
 }
 
+// ListMyOrganizations calls werbot.v1.AuthService.ListMyOrganizations.
+func (c *authServiceClient) ListMyOrganizations(ctx context.Context, req *connect.Request[v1.ListMyOrganizationsRequest]) (*connect.Response[v1.ListMyOrganizationsResponse], error) {
+	return c.listMyOrganizations.CallUnary(ctx, req)
+}
+
+// SwitchOrganization calls werbot.v1.AuthService.SwitchOrganization.
+func (c *authServiceClient) SwitchOrganization(ctx context.Context, req *connect.Request[v1.SwitchOrganizationRequest]) (*connect.Response[v1.SwitchOrganizationResponse], error) {
+	return c.switchOrganization.CallUnary(ctx, req)
+}
+
 // AuthServiceHandler is an implementation of the werbot.v1.AuthService service.
 type AuthServiceHandler interface {
 	GetSetupState(context.Context, *connect.Request[v1.GetSetupStateRequest]) (*connect.Response[v1.GetSetupStateResponse], error)
 	Setup(context.Context, *connect.Request[v1.SetupRequest]) (*connect.Response[v1.SetupResponse], error)
+	// Public: the ways to sign in with an email, asked before the password. The
+	// answer depends on the domain of the email and is the same whether or not an
+	// account exists.
+	StartLogin(context.Context, *connect.Request[v1.StartLoginRequest]) (*connect.Response[v1.StartLoginResponse], error)
 	// Checks the password. A user with a second factor gets no session yet:
 	// mfa_token and the methods to finish the login with CompleteMFA.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
@@ -271,20 +352,34 @@ type AuthServiceHandler interface {
 	GetSession(context.Context, *connect.Request[v1.GetSessionRequest]) (*connect.Response[v1.GetSessionResponse], error)
 	RequestPasswordReset(context.Context, *connect.Request[v1.RequestPasswordResetRequest]) (*connect.Response[v1.RequestPasswordResetResponse], error)
 	ResetPassword(context.Context, *connect.Request[v1.ResetPasswordRequest]) (*connect.Response[v1.ResetPasswordResponse], error)
+	// Sets the new email of a profile change (ProfileService.UpdateProfile);
+	// public: the token from the email sent to the new address is the credential.
+	ConfirmEmailChange(context.Context, *connect.Request[v1.ConfirmEmailChangeRequest]) (*connect.Response[v1.ConfirmEmailChangeResponse], error)
 	// Starts a step-up: a fresh second factor for admin actions. A browser
 	// session gets the methods and the passkey options; a CLI token gets the
 	// TOTP method and, with a passkey, a challenge URL to confirm in the browser.
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// Finishes a step-up of the caller's credential (session or CLI token).
 	CompleteStepUp(context.Context, *connect.Request[v1.CompleteStepUpRequest]) (*connect.Response[v1.CompleteStepUpResponse], error)
-	// Public: the enabled identity providers of the installation, for the
-	// login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+	// Public: the enabled identity providers of the caller's organization, or,
+	// without a session, of the only organization of the installation (none when
+	// it has several): OIDC (start at /api/oidc/{id}/start), redirect connectors
 	// (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
 	ListIdentityProviders(context.Context, *connect.Request[v1.AuthServiceListIdentityProvidersRequest]) (*connect.Response[v1.AuthServiceListIdentityProvidersResponse], error)
 	// Public: checks login and password at a form identity provider (password
-	// true in ListIdentityProviders). Answers like Login: the session cookie,
-	// or, for a user with a second factor, the mfa_token for CompleteMFA.
+	// true in StartLogin and ListIdentityProviders). Answers like Login: the
+	// session cookie, or, for a user with a second factor, the mfa_token for
+	// CompleteMFA.
 	LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error)
+	// The organizations the caller may open. A session or CLI token that is
+	// limited to one organization gets only that one, with restricted.
+	ListMyOrganizations(context.Context, *connect.Request[v1.ListMyOrganizationsRequest]) (*connect.Response[v1.ListMyOrganizationsResponse], error)
+	// Opens another organization of the caller: sets the cookie of a new session
+	// there and ends the current one. Browser sessions only. FailedPrecondition:
+	// "organization requires sso" (sign in with one of the organization's
+	// sso_methods), "mfa required" (CompleteStepUp first) or "sign in again to
+	// open another organization" (restricted).
+	SwitchOrganization(context.Context, *connect.Request[v1.SwitchOrganizationRequest]) (*connect.Response[v1.SwitchOrganizationResponse], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -304,6 +399,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		AuthServiceSetupProcedure,
 		svc.Setup,
 		connect.WithSchema(authServiceMethods.ByName("Setup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceStartLoginHandler := connect.NewUnaryHandler(
+		AuthServiceStartLoginProcedure,
+		svc.StartLogin,
+		connect.WithSchema(authServiceMethods.ByName("StartLogin")),
 		connect.WithHandlerOptions(opts...),
 	)
 	authServiceLoginHandler := connect.NewUnaryHandler(
@@ -342,6 +443,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("ResetPassword")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceConfirmEmailChangeHandler := connect.NewUnaryHandler(
+		AuthServiceConfirmEmailChangeProcedure,
+		svc.ConfirmEmailChange,
+		connect.WithSchema(authServiceMethods.ByName("ConfirmEmailChange")),
+		connect.WithHandlerOptions(opts...),
+	)
 	authServiceBeginStepUpHandler := connect.NewUnaryHandler(
 		AuthServiceBeginStepUpProcedure,
 		svc.BeginStepUp,
@@ -366,12 +473,26 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("LoginExternal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceListMyOrganizationsHandler := connect.NewUnaryHandler(
+		AuthServiceListMyOrganizationsProcedure,
+		svc.ListMyOrganizations,
+		connect.WithSchema(authServiceMethods.ByName("ListMyOrganizations")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceSwitchOrganizationHandler := connect.NewUnaryHandler(
+		AuthServiceSwitchOrganizationProcedure,
+		svc.SwitchOrganization,
+		connect.WithSchema(authServiceMethods.ByName("SwitchOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceGetSetupStateProcedure:
 			authServiceGetSetupStateHandler.ServeHTTP(w, r)
 		case AuthServiceSetupProcedure:
 			authServiceSetupHandler.ServeHTTP(w, r)
+		case AuthServiceStartLoginProcedure:
+			authServiceStartLoginHandler.ServeHTTP(w, r)
 		case AuthServiceLoginProcedure:
 			authServiceLoginHandler.ServeHTTP(w, r)
 		case AuthServiceCompleteMFAProcedure:
@@ -384,6 +505,8 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceRequestPasswordResetHandler.ServeHTTP(w, r)
 		case AuthServiceResetPasswordProcedure:
 			authServiceResetPasswordHandler.ServeHTTP(w, r)
+		case AuthServiceConfirmEmailChangeProcedure:
+			authServiceConfirmEmailChangeHandler.ServeHTTP(w, r)
 		case AuthServiceBeginStepUpProcedure:
 			authServiceBeginStepUpHandler.ServeHTTP(w, r)
 		case AuthServiceCompleteStepUpProcedure:
@@ -392,6 +515,10 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceListIdentityProvidersHandler.ServeHTTP(w, r)
 		case AuthServiceLoginExternalProcedure:
 			authServiceLoginExternalHandler.ServeHTTP(w, r)
+		case AuthServiceListMyOrganizationsProcedure:
+			authServiceListMyOrganizationsHandler.ServeHTTP(w, r)
+		case AuthServiceSwitchOrganizationProcedure:
+			authServiceSwitchOrganizationHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -407,6 +534,10 @@ func (UnimplementedAuthServiceHandler) GetSetupState(context.Context, *connect.R
 
 func (UnimplementedAuthServiceHandler) Setup(context.Context, *connect.Request[v1.SetupRequest]) (*connect.Response[v1.SetupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.Setup is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) StartLogin(context.Context, *connect.Request[v1.StartLoginRequest]) (*connect.Response[v1.StartLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.StartLogin is not implemented"))
 }
 
 func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error) {
@@ -433,6 +564,10 @@ func (UnimplementedAuthServiceHandler) ResetPassword(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.ResetPassword is not implemented"))
 }
 
+func (UnimplementedAuthServiceHandler) ConfirmEmailChange(context.Context, *connect.Request[v1.ConfirmEmailChangeRequest]) (*connect.Response[v1.ConfirmEmailChangeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.ConfirmEmailChange is not implemented"))
+}
+
 func (UnimplementedAuthServiceHandler) BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.BeginStepUp is not implemented"))
 }
@@ -447,4 +582,12 @@ func (UnimplementedAuthServiceHandler) ListIdentityProviders(context.Context, *c
 
 func (UnimplementedAuthServiceHandler) LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.LoginExternal is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) ListMyOrganizations(context.Context, *connect.Request[v1.ListMyOrganizationsRequest]) (*connect.Response[v1.ListMyOrganizationsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.ListMyOrganizations is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) SwitchOrganization(context.Context, *connect.Request[v1.SwitchOrganizationRequest]) (*connect.Response[v1.SwitchOrganizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.SwitchOrganization is not implemented"))
 }

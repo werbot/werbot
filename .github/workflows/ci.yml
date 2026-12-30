@@ -45,9 +45,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # linux/amd64, built CI-style, plus 2 MiB of headroom each: ./cmd/werbot
-      # (client) 33 728 280 bytes, ./cmd/werbot-server 121 264 121 bytes
-      MAX_CLIENT_BYTES: 35825432
-      MAX_SERVER_BYTES: 123361273
+      # (client) 36 336 139 bytes, ./cmd/werbot-server 134 755 030 bytes
+      MAX_CLIENT_BYTES: 38433291
+      MAX_SERVER_BYTES: 136852182
     steps:
       - uses: actions/checkout@v7
         with:
@@ -73,7 +73,7 @@ jobs:
           CGO_ENABLED=0 go build -o werbot-server ./cmd/werbot-server && test "$(stat -c %s werbot-server)" -le "$MAX_SERVER_BYTES"
       - uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          version: v2.16.0
 
   # known vulnerabilities and dependency licences (make deps)
   deps:
@@ -99,15 +99,21 @@ jobs:
           go-version-file: go.mod
       - run: make sdk-apidiff
 
-  # the Go tests on two runners: internal/app alone takes about 430 s, the
-  # other packages (rest) together about as long, with the extra test steps
+  # the Go tests on five runners: internal/app alone takes about 1500 s, so
+  # make test-app APP_SHARD=i/4 picks a share of it; the other packages (rest)
+  # run on one runner, with the extra test steps
   go-tests:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [app, rest]
-    name: go-tests (${{ matrix.part }})
+        include:
+          - {part: app, shard: 1/4}
+          - {part: app, shard: 2/4}
+          - {part: app, shard: 3/4}
+          - {part: app, shard: 4/4}
+          - {part: rest}
+    name: go-tests (${{ matrix.part }}${{ matrix.shard && format(' {0}', matrix.shard) }})
     services:
       postgres:
         image: postgres:18-alpine
@@ -136,11 +142,10 @@ jobs:
         run: psql --version || (sudo apt-get update && sudo apt-get install -y postgresql-client)
       # SFTP proxy tests run OpenSSH sftp-server; sshtest.SFTPServer fails without it when CI=true
       - run: test -x /usr/lib/openssh/sftp-server || (sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-sftp-server)
-      # internal/app runs ~530 s on CI runners, close to go test's default 10 min
       - if: matrix.part == 'app'
-        run: go test -count=1 -timeout 20m -skip '^TestExecDecisionP99$' ./internal/app/
+        run: make test-app APP_SHARD=${{ matrix.shard }}
       - if: matrix.part == 'rest'
-        run: go list ./... | grep -v '/internal/app$' | xargs go test -count=1 -skip '^TestExecDecisionP99$'
+        run: go list ./... | grep -v -e '/internal/app$' -e '/test/tenancy$' | xargs go test -count=1 -timeout 30m -skip '^TestExecDecisionP99$'
       # The latency budget runs alone: the other packages' tests would share its CPU.
       - if: matrix.part == 'rest'
         run: go test -count=1 -run '^TestExecDecisionP99$' -v ./internal/gateway/
@@ -237,6 +242,60 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make bench-hot
+
+  # row-level security: the catalog check of every table and partition and
+  # the negative tests of the policies (stage 42)
+  rls-catalog:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 27432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -run '^(TestRLS|TestEmptyContext|TestPoolDoesNotLeak|TestCopyFrom|TestTruncate|TestSystemCallersList|TestUserRLSPolicy|TestOrganizationPolicy|TestOneTimeTokenPolicy|TestSystemOnlyTables|TestExemptTablesReadOnlyForApp|TestAuditEventNullOrgHidden|TestPartitionPolicies|TestUpgradeTransfersOwnershipAndEnablesRLS)' ./migrations/ ./internal/app/ ./internal/platform/dbx/ ./internal/platform/db/...
+
+  # cross-tenant isolation: every werbot.v1 RPC as organization A with the
+  # object ids of organization B (test/tenancy, stage 42)
+  tenancy:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 27432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make tenancy
 
   # connector tests against the databases stand, one runner per database so
   # only its stand services run next to its tests; make e2e-databases brings
@@ -435,13 +494,14 @@ jobs:
           path: test/cluster/compose.log
           if-no-files-found: ignore
 
-  # the gateways of the previous minor release against the server of this
-  # tree (test/compat); fetch-depth 0: make compat picks COMPAT_FROM from the tags
+  # the gateways of the two previous minor releases against the server of this
+  # tree, and a refused third one (test/compat); fetch-depth 0: make compat
+  # picks the releases from the tags
   compat:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:
@@ -454,7 +514,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: compat-logs
-          path: test/compat/compose.log
+          path: test/compat/compose-*.log
           if-no-files-found: ignore
 
   # previous release and beta -> release candidate with data (test/upgrade)
@@ -462,12 +522,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        # v1.1.1: TestUpgradeFromPreviousMinor (the Makefile pin); v0.2.0: the beta tests
-        upgrade_from: [v1.1.1, v0.2.0]
+        # v1.2.0: TestUpgradeSealedSecrets* (the Makefile pin); v1.1.1: TestUpgradeFromPreviousMinor; v0.2.0: the beta tests
+        upgrade_from: [v1.2.0, v1.1.1, v0.2.0]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -481,6 +541,36 @@ jobs:
         with:
           name: upgrade-logs-${{ matrix.upgrade_from }}
           path: test/upgrade/compose.log
+          if-no-files-found: ignore
+
+  # deploy/install.sh on clean Debian, Ubuntu and Rocky machines (test/install): the packages of
+  # release-snapshot, a local signed repository and the server of this tree
+  e2e-install:
+    needs: [changes, release-snapshot]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      # about 20 systemd machines side by side: the default of 128 inotify instances may not do
+      - run: sudo sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=524288
+      - run: make e2e-install
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: install-logs
+          path: |
+            test/install/compose.log
+            test/install/machines.log
           if-no-files-found: ignore
 
   # OpenSSH 8, 9 and 10 (ubuntu:22.04, debian:12-slim, debian:13-slim) on the
@@ -533,7 +623,7 @@ jobs:
       - if: matrix.target == 'sso'
         run: cd web && bun install --frozen-lockfile && bunx playwright install --with-deps chromium
       - if: matrix.target == 'go'
-        run: make redteam-go REDTEAM_RUN='^TestRedteam[A-Z]'
+        run: make redteam-go REDTEAM_RUN='^Test(Redteam[A-Z]|Kube)'
       - if: matrix.target == 'p3'
         run: make redteam-go REDTEAM_RUN='^TestRedteam([0-9]|1[013])[A-Z]'
       # scenario 12 waits for the River rescue (about 12 minutes): its own stand
@@ -575,11 +665,31 @@ jobs:
         with:
           version: v2.20.0
           args: check
+      - name: Helm chart is valid
+        run: make helm-check
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: v2.20.0
           args: release --snapshot --clean --skip=sign
       - run: docker run --rm "ghcr.io/werbot/werbot:v$(jq -r .version dist/metadata.json)-amd64" version
+      - run: shellcheck -s sh deploy/pkg-repo.sh deploy/pkg-publish.sh deploy/pkg/*.sh
+      - name: Public key of the package repository is valid
+        run: sh deploy/pkg-repo.sh --check-key deploy/pkg/werbot.asc
+      - name: Packages hold both binaries, the unit and working scripts
+        run: make pkg-check
+      # e2e-install installs these files instead of building them a second time
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: |
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+          retention-days: 7
+      - name: Repository builds, is verified like a client and refuses tampered copies
+        run: make pkg-repo-local
+      - name: The same with the tools of the release runner
+        run: make pkg-repo-local PKG_BASE=ubuntu:24.04
       - name: Compose files are valid
         working-directory: deploy
         run: |

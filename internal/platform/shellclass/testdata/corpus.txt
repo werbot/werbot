@@ -171,6 +171,7 @@ opaque	python3 -c 'print(1)'
 opaque	kubectl exec web-1 -- sh
 destructive,opaque	f() { rm -rf /; }; f
 opaque,read	PATH=/tmp ls
+opaque,read	LD_AUDIT=/tmp/a.so ls
 opaque	source ~/.bashrc
 opaque	. ./env.sh
 opaque	perl -e 'print 1'
@@ -183,6 +184,10 @@ opaque,read	declare -x LC_ALL=C; ls
 opaque,read	echo $((1+2))
 opaque	let x=1
 opaque,read	[[ -f /etc/hosts ]] && cat /etc/hosts
+opaque	[[ a || touch x ]]
+opaque	[[ a =~ b|touch x ]]
+opaque	((touch x))
+opaque	((x || touch x))
 opaque	rm -{r,f} /tmp/x
 opaque	rm -$F /tmp/x
 opaque	rm $F /tmp/x

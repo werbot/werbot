@@ -84,7 +84,7 @@ A command under an `approval` rule is refused at once because a Redis client can
 
 - One command is at most 48 MiB, as the client sent it: a larger one gets `-ERR werbot: request exceeds 50331648 bytes` and the session ends. An array has at most 1 048 576 arguments and an inline command at most 64 KiB.
 - A reply nests at most 128 levels and a reply line is at most 64 KiB. Larger replies are streamed, never buffered, except when a person's output is masked ([policies.md](policies.md#output-masking)): such a value is buffered and is at most 48 MiB. A larger value is replaced by `-ERR werbot: result exceeds 50331648 bytes`. This differs from PostgreSQL and MySQL, which mask per row.
-- A client that leaves gets up to 5 seconds for the replies it is owed.
+- A client that has ended its input gets every reply it is owed, however slowly it reads. The session ends once Redis has sent nothing for 5 seconds while the client waits.
 
 ## Agent credential
 
@@ -100,4 +100,4 @@ An agent session logs in as `agent_username`. The agent baseline allows `read`; 
 
 ## Query log
 
-A `redis` session is recorded as a query log as in [databases.md](databases.md#query-log). A line has `kind` `command` and `db` with the database number. `command` holds the command name and the first argument (a key); with `record_values` on, the later arguments follow, each cut to 256 bytes with `…`. Secrets are masked. A denied or refused command (including the unsupported ones above, an over-sized request and a protocol error) has `decision` `deny` and the error text.
+A `redis` session is recorded as a query log as in [databases.md](databases.md#query-log). A line has `kind` `command` and `db` with the database number. `command` holds the command name and the first argument (a key); with `record_values` on, the later arguments follow, each cut to 256 bytes with `…`. Secrets are masked. A denied or refused command (including the unsupported ones above, an over-sized request and a protocol error) has `decision` `deny` and the error text. A command that was sent and whose reply never came has the error `no reply`; one that the gateway did not send whole has no line.

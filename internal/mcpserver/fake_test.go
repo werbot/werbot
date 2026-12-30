@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
@@ -56,6 +57,10 @@ type fakeAPI struct {
 	ended       []string
 	proxyTools  []*werbotv1.ProxyTool // ListProxyTools answers them
 	proxyLists  int
+	sessions    []*werbotv1.RunSession // GetRun answers them
+	certLeft    time.Duration          // of the next certificates; 0: all of UserCertTTL
+	certErr     *connect.Error         // non-nil: IssueUserCert answers it
+	runErr      *connect.Error         // non-nil: GetRun answers it
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -134,7 +139,13 @@ func (a *fakeAPI) IssueUserCert(_ context.Context, req *connect.Request[werbotv1
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	id := sshca.Identity{OrgID: uuid.New(), UserID: uuid.New(), CLISessionID: uuid.New(), Login: "alice", AgentID: &a.agentID, RunID: &a.runID}
-	cert, err := sshca.Sign(a.ca, pub, id, time.Now(), sshca.UserCertTTL)
+	a.mu.Lock()
+	left, certErr := cmp.Or(a.certLeft, sshca.UserCertTTL), a.certErr
+	a.mu.Unlock()
+	if certErr != nil {
+		return nil, certErr
+	}
+	cert, err := sshca.Sign(a.ca, pub, id, time.Now().Add(left-sshca.UserCertTTL), sshca.UserCertTTL)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +178,12 @@ func (a *fakeAPI) GetRun(_ context.Context, req *connect.Request[werbotv1.GetRun
 	if req.Msg.Id != a.runID.String() {
 		return nil, connect.NewError(connect.CodeNotFound, nil)
 	}
-	return connect.NewResponse(&werbotv1.GetRunResponse{Run: state(a, func() *werbotv1.AgentRun { return a.run })}), nil
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.runErr != nil {
+		return nil, a.runErr
+	}
+	return connect.NewResponse(&werbotv1.GetRunResponse{Run: a.run, Sessions: a.sessions}), nil
 }
 
 func (a *fakeAPI) EndRun(_ context.Context, req *connect.Request[werbotv1.EndRunRequest]) (*connect.Response[werbotv1.EndRunResponse], error) {
@@ -200,7 +216,7 @@ type fakeGateway struct {
 	users    []string
 	envs     [][]string
 	commands []string
-	closed   chan struct{} // closed when a session's client goes away
+	closed   chan struct{} // receives when a session's client closed it
 }
 
 func newFakeGateway(t *testing.T, ca gossh.PublicKey, handle func(*fakeGateway, gliderssh.Session)) *fakeGateway {
@@ -252,9 +268,14 @@ func (g *fakeGateway) seen() (users []string, envs [][]string, commands []string
 	return g.users, g.envs, g.commands
 }
 
-// silent waits for the client to leave and reports it on g.closed.
+// silent waits for the client to close the session and reports it on g.closed.
 func (g *fakeGateway) silent(s gliderssh.Session) {
-	<-s.Context().Done()
+	for { // the context of s is the connection's, which outlives the session
+		if _, err := s.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	g.closed <- struct{}{}
 }
 

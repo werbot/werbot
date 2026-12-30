@@ -15,7 +15,7 @@ import (
 // formRef is linkRef of a form login (login and password) of kind ldap.
 func formRef(t *testing.T, svc *Service, p principal.Principal) IdPRef {
 	t.Helper()
-	ref := linkRef(svc.pool, p.OrgID, seedProvider(t, svc.pool, p.OrgID, "corp", true))
+	ref := linkRef(sysOf(t, svc), p.OrgID, seedProvider(t, sysOf(t, svc), p.OrgID, "corp", true))
 	ref.Kind, ref.Password = "ldap", true
 	return ref
 }

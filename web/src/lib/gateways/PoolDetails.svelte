@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { Badge, Button, Chip, PropertyRow, Tooltip, toast } from '#lib/ui/index.js';
 	import FormField from '#lib/FormField.svelte';
 	import { gateways } from '#lib/api.js';
@@ -8,17 +9,36 @@
 	import type { Gateway, GatewayInstance, JoinToken } from '#lib/gen/werbot/v1/gateway_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import InstancesTable from './InstancesTable.svelte';
+	import RelaySwitch from './RelaySwitch.svelte';
 	import { connectorTypes } from './connectors.js';
+	import { managesApps } from '#lib/apps/manage.js';
+	import AppsDomainCard from './AppsDomainCard.svelte';
 	import TokenDialog from './TokenDialog.svelte';
 	import TokensTable from './TokensTable.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import { frozenNote } from '#lib/orgdata/lifecycle.js';
 
 	let {
 		pool,
 		ondeleteInstance,
+		askRevoke,
+		reload,
+		ondeleteCert,
 		creating = $bindable(false),
 		instanceMenu = $bindable('')
-	}: { pool: Gateway; ondeleteInstance: (i: GatewayInstance) => void; creating?: boolean; instanceMenu?: string } = $props();
+	}: {
+		pool: Gateway;
+		ondeleteInstance: (i: GatewayInstance) => void;
+		ondeleteCert: () => void;
+		/** asks before run, which revokes a token */
+		askRevoke: (run: () => Promise<void>) => void;
+		reload: () => Promise<void>;
+		creating?: boolean;
+		instanceMenu?: string;
+	} = $props();
+
+	// the apps domain and its certificate are set by owners and admins
+	const manager = $derived(managesApps(page.data.session?.role, page.data.support));
 
 	let tokens = $state<JoinToken[]>([]);
 	let failed = $state(false);
@@ -59,13 +79,15 @@
 		}
 	}
 
-	async function revoke(t: JoinToken) {
-		try {
-			await gateways.revokeJoinToken({ id: t.id });
-			await refresh();
-		} catch (e) {
-			failToast(e);
-		}
+	async function revokeToken(t: JoinToken) {
+		await gateways.revokeJoinToken({ id: t.id });
+		await refresh();
+	}
+
+	// no new token while the plan is frozen: the person is asked then
+	function revoke(t: JoinToken) {
+		if (frozenNote(page.data.features?.planState)) askRevoke(() => revokeToken(t));
+		else revokeToken(t).catch(failToast);
 	}
 
 	onMount(() => {
@@ -86,17 +108,22 @@
 			{#each connectorTypes(pool.connectors) as c (c)}<Chip>{c}</Chip>{:else}—{/each}
 		</PropertyRow>
 		<PropertyRow label={m.gateways_host_key()}>
-			<code class="host-key">{pool.hostKey}</code>
-			<Tooltip text={m.gateways_host_key_copy()}>
-				<Button scheme="g" variant="ghost" size={28} icon="content_copy" aria-label={m.gateways_host_key_copy()} onclick={copyHostKey} />
-			</Tooltip>
+			{#if pool.hostKey}
+				<code class="host-key">{pool.hostKey}</code>
+				<Tooltip text={m.gateways_host_key_copy()}>
+					<Button scheme="g" variant="ghost" size={28} icon="content_copy" aria-label={m.gateways_host_key_copy()} onclick={copyHostKey} />
+				</Tooltip>
+			{:else}{m.gateways_host_key_unreadable()}{/if}
 		</PropertyRow>
+		<RelaySwitch {pool} {reload} />
 	</div>
 	<form class="address" onsubmit={saveAddress}>
 		<FormField label={m.gateways_ssh_address_label()} hint={m.gateways_ssh_address_hint()} placeholder="gw.example.com:2222" bind:value={address} maxlength={300} />
 		<FormField label={m.gateways_ws_url_label()} hint={m.gateways_ws_url_help()} placeholder="wss://gw.example.com/v1/ssh" bind:value={wsUrl} maxlength={2048} />
 		<div><Button size={40} type="submit" variant="solid">{m.gateways_ssh_address_save()}</Button></div>
 	</form>
+	<!-- remounted when the server's domain or expiry changes (a delete, a save from elsewhere), so the card shows what the server holds -->
+	{#if manager}{#key `${pool.appsDomain}|${pool.appsCertNotAfter?.seconds}`}<AppsDomainCard {pool} ondelete={ondeleteCert} />{/key}{/if}
 	<section><InstancesTable instances={pool.instances} ondelete={ondeleteInstance} bind:menu={instanceMenu} /></section>
 	<section>
 		{#if failed}<LoadFailed onretry={() => refresh(true)} />{:else}<TokensTable {tokens} onrevoke={revoke} bind:menu={instanceMenu} />{/if}

@@ -3,6 +3,7 @@
 	import { audit } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import { eventData } from '#lib/audit/details.js';
 	import type { AuditEvent } from '#lib/gen/werbot/v1/audit_pb.js';
 	import { fmt } from '#lib/format.js';
 	import { isMe } from '#lib/me.js';
@@ -46,7 +47,7 @@
 		<PropertyRow label={m.audit_col_action()}>{event.action}</PropertyRow>
 		<PropertyRow label={m.audit_col_target()}>{event.targetType} {event.targetId}</PropertyRow>
 		<PropertyRow label={m.audit_ip()}>{event.ip || '—'}</PropertyRow>
-		<PropertyRow label={m.audit_data()}><pre>{JSON.stringify(event.data ?? {}, null, 2)}</pre></PropertyRow>
+		<PropertyRow label={m.audit_data()}><pre>{eventData(event.data)}</pre></PropertyRow>
 	{/if}
 </Drawer>
 

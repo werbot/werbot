@@ -3,8 +3,10 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
@@ -25,6 +27,34 @@ func NewQueue(client *river.Client[pgx.Tx], box *secretbox.Box) *Queue {
 // EnqueueTx seals data and inserts a send_email job in tx, so the email is
 // queued only if the transaction commits.
 func (q *Queue) EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error {
+	return q.enqueue(ctx, tx, to, template, nil, data)
+}
+
+// errRehearsed takes back what RehearseTx did.
+var errRehearsed = errors.New("notify: rehearsed")
+
+// RehearseTx does the work of EnqueueTx and queues nothing: the time of an answer then does
+// not tell whether somebody gets an email.
+func (q *Queue) RehearseTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error {
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { //nolint:forbidigo // savepoint on the caller's tx, not a pool
+		if err := q.EnqueueTx(ctx, sp, to, template, data); err != nil {
+			return err
+		}
+		return errRehearsed
+	})
+	if errors.Is(err, errRehearsed) {
+		return nil
+	}
+	return err
+}
+
+// EnqueueRefTx is EnqueueTx of an email about ref: when it cannot be sent,
+// Worker.Failed is told.
+func (q *Queue) EnqueueRefTx(ctx context.Context, tx pgx.Tx, to, template string, ref uuid.UUID, data map[string]string) error {
+	return q.enqueue(ctx, tx, to, template, &ref, data)
+}
+
+func (q *Queue) enqueue(ctx context.Context, tx pgx.Tx, to, template string, ref *uuid.UUID, data map[string]string) error {
 	mu.RLock()
 	_, ok := templates[template]
 	mu.RUnlock()
@@ -39,6 +69,6 @@ func (q *Queue) EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, d
 	if err != nil {
 		return err
 	}
-	_, err = q.client.InsertTx(ctx, tx, SendEmailArgs{To: to, Template: template, SealedData: sealed, KeyID: keyID}, nil)
+	_, err = q.client.InsertTx(ctx, tx, SendEmailArgs{To: to, Template: template, SealedData: sealed, KeyID: keyID, Ref: ref}, nil)
 	return err
 }

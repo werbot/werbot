@@ -1,0 +1,5 @@
+{{define "support_scope"}}<p><strong>Support does not change your settings.</strong></p>
+<p><strong>Support can</strong> see your resources, members, settings, sessions and audit log; test connections that you have set up; connect to a resource only with access that a person in your organization gives{{if .}}. Emergency access does not open session recordings or live sessions. Each connection test is written to your audit log.{{else}}; watch session recordings and live sessions. Each view of a recording or a live session and each connection test is written to your audit log.{{end}}</p>
+<p><strong>Support does not see</strong> passwords, keys and other secrets, the text of commands and queries outside a recording, or the full address of audit sinks and MCP servers.</p>
+<p><strong>Support cannot</strong> change resources, addresses, logins or gateways; change members, roles, teams or sign-in; change policies, retention or legal holds; create keys or agents; approve requests; delete anything; export recordings, the audit log or reports.</p>
+{{end}}

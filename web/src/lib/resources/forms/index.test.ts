@@ -9,14 +9,17 @@ import { ConfigSchema as RedisConfigSchema } from '#lib/gen/werbot/connector/red
 import { ConfigSchema as MongodbConfigSchema } from '#lib/gen/werbot/connector/mongodb/v1/mongodb_pb.js';
 import { ConfigSchema as ElasticsearchConfigSchema } from '#lib/gen/werbot/connector/elasticsearch/v1/elasticsearch_pb.js';
 import { ConfigSchema as McpConfigSchema } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
-import { configForms, configFormFor, mcpConfigValue, mcpLocalPort, toolClassesText, redisConfigValue, mongoConfigValue, elasticsearchConfigValue, sshConfigValue, postgresConfigValue, mysqlConfigValue, tcpConfigValue, telnetConfigValue, udpConfigValue } from './index';
+import { ConfigSchema as SiteConfigSchema } from '#lib/gen/werbot/connector/site/v1/site_pb.js';
+import { configForms, configFormFor, mcpConfigValue, mcpLocalPort, toolClassesText, redisConfigValue, mongoConfigValue, elasticsearchConfigValue, sshConfigValue, postgresConfigValue, mysqlConfigValue, tcpConfigValue, telnetConfigValue, udpConfigValue, siteConfigValue, siteDefaults } from './index';
 import { parsePorts } from './ports';
 import SshConfigForm from './SshConfigForm.svelte';
 import MysqlConfigForm from './MysqlConfigForm.svelte';
+import SiteConfigForm from './SiteConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 
-test('ssh, telnet, tcp, udp, postgres, mysql, redis, mongodb, elasticsearch and mcp have dedicated forms, unknown types fall back to JSON', () => {
-	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres', 'mysql', 'redis', 'mongodb', 'elasticsearch', 'mcp']);
+test('ssh, telnet, tcp, udp, postgres, mysql, redis, mongodb, elasticsearch, mcp, site, the two cloud consoles and kubernetes have dedicated forms, unknown types fall back to JSON', () => {
+	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres', 'mysql', 'redis', 'mongodb', 'elasticsearch', 'mcp', 'site', 'gcp_console', 'azure_portal', 'kubernetes']);
+	expect(configFormFor('site')).toBe(SiteConfigForm);
 	expect(configFormFor('ssh')).toBe(SshConfigForm);
 	expect(configFormFor('mysql')).toBe(MysqlConfigForm);
 	expect(configFormFor('echo')).toBe(JsonConfigForm);
@@ -196,4 +199,30 @@ test('mcp local port follows werbot connect', () => {
 	expect(mcpLocalPort('https://mcp.internal/mcp')).toBe(10443);
 	expect(mcpLocalPort('https://mcp.internal:8443/mcp')).toBe(8443);
 	expect(mcpLocalPort('https://mcp.internal:80/mcp')).toBe(10080);
+});
+
+const site = (o: Partial<Parameters<typeof siteConfigValue>[0]> = {}) =>
+	siteConfigValue({ upstream: 'https://grafana.example.test', caPem: '', tlsSkipVerify: false, slug: '', jwt: false, jwtClaims: '', passAuthorization: false, logBodies: false, allowWebsocket: true, ...o });
+
+test('site value is packed with its type url and carries every field', () => {
+	const v = site({ upstream: 'h2c://app.example.test:8080', slug: 'grafana', jwt: true, jwtClaims: 'email, groups', passAuthorization: true, logBodies: true, tlsSkipVerify: true, caPem: 'PEM' });
+	expect(v.config?.typeUrl).toBe('type.googleapis.com/werbot.connector.site.v1.Config');
+	const c = anyUnpack(v.config!, SiteConfigSchema) as { upstream: string; slug: string; jwt: boolean; jwtClaims: string[]; passAuthorization: boolean; logBodies: boolean; allowWebsocket: boolean; tlsSkipVerify: boolean; caPem: string };
+	expect(c).toMatchObject({ upstream: 'h2c://app.example.test:8080', slug: 'grafana', jwt: true, jwtClaims: ['email', 'groups'], passAuthorization: true, logBodies: true, allowWebsocket: true, tlsSkipVerify: true, caPem: 'PEM' });
+});
+
+test('site value throws on an upstream the server would refuse', () => {
+	expect(() => site({ upstream: 'ftp://app.example.test' })).toThrow();
+	expect(() => site({ upstream: 'not a url' })).toThrow();
+	expect(() => site({ upstream: 'https://' })).toThrow();
+});
+
+test('site jwt claims are sent only with jwt on', () => {
+	const claims = (jwt: boolean) => (anyUnpack(site({ jwt, jwtClaims: 'email' }).config!, SiteConfigSchema) as { jwtClaims: string[] }).jwtClaims;
+	expect(claims(true)).toEqual(['email']);
+	expect(claims(false)).toEqual([]);
+});
+
+test('a new site resource allows WebSocket by default', () => {
+	expect(siteDefaults.allowWebsocket).toBe(true);
 });

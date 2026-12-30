@@ -7,6 +7,7 @@
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import type { AuditEvent } from '#lib/gen/werbot/v1/audit_pb.js';
+	import { eventMSP } from '#lib/audit/details.js';
 	import EventDrawer from '#lib/audit/EventDrawer.svelte';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
@@ -137,6 +138,7 @@
 				<th>{m.audit_col_time()}</th>
 			{/snippet}
 			{#each list as ev (ev.id)}
+				{@const msp = eventMSP(ev.data)}
 				<tr>
 					<td>
 						<!-- events without a user actor are the system's -->
@@ -159,6 +161,7 @@
 									{/if}
 								</Tooltip>
 							{/if}
+							{#if msp}<span class="msp" title={msp}>{m.support_access_msp()}: <bdi>{msp}</bdi></span>{/if}
 						</span>
 					</td>
 					<td class="muted"><Ago ts={ev.createdAt} /></td>
@@ -177,6 +180,12 @@
 		gap: var(--miso-sp-08);
 		color: var(--miso-txt-secondary);
 		white-space: nowrap;
+	}
+
+	.msp {
+		max-width: 200px;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.id {

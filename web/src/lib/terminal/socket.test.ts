@@ -39,7 +39,8 @@ describe('resize framing', () => {
 	});
 	it('parses only resize with positive integers', () => {
 		expect(parseServerText('{"type":"resize","cols":120,"rows":40}')).toEqual({ cols: 120, rows: 40 });
-		for (const bad of ['', 'x', '{}', '{"type":"data"}', '{"type":"resize","cols":0,"rows":4}', '{"type":"resize","cols":1.5,"rows":4}', '{"type":"resize","cols":"9","rows":4}', '{"type":"resize","cols":9}', 'null']) {
+		expect(parseServerText('{"type":"taken","bytes":0}')).toEqual({ taken: 0 });
+		for (const bad of ['{"type":"taken"}', '{"type":"taken","bytes":-1}', '{"type":"taken","bytes":"5"}', '', 'x', '{}', '{"type":"data"}', '{"type":"resize","cols":0,"rows":4}', '{"type":"resize","cols":1.5,"rows":4}', '{"type":"resize","cols":"9","rows":4}', '{"type":"resize","cols":9}', 'null']) {
 			expect(parseServerText(bad), bad).toBeNull();
 		}
 	});
@@ -57,6 +58,21 @@ describe('closeMessage', () => {
 		expect(closeMessage(1011, 'Gateway is unavailable')).toBe(m.terminal_unavailable());
 		expect(closeMessage(1011, 'boom')).toBe(m.terminal_error());
 		expect(closeMessage(1011)).toBe(m.terminal_error());
+	});
+	it('says why a stream of support access closed', () => {
+		expect(closeMessage(4003, 'support_access')).toBe(m.terminal_support_ended());
+		expect(closeMessage(4003, 'denied')).toBe(m.terminal_denied());
+	});
+	it('tells the limit of one person from a full server', () => {
+		expect(closeMessage(4008, 'user_limit')).toBe(m.terminal_user_limit());
+		expect(closeMessage(4008, 'limit')).toBe(m.terminal_limit());
+	});
+	it('says that the program does not read, not that the session ended', () => {
+		expect(closeMessage(1011, 'input_blocked')).toBe(m.terminal_input_blocked());
+	});
+	it('says that the installation waits for its operator', () => {
+		expect(closeMessage(1011, 'installation_unconfirmed')).toBe(m.terminal_installation_unconfirmed());
+		expect(m.terminal_installation_unconfirmed()).toBe('Werbot is waiting for its operator to confirm this installation, contact your administrator.');
 	});
 	it('falls back to a generic error', () => {
 		expect(closeMessage(1006)).toBe(m.terminal_error());
@@ -114,6 +130,27 @@ describe('connect', () => {
 		sock.send(d);
 		sock.resize(80, 24);
 		expect(ws.sent).toEqual([d, resizeFrame(80, 24)]);
+	});
+	it('splits long input into messages of 32 KiB, in order', () => {
+		for (const [size, messages] of [[0, []], [32768, [32768]], [32769, [32768, 1]], [100000, [32768, 32768, 32768, 1696]]] as [number, number[]][]) {
+			const { sock, ws } = setup();
+			const d = Uint8Array.from({ length: size }, (_, i) => 97 + (i % 26));
+			sock.send(d);
+			const sent = ws.sent as Uint8Array[];
+			expect(sent.map((s) => s.length), `${size} bytes`).toEqual(messages);
+			expect(sent.flatMap((s) => Array.from(s))).toEqual(Array.from(d));
+		}
+	});
+	it('holds input back until the program took some, and lets Ctrl+C past it', () => {
+		const { sock, ws } = setup();
+		ws.onmessage?.({ data: '{"type":"taken","bytes":0}' });
+		sock.send(new Uint8Array(300 << 10).fill(97));
+		expect(ws.sent).toHaveLength(8);
+		ws.onmessage?.({ data: '{"type":"taken","bytes":32768}' });
+		expect(ws.sent).toHaveLength(9);
+		sock.send(new Uint8Array(32 << 10).fill(98));
+		expect(sock.interrupt()).toBe(true);
+		expect(ws.sent.at(-1)).toEqual(Uint8Array.of(3));
 	});
 	it('does not send when the socket is not open', () => {
 		const { sock, ws } = setup();

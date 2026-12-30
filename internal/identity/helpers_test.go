@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -27,14 +28,33 @@ var testPasswordHash = sync.OnceValue(func() string {
 	return h
 })
 
-func newTestService(t *testing.T) (*Service, *pgxpool.Pool, *dbtest.Mails) {
+// testKeys is the installation's box and the organization keys on app, as the
+// server builds them.
+func testKeys(t testing.TB, app *pgxpool.Pool) (*secretbox.Box, *orgkey.Keys) {
 	t.Helper()
-	pool, _ := dbtest.New(t)
-	q := &dbtest.Mails{}
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
-	cfg := Config{WebURL: "https://werbot.test", SecureCookies: true, Box: box, Metrics: metrics.NewRegistry()}
-	return New(pool, q, cfg), pool, q
+	keys, err := orgkey.New(context.Background(), app, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
+	return box, keys
+}
+
+func newTestService(t *testing.T) (*Service, *pgxpool.Pool, *dbtest.Mails) {
+	t.Helper()
+	app, _ := dbtest.New(t)
+	q := &dbtest.Mails{}
+	box, keys := testKeys(t, app)
+	cfg := Config{WebURL: "https://werbot.test", MailDelivery: true, SecureCookies: true, Box: box, Keys: keys, Metrics: metrics.NewRegistry()}
+	svc := New(app, q, cfg)
+	svc.SetDeprovisionDeps((&fakeDeps{}).deps())
+	return svc, dbtest.SystemPool(t, app), q
+}
+
+// sysOf is the werbot_system pool of the database of svc: raw SQL of a test.
+func sysOf(t testing.TB, svc *Service) *pgxpool.Pool {
+	t.Helper()
+	return dbtest.SystemPool(t, svc.pool)
 }
 
 func seedOrg(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {

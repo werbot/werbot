@@ -25,12 +25,12 @@ func stamp(a *Approval) {
 // (stamped) with its facts, sets a.Risk and returns their attributes.
 // Without an active provider it reads and calls nothing and returns nil.
 func (s *Service) contextFor(ctx context.Context, a *Approval) (map[string]any, error) {
-	pcs := s.activeContexts()
+	pcs := s.activeContexts(ctx, a.OrgID)
 	if len(pcs) == 0 {
 		return nil, nil
 	}
 	view := a.sdk()
-	if err := s.tx(ctx, a.OrgID, a.RequesterID, func(_ Store, tx pgx.Tx) error {
+	if err := s.tx(ctx, a.OrgID, a.RequesterID, func(_ *dbq.Queries, tx pgx.Tx) error {
 		return approvalFacts(ctx, dbq.New(tx), *a, &view)
 	}); err != nil {
 		return nil, err

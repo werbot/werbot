@@ -53,7 +53,7 @@ func newMCPStage(t *testing.T) mcpStage {
 	require.NoError(t, err)
 	as := mcptest.NewAuthServer(t)
 	as.Set(func(c *mcptest.AuthConfig) { c.RedirectURIs = []string{testIssuer + "/api/mcp-upstream/callback"} })
-	up := credential.NewUpstream(s.d.Credential, mcpUpstreams{s.d.Inventory}, everyResource{s.pool},
+	up := credential.NewUpstream(s.d.Credential, mcpUpstreams{s.d.Inventory}, everyResource{s.sys},
 		credential.UpstreamConfig{PublicURL: testIssuer, WebURL: testIssuer, HTTPClient: as.Client()})
 	s.d.MCP = mcpCreds{up: up, keys: keys, issuer: testIssuer}
 	p, err := oauth.New(s.pool, keys, s.d.Identity, nil, oauth.Config{Issuer: testIssuer, WebURL: testIssuer})
@@ -65,10 +65,10 @@ func newMCPStage(t *testing.T) mcpStage {
 }
 
 // everyResource lets every member connect to every resource of the organization.
-type everyResource struct{ pool *pgxpool.Pool }
+type everyResource struct{ sys *pgxpool.Pool }
 
 func (e everyResource) AccessibleResources(ctx context.Context, orgID, _ uuid.UUID, _ netip.Addr, _ time.Time) ([]uuid.UUID, error) {
-	rows, err := e.pool.Query(ctx, "SELECT id FROM resource WHERE org_id = $1", orgID)
+	rows, err := e.sys.Query(ctx, "SELECT id FROM resource WHERE org_id = $1", orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -93,11 +93,11 @@ func (s mcpStage) mcpRes(t *testing.T, mode string, edit ...func(*mcpv1.Config))
 	return id
 }
 
-// bindUser binds user to resource and returns the binding.
-func (s mcpStage) bindUser(t *testing.T, user, resource uuid.UUID) string {
+// bindUser binds user to resource.
+func (s mcpStage) bindUser(t *testing.T, user, resource uuid.UUID) {
 	t.Helper()
 	owner := principal.With(context.Background(), principal.Principal{UserID: s.f.OwnerID, OrgID: s.f.OrgID, Role: "owner"})
-	return s.bind(owner, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: user.String(), ResourceId: resource.String()})
+	s.bind(owner, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: user.String(), ResourceId: resource.String()})
 }
 
 // connectUser runs the upstream authorization of user for resource.
@@ -204,7 +204,7 @@ func TestStartSessionMCPAssertion(t *testing.T) {
 	plain := s.mcpRes(t, "assertion")
 	aud := s.mcpRes(t, "assertion", func(c *mcpv1.Config) { c.AssertionAudience = "urn:jira" })
 	var email string
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT email FROM users WHERE id = $1", s.f.MemberID).Scan(&email))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT email FROM users WHERE id = $1", s.f.MemberID).Scan(&email))
 
 	sec, err := s.reveal(s.f.MemberID, plain, nil)
 	require.NoError(t, err)

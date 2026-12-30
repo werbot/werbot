@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
@@ -44,7 +45,7 @@ func TestCreateJoinToken(t *testing.T) {
 	var hash []byte
 	var maxUses int
 	var createdBy *uuid.UUID
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT token_hash, max_uses, created_by FROM gateway_join_token WHERE id = $1", id).Scan(&hash, &maxUses, &createdBy))
 	sum := sha256.Sum256([]byte(secret(tok)))
 	assert.Equal(t, sum[:], hash)
@@ -74,7 +75,7 @@ func TestCreateJoinToken(t *testing.T) {
 	assert.NotContains(t, err.Error(), secret(tok))
 
 	var raw []byte
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT data FROM audit_event WHERE action = 'gateway.join_token.create' AND target_id = $1 AND actor_user_id = $2",
 		id.String(), e.owner).Scan(&raw))
 	var data map[string]any
@@ -84,7 +85,7 @@ func TestCreateJoinToken(t *testing.T) {
 	assert.EqualValues(t, 10, data["max_uses"])
 	assert.NotEmpty(t, data["expires_at"])
 	var all string
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT string_agg(data::text, '') FROM audit_event").Scan(&all))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT string_agg(data::text, '') FROM audit_event").Scan(&all))
 	assert.NotContains(t, all, secret(tok))
 }
 
@@ -113,6 +114,28 @@ func TestListJoinTokens(t *testing.T) {
 	assert.NotContains(t, fmt.Sprintf("%+v", list), secret(tok1), "no secret in the listing")
 }
 
+// Only the last token of the embedded gateway is a system token, not one that a user
+// made for the pool "local" and not one of another process.
+func TestIsSystemToken(t *testing.T) {
+	e := gwSetup(t)
+	first, err := e.gw.CreateSystemJoinToken(t.Context(), e.org)
+	require.NoError(t, err)
+	assert.True(t, e.gw.IsSystemToken(first))
+	last, err := e.gw.CreateSystemJoinToken(t.Context(), e.org)
+	require.NoError(t, err)
+	assert.True(t, e.gw.IsSystemToken(last))
+	assert.False(t, e.gw.IsSystemToken(first))
+
+	var local uuid.UUID
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT id FROM gateway WHERE org_id = $1 AND name = 'local'", e.org).Scan(&local))
+	_, user, _, err := e.gw.CreateJoinToken(e.ctx, local, 0, 1)
+	require.NoError(t, err)
+	for _, token := range []string{user, "", "wjt_x.y"} {
+		assert.False(t, e.gw.IsSystemToken(token), token)
+	}
+	assert.False(t, inventory.NewGateways(e.pool, nil, nil, "").IsSystemToken(last), "another process")
+}
+
 func TestCreateSystemJoinToken(t *testing.T) {
 	e := gwSetup(t)
 	r := e.create(t, "web", nil)
@@ -129,14 +152,14 @@ func TestCreateSystemJoinToken(t *testing.T) {
 	require.NoError(t, err)
 
 	var local uuid.UUID
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT id FROM gateway WHERE org_id = $1 AND name = 'local'", e.org).Scan(&local))
 	assert.Equal(t, 1, e.count(t, "SELECT count(*) FROM gateway WHERE org_id = $1", e.org))
 	got, err := e.svc.Get(e.ctx, e.org, r.ID)
 	require.NoError(t, err)
 	assert.Equal(t, &local, got.GatewayID, "the first pool takes unassigned resources")
 
-	rows, err := e.pool.Query(context.Background(),
+	rows, err := e.sys.Query(context.Background(),
 		"SELECT max_uses, expires_at, created_by FROM gateway_join_token WHERE gateway_id = $1", local)
 	require.NoError(t, err)
 	n := 0

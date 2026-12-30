@@ -1,10 +1,9 @@
 <script lang="ts">
 	import * as AsciinemaPlayer from 'asciinema-player';
 	import 'asciinema-player/dist/bundle/asciinema-player.css';
-	import { failToast } from '#lib/errors.js';
+	import { failToast, recordingError } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import { crlf } from './cast.js';
-	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		src,
@@ -28,15 +27,16 @@
 			{
 				// the load error is caught here: 3.17 has no typed player "error" event
 				data: async () => {
+					let r: Response | undefined;
 					try {
-						const r = await fetch(src, { credentials: 'same-origin' });
+						r = await fetch(src, { credentials: 'same-origin' });
 						if (!r.ok) throw new Error(String(r.status));
 						const text = await r.text(); // a broken body must not show "verified"
 						onverified(r.headers.get('X-Werbot-Recording-Verified') === 'true');
 						return noPty ? crlf(text) : text;
 					} catch (e) {
 						failed = true;
-						failToast(m.sessions_recording_load_error());
+						failToast(await recordingError(r));
 						onerror?.();
 						throw e;
 					}

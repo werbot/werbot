@@ -40,7 +40,7 @@ func TestRunDirLayout(t *testing.T) {
 	_, run := exchanged(t, h, 0)
 	dir := filepath.Join(t.TempDir(), "runs", "r1")
 
-	require.NoError(t, writeRunDir(dir, run, h.resources, "/usr/bin/ssh", "linux"))
+	require.NoError(t, writeRunDir(dir, run, h.resources, &forwarder{}, "/usr/bin/ssh", "linux"))
 
 	read := func(name string) string {
 		raw, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // test temp dir
@@ -54,7 +54,7 @@ func TestRunDirLayout(t *testing.T) {
 		assert.Contains(t, cfg, want)
 	}
 	assert.NotContains(t, cfg, "Host pg", "only ssh resources get a block")
-	assert.Contains(t, read("known_hosts"), "[gw.example.com]:2222 "+strings.TrimSpace(string(ssh.MarshalAuthorizedKey(h.hostKey))))
+	assert.Contains(t, read("known_hosts"), "[gw.example.com]:2222,"+hostKeyName(run.Server, "srv")+" "+strings.TrimSpace(string(ssh.MarshalAuthorizedKey(h.hostKey))))
 	wrapper := read(filepath.Join("bin", "ssh"))
 	assert.Contains(t, wrapper, "#!/bin/sh")
 	assert.Contains(t, wrapper, "exec '/usr/bin/ssh' -F '"+filepath.Join(dir, "ssh_config")+"' \"$@\"")
@@ -74,7 +74,7 @@ func TestRunDirWindowsWrapper(t *testing.T) {
 	h := newHarness(t)
 	_, run := exchanged(t, h, 0)
 	dir := t.TempDir()
-	require.NoError(t, writeRunDir(dir, run, h.resources, `C:\Windows\System32\OpenSSH\ssh.exe`, "windows"))
+	require.NoError(t, writeRunDir(dir, run, h.resources, &forwarder{}, `C:\Windows\System32\OpenSSH\ssh.exe`, "windows"))
 	raw, err := os.ReadFile(filepath.Join(dir, "bin", "ssh.cmd")) //nolint:gosec // test temp dir
 	require.NoError(t, err)
 	assert.Equal(t, `@"C:\Windows\System32\OpenSSH\ssh.exe" -F "`+filepath.Join(dir, "ssh_config")+`" %*`+"\r\n", string(raw))
@@ -83,7 +83,7 @@ func TestRunDirWindowsWrapper(t *testing.T) {
 
 	// cmd expands %NAME% in a script: a literal % in a path is doubled
 	pct := filepath.Join(t.TempDir(), "50%off")
-	require.NoError(t, writeRunDir(pct, run, h.resources, `C:\Tools%1\ssh.exe`, "windows"))
+	require.NoError(t, writeRunDir(pct, run, h.resources, &forwarder{}, `C:\Tools%1\ssh.exe`, "windows"))
 	raw, err = os.ReadFile(filepath.Join(pct, "bin", "ssh.cmd")) //nolint:gosec // test temp dir
 	require.NoError(t, err)
 	cfg := strings.ReplaceAll(filepath.Join(pct, "ssh_config"), "%", "%%")
@@ -103,7 +103,7 @@ func TestRunSSHConfigWebSocketOnly(t *testing.T) {
 	h.resources[0].SshAddress, h.resources[0].WsUrl = "", ws
 	_, run := exchanged(t, h, 0)
 	dir := filepath.Join(t.TempDir(), "runs", "r1")
-	require.NoError(t, writeRunDir(dir, run, h.resources, "/usr/bin/ssh", runtime.GOOS))
+	require.NoError(t, writeRunDir(dir, run, h.resources, &forwarder{}, "/usr/bin/ssh", runtime.GOOS))
 
 	exe, err := os.Executable()
 	require.NoError(t, err)
@@ -115,5 +115,5 @@ func TestRunSSHConfigWebSocketOnly(t *testing.T) {
 	assert.NotContains(t, cfg, "%h")
 	raw, err = os.ReadFile(filepath.Join(dir, "known_hosts")) //nolint:gosec // test temp dir
 	require.NoError(t, err)
-	assert.Contains(t, string(raw), "[gw.example.com]:443 ssh-ed25519 ")
+	assert.Contains(t, string(raw), "[gw.example.com]:443,"+hostKeyName(run.Server, "db")+" ssh-ed25519 ")
 }

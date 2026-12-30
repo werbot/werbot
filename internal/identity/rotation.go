@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
@@ -14,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
@@ -45,7 +47,7 @@ type CA struct {
 
 // toCA converts row, counting the hosts a target or host CA rotation still
 // waits for.
-func toCA(ctx context.Context, st Store, row dbq.OrgCa) (CA, error) {
+func toCA(ctx context.Context, st *dbq.Queries, row dbq.OrgCa) (CA, error) {
 	ca := CA{Purpose: row.Purpose, Generation: int(row.Generation), PublicKey: row.PublicKey,
 		RotationState: row.RotationState, RotationStartedAt: row.RotationStartedAt}
 	if row.NextPublicKey != nil {
@@ -66,9 +68,9 @@ func toCA(ctx context.Context, st Store, row dbq.OrgCa) (CA, error) {
 }
 
 // caAdmin refuses callers other than owners and admins, purposes other
-// than the CA ones and, for the AS key, callers other than owners of the
-// first organization (RequireFirstOrgOwner).
-func (s *Service) caAdmin(ctx context.Context, p principal.Principal, purpose string) error {
+// than the CA ones and, for the AS key, which signs for the whole
+// installation, callers other than instance admins.
+func caAdmin(ctx context.Context, p principal.Principal, purpose string) error {
 	if !p.Manager() {
 		return apperr.ErrPermissionDenied
 	}
@@ -76,23 +78,24 @@ func (s *Service) caAdmin(ctx context.Context, p principal.Principal, purpose st
 	case CAPurposeUser, CAPurposeTarget, CAPurposeHost:
 		return nil
 	case CAPurposeOAuth:
-		return s.RequireFirstOrgOwner(ctx, p)
+		return principal.RequireInstanceAdmin(principal.With(ctx, p))
 	}
 	return fmt.Errorf("unknown CA purpose: %w", apperr.ErrInvalidArgument)
 }
 
 // ListCAs returns the caller's organization's user, target and host CAs, in
-// that order, creating them on first use, then the AS key for owners of the
-// first organization; owners and admins only.
+// that order, then the AS key for instance admins; owners and admins only. It
+// creates them on first use, but only in an active organization and not for support:
+// nothing is made in one that can only be read, nor by somebody who only reads. The
+// CAs may then be missing.
 func (s *Service) ListCAs(ctx context.Context, p principal.Principal) ([]CA, error) {
 	if !p.Manager() {
 		return nil, apperr.ErrPermissionDenied
 	}
-	if _, _, err := s.CAKeys(ctx, p.OrgID); err != nil {
-		return nil, err
-	}
-	if _, err := s.ensureCA(ctx, p.OrgID, CAPurposeUser); err != nil {
-		return nil, err
+	if p.OrgState == orgstate.Active && p.SupportRequestID == nil {
+		if err := s.ensureCAs(ctx, p.OrgID); err != nil {
+			return nil, err
+		}
 	}
 	var cas []CA
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
@@ -116,12 +119,22 @@ func (s *Service) ListCAs(ctx context.Context, p principal.Principal) ([]CA, err
 	return s.withOAuthCA(ctx, p, cas)
 }
 
+// ensureCAs creates the CAs that orgID does not have yet.
+func (s *Service) ensureCAs(ctx context.Context, orgID uuid.UUID) error {
+	for _, purpose := range []string{CAPurposeUser, CAPurposeTarget, CAPurposeHost} {
+		if _, err := s.ensureCA(ctx, orgID, purpose); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // StartRotation adds a next key to the CA of purpose and moves it to
 // rotating: the gateways trust both host keys, renewing hosts get both target
 // keys and next-generation host certificates. The next key is built in when
 // keyStore is "", else made in the organization's key store keyStore.
 func (s *Service) StartRotation(ctx context.Context, p principal.Principal, purpose, keyStore string) (CA, error) {
-	if err := s.caAdmin(ctx, p, purpose); err != nil {
+	if err := caAdmin(ctx, p, purpose); err != nil {
 		return CA{}, err
 	}
 	if purpose == CAPurposeOAuth {
@@ -140,7 +153,7 @@ func (s *Service) StartRotation(ctx context.Context, p principal.Principal, purp
 	if err != nil {
 		return CA{}, err
 	}
-	ca, err := s.rotate(ctx, p, purpose, "ca.rotation.start", func(st Store, locked CA) (dbq.OrgCa, map[string]any, error) {
+	ca, err := s.rotate(ctx, p, purpose, "ca.rotation.start", func(st *dbq.Queries, locked CA) (dbq.OrgCa, map[string]any, error) {
 		if locked.RotationState == rotationRotating {
 			return dbq.OrgCa{}, nil, errRotating
 		}
@@ -158,13 +171,13 @@ func (s *Service) StartRotation(ctx context.Context, p principal.Principal, purp
 // (target CA) or a next-generation certificate (host CA) and loses access
 // once the old key is dropped.
 func (s *Service) FinishRotation(ctx context.Context, p principal.Principal, purpose string, force bool) (CA, error) {
-	if err := s.caAdmin(ctx, p, purpose); err != nil {
+	if err := caAdmin(ctx, p, purpose); err != nil {
 		return CA{}, err
 	}
 	if purpose == CAPurposeOAuth {
 		return s.finishOAuthRotation(ctx, p, force)
 	}
-	return s.rotate(ctx, p, purpose, "ca.rotation.finish", func(st Store, locked CA) (dbq.OrgCa, map[string]any, error) {
+	return s.rotate(ctx, p, purpose, "ca.rotation.finish", func(st *dbq.Queries, locked CA) (dbq.OrgCa, map[string]any, error) {
 		if err := finishRefusal(locked, force); err != nil {
 			return dbq.OrgCa{}, nil, err
 		}
@@ -200,7 +213,7 @@ func finishRefusal(locked CA, force bool) error {
 
 // rotationStep changes the locked CA and returns the changed row and the
 // audit data beyond purpose and generation.
-type rotationStep func(st Store, locked CA) (dbq.OrgCa, map[string]any, error)
+type rotationStep func(st *dbq.Queries, locked CA) (dbq.OrgCa, map[string]any, error)
 
 // rotate runs step on the CA of purpose locked FOR UPDATE and audits action
 // with the resulting generation, in one transaction of the caller's

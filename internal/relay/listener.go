@@ -4,11 +4,11 @@ import (
 	"crypto/tls"
 	"encoding/pem"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
 
+	"github.com/werbot/werbot/internal/platform/logging"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 )
 
@@ -36,9 +36,14 @@ func (r *Relay) server() (*http.Server, error) {
 		ReadHeaderTimeout: 10 * time.Second,
 		// MaxReadFrameSize: a bridging client sizes each stream's write buffer
 		// by it (512 KB at the 1 MB default, 16 KB here)
+		// MaxReceiveBufferPerConnection: room for the full windows of all 1000
+		// streams, so that a stream waits only for its own browser. Go documents a
+		// smaller range (less than 4 MiB) but accepts this value, and
+		// TestStalledBrowsersKeepReplicaStreams guards it.
 		HTTP2: &http.HTTP2Config{SendPingTimeout: 5 * time.Second, PingTimeout: 5 * time.Second,
-			MaxReceiveBufferPerStream: 64 << 10, MaxConcurrentStreams: 1000, MaxReadFrameSize: 16 << 10},
-		ErrorLog: slog.NewLogLogger(r.log.Handler(), slog.LevelDebug), // failed handshakes
+			MaxReceiveBufferPerStream: 64 << 10, MaxReceiveBufferPerConnection: 64 << 20,
+			MaxConcurrentStreams: 1000, MaxReadFrameSize: 16 << 10},
+		ErrorLog: logging.HTTP(r.log, nil),
 	}, nil
 }
 

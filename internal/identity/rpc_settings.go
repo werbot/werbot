@@ -9,6 +9,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/supportview"
 )
 
 func settingsToProto(o OrgSettings) *werbotv1.OrgSettings {
@@ -16,7 +17,8 @@ func settingsToProto(o OrgSettings) *werbotv1.OrgSettings {
 		GrantDefaultTtl: durationpb.New(o.GrantDefaultTTL), GrantMaxTtl: durationpb.New(o.GrantMaxTTL),
 		RequestPendingTtl: durationpb.New(o.RequestPendingTTL), CommandApprovalTtl: durationpb.New(o.CommandApprovalTTL), LockMode: o.LockMode, MaskOutput: o.MaskOutput,
 		RequireMfa: o.RequireMFA, McpAllowedClientDomains: o.MCPAllowedClientDomains,
-		LlmBaseUrl: o.LLMBaseURL, LlmModel: o.LLMModel, LlmConfigured: o.LLMConfigured()} // llm_api_key is write-only
+		LlmBaseUrl: o.LLMBaseURL, LlmModel: o.LLMModel, LlmConfigured: o.LLMConfigured(), SsoEnforced: o.SSOEnforced,
+		SupportEmergencyAccess: o.SupportEmergencyAccess, MspAccess: o.MSPAccess} // llm_api_key is write-only
 	if o.RecordingRetention != 0 { // unset: keep forever
 		out.RecordingRetention = durationpb.New(o.RecordingRetention)
 	}
@@ -32,6 +34,9 @@ func (h *Handler) GetSettings(ctx context.Context, _ *connect.Request[werbotv1.G
 	o, err := h.svc.Settings(ctx, p.OrgID)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
+	}
+	if p.SupportRequestID != nil { // the path of the url may hold a key
+		o.LLMBaseURL = supportview.Address(o.LLMBaseURL)
 	}
 	return connect.NewResponse(&werbotv1.GetSettingsResponse{Settings: settingsToProto(o)}), nil
 }
@@ -51,6 +56,7 @@ func (h *Handler) UpdateSettings(ctx context.Context, req *connect.Request[werbo
 		MCPAllowedClientDomains: in.GetMcpAllowedClientDomains(),
 		RecordingRetention:      in.GetRecordingRetention().AsDuration(),
 		LLMBaseURL:              in.GetLlmBaseUrl(), LLMModel: in.GetLlmModel(), LLMAPIKey: in.GetLlmApiKey(),
+		SSOEnforced: in.GetSsoEnforced(), SupportEmergencyAccess: in.GetSupportEmergencyAccess(), MSPAccess: in.GetMspAccess(),
 	}, req.Msg.GetUpdateMask().GetPaths())
 	if err != nil {
 		return nil, apperr.ToConnect(err)

@@ -3,6 +3,7 @@ package access_test
 import (
 	"context"
 	"encoding/json"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,29 +38,37 @@ type idHook struct{ id int }
 
 func (*idHook) OnCreate(context.Context, pgx.Tx, sdk.Approval) error { return nil }
 
+// always is a gate that lets a module value run for every organization.
+func always(context.Context, uuid.UUID) bool { return true }
+
+// whenSet is a gate that follows on.
+func whenSet(on *atomic.Bool) func(context.Context, uuid.UUID) bool {
+	return func(context.Context, uuid.UUID) bool { return on.Load() }
+}
+
 func TestAddRuleRegistry(t *testing.T) {
 	s := access.New(nil, nil, nil, access.Config{})
-	always := func() bool { return true }
-	active := false
-	s.AddRule(namedRule("chain"), func() bool { return active })
+	ctx, org := t.Context(), uuid.New()
+	active := &atomic.Bool{}
+	s.AddRule(namedRule("chain"), whenSet(active))
 
-	_, ok := s.Rule("chain")
+	_, ok := s.Rule(ctx, org, "chain")
 	assert.False(t, ok, "registered but not active")
-	active = true
-	r, ok := s.Rule("chain")
+	active.Store(true)
+	r, ok := s.Rule(ctx, org, "chain")
 	require.True(t, ok, "positive control: active")
 	assert.Equal(t, "chain", r.Name())
-	_, ok = s.Rule("other")
+	_, ok = s.Rule(ctx, org, "other")
 	assert.False(t, ok, "not registered")
 
 	assert.PanicsWithValue(t, `sdk: duplicate approval rule "chain"`, func() { s.AddRule(namedRule("chain"), always) })
 	assert.PanicsWithValue(t, `sdk: invalid approval rule name "Bad"`, func() { s.AddRule(namedRule("Bad"), always) })
 	assert.PanicsWithValue(t, `sdk: invalid approval rule name "core"`, func() { s.AddRule(namedRule("core"), always) })
 
-	assert.Empty(t, s.ActiveHooks())
+	assert.Empty(t, s.ActiveHooks(ctx, org))
 	h1, h2, h3 := &idHook{1}, &idHook{2}, &idHook{3}
 	s.AddHook(h1, always)
-	s.AddHook(h2, func() bool { return false })
+	s.AddHook(h2, whenSet(&atomic.Bool{}))
 	s.AddHook(h3, always)
-	assert.Equal(t, []sdk.ApprovalHook{h1, h3}, s.ActiveHooks(), "active hooks in registration order")
+	assert.Equal(t, []sdk.ApprovalHook{h1, h3}, s.ActiveHooks(ctx, org), "active hooks in registration order")
 }

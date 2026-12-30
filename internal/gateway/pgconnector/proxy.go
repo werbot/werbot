@@ -5,13 +5,15 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgproto3"
 
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
@@ -23,6 +25,9 @@ const (
 	maxNames    = 10000    // prepared statements plus portals of one connection
 	maxRetained = 16 << 20 // bytes of names, logged texts and parameters they keep
 	maxPending  = 65536    // client messages of one connection that wait for a reply
+	maxWaiting  = 8 << 20  // bytes of the querylog lines of those messages: the end of the session writes them
+	maxKept     = 16 << 20 // bytes the waiting Parse and Bind messages keep for a line of theirs
+	flushEvery  = 64 << 10 // bytes of both after which the database is told to send its replies
 	maxReply    = 1 << 20  // CommandComplete, ErrorResponse and ReadyForQuery read whole
 	keepBuf     = 64 << 10 // a message buffer above this is released after its message
 )
@@ -38,8 +43,11 @@ var (
 	errTooManyNames = &limitErr{"too many prepared statements"}
 	errRetained     = &limitErr{"prepared statements and portals exceed 16 MiB"}
 	errPending      = &limitErr{"too many pending messages"}
+	errWaiting      = &limitErr{"operations waiting for a reply exceed 8 MiB"}
+	errKept         = &limitErr{"Parse and Bind messages waiting for a reply exceed 16 MiB"}
 	errMalformed    = errors.New("postgres: malformed protocol message")
 	errTerminate    = errors.New("postgres: client terminated")
+	errLeft         = fmt.Errorf("postgres: the client left: %w", io.EOF)
 )
 
 // sessionLog is what the relay stamps on the querylog lines of a session.
@@ -54,27 +62,39 @@ type sessionLog struct {
 // the client expects: cr and client are the client stream, db the database
 // connection.
 func newRelay(ctx context.Context, cr *bufio.Reader, db io.ReadWriter, client io.Writer, g *dbproxy.Guard, l sessionLog) (*clientSide, *dbSide) {
-	q := &queue{}
-	out := &clientWriter{w: bufio.NewWriterSize(client, ioBuf)}
-	c := &clientSide{ctx: ctx, r: cr, w: bufio.NewWriterSize(db, ioBuf), out: out, q: q, g: g, log: l,
+	q := newQueue()
+	out := &clientWriter{}
+	out.w = bufio.NewWriterSize(countedStream{client, &out.writes}, ioBuf)
+	in := gateway.NewInput(db)
+	c := &clientSide{ctx: ctx, r: cr, in: in, w: bufio.NewWriterSize(in, ioBuf), out: out, q: q, g: g, log: l,
 		stmts: map[string]named{}, portals: map[string]named{}}
-	d := &dbSide{r: bufio.NewReaderSize(db, ioBuf), w: out.w, out: out, q: q, g: g, sess: l, lex: &c.lex, resets: &c.resets}
+	d := &dbSide{r: bufio.NewReaderSize(db, ioBuf), w: out.w, out: out, in: in, q: q, g: g, sess: l, lex: &c.lex, resets: &c.resets}
 	return c, d
 }
 
 // relay runs the session both ways; a person's messages go on without
-// waiting for replies (pipelining is kept). The first end closes both sides.
-// After a Terminate the database ends the connection itself, so queries in
-// flight still get their lines.
+// waiting for replies (pipelining is kept). The first end closes both sides,
+// the database first: closing the client may wait for a client that reads
+// nothing, while its messages go on. After a Terminate the database ends the
+// connection itself, so queries in flight still get their lines. A database
+// that takes no more messages ends the same way: the client gets the rest of
+// its answer first. What still waits for a reply then is logged without one.
 func relay(ctx context.Context, s *gateway.Session, hc *pgconn.HijackedConn, c *clientSide, d *dbSide) error {
 	sctx, stop := context.WithCancel(ctx)
 	defer stop()
-	c.ctx = sctx // an approval or an agent's wait ends with the session
-	closeBoth := func() { _ = s.Stream.Close(); _ = hc.Conn.Close() }
+	defer d.unanswered()      // also after a relay panic, which Wait repeats
+	c.ctx, c.end = sctx, stop // an approval or an agent's wait ends with the session
+	closeBoth := func() { _ = hc.Conn.Close(); _ = s.Stream.Close() }
 	defer context.AfterFunc(sctx, closeBoth)()
+	s.OnFarewell(c.out.farewell)
+	defer context.AfterFunc(sctx, c.g.End)() // the database side may wait for the querylog writer
 	g := gateway.NewGuard(stop, s.Secret)
+	var lost error // of a message that the database did not take
 	g.Go(func() error {
 		err := run(c.next)
+		if lost = c.in.Lost(s.Stream); lost != nil {
+			return nil
+		}
 		if !errors.Is(err, errTerminate) {
 			stop()
 		}
@@ -82,6 +102,9 @@ func relay(ctx context.Context, s *gateway.Session, hc *pgconn.HijackedConn, c *
 	})
 	g.Go(func() error { defer stop(); return endErr(run(d.next)) })
 	err := g.Wait()
+	if err == nil {
+		err = endErr(lost) // read only after Wait
+	}
 	closeBoth()
 	if ctx.Err() != nil {
 		return nil
@@ -171,6 +194,28 @@ type clientWriter struct {
 	mu     sync.Mutex
 	w      *bufio.Writer
 	status byte
+
+	writes atomic.Uint64 // to the client: one more when one begins, and when it ends
+}
+
+// countedStream is the client stream; a write goes to it in pieces of ioBuf,
+// each counted in writes. So writes goes on as long as the client reads, also
+// in a large message, and is odd while a piece waits for the client.
+type countedStream struct {
+	io.Writer
+	writes *atomic.Uint64
+}
+
+func (c countedStream) Write(b []byte) (n int, err error) {
+	for p := range slices.Chunk(b, ioBuf) {
+		c.writes.Add(1)
+		m, err := c.Writer.Write(p)
+		c.writes.Add(1)
+		if n += m; err != nil {
+			return n, err
+		}
+	}
+	return n, nil
 }
 
 // send writes the whole messages b and flushes them.
@@ -189,7 +234,4 @@ func sendLimit(o *clientWriter, e *limitErr) {
 }
 
 // limitMessage is the FATAL 54000 of a broken relay limit.
-func limitMessage(e *limitErr) []byte {
-	b, _ := (&pgproto3.ErrorResponse{Severity: "FATAL", SeverityUnlocalized: "FATAL", Code: "54000", Message: "werbot: " + e.msg}).Encode(nil)
-	return b
-}
+func limitMessage(e *limitErr) []byte { return fatalResponse("54000", e.msg) }

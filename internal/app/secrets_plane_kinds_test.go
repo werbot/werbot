@@ -53,7 +53,9 @@ func (appKind) Fetch(context.Context, secrets.Store, secrets.Ref, secrets.Auth) 
 // aud ("" for none) offered to pools.
 func (s mcpStage) kindStore(t *testing.T, name, method, aud string, pools ...uuid.UUID) uuid.UUID {
 	t.Helper()
-	s.stage4.d.Credential.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true, Configure: true} }
+	s.stage4.d.Credential.License = func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant {
+		return sdk.Grant{Enforce: true, Configure: true}
+	}
 	in := credential.SecretStoreInput{Kind: "fake_sm", Name: name, Address: "https://fake.example", AuthMethod: method, PoolIDs: pools}
 	if aud != "" {
 		in.AuthConfig = map[string]string{"audience": aud}

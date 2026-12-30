@@ -68,6 +68,7 @@ func wrapped(name string, wr wrapper, args []word, sc scope) scope {
 // run adds the paths of a command that is not a wrapper.
 func (w *pathWalk) run(name string, args []word, sc scope) string {
 	r, known := pathRoles[name]
+	w.unresolved = w.unresolved || (w.hidden != nil && w.hidden(name, args))
 	switch {
 	case !args[0].plain():
 		w.generic(args, sc)
@@ -167,7 +168,7 @@ func (w *pathWalk) path(x word, a Access, tree bool, sc scope) {
 
 // cwdRef adds the cwd itself, for commands that act on it without operands.
 func (w *pathWalk) cwdRef(a Access, tree bool, sc scope) {
-	if sc.cwd == "" || sc.noRel {
+	if !sc.placed() {
 		w.unresolved = true
 		return
 	}
@@ -201,11 +202,12 @@ func (w *pathWalk) script(cmd word, sc scope) {
 		w.unresolved = true
 		return
 	}
-	f, ok := parse(cmd.text, sc.depth+1)
+	f, exact, ok := parse(cmd.text, sc.depth+1)
 	if !ok {
 		w.unresolved = true
 		return
 	}
+	w.unresolved = w.unresolved || !exact
 	sc.depth++
 	sc.noTilde = sc.noTilde || sc.priv
 	w.file(f, sc)

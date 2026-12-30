@@ -64,7 +64,7 @@ func matchPolicies(ps []ApprovalPolicy, r requester, ts []target, breakGlass boo
 	var out []ApprovalPolicy
 	for _, p := range ps {
 		uncovered := slices.ContainsFunc(ts, func(t target) bool { return !p.Selector.matches(t) })
-		if (breakGlass && !p.BreakGlass) || !p.Requesters.includes(r) || uncovered {
+		if !p.open(r, breakGlass) || uncovered {
 			continue
 		}
 		out = append(out, p)
@@ -132,9 +132,13 @@ func commandTerms(ms []ApprovalPolicy) terms {
 	if len(ms) == 0 {
 		return terms{Admins: true}
 	}
-	t := combine(ms)
+	return combine(ms).byPerson() // a command is never auto-approved
+}
+
+// byPerson is t for a request that no policy approves by itself: with no approver
+// named, owners and admins decide.
+func (t terms) byPerson() terms {
 	t.Auto = false
-	// a command is never auto-approved: with no approver named, owners and admins decide
 	if len(t.Approvers.Users) == 0 && len(t.Approvers.Teams) == 0 {
 		t.Admins = true
 	}
@@ -154,16 +158,20 @@ func chatApprove(e evaluator, a Approval) bool {
 	return matched && t.ChatApprove
 }
 
-// canDecide reports whether who may decide a. Nobody decides own access request; the sponsor of an agent command may unless four eyes.
-func canDecide(a Approval, t terms, who approver) bool {
-	if who.UserID == a.RequesterID && (a.AgentRunID == nil || t.FourEyes) {
-		return false
-	}
+// names reports whether t makes who an approver: an owner or admin when
+// they decide, else by id or team.
+func (t terms) names(who approver) bool {
 	if t.Admins && isManager(who.Role) {
 		return true
 	}
 	return slices.Contains(t.Approvers.Users, who.UserID) ||
 		slices.ContainsFunc(who.TeamIDs, func(id uuid.UUID) bool { return slices.Contains(t.Approvers.Teams, id) })
+}
+
+// canDecide reports whether who may decide a under t. Nobody decides own
+// request; the one exception is evaluator.sponsorDecides.
+func canDecide(a Approval, t terms, who approver) bool {
+	return who.UserID != a.RequesterID && t.names(who)
 }
 
 // grantDuration picks the grant length: req 0 gives defTTL (one hour for break-glass), clamped to the limit; a longer req is refused.

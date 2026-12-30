@@ -133,6 +133,24 @@ func TestChatRefusesSpecialAddr(t *testing.T) {
 	}
 }
 
+// TestChatHeaderLimit: the default client reads no more than 64 KiB of headers.
+func TestChatHeaderLimit(t *testing.T) {
+	size := 60 << 10
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Filler", strings.Repeat("a", size))
+		_, _ = w.Write([]byte(reply("ok")))
+	}))
+	t.Cleanup(srv.Close)
+	c := &Client{BaseURL: srv.URL, Model: "m"}
+	got, err := c.Chat(t.Context(), twoMessages, 10)
+	require.NoError(t, err, "control")
+	assert.Equal(t, "ok", got)
+	size = 65 << 10
+	_, err = c.Chat(t.Context(), twoMessages, 10)
+	require.ErrorIs(t, err, ErrUnavailable)
+	assert.ErrorContains(t, err, "exceeded 65536 bytes")
+}
+
 func TestValidateBaseURL(t *testing.T) {
 	for _, s := range []string{"", "https://api.openai.com/v1", "http://10.0.0.5:11434/v1", "http://localhost:11434"} {
 		assert.NoError(t, ValidateBaseURL(s), s)

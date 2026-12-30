@@ -38,7 +38,7 @@ type SnapshotStore struct {
 // store without pools is offered to none.
 func (s *Service) SnapshotStores(ctx context.Context, orgID, poolID uuid.UUID) ([]SnapshotStore, error) {
 	var rows []dbq.ListPoolSecretStoresRow
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) (err error) {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) (err error) {
 		rows, err = st.ListPoolSecretStores(ctx, dbq.ListPoolSecretStoresParams{OrgID: orgID, PoolID: poolID})
 		return err
 	})
@@ -69,9 +69,9 @@ func (s *Service) StoreAuthSecret(ctx context.Context, orgID, poolID, storeID uu
 	if row.KeyID == nil {
 		return "", errNoAuthSecret
 	}
-	plain, err := s.box.Open(row.AuthSecretCiphertext, *row.KeyID)
+	plain, err := s.open(ctx, orgID, row.AuthSecretCiphertext, *row.KeyID)
 	if err != nil {
-		return "", fmt.Errorf("credential: open: %w", err)
+		return "", err
 	}
 	return string(plain), nil
 }
@@ -139,5 +139,5 @@ func (s *Service) poolStore(ctx context.Context, orgID, poolID, storeID uuid.UUI
 	if err != nil || d.AuthMethods()[row.AuthMethod] != m {
 		return row, errWrongMaterial
 	}
-	return row, s.enforced(d)
+	return row, s.grants(ctx, orgID, row.Kind).enforced(d)
 }

@@ -115,6 +115,7 @@ func TestHandleAgentToken(t *testing.T) {
 
 func TestHandleEnrollmentRequired(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	org := dbtest.Org(t, pool)
 	admin := dbtest.User(t, pool, org, principal.RoleAdmin)
 	var c calls
@@ -122,7 +123,7 @@ func TestHandleEnrollmentRequired(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, serve(sessionCtx(t, pool, org, admin, -1), mux, http.MethodPost, getProc, "application/json").Code,
 		"positive control: require_mfa off")
-	_, err := pool.Exec(t.Context(), "UPDATE org_setting SET require_mfa = 'admins' WHERE org_id = $1", org)
+	_, err := sys.Exec(t.Context(), "UPDATE org_setting SET require_mfa = 'admins' WHERE org_id = $1", org)
 	require.NoError(t, err)
 	assertConnectError(t, serve(sessionCtx(t, pool, org, admin, -1), mux, http.MethodPost, getProc, "application/json"),
 		http.StatusForbidden, "permission_denied", "mfa enrollment required")

@@ -38,12 +38,37 @@ func (s postgres) ListEvents(ctx context.Context, orgID uuid.UUID, f Filter) ([]
 	if err != nil {
 		return nil, 0, err
 	}
+	return page(rows)
+}
+
+func (s postgres) ListInstanceEvents(ctx context.Context, f Filter) ([]Event, int, error) {
+	var rows []dbq.ListAuditEventsRow
+	err := dbx.System(ctx, s.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
+		found, err := dbq.New(tx).ListInstanceAuditEvents(ctx, dbq.ListInstanceAuditEventsParams{
+			Action: f.Action, ActorUserID: f.ActorUserID, Actor: f.Actor, TargetType: f.TargetType, TargetID: f.TargetID,
+			FromTs: f.From, ToTs: f.To,
+			RowOffset: int32((f.Page - 1) * f.PageSize), RowLimit: int32(f.PageSize + 1), //nolint:gosec // bounded by the service
+		})
+		for _, r := range found {
+			rows = append(rows, dbq.ListAuditEventsRow(r))
+		}
+		return err
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return page(rows)
+}
+
+// page converts the rows of a list query; the total is 0 without rows.
+func page(rows []dbq.ListAuditEventsRow) ([]Event, int, error) {
 	total := 0
 	if len(rows) > 0 {
 		total = int(rows[0].Total)
 	}
 	out := make([]Event, len(rows))
 	for i, r := range rows {
+		var err error
 		if out[i], err = event(r); err != nil {
 			return nil, 0, err
 		}

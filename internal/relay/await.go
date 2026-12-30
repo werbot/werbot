@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -19,7 +22,7 @@ import (
 // browser of p: the gateway running it opens the stream within the await
 // timeout or ErrAwaitTimeout.
 func (r *Relay) Observe(ctx context.Context, p principal.Principal, sessionID uuid.UUID) (Pipe, error) {
-	return r.open(ctx, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	return r.open(ctx, slot{slotWeb, p.UserID}, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
 		return r.tickets.CreateObserve(ctx, p, sessionID, target)
 	})
 }
@@ -27,29 +30,38 @@ func (r *Relay) Observe(ctx context.Context, p principal.Principal, sessionID uu
 // Terminal opens a web terminal on resource with a cols×rows window for the
 // browser of p, like Observe.
 func (r *Relay) Terminal(ctx context.Context, p principal.Principal, resource string, cols, rows int) (Pipe, error) {
-	return r.open(ctx, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	return r.open(ctx, slot{slotWeb, p.UserID}, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
 		return r.tickets.CreateTerminal(ctx, p, resource, cols, rows, target)
 	})
 }
 
-// open takes a slot, issues a ticket addressed to this replica and waits for
-// its gateway stream; the returned Pipe holds the slot until it ends.
-func (r *Relay) open(ctx context.Context, create func(target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)) (Pipe, error) {
+// clientWait is a client waiting for its ticket's stream; it holds the slot.
+type clientWait struct {
+	ch chan *stream
+	slot
+}
+
+// open takes sl, issues a ticket addressed to this replica and
+// waits for its gateway stream; the returned Pipe holds the slot until it ends.
+// While the server is held (Config.Held) it refuses before that.
+func (r *Relay) open(ctx context.Context, sl slot, create func(target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)) (Pipe, error) {
+	if err := r.held(); err != nil {
+		return nil, err
+	}
 	if !r.registered.Load() {
 		return nil, errNotRunning
 	}
-	if !r.acquire() {
-		r.reject("limit")
-		return nil, ErrLimit
+	if err := r.acquire(sl); err != nil {
+		return nil, err
 	}
 	ticketID, instanceID, err := create(r.cfg.InstanceID)
 	if err != nil {
-		r.release()
+		r.release(sl)
 		return nil, err
 	}
-	s, err := r.await(ctx, ticketID, instanceID)
+	s, err := r.await(ctx, sl, ticketID, instanceID)
 	if err != nil {
-		r.release()
+		r.release(sl)
 		return nil, err
 	}
 	return s, nil
@@ -57,11 +69,17 @@ func (r *Relay) open(ctx context.Context, create func(target uuid.UUID) (ticketI
 
 // await registers the wait for ticketID, only then announces the ticket to
 // its gateway instance, and waits for the stream.
-func (r *Relay) await(ctx context.Context, ticketID, instanceID uuid.UUID) (*stream, error) {
+func (r *Relay) await(ctx context.Context, sl slot, ticketID, instanceID uuid.UUID) (*stream, error) {
 	ch := make(chan *stream, 1)
 	r.mu.Lock()
-	r.waits[ticketID] = ch
+	_, taken := r.waits[ticketID]
+	if !taken {
+		r.waits[ticketID] = clientWait{ch, sl}
+	}
 	r.mu.Unlock()
+	if taken { // a moderate ticket opened twice: the first client gets the stream
+		return nil, apperr.ErrNotFound
+	}
 	err := r.notify(ctx, instanceID, ticketID)
 	if err == nil {
 		t := time.NewTimer(r.awaitTimeout)
@@ -106,13 +124,13 @@ func (r *Relay) handOff(ctx context.Context, ticketID uuid.UUID, p Pipe) {
 		_ = p.Close(ReasonError)
 		return
 	}
-	ch, ok := r.waits[ticketID]
+	wt, ok := r.waits[ticketID]
 	delete(r.waits, ticketID)
 	var s *stream
 	if ok {
-		s = &stream{Pipe: p, r: r, done: make(chan struct{})}
+		s = &stream{Pipe: p, r: r, slot: wt.slot, done: make(chan struct{})}
 		r.live[s] = struct{}{}
-		ch <- s // buffered: never blocks
+		wt.ch <- s // buffered: never blocks
 	}
 	r.mu.Unlock()
 	if !ok {
@@ -124,26 +142,6 @@ func (r *Relay) handOff(ctx context.Context, ticketID uuid.UUID, p Pipe) {
 	case <-ctx.Done():
 	}
 	s.detach()
-}
-
-// acquire takes a stream slot unless the replica holds maxStreams.
-func (r *Relay) acquire() bool {
-	if r.active.Add(1) > int64(r.maxStreams) {
-		r.active.Add(-1)
-		return false
-	}
-	r.slots.Add(1)
-	return true
-}
-
-func (r *Relay) release() {
-	r.active.Add(-1)
-	r.slots.Add(-1)
-}
-
-// reject counts a refused stream: limit, origin, ticket, timeout or unavailable.
-func (r *Relay) reject(reason string) {
-	r.reg.Counter("werbot_relay_rejected_total", "Browser streams refused by this replica.", "reason", reason).Inc()
 }
 
 // track adds c to the streams closed on shutdown; false once closeAll ran.
@@ -162,8 +160,10 @@ func (r *Relay) untrack(c closer) {
 	r.mu.Unlock()
 }
 
-// closeAll ends every live stream with ReasonError (shutdown); streams
-// arriving after it are closed the same way.
+// closeAll ends every live stream with ReasonError (shutdown), all at once: a
+// stalled one takes httpserver.CloseLimit. It waits a second longer than that and
+// no more: the reset of a stream does not get through to a gateway whose machine
+// is gone. Streams arriving after it are closed the same way.
 func (r *Relay) closeAll() {
 	r.mu.Lock()
 	r.stopping = true
@@ -172,8 +172,15 @@ func (r *Relay) closeAll() {
 		live = append(live, c)
 	}
 	r.mu.Unlock()
+	var wg sync.WaitGroup
 	for _, c := range live {
-		_ = c.Close(ReasonError)
+		wg.Go(func() { _ = c.Close(ReasonError) })
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(httpserver.CloseLimit + time.Second):
 	}
 }
 
@@ -183,11 +190,12 @@ func (r *Relay) closeAll() {
 type stream struct {
 	Pipe
 	r      *Relay
+	slot   // the browser's
 	done   chan struct{}
 	once   sync.Once
-	mu     sync.Mutex
-	reason string // set by Close
-	gone   bool   // the gateway stream's owner returned
+	reason atomic.Pointer[string] // set by Close
+	mu     sync.RWMutex           // read-locked by every call that sends to the gateway stream: Close must reach it during a blocked Write
+	gone   bool                   // the gateway stream's owner returned
 }
 
 // Read fails once the gateway stream ends; after a local Close the error
@@ -198,57 +206,58 @@ func (s *stream) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
 		return d, c, rows, cmd, nil
 	}
 	s.finish()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.reason != "" {
-		return nil, 0, 0, nil, CloseError{Reason: s.reason}
+	if r := s.reason.Load(); r != nil {
+		return nil, 0, 0, nil, CloseError{Reason: *r}
 	}
 	return nil, 0, 0, nil, err
 }
 
 func (s *stream) Write(b []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.gone || s.reason != "" {
-		return errPipeClosed
-	}
-	return s.Pipe.Write(b)
+	return s.send(func() error { return s.Pipe.Write(b) })
 }
 
 func (s *stream) Resize(cols, rows int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.gone || s.reason != "" {
-		return errPipeClosed
-	}
-	return s.Pipe.Resize(cols, rows)
+	return s.send(func() error { return s.Pipe.Resize(cols, rows) })
 }
 
 func (s *stream) Command(c *gatewayv1.ModeratorCommand) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.gone || s.reason != "" {
-		return errPipeClosed
-	}
-	return s.Pipe.Command(c)
+	return s.send(func() error { return s.Pipe.Command(c) })
 }
 
-func (s *stream) Close(reason string) error {
-	s.mu.Lock()
-	var err error
-	if s.reason == "" {
-		s.reason = reason
-		if !s.gone {
-			err = s.Pipe.Close(reason)
-		}
+// send runs f unless the stream is closed or its owner returned.
+func (s *stream) send(f func() error) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.gone || s.reason.Load() != nil {
+		return errPipeClosed
 	}
-	s.mu.Unlock()
+	return f()
+}
+
+// Close holds the slot until the gateway stream was closed; a later call
+// returns at once and leaves the slot to the first one.
+func (s *stream) Close(reason string) error {
+	if !s.reason.CompareAndSwap(nil, &reason) {
+		return nil
+	}
+	var err error
+	s.mu.RLock()
+	if !s.gone {
+		err = s.Pipe.Close(reason)
+	}
+	s.mu.RUnlock()
 	s.finish()
 	return err
 }
 
-// detach marks the gateway stream's owner gone; nothing reaches it after.
+// detach marks the gateway stream's owner gone; nothing reaches it after. It
+// closes the gateway stream first, which ends a Write still blocked there.
 func (s *stream) detach() {
+	reason := ReasonClosed
+	if r := s.reason.Load(); r != nil {
+		reason = *r
+	}
+	_ = s.Pipe.Close(reason)
 	s.mu.Lock()
 	s.gone = true
 	s.mu.Unlock()
@@ -259,7 +268,7 @@ func (s *stream) detach() {
 func (s *stream) finish() {
 	s.once.Do(func() {
 		s.r.untrack(s)
-		s.r.release()
+		s.r.release(s.slot)
 		close(s.done)
 	})
 }

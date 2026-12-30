@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
@@ -20,11 +21,15 @@ import (
 // and BlockPin behind a fresh MFA.
 type MCPToolHandler struct {
 	werbotv1connect.UnimplementedMCPToolServiceHandler
-	svc *Service
+	svc    *Service
+	frozen func(ctx context.Context, orgID uuid.UUID) bool
 }
 
-// NewMCPToolHandler returns the Connect handler for MCPToolService.
-func NewMCPToolHandler(s *Service) *MCPToolHandler { return &MCPToolHandler{svc: s} }
+// NewMCPToolHandler returns the Connect handler for MCPToolService. frozen reports
+// whether the plan of an organization is frozen; only ApprovePin asks.
+func NewMCPToolHandler(s *Service, frozen func(ctx context.Context, orgID uuid.UUID) bool) *MCPToolHandler {
+	return &MCPToolHandler{svc: s, frozen: frozen}
+}
 
 // ListPins lists the pins of a resource by tool.
 func (h *MCPToolHandler) ListPins(ctx context.Context, req *connect.Request[werbotv1.ListPinsRequest]) (*connect.Response[werbotv1.ListPinsResponse], error) {
@@ -83,7 +88,9 @@ func (h *MCPToolHandler) decide(ctx context.Context, resourceID, tool, status st
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	pin, err := h.svc.DecideToolPin(ctx, p, id, tool, status, hash)
+	// asked here, before the transaction that locks the pin
+	frozen := status == PinApproved && h.frozen(ctx, p.OrgID)
+	pin, err := h.svc.DecideToolPin(ctx, p, id, tool, status, hash, frozen)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}

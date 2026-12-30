@@ -4,15 +4,34 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/principal"
 )
 
+// errSupportBreakGlass refuses a break-glass request of support (bySupport).
+var errSupportBreakGlass = denied("support access cannot use break-glass")
+
+// placed runs fn, the transaction of a new access request of p. Where hooks run it takes a
+// place first: a hook may wait for a vendor in fn, whose connection of the pool everybody
+// else needs too, above all who ends an access. Break-glass has places of its own.
+func (s *Service) placed(ctx context.Context, p principal.Principal, breakGlass bool, fn func() error) error {
+	switch {
+	case len(s.ActiveHooks(ctx, p.OrgID)) == 0:
+		return fn()
+	case breakGlass:
+		return s.emergencies.Do(ctx, []uuid.UUID{p.UserID, p.OrgID}, fn)
+	}
+	return s.asking.Do(ctx, []uuid.UUID{p.OrgID}, fn)
+}
+
 // createTx runs a new access request inside the transaction: policy lookup, then an
-// instant approval (auto, break-glass, auto conditions holding on attrs) or
-// a pending request with mail to approvers.
-func (s *Service) createTx(ctx context.Context, st Store, tx pgx.Tx, a *Approval, in CreateRequestInput, set Settings, attrs map[string]any) error {
+// instant approval (auto, break-glass, auto conditions holding on attrs; never for
+// support) or a pending request with mail to approvers.
+func (s *Service) createTx(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a *Approval, in CreateRequestInput, set Settings, attrs map[string]any) error {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
 		return err
@@ -29,6 +48,9 @@ func (s *Service) createTx(ctx context.Context, st Store, tx pgx.Tx, a *Approval
 		return err
 	}
 	a.PolicyID = &t.PolicyID
+	if e.bySupport(*a) {
+		return s.createPending(ctx, st, tx, e, a, t, set)
+	}
 	if a.BreakGlass || t.Auto {
 		return s.createApproved(ctx, st, tx, e, a, ts, nil)
 	}
@@ -54,6 +76,8 @@ func checkRequestTargets(a Approval, ts []target) error {
 func requestTerms(e evaluator, a Approval) (terms, error) {
 	t, ok := e.terms(a)
 	switch {
+	case a.BreakGlass && e.bySupport(a):
+		return terms{}, errSupportBreakGlass
 	case !ok && a.BreakGlass:
 		return terms{}, denied("break-glass is not allowed for this resource")
 	case !ok:
@@ -66,7 +90,7 @@ func requestTerms(e evaluator, a Approval) (terms, error) {
 
 // createPending stores a as pending, audits it, runs the hooks, tells the
 // channels and mails its approvers.
-func (s *Service) createPending(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, t terms, set Settings) error {
+func (s *Service) createPending(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a *Approval, t terms, set Settings) error {
 	to, err := s.storePending(ctx, st, tx, e, a, e.approvers(*a, t), set.RequestPendingTTL)
 	if err != nil {
 		return err
@@ -81,5 +105,5 @@ func (s *Service) createPending(ctx context.Context, st Store, tx pgx.Tx, e eval
 	if err := s.pendingEvent(ctx, tx, *a, to); err != nil {
 		return err
 	}
-	return s.mail(ctx, tx, to, "access_request", s.requestMail(e, *a, a.Duration))
+	return s.mailRequest(ctx, tx, e, *a, to)
 }

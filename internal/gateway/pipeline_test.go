@@ -113,7 +113,7 @@ func TestRegisterConnector(t *testing.T) {
 	require.Equal(t, "fake", c.Type())
 	_, ok = LookupConnector("nope")
 	require.False(t, ok)
-	require.Equal(t, []string{"blocker", "consoley", "echo", "eof", "execy", "failing", "fake", "masky", "panicky", "plainstream", "preconn", "querylogger", "quiet", "rfwd", "rfwdbare", "rocheck", "rocheckp", "spy", "ssh-hostcert", "streamonly", "warmq", "webx"}, connectors())
+	require.Equal(t, []string{"bearerapp", "blocker", "cagey", "consoley", "echo", "eof", "execy", "failing", "fake", "masky", "nohandler", "panicky", "plainstream", "preconn", "querylogger", "quiet", "rfwd", "rfwdbare", "rocheck", "rocheckp", "session-recheck", "site", "spy", "ssh-hostcert", "ssh-relay", "streamonly", "warmq", "webapp", "webx"}, connectors())
 }
 
 func TestPinKeyCallsServer(t *testing.T) {
@@ -177,7 +177,7 @@ func TestActiveSessionsIDsCapped(t *testing.T) {
 	require.Equal(t, len(opened), n, "every opened session is listed")
 	require.Contains(t, log.String(), "omitted=3")
 
-	a.release() // no slot taken
+	a.release(uuid.Nil) // no slot taken
 	require.Zero(t, a.used())
 	require.Contains(t, log.String(), "slot released twice")
 }

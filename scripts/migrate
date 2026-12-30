@@ -14,6 +14,10 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 DEFAULT_URL="postgres://postgres:password@localhost:27432/werbot_dev?sslmode=disable"
 DB_URL=${MIGRATE_DATABASE_URL:-$DEFAULT_URL}
+# The schema of the default database migrates as werbot_owner, as the server
+# does, so tables of later migrations get the 00760 default grants.
+SCHEMA_URL=$DB_URL
+[ "$DB_URL" != "$DEFAULT_URL" ] || SCHEMA_URL="$DB_URL&options=-c%20role%3Dwerbot_owner"
 
 usage() {
 	sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -30,7 +34,8 @@ goose() {
 	fi
 }
 
-# ensure_db creates the default database in werbot-testdb; any other database is its owner's.
+# ensure_db creates the default database in werbot-testdb and the database
+# roles in it (00760 grants to them); any other database is its owner's.
 ensure_db() {
 	[ "$DB_URL" = "$DEFAULT_URL" ] || return 0
 	grep -qx werbot-testdb <<<"$(docker ps --format '{{.Names}}')" || {
@@ -39,6 +44,12 @@ ensure_db() {
 	}
 	[ "$(docker exec werbot-testdb psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'werbot_dev'")" = 1 ] ||
 		docker exec werbot-testdb createdb -U postgres werbot_dev
+	(cd "$ROOT" && WERBOT_DATABASE_URL=$DB_URL go run ./cmd/werbot-server migrate --print-roles-sql) |
+		docker exec -i werbot-testdb psql -q -v ON_ERROR_STOP=1 -U postgres -d werbot_dev
+	[ "$(docker exec werbot-testdb psql -U postgres -d werbot_dev -tAc "SELECT tableowner FROM pg_tables WHERE tablename = 'goose_db_version'")" != postgres ] || {
+		echo "werbot_dev predates the database roles: drop it once (docker exec werbot-testdb dropdb -U postgres werbot_dev)" >&2
+		exit 1
+	}
 }
 
 local_only() {
@@ -51,9 +62,9 @@ local_only() {
 	esac
 }
 
-# run <dir> <table> <action> [name]
+# run <url> <dir> <table> <action> [name]
 run() {
-	local dir=$1 table=$2 action=${3:-} name=${4:-}
+	local url=$1 dir=$2 table=$3 action=${4:-} name=${5:-}
 	local g=(-dir "$dir" -table "$table")
 	case $action in
 	create)
@@ -66,19 +77,19 @@ run() {
 	esac
 	ensure_db
 	case $action in
-	up) goose "${g[@]}" postgres "$DB_URL" up ;;
-	up1) goose "${g[@]}" postgres "$DB_URL" up-by-one ;;
-	down) goose "${g[@]}" postgres "$DB_URL" reset ;;
-	down1) goose "${g[@]}" postgres "$DB_URL" down ;;
-	redo) goose "${g[@]}" postgres "$DB_URL" redo ;;
-	status) goose "${g[@]}" postgres "$DB_URL" status ;;
+	up) goose "${g[@]}" postgres "$url" up ;;
+	up1) goose "${g[@]}" postgres "$url" up-by-one ;;
+	down) goose "${g[@]}" postgres "$url" reset ;;
+	down1) goose "${g[@]}" postgres "$url" down ;;
+	redo) goose "${g[@]}" postgres "$url" redo ;;
+	status) goose "${g[@]}" postgres "$url" status ;;
 	esac
 }
 
-schema() { run "$ROOT/migrations" goose_db_version "$@"; }
+schema() { run "$SCHEMA_URL" "$ROOT/migrations" goose_db_version "$@"; }
 fixtures() {
 	local_only
-	run "$ROOT/fixtures/migration" goose_db_version_test "$@"
+	run "$DB_URL" "$ROOT/fixtures/migration" goose_db_version_test "$@"
 }
 
 case ${1:-} in

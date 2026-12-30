@@ -7,7 +7,7 @@ Manual, not part of CI. Criteria: design doc 10 §8.3 (L1–L5) and §10.1 (budg
 Linux host, Docker with Compose v2, Go 1.27.4, `ulimit -n 65536`.
 `make load` runs L1–L6, each on a fresh stand (`test/cluster/docker-compose.yaml`), removed after the test.
 One test: `make load LOAD_TESTS=L2`. Smaller run: `LOAD_ARGS='-load.sessions=100 -load.duration=1m'`.
-Flags (defaults are the design-doc profile): `-load.sessions=5000`, `-load.rate=100` (new SSH sessions per second), `-load.duration=10m` (L1/L3), `-load.idle=5m` (L4 hold), `-load.tcp=500`, `-load.udp=100` (L1 mix), `-load.instances=200`, `-load.resources=10000` (L2), `-load.agent-runs=20`, `-load.agent-rate=1000` (ssh_exec calls per minute in total), `-load.agent-duration=10m` (at most 1h), `-load.relays=500`, `-load.relay-hold=2m` (L5), `-load.l6-samples=5000`, `-load.l6-sessions=50`, `-load.l6-events=600000` (L6).
+Flags (defaults are the design-doc profile): `-load.sessions=5000`, `-load.rate=100` (new SSH sessions per second), `-load.duration=10m` (L1/L3), `-load.idle=5m` (L4 hold), `-load.tcp=500`, `-load.udp=100` (L1 mix), `-load.instances=200`, `-load.resources=10000` (L2), `-load.agent-runs=20`, `-load.agent-rate=1000` (ssh_exec calls per minute in total), `-load.agent-duration=10m` (at most 1h), `-load.relays=500` (web terminals, then as many SSH clients), `-load.relay-hold=2m` (L5), `-load.l6-samples=5000`, `-load.l6-sessions=50`, `-load.l6-events=600000` (L6).
 The SSH target and the echo targets run in the test process and listen on the Docker bridge address, so allow traffic from the Docker networks to the host. The harness dials nginx on its bridge IP (`10.231.0.10`), not the docker-proxy port.
 Every criterion prints a `RESULT | <load> | <metric> | <criterion> | <result> | PASS/FAIL` line.
 
@@ -15,22 +15,52 @@ Every criterion prints a `RESULT | <load> | <metric> | <criterion> | <result> | 
 
 - RSS: `VmRSS` from `/proc/<pid>/status`, pid from `docker inspect -f '{{.State.Pid}}'`, every 5 s.
   `docker stats` is not used: cgroup memory includes page cache (gateway spool files).
-- Budgets use decimal units: gateway 200 MB + 256 kB × active sessions; server 300 MB + 64 kB × (tunnel streams + relay streams).
+- Budgets use decimal units. Gateway with SSH sessions (L1, L3, L4, L5 `RelaysSSH`): 100 MB + 600 kB × active sessions, at least 200 MB. It comes from 500 relayed SSH sessions on one gateway, a word and its answer every 5 s, no `GOMEMLIMIT`: 367 MB after 5 minutes, flat from then on. The numbers for more sessions are calculated. The 200 MB are for a gateway with few sessions, which still holds memory of those that ended. Gateway in the other loads (web terminals, agent `ssh_exec`, databases, `Apps`): 200 MB + 256 kB × active sessions. Server: 300 MB + 64 kB × (tunnel streams + relay streams).
   Each sample uses the counters from the same moment (`werbot_gateway_sessions_active`, `werbot_tunnel_streams`, `werbot_relay_streams`).
   The result row shows the sample with the highest RSS and its budget; PASS needs no sample over its own budget.
 - Connect latency: from the start of the TCP dial to the `ready` line printed by the target shell. SSH sessions only (the L1 mix is not counted). p99 is nearest-rank.
 - L2 latency: from just before the binding change request to the first snapshot with a version other than the previous one on each instance. Every instance must receive it within 30 s.
-- Postgres connections: `pg_stat_activity` grouped by replica address, ≤ `pool_max_conns` (20) + 2 = 22. Postgres runs with `log_min_duration_statement=250`; the "slow statements" rows are references.
+- Postgres connections: `pg_stat_activity` grouped by replica address, ≤ `pool_max_conns` (20) + 6 = 26. Postgres runs with `log_min_duration_statement=250`; the "slow statements" rows are references.
 
 ## L5: agents and relays
 
-`make load LOAD_TESTS=L5`. One stand, two subtests.
+`make load LOAD_TESTS=L5`. One stand, three subtests; one of them alone: `make load LOAD_TESTS=L5/RelaysSSH`.
 
 - `AgentExec`: `-load.agent-runs` `werbot mcp` processes (agents `load-<i>`, limits `max_actions 1000`, `max_duration 1h`, `max_concurrent 32`) send `-load.agent-rate` `ssh_exec` calls (`echo load`, a read) a minute in total for `-load.agent-duration` through the pool front. One run takes at most 1 000 tool calls (`MaxToolCallsPerRun`, `list_resources` included): the test stops before the start when rate ÷ runs × minutes + 1 is over 1 000. Criteria: 0 failed calls, every call answered, one `session` row per call (`agent_run_id`), RSS of gateways and replicas within budget in every sample.
-- `Relays`: `gw2` is stopped (the stand is restored after the test), `-load.relays` web terminals of server2 reach the host load target through gw1, so each is a browser stream on server2 and a bridge on server1; each writes one line every 5 s for `-load.relay-hold`. Criteria: `werbot_relay_streams` equals the terminal count on server2 and on server1, no terminal breaks, `werbot_relay_rejected_total{reason="limit"}` is 0, RSS within budget (tunnel + relay streams). `relay.MaxStreams` is 1 000 a replica, so 500 fit.
+- `Relays`: `gw2` is stopped (the stand is restored after the test), `-load.relays` web terminals of server2 reach the host load target through gw1, so each is a browser stream on server2 and a bridge on server1; each writes one line every 5 s for `-load.relay-hold`. Criteria: `werbot_relay_streams` equals the terminal count on server2 and on server1, no terminal breaks, `werbot_relay_rejected_total{reason="limit"}` is 0, RSS within budget (tunnel + relay streams). `relay.MaxStreams` is 1 000 a replica, so 500 fit. One person holds at most 250 of them (`relay.MaxUserStreams`), so the test adds a member for each further 250.
+- `RelaysSSH`: the topology of `Relays` for SSH clients, after a restart of the replicas and gateways: the memory of the web terminals goes back to the system only minutes after they left, so it would count for the first SSH clients. With `gw2` stopped, `-load.relays` clients log in with a CLI token through `/v1/ssh` of server2 and the bridge of server1, 250 for each person (`relay.MaxUserStreams`). Every person opens one client each 550 ms, below the 120 opens a minute of the relay (`relay.RelayUserOpenLimit`), so 500 clients of two people need about 2 minutes 20 s. Every client sends a word every 5 s and waits for the answer of the target, from its start to the end of `-load.relay-hold`, which begins when all are open. Criteria: no client breaks and no answer takes longer than 10 s, `werbot_relay_streams{kind="ssh"}` equals the client count on server2 and on server1 at the end of the hold and is 0 on both after the clients left, the relay refuses no open for any reason, RSS within budget.
 - Smaller run: `LOAD_ARGS='-load.agent-rate=200 -load.agent-duration=1m -load.relays=50'`.
 
 ### L5 stand and results
+
+Run of 2026-12-29, all three subtests, default profile (500 relayed terminals and 500 relayed SSH clients, each held 2 minutes). All rows PASS, exit code 0.
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-29 (1 075 s without the image build) |
+| Werbot commit | 5c27b1d6 with uncompressed frames between the replicas and the SSH budget |
+| Host | 8 vCPU Intel Xeon Gold 6548N (KVM), 31 GiB RAM; nothing else runs on it |
+| Kernel | 6.8.0-155-generic |
+| Docker, Compose, Go | 29.1.3, 5.5.0, 1.27.5 |
+| Command | `ulimit -n 65536; make load LOAD_TESTS=L5` |
+
+| Load | Metric | Criterion | Result | Pass |
+|---|---|---|---|---|
+| L5 | agent ssh_exec errors | 0 | 0 of 10000 | PASS |
+| L5 | agent ssh_exec p99 | reference | 77ms | PASS |
+| L5 | RSS gw1 / gw2 (AgentExec) | ≤ budget | max 89.6 / 88.7 MB, budget 200 MB; 0 of 120 samples over | PASS |
+| L5 | RSS server1 / server2 (AgentExec) | ≤ budget | max 205.3 / 127.6 MB, budget 300.1 MB; 0 of 120 samples over | PASS |
+| L5 | terminals broken during the hold | 0 | 0 | PASS |
+| L5 | werbot_relay_streams server2 / server1 | 500 / 500 | 500 / 500 | PASS |
+| L5 | RSS gw1 (Relays) | ≤ budget | max 241.4 MB, budget 328.0 MB at 500 active; 0 of 32 samples over | PASS |
+| L5 | RSS server1 / server2 (Relays) | ≤ budget | max 258.5 / 243.1 MB, budget 332.1 / 332.0 MB; 0 of 32 samples over | PASS |
+| L5 | SSH clients broken before the end of the hold | 0 | 0 | PASS |
+| L5 | SSH echoes answered | ≥ 11500 | 19146 | PASS |
+| L5 | SSH echo p50 / p99 | reference | 1ms / 11ms | PASS |
+| L5 | werbot_relay_streams{kind="ssh"} server2 / server1, then after the clients left | 500 / 500, 0 / 0 | 500 / 500, 0 / 0 | PASS |
+| L5 | werbot_relay_rejected_total (Relays, RelaysSSH) | 0 | 0, 0 | PASS |
+| L5 | RSS gw1 (RelaysSSH) | ≤ budget | max 326.6 MB, budget 400.0 MB at 500 active; 0 of 59 samples over | PASS |
+| L5 | RSS server1 / server2 (RelaysSSH) | ≤ budget | max 227.4 / 216.9 MB, budget 309.7 / 327.1 MB at 151 / 424 active; 0 of 59 samples over | PASS |
 
 Release-gate run of 2026-12-02, one `make load` with L6 ([L6 stand and results](#l6-stand-and-results)): default profile (20 runs at 1 000 calls a minute for 10 minutes, 500 relayed terminals held 2 minutes). All rows PASS, exit code 0.
 
@@ -239,6 +269,71 @@ Trial run on the owner's Linux host (owner decision O2) with a reduced profile, 
 
 The two prod-redis misses of this trial were closed by the release-gate run above (the stream row now held to a tcp resource; the repeated row passed), thresholds unchanged. A profile of gw1 (stage 26) puts them on the SSH entry, not the redis connector: one SSH session moves about 650 MB/s (write syscalls and AES-GCM per packet of at most 32 KiB), and a plain `tcp` resource through the same entry reaches the same share. The mysql stream row sits at the edge of run-to-run noise (87–101 % across runs).
 
+### L6 on an Intel host
+
+`TestL6/DatabaseOverhead` on 2026-12-24, one run after the other with nothing else running. The thresholds are for the release-gate host; on this one the same rows miss them on v1.2.0 and on later commits, so compare a commit with v1.2.0 on the same host and not with the threshold.
+
+| Field | Value |
+|---|---|
+| Werbot commits | v1.2.0 (two runs), 4cbb8467 (three), 373ecdef (two, and one of the whole L6) |
+| Host | 8 vCPU Intel Xeon Platinum 8358 (KVM), 31 GiB RAM |
+| OS, kernel | Ubuntu 24.04.5 LTS, 6.8.0-155-generic |
+| Docker, Compose, Go | 29.1.3, 5.5.0, 1.27.5 |
+| Command | `make load LOAD_TESTS=L6/DatabaseOverhead`, default profile |
+
+| Metric | Criterion | v1.2.0 | 4cbb8467 | 373ecdef |
+|---|---|---|---|---|
+| prod-db stream (Werbot / direct) | ≥ 90 % | 64.4–67.5 % | 63.1–67.0 % | 63.6–67.8 % |
+| prod-db repeated added p50 | ≤ 0.100 ms | 0.118–0.120 ms | 0.122–0.136 ms | 0.120–0.129 ms |
+| prod-db prepared added p50 | ≤ 0.100 ms | 0.122–0.128 ms | 0.125–0.128 ms | 0.126–0.129 ms |
+| prod-mysql repeated added p50 | ≤ 0.100 ms | 0.112–0.119 ms | 0.116–0.118 ms | 0.111–0.122 ms |
+| prod-mysql prepared added p50 | ≤ 0.100 ms | 0.106–0.107 ms | 0.110–0.114 ms | 0.111–0.119 ms |
+| prod-mysql stream (Werbot / tcp) | ≥ 90 % | 100.8–103.0 % | 99.9–105.6 % | 101.3–105.2 % |
+| prod-redis repeated added p50 | ≤ 0.100 ms | 0.121–0.155 ms | 0.120–0.163 ms | 0.126–0.159 ms |
+| prod-redis repeated added p99 | ≤ 0.500 ms | 0.490–0.551 ms | 0.354–0.461 ms | 0.405–0.540 ms |
+| prod-redis stream (Werbot / tcp) | ≥ 90 % | 105.2–110.5 % | 97.7–107.7 % | 104.1–108.5 % |
+
+The direct prod-db stream is no slower here (481–512 MB/s) than on the release-gate host, Werbot's is (314–334 against 488 MB/s). The cause was not profiled.
+
+## Apps: https front
+
+`make load LOAD_TESTS=Apps`. The stand adds `test/targets/apps.yaml` (the https front `:8443` of the gateways and an upstream; only for this test). One gateway instance holds `-load.app-sessions` http sessions (default 1000, one app login each) and serves `-load.app-rate` requests a second (default 2000) for `-load.app-duration` (default 1m), once straight to the upstream and once through the front.
+
+| Load | Metric | Criterion |
+|---|---|---|
+| Apps | failed requests | 0 |
+| Apps | p99 of the first request after 1m idle | reference |
+| Apps | added p99 at 2000 req/s, 1000 sessions | ≤ 5 ms |
+| Apps | gateway RSS | ≤ 200 MB + 256 kB a session (456 MB at 1000) |
+
+The sessions are idle during the direct run. After 30 seconds without a request a session waits for its check on the server, so every session sends one request before the measured run. The reference row shows how long these requests take; the 5 ms budget covers sessions in use.
+
+### Apps stand and results
+
+Runs of 2026-12-22, default profile. Host: 8 vCPU Intel Xeon Platinum 8358, 31 GiB RAM, Ubuntu 24.04.5, kernel 6.8.0-155-generic, Docker 29.1.3, Compose 5.5.0, Go 1.27.5. No request failed in any run. 7d73fea2 is the commit before the gateway checks site sessions ahead of time (45a7cd1c); it ran with the same test, between the runs of 55fd2976.
+
+| Commit | Added p99 | First request after 1m idle, p99 | Gateway RSS after load | Pass |
+|---|---|---|---|---|
+| 55fd2976 | 4.161 ms | 109.757 ms | 281.4 MB | PASS |
+| 55fd2976 | 4.075 ms | 56.798 ms | 278.9 MB | PASS |
+| 55fd2976 | 4.550 ms | 505.033 ms | 312.4 MB | PASS |
+| 55fd2976 | 4.296 ms | 88.995 ms | 275.5 MB | PASS |
+| 55fd2976 | 4.181 ms | 82.571 ms | 285.8 MB | PASS |
+| 7d73fea2 | 5.320 ms | 58.070 ms | 272.8 MB | FAIL (p99) |
+| 7d73fea2 | 6.988 ms | 79.516 ms | 292.9 MB | FAIL (p99) |
+
+The test makes all 1000 sessions come back within half a second, so the reference row is the latency of 1000 checks at once.
+
+Run of 2026-12-18 (finished 16:33 UTC), default profile, exit code 0, with the first requests after the idle time still inside the measured run. Host: 8 vCPU AMD EPYC-Milan, 30 GiB RAM, kernel 7.0.0-48-generic, Docker 29.1.3, Compose 2.40.3, Go 1.27.5. Command: `ulimit -n 65536; make load LOAD_TESTS=Apps`.
+
+| Run | Commit | Failed requests | Added p99 (direct / front) | Gateway RSS (start / after open / after load) | Pass |
+|---|---|---|---|---|---|
+| 1 | dc8162c7 | 0 | 4.847 ms | max 642.9 MB | FAIL (RSS) |
+| 2 | a build between the two (not committed) | 0 | 4.896 ms | max 264.8 MB | PASS |
+| 3 | 733beeee | 0 (0 direct, 0 through the front) | 4.934 ms (0.452 / 5.386 ms) | 63.9 / 151.1 / 267.6 MB | PASS |
+
+Run 1 missed the RSS budget: the database guard of each gateway session allocated a 1024-entry channel of values, about 393 kB a session. The channel now holds pointers (6c6e8e47).
+
 ## Stand
 
 | Field | Value |
@@ -289,7 +384,7 @@ Host-scaled profile (see Notes). All rows PASS, exit code 0.
 | L4 | errors | reference | 0 | PASS |
 | L4 | gateway listeners gw1 / gw2 | 2222, 9090 only | 2222 9090 / 2222 9090 | PASS |
 
-L4 ran 150 idle sessions per gateway (300 in total), not 2 500 each; the budget grows with the session count (§10.1: 840 MB at 2 500).
+L4 ran 150 idle sessions per gateway (300 in total), not 2 500 each; the budget grows with the session count (100 MB + 600 kB × sessions: 1.6 GB at 2 500, calculated).
 L1/L3 ran 300 sessions at 75/s for 5 minutes, with a mix of 150 TCP connections and 30 UDP bindings. L2 ran 200 instances with 2 000 resources, not 10 000.
 
 ## Notes

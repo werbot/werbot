@@ -92,6 +92,25 @@ func TestSSOCallbackErrorRedirect(t *testing.T) {
 	assert.Zero(t, s.count("SELECT count(*) FROM audit_event WHERE action = 'auth.login'"))
 }
 
+// TestSSOBusySignIn: when others hold up the sign-in the login page says so, not that the
+// identity provider refused it. The browser has the reason only.
+func TestSSOBusySignIn(t *testing.T) {
+	s := newStand(t, false, "bob@example.com")
+	b := s.browser()
+	s.start(b, "/requests")
+	tx, err := s.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer tx.Rollback(context.Background()) //nolint:errcheck // a no-op after the one below
+	_, err = tx.Exec(t.Context(), "SELECT FROM membership WHERE user_id = $1 FOR UPDATE", s.bob)
+	require.NoError(t, err)
+	res := s.callback(b, "ok")
+	assert.Equal(t, "/login?error=busy", res.Location)
+	_, ok := s.session(res)
+	assert.False(t, ok)
+	require.NoError(t, tx.Rollback(t.Context()))
+	assert.Equal(t, "/requests", s.callback(b, "ok").Location, "the next path is kept")
+}
+
 func TestSSORejectsExternalNext(t *testing.T) {
 	s := newStand(t, false, "bob@example.com")
 	for next, want := range map[string]string{"/requests?x=1": "/requests?x=1", "//evil.test/x": "/",
@@ -145,20 +164,21 @@ func TestSSOCallbackLogsNoBody(t *testing.T) {
 }
 
 func TestSSORateLimited(t *testing.T) {
-	dbtest.FreshRateWindow()
 	s := newStand(t, false, "bob@example.com")
+	dbtest.OneRateWindow(t, s.app)
 	res := s.start(s.browser(), "/")
 	require.Equal(t, "https://idp.test/sso", res.Location, "control")
-	for range identity.LoginPerIP - 1 {
-		_, err := rate.Allow(context.Background(), s.pool, "login:ip:invalid IP", identity.LoginPerIP, time.Minute)
+	for range identity.LoginPerIP - 2 {
+		_, err := rate.Allow(context.Background(), s.app, "login:ip:invalid IP", identity.LoginPerIP, time.Minute)
 		require.NoError(t, err)
 	}
+	require.Equal(t, "https://idp.test/sso", s.start(s.browser(), "/").Location, "the last one within the limit")
 
 	assert.Equal(t, loginFailed, s.start(s.browser(), "/").Location)
 	unknown := s.do(s.browser(), mustGet(t, s.srv.URL+"/api/sso/nope/x/start"))
 	assert.Equal(t, loginFailed, unknown.Location, "counted before the kind is resolved")
 	assert.Equal(t, loginFailed, s.callback(s.browser(), "ok").Location)
-	assert.Len(t, s.conn.begun, 1, "the limited start never reaches the connector")
+	assert.Len(t, s.conn.begun, 2, "the limited start never reaches the connector")
 	assert.Zero(t, s.count("SELECT count(*) FROM user_session"))
 }
 

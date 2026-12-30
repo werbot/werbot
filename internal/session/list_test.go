@@ -5,13 +5,16 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/session"
 )
 
@@ -19,6 +22,7 @@ import (
 // started an hour apart in that order) and org B with one session.
 type listEnv struct {
 	pool    *pgxpool.Pool
+	sys     *pgxpool.Pool // werbot_system: test SQL
 	svc     *session.Service
 	a, b    dbtest.Fixture
 	ids     [3]uuid.UUID // member, otherMember, admin
@@ -29,11 +33,11 @@ type listEnv struct {
 func newListEnv(t *testing.T) listEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	e := listEnv{pool: pool, svc: session.New(pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool),
+	e := listEnv{pool: pool, sys: dbtest.SystemPool(t, pool), svc: session.New(pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool),
 		started: time.Now().Add(-10 * time.Hour).Truncate(time.Second)}
 	for i, u := range []uuid.UUID{e.a.MemberID, e.a.OtherMemberID, e.a.AdminID} {
 		e.ids[i] = e.a.StartSession(t, pool, u)
-		_, err := pool.Exec(t.Context(), "UPDATE session SET started_at = $2 WHERE id = $1", e.ids[i], e.started.Add(time.Duration(i)*time.Hour))
+		_, err := e.sys.Exec(t.Context(), "UPDATE session SET started_at = $2 WHERE id = $1", e.ids[i], e.started.Add(time.Duration(i)*time.Hour))
 		require.NoError(t, err)
 	}
 	e.idB = e.b.StartSession(t, pool, e.b.MemberID)
@@ -83,7 +87,7 @@ func TestListSessionsFilters(t *testing.T) {
 		require.NoError(t, err)
 		return ids(items)
 	}
-	_, err := e.pool.Exec(t.Context(), "UPDATE session SET ended_at = now(), end_reason = 'client_closed' WHERE id = $1", e.ids[1])
+	_, err := e.sys.Exec(t.Context(), "UPDATE session SET ended_at = now(), end_reason = 'client_closed' WHERE id = $1", e.ids[1])
 	require.NoError(t, err)
 
 	assert.Equal(t, []uuid.UUID{e.ids[1]}, list(session.ListFilter{UserID: &e.a.OtherMemberID}))
@@ -116,12 +120,12 @@ func TestListSessionsPagination(t *testing.T) {
 	assert.Equal(t, []uuid.UUID{e.ids[0]}, ids(items))
 	assert.Zero(t, next)
 
-	_, _, total, err := e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 2, PageSize: 2})
+	last, err := e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 2, PageSize: 2})
 	require.NoError(t, err)
-	assert.Equal(t, 3, total, "the count spans every page")
-	_, _, total, err = e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 9, PageSize: 2})
+	assert.Equal(t, 3, last.Total, "the count spans every page")
+	last, err = e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 9, PageSize: 2})
 	require.NoError(t, err)
-	assert.Zero(t, total, "past the last page")
+	assert.Zero(t, last.Total, "past the last page")
 }
 
 func TestListSessionsInvalid(t *testing.T) {
@@ -140,7 +144,7 @@ func TestListSessionsInvalid(t *testing.T) {
 
 func TestListSessionsKeepsDeletedHistory(t *testing.T) {
 	e := newListEnv(t)
-	_, err := e.pool.Exec(t.Context(), "DELETE FROM resource WHERE id = $1", e.a.ResourceID)
+	_, err := e.sys.Exec(t.Context(), "DELETE FROM resource WHERE id = $1", e.a.ResourceID)
 	require.NoError(t, err)
 	items, _, err := e.svc.ListSessions(t.Context(), e.a.Principal(e.a.OwnerID), session.ListFilter{})
 	require.NoError(t, err)
@@ -186,7 +190,7 @@ func TestListSessionsPageSize(t *testing.T) {
 
 func TestListSessionsTiebreak(t *testing.T) {
 	e := newListEnv(t)
-	_, err := e.pool.Exec(t.Context(), "UPDATE session SET started_at = $1 WHERE org_id = $2", e.started, e.a.OrgID)
+	_, err := e.sys.Exec(t.Context(), "UPDATE session SET started_at = $1 WHERE org_id = $2", e.started, e.a.OrgID)
 	require.NoError(t, err)
 	items, _, err := e.svc.ListSessions(t.Context(), e.a.Principal(e.a.OwnerID), session.ListFilter{})
 	require.NoError(t, err)
@@ -197,13 +201,13 @@ func TestListSessionsTiebreak(t *testing.T) {
 
 func TestListSessionsDeletedUserAndGateway(t *testing.T) {
 	e := newListEnv(t)
-	_, err := e.pool.Exec(t.Context(), "DELETE FROM users WHERE id = $1", e.a.MemberID)
+	_, err := e.sys.Exec(t.Context(), "DELETE FROM users WHERE id = $1", e.a.MemberID)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(t.Context(), "UPDATE resource SET gateway_id = NULL WHERE id = $1", e.a.ResourceID)
+	_, err = e.sys.Exec(t.Context(), "UPDATE resource SET gateway_id = NULL WHERE id = $1", e.a.ResourceID)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(t.Context(), "DELETE FROM gateway_instance WHERE gateway_id = $1", e.a.GatewayID)
+	_, err = e.sys.Exec(t.Context(), "DELETE FROM gateway_instance WHERE gateway_id = $1", e.a.GatewayID)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(t.Context(), "DELETE FROM gateway WHERE id = $1", e.a.GatewayID)
+	_, err = e.sys.Exec(t.Context(), "DELETE FROM gateway WHERE id = $1", e.a.GatewayID)
 	require.NoError(t, err)
 	s, err := e.svc.GetSession(t.Context(), e.a.Principal(e.a.OwnerID), e.ids[0])
 	require.NoError(t, err)
@@ -228,7 +232,7 @@ func TestListSessionsNonAdminRoleSeesOwn(t *testing.T) {
 func TestListSessionsFrontLive(t *testing.T) {
 	e := newListEnv(t)
 	exec := func(sql string, args ...any) {
-		_, err := e.pool.Exec(t.Context(), sql, args...)
+		_, err := e.sys.Exec(t.Context(), sql, args...)
 		require.NoError(t, err)
 	}
 	exec("UPDATE session SET front = 'web' WHERE id = $1", e.ids[0])
@@ -250,4 +254,28 @@ func TestListSessionsFrontLive(t *testing.T) {
 	s, err := e.svc.GetSession(t.Context(), e.a.Principal(e.a.MemberID), e.ids[0])
 	require.NoError(t, err)
 	assert.Equal(t, [2]any{"web", true}, [2]any{s.Front, s.Live})
+}
+
+// TestListEndRequested: whoever sees a session sees that somebody asked to end it, also
+// when its gateway is away, until it is over.
+func TestListEndRequested(t *testing.T) {
+	e := newTermEnv(t)
+	h := session.NewSessionHandler(e.svc, nil)
+	requested := func(role string, user uuid.UUID, ids ...uuid.UUID) (got []bool) {
+		t.Helper()
+		ctx := principal.With(t.Context(), principal.Principal{UserID: user, OrgID: e.a.OrgID, Role: role})
+		for _, id := range ids {
+			one, err := h.GetSession(ctx, connect.NewRequest(&werbotv1.SessionServiceGetSessionRequest{Id: id.String()}))
+			require.NoError(t, err)
+			got = append(got, one.Msg.GetSession().GetEndRequested())
+		}
+		return got
+	}
+	e.exec(t, "UPDATE session SET terminate_requested_at = now(), started_at = now() - interval '1 hour' WHERE id = $1", e.mine)
+	assert.Equal(t, []bool{true, false}, requested(principal.RoleOwner, e.a.OwnerID, e.mine, e.foreign))
+	e.lose(t)
+	assert.Equal(t, []bool{true, false}, requested(principal.RoleOwner, e.a.OwnerID, e.mine, e.foreign), "the gateway is away")
+	assert.Equal(t, []bool{true}, requested(principal.RoleMember, e.a.MemberID, e.mine))
+	e.settle(t)
+	assert.Equal(t, []bool{false}, requested(principal.RoleOwner, e.a.OwnerID, e.mine), "it is over")
 }

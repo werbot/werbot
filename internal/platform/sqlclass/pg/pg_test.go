@@ -164,8 +164,8 @@ func TestConcurrentClassify(t *testing.T) {
 		want[i] = classify(tc.sql)
 	}
 	var wg sync.WaitGroup
-	errs := make(chan string, 64)
-	for range 64 {
+	errs := make(chan string, cap(sem))
+	for range cap(sem) { // more would wait for a parser, which has a limit: TestPoolBusyIsOpaque
 		wg.Go(func() {
 			for j := range 100 {
 				i := j % len(statementCases)

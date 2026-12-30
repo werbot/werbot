@@ -13,6 +13,12 @@ A member asks for access in the web UI (**Requests**, **New request**) or with [
 
 A request is possible only when an approval policy matches it. `werbot ls` and the API (`ListAccessibleResources`) mark such resources: `ACCESS` is `yes` for resources you can open now and `request` for resources you can ask for. `werbot ssh`, `ssh-config` and `connect` use only the resources you can open.
 
+Where a module of an Enterprise build takes part in new requests (ITSM, on-call), only some requests are created at the same time ([scaling.md](scaling.md#postgresql)). The next ones wait up to 5 seconds and are then refused with `too many calls of this kind at the moment, nothing has changed, try again later`. Break-glass requests do not wait for the others; a person creates one of them at a time.
+
+One person can make 300 requests a minute in an organization ([mfa.md](mfa.md#rate-limits)); the next one is refused with `too many requests for approval, try again in a minute`. The approvals that a rule asks for on a request to a [web application](apps.md) or on a [command in a cluster](kubernetes-sessions.md#rules-and-approvals) count in the same 300; past them the request or the command does not run and nobody is asked.
+
+A request of a person with [support access](support-access.md) always waits for a person of the organization, also where the policy would approve it by itself. Break-glass is refused to them.
+
 A request is `pending` until an approver decides or it expires. The requester can cancel it while it is pending. An approved request creates one grant per resource; a grant ends at its `expires_at`, on revoke or under a lock. Every step is audited: `access.request.create`, `access.request.approve`, `access.request.deny`, `access.request.cancel`, `approval.expire`, `access.grant.create` and `access.grant.revoke`.
 
 With a module of an Enterprise build that computes risk, a request carries `risk` (0–100): the module sets `approval.risk` when the request is created and it never changes afterwards. The API returns it as `AccessRequest.risk` (unset when no module computed it, `internal/access/rpc_requests.go:241`), and the request drawer shows it as a **Risk** badge, red from 70.
@@ -20,8 +26,9 @@ With a module of an Enterprise build that computes risk, a request carries `risk
 Emails:
 
 - `access_request` goes to every possible approver of a new request, with a link to `<WERBOT_WEB_URL>/requests?id=<id>`.
+- After 5 `access_request` emails from one requester to one approver within 10 minutes, the approver gets one `access_requests_waiting` email every 2 minutes instead of one for each further request. It says how many requests of the requester wait for the approver at that moment; when none does, there is no email. The requests of an agent count for its sponsor. All requests are on **Requests** at once.
 - `access_decision` goes to the requester when a request is approved or denied.
-- `break_glass` goes to every owner and admin when someone uses break-glass.
+- `break_glass` goes to every owner and admin when someone uses break-glass, always at once.
 
 ## Request ticket
 
@@ -47,7 +54,7 @@ Owners and admins manage approval policies on **Policies**, **Approvals** (`Appr
 | `mode` | `manual` (an approver decides) or `auto` (approved at once). |
 | `max_duration` | Longest grant, 1 minute to 14 days, default 8 hours. |
 | `require_reason` | The request must give a reason. |
-| `four_eyes` | The sponsor of an agent never approves that agent's commands. |
+| `four_eyes` | The sponsor of an agent never decides that agent's requests: commands, queries, HTTP requests, plans and access requests. A request that nobody else can decide is refused. Without it the sponsor decides only [while nobody else can](#sponsors-of-agents). It also stops the [on-call auto vote](#votes-and-approval-rules). |
 | `break_glass` | The policy allows break-glass requests. |
 | `chat_approve` | Approvers may decide requests under this `manual` policy from a chat ([chat approvals](#chat-approvals)). Off by default; `auto` policies ignore it. |
 | `auto_condition` | A Cedar condition that approves access requests under this `manual` policy without a vote ([auto-approval conditions](#auto-approval-conditions)). Unset by default. |
@@ -60,12 +67,24 @@ When several policies match one request:
 
 Rules that no policy changes:
 
-- **No self-approval.** Nobody approves or denies their own access request.
+- **No self-approval.** Nobody approves or denies a request they made themselves. For a request of an agent this holds for its sponsor, with [one exception](#sponsors-of-agents).
 - **Nobody to ask.** When no one but the requester could approve (for example, the only owner asks for access), the request is refused with `no one can approve this request` and nothing is stored.
-- **Decision time.** A decision checks the policies again against the current resources. Owners and admins may deny any request.
+- **Decision time.** A decision checks the policies again against the current resources. Owners and admins may deny any request but their own; an agent's request counts as its sponsor's.
 - **Timeout is a denial.** A pending request past its deadline (`request_pending_ttl`) becomes `expired` and never turns into an approval. The `approval.expire` job (River `maintenance` queue, every minute) marks such requests; an approval that reaches the server after the deadline fails.
 - **Commands.** A command approval (an `approval` command rule or custom policy, [policies.md](policies.md#command-approvals)) is never approved automatically. Without a matching policy owners and admins decide. It waits `command_approval_ttl`.
-- **Agents.** An AI agent asks through its sponsor: its access request needs a policy with `all_agents` among the requesters, and the grant belongs to the sponsor, so it also opens the resource to the sponsor's own sessions. Its command approvals go to the sponsor's approvers ([agents.md](agents.md#access-requests)).
+- **Agents.** An AI agent asks through its sponsor: its access request needs a policy with `all_agents` among the requesters, and the grant belongs to the sponsor, so it also opens the resource to the sponsor's own sessions. The approvers of those policies also decide its commands; without such a policy the owners and admins do ([agents.md](agents.md#command-approvals)).
+
+### Sponsors of agents
+
+The sponsor of an agent decides the agent's request, an access request included, only when all of these hold:
+
+- The policies make the sponsor an approver.
+- No other enabled member could approve it. An owner or admin who may only deny does not count, and an approver that a module added does.
+- No matching policy sets `four_eyes` or has a [module rule](#votes-and-approval-rules).
+
+So in an organization with one owner and no other approver the owner decides for their own agents. As soon as a second approver exists, only that person decides, for waiting requests too. When the second one is disabled or removed, the decision goes back to the sponsor.
+
+Werbot looks at each resource of a plan or of a request by labels alone. When the resources have different approvers and nobody but the sponsor covers all of them, the request is refused with `no one can approve this request`. The agent then has to ask for each resource. To rule the exception out, set `four_eyes` on policies with `all_agents` among the requesters.
 
 ### Auto-approval conditions
 
@@ -92,13 +111,14 @@ Every approve or deny is a **vote**: one row per person and request in `approval
 
 ### Verified emails
 
-Modules that match people by email, such as on-call, trust only a **verified** email (`users.email_verified_at`; `Identity.UserByVerifiedEmail` finds the enabled member of the organization with that verified email). An email becomes verified when its owner proves the mailbox:
+Modules that match people by email, such as on-call, and the [cloud consoles that go by the email](idp-consoles.md#consoles-that-need-a-verified-email) trust only a **verified** email (`users.email_verified_at`; `Identity.UserByVerifiedEmail` finds the enabled member of the organization with that verified email). An email becomes verified when its owner proves the mailbox:
 
-- accepting an invite sent to it (`internal/identity/verified.go:25`, called by `AcceptInvite`);
-- resetting the password through a link sent to it, while it is still the user's email (`internal/identity/reset.go:72`);
-- signing in through an identity provider that vouches for it and gives the user's own email (`internal/identity/external.go:98`). OIDC providers vouch with the `email_verified` claim; Microsoft Entra ID sends no such claim, so its logins verify nothing. SAML and LDAP connectors treat any email the IdP or directory returns as verified.
+- accepting an invite sent to it (`internal/identity/verified.go:27`, called by `AcceptInvite`);
+- resetting the password through a link sent to it, while it is still the user's email (`internal/identity/reset.go:70`);
+- signing in through an identity provider of the organization that verified the domain of the address, or of the only organization, that vouches for it and gives the user's own email (`internal/identity/external.go:108`). OIDC providers vouch with the `email_verified` claim; Microsoft Entra ID sends no such claim, so its logins verify nothing. SAML and LDAP connectors treat any email the IdP or directory returns as verified.
+- following the link mailed to a new email set on **Profile** (`ConfirmEmailChange`, `internal/identity/email_change.go`).
 
-Changing the email on **Profile** clears the verification (`internal/identity/queries/core.sql:76`). Setup, SCIM provisioning and user creation alone leave it unverified.
+A new email on **Profile** takes effect only through that link, so it is always verified. Setup, SCIM provisioning and user creation alone leave it unverified. Marks set before this rule, or while the installation had one organization, stay.
 
 ### Chat approvals
 
@@ -110,16 +130,18 @@ An Enterprise build with the `chatops` feature posts approvals to Slack, Microso
 
 Without `chat_approve` the vote is refused with `chat approval is disabled by policy` before every other eligibility check (`internal/access/decide.go:74`), so an owner or admin cannot deny from a chat either; the message then carries only a link to the request. A refused vote changes nothing. A person votes once per request, so whoever approved from a chat cannot deny the same request later, in the chat or on **Requests**.
 
+After 5 messages about the requests of one person to one approver, or to the shared chat, within 10 minutes, a channel sends that approver or chat one summary every 2 minutes instead of a message for each further request. It names the requester, says how many requests wait at that moment and links to the list on **Requests**; when none waits, or the organization is not active, there is no summary. Requests in a summary have no buttons in the chat. The requests of an agent count for its sponsor, and each channel counts by itself. Break-glass always has its own message at once.
+
 Owners and admins turn `chat_approve` on in the policy form on **Policies**, **Approvals**. The checkbox shows only with the `chatops` feature; turning it on asks for a confirmation that approvers will decide without MFA, and saving needs fresh MFA like every policy change. `approval_policy.create` and `approval_policy.update` audit its value.
 
 ## Plan approvals
 
 An agent that reaches an `approval` step can ask for all its steps at once with `propose_plan` ([mcp-remote.md](mcp-remote.md#propose_plan)). The plan is one pending approval of kind `plan` on **Requests**. Rules:
 
-- **Who decides.** Only someone allowed to approve every step, including the steps the policy allows or denies. `four_eyes` on any step bars the sponsor of the agent. Those who may approve get the request email; no decision email is sent for a plan.
+- **Who decides.** Only someone allowed to approve every step, including the steps the policy allows or denies. The sponsor of the agent may only [while nobody else can](#sponsors-of-agents) decide any of the steps. A plan whose steps have different approvers, and none for all of them, is refused. Those who may approve get the request email; no decision email is sent for a plan.
 - **What it covers.** Only steps whose decision at proposal time was `approval`, in the same run and on the same resource. The decision of each step is fixed when the plan is proposed. `allow` steps need no approval and `deny` steps stay denied.
-- **Exact match.** A step matches the exact canonical text: a command as given, a query in the gateway's canonical form. A change of that text changes the match, so the step asks for a new approval (fail-safe). That includes `USE <db>` on MySQL, `SELECT <n>` on Redis and another `$db` on MongoDB.
-- **Duration.** The plan covers its steps from approval until its `ttl` (`1m` to `1h`, default `1h`), and only for its own run. A pending plan waits at most `request_pending_ttl`, or until its run ends if that is sooner.
+- **Exact match.** A step matches the exact canonical text: a command as given, a query in the gateway's canonical form, a request of a `site` as method, canonical path, query sorted by key and the SHA-256 of its body. A change of that text changes the match, so the step asks for a new approval (fail-safe). That includes `USE <db>` on MySQL, `SELECT <n>` on Redis and another `$db` on MongoDB.
+- **Duration and repeats.** The plan covers its steps from approval until its `ttl` (`1m` to `1h`, default `1h`) or the end of its run, whichever comes first, and only for its own run. Until then the run may repeat a covered step any number of times without a new approval: who approves "create a server" allows several. A shorter `ttl` narrows this. The gateway decides every repeat on its current policy, so a lock or a new `deny` rule still stops it. An approval of a single operation works the same way for 10 minutes after the decision ([agents.md](agents.md#command-approvals)). A pending plan waits at most `request_pending_ttl`, or until its run ends if that is sooner.
 
 ## Organization settings
 
@@ -141,6 +163,7 @@ Break-glass is emergency access without waiting for an approver. It needs a poli
 - The reason is required; the grant lasts at most 1 hour (1 hour when no duration is given).
 - The request is approved at once and audited as `access.break_glass`; owners and admins get the `break_glass` email.
 - Sessions under a break-glass grant are recorded as usual, and their `session.start` audit event carries `data.break_glass = true`.
+- One person can make 30 break-glass requests a minute in an organization, apart from the 300 other requests ([mfa.md](mfa.md#rate-limits)). All agents of a person share 30 more. The next one is refused with `too many requests for approval, try again in a minute`. The first refusal of a minute is audited as `access.request.limit`, the others are not.
 - The grant is marked `needs_review`. An owner or admin reviews it on **Requests** (`ReviewBreakGlass`, audited as `access.break_glass.review`). The grant owner never reviews their own break-glass.
 
 ## Grants
@@ -157,7 +180,7 @@ A lock refuses access at once, above every binding and grant. Owners and admins 
 | `team` | Every gateway session of the team's members. |
 | `resource` | Every session to the resource. |
 | `grant` | The grant opens nothing while the lock lasts. |
-| `cli_session` | Connections made with the certificates of that CLI session, and new certificates for it (`cli session is locked`). Other logins of the same user keep working. |
+| `cli_session` | Connections made with the certificates of that CLI session, and new certificates for it (`cli session is locked`). Also the sessions of its tokens on [web applications](apps.md#ci-and-agents) and [clusters](kubernetes.md#tokens-sessions-and-access), and new cluster tokens. Other logins of the same user keep working. |
 | `agent` | Every run of one AI agent ([agents.md](agents.md#kill-switch)). |
 | `agent_run` | One run of an agent. |
 | `agents_of_user` | Every agent of one sponsor; the sponsor's own sessions keep working. |
@@ -169,7 +192,7 @@ Locks are audited as `lock.create` and `lock.delete`.
 
 ### Revoking a CLI session
 
-Revoking a CLI session (Profile, CLI sessions, or `logout`) refuses its next API request and its next gateway connection, but open connections made with its certificate keep running. To end them too, lock the CLI session on the **Locks** page or with `LockService` (`target_type = cli_session`). The CLI session id is the target of its `cli_session.revoke` event on the **Audit** page (hover the short id to see all of it). See [security.md](security.md#cli-sessions-and-user-certificates).
+Revoking a CLI session (Profile, CLI sessions, or `logout`) refuses its next API request and its next gateway connection, but open connections made with its certificate keep running, as do open watches of a cluster it signed in to; requests to a cluster are refused within 30 seconds. To end them too, lock the CLI session on the **Locks** page or with `LockService` (`target_type = cli_session`). The CLI session id is the target of its `cli_session.revoke` event on the **Audit** page (hover the short id to see all of it). See [security.md](security.md#cli-sessions-and-user-certificates).
 
 ## Ending sessions
 
@@ -178,10 +201,15 @@ The gateway checks every open session again whenever its policy changes and when
 | Event | Session ends within | `end_reason` |
 | --- | --- | --- |
 | A grant expires | 1 s after `expires_at` | `access_revoked` |
-| A grant is revoked | 2 s | `access_revoked` |
-| A lock is created | 2 s | `access_revoked` |
-| `strict` lock mode, tunnel down | 60 to 65 s after the tunnel loss (checked every 5 s) | `policy_stale` |
+| A grant is revoked | usually 2 s | `access_revoked` |
+| A lock is created | usually 2 s | `access_revoked` |
+| `strict` lock mode, tunnel down | 60 to 65 s after the gateway notices the tunnel loss (checked every 5 s) | `policy_stale` |
+| The [installation waits for its confirmation](failure-modes.md#gateways-and-sessions-while-the-installation-waits) | The same, with both lock modes | `policy_stale` |
+| A [support access](support-access.md) ends at its time | At that time, also without the tunnel | `support_access` |
+| A support access is revoked | 2 s | `terminated` or `access_revoked` |
 
+- When the access ends, the gateway closes its connection to the target and sends no more input. It cannot take back what the machine of the target has already received: a program there that reads slowly can go on reading such input for some tens of seconds.
+- A revoked grant and a new lock reach the gateway with the next policy snapshot; in a very large organization this can take more than 10 seconds ([scaling.md](scaling.md#postgresql)).
 - Expiry uses a timer on the gateway, set from the last snapshot. It fires even when the server is unreachable.
 - The gateway compares whole seconds: a grant ends at the second of its `expires_at`, never later.
 - Expiry is measured by the gateway clock. Keep the gateway hosts on NTP ([gateway.md](gateway.md#lock-mode-and-clock)).
@@ -191,7 +219,9 @@ The gateway checks every open session again whenever its policy changes and when
 Revokes and locks reach a gateway through its tunnel. While the tunnel is down, a gateway cannot learn about them:
 
 - `best_effort` (default): open sessions keep running on the last snapshot until the tunnel is back. Grant expiry still ends sessions on time.
-- `strict`: when the tunnel has been down for more than 60 seconds, the gateway ends every session with `policy_stale`. The gateway checks every 5 seconds, so sessions end 60 to 65 seconds after the loss. A reconnect resets the wait.
+- `strict`: when the tunnel has been down for more than 60 seconds, the gateway ends every session with `policy_stale`. The gateway checks every 5 seconds, so sessions end 60 to 65 seconds after it notices the loss: at once when the connection closes, within 25 seconds when the line goes silent. A reconnect resets the wait.
+
+While the server waits for the [confirmation of the installation](failure-modes.md#gateways-and-sessions-while-the-installation-waits), gateways on other hosts have no tunnel either, and open sessions end as with `strict`. A revoke or a lock from this time is stored, and the web UI says that these gateways do not have it yet.
 
 New sessions are refused while the tunnel is down in both modes ([failure-modes.md](failure-modes.md)).
 

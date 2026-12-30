@@ -45,7 +45,7 @@ func nextID(t *testing.T, ch <-chan uuid.UUID) uuid.UUID {
 func TestTunnelDispatchesCommands(t *testing.T) {
 	e := newTunnelEnv(t, nil, time.Hour)
 	opened, ended := make(chan uuid.UUID, 4), make(chan uuid.UUID, 4)
-	e.c.onOpenStream = func(id uuid.UUID) { opened <- id }
+	e.c.onOpenStream = func(o streamOpen) { opened <- o.Ticket }
 	e.c.onTerminate = func(id uuid.UUID) { ended <- id }
 	e.run(t, nil)
 	open := func(id string) *gatewayv1.ConnectResponse {

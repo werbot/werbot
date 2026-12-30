@@ -1,5 +1,5 @@
 // Package shellclass sorts a shell command line into risk classes (read,
-// write, destructive, privilege, secrets, egress, opaque). It parses the
+// write, destructive, privilege, secrets, egress, opaque, admin). It parses the
 // command with mvdan.cc/sh and walks the syntax tree; anything it cannot
 // parse or does not recognise is opaque (fail-closed).
 package shellclass
@@ -17,7 +17,8 @@ import (
 // Class is a risk class of a shell command.
 type Class string
 
-// The seven classes.
+// The eight classes. Only query dialects yield Admin: the shell table never
+// does, though a class rule may name it.
 const (
 	Read        Class = "read"
 	Write       Class = "write"
@@ -26,15 +27,22 @@ const (
 	Secrets     Class = "secrets"
 	Egress      Class = "egress"
 	Opaque      Class = "opaque"
+	Admin       Class = "admin"
 )
 
 const (
 	maxCommand = 64 << 10 // longer commands are opaque without parsing
 	maxDepth   = 8        // deeper wrapper or "-c" nesting is opaque
+
+	// maxRuleWork bounds the comparisons of one command with the overrides, 0.15
+	// to 0.4 s: each pattern field takes up to its bytes times those of the word.
+	// A command that needs more has the classes of all overrides besides its own
+	// and is opaque, so it is never of fewer classes than with all comparisons.
+	maxRuleWork = 70_000_000
 )
 
 // classOrder lists the classes in ascending order; bit i of a set stands for classOrder[i].
-var classOrder = [...]Class{Destructive, Egress, Opaque, Privilege, Read, Secrets, Write}
+var classOrder = [...]Class{Admin, Destructive, Egress, Opaque, Privilege, Read, Secrets, Write}
 
 // set is a bit set of classes.
 type set uint8
@@ -57,10 +65,10 @@ func (s set) list() []Class {
 	return out
 }
 
-// Classes lists the seven classes in ascending order.
+// Classes lists the eight classes in ascending order.
 func Classes() []Class { return slices.Clone(classOrder[:]) }
 
-// Valid reports whether c is one of the seven classes.
+// Valid reports whether c is one of the eight classes.
 func Valid(c Class) bool { return slices.Contains(classOrder[:], c) }
 
 // Override assigns classes to commands whose normalized argv0 (and, after a
@@ -80,6 +88,18 @@ type override struct {
 // It is safe for concurrent use.
 type Classifier struct {
 	overrides []override // more fields first, then by pattern
+	patterns  int        // bytes of all patterns
+	left      int        // of maxRuleWork, in the copy for one command (counted)
+}
+
+// PatternBytes are the bytes of the patterns a command is compared with.
+func (c *Classifier) PatternBytes() int { return c.patterns }
+
+// counted returns the copy of c that analyzes one command.
+func (c *Classifier) counted() *Classifier {
+	one := *c
+	one.left = maxRuleWork
+	return &one
 }
 
 // New checks and orders the overrides. A blank or malformed pattern, or an
@@ -92,6 +112,7 @@ func New(overrides []Override) (*Classifier, error) {
 			return nil, err
 		}
 		c.overrides = append(c.overrides, r)
+		c.patterns += len(o.Pattern)
 	}
 	slices.SortFunc(c.overrides, func(a, b override) int {
 		if n := len(b.fields) - len(a.fields); n != 0 {
@@ -123,17 +144,20 @@ func compileOverride(o Override) (override, error) {
 	return override{pattern: o.Pattern, fields: fields, classes: of(o.Classes...)}, nil
 }
 
-// match returns the classes of the first override that matches the command.
+// match returns the classes of the first override that matches the command;
+// once c.left is below zero nothing matches, and analyze adds what may be missing.
 func (c *Classifier) match(name string, args []word) (set, bool) {
 	for _, o := range c.overrides {
-		if o.matches(name, args) {
+		if o.matches(name, args, &c.left) {
 			return o.classes, true
 		}
 	}
 	return 0, false
 }
 
-func (o override) matches(name string, args []word) bool {
+// matches takes the work it does from left. The end of a word counts as a byte:
+// an empty word costs the reading of the pattern too.
+func (o override) matches(name string, args []word, left *int) bool {
 	if len(args) < len(o.fields) {
 		return false
 	}
@@ -141,6 +165,9 @@ func (o override) matches(name string, args []word) bool {
 		text := name
 		if i > 0 {
 			text = args[i].text
+		}
+		if *left -= len(f) * (len(text) + 1); *left < 0 {
+			return false
 		}
 		if ok, _ := path.Match(f, text); !ok || !args[i].lit {
 			return false
@@ -158,11 +185,15 @@ func (c *Classifier) Classify(command, resourceHost string) []Class {
 
 // script classifies a whole command line at the given nesting depth.
 func (c *Classifier) script(src, host string, depth int) set {
-	f, ok := parse(src, depth)
+	f, exact, ok := parse(src, depth)
 	if !ok {
 		return of(Opaque)
 	}
-	return c.classes(f, host, depth)
+	s := c.classes(f, host, depth)
+	if !exact {
+		s |= of(Opaque)
+	}
+	return s
 }
 
 // classes classifies a parsed command line.
@@ -183,16 +214,22 @@ func (c *Classifier) classes(f *syntax.File, host string, depth int) set {
 	return out
 }
 
-func parse(src string, depth int) (*syntax.File, bool) {
+// parse returns the syntax tree of a command line. exact is false when a shell
+// may read more commands in src than the tree holds (ambiguous), or run what
+// stands in a value (evaluates).
+func parse(src string, depth int) (f *syntax.File, exact, ok bool) {
 	if depth > maxDepth || len(src) > maxCommand || strings.TrimSpace(src) == "" {
-		return nil, false
+		return nil, false, false
 	}
-	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(src), "")
-	return f, err == nil
+	f, err := parseBounded(src)
+	if err != nil {
+		return nil, false, false
+	}
+	return f, !ambiguous(src, f) && !evaluates(src, f), true
 }
 
 // hijackVars change how later commands are found or loaded.
-var hijackVars = []string{"PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "ENV", "IFS"}
+var hijackVars = []string{"PATH", "LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "BASH_ENV", "ENV", "IFS", "BASH_CMDS", "BASH_ALIASES"}
 
 func hijack(name string) set {
 	if slices.Contains(hijackVars, name) {
@@ -204,39 +241,23 @@ func hijack(name string) set {
 // nodeClasses adds the classes of a syntax node other than a command call.
 // Nodes outside the allowlist are opaque; their children are still walked.
 func nodeClasses(n syntax.Node, host string) set {
+	s := hijack(given(n))
 	switch n := n.(type) {
 	case *syntax.Redirect:
-		return redirect(n, host)
-	case *syntax.Assign:
-		if n.Name != nil {
-			return hijack(n.Name.Value)
-		}
-		return 0
-	case *syntax.ParamExp:
-		return paramAssign(n)
+		return s | redirect(n, host)
 	case *syntax.SglQuoted:
 		if n.Dollar {
 			return of(Opaque)
 		}
 		return 0
-	case *syntax.File, *syntax.Stmt, *syntax.CallExpr, *syntax.Word, *syntax.Lit, *syntax.DblQuoted,
+	case *syntax.Assign, *syntax.ParamExp,
+		*syntax.File, *syntax.Stmt, *syntax.CallExpr, *syntax.Word, *syntax.Lit, *syntax.DblQuoted,
 		*syntax.CmdSubst, *syntax.ProcSubst, *syntax.BinaryCmd, *syntax.Subshell, *syntax.Block,
 		*syntax.IfClause, *syntax.WhileClause, *syntax.ForClause, *syntax.WordIter, *syntax.CaseClause,
 		*syntax.CaseItem, *syntax.TimeClause, *syntax.Comment, nil:
-		return 0
+		return s
 	}
 	return of(Opaque)
-}
-
-// paramAssign flags ${NAME=value} and ${NAME:=value} on a hijack variable.
-func paramAssign(p *syntax.ParamExp) set {
-	if p.Exp == nil || p.Param == nil {
-		return 0
-	}
-	if p.Exp.Op == syntax.AssignUnset || p.Exp.Op == syntax.AssignUnsetOrNull {
-		return hijack(p.Param.Value)
-	}
-	return 0
 }
 
 // quietTargets are output redirection targets that write no file.

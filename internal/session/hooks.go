@@ -11,10 +11,11 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// endHook is a session hook of a module; active reports its grant, read on every close.
+// endHook is a session hook of a module; active reports whether the grant of
+// an organization lets it run, read on every close.
 type endHook struct {
 	h      sdk.SessionHook
-	active func() bool
+	active func(ctx context.Context, orgID uuid.UUID) bool
 }
 
 // errHookPanic is a panic of a hook.
@@ -29,25 +30,32 @@ const (
 	hookRelease   = "RELEASE SAVEPOINT session_hook"
 )
 
-// AddEndHook adds h, told about every session a close path closes while
-// active reports true. Hooks are added while the modules initialize, before
-// any session closes.
-func (s *Service) AddEndHook(h sdk.SessionHook, active func() bool) {
+// AddEndHook adds h, told about every session of an organization a close path
+// closes while active reports true for it. Hooks are added while the modules
+// initialize, before any session closes.
+func (s *Service) AddEndHook(h sdk.SessionHook, active func(ctx context.Context, orgID uuid.UUID) bool) {
 	s.hooks = append(s.hooks, endHook{h, active})
 }
 
-// runEndHooks tells the active hooks about session id of orgID, just closed
-// in tx: its info is read once, each hook runs in its own savepoint. A failed
-// read or hook rolls back only its savepoint and is logged by feature,
-// without session data, so the close commits. Without an active hook it runs
-// no statement.
-func (s *Service) runEndHooks(ctx context.Context, tx pgx.Tx, orgID, id uuid.UUID) {
-	var hooks []sdk.SessionHook
+// activeHooks returns the hooks the grant of orgID lets run. A close path
+// calls it before its transaction opens: active may ask the source of plans,
+// which may need a connection.
+func (s *Service) activeHooks(ctx context.Context, orgID uuid.UUID) []sdk.SessionHook {
+	var out []sdk.SessionHook
 	for _, h := range s.hooks {
-		if h.active() {
-			hooks = append(hooks, h.h)
+		if h.active(ctx, orgID) {
+			out = append(out, h.h)
 		}
 	}
+	return out
+}
+
+// runEndHooks tells hooks (activeHooks) about session id of orgID, just closed
+// in tx: its info is read once, each hook runs in its own savepoint. A failed
+// read or hook rolls back only its savepoint and is logged by feature,
+// without session data, so the close commits. Without hooks it runs no
+// statement.
+func runEndHooks(ctx context.Context, tx pgx.Tx, hooks []sdk.SessionHook, orgID, id uuid.UUID) {
 	if len(hooks) == 0 {
 		return
 	}

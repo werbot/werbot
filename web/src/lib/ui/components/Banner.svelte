@@ -42,6 +42,12 @@
 		font: var(--miso-font-ui-13-med);
 	}
 
+	/* a long unbroken text, as a code of the server, wraps instead of running out */
+	.miso-banner__text {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
 	.miso-banner--pill {
 		display: inline-flex;
 		padding: 6px 16px;

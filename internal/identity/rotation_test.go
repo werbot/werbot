@@ -13,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 // rotationStand is a seeded organization with a service on its pool.
@@ -109,9 +110,10 @@ func TestStartRotationAfterLock(t *testing.T) {
 		ca, err := svc.StartRotation(ctx, f.Principal(f.OwnerID), CAPurposeHost, "")
 		done <- result{ca, err}
 	}()
+	login := dbtest.LoginPool(t, pool) // sees the wait events of the app connections
 	require.Eventually(t, func() bool {
 		var n int
-		err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+		err := login.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
 		return err == nil && n == 1
 	}, 5*time.Second, 10*time.Millisecond, "StartRotation does not wait for the CA row lock")
@@ -222,8 +224,9 @@ func TestListCAs(t *testing.T) {
 	svc, pool, f := rotationStand(t)
 	ctx := context.Background()
 	owner := f.Principal(f.OwnerID)
+	owner.InstanceAdmin, owner.OrgState = true, orgstate.Active
 
-	require.NoError(t, oauth.EnsureSigningKey(ctx, pool, svc.cfg.Box)) // made at bootstrap
+	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box)) // made at bootstrap
 	cas, err := svc.ListCAs(ctx, owner)
 	require.NoError(t, err)
 	require.Len(t, cas, 4)
@@ -231,7 +234,7 @@ func TestListCAs(t *testing.T) {
 	require.NoError(t, err)
 	user, err := svc.UserCAPublicKeys(ctx, f.OrgID)
 	require.NoError(t, err)
-	as, err := oauth.ReadState(ctx, pool)
+	as, err := oauth.ReadState(ctx, svc.pool)
 	require.NoError(t, err)
 	assert.Equal(t, []CA{
 		{Purpose: CAPurposeUser, Generation: 1, PublicKey: user[0], RotationState: "standby"},
@@ -257,7 +260,7 @@ func TestListCAs(t *testing.T) {
 
 	cas, err = svc.ListCAs(ctx, f.Principal(f.AdminID))
 	require.NoError(t, err)
-	require.Len(t, cas, 3, "only owners see the AS key")
+	require.Len(t, cas, 3, "only instance admins see the AS key")
 	assert.Equal(t, "rotating", cas[0].RotationState)
 	assert.Equal(t, 0, cas[0].HostsPending, "hosts hold no user CA key")
 	assert.Equal(t, 0, cas[1].HostsPending, "a CA in standby has nothing pending")

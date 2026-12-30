@@ -59,16 +59,16 @@ func TestPostgresThroughGateway(t *testing.T) {
 	assert.Equal(t, map[string]int{"query": 4, "execute": 3, "cancel": 1}, kinds)
 	var queries int64
 	var dbName, format string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT queries FROM session WHERE id = $1", sid).Scan(&queries))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT queries FROM session WHERE id = $1", sid).Scan(&queries))
 	assert.EqualValues(t, len(lines), queries, "session.queries counts the querylog lines")
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT data->>'db_name' FROM audit_event
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT data->>'db_name' FROM audit_event
 		WHERE action = 'session.start' AND data->>'session_id' = $1`, sid.String()).Scan(&dbName))
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT format FROM recording WHERE session_id = $1", sid).Scan(&format))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT format FROM recording WHERE session_id = $1", sid).Scan(&format))
 	assert.Equal(t, [2]string{pc.Database, "querylog"}, [2]string{dbName, format})
 	assert.Equal(t, 1, sessionCount(t, s, res), "the cancel request opened no session")
 
 	var leaked int
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
 	gwLog := logs.String()
 	if gwLog == "" {
 		t.Fatal("the gateway log is not captured")
@@ -88,6 +88,43 @@ func TestPostgresThroughGateway(t *testing.T) {
 		assert.Equal(t, "Access denied", oe.Message)
 		assert.Zero(t, sessionCount(t, s, closed))
 	})
+}
+
+// The statements a terminated session leaves without a reply are lines of its
+// verified querylog.
+func TestPostgresTerminatedQuerylog(t *testing.T) {
+	s, hc := startStackEnv(t, nil)
+	s.loggedGateway(t)
+	_, url := dbtest.New(t)
+	pc, err := pgconn.ParseConfig(url)
+	require.NoError(t, err)
+	res := s.createResource(t, s.gatewayID, "pg", "postgres", &postgresv1.Config{Host: pc.Host, Port: uint32(pc.Port),
+		Database: pc.Database, Username: pc.User, Sslmode: "disable"}, pc.Password, true)
+	s.resourceReady(t, "pg")
+	conn := s.pgConnect(t, "pg:"+strconv.Itoa(int(pc.Port)), pc.Database)
+	ctx := context.Background()
+	defer conn.Close(ctx) //nolint:errcheck // the session is over
+
+	pl := conn.PgConn().StartPipeline(ctx)
+	pl.SendQueryParams("select pg_sleep(30)", nil, nil, nil, nil)
+	pl.SendQueryParams("select 1", nil, nil, nil, nil)
+	require.NoError(t, pl.Sync())
+	time.Sleep(300 * time.Millisecond) // the first is running
+	var sid uuid.UUID
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id FROM session WHERE resource_id = $1", res).Scan(&sid))
+	require.NoError(t, s.terminate(t, sid, "test"))
+	endedSession(t, s, res)
+	direct, err := pgconn.Connect(ctx, url) // the statement runs on: end it, or the test's database cannot be dropped
+	require.NoError(t, err)
+	defer direct.Close(ctx) //nolint:errcheck // test client
+	_, err = direct.Exec(ctx, "select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and query = 'select pg_sleep(30)'").ReadAll()
+	require.NoError(t, err)
+
+	var got [][3]string
+	for _, l := range s.querylog(t, hc, sid, pc.Password) {
+		got = append(got, [3]string{l.SQL, l.Decision, l.Error})
+	}
+	assert.Equal(t, [][3]string{{"select pg_sleep(30)", "allow", "no reply"}, {"select 1", "allow", "no reply"}}, got)
 }
 
 // pgOperations runs on conn: a simple query, a pgx batch, COPY FROM and a
@@ -148,12 +185,24 @@ func (s *stack) pgConnect(t *testing.T, target, db string) *pgx.Conn {
 // makes it the stack's SSH address; it returns the log.
 func (s *stack) loggedGateway(t *testing.T) *syncBuffer {
 	t.Helper()
+	return s.secondGateway(t, 100)
+}
+
+// secondGateway is loggedGateway for up to maxSessions sessions at once.
+func (s *stack) secondGateway(t *testing.T, maxSessions int) *syncBuffer {
+	t.Helper()
+	return s.gatewayOf(t, gateway.Config{MaxSessions: maxSessions})
+}
+
+// gatewayOf is secondGateway with the limits of cfg.
+func (s *stack) gatewayOf(t *testing.T, cfg gateway.Config) *syncBuffer {
+	t.Helper()
 	logs := &syncBuffer{}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	require.NoError(t, runUntilUp(t, func(ctx context.Context, reg *metrics.Registry) error {
-		cfg := gateway.Config{ServerURL: s.url, JoinToken: s.token, DataDir: t.TempDir(), Name: "gw-logged",
-			IdleTimeout: time.Minute, DrainTimeout: time.Second, MaxSessions: 100, Metrics: reg}
+		cfg.ServerURL, cfg.JoinToken, cfg.DataDir, cfg.Name = s.url, s.token, t.TempDir(), "gw-logged"
+		cfg.IdleTimeout, cfg.DrainTimeout, cfg.Metrics = time.Minute, time.Second, reg
 		return gateway.Serve(ctx, cfg, ln, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	}))
 	s.gwSSH = ln.Addr().String()
@@ -164,7 +213,7 @@ func (s *stack) loggedGateway(t *testing.T) *syncBuffer {
 func sessionCount(t *testing.T, s *stack, resource uuid.UUID) int {
 	t.Helper()
 	var n int
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT count(*) FROM session WHERE resource_id = $1", resource).Scan(&n))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT count(*) FROM session WHERE resource_id = $1", resource).Scan(&n))
 	return n
 }
 
@@ -173,7 +222,7 @@ func endedSession(t *testing.T, s *stack, resource uuid.UUID) uuid.UUID {
 	t.Helper()
 	var sid uuid.UUID
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		require.NoError(c, s.pool.QueryRow(context.Background(),
+		require.NoError(c, s.sys.QueryRow(context.Background(),
 			"SELECT id FROM session WHERE resource_id = $1 AND ended_at IS NOT NULL", resource).Scan(&sid))
 	}, 20*time.Second, 100*time.Millisecond)
 	return sid
@@ -216,10 +265,12 @@ func (s *stack) querylog(t *testing.T, hc *http.Client, sid uuid.UUID, secrets .
 	}
 	var lines []querylogLine
 	sc := bufio.NewScanner(bytes.NewReader(body))
+	sc.Buffer(nil, 1<<20) // a text of 64 KiB, escaped
 	for sc.Scan() {
 		var l querylogLine
 		require.NoError(t, json.Unmarshal(sc.Bytes(), &l), "a querylog line is JSON")
 		lines = append(lines, l)
 	}
+	require.NoError(t, sc.Err())
 	return lines
 }

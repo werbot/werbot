@@ -68,6 +68,7 @@
 				<div class="miso-modal__header">
 					<div class="miso-modal__title">{title}</div>
 					<Button
+						type="button"
 						scheme="g"
 						variant="ghost"
 						size={36}

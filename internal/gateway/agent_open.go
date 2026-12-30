@@ -21,9 +21,11 @@ import (
 // tool call it serves (zero for a person's session).
 type startArgs struct {
 	Front           string
-	Transport       string // "tcp" | "ws" | "internal"
+	Transport       string // "tcp" | "ws" | "internal" | "relay"
 	RunID, ToolCall uuid.UUID
 	DBName          string    // "": none
+	AppSessionID    uuid.UUID // KindHTTP: the app session; uuid.Nil: none
+	ParentID        uuid.UUID // the session a child belongs to; uuid.Nil: none
 	AuthAt          time.Time // zero: unknown, not sent
 	preState        any       // PreSessionResult.State, for Session.PreSession; not sent
 }
@@ -40,6 +42,12 @@ func startOf(u User, r OpenRequest) startArgs {
 	}
 	if u.Agent != nil {
 		a.RunID, a.ToolCall = u.Agent.RunID, r.ToolCall
+	}
+	if r.app != nil {
+		a.AppSessionID = r.app.ID
+	}
+	if r.parent != nil {
+		a.ParentID = r.parent.id
 	}
 	return a
 }

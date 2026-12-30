@@ -209,3 +209,17 @@ func TestWarmupErrorRefusesAll(t *testing.T) {
 		t.Fatalf("failed warm-up logged %d errors, want 1", n)
 	}
 }
+
+// A caller that has to wait for a parser gets the answer once one is free.
+func TestPoolWaitsForParser(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		old := sem
+		sem = make(chan struct{}, 1)
+		defer func() { sem = old }()
+		sem <- struct{}{}
+		time.AfterFunc(acquireTimeout/2, func() { <-sem })
+		if r := classify("SELECT 1"); r.Transient {
+			t.Fatal("transient, although a parser was free in time")
+		}
+	})
+}

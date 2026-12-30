@@ -24,28 +24,29 @@ import (
 // CryptoKey it had (SHA-256 of its DER), so codes in flight stay valid.
 func TestEnsureSigningKeyOnce(t *testing.T) {
 	ctx := context.Background()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	box := testBox(t)
 
 	const n = 4
 	errs := make([]error, n)
 	var wg sync.WaitGroup
 	for i := range n {
-		wg.Go(func() { errs[i] = oauth.EnsureSigningKey(ctx, pool, box) })
+		wg.Go(func() { errs[i] = oauth.EnsureSigningKey(ctx, app, box) })
 	}
 	wg.Wait()
 	for i := range n {
 		require.NoError(t, errs[i])
 	}
-	require.NoError(t, oauth.EnsureSigningKey(ctx, pool, box))
+	require.NoError(t, oauth.EnsureSigningKey(ctx, app, box))
 	var rows int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM oauth_signing_key WHERE generation = 1 AND key_store IS NULL
 		AND ciphertext IS NOT NULL AND crypto_ciphertext IS NOT NULL AND rotation_state = 'standby'`).Scan(&rows))
 	assert.Equal(t, 1, rows)
 
-	a, err := oauth.LoadKeys(ctx, pool, box, nil)
+	a, err := oauth.LoadKeys(ctx, app, box, nil)
 	require.NoError(t, err)
-	b, err := oauth.LoadKeys(ctx, pool, box, nil)
+	b, err := oauth.LoadKeys(ctx, app, box, nil)
 	require.NoError(t, err)
 	assert.NotEmpty(t, a.Signing(time.Now()).ID())
 	assert.Equal(t, a.Signing(time.Now()).ID(), b.Signing(time.Now()).ID(), "every replica loads the same key")
@@ -54,8 +55,8 @@ func TestEnsureSigningKeyOnce(t *testing.T) {
 
 	_, err = pool.Exec(ctx, `UPDATE oauth_signing_key SET crypto_ciphertext = NULL, crypto_key_id = NULL`)
 	require.NoError(t, err)
-	require.NoError(t, oauth.EnsureSigningKey(ctx, pool, box))
-	old, err := oauth.LoadKeys(ctx, pool, box, nil)
+	require.NoError(t, oauth.EnsureSigningKey(ctx, app, box))
+	old, err := oauth.LoadKeys(ctx, app, box, nil)
 	require.NoError(t, err)
 	assert.Equal(t, derCryptoKey(t, pool), old.CryptoKey(), "an earlier key keeps the CryptoKey of its DER")
 	assert.Equal(t, a.Signing(time.Now()).ID(), old.Signing(time.Now()).ID(), "the backfill keeps the key")
@@ -75,9 +76,10 @@ func derCryptoKey(t *testing.T, pool *pgxpool.Pool) [32]byte {
 
 func TestSigningKeySealed(t *testing.T) {
 	ctx := context.Background()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	box := testBox(t)
-	keys := loadKeys(t, pool)
+	keys := loadKeys(t, app)
 
 	var (
 		ct, cryptoCT       []byte

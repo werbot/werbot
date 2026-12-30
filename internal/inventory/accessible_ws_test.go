@@ -20,7 +20,7 @@ import (
 func TestAccessibleResourcesWSURL(t *testing.T) {
 	e := gwSetup(t)
 	withURL, without := e.newPool(t, "edge"), e.newPool(t, "plain")
-	_, err := e.gw.Update(e.ctx, withURL.ID, "gw.example.com:2222", "wss://gw.example.com/v1/ssh")
+	_, err := e.gw.Update(e.ctx, withURL.ID, "gw.example.com:2222", "wss://gw.example.com/v1/ssh", nil)
 	require.NoError(t, err)
 	a, err := e.svc.Create(e.ctx, e.org, inventory.CreateInput{Name: "a-ws", Type: "ssh", Config: sshCfg("h"), GatewayID: &withURL.ID})
 	require.NoError(t, err)

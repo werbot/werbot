@@ -1,13 +1,18 @@
 package tcpconnector_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"runtime"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -112,6 +117,98 @@ func TestTCPHalfClose(t *testing.T) {
 	}
 }
 
+// goneClient is the channel of a client that closed it: a write is io.EOF, as
+// on an SSH channel, and in is the input that arrived before.
+type goneClient struct {
+	in     io.Reader
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *goneClient) Read(p []byte) (int, error) {
+	select {
+	case <-c.closed:
+		return 0, net.ErrClosed
+	default:
+		return c.in.Read(p)
+	}
+}
+func (*goneClient) Write([]byte) (int, error) { return 0, io.EOF }
+func (c *goneClient) Close() error            { c.once.Do(func() { close(c.closed) }); return nil }
+
+// zeros is input without end.
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { return len(p), nil }
+
+// A session ends soon after its client left, also when the target reads nothing.
+func TestTCPClientLeaves(t *testing.T) {
+	addr, _ := listen(t, func(c net.Conn) {
+		_, _ = io.WriteString(c, "hello")
+		<-t.Context().Done()
+	})
+	s, _ := session(t, addr)
+	s.Stream = &goneClient{in: zeros{}, closed: make(chan struct{})}
+	served := make(chan error, 1)
+	go func() { served <- tcpconnector.Connector{}.Serve(t.Context(), s) }()
+	select {
+	case err := <-served:
+		require.NoError(t, err)
+	case <-time.After(8 * time.Second):
+		t.Fatal("the session goes on")
+	}
+}
+
+// Input that the target still takes arrives after its client has left.
+func TestTCPInputAfterLeaving(t *testing.T) {
+	const size = 16 << 20 // more than the buffers of the connection
+	got := make(chan int64, 1)
+	addr, _ := listen(t, func(c net.Conn) {
+		_, _ = io.WriteString(c, "hello")
+		time.Sleep(time.Second)
+		n, _ := io.Copy(io.Discard, c)
+		got <- n
+	})
+	s, _ := session(t, addr)
+	s.Stream = &goneClient{in: io.LimitReader(zeros{}, size), closed: make(chan struct{})}
+	require.NoError(t, tcpconnector.Connector{}.Serve(t.Context(), s))
+	require.Equal(t, int64(size), <-got)
+}
+
+// A client that is there gets the whole answer of a target that has closed,
+// however long it takes, also when it still sends. The input that was lost is an error.
+func TestTCPTargetEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, answer := connectortest.NewSlowClient(), connectortest.LongAnswer()
+		addr := "127.0.0.1:1"
+		s := &gateway.Session{Kind: gateway.KindStream, Resource: resource(addr), Stream: client, Target: addr,
+			Dial: func(context.Context, string, string) (net.Conn, error) {
+				return connectortest.NewEndedTarget(func(net.Conn) {}, answer), nil
+			}}
+		require.ErrorIs(t, tcpconnector.Connector{}.Serve(t.Context(), s), syscall.EPIPE)
+		require.True(t, bytes.Equal(answer, client.Got.Bytes()), "%d bytes of %d", client.Got.Len(), len(answer))
+	})
+}
+
+// A client that has finished its input gets the whole answer, however late it starts.
+func TestTCPHalfCloseLateAnswer(t *testing.T) {
+	const size = 8 << 20
+	addr, _ := listen(t, func(c net.Conn) {
+		_, _ = io.Copy(io.Discard, c)
+		time.Sleep(6 * time.Second)
+		_, _ = io.CopyN(c, zeros{}, size)
+	})
+	s, client := session(t, addr)
+	served := make(chan error, 1)
+	go func() { served <- tcpconnector.Connector{}.Serve(t.Context(), s) }()
+	require.NoError(t, client.CloseWrite())
+	require.NoError(t, client.SetReadDeadline(time.Now().Add(20*time.Second)))
+	n, err := io.Copy(io.Discard, client)
+	require.NoError(t, err)
+	require.Equal(t, int64(size), n)
+	require.NoError(t, <-served)
+}
+
 func TestTCPDialFailure(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -182,3 +279,48 @@ func TestTCPRelayPanic(t *testing.T) {
 type panicStream struct{ io.ReadWriteCloser }
 
 func (panicStream) Read([]byte) (int, error) { panic("fault injected") }
+
+// An input that breaks off is not its end: the target is told only of an end. The gateway
+// ends the session before the connector sees the break.
+func TestTCPBrokenInput(t *testing.T) {
+	addr, _ := listen(t, echo)
+	for input, told := range map[error]bool{io.EOF: true, errors.New("broken off"): false} {
+		s, _ := session(t, addr)
+		ctx, end := context.WithCancel(t.Context())
+		defer end()
+		s.Stream = readErrStream{s.Stream, func() error {
+			if input != io.EOF {
+				end()
+			}
+			return input
+		}}
+		var target *halfCloser
+		dial := s.Dial
+		s.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := dial(ctx, network, addr)
+			target = &halfCloser{Conn: c}
+			return target, err
+		}
+		require.NoError(t, tcpconnector.Connector{}.Serve(ctx, s))
+		require.Equal(t, told, target.told, "%v", input)
+	}
+}
+
+// readErrStream is a stream whose Read returns what err returns.
+type readErrStream struct {
+	io.ReadWriteCloser
+	err func() error
+}
+
+func (s readErrStream) Read([]byte) (int, error) { return 0, s.err() }
+
+// halfCloser notes CloseWrite and then ends.
+type halfCloser struct {
+	net.Conn
+	told bool
+}
+
+func (c *halfCloser) CloseWrite() error {
+	c.told = true
+	return c.Close()
+}

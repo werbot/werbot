@@ -18,7 +18,7 @@ import (
 func (e ticketEnv) cookieSession(t *testing.T, userID uuid.UUID) principal.Principal {
 	t.Helper()
 	p := e.a.Principal(userID)
-	require.NoError(t, e.pool.QueryRow(t.Context(), `INSERT INTO user_session (token_hash, user_id, org_id, expires_at)
+	require.NoError(t, e.sys.QueryRow(t.Context(), `INSERT INTO user_session (token_hash, user_id, org_id, expires_at)
 		VALUES ($1, $2, $3, now() + interval '1 hour') RETURNING id`, []byte(uuid.NewString()), userID, e.a.OrgID).Scan(&p.SessionID))
 	return p
 }
@@ -50,14 +50,14 @@ func TestCreateModerateTicket(t *testing.T) {
 	assert.Equal(t, &bob.SessionID, tk.UserSessionID)
 	assert.Equal(t, netip.MustParseAddr("192.0.2.7"), tk.ClientIP)
 	var ttl float64
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT extract(epoch FROM expires_at - now())::float8 FROM stream_ticket
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT extract(epoch FROM expires_at - now())::float8 FROM stream_ticket
 		WHERE id = $1 AND mode = 'moderate'`, tk.ID).Scan(&ttl))
 	assert.Greater(t, ttl, 29.0)
 	assert.LessOrEqual(t, ttl, 31.0)
 	assert.Equal(t, audits, e.count(t, "SELECT count(*) FROM audit_event"), "no audit")
 
 	stream := e.a.StartSession(t, e.pool, e.a.MemberID)
-	_, err = e.pool.Exec(ctx, "UPDATE session SET kind = 'stream' WHERE id = $1", stream)
+	_, err = e.sys.Exec(ctx, "UPDATE session SET kind = 'stream' WHERE id = $1", stream)
 	require.NoError(t, err)
 	assert.Equal(t, &stream, e.moderate(t, e.a.Principal(e.a.AdminID), stream).SessionID, "a stream session")
 	require.Equal(t, 2, e.tickets(t))
@@ -70,7 +70,7 @@ func TestCreateModerateTicket(t *testing.T) {
 		"UPDATE session SET kind = 'datagram', target = 'dns:53' WHERE id = $1": datagram,
 		"UPDATE session SET gateway_instance_id = NULL WHERE id = $1":           orphan,
 	} {
-		_, err = e.pool.Exec(ctx, sql, id)
+		_, err = e.sys.Exec(ctx, sql, id)
 		require.NoError(t, err)
 	}
 	for name, c := range map[string]struct {

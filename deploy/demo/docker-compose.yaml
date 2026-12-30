@@ -5,7 +5,7 @@ name: werbot-demo
 
 services:
   werbot:
-    image: ${WERBOT_IMAGE:-ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION, e.g. v1.2.0}}
+    image: ${WERBOT_IMAGE:-ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION, e.g. v1.3.0}}
     env_file: !reset []
     environment:
       WERBOT_ENV: development # emails go to the log with their links
@@ -13,7 +13,7 @@ services:
     ports: !override
       - "127.0.0.1:18090:8080" # web UI and API
       - "127.0.0.1:12222:2222" # SSH to the built-in gateway
-    stop_grace_period: 40s
+    stop_grace_period: 90s # built-in gateway and relay: 83s worst case, as in docker-compose.yaml
 
   prod-web: &target
     image: lscr.io/linuxserver/openssh-server:10.3_p1-r1-ls241@sha256:0b46c755aac07057908077f2c7ff14f0ad923970bb6a3a67bcd008e72fa60050

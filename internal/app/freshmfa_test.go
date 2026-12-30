@@ -16,6 +16,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/agentic"
 )
 
 func TestFreshMFAProcedures(t *testing.T) {
@@ -51,6 +52,8 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.GatewayServiceCreateJoinTokenProcedure,
 		werbotv1connect.GatewayServiceCreateGatewayProcedure,
 		werbotv1connect.GatewayServiceDeleteGatewayProcedure,
+		werbotv1connect.GatewayServiceSetAppsDomainProcedure,
+		werbotv1connect.GatewayServiceDeleteAppsCertProcedure,
 		werbotv1connect.MemberServiceUpdateMemberRoleProcedure,
 		werbotv1connect.MemberServiceRemoveMemberProcedure,
 		werbotv1connect.MemberServiceInviteMemberProcedure,
@@ -81,6 +84,29 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.LicenseServiceSetLicenseProcedure,
 		werbotv1connect.LicenseServiceDeleteLicenseProcedure,
 		werbotv1connect.SessionServiceModerateSessionProcedure,
+		werbotv1connect.OrganizationServiceAddDomainProcedure,
+		werbotv1connect.OrganizationServiceVerifyDomainProcedure,
+		werbotv1connect.OrganizationServiceDeleteDomainProcedure,
+		werbotv1connect.OrganizationServiceDeleteOrganizationProcedure,
+		werbotv1connect.OrganizationServiceRestoreOrganizationProcedure,
+		werbotv1connect.OrgStorageServiceSetStorageProcedure,
+		werbotv1connect.OrgStorageServiceDeleteStorageProcedure,
+		werbotv1connect.OrgExportServiceStartExportProcedure,
+		werbotv1connect.InstanceServiceCreateOrganizationProcedure,
+		werbotv1connect.InstanceServiceSuspendOrganizationProcedure,
+		werbotv1connect.InstanceServiceResumeOrganizationProcedure,
+		werbotv1connect.InstanceServiceDeleteOrganizationProcedure,
+		werbotv1connect.InstanceServiceUpdateInstanceSettingsProcedure,
+		werbotv1connect.InstanceServiceDeleteUserProcedure,
+		werbotv1connect.InstanceServiceRemoveInstanceAdminProcedure,
+		werbotv1connect.SupportAccessServiceRequestAccessProcedure,
+		werbotv1connect.SupportAccessServiceApproveRequestProcedure,
+		werbotv1connect.SupportAccessServiceDenyRequestProcedure,
+		werbotv1connect.SupportAccessServiceRevokeAccessProcedure,
+		werbotv1connect.AppServiceSetOIDCClientProcedure,
+		werbotv1connect.AppServiceRotateOIDCSecretProcedure,
+		werbotv1connect.AppServiceDeleteOIDCClientProcedure,
+		werbotv1connect.AppServiceRotateSAMLKeyProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -131,6 +157,35 @@ func TestFreshMFAProceduresLicense(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_license_proto.Services().ByName("LicenseService"), "SetLicense", "DeleteLicense")
 }
 
+// Creating and deleting a pool or a join token and setting or deleting the
+// apps domain need a fresh MFA; listing, updating the addresses, revoking a
+// token and deleting an instance do not.
+func TestFreshMFAProceduresGateway(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_gateway_proto.Services().ByName("GatewayService"),
+		"CreateGateway", "DeleteGateway", "CreateJoinToken", "SetAppsDomain", "DeleteAppsCert")
+}
+
+// SetAppsDomain 6 min after the factor is refused before it reads the
+// certificate; 1 min after, the call reaches the validation.
+func TestSetAppsDomainRequiresFreshMFA(t *testing.T) {
+	r := startAgentRig(t)
+	ctx := context.Background()
+	enrollTOTP(t, newMFAClients(r.web, r.base))
+	mfaAgo := func(d string) {
+		_, err := r.sys.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
+		require.NoError(t, err)
+	}
+	set := func() error {
+		_, err := werbotv1connect.NewGatewayServiceClient(r.web, r.base).SetAppsDomain(ctx, connect.NewRequest(&werbotv1.SetAppsDomainRequest{
+			GatewayId: uuid.NewString(), Domain: "apps.example.test", CertPem: "not a certificate", KeyPem: "not a key"}))
+		return err
+	}
+	mfaAgo("6 minutes")
+	assertDenied(t, set(), "mfa required", "6 min after the factor")
+	mfaAgo("1 minute")
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(set()), "the gate passes, the certificate is checked")
+}
+
 // Revoking a host and creating or revoking a join token need a fresh MFA;
 // lists and the public Enroll, BeginRenew and Renew do not.
 func TestFreshMFAProceduresHost(t *testing.T) {
@@ -154,6 +209,35 @@ func TestFreshMFAProceduresSecretStore(t *testing.T) {
 // terminating sessions do not.
 func TestFreshMFAProceduresSession(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_session_proto.Services().ByName("SessionService"), "ModerateSession")
+}
+
+// Adding, verifying and deleting an organization domain and deleting and
+// restoring the organization need a fresh MFA; listing the domains and creating
+// an organization do not. An agent run token calls none of them.
+func TestDomainProceduresNeedFreshMFA(t *testing.T) {
+	svc := werbotv1.File_werbot_v1_organization_proto.Services().ByName("OrganizationService")
+	assertFreshMFAMethods(t, svc, "AddDomain", "VerifyDomain", "DeleteDomain", "DeleteOrganization", "RestoreOrganization")
+	for proc := range agentic.AgentProcedures {
+		assert.NotContains(t, proc, svc.FullName())
+	}
+}
+
+// Creating an organization for somebody, suspending, resuming and deleting one,
+// changing the installation settings, deleting a user and taking the right of an
+// instance admin away need a fresh MFA; the lists do not. An agent run token calls none of them.
+func TestInstanceProceduresNeedFreshMFA(t *testing.T) {
+	svc := werbotv1.File_werbot_v1_instance_proto.Services().ByName("InstanceService")
+	assertFreshMFAMethods(t, svc, "CreateOrganization", "SuspendOrganization", "ResumeOrganization", "DeleteOrganization",
+		"UpdateInstanceSettings", "DeleteUser", "RemoveInstanceAdmin")
+	for proc := range agentic.AgentProcedures {
+		assert.NotContains(t, proc, svc.FullName())
+	}
+}
+
+// Changing the OIDC client of an application or the SAML signing key needs a
+// fresh MFA; reading them and opening an application do not.
+func TestFreshMFAProceduresApp(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_app_proto.Services().ByName("AppService"), "SetOIDCClient", "RotateOIDCSecret", "DeleteOIDCClient", "RotateSAMLKey")
 }
 
 func assertDenied(t *testing.T, err error, text, name string) {
@@ -197,7 +281,7 @@ func TestEnrollmentGateAgentToken(t *testing.T) {
 	r := startAgentRig(t)
 	ctx := context.Background()
 	run := r.runToken(t, "claude")
-	_, err := r.pool.Exec(ctx, "UPDATE org_setting SET require_mfa = 'all'")
+	_, err := r.sys.Exec(ctx, "UPDATE org_setting SET require_mfa = 'all'")
 	require.NoError(t, err)
 
 	_, err = werbotv1connect.NewResourceServiceClient(http.DefaultClient, r.base).ListAccessibleResources(ctx,
@@ -213,7 +297,7 @@ func TestChatApproveEnableRequiresFreshMFA(t *testing.T) {
 	ctx := context.Background()
 	enrollTOTP(t, newMFAClients(r.web, r.base))
 	mfaAgo := func(d string) {
-		_, err := r.pool.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
+		_, err := r.sys.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
 		require.NoError(t, err)
 	}
 	pols := werbotv1connect.NewApprovalPolicyServiceClient(r.web, r.base)
@@ -229,7 +313,7 @@ func TestChatApproveEnableRequiresFreshMFA(t *testing.T) {
 		return err
 	}
 	stored := func() (on bool) {
-		require.NoError(t, r.pool.QueryRow(ctx, "SELECT chat_approve FROM approval_policy WHERE id = $1", id).Scan(&on))
+		require.NoError(t, r.sys.QueryRow(ctx, "SELECT chat_approve FROM approval_policy WHERE id = $1", id).Scan(&on))
 		return on
 	}
 

@@ -56,9 +56,25 @@ func TestRegisterValidates(t *testing.T) {
 
 func TestFeaturesCopy(t *testing.T) {
 	f := Features()
-	assert.Len(t, f, 20)
+	assert.Len(t, f, 22)
 	f[0] = "changed"
 	assert.Equal(t, FeatureSAML, Features()[0])
+}
+
+func TestFeaturesMSP(t *testing.T) {
+	t.Cleanup(func() { registry = nil })
+	assert.Contains(t, Features(), Feature("msp"))
+	assert.NotPanics(t, func() {
+		Register(Module{Name: "msp", Features: []Feature{FeatureMSP}, Init: func(context.Context, Host) error { return nil }})
+	})
+}
+
+func TestFeaturesIncludeCloud(t *testing.T) {
+	t.Cleanup(func() { registry = nil })
+	assert.Contains(t, Features(), Feature("cloud"))
+	assert.NotPanics(t, func() {
+		Register(Module{Name: "c", Features: []Feature{FeatureCloud}, Init: func(context.Context, Host) error { return nil }})
+	})
 }
 
 func TestRegisterUI(t *testing.T) {

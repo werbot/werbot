@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,10 +20,12 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// stubConnector counts the calls that reach it; every call succeeds.
+// stubConnector counts the calls that reach it; every call succeeds. Its
+// identities and links are of org.
 type stubConnector struct {
 	kind    string
 	feature sdk.Feature
+	org     uuid.UUID
 	calls   int
 }
 
@@ -41,12 +44,12 @@ func (s *stubConnector) Begin(context.Context, uuid.UUID, http.ResponseWriter, *
 
 func (s *stubConnector) Finish(context.Context, *http.Request) (sdk.IdPRef, sdk.ExternalIdentity, error) {
 	s.calls++
-	return sdk.IdPRef{}, sdk.ExternalIdentity{}, nil
+	return sdk.IdPRef{OrgID: s.org}, sdk.ExternalIdentity{Subject: "x"}, nil
 }
 
 func (s *stubConnector) Password(context.Context, uuid.UUID, string, string) (sdk.IdPRef, sdk.ExternalIdentity, error) {
 	s.calls++
-	return sdk.IdPRef{}, sdk.ExternalIdentity{}, nil
+	return sdk.IdPRef{OrgID: s.org}, sdk.ExternalIdentity{Subject: "x"}, nil
 }
 
 func (s *stubConnector) Recheck(context.Context, uuid.UUID, string) (sdk.RecheckResult, error) {
@@ -56,7 +59,7 @@ func (s *stubConnector) Recheck(context.Context, uuid.UUID, string) (sdk.Recheck
 
 func (s *stubConnector) StaleLinks(context.Context, time.Duration, int) ([]sdk.ExternalLink, error) {
 	s.calls++
-	return []sdk.ExternalLink{{Subject: "x"}}, nil
+	return []sdk.ExternalLink{{Ref: sdk.IdPRef{OrgID: s.org}, Subject: "x"}}, nil
 }
 
 // connectorModule registers c in Init and keeps its Host in *h.
@@ -98,7 +101,7 @@ func TestAddAuthConnectorFeatureOfModule(t *testing.T) {
 
 func TestLicensedConnectorWrapper(t *testing.T) {
 	conns := identity.NewConnectors()
-	inner := &stubConnector{kind: "saml", feature: sdk.FeatureSAML}
+	inner := &stubConnector{kind: "saml", feature: sdk.FeatureSAML, org: uuid.New()}
 	g := grants{sdk.FeatureSAML: {Enforce: true}, sdk.FeatureLDAP: {Enforce: true, Configure: true}}
 	var h sdk.Host
 	newTestHost(t, Config{Connectors: conns}, g, connectorModule(inner, &h, sdk.FeatureSAML, sdk.FeatureLDAP))
@@ -148,8 +151,62 @@ func TestLicensedConnectorWrapper(t *testing.T) {
 	assert.Equal(t, 12, inner.calls)
 }
 
+// releasingConnector says that every user is inactive and remembers the links given back.
+type releasingConnector struct {
+	*stubConnector
+	user     uuid.UUID
+	released []string
+}
+
+func (c *releasingConnector) Recheck(context.Context, uuid.UUID, string) (sdk.RecheckResult, error) {
+	return sdk.RecheckResult{}, nil
+}
+
+func (c *releasingConnector) StaleLinks(context.Context, time.Duration, int) ([]sdk.ExternalLink, error) {
+	return []sdk.ExternalLink{{Ref: sdk.IdPRef{OrgID: c.org}, UserID: c.user, Subject: "x"}}, nil
+}
+
+func (c *releasingConnector) ReleaseLink(_ context.Context, _ uuid.UUID, subject string) error {
+	c.released = append(c.released, subject)
+	return nil
+}
+
+// TestBusyLinkGivenBack: the core gives a link back to the connector of a module when the
+// database is too busy to disable its user. One without sdk.LinkReleaser goes on as before.
+func TestBusyLinkGivenBack(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	f := dbtest.Seed(t, pool)
+	cfg := pool.Config()
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "50ms"
+	short, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(short.Close)
+	tx, err := dbtest.SystemPool(t, pool).Begin(t.Context())
+	require.NoError(t, err)
+	defer tx.Rollback(context.Background()) //nolint:errcheck // releases the lock
+	_, err = tx.Exec(t.Context(), "SELECT FROM membership WHERE org_id = $1 AND user_id = $2 FOR UPDATE", f.OrgID, f.MemberID)
+	require.NoError(t, err)
+
+	stub := &stubConnector{kind: "ldap", feature: sdk.FeatureLDAP, org: f.OrgID}
+	c := &releasingConnector{stubConnector: stub, user: f.MemberID}
+	for _, inner := range []sdk.AuthConnector{c, struct{ sdk.AuthConnector }{c}} {
+		conns := identity.NewConnectors()
+		var h sdk.Host
+		newTestHost(t, Config{Connectors: conns}, grants{sdk.FeatureLDAP: {Enforce: true}}, connectorModule(inner, &h, sdk.FeatureLDAP))
+		svc := identity.New(short, nil, identity.Config{Connectors: conns, Logger: slog.New(slog.DiscardHandler)})
+		svc.SetDeprovisionDeps(identity.DeprovisionDeps{ // not reached
+			RevokeAccess:      func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil },
+			EndAgentRuns:      func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil },
+			TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) (int, int, error) { return 0, 0, nil },
+		})
+		require.ErrorIs(t, svc.RecheckConnectors(t.Context(), time.Hour, 10), identity.ErrNotSignedOut)
+		assert.Equal(t, []string{"x"}, c.released, "once: the second connector hides ReleaseLink")
+	}
+}
+
 func TestHostIdentityExternalLogin(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	svc := identity.New(pool, nil, identity.Config{Logger: slog.New(slog.DiscardHandler)})
 	var got sdk.Identity
@@ -168,7 +225,7 @@ func TestHostIdentityExternalLogin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, f.MemberID, p.UserID)
 	var data string
-	require.NoError(t, pool.QueryRow(t.Context(), `SELECT data::text FROM audit_event WHERE action = 'auth.login' AND actor_user_id = $1`,
+	require.NoError(t, sys.QueryRow(t.Context(), `SELECT data::text FROM audit_event WHERE action = 'auth.login' AND actor_user_id = $1`,
 		f.MemberID).Scan(&data))
 	assert.JSONEq(t, `{"method":"saml","idp_id":"`+idpID.String()+`"}`, data)
 }

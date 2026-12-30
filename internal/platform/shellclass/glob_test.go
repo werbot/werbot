@@ -168,3 +168,23 @@ func TestExpandHome(t *testing.T) {
 		}
 	}
 }
+
+// Input class "word with brackets and braces, some quoted": it is a pattern when an active one is
+// closed, a brace with "," or ".." before the next active "}".
+func TestPatternWords(t *testing.T) {
+	c := mustNew(t)
+	for word, pattern := range map[string]bool{
+		"[a]": true, "[a": false, "a]b[": false, "[[]": true, `\[a]`: false, `[a\]`: true, "a][]": true,
+		"{a,b}": true, "{a..b}": true, "{ab}": false, "{a,b": false, "a}{,": false, "{a{b,c}": true, "{a}{b,c}": true,
+		"{a,b}{c": true, "{a}b,c}": false, "{a}b,c}{d}": false, `\{a,b}`: false, `{a,b\}`: false, `{a\}b,c}`: true, `\{a{b,c}`: true,
+		"{a{b}c,d}": false, "{a.b}{c.d}": false, "{a{b}{c..d}": true,
+	} {
+		want := "r:/x/" + strings.NewReplacer("\\", "").Replace(word)
+		if pattern {
+			want = "r:/x/**"
+		}
+		if got := summary(c.Analyze("cat /x/"+word, corpusHost, "~")); got != want {
+			t.Errorf("%q: got %s, want %s", word, got, want)
+		}
+	}
+}

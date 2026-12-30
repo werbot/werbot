@@ -46,7 +46,7 @@ func TestE2ESSHMFAApprovePage(t *testing.T) {
 	m := mfaSSH(t)
 	passkey := enrollPasskey(t, m.web, m.webURL)
 	var host string
-	require.NoError(t, m.pool.QueryRow(context.Background(), "SELECT hostname FROM gateway_instance").Scan(&host))
+	require.NoError(t, m.sys.QueryRow(context.Background(), "SELECT hostname FROM gateway_instance").Scan(&host))
 
 	var answered time.Time
 	l := m.kiDial(t, m.key, func(id, prompt string) (string, error) {
@@ -85,7 +85,7 @@ func TestE2EMFAReuseWithinWindow(t *testing.T) {
 	code := totpAt(t, enrollTOTP(t, m.web), 0)
 	echoHi(t, m.kiDial(t, m.key, func(string, string) (string, error) { return code, nil }))
 	age := func(d time.Duration) {
-		_, err := m.pool.Exec(context.Background(), "UPDATE mfa_verification SET verified_at = verified_at - make_interval(secs => $1)", d.Seconds())
+		_, err := m.sys.Exec(context.Background(), "UPDATE mfa_verification SET verified_at = verified_at - make_interval(secs => $1)", d.Seconds())
 		require.NoError(t, err)
 	}
 
@@ -150,7 +150,7 @@ func TestE2EMFAConfirmedAcrossReplicas(t *testing.T) {
 	passkey := enrollPasskey(t, m.web, m.webURL)
 	httpB := freeAddr(t)
 	b := startRun(t, []string{"server"}, env(map[string]string{
-		"WERBOT_DATABASE_URL": m.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpB, "WERBOT_PUBLIC_URL": "http://" + httpB,
+		"WERBOT_DATABASE_URL": m.pool.Config().ConnString(), "WERBOT_HTTP_ADDR": httpB, "WERBOT_PUBLIC_URL": m.url,
 		"WERBOT_WEB_URL": m.webURL, "WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": freeAddr(t),
 		"WERBOT_DATA_DIR": t.TempDir(), "WERBOT_ENV": "development",
 	})).healthy(t)

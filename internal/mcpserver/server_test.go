@@ -57,6 +57,7 @@ func TestNewServerToolsAndAnnotations(t *testing.T) {
 		"list_resources": {readOnly: true},
 		"ssh_exec":       {destructive: new(true)},
 		"db_query":       {destructive: new(true)},
+		"http_request":   {destructive: new(true)},
 		"request_access": {destructive: new(false)},
 		"run_status":     {readOnly: true},
 		"propose_plan":   {destructive: new(false)},
@@ -70,8 +71,9 @@ func TestBeforeCallGatesTools(t *testing.T) {
 		return WithRun(ctx, uuid.New()), errors.New("agent run is paused")
 	}})
 	for name, args := range map[string]map[string]any{
-		"ssh_exec": {"resource": "srv", "command": "id"},
-		"db_query": {"resource": "db", "query": "SELECT 1"},
+		"ssh_exec":     {"resource": "srv", "command": "id"},
+		"db_query":     {"resource": "db", "query": "SELECT 1"},
+		"http_request": siteArgs(nil),
 	} {
 		assert.Equal(t, "agent run is paused", errText(t, callTool(t, cs, name, args)))
 	}
@@ -91,6 +93,7 @@ func TestToolsNeedRun(t *testing.T) {
 		"run_status":     {},
 		"db_query":       {"resource": "db", "query": "SELECT 1"},
 		"ssh_exec":       {"resource": "srv", "command": "id"},
+		"http_request":   siteArgs(nil),
 		"list_resources": {},
 	} {
 		assert.Equal(t, "agent run is not started", errText(t, callTool(t, cs, name, args)), name)

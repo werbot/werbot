@@ -18,6 +18,14 @@ const (
 	NotifyDenial = "denial"
 	// NotifyModeration: a moderated session waits for its moderators.
 	NotifyModeration = "moderation"
+	// NotifySupportAccess: an instance admin asks for support access to the
+	// organization, or has started an emergency access. Only an owner decides, on
+	// the page of URL: there is no Approval.
+	NotifySupportAccess = "support_access"
+	// NotifyRequestsWaiting: how many approvals of one requester wait for the
+	// recipient, or without a recipient how many wait at all, for the shared
+	// chat. Approvals.Summarize asks for it; there is no Approval.
+	NotifyRequestsWaiting = "requests_waiting"
 )
 
 // ApprovalChannel delivers notifications to a chat (Slack, Teams,
@@ -39,12 +47,12 @@ type ApprovalChannel interface {
 // Notification is what the core tells a channel.
 type Notification struct {
 	OrgID      uuid.UUID
-	Kind       string    // NotifyApproval, NotifyBreakGlass, NotifyAgentDangerous, NotifyDenial or NotifyModeration
+	Kind       string    // NotifyApproval, NotifyBreakGlass, NotifyAgentDangerous, NotifyDenial, NotifyModeration, NotifySupportAccess or NotifyRequestsWaiting
 	Approval   *Approval // the approval it is about; nil: none
 	Recipients []uuid.UUID
 	Title      string
 	Text       string
-	URL        string // the page of the approval (or of the session) in the web UI
+	URL        string // the page of the approval (or of the session or request) in the web UI
 	Status     string // the approval's status
 	// ChatApprove reports whether the approval may be decided from a chat:
 	// every manual policy that governs it (every step of a plan) allows it.

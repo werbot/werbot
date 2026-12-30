@@ -178,7 +178,7 @@ func deniedText(v dbproxy.Verdict) string {
 	if v.ApprovalID != "" && v.Message == dbproxy.RetryMessage(v.ApprovalID, v.ApprovalURL) {
 		return v.Message
 	}
-	return "werbot: query denied: " + v.Message
+	return dbproxy.RefusedText("query", v)
 }
 
 // parseRefused marks the statement the last Parse stored as refused: the
@@ -193,10 +193,14 @@ func (c *clientSide) parseRefused() {
 // at once when no reply is pending, else the database side does after the
 // replies before it.
 func (c *clientSide) answer(it *item) error {
+	if err := c.room(it); err != nil {
+		return err
+	}
 	c.out.mu.Lock()
 	defer c.out.mu.Unlock()
 	if c.q.peek() != nil {
-		return c.q.push(it)
+		c.q.push(it)
+		return nil
 	}
 	if it.log {
 		c.g.Log(it.entry)

@@ -37,10 +37,12 @@ func TestContract(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, Connector{DialTimeout: 10 * time.Second}, registered)
 
+	tap := connectortest.NewTap(t, tg.Addr)
 	connectortest.Run(t, Connector{DialTimeout: 5 * time.Second}, connectortest.Target{
-		Resource: resource(t, tg),
+		Resource: resource(t, &sshtest.Target{Addr: tap.Addr}),
 		Secret:   gateway.Secret{Kind: "password", Value: []byte(secret)},
 		Stream:   tg.EchoAddr,
+		Accepts:  func() int { return tap.State().Accepted },
 	})
 }
 
@@ -194,7 +196,7 @@ func newSession(t *testing.T, tg *sshtest.Target, kind gateway.Kind) *gateway.Se
 	return &gateway.Session{
 		ID: uuid.New(), Kind: kind, Front: "test", User: gateway.User{ID: uuid.New(), Login: "alice"},
 		Resource: resource(t, tg), Secret: gateway.Secret{Kind: "password", Value: []byte(tg.Password)},
-		PinKey: acceptKey, Recording: &recSink{},
+		PinKey: acceptKey, Recording: &recSink{}, Dial: (&net.Dialer{}).DialContext,
 	}
 }
 

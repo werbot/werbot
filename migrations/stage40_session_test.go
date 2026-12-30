@@ -6,8 +6,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // sessionEventsIndex is the 00721 index of query_event.
@@ -17,7 +15,7 @@ const sessionEventsIndex = "query_event_org_session_idx"
 // and time on the partitioned parent, so every monthly partition, also one
 // created later, has it; down drops it and up adds it again.
 func TestMigration00721(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	pr := provider22(t, pool)
 	_, err := pool.Exec(ctx, `SELECT werbot_month_partitions('query_event', now() + interval '6 months', now() + interval '6 months')`)

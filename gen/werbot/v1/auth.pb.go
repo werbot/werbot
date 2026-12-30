@@ -10,6 +10,7 @@ import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -59,8 +60,14 @@ func (*GetSetupStateRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetSetupStateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NeedsSetup    bool                   `protobuf:"varint,1,opt,name=needs_setup,json=needsSetup,proto3" json:"needs_setup,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	NeedsSetup bool                   `protobuf:"varint,1,opt,name=needs_setup,json=needsSetup,proto3" json:"needs_setup,omitempty"`
+	// The installation was set up and nobody has an account any more: an operator
+	// runs `werbot-server setup` on the server.
+	NoAccounts bool `protobuf:"varint,2,opt,name=no_accounts,json=noAccounts,proto3" json:"no_accounts,omitempty"`
+	// The installation is a cloud, where people may sign up themselves. The login
+	// page asks only there whether the sign-up is open.
+	Cloud         bool `protobuf:"varint,3,opt,name=cloud,proto3" json:"cloud,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -98,6 +105,20 @@ func (*GetSetupStateResponse) Descriptor() ([]byte, []int) {
 func (x *GetSetupStateResponse) GetNeedsSetup() bool {
 	if x != nil {
 		return x.NeedsSetup
+	}
+	return false
+}
+
+func (x *GetSetupStateResponse) GetNoAccounts() bool {
+	if x != nil {
+		return x.NoAccounts
+	}
+	return false
+}
+
+func (x *GetSetupStateResponse) GetCloud() bool {
+	if x != nil {
+		return x.Cloud
 	}
 	return false
 }
@@ -214,6 +235,175 @@ func (*SetupResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{3}
 }
 
+type StartLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Email         string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartLoginRequest) Reset() {
+	*x = StartLoginRequest{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartLoginRequest) ProtoMessage() {}
+
+func (x *StartLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartLoginRequest.ProtoReflect.Descriptor instead.
+func (*StartLoginRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *StartLoginRequest) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+type StartLoginResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The providers by name, then the password.
+	Methods       []*LoginMethod `protobuf:"bytes,1,rep,name=methods,proto3" json:"methods,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartLoginResponse) Reset() {
+	*x = StartLoginResponse{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartLoginResponse) ProtoMessage() {}
+
+func (x *StartLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartLoginResponse.ProtoReflect.Descriptor instead.
+func (*StartLoginResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *StartLoginResponse) GetMethods() []*LoginMethod {
+	if x != nil {
+		return x.Methods
+	}
+	return nil
+}
+
+// LoginMethod is one way to sign in.
+type LoginMethod struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "sso": the identity provider below; "password": the Werbot password (Login).
+	Kind  string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	IdpId string `protobuf:"bytes,2,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
+	Name  string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// "oidc", or the kind of a module connector ("saml", "ldap").
+	IdpKind string `protobuf:"bytes,4,opt,name=idp_kind,json=idpKind,proto3" json:"idp_kind,omitempty"`
+	// The provider signs in with a login and password form (LoginExternal), not a redirect.
+	Password      bool `protobuf:"varint,5,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginMethod) Reset() {
+	*x = LoginMethod{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginMethod) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginMethod) ProtoMessage() {}
+
+func (x *LoginMethod) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginMethod.ProtoReflect.Descriptor instead.
+func (*LoginMethod) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *LoginMethod) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *LoginMethod) GetIdpId() string {
+	if x != nil {
+		return x.IdpId
+	}
+	return ""
+}
+
+func (x *LoginMethod) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *LoginMethod) GetIdpKind() string {
+	if x != nil {
+		return x.IdpKind
+	}
+	return ""
+}
+
+func (x *LoginMethod) GetPassword() bool {
+	if x != nil {
+		return x.Password
+	}
+	return false
+}
+
 type LoginRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Email         string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
@@ -224,7 +414,7 @@ type LoginRequest struct {
 
 func (x *LoginRequest) Reset() {
 	*x = LoginRequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[4]
+	mi := &file_werbot_v1_auth_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -236,7 +426,7 @@ func (x *LoginRequest) String() string {
 func (*LoginRequest) ProtoMessage() {}
 
 func (x *LoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[4]
+	mi := &file_werbot_v1_auth_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -249,7 +439,7 @@ func (x *LoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginRequest.ProtoReflect.Descriptor instead.
 func (*LoginRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{4}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *LoginRequest) GetEmail() string {
@@ -282,7 +472,7 @@ type LoginResponse struct {
 
 func (x *LoginResponse) Reset() {
 	*x = LoginResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[5]
+	mi := &file_werbot_v1_auth_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -294,7 +484,7 @@ func (x *LoginResponse) String() string {
 func (*LoginResponse) ProtoMessage() {}
 
 func (x *LoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[5]
+	mi := &file_werbot_v1_auth_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -307,7 +497,7 @@ func (x *LoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginResponse.ProtoReflect.Descriptor instead.
 func (*LoginResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{5}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *LoginResponse) GetMfaRequired() bool {
@@ -353,7 +543,7 @@ type CompleteMFARequest struct {
 
 func (x *CompleteMFARequest) Reset() {
 	*x = CompleteMFARequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[6]
+	mi := &file_werbot_v1_auth_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -365,7 +555,7 @@ func (x *CompleteMFARequest) String() string {
 func (*CompleteMFARequest) ProtoMessage() {}
 
 func (x *CompleteMFARequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[6]
+	mi := &file_werbot_v1_auth_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -378,7 +568,7 @@ func (x *CompleteMFARequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteMFARequest.ProtoReflect.Descriptor instead.
 func (*CompleteMFARequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{6}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CompleteMFARequest) GetMfaToken() string {
@@ -453,7 +643,7 @@ type CompleteMFAResponse struct {
 
 func (x *CompleteMFAResponse) Reset() {
 	*x = CompleteMFAResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[7]
+	mi := &file_werbot_v1_auth_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -465,7 +655,7 @@ func (x *CompleteMFAResponse) String() string {
 func (*CompleteMFAResponse) ProtoMessage() {}
 
 func (x *CompleteMFAResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[7]
+	mi := &file_werbot_v1_auth_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -478,7 +668,7 @@ func (x *CompleteMFAResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteMFAResponse.ProtoReflect.Descriptor instead.
 func (*CompleteMFAResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{7}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{10}
 }
 
 type LogoutRequest struct {
@@ -489,7 +679,7 @@ type LogoutRequest struct {
 
 func (x *LogoutRequest) Reset() {
 	*x = LogoutRequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[8]
+	mi := &file_werbot_v1_auth_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -501,7 +691,7 @@ func (x *LogoutRequest) String() string {
 func (*LogoutRequest) ProtoMessage() {}
 
 func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[8]
+	mi := &file_werbot_v1_auth_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -514,7 +704,7 @@ func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
 func (*LogoutRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{8}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{11}
 }
 
 type LogoutResponse struct {
@@ -525,7 +715,7 @@ type LogoutResponse struct {
 
 func (x *LogoutResponse) Reset() {
 	*x = LogoutResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[9]
+	mi := &file_werbot_v1_auth_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -537,7 +727,7 @@ func (x *LogoutResponse) String() string {
 func (*LogoutResponse) ProtoMessage() {}
 
 func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[9]
+	mi := &file_werbot_v1_auth_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -550,7 +740,7 @@ func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
 func (*LogoutResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{9}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{12}
 }
 
 type GetSessionRequest struct {
@@ -561,7 +751,7 @@ type GetSessionRequest struct {
 
 func (x *GetSessionRequest) Reset() {
 	*x = GetSessionRequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[10]
+	mi := &file_werbot_v1_auth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -573,7 +763,7 @@ func (x *GetSessionRequest) String() string {
 func (*GetSessionRequest) ProtoMessage() {}
 
 func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[10]
+	mi := &file_werbot_v1_auth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -586,7 +776,7 @@ func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{10}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{13}
 }
 
 type GetSessionResponse struct {
@@ -597,13 +787,23 @@ type GetSessionResponse struct {
 	// The organization requires a second factor the user has not enrolled:
 	// only enrollment works until then.
 	MfaEnrollmentRequired bool `protobuf:"varint,4,opt,name=mfa_enrollment_required,json=mfaEnrollmentRequired,proto3" json:"mfa_enrollment_required,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// The user manages the installation: its license and the OAuth signing key.
+	InstanceAdmin bool `protobuf:"varint,5,opt,name=instance_admin,json=instanceAdmin,proto3" json:"instance_admin,omitempty"`
+	// Support accesses to the organization that go on now, the next one to end
+	// first. Every member sees them.
+	SupportAccess []*SupportAccessInfo `protobuf:"bytes,6,rep,name=support_access,json=supportAccess,proto3" json:"support_access,omitempty"`
+	// "active", "suspended", "blocked" or "pending_deletion".
+	OrganizationState string `protobuf:"bytes,7,opt,name=organization_state,json=organizationState,proto3" json:"organization_state,omitempty"`
+	// When the data of an organization that is pending deletion goes at the
+	// earliest; else unset.
+	OrganizationPurgeAfter *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=organization_purge_after,json=organizationPurgeAfter,proto3" json:"organization_purge_after,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetSessionResponse) Reset() {
 	*x = GetSessionResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[11]
+	mi := &file_werbot_v1_auth_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -615,7 +815,7 @@ func (x *GetSessionResponse) String() string {
 func (*GetSessionResponse) ProtoMessage() {}
 
 func (x *GetSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[11]
+	mi := &file_werbot_v1_auth_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -628,7 +828,7 @@ func (x *GetSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionResponse.ProtoReflect.Descriptor instead.
 func (*GetSessionResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{11}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetSessionResponse) GetUser() *User {
@@ -659,6 +859,114 @@ func (x *GetSessionResponse) GetMfaEnrollmentRequired() bool {
 	return false
 }
 
+func (x *GetSessionResponse) GetInstanceAdmin() bool {
+	if x != nil {
+		return x.InstanceAdmin
+	}
+	return false
+}
+
+func (x *GetSessionResponse) GetSupportAccess() []*SupportAccessInfo {
+	if x != nil {
+		return x.SupportAccess
+	}
+	return nil
+}
+
+func (x *GetSessionResponse) GetOrganizationState() string {
+	if x != nil {
+		return x.OrganizationState
+	}
+	return ""
+}
+
+func (x *GetSessionResponse) GetOrganizationPurgeAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OrganizationPurgeAfter
+	}
+	return nil
+}
+
+type SupportAccessInfo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// SupportAccessRequest.id.
+	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// Name and login of the person, as SupportAccessRequest.requester_name.
+	User string `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
+	// Started without an owner's approval.
+	Emergency bool `protobuf:"varint,4,opt,name=emergency,proto3" json:"emergency,omitempty"`
+	// As SupportAccessRequest.msp_name.
+	MspName       string `protobuf:"bytes,5,opt,name=msp_name,json=mspName,proto3" json:"msp_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SupportAccessInfo) Reset() {
+	*x = SupportAccessInfo{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SupportAccessInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SupportAccessInfo) ProtoMessage() {}
+
+func (x *SupportAccessInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SupportAccessInfo.ProtoReflect.Descriptor instead.
+func (*SupportAccessInfo) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SupportAccessInfo) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SupportAccessInfo) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *SupportAccessInfo) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *SupportAccessInfo) GetEmergency() bool {
+	if x != nil {
+		return x.Emergency
+	}
+	return false
+}
+
+func (x *SupportAccessInfo) GetMspName() string {
+	if x != nil {
+		return x.MspName
+	}
+	return ""
+}
+
 type RequestPasswordResetRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Email         string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
@@ -668,7 +976,7 @@ type RequestPasswordResetRequest struct {
 
 func (x *RequestPasswordResetRequest) Reset() {
 	*x = RequestPasswordResetRequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[12]
+	mi := &file_werbot_v1_auth_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -680,7 +988,7 @@ func (x *RequestPasswordResetRequest) String() string {
 func (*RequestPasswordResetRequest) ProtoMessage() {}
 
 func (x *RequestPasswordResetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[12]
+	mi := &file_werbot_v1_auth_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -693,7 +1001,7 @@ func (x *RequestPasswordResetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestPasswordResetRequest.ProtoReflect.Descriptor instead.
 func (*RequestPasswordResetRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{12}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RequestPasswordResetRequest) GetEmail() string {
@@ -711,7 +1019,7 @@ type RequestPasswordResetResponse struct {
 
 func (x *RequestPasswordResetResponse) Reset() {
 	*x = RequestPasswordResetResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[13]
+	mi := &file_werbot_v1_auth_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -723,7 +1031,7 @@ func (x *RequestPasswordResetResponse) String() string {
 func (*RequestPasswordResetResponse) ProtoMessage() {}
 
 func (x *RequestPasswordResetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[13]
+	mi := &file_werbot_v1_auth_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -736,7 +1044,7 @@ func (x *RequestPasswordResetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestPasswordResetResponse.ProtoReflect.Descriptor instead.
 func (*RequestPasswordResetResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{13}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{17}
 }
 
 type ResetPasswordRequest struct {
@@ -749,7 +1057,7 @@ type ResetPasswordRequest struct {
 
 func (x *ResetPasswordRequest) Reset() {
 	*x = ResetPasswordRequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[14]
+	mi := &file_werbot_v1_auth_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -761,7 +1069,7 @@ func (x *ResetPasswordRequest) String() string {
 func (*ResetPasswordRequest) ProtoMessage() {}
 
 func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[14]
+	mi := &file_werbot_v1_auth_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -774,7 +1082,7 @@ func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetPasswordRequest.ProtoReflect.Descriptor instead.
 func (*ResetPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{14}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ResetPasswordRequest) GetToken() string {
@@ -799,7 +1107,7 @@ type ResetPasswordResponse struct {
 
 func (x *ResetPasswordResponse) Reset() {
 	*x = ResetPasswordResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[15]
+	mi := &file_werbot_v1_auth_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -811,7 +1119,7 @@ func (x *ResetPasswordResponse) String() string {
 func (*ResetPasswordResponse) ProtoMessage() {}
 
 func (x *ResetPasswordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[15]
+	mi := &file_werbot_v1_auth_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -824,7 +1132,87 @@ func (x *ResetPasswordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetPasswordResponse.ProtoReflect.Descriptor instead.
 func (*ResetPasswordResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{15}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{19}
+}
+
+type ConfirmEmailChangeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmEmailChangeRequest) Reset() {
+	*x = ConfirmEmailChangeRequest{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmEmailChangeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmEmailChangeRequest) ProtoMessage() {}
+
+func (x *ConfirmEmailChangeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmEmailChangeRequest.ProtoReflect.Descriptor instead.
+func (*ConfirmEmailChangeRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ConfirmEmailChangeRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type ConfirmEmailChangeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmEmailChangeResponse) Reset() {
+	*x = ConfirmEmailChangeResponse{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmEmailChangeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmEmailChangeResponse) ProtoMessage() {}
+
+func (x *ConfirmEmailChangeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmEmailChangeResponse.ProtoReflect.Descriptor instead.
+func (*ConfirmEmailChangeResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{21}
 }
 
 type BeginStepUpRequest struct {
@@ -835,7 +1223,7 @@ type BeginStepUpRequest struct {
 
 func (x *BeginStepUpRequest) Reset() {
 	*x = BeginStepUpRequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[16]
+	mi := &file_werbot_v1_auth_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -847,7 +1235,7 @@ func (x *BeginStepUpRequest) String() string {
 func (*BeginStepUpRequest) ProtoMessage() {}
 
 func (x *BeginStepUpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[16]
+	mi := &file_werbot_v1_auth_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -860,7 +1248,7 @@ func (x *BeginStepUpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginStepUpRequest.ProtoReflect.Descriptor instead.
 func (*BeginStepUpRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{16}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{22}
 }
 
 type BeginStepUpResponse struct {
@@ -879,7 +1267,7 @@ type BeginStepUpResponse struct {
 
 func (x *BeginStepUpResponse) Reset() {
 	*x = BeginStepUpResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[17]
+	mi := &file_werbot_v1_auth_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -891,7 +1279,7 @@ func (x *BeginStepUpResponse) String() string {
 func (*BeginStepUpResponse) ProtoMessage() {}
 
 func (x *BeginStepUpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[17]
+	mi := &file_werbot_v1_auth_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -904,7 +1292,7 @@ func (x *BeginStepUpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginStepUpResponse.ProtoReflect.Descriptor instead.
 func (*BeginStepUpResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{17}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *BeginStepUpResponse) GetMethods() []string {
@@ -948,7 +1336,7 @@ type CompleteStepUpRequest struct {
 
 func (x *CompleteStepUpRequest) Reset() {
 	*x = CompleteStepUpRequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[18]
+	mi := &file_werbot_v1_auth_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -960,7 +1348,7 @@ func (x *CompleteStepUpRequest) String() string {
 func (*CompleteStepUpRequest) ProtoMessage() {}
 
 func (x *CompleteStepUpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[18]
+	mi := &file_werbot_v1_auth_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -973,7 +1361,7 @@ func (x *CompleteStepUpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteStepUpRequest.ProtoReflect.Descriptor instead.
 func (*CompleteStepUpRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{18}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CompleteStepUpRequest) GetProof() isCompleteStepUpRequest_Proof {
@@ -1026,7 +1414,7 @@ type CompleteStepUpResponse struct {
 
 func (x *CompleteStepUpResponse) Reset() {
 	*x = CompleteStepUpResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[19]
+	mi := &file_werbot_v1_auth_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1038,7 +1426,7 @@ func (x *CompleteStepUpResponse) String() string {
 func (*CompleteStepUpResponse) ProtoMessage() {}
 
 func (x *CompleteStepUpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[19]
+	mi := &file_werbot_v1_auth_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1051,7 +1439,7 @@ func (x *CompleteStepUpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteStepUpResponse.ProtoReflect.Descriptor instead.
 func (*CompleteStepUpResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{19}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{25}
 }
 
 type AuthServiceListIdentityProvidersRequest struct {
@@ -1062,7 +1450,7 @@ type AuthServiceListIdentityProvidersRequest struct {
 
 func (x *AuthServiceListIdentityProvidersRequest) Reset() {
 	*x = AuthServiceListIdentityProvidersRequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[20]
+	mi := &file_werbot_v1_auth_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1074,7 +1462,7 @@ func (x *AuthServiceListIdentityProvidersRequest) String() string {
 func (*AuthServiceListIdentityProvidersRequest) ProtoMessage() {}
 
 func (x *AuthServiceListIdentityProvidersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[20]
+	mi := &file_werbot_v1_auth_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1087,7 +1475,7 @@ func (x *AuthServiceListIdentityProvidersRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use AuthServiceListIdentityProvidersRequest.ProtoReflect.Descriptor instead.
 func (*AuthServiceListIdentityProvidersRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{20}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{26}
 }
 
 type AuthServiceListIdentityProvidersResponse struct {
@@ -1099,7 +1487,7 @@ type AuthServiceListIdentityProvidersResponse struct {
 
 func (x *AuthServiceListIdentityProvidersResponse) Reset() {
 	*x = AuthServiceListIdentityProvidersResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[21]
+	mi := &file_werbot_v1_auth_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1111,7 +1499,7 @@ func (x *AuthServiceListIdentityProvidersResponse) String() string {
 func (*AuthServiceListIdentityProvidersResponse) ProtoMessage() {}
 
 func (x *AuthServiceListIdentityProvidersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[21]
+	mi := &file_werbot_v1_auth_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1124,7 +1512,7 @@ func (x *AuthServiceListIdentityProvidersResponse) ProtoReflect() protoreflect.M
 
 // Deprecated: Use AuthServiceListIdentityProvidersResponse.ProtoReflect.Descriptor instead.
 func (*AuthServiceListIdentityProvidersResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{21}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *AuthServiceListIdentityProvidersResponse) GetProviders() []*IdentityProviderRef {
@@ -1134,7 +1522,7 @@ func (x *AuthServiceListIdentityProvidersResponse) GetProviders() []*IdentityPro
 	return nil
 }
 
-// IdentityProviderRef names an enabled identity provider on the login page.
+// IdentityProviderRef names an enabled identity provider.
 type IdentityProviderRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1149,7 +1537,7 @@ type IdentityProviderRef struct {
 
 func (x *IdentityProviderRef) Reset() {
 	*x = IdentityProviderRef{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[22]
+	mi := &file_werbot_v1_auth_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1161,7 +1549,7 @@ func (x *IdentityProviderRef) String() string {
 func (*IdentityProviderRef) ProtoMessage() {}
 
 func (x *IdentityProviderRef) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[22]
+	mi := &file_werbot_v1_auth_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1174,7 +1562,7 @@ func (x *IdentityProviderRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityProviderRef.ProtoReflect.Descriptor instead.
 func (*IdentityProviderRef) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{22}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *IdentityProviderRef) GetId() string {
@@ -1216,7 +1604,7 @@ type LoginExternalRequest struct {
 
 func (x *LoginExternalRequest) Reset() {
 	*x = LoginExternalRequest{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[23]
+	mi := &file_werbot_v1_auth_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1228,7 +1616,7 @@ func (x *LoginExternalRequest) String() string {
 func (*LoginExternalRequest) ProtoMessage() {}
 
 func (x *LoginExternalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[23]
+	mi := &file_werbot_v1_auth_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1241,7 +1629,7 @@ func (x *LoginExternalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginExternalRequest.ProtoReflect.Descriptor instead.
 func (*LoginExternalRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{23}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *LoginExternalRequest) GetIdpId() string {
@@ -1281,7 +1669,7 @@ type LoginExternalResponse struct {
 
 func (x *LoginExternalResponse) Reset() {
 	*x = LoginExternalResponse{}
-	mi := &file_werbot_v1_auth_proto_msgTypes[24]
+	mi := &file_werbot_v1_auth_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1293,7 +1681,7 @@ func (x *LoginExternalResponse) String() string {
 func (*LoginExternalResponse) ProtoMessage() {}
 
 func (x *LoginExternalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_auth_proto_msgTypes[24]
+	mi := &file_werbot_v1_auth_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1306,7 +1694,7 @@ func (x *LoginExternalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginExternalResponse.ProtoReflect.Descriptor instead.
 func (*LoginExternalResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{24}
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *LoginExternalResponse) GetMfaRequired() bool {
@@ -1337,15 +1725,286 @@ func (x *LoginExternalResponse) GetWebauthnOptions() []byte {
 	return nil
 }
 
+type ListMyOrganizationsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMyOrganizationsRequest) Reset() {
+	*x = ListMyOrganizationsRequest{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMyOrganizationsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMyOrganizationsRequest) ProtoMessage() {}
+
+func (x *ListMyOrganizationsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMyOrganizationsRequest.ProtoReflect.Descriptor instead.
+func (*ListMyOrganizationsRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{31}
+}
+
+type ListMyOrganizationsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// By name.
+	Organizations []*MyOrganization `protobuf:"bytes,1,rep,name=organizations,proto3" json:"organizations,omitempty"`
+	// OrganizationService/CreateOrganization is open to the caller.
+	CanCreateOrganization bool `protobuf:"varint,2,opt,name=can_create_organization,json=canCreateOrganization,proto3" json:"can_create_organization,omitempty"`
+	// The identity provider that opened the session does not speak for the
+	// caller's email domain: the session stays in its organization.
+	Restricted    bool `protobuf:"varint,3,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMyOrganizationsResponse) Reset() {
+	*x = ListMyOrganizationsResponse{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMyOrganizationsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMyOrganizationsResponse) ProtoMessage() {}
+
+func (x *ListMyOrganizationsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMyOrganizationsResponse.ProtoReflect.Descriptor instead.
+func (*ListMyOrganizationsResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ListMyOrganizationsResponse) GetOrganizations() []*MyOrganization {
+	if x != nil {
+		return x.Organizations
+	}
+	return nil
+}
+
+func (x *ListMyOrganizationsResponse) GetCanCreateOrganization() bool {
+	if x != nil {
+		return x.CanCreateOrganization
+	}
+	return false
+}
+
+func (x *ListMyOrganizationsResponse) GetRestricted() bool {
+	if x != nil {
+		return x.Restricted
+	}
+	return false
+}
+
+type MyOrganization struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Role  Role                   `protobuf:"varint,3,opt,name=role,proto3,enum=werbot.v1.Role" json:"role,omitempty"`
+	// "active", "suspended", "blocked" or "pending_deletion".
+	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	// As Organization.parent_id.
+	ParentId string `protobuf:"bytes,5,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	// Set when the caller may open the organization only through its identity
+	// providers: SwitchOrganization refuses it.
+	SsoMethods    []*LoginMethod `protobuf:"bytes,6,rep,name=sso_methods,json=ssoMethods,proto3" json:"sso_methods,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MyOrganization) Reset() {
+	*x = MyOrganization{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MyOrganization) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MyOrganization) ProtoMessage() {}
+
+func (x *MyOrganization) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MyOrganization.ProtoReflect.Descriptor instead.
+func (*MyOrganization) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *MyOrganization) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MyOrganization) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MyOrganization) GetRole() Role {
+	if x != nil {
+		return x.Role
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *MyOrganization) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *MyOrganization) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
+func (x *MyOrganization) GetSsoMethods() []*LoginMethod {
+	if x != nil {
+		return x.SsoMethods
+	}
+	return nil
+}
+
+type SwitchOrganizationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SwitchOrganizationRequest) Reset() {
+	*x = SwitchOrganizationRequest{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SwitchOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SwitchOrganizationRequest) ProtoMessage() {}
+
+func (x *SwitchOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SwitchOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*SwitchOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *SwitchOrganizationRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type SwitchOrganizationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SwitchOrganizationResponse) Reset() {
+	*x = SwitchOrganizationResponse{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SwitchOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SwitchOrganizationResponse) ProtoMessage() {}
+
+func (x *SwitchOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SwitchOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*SwitchOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{35}
+}
+
 var File_werbot_v1_auth_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x14werbot/v1/auth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14werbot/v1/user.proto\"\x16\n" +
-	"\x14GetSetupStateRequest\"8\n" +
+	"\x14werbot/v1/auth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14werbot/v1/user.proto\"\x16\n" +
+	"\x14GetSetupStateRequest\"o\n" +
 	"\x15GetSetupStateResponse\x12\x1f\n" +
 	"\vneeds_setup\x18\x01 \x01(\bR\n" +
-	"needsSetup\"\xea\x01\n" +
+	"needsSetup\x12\x1f\n" +
+	"\vno_accounts\x18\x02 \x01(\bR\n" +
+	"noAccounts\x12\x14\n" +
+	"\x05cloud\x18\x03 \x01(\bR\x05cloud\"\xea\x01\n" +
 	"\fSetupRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\x127\n" +
@@ -1356,7 +2015,18 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\xbaH\ar\x05\x10\f\x18\x80\x02R\bpassword\x127\n" +
 	"\x11organization_name\x18\x05 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\x10organizationName\"\x0f\n" +
-	"\rSetupResponse\"X\n" +
+	"\rSetupResponse\"5\n" +
+	"\x11StartLoginRequest\x12 \n" +
+	"\x05email\x18\x01 \x01(\tB\n" +
+	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\"F\n" +
+	"\x12StartLoginResponse\x120\n" +
+	"\amethods\x18\x01 \x03(\v2\x16.werbot.v1.LoginMethodR\amethods\"\x83\x01\n" +
+	"\vLoginMethod\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x06idp_id\x18\x02 \x01(\tR\x05idpId\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x19\n" +
+	"\bidp_kind\x18\x04 \x01(\tR\aidpKind\x12\x1a\n" +
+	"\bpassword\x18\x05 \x01(\bR\bpassword\"X\n" +
 	"\fLoginRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\x12&\n" +
@@ -1378,12 +2048,24 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\x13CompleteMFAResponse\"\x0f\n" +
 	"\rLogoutRequest\"\x10\n" +
 	"\x0eLogoutResponse\"\x13\n" +
-	"\x11GetSessionRequest\"\xd3\x01\n" +
+	"\x11GetSessionRequest\"\xc4\x03\n" +
 	"\x12GetSessionResponse\x12#\n" +
 	"\x04user\x18\x01 \x01(\v2\x0f.werbot.v1.UserR\x04user\x12;\n" +
 	"\forganization\x18\x02 \x01(\v2\x17.werbot.v1.OrganizationR\forganization\x12#\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x0f.werbot.v1.RoleR\x04role\x126\n" +
-	"\x17mfa_enrollment_required\x18\x04 \x01(\bR\x15mfaEnrollmentRequired\"?\n" +
+	"\x17mfa_enrollment_required\x18\x04 \x01(\bR\x15mfaEnrollmentRequired\x12%\n" +
+	"\x0einstance_admin\x18\x05 \x01(\bR\rinstanceAdmin\x12C\n" +
+	"\x0esupport_access\x18\x06 \x03(\v2\x1c.werbot.v1.SupportAccessInfoR\rsupportAccess\x12-\n" +
+	"\x12organization_state\x18\a \x01(\tR\x11organizationState\x12T\n" +
+	"\x18organization_purge_after\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x16organizationPurgeAfter\"\xba\x01\n" +
+	"\x11SupportAccessInfo\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x12\n" +
+	"\x04user\x18\x03 \x01(\tR\x04user\x12\x1c\n" +
+	"\temergency\x18\x04 \x01(\bR\temergency\x12\x19\n" +
+	"\bmsp_name\x18\x05 \x01(\tR\amspName\"?\n" +
 	"\x1bRequestPasswordResetRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\"\x1e\n" +
@@ -1393,7 +2075,11 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\x05token\x12-\n" +
 	"\fnew_password\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\f\x18\x80\x02R\vnewPassword\"\x17\n" +
-	"\x15ResetPasswordResponse\"\x14\n" +
+	"\x15ResetPasswordResponse\"=\n" +
+	"\x19ConfirmEmailChangeRequest\x12 \n" +
+	"\x05token\x18\x01 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\x05token\"\x1c\n" +
+	"\x1aConfirmEmailChangeResponse\"\x14\n" +
 	"\x12BeginStepUpRequest\"\x80\x01\n" +
 	"\x13BeginStepUpResponse\x12\x18\n" +
 	"\amethods\x18\x01 \x03(\tR\amethods\x12)\n" +
@@ -1424,21 +2110,45 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\fmfa_required\x18\x01 \x01(\bR\vmfaRequired\x12\x1b\n" +
 	"\tmfa_token\x18\x02 \x01(\tR\bmfaToken\x12\x18\n" +
 	"\amethods\x18\x03 \x03(\tR\amethods\x12)\n" +
-	"\x10webauthn_options\x18\x04 \x01(\fR\x0fwebauthnOptions2\xea\a\n" +
+	"\x10webauthn_options\x18\x04 \x01(\fR\x0fwebauthnOptions\"\x1c\n" +
+	"\x1aListMyOrganizationsRequest\"\xb6\x01\n" +
+	"\x1bListMyOrganizationsResponse\x12?\n" +
+	"\rorganizations\x18\x01 \x03(\v2\x19.werbot.v1.MyOrganizationR\rorganizations\x126\n" +
+	"\x17can_create_organization\x18\x02 \x01(\bR\x15canCreateOrganization\x12\x1e\n" +
+	"\n" +
+	"restricted\x18\x03 \x01(\bR\n" +
+	"restricted\"\xc5\x01\n" +
+	"\x0eMyOrganization\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
+	"\x04role\x18\x03 \x01(\x0e2\x0f.werbot.v1.RoleR\x04role\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x1b\n" +
+	"\tparent_id\x18\x05 \x01(\tR\bparentId\x127\n" +
+	"\vsso_methods\x18\x06 \x03(\v2\x16.werbot.v1.LoginMethodR\n" +
+	"ssoMethods\"<\n" +
+	"\x19SwitchOrganizationRequest\x12\x1f\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x1c\n" +
+	"\x1aSwitchOrganizationResponse2\xe1\n" +
+	"\n" +
 	"\vAuthService\x12R\n" +
 	"\rGetSetupState\x12\x1f.werbot.v1.GetSetupStateRequest\x1a .werbot.v1.GetSetupStateResponse\x12:\n" +
-	"\x05Setup\x12\x17.werbot.v1.SetupRequest\x1a\x18.werbot.v1.SetupResponse\x12:\n" +
+	"\x05Setup\x12\x17.werbot.v1.SetupRequest\x1a\x18.werbot.v1.SetupResponse\x12I\n" +
+	"\n" +
+	"StartLogin\x12\x1c.werbot.v1.StartLoginRequest\x1a\x1d.werbot.v1.StartLoginResponse\x12:\n" +
 	"\x05Login\x12\x17.werbot.v1.LoginRequest\x1a\x18.werbot.v1.LoginResponse\x12L\n" +
 	"\vCompleteMFA\x12\x1d.werbot.v1.CompleteMFARequest\x1a\x1e.werbot.v1.CompleteMFAResponse\x12=\n" +
 	"\x06Logout\x12\x18.werbot.v1.LogoutRequest\x1a\x19.werbot.v1.LogoutResponse\x12I\n" +
 	"\n" +
 	"GetSession\x12\x1c.werbot.v1.GetSessionRequest\x1a\x1d.werbot.v1.GetSessionResponse\x12g\n" +
 	"\x14RequestPasswordReset\x12&.werbot.v1.RequestPasswordResetRequest\x1a'.werbot.v1.RequestPasswordResetResponse\x12R\n" +
-	"\rResetPassword\x12\x1f.werbot.v1.ResetPasswordRequest\x1a .werbot.v1.ResetPasswordResponse\x12L\n" +
+	"\rResetPassword\x12\x1f.werbot.v1.ResetPasswordRequest\x1a .werbot.v1.ResetPasswordResponse\x12a\n" +
+	"\x12ConfirmEmailChange\x12$.werbot.v1.ConfirmEmailChangeRequest\x1a%.werbot.v1.ConfirmEmailChangeResponse\x12L\n" +
 	"\vBeginStepUp\x12\x1d.werbot.v1.BeginStepUpRequest\x1a\x1e.werbot.v1.BeginStepUpResponse\x12U\n" +
 	"\x0eCompleteStepUp\x12 .werbot.v1.CompleteStepUpRequest\x1a!.werbot.v1.CompleteStepUpResponse\x12\x80\x01\n" +
 	"\x15ListIdentityProviders\x122.werbot.v1.AuthServiceListIdentityProvidersRequest\x1a3.werbot.v1.AuthServiceListIdentityProvidersResponse\x12R\n" +
-	"\rLoginExternal\x12\x1f.werbot.v1.LoginExternalRequest\x1a .werbot.v1.LoginExternalResponseB\x90\x01\n" +
+	"\rLoginExternal\x12\x1f.werbot.v1.LoginExternalRequest\x1a .werbot.v1.LoginExternalResponse\x12d\n" +
+	"\x13ListMyOrganizations\x12%.werbot.v1.ListMyOrganizationsRequest\x1a&.werbot.v1.ListMyOrganizationsResponse\x12a\n" +
+	"\x12SwitchOrganization\x12$.werbot.v1.SwitchOrganizationRequest\x1a%.werbot.v1.SwitchOrganizationResponseB\x90\x01\n" +
 	"\rcom.werbot.v1B\tAuthProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -1454,71 +2164,98 @@ func file_werbot_v1_auth_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_auth_proto_rawDescData
 }
 
-var file_werbot_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_werbot_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_werbot_v1_auth_proto_goTypes = []any{
 	(*GetSetupStateRequest)(nil),                     // 0: werbot.v1.GetSetupStateRequest
 	(*GetSetupStateResponse)(nil),                    // 1: werbot.v1.GetSetupStateResponse
 	(*SetupRequest)(nil),                             // 2: werbot.v1.SetupRequest
 	(*SetupResponse)(nil),                            // 3: werbot.v1.SetupResponse
-	(*LoginRequest)(nil),                             // 4: werbot.v1.LoginRequest
-	(*LoginResponse)(nil),                            // 5: werbot.v1.LoginResponse
-	(*CompleteMFARequest)(nil),                       // 6: werbot.v1.CompleteMFARequest
-	(*CompleteMFAResponse)(nil),                      // 7: werbot.v1.CompleteMFAResponse
-	(*LogoutRequest)(nil),                            // 8: werbot.v1.LogoutRequest
-	(*LogoutResponse)(nil),                           // 9: werbot.v1.LogoutResponse
-	(*GetSessionRequest)(nil),                        // 10: werbot.v1.GetSessionRequest
-	(*GetSessionResponse)(nil),                       // 11: werbot.v1.GetSessionResponse
-	(*RequestPasswordResetRequest)(nil),              // 12: werbot.v1.RequestPasswordResetRequest
-	(*RequestPasswordResetResponse)(nil),             // 13: werbot.v1.RequestPasswordResetResponse
-	(*ResetPasswordRequest)(nil),                     // 14: werbot.v1.ResetPasswordRequest
-	(*ResetPasswordResponse)(nil),                    // 15: werbot.v1.ResetPasswordResponse
-	(*BeginStepUpRequest)(nil),                       // 16: werbot.v1.BeginStepUpRequest
-	(*BeginStepUpResponse)(nil),                      // 17: werbot.v1.BeginStepUpResponse
-	(*CompleteStepUpRequest)(nil),                    // 18: werbot.v1.CompleteStepUpRequest
-	(*CompleteStepUpResponse)(nil),                   // 19: werbot.v1.CompleteStepUpResponse
-	(*AuthServiceListIdentityProvidersRequest)(nil),  // 20: werbot.v1.AuthServiceListIdentityProvidersRequest
-	(*AuthServiceListIdentityProvidersResponse)(nil), // 21: werbot.v1.AuthServiceListIdentityProvidersResponse
-	(*IdentityProviderRef)(nil),                      // 22: werbot.v1.IdentityProviderRef
-	(*LoginExternalRequest)(nil),                     // 23: werbot.v1.LoginExternalRequest
-	(*LoginExternalResponse)(nil),                    // 24: werbot.v1.LoginExternalResponse
-	(*User)(nil),                                     // 25: werbot.v1.User
-	(*Organization)(nil),                             // 26: werbot.v1.Organization
-	(Role)(0),                                        // 27: werbot.v1.Role
+	(*StartLoginRequest)(nil),                        // 4: werbot.v1.StartLoginRequest
+	(*StartLoginResponse)(nil),                       // 5: werbot.v1.StartLoginResponse
+	(*LoginMethod)(nil),                              // 6: werbot.v1.LoginMethod
+	(*LoginRequest)(nil),                             // 7: werbot.v1.LoginRequest
+	(*LoginResponse)(nil),                            // 8: werbot.v1.LoginResponse
+	(*CompleteMFARequest)(nil),                       // 9: werbot.v1.CompleteMFARequest
+	(*CompleteMFAResponse)(nil),                      // 10: werbot.v1.CompleteMFAResponse
+	(*LogoutRequest)(nil),                            // 11: werbot.v1.LogoutRequest
+	(*LogoutResponse)(nil),                           // 12: werbot.v1.LogoutResponse
+	(*GetSessionRequest)(nil),                        // 13: werbot.v1.GetSessionRequest
+	(*GetSessionResponse)(nil),                       // 14: werbot.v1.GetSessionResponse
+	(*SupportAccessInfo)(nil),                        // 15: werbot.v1.SupportAccessInfo
+	(*RequestPasswordResetRequest)(nil),              // 16: werbot.v1.RequestPasswordResetRequest
+	(*RequestPasswordResetResponse)(nil),             // 17: werbot.v1.RequestPasswordResetResponse
+	(*ResetPasswordRequest)(nil),                     // 18: werbot.v1.ResetPasswordRequest
+	(*ResetPasswordResponse)(nil),                    // 19: werbot.v1.ResetPasswordResponse
+	(*ConfirmEmailChangeRequest)(nil),                // 20: werbot.v1.ConfirmEmailChangeRequest
+	(*ConfirmEmailChangeResponse)(nil),               // 21: werbot.v1.ConfirmEmailChangeResponse
+	(*BeginStepUpRequest)(nil),                       // 22: werbot.v1.BeginStepUpRequest
+	(*BeginStepUpResponse)(nil),                      // 23: werbot.v1.BeginStepUpResponse
+	(*CompleteStepUpRequest)(nil),                    // 24: werbot.v1.CompleteStepUpRequest
+	(*CompleteStepUpResponse)(nil),                   // 25: werbot.v1.CompleteStepUpResponse
+	(*AuthServiceListIdentityProvidersRequest)(nil),  // 26: werbot.v1.AuthServiceListIdentityProvidersRequest
+	(*AuthServiceListIdentityProvidersResponse)(nil), // 27: werbot.v1.AuthServiceListIdentityProvidersResponse
+	(*IdentityProviderRef)(nil),                      // 28: werbot.v1.IdentityProviderRef
+	(*LoginExternalRequest)(nil),                     // 29: werbot.v1.LoginExternalRequest
+	(*LoginExternalResponse)(nil),                    // 30: werbot.v1.LoginExternalResponse
+	(*ListMyOrganizationsRequest)(nil),               // 31: werbot.v1.ListMyOrganizationsRequest
+	(*ListMyOrganizationsResponse)(nil),              // 32: werbot.v1.ListMyOrganizationsResponse
+	(*MyOrganization)(nil),                           // 33: werbot.v1.MyOrganization
+	(*SwitchOrganizationRequest)(nil),                // 34: werbot.v1.SwitchOrganizationRequest
+	(*SwitchOrganizationResponse)(nil),               // 35: werbot.v1.SwitchOrganizationResponse
+	(*User)(nil),                                     // 36: werbot.v1.User
+	(*Organization)(nil),                             // 37: werbot.v1.Organization
+	(Role)(0),                                        // 38: werbot.v1.Role
+	(*timestamppb.Timestamp)(nil),                    // 39: google.protobuf.Timestamp
 }
 var file_werbot_v1_auth_proto_depIdxs = []int32{
-	25, // 0: werbot.v1.GetSessionResponse.user:type_name -> werbot.v1.User
-	26, // 1: werbot.v1.GetSessionResponse.organization:type_name -> werbot.v1.Organization
-	27, // 2: werbot.v1.GetSessionResponse.role:type_name -> werbot.v1.Role
-	22, // 3: werbot.v1.AuthServiceListIdentityProvidersResponse.providers:type_name -> werbot.v1.IdentityProviderRef
-	0,  // 4: werbot.v1.AuthService.GetSetupState:input_type -> werbot.v1.GetSetupStateRequest
-	2,  // 5: werbot.v1.AuthService.Setup:input_type -> werbot.v1.SetupRequest
-	4,  // 6: werbot.v1.AuthService.Login:input_type -> werbot.v1.LoginRequest
-	6,  // 7: werbot.v1.AuthService.CompleteMFA:input_type -> werbot.v1.CompleteMFARequest
-	8,  // 8: werbot.v1.AuthService.Logout:input_type -> werbot.v1.LogoutRequest
-	10, // 9: werbot.v1.AuthService.GetSession:input_type -> werbot.v1.GetSessionRequest
-	12, // 10: werbot.v1.AuthService.RequestPasswordReset:input_type -> werbot.v1.RequestPasswordResetRequest
-	14, // 11: werbot.v1.AuthService.ResetPassword:input_type -> werbot.v1.ResetPasswordRequest
-	16, // 12: werbot.v1.AuthService.BeginStepUp:input_type -> werbot.v1.BeginStepUpRequest
-	18, // 13: werbot.v1.AuthService.CompleteStepUp:input_type -> werbot.v1.CompleteStepUpRequest
-	20, // 14: werbot.v1.AuthService.ListIdentityProviders:input_type -> werbot.v1.AuthServiceListIdentityProvidersRequest
-	23, // 15: werbot.v1.AuthService.LoginExternal:input_type -> werbot.v1.LoginExternalRequest
-	1,  // 16: werbot.v1.AuthService.GetSetupState:output_type -> werbot.v1.GetSetupStateResponse
-	3,  // 17: werbot.v1.AuthService.Setup:output_type -> werbot.v1.SetupResponse
-	5,  // 18: werbot.v1.AuthService.Login:output_type -> werbot.v1.LoginResponse
-	7,  // 19: werbot.v1.AuthService.CompleteMFA:output_type -> werbot.v1.CompleteMFAResponse
-	9,  // 20: werbot.v1.AuthService.Logout:output_type -> werbot.v1.LogoutResponse
-	11, // 21: werbot.v1.AuthService.GetSession:output_type -> werbot.v1.GetSessionResponse
-	13, // 22: werbot.v1.AuthService.RequestPasswordReset:output_type -> werbot.v1.RequestPasswordResetResponse
-	15, // 23: werbot.v1.AuthService.ResetPassword:output_type -> werbot.v1.ResetPasswordResponse
-	17, // 24: werbot.v1.AuthService.BeginStepUp:output_type -> werbot.v1.BeginStepUpResponse
-	19, // 25: werbot.v1.AuthService.CompleteStepUp:output_type -> werbot.v1.CompleteStepUpResponse
-	21, // 26: werbot.v1.AuthService.ListIdentityProviders:output_type -> werbot.v1.AuthServiceListIdentityProvidersResponse
-	24, // 27: werbot.v1.AuthService.LoginExternal:output_type -> werbot.v1.LoginExternalResponse
-	16, // [16:28] is the sub-list for method output_type
-	4,  // [4:16] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	6,  // 0: werbot.v1.StartLoginResponse.methods:type_name -> werbot.v1.LoginMethod
+	36, // 1: werbot.v1.GetSessionResponse.user:type_name -> werbot.v1.User
+	37, // 2: werbot.v1.GetSessionResponse.organization:type_name -> werbot.v1.Organization
+	38, // 3: werbot.v1.GetSessionResponse.role:type_name -> werbot.v1.Role
+	15, // 4: werbot.v1.GetSessionResponse.support_access:type_name -> werbot.v1.SupportAccessInfo
+	39, // 5: werbot.v1.GetSessionResponse.organization_purge_after:type_name -> google.protobuf.Timestamp
+	39, // 6: werbot.v1.SupportAccessInfo.expires_at:type_name -> google.protobuf.Timestamp
+	28, // 7: werbot.v1.AuthServiceListIdentityProvidersResponse.providers:type_name -> werbot.v1.IdentityProviderRef
+	33, // 8: werbot.v1.ListMyOrganizationsResponse.organizations:type_name -> werbot.v1.MyOrganization
+	38, // 9: werbot.v1.MyOrganization.role:type_name -> werbot.v1.Role
+	6,  // 10: werbot.v1.MyOrganization.sso_methods:type_name -> werbot.v1.LoginMethod
+	0,  // 11: werbot.v1.AuthService.GetSetupState:input_type -> werbot.v1.GetSetupStateRequest
+	2,  // 12: werbot.v1.AuthService.Setup:input_type -> werbot.v1.SetupRequest
+	4,  // 13: werbot.v1.AuthService.StartLogin:input_type -> werbot.v1.StartLoginRequest
+	7,  // 14: werbot.v1.AuthService.Login:input_type -> werbot.v1.LoginRequest
+	9,  // 15: werbot.v1.AuthService.CompleteMFA:input_type -> werbot.v1.CompleteMFARequest
+	11, // 16: werbot.v1.AuthService.Logout:input_type -> werbot.v1.LogoutRequest
+	13, // 17: werbot.v1.AuthService.GetSession:input_type -> werbot.v1.GetSessionRequest
+	16, // 18: werbot.v1.AuthService.RequestPasswordReset:input_type -> werbot.v1.RequestPasswordResetRequest
+	18, // 19: werbot.v1.AuthService.ResetPassword:input_type -> werbot.v1.ResetPasswordRequest
+	20, // 20: werbot.v1.AuthService.ConfirmEmailChange:input_type -> werbot.v1.ConfirmEmailChangeRequest
+	22, // 21: werbot.v1.AuthService.BeginStepUp:input_type -> werbot.v1.BeginStepUpRequest
+	24, // 22: werbot.v1.AuthService.CompleteStepUp:input_type -> werbot.v1.CompleteStepUpRequest
+	26, // 23: werbot.v1.AuthService.ListIdentityProviders:input_type -> werbot.v1.AuthServiceListIdentityProvidersRequest
+	29, // 24: werbot.v1.AuthService.LoginExternal:input_type -> werbot.v1.LoginExternalRequest
+	31, // 25: werbot.v1.AuthService.ListMyOrganizations:input_type -> werbot.v1.ListMyOrganizationsRequest
+	34, // 26: werbot.v1.AuthService.SwitchOrganization:input_type -> werbot.v1.SwitchOrganizationRequest
+	1,  // 27: werbot.v1.AuthService.GetSetupState:output_type -> werbot.v1.GetSetupStateResponse
+	3,  // 28: werbot.v1.AuthService.Setup:output_type -> werbot.v1.SetupResponse
+	5,  // 29: werbot.v1.AuthService.StartLogin:output_type -> werbot.v1.StartLoginResponse
+	8,  // 30: werbot.v1.AuthService.Login:output_type -> werbot.v1.LoginResponse
+	10, // 31: werbot.v1.AuthService.CompleteMFA:output_type -> werbot.v1.CompleteMFAResponse
+	12, // 32: werbot.v1.AuthService.Logout:output_type -> werbot.v1.LogoutResponse
+	14, // 33: werbot.v1.AuthService.GetSession:output_type -> werbot.v1.GetSessionResponse
+	17, // 34: werbot.v1.AuthService.RequestPasswordReset:output_type -> werbot.v1.RequestPasswordResetResponse
+	19, // 35: werbot.v1.AuthService.ResetPassword:output_type -> werbot.v1.ResetPasswordResponse
+	21, // 36: werbot.v1.AuthService.ConfirmEmailChange:output_type -> werbot.v1.ConfirmEmailChangeResponse
+	23, // 37: werbot.v1.AuthService.BeginStepUp:output_type -> werbot.v1.BeginStepUpResponse
+	25, // 38: werbot.v1.AuthService.CompleteStepUp:output_type -> werbot.v1.CompleteStepUpResponse
+	27, // 39: werbot.v1.AuthService.ListIdentityProviders:output_type -> werbot.v1.AuthServiceListIdentityProvidersResponse
+	30, // 40: werbot.v1.AuthService.LoginExternal:output_type -> werbot.v1.LoginExternalResponse
+	32, // 41: werbot.v1.AuthService.ListMyOrganizations:output_type -> werbot.v1.ListMyOrganizationsResponse
+	35, // 42: werbot.v1.AuthService.SwitchOrganization:output_type -> werbot.v1.SwitchOrganizationResponse
+	27, // [27:43] is the sub-list for method output_type
+	11, // [11:27] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_auth_proto_init() }
@@ -1527,12 +2264,12 @@ func file_werbot_v1_auth_proto_init() {
 		return
 	}
 	file_werbot_v1_user_proto_init()
-	file_werbot_v1_auth_proto_msgTypes[6].OneofWrappers = []any{
+	file_werbot_v1_auth_proto_msgTypes[9].OneofWrappers = []any{
 		(*CompleteMFARequest_TotpCode)(nil),
 		(*CompleteMFARequest_WebauthnAssertion)(nil),
 		(*CompleteMFARequest_RecoveryCode)(nil),
 	}
-	file_werbot_v1_auth_proto_msgTypes[18].OneofWrappers = []any{
+	file_werbot_v1_auth_proto_msgTypes[24].OneofWrappers = []any{
 		(*CompleteStepUpRequest_TotpCode)(nil),
 		(*CompleteStepUpRequest_WebauthnAssertion)(nil),
 	}
@@ -1542,7 +2279,7 @@ func file_werbot_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_auth_proto_rawDesc), len(file_werbot_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   25,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

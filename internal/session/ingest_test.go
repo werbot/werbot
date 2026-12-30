@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/hashchain"
@@ -76,14 +77,17 @@ func (s *flakyStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq in
 // recEnv is one seeded organization with an open session of f.MemberID on f.InstanceID.
 type recEnv struct {
 	pool   *pgxpool.Pool
+	sys    *pgxpool.Pool // werbot_system: test SQL
 	f      dbtest.Fixture
+	box    *secretbox.Box
+	keys   *orgkey.Keys
 	signer *session.Signer
 	store  *flakyStore
 	rec    *session.Recordings
 	sid    uuid.UUID
 }
 
-func newRecEnv(t *testing.T) recEnv {
+func newRecEnv(t testing.TB) recEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
 	f := dbtest.Seed(t, pool)
@@ -92,8 +96,18 @@ func newRecEnv(t *testing.T) recEnv {
 	signer, err := session.LoadSigner(t.Context(), pool, box)
 	require.NoError(t, err)
 	store := &flakyStore{RecordingStore: recstore.NewFS(t.TempDir())}
-	return recEnv{pool: pool, f: f, signer: signer, store: store,
-		rec: session.NewRecordings(pool, store, "fs", signer, nil, nil), sid: f.StartSession(t, pool, f.MemberID)}
+	keys := orgKeys(t, pool, box)
+	return recEnv{pool: pool, sys: dbtest.SystemPool(t, pool), f: f, box: box, keys: keys, signer: signer, store: store,
+		rec: session.NewRecordings(pool, session.StaticStores(store, "fs"), keys, signer, nil, nil), sid: f.StartSession(t, pool, f.MemberID)}
+}
+
+// orgKeys are the data keys as a server with box reads them, none cached.
+func orgKeys(t testing.TB, pool *pgxpool.Pool, box *secretbox.Box) *orgkey.Keys {
+	t.Helper()
+	k, err := orgkey.New(context.WithoutCancel(t.Context()), pool, box)
+	require.NoError(t, err)
+	t.Cleanup(k.Close)
+	return k
 }
 
 func (e recEnv) ingest(t *testing.T, seq int, hash, gz []byte) error {
@@ -116,7 +130,7 @@ func (e recEnv) finish(t *testing.T, chunks int, size int64, finalHash []byte) e
 // row returns the recording row of sid.
 func (e recEnv) row(t *testing.T, sid uuid.UUID) (chunks int, size int64, lastHash []byte) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT chunks, bytes, last_hash FROM recording WHERE session_id = $1", sid).Scan(&chunks, &size, &lastHash))
 	return chunks, size, lastHash
 }
@@ -124,7 +138,7 @@ func (e recEnv) row(t *testing.T, sid uuid.UUID) (chunks int, size int64, lastHa
 func (e recEnv) hasRecording(t *testing.T) bool {
 	t.Helper()
 	var ok bool
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", e.sid).Scan(&ok))
 	return ok
 }
@@ -143,18 +157,18 @@ func (e recEnv) object(t *testing.T, seq int) ([]byte, error) {
 func TestRecordingDefaults(t *testing.T) {
 	e := newRecEnv(t)
 	ctx := t.Context()
-	_, err := e.pool.Exec(ctx, "INSERT INTO recording (session_id, org_id, store) VALUES ($1, $2, 'fs')", e.sid, e.f.OrgID)
+	_, err := e.sys.Exec(ctx, "INSERT INTO recording (session_id, org_id, store) VALUES ($1, $2, 'fs')", e.sid, e.f.OrgID)
 	require.NoError(t, err)
 	chunks, size, last := e.row(t, e.sid)
 	assert.Equal(t, 0, chunks)
 	assert.Equal(t, int64(0), size)
 	assert.Equal(t, hashchain.Genesis(), last)
 
-	_, err = e.pool.Exec(ctx, `UPDATE recording SET last_hash = '\x00' WHERE session_id = $1`, e.sid)
+	_, err = e.sys.Exec(ctx, `UPDATE recording SET last_hash = '\x00' WHERE session_id = $1`, e.sid)
 	require.ErrorContains(t, err, "check constraint")
 
 	var absent bool
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT to_regclass('recording_chunk') IS NULL").Scan(&absent))
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT to_regclass('recording_chunk') IS NULL").Scan(&absent))
 	assert.True(t, absent)
 }
 
@@ -162,19 +176,21 @@ func TestIngestDuplicateSeq(t *testing.T) {
 	e := newRecEnv(t)
 	gz, hashes := makeChunks(t, 2)
 	require.NoError(t, e.ingest(t, 0, hashes[0], gz[0]))
+	stored, err := e.object(t, 0)
+	require.NoError(t, err)
 
 	other := hashchain.Next(hashchain.Genesis(), gz[1])
 	require.ErrorIs(t, e.ingest(t, 0, other, gz[1]), apperr.ErrAlreadyExists)
 	got, err := e.object(t, 0)
 	require.NoError(t, err)
-	assert.Equal(t, gz[0], got)
+	assert.Equal(t, stored, got)
 	_, _, last := e.row(t, e.sid)
 	assert.Equal(t, hashes[0], last)
 }
 
 func TestIngestConcurrentSameSeq(t *testing.T) {
 	e := newRecEnv(t)
-	recs := []*session.Recordings{e.rec, session.NewRecordings(e.pool, e.store, "fs", e.signer, nil, nil)}
+	recs := []*session.Recordings{e.rec, session.NewRecordings(e.pool, session.StaticStores(e.store, "fs"), orgKeys(t, e.pool, e.box), e.signer, nil, nil)}
 	gz, hashes := makeChunks(t, 1)
 	for range 20 {
 		sid := e.f.StartSession(t, e.pool, e.f.MemberID)

@@ -87,7 +87,7 @@ func (c *tunnelClient) dispatch(msg *gatewayv1.ConnectResponse) {
 		c.mfaWaits.deliver(m.GetChallengeId())
 	}
 	if o := msg.GetOpenStream(); o != nil {
-		c.command("open_stream", o.GetTicketId(), c.onOpenStream)
+		c.openStream(o)
 	}
 	if t := msg.GetTerminate(); t != nil {
 		c.command("terminate", t.GetSessionId(), c.onTerminate)
@@ -103,15 +103,17 @@ func (c *tunnelClient) SubscribeApproval(id string) (decided <-chan struct{}, un
 // approve asks the approvers for the command of req, which d denied with the
 // approval obligation, showing them text, tells the user where to look and
 // waits for the decision; an approval granted before needs no wait. An
-// unreachable server is ErrNotReady; a refused request, or a denial, refuses
-// the command.
+// unreachable server is ErrNotReady; a refused request, one past the limit
+// (ErrTooManyApprovals) or a denial refuses the command.
 func (p *Pipeline) approve(ctx context.Context, req AccessRequest, d Decision, text string, notice io.Writer) error {
 	t, err := p.ctl.RequestApproval(ctx, approvalRequest{UserID: req.User.ID, ResourceID: req.Resource.ID, AgentRunID: req.User.runID(),
 		Command: text, Classes: req.Classes, Reasons: d.Reasons})
-	if unreachable(err) {
+	switch {
+	case unreachable(err):
 		return controlErr(err)
-	}
-	if err != nil {
+	case errors.Is(err, ErrTooManyApprovals):
+		return &CommandDeniedError{Err: ErrTooManyApprovals}
+	case err != nil:
 		p.log.Warn("approval: request refused", "user_id", req.User.ID, "resource_id", req.Resource.ID, "error", err)
 		return &CommandDeniedError{Err: ErrApprovalDenied}
 	}

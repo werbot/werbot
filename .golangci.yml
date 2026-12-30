@@ -1,10 +1,25 @@
 version: "2"
 run:
-  build-tags: [cluster, load, redteam, sshd, compat, upgrade] # test/ builds only with these tags
+  build-tags: [cluster, load, redteam, sshd, compat, upgrade, install] # test/ builds only with these tags
 linters:
   default: none
-  enable: [bodyclose, depguard, gocritic, gosec, govet, ineffassign, misspell, nolintlint, revive, sqlclosecheck, staticcheck, unconvert, unparam, unused, whitespace]
+  enable: [bodyclose, depguard, forbidigo, gocritic, gosec, govet, ineffassign, misspell, nolintlint, revive, sqlclosecheck, staticcheck, unconvert, unparam, unused, whitespace]
   settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^pgxpool\.Pool\.(Begin|BeginTx|Exec|Query|QueryRow|SendBatch|CopyFrom|Acquire|AcquireFunc|AcquireAllIdle)$
+          pkg: ^github\.com/jackc/pgx/v5/pgxpool$
+          msg: "werbot-db-direct: use dbx.InOrg or dbx.System"
+        - pattern: ^pgx\.(BeginFunc|BeginTxFunc)$|^pgx\.Conn\.(Begin|BeginTx|Exec|Query|QueryRow|SendBatch|CopyFrom)$
+          pkg: ^github\.com/jackc/pgx/v5$
+          msg: "werbot-db-direct: use dbx.InOrg or dbx.System"
+        - pattern: ^stdlib\.OpenDBFromPool$
+          pkg: ^github\.com/jackc/pgx/v5/stdlib$
+          msg: "werbot-db-direct: use dbx.InOrg or dbx.System"
+        - pattern: ^dbx\.(System|SystemAsync|AsSystem)$
+          pkg: ^github\.com/werbot/werbot/internal/platform/dbx$
+          msg: "werbot-system-callers: package is not in system_callers"
     depguard:
       rules:
         sdk:
@@ -30,7 +45,30 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: platform must not import domains }
             - { pkg: github.com/werbot/werbot/internal/system, desc: platform must not import domains }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: platform must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: platform must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: platform must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: platform must not import domains }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: platform must not import the relay }
+        accounting:
+          files: ["**/internal/usage/*.go", "**/internal/usage/**/*.go", "**/internal/limits/*.go", "**/internal/limits/**/*.go"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/app, desc: accounting must not import the composition root }
+            - { pkg: github.com/werbot/werbot/internal/tunnel, desc: accounting must not import the tunnel handler }
+            - { pkg: github.com/werbot/werbot/internal/identity, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/inventory, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/credential, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/policy, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/access, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/session, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/audit, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/notify, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/gateway, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/system, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/agentic, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/relay, desc: accounting must not import the relay }
         system:
           files: ["**/internal/system/*.go", "**/internal/system/**/*.go"]
           deny:
@@ -46,6 +84,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: domains must not import other domains }
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import other domains }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import other domains }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import other domains }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import other domains }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import other domains }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         notify:
           files: ["**/internal/notify/*.go", "**/internal/notify/**/*.go"]
@@ -62,6 +103,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import other domains }
             - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import other domains }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import other domains }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import other domains }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import other domains }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import other domains }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         identity:
           files: ["**/internal/identity/*.go", "**/internal/identity/**/*.go"]
@@ -78,6 +122,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import other domains }
             - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import other domains }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import other domains }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import other domains }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import other domains }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import other domains }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         connector:
           files: ["**/internal/connector/*.go", "**/internal/connector/**/*.go"]
@@ -95,6 +142,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: connector may import only platform and gen }
             - { pkg: github.com/werbot/werbot/internal/system, desc: connector may import only platform and gen }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: connector may import only platform and gen }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: connector may import only platform and gen }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: connector may import only platform and gen }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: connector may import only platform and gen }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: connector may import only platform and gen }
         inventory:
           files: ["**/internal/inventory/*.go", "**/internal/inventory/**/*.go"]
@@ -111,6 +161,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         credential:
           files: ["**/internal/credential/*.go", "**/internal/credential/**/*.go"]
@@ -127,6 +180,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         access:
           files: ["**/internal/access/*.go", "**/internal/access/**/*.go"]
@@ -143,6 +199,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         policy:
           files: ["**/internal/policy/*.go", "**/internal/policy/**/*.go"]
@@ -159,6 +218,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         session:
           files: ["**/internal/session/*.go", "**/internal/session/**/*.go"]
@@ -175,6 +237,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         audit:
           files: ["**/internal/audit/*.go", "**/internal/audit/**/*.go"]
@@ -191,6 +256,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         agentic:
           files: ["**/internal/agentic/*.go", "**/internal/agentic/**/*.go"]
@@ -207,6 +275,66 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
+        orgdomain:
+          files: ["**/internal/orgdomain/*.go", "**/internal/orgdomain/**/*.go"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/app, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/tunnel, desc: domains must not import the tunnel handler }
+            - { pkg: github.com/werbot/werbot/internal/identity, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/inventory, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/credential, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/policy, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/access, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/session, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/audit, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/notify, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
+        instance:
+          files: ["**/internal/instance/*.go", "**/internal/instance/**/*.go"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/app, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/tunnel, desc: domains must not import the tunnel handler }
+            - { pkg: github.com/werbot/werbot/internal/identity, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/inventory, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/credential, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/policy, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/access, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/session, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/audit, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/notify, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
+        supportaccess:
+          files: ["**/internal/supportaccess/*.go", "**/internal/supportaccess/**/*.go", "!**/*_test.go"] # its tests use the real identity
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/app, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/tunnel, desc: domains must not import the tunnel handler }
+            - { pkg: github.com/werbot/werbot/internal/identity, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/inventory, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/credential, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/policy, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/access, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/session, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/audit, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/notify, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/gateway, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/system, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/agentic, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: domains must not import each other }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: domains must not import each other }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: domains must not import the relay }
         tunnel:
           files: ["**/internal/tunnel/*.go", "**/internal/tunnel/**/*.go"]
@@ -223,6 +351,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: tunnel may import only platform and gen }
             - { pkg: github.com/werbot/werbot/internal/system, desc: tunnel may import only platform and gen }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: tunnel may import only platform and gen }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: tunnel may import only platform and gen }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: tunnel may import only platform and gen }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: tunnel may import only platform and gen }
             - { pkg: github.com/werbot/werbot/internal/connector, desc: tunnel may import only platform and gen }
             - { pkg: github.com/werbot/werbot/internal/webui, desc: tunnel may import only platform and gen }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: tunnel may import only platform and gen }
@@ -244,10 +375,38 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/system, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: relay talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: relay talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: relay talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/connectcli, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/cli$, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/clientauth, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/mcpserver, desc: relay talks to domains through its own interfaces }
+        tenancy:
+          files: ["**/internal/tenancy/*.go", "**/internal/tenancy/**/*.go"]
+          list-mode: lax # the allow list below wins over the internal deny; unlisted packages pass
+          allow:
+            - github.com/werbot/werbot/internal/tenancy # its own tests
+          deny:
+            - { pkg: github.com/werbot/werbot/internal, desc: tenancy imports no internal package (River and uuid only) }
+        orgkey:
+          files: ["**/internal/orglife/orgkey/*.go"]
+          list-mode: lax # the allow list below wins over the internal deny; unlisted packages pass
+          allow:
+            - github.com/werbot/werbot/internal/orglife/orgkey # its own tests
+            - github.com/werbot/werbot/internal/platform
+          deny:
+            - { pkg: github.com/werbot/werbot/internal, desc: orgkey is a leaf that domains import; it imports only internal/platform }
+        orglife:
+          files: ["**/internal/orglife/*.go"]
+          list-mode: lax # the allow list below wins over the internal deny; unlisted packages pass
+          allow:
+            - github.com/werbot/werbot/internal/orglife/orgkey
+            - github.com/werbot/werbot/internal/platform
+            - github.com/werbot/werbot/internal/session/recstore # the stores of recordings
+            - github.com/werbot/werbot/internal/tenancy # its own tests
+          deny:
+            - { pkg: github.com/werbot/werbot/internal, desc: orglife works on tables and through interfaces it declares; internal/app wires it to domains }
         mcpremote:
           files: ["**/internal/mcpremote/*.go", "**/internal/mcpremote/**/*.go"]
           deny:
@@ -266,6 +425,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: the remote MCP endpoint talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/system, desc: the remote MCP endpoint talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: the remote MCP endpoint talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/connectcli, desc: the remote MCP endpoint talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/cli$, desc: the remote MCP endpoint talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/clientauth, desc: the remote MCP endpoint talks to domains through its own interfaces }
@@ -284,6 +446,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: gateway may import only platform+connector+gen }
             - { pkg: github.com/werbot/werbot/internal/system, desc: gateway may import only platform+connector+gen }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: gateway may import only platform+connector+gen }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: gateway may import only platform+connector+gen }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: gateway may import only platform+connector+gen }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: gateway may import only platform+connector+gen }
             - { pkg: github.com/werbot/werbot/internal/webui, desc: gateway may import only platform+connector+gen }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: gateway may import only platform+connector+gen }
         webui:
@@ -303,6 +468,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/gateway, desc: webui must not import domains }
             - { pkg: github.com/werbot/werbot/internal/system, desc: webui must not import domains }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: webui must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: webui must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: webui must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: webui must not import domains }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: webui must not import the relay }
         connectcli:
           files: ["**/internal/connectcli/*.go", "**/internal/connectcli/**/*.go"]
@@ -323,6 +491,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: connectcli knows only SSH and the gateway answer }
             - { pkg: github.com/werbot/werbot/internal/system, desc: connectcli knows only SSH and the gateway answer }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: connectcli knows only SSH and the gateway answer }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: connectcli knows only SSH and the gateway answer }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: connectcli knows only SSH and the gateway answer }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: connectcli knows only SSH and the gateway answer }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: connectcli knows only SSH and the gateway answer }
         cli:
           files: ["**/internal/cli/*.go", "**/internal/cli/**/*.go"]
@@ -343,6 +514,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: client commands know only client-side packages }
             - { pkg: github.com/werbot/werbot/internal/system, desc: client commands know only client-side packages }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: client commands know only client-side packages }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: client commands know only client-side packages }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: client commands know only client-side packages }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: client commands know only client-side packages }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: client commands know only client-side packages }
         hostagent:
           files: ["**/internal/hostagent/*.go", "**/internal/hostagent/**/*.go"]
@@ -363,6 +537,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: the host agent knows only the server API and the host }
             - { pkg: github.com/werbot/werbot/internal/system, desc: the host agent knows only the server API and the host }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: the host agent knows only the server API and the host }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: the host agent knows only the server API and the host }
         clientauth:
           files: ["**/internal/clientauth/*.go", "**/internal/clientauth/**/*.go"]
@@ -383,6 +560,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: clientauth knows only the server API and the profile on disk }
             - { pkg: github.com/werbot/werbot/internal/system, desc: clientauth knows only the server API and the profile on disk }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: clientauth knows only the server API and the profile on disk }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: clientauth knows only the server API and the profile on disk }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: clientauth knows only the server API and the profile on disk }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: clientauth knows only the server API and the profile on disk }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: clientauth knows only the server API and the profile on disk }
         mcpserver:
           files: ["**/internal/mcpserver/*.go", "**/internal/mcpserver/**/*.go"]
@@ -408,6 +588,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: the MCP server knows only the client packages and the server API }
             - { pkg: github.com/werbot/werbot/internal/system, desc: the MCP server knows only the client packages and the server API }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: the MCP server knows only the client packages and the server API }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: the MCP server knows only the client packages and the server API }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: the MCP server knows only the client packages and the server API }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: the MCP server knows only the client packages and the server API }
             - { pkg: github.com/werbot/werbot/internal/cli$, desc: the MCP server knows only the client packages and the server API }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: the MCP server knows only the client packages and the server API }
         vnet:
@@ -429,6 +612,9 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/notify, desc: vnet knows only the client packages }
             - { pkg: github.com/werbot/werbot/internal/system, desc: vnet knows only the client packages }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: vnet knows only the client packages }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: vnet knows only the client packages }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: vnet knows only the client packages }
+            - { pkg: github.com/werbot/werbot/internal/supportaccess, desc: vnet knows only the client packages }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: vnet knows only the client packages }
         e2e:
           files: ["**/internal/e2e/*.go", "**/internal/e2e/**/*.go"]
@@ -462,6 +648,28 @@ linters:
           files: ["**/*.go", "!**/internal/platform/sqlclass/mysql/**"]
           deny:
             - { pkg: github.com/pingcap/tidb/pkg/parser, desc: the MySQL parser lives only in internal/platform/sqlclass/mysql }
+        xmldsig-samlidp-only:
+          files: ["**/*.go", "!**/internal/samlidp/**"]
+          deny:
+            - { pkg: github.com/russellhaering/goxmldsig, desc: XML signatures live only in internal/samlidp }
+            - { pkg: github.com/beevik/etree, desc: XML documents of SAML live only in internal/samlidp }
+        kubeconfig-yaml-only:
+          files: ["**/*.go", "!**/internal/connector/kubernetes/**", "!**/internal/cli/**"]
+          deny:
+            - { pkg: go.yaml.in/yaml/v3, desc: kubeconfig files are read only in internal/connector/kubernetes and internal/cli }
+        no-alias-expanding-yaml:
+          deny:
+            - { pkg: sigs.k8s.io/yaml, desc: it expands aliases before a check can refuse them; use go.yaml.in/yaml/v3 }
+        k8s-streaming-only:
+          files: ["**/*.go", "!**/internal/gateway/kubeproxy/**"]
+          deny:
+            - { pkg: k8s.io/streaming, desc: the Kubernetes stream protocols live only in internal/gateway/kubeproxy }
+        k8s-test-clients-only:
+          files: ["**/*.go", "!**/internal/gateway/kubeproxy/*_test.go", "!**/internal/connectcli/*_test.go", "!**/internal/app/*_test.go", "!**/test/redteam/*_test.go"]
+          deny:
+            - { pkg: k8s.io/client-go, desc: the Kubernetes client is a test-only dependency }
+            - { pkg: k8s.io/apimachinery, desc: the Kubernetes client is a test-only dependency }
+            - { pkg: k8s.io/api, desc: the Kubernetes client is a test-only dependency }
         nosql-test-clients-only:
           files: ["**/*.go", "!**/*_test.go"]
           deny:
@@ -481,9 +689,10 @@ linters:
           deny:
             - { pkg: github.com/werbot/werbot/pkg/werbot/license, desc: the license facade is for tools outside the core; core code uses internal/platform/license }
         werbottest-tests-only:
-          files: ["**/*.go", "!**/*_test.go", "!**/pkg/werbot/werbottest/**"]
+          files: ["**/*.go", "!**/*_test.go", "!**/pkg/werbot/werbottest/**", "!**/test/tenancy/**"]
           deny:
             - { pkg: github.com/werbot/werbot/pkg/werbot/werbottest, desc: the werbottest harness is for tests only }
+            - { pkg: github.com/werbot/werbot/test/tenancy, desc: the tenancy harness is for tests only }
         sdktest-tests-only:
           files: ["**/*.go", "!**/*_test.go", "!**/sdk/sdktest/**"]
           deny:
@@ -496,9 +705,55 @@ linters:
           files: ["**/*.go", "!**/*_test.go", "!**/internal/platform/keystore/keystoretest/**"]
           deny:
             - { pkg: github.com/werbot/werbot/internal/platform/keystore/keystoretest, desc: the in-memory key store is for tests only }
+        samltest-tests-only:
+          files: ["**/*.go", "!**/*_test.go", "!**/internal/samlidp/samltest/**"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/samlidp/samltest, desc: the SAML service provider fake is for tests only }
         cedar-exp-policy-only:
           files: ["**/*.go", "!**/internal/policy/custom.go", "!**/*_test.go"]
           deny:
             - { pkg: github.com/cedar-policy/cedar-go/x/exp, desc: experimental cedar-go APIs only in internal/policy/custom.go and tests }
+  exclusions:
+    rules:
+      # werbot-db-direct: the database layer, migrations, the LISTEN connection, goose at bootstrap, tests and test harnesses
+      - { path: '(^internal/platform/(dbx|db)/|^migrations/|^internal/platform/pgnotify/|^internal/app/bootstrap\.go$|_test\.go$|^pkg/werbot/werbottest/|^test/)', text: werbot-db-direct }
+      # Ruling C18: advisory lock connection of the module leader, reads no data
+      - { path: ^internal/modules/leader\.go$, text: werbot-db-direct }
+      # Ruling C8: DETACH CONCURRENTLY runs outside a transaction
+      - { path: ^internal/audit/retention_detach\.go$, text: werbot-db-direct }
+      # Ruling C18: e2e seed binaries
+      - { path: ^internal/e2e/, text: werbot-db-direct }
+      # tests open test-local system transactions; TestSystemCallersList skips tests too
+      - { path: _test\.go$, text: werbot-system-callers }
+      # Ruling T7: the werbottest harness opens test system transactions (werbottest.System); TestSystemCallersList skips it too
+      - { path: ^pkg/werbot/werbottest/tenant\.go$, text: werbot-system-callers }
+      # Ruling T7: sdkcompat keeps every v1 Host method compiling, the deprecated Host.DB included
+      - { path: ^test/sdkcompat/, linters: [staticcheck], text: 'sdk\.Host\)\.DB is deprecated' }
+      # system_callers:begin
+      # One line per package directory; the comment lists exactly the dbx.Reason constants it passes.
+      # TestSystemCallersList (internal/platform/dbx/callers_test.go) checks this block against the code both ways.
+      # A new caller or reason needs a plan Task-5 row or a ruling (stage 42, Ruling C17).
+      - { path: '^internal/access/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
+      - { path: '^internal/agentic/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
+      - { path: '^internal/app/[^/]+$', text: werbot-system-callers } # ReasonBootstrap ReasonFanout ReasonRetention
+      - { path: '^internal/audit/[^/]+$', text: werbot-system-callers } # ReasonPartitions ReasonRetention ReasonInstance
+      - { path: '^internal/audit/export/[^/]+$', text: werbot-system-callers } # ReasonFanout
+      - { path: '^internal/identity/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonSetup ReasonSession ReasonInstance ReasonMaintenance
+      - { path: '^internal/identity/oauth/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonBootstrap ReasonMaintenance
+      - { path: '^internal/identity/oidclogin/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonMaintenance
+      - { path: '^internal/instance/[^/]+$', text: werbot-system-callers } # ReasonInstance
+      - { path: '^internal/inventory/[^/]+$', text: werbot-system-callers } # ReasonEnroll ReasonMaintenance ReasonTunnel
+      - { path: '^internal/modules/[^/]+$', text: werbot-system-callers } # ReasonModule
+      - { path: '^internal/orgdomain/[^/]+$', text: werbot-system-callers } # ReasonDomains
+      - { path: '^internal/orglife/[^/]+$', text: werbot-system-callers } # ReasonBootstrap ReasonPurge ReasonInstance
+      - { path: '^internal/platform/rate/[^/]+$', text: werbot-system-callers } # ReasonRate
+      - { path: '^internal/platform/tlsca/[^/]+$', text: werbot-system-callers } # ReasonBootstrap
+      - { path: '^internal/policy/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
+      - { path: '^internal/relay/[^/]+$', text: werbot-system-callers } # ReasonCluster ReasonMaintenance
+      - { path: '^internal/session/[^/]+$', text: werbot-system-callers } # ReasonBootstrap ReasonMaintenance ReasonRetention ReasonCluster ReasonSession
+      - { path: '^internal/supportaccess/[^/]+$', text: werbot-system-callers } # ReasonSupport
+      - { path: '^internal/system/[^/]+$', text: werbot-system-callers } # ReasonInstance ReasonUsage
+      - { path: '^internal/usage/[^/]+$', text: werbot-system-callers } # ReasonUsage
+      # system_callers:end
 formatters:
   enable: [goimports]

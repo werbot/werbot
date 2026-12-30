@@ -18,7 +18,7 @@ import (
 const (
 	reportsDir = "reports"
 	reportExt  = ".json"
-	// maxReportFailures is how many consecutive attempts of a report may fail
+	// maxReportFailures is how many consecutive passes of a report may fail
 	// (the server reachable, not refusing) before it moves to rejected/: a
 	// report that never goes through must not hold back the later ones nor
 	// keep its bytes in Total.
@@ -45,6 +45,8 @@ func (s *Spool) Report(method string, payload []byte) error {
 	if err != nil {
 		return err
 	}
+	s.writers.Lock()
+	defer s.writers.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.shut {
@@ -98,10 +100,11 @@ func (s *Spool) restoreReports() {
 }
 
 // sendReports delivers the reports in order through ModuleCall. A refused
-// report, and one failing maxReportFailures times in a row, moves to
+// report, and one failing maxReportFailures passes in a row, moves to
 // rejected/reports; any other failure stops the delivery and is returned,
-// the report staying first in line.
-func (s *Spool) sendReports(ctx context.Context) error {
+// the report staying first in line. count is false for a try between two
+// chunks: many of them fit in a short server fault, so they do not count.
+func (s *Spool) sendReports(ctx context.Context, count bool) error {
 	for {
 		s.mu.Lock()
 		if len(s.reports) == 0 {
@@ -119,6 +122,9 @@ func (s *Spool) sendReports(ctx context.Context) error {
 		case unreachable(err):
 			return err
 		default:
+			if !count {
+				return err
+			}
 			if s.reportFails++; s.reportFails < maxReportFailures {
 				return err
 			}

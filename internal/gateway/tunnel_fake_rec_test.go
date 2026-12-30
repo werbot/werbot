@@ -19,6 +19,7 @@ type recCalls struct {
 	finishes []*gatewayv1.FinishRecordingRequest
 	order    []string // "end", "chunk", "finish": the spool RPCs in call order
 	err      error    // returned by both recording RPCs when set
+	relayed  []byte   // the data of the streams the gateway opened (Stream)
 }
 
 func (f *fakeTunnel) EndSession(_ context.Context, r *connect.Request[gatewayv1.EndSessionRequest]) (*connect.Response[gatewayv1.EndSessionResponse], error) {

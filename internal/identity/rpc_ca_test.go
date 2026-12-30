@@ -39,14 +39,14 @@ func newCARig(t *testing.T) caRig {
 	t.Helper()
 	svc, pool, _ := newTestService(t)
 	org := seedOrg(t, pool, "Acme")
-	seedUser(t, pool, org, "alice", principal.RoleOwner)
+	setInstanceAdmin(t, pool, seedUser(t, pool, org, "alice", principal.RoleOwner), true)
 	seedUser(t, pool, org, "bob", principal.RoleMember)
 	seedUser(t, pool, org, "carol", principal.RoleAdmin)
 	opts := connect.WithInterceptors(validate.NewInterceptor())
 	mux := http.NewServeMux()
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(NewHandler(svc), opts))
 	mux.Handle(werbotv1connect.NewCAServiceHandler(NewCAHandler(svc), opts))
-	require.NoError(t, oauth.EnsureSigningKey(context.Background(), pool, svc.cfg.Box)) // made at bootstrap; owners list it
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), svc.pool, svc.cfg.Box)) // made at bootstrap; owners list it
 	srv := httptest.NewServer(Middleware(svc, nil)(mux))
 	t.Cleanup(srv.Close)
 	auth := werbotv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
@@ -122,18 +122,19 @@ func TestCAServiceNoPrivateKeys(t *testing.T) {
 		answers = append(answers, b...)
 	}
 
-	rows, err := r.pool.Query(ctx, `SELECT ciphertext, key_id FROM org_ca
-		UNION ALL SELECT next_ciphertext, next_key_id FROM org_ca WHERE next_ciphertext IS NOT NULL
-		UNION ALL SELECT ciphertext, key_id FROM oauth_signing_key`)
+	rows, err := r.pool.Query(ctx, `SELECT org_id, ciphertext, key_id FROM org_ca
+		UNION ALL SELECT org_id, next_ciphertext, next_key_id FROM org_ca WHERE next_ciphertext IS NOT NULL
+		UNION ALL SELECT $1, ciphertext, key_id FROM oauth_signing_key`, uuid.Nil)
 	require.NoError(t, err)
 	type sealed struct {
+		OrgID uuid.UUID // of no organization: the AS key
 		Ct    []byte
 		KeyID string
 	}
 	keys, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sealed])
 	require.NoError(t, err)
 	for _, k := range keys {
-		seed, err := r.svc.cfg.Box.Open(k.Ct, k.KeyID)
+		seed, err := r.svc.cfg.Keys.Open(ctx, k.OrgID, k.Ct, k.KeyID)
 		require.NoError(t, err)
 		for _, secret := range [][]byte{k.Ct, seed} {
 			for _, enc := range [][]byte{secret, []byte(base64.StdEncoding.EncodeToString(secret)), []byte(base64.RawURLEncoding.EncodeToString(secret))} {

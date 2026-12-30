@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -56,19 +57,37 @@ func startUDPEcho(t *testing.T) string {
 }
 
 // cutProxy relays TCP to a gateway; cut closes every relayed connection, as a
-// killed instance behind a load balancer does; down also stops the listener.
+// killed instance behind a load balancer does; down also stops the listener. While
+// silent is set the connections stay open and nothing arrives, as on a dead line.
+// While suspended is set nothing passes and every connection lives, as with a
+// suspended client.
 type cutProxy struct {
-	addr  string
-	ln    net.Listener
-	mu    sync.Mutex
-	conns []net.Conn
+	silent, suspended atomic.Bool
+	addr              string
+	ln                net.Listener
+	mu                sync.Mutex
+	to                string
+	conns             []net.Conn
+}
+
+// lossy writes to Conn unless the line is silent.
+type lossy struct {
+	net.Conn
+	silent *atomic.Bool
+}
+
+func (l lossy) Write(p []byte) (int, error) {
+	if l.silent.Load() {
+		return len(p), nil
+	}
+	return l.Conn.Write(p)
 }
 
 func startCutProxy(t *testing.T, to string) *cutProxy {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	p := &cutProxy{addr: ln.Addr().String(), ln: ln}
+	p := &cutProxy{addr: ln.Addr().String(), ln: ln, to: to}
 	t.Cleanup(p.down)
 	go func() {
 		for {
@@ -76,7 +95,9 @@ func startCutProxy(t *testing.T, to string) *cutProxy {
 			if err != nil {
 				return
 			}
-			up, err := net.Dial("tcp", to)
+			p.mu.Lock()
+			up, err := net.Dial("tcp", p.to)
+			p.mu.Unlock()
 			if err != nil {
 				_ = c.Close()
 				continue
@@ -84,11 +105,25 @@ func startCutProxy(t *testing.T, to string) *cutProxy {
 			p.mu.Lock()
 			p.conns = append(p.conns, c, up)
 			p.mu.Unlock()
-			go func() { _, _ = io.Copy(up, c); _ = up.Close() }()
-			go func() { _, _ = io.Copy(c, up); _ = c.Close() }()
+			go func() { _, _ = io.Copy(lossy{up, &p.silent}, suspendable{c, &p.suspended}); _ = up.Close() }()
+			go func() { _, _ = io.Copy(lossy{c, &p.silent}, suspendable{up, &p.suspended}); _ = c.Close() }()
 		}
 	}()
 	return p
+}
+
+// suspendable passes nothing on while suspended is set.
+type suspendable struct {
+	io.Reader
+	suspended *atomic.Bool
+}
+
+func (s suspendable) Read(p []byte) (int, error) {
+	n, err := s.Reader.Read(p)
+	for s.suspended.Load() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	return n, err
 }
 
 // down closes the listener and every relayed connection: the target is gone.
@@ -97,7 +132,17 @@ func (p *cutProxy) down() {
 	p.cut()
 }
 
+// back ends the silence: new connections go to the address to, the old ones have lost data.
+func (p *cutProxy) back(to string) {
+	p.mu.Lock()
+	p.to = to
+	p.mu.Unlock()
+	p.cut()
+	p.silent.Store(false)
+}
+
 func (p *cutProxy) cut() {
+	p.suspended.Store(false)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, c := range p.conns {

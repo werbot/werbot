@@ -45,6 +45,8 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 	switch {
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrSpoolMax):
 		return "Gateway is busy, try again later"
+	case errors.Is(err, ErrTooManySessions):
+		return "You have too many open sessions on this gateway, close some and try again"
 	case errors.Is(err, ErrUnsupportedType):
 		r, _ := pol.Resource(resource)
 		return fmt.Sprintf("Resource type %q is not supported by this gateway", r.Type)
@@ -65,7 +67,7 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 	if r, ok := errors.AsType[restriction](err); ok {
 		return string(r)
 	}
-	return cmp.Or(filterText(err, resource, kind, pol), secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
+	return cmp.Or(localText(err), filterText(err, resource, kind, pol), secretText(err), agentRunText(err), mfaText(err), portTokenText(err, resource), CommandErrorText(err))
 }
 
 // filterText is the user text of a refusal of the output filters; "" for
@@ -112,7 +114,7 @@ func runText(err error, resource string) string {
 	if errors.Is(err, ErrConsoleUnavailable) {
 		return ErrConsoleUnavailable.Error()
 	}
-	return "Connection to " + resource + " failed"
+	return cmp.Or(localText(err), "Connection to "+resource+" failed")
 }
 
 // say writes msg as one line with CRLF line ends, as a terminal needs them.
@@ -123,11 +125,13 @@ func say(w io.Writer, msg string) {
 // filterFailedText is what a user reads when the output filter failed.
 const filterFailedText = "PII filter failed"
 
-// closeText is what a terminal reads when the sweeper, a terminate or a
-// failed output filter ends it.
+// closeText is what a terminal reads when the sweeper, a terminate, the end of a
+// support access, the removal of the gateway or a failed output filter ends it.
 var closeText = map[string]string{
 	string(causeIdle):     "Session closed: idle timeout",
 	string(causeMax):      "Session closed: max duration reached",
 	"terminated":          "Session closed: terminated",
+	string(causeSupport):  "Session closed: support access ended",
+	string(causeRemoved):  "Session closed: gateway removed",
 	EndReasonFilterFailed: filterFailedText,
 }

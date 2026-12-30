@@ -12,6 +12,11 @@ service OAuthConsentService {
   rpc ApproveAuthRequest(ApproveAuthRequestRequest) returns (ApproveAuthRequestResponse);
   // Ends the request; redirect_url hands the CLI interaction_required.
   rpc DenyAuthRequest(DenyAuthRequestRequest) returns (DenyAuthRequestResponse);
+  // Approves the sign-in to an application as the caller, without a consent
+  // screen; the three methods above do not find such a request, and this one
+  // finds no other. redirect_url hands the application its code or, when the
+  // caller may not open it, access_denied.
+  rpc ApproveAppAuthRequest(ApproveAppAuthRequestRequest) returns (ApproveAppAuthRequestResponse);
   rpc LookupDeviceCode(LookupDeviceCodeRequest) returns (LookupDeviceCodeResponse);
   rpc ApproveDeviceCode(ApproveDeviceCodeRequest) returns (ApproveDeviceCodeResponse);
   rpc DenyDeviceCode(DenyDeviceCodeRequest) returns (DenyDeviceCodeResponse);
@@ -33,6 +38,12 @@ message GetAuthRequestResponse {
   string agent_name = 7;
   // Limits of that agent; unset for the CLI.
   AgentLimits limits = 8;
+  // The organization (name or id) the client asked for (werbot_org); not
+  // verified, empty for none. Approval works only in that organization. For a
+  // metadata-document client the answer in any other organization has
+  // client_name, client_uri, agent_name and limits empty and the client's own
+  // name in client_hostname: read the request again after switching.
+  string org_hint = 9;
 }
 
 message ApproveAuthRequestRequest {
@@ -49,6 +60,13 @@ message DenyAuthRequestResponse {
   string redirect_url = 1;
 }
 
+message ApproveAppAuthRequestRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message ApproveAppAuthRequestResponse {
+  string redirect_url = 1;
+}
+
 message LookupDeviceCodeRequest {
   string user_code = 1 [(buf.validate.field).string.max_len = 16];
 }
@@ -57,6 +75,8 @@ message LookupDeviceCodeResponse {
   string client_hostname = 2;
   string client_ip = 3;
   repeated string scopes = 4;
+  // As in GetAuthRequestResponse.
+  string org_hint = 5;
 }
 
 message ApproveDeviceCodeRequest {

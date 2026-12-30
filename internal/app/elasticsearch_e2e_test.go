@@ -50,8 +50,8 @@ func TestESThroughPipeline(t *testing.T) {
 	cfg := &elasticsearchv1.Config{Url: "http://" + net.JoinHostPort(host, strconv.Itoa(int(port))), Username: "app",
 		SecretTables: []string{"secret-*"}}
 	res := s.createResource(t, s.gatewayID, "es", "elasticsearch", cfg, secret, true)
-	s.commandRule(t, res, "deny", denySQLMessage, "destructive")
 	s.commandRule(t, res, "deny", denySecretsMessage, "secrets")
+	s.commandRule(t, res, "deny", denySQLMessage, "destructive") // the last one: the wait below is for both
 	s.resourceReady(t, "es")
 
 	target := "es:" + strconv.Itoa(int(port))
@@ -61,6 +61,9 @@ func TestESThroughPipeline(t *testing.T) {
 		status, reason := esRequest(t, c, "DELETE", "/no_such_index")
 		return status == http.StatusForbidden && reason == "werbot: query denied: "+denySQLMessage
 	}, settle, 200*time.Millisecond)
+	mu.Lock()
+	seen = nil // what passed before the rules came
+	mu.Unlock()
 
 	c := s.esClient(t, target)
 	status, reason := esRequest(t, c, "DELETE", "/logs")

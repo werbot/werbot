@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net"
 	"strings"
@@ -43,6 +44,18 @@ func roundTrip(t *testing.T, c net.Conn, msg []byte) {
 	require.Equal(t, msg, got)
 }
 
+// waitBytes waits until the gateway has counted up bytes up and down bytes down
+// of s. The client reads an echo as soon as the stream delivers it, before the
+// writer that carried it has returned and counted it, so a heartbeat right after
+// roundTrip could miss the down bytes.
+func (e *pipeEnv) waitBytes(t *testing.T, s *Session, up, down int64) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		c := e.p.active.countersOf(s.ID)
+		return c != nil && c.bytesUp.Load() == up && c.bytesDown.Load() == down
+	}, 5*time.Second, time.Millisecond, "counted bytes of %s", s.ID)
+}
+
 // endCounters is the counters the delivered EndSession of id carried.
 func (f *fakeControl) endCounters(id uuid.UUID) *gatewayv1.SessionCounters {
 	f.mu.Lock()
@@ -74,9 +87,11 @@ func TestHeartbeatCountersEveryFourth(t *testing.T) {
 	a, ca, _ := e.runStream(t, "pg:5432")
 	b, cb, _ := e.runStream(t, "pg:5432")
 	roundTrip(t, ca, []byte("hi"))
+	e.waitBytes(t, a, 2, 2)
 	for i := 1; i <= 8; i++ {
 		if i == 5 {
 			roundTrip(t, cb, []byte("hello"))
+			e.waitBytes(t, b, 5, 5)
 		}
 		hb := e.p.heartbeat()
 		requireValid(t, hb)
@@ -91,6 +106,13 @@ func TestHeartbeatCountersEveryFourth(t *testing.T) {
 			require.Empty(t, hb.GetCounters(), i)
 		}
 	}
+}
+
+// Every counter goes out as itself.
+func TestCountersProto(t *testing.T) {
+	id := uuid.New()
+	want := &gatewayv1.SessionCounters{SessionId: id.String(), BytesUp: 1, BytesDown: 2, DatagramsUp: 3, DatagramsDown: 4}
+	require.True(t, proto.Equal(want, countersProto(id, [4]int64{1, 2, 3, 4})))
 }
 
 type plainRWC struct{ io.ReadWriteCloser }
@@ -109,7 +131,8 @@ func (fakeDatagrams) Close() error                         { return nil }
 func TestCountersWrap(t *testing.T) {
 	start := time.Now().Add(-time.Hour)
 	c := newCounters(start)
-	m := meter{c, newMeters(metrics.NewRegistry())}
+	ctx, end := context.WithCancel(t.Context())
+	m := meter{ctx, c, newMeters(metrics.NewRegistry())}
 
 	s := &Session{Stream: plainRWC{}}
 	m.wrap(s)
@@ -133,6 +156,28 @@ func TestCountersWrap(t *testing.T) {
 	require.Equal(t, uint32(7), flow)
 	require.NoError(t, s.Datagram.Send(flow, buf[:n+2]))
 	require.Equal(t, [4]int64{6, 8, 1, 1}, c.load())
+
+	s.Terminal, s.Stream = &Terminal{ReadWriter: &out}, halfCloser{}
+	m.wrap(s)
+	end()
+	for name, write := range map[string]func([]byte) (int, error){"terminal": s.Terminal.Write, "stdout": s.Exec.Stdout.Write,
+		"stderr": s.Exec.Stderr.Write, "stream": s.Stream.Write} {
+		n, err := write([]byte("late"))
+		require.ErrorIs(t, err, net.ErrClosed, name)
+		require.Zero(t, n, name)
+	}
+	require.ErrorIs(t, s.Datagram.Send(flow, []byte("late")), net.ErrClosed)
+	require.Equal(t, "def", out.String(), "no output after the end of the session")
+	require.Equal(t, [4]int64{6, 8, 1, 1}, c.load())
 	require.Less(t, c.idleFor(time.Now()), time.Minute, "traffic restarts the idle clock")
 	require.Equal(t, time.Hour, c.idleFor(start.Add(time.Hour+time.Duration(c.last.Load()))), "monotonic offsets from the start")
+}
+
+// A connector counts and logs with those of the gateway.
+func TestSessionHasMetricsAndLog(t *testing.T) {
+	e := newPipeEnv(t, 10)
+	s := e.open(t, "fake", KindExec)
+	defer e.p.abort(s)
+	require.Same(t, e.reg, s.Metrics)
+	require.Same(t, e.p.log, s.Log)
 }

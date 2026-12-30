@@ -1,6 +1,7 @@
 package p3stand
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/werbot/werbot/internal/connector/mcp/mcptest"
+	"github.com/werbot/werbot/internal/platform/dockertest"
 )
 
 // StartUpstream serves an mcptest upstream over TLS with the FakeHost
@@ -27,10 +29,10 @@ func StartUpstream(dir string) (*mcptest.Upstream, error) {
 	return u, nil
 }
 
-// listenTLS listens on every interface with TLS and the FakeHost
-// certificate of dir: the stand's containers dial the docker host, never
-// loopback. It returns the listener, its base URL
-// https://host.docker.internal:<port> and the stand CA that verifies it.
+// listenTLS listens with TLS and the FakeHost certificate of dir where only
+// this host and its containers reach it (dockertest.HostGateway). It returns the
+// listener, its base URL https://host.docker.internal:<port> and the stand CA
+// that verifies it.
 func listenTLS(dir string) (ln net.Listener, base, ca string, err error) {
 	cfg, err := ServerTLS(dir, FakeHost)
 	if err != nil {
@@ -39,7 +41,11 @@ func listenTLS(dir string) (ln net.Listener, base, ca string, err error) {
 	if ca, err = CAPEM(dir); err != nil {
 		return nil, "", "", err
 	}
-	if ln, err = tls.Listen("tcp", "0.0.0.0:0", cfg); err != nil { //nolint:gosec // stand fake, reached from the stand's containers only
+	host, err := dockertest.HostGateway(context.Background())
+	if err != nil {
+		return nil, "", "", err
+	}
+	if ln, err = tls.Listen("tcp", net.JoinHostPort(host, "0"), cfg); err != nil {
 		return nil, "", "", err
 	}
 	return ln, fmt.Sprintf("https://%s:%d", FakeHost, ln.Addr().(*net.TCPAddr).Port), ca, nil

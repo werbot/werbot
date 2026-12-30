@@ -17,6 +17,11 @@ export function pageHref(url: { href: string }, n: number): string {
 	return u.pathname + u.search;
 }
 
+/** The last page to offer on page current: from the server's total, or, when the server gives none, its next page (0: current is the last). */
+export function lastPage({ total, next, size = PAGE_SIZE }: { total?: number; next?: number; size?: number }, current: number): number {
+	return total === undefined ? Math.max(current, next ?? 0) : Math.max(1, Math.ceil(total / size));
+}
+
 /**
  * The page buttons for page current of last: the first, the last and the
  * neighbors of current, 0 for a gap. A gap never hides a single page.

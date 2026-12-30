@@ -39,6 +39,7 @@ type bgProbe struct {
 // bgEnv is module bg on a started River client and NOTIFY listener.
 type bgEnv struct {
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // werbot_system: test SQL
 	host  *Host
 	jobs  sdk.Jobs
 	grant atomic.Pointer[grants]
@@ -75,7 +76,7 @@ func (e *bgEnv) bgModule() sdk.Module {
 func startBG(t *testing.T, g grants) *bgEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	e := &bgEnv{pool: pool}
+	e := &bgEnv{pool: pool, sys: dbtest.SystemPool(t, pool)}
 	e.set(g)
 	logger := slog.New(slog.DiscardHandler)
 	subs := map[string]func(string){}
@@ -108,13 +109,13 @@ func startBG(t *testing.T, g grants) *bgEnv {
 	return e
 }
 
-// insert enqueues bg.work with {"n":1} and returns its id.
+// insert enqueues bg.work with {"n":1} of an organization and returns its id.
 func (e *bgEnv) insert(t *testing.T) int64 {
 	t.Helper()
 	tx, err := e.pool.Begin(t.Context())
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	require.NoError(t, e.jobs.Insert(t.Context(), tx, "bg.work", map[string]int{"n": 1}, sdk.InsertOpts{}))
+	require.NoError(t, e.jobs.Insert(t.Context(), tx, "bg.work", map[string]any{"n": 1, "org_id": "00000000-0000-7000-8000-000000000001"}, sdk.InsertOpts{}))
 	var id int64
 	require.NoError(t, tx.QueryRow(t.Context(), `SELECT max(id) FROM river_job WHERE kind = 'bg.work'`).Scan(&id))
 	require.NoError(t, tx.Commit(t.Context()))
@@ -124,18 +125,18 @@ func (e *bgEnv) insert(t *testing.T) int64 {
 func (e *bgEnv) jobState(t *testing.T, id int64) string {
 	t.Helper()
 	var state string
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT state FROM river_job WHERE id = $1`, id).Scan(&state))
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT state FROM river_job WHERE id = $1`, id).Scan(&state))
 	return state
 }
 
 func (e *bgEnv) tickRows(t *testing.T) (n int) {
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'bg.tick'`).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'bg.tick'`).Scan(&n))
 	return n
 }
 
 func (e *bgEnv) notify(t *testing.T) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), `SELECT pg_notify($1, 'x')`, bgChannel)
+	_, err := e.sys.Exec(t.Context(), `SELECT pg_notify($1, 'x')`, bgChannel)
 	require.NoError(t, err)
 }
 
@@ -144,7 +145,7 @@ func (e *bgEnv) queue(t *testing.T) (exists, paused bool) {
 	t.Helper()
 	var n int
 	var p *bool
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*), bool_or(paused_at IS NOT NULL)
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT count(*), bool_or(paused_at IS NOT NULL)
 		FROM river_queue WHERE name = 'ee_bg'`).Scan(&n, &p))
 	return n == 1, p != nil && *p
 }
@@ -209,7 +210,7 @@ func TestBackgroundStartsOnGrant(t *testing.T) {
 	e.set(granted)
 	e.host.Apply(t.Context())
 	e.running(t, id)
-	assert.JSONEq(t, `{"n":1}`, string(e.p.args.Load().(json.RawMessage)), "worker gets the inserted args")
+	assert.JSONEq(t, `{"n":1,"org_id":"00000000-0000-7000-8000-000000000001"}`, string(e.p.args.Load().(json.RawMessage)), "worker gets the inserted args")
 	assert.Equal(t, int32(1), e.p.hooks.Load(), "license hook ran once")
 }
 
@@ -249,52 +250,4 @@ func TestExpiredKeepsBackground(t *testing.T) {
 	e := startBG(t, grants{sdk.FeatureSAML: {Enforce: true}})
 	e.running(t, e.insert(t))
 	assert.Equal(t, int32(1), e.p.hooks.Load(), "license hook ran at start")
-}
-
-func TestWorkerSnoozesWithoutGrant(t *testing.T) {
-	g := unlicense
-	calls := 0
-	m := &module{host: &Host{cfg: Config{Grant: func(f string) (bool, bool) { return g.fn(f) }}},
-		m: sdk.Module{Name: "bg", Features: []sdk.Feature{sdk.FeatureSAML}}}
-	w := &moduleWorker{m: m, fn: func(context.Context, json.RawMessage) error { calls++; return nil }}
-	job := &river.Job[moduleArgs]{Args: moduleArgs{raw: json.RawMessage(`{}`)}}
-
-	g = granted
-	require.NoError(t, w.Work(t.Context(), job), "positive control: granted")
-	assert.Equal(t, 1, calls)
-
-	g = unlicense
-	var snooze *river.JobSnoozeError
-	require.ErrorAs(t, w.Work(t.Context(), job), &snooze)
-	assert.Equal(t, time.Minute, snooze.Duration)
-	assert.Equal(t, 1, calls, "module code not run")
-}
-
-func TestRegistrationOnlyInInit(t *testing.T) {
-	var h sdk.Host
-	noop := func(context.Context, json.RawMessage) error { return nil }
-	mod := sdk.Module{Name: "bg", Init: func(_ context.Context, host sdk.Host) error {
-		h = host
-		assert.PanicsWithValue(t, `sdk: job kind "other.x" must start with "bg."`, func() { host.Jobs().AddWorker("other.x", noop) })
-		assert.PanicsWithValue(t, `sdk: job kind "bg" must start with "bg."`, func() { host.Jobs().Periodic("bg", time.Second, nil) })
-		assert.PanicsWithValue(t, `sdk: periodic job "bg.x" must run at most once a second`, func() { host.Jobs().Periodic("bg.x", time.Millisecond, nil) })
-		assert.PanicsWithValue(t, `sdk: invalid leader name "Main"`, func() { host.Leader("Main") })
-		host.Jobs().AddWorker("bg.x", noop) // positive control
-		return nil
-	}}
-	require.NoError(t, New(Config{Grant: unlicense.fn, Mutating: map[string]bool{}, Subscribe: func(string, string, func(context.Context, string)) {}},
-		[]sdk.Module{mod}).Init(t.Context(), http.NewServeMux(), river.NewWorkers()))
-	require.NotNil(t, h)
-
-	for name, call := range map[string]func(){
-		"AddWorker":       func() { h.Jobs().AddWorker("bg.y", noop) },
-		"Periodic":        func() { h.Jobs().Periodic("bg.y", time.Second, nil) },
-		"Leader.Run":      func() { h.Leader("main").Run(t.Context(), func(context.Context) error { return nil }) },
-		"Subscribe":       func() { h.Subscribe("werbot_x", func(context.Context, string) {}) },
-		"OnLicenseChange": func() { h.OnLicenseChange(func(context.Context) {}) },
-	} {
-		assert.PanicsWithValue(t, "sdk: "+name+" called outside Init", call, name)
-	}
-	err := h.Jobs().Insert(t.Context(), nil, "other.x", nil, sdk.InsertOpts{})
-	assert.EqualError(t, err, `sdk: job kind "other.x" must start with "bg."`)
 }

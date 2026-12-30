@@ -85,7 +85,7 @@ func (s *Service) ExplainCommand(ctx context.Context, p principal.Principal, id 
 
 // explainable reads approval id for p with its stored explanation or its texts.
 func (s *Service) explainable(ctx context.Context, p principal.Principal, id uuid.UUID) (src explainSource, err error) {
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		a, err := s.explainApproval(ctx, st, p, id)
 		if err != nil || a.Explanation != "" {
 			src.cached = a.Explanation
@@ -100,7 +100,7 @@ func (s *Service) explainable(ctx context.Context, p principal.Principal, id uui
 // explainApproval loads approval id: NotFound unless p sees it,
 // FailedPrecondition unless a command or plan, PermissionDenied unless p may
 // decide it under the current policies (its status aside).
-func (s *Service) explainApproval(ctx context.Context, st Store, p principal.Principal, id uuid.UUID) (Approval, error) {
+func (s *Service) explainApproval(ctx context.Context, st *dbq.Queries, p principal.Principal, id uuid.UUID) (Approval, error) {
 	row, err := st.GetApproval(ctx, dbq.GetApprovalParams{ID: id, OrgID: p.OrgID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Approval{}, errNotFound
@@ -158,7 +158,7 @@ func cleanReply(s string) string {
 // returns cached and nothing is audited.
 func (s *Service) storeExplanation(ctx context.Context, p principal.Principal, id uuid.UUID, text, model string) (Explanation, error) {
 	out := Explanation{Text: text}
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		n, err := st.SetApprovalExplanation(ctx, dbq.SetApprovalExplanationParams{Explanation: &text, ID: id, OrgID: p.OrgID})
 		if err != nil {
 			return err

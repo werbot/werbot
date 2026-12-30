@@ -40,6 +40,8 @@ Owners and admins see the summary in the **Summary** panel of the session page, 
 
 A summary job that fails is tried again, three times in all. No LLM endpoint, an exhausted budget and a session without structured events end it without a retry. **Summarize** answers `summaries are only for ended sessions` for a running session and `session has no structured events` for a session with nothing to summarize.
 
+While the organization is suspended or waits for its deletion, nothing is sent to the LLM. A summary that was due waits, the server looks again every hour, and it is made after the organization is resumed or restored. Stored summaries and explanations can be read.
+
 ## Risk score
 
 Every new approval (an access request, a command or a plan) gets a deterministic risk score from 0 to 100, computed from facts without the LLM. The score is stored with the approval and never changes afterwards; the request drawer shows it as a **Risk** badge, red from 70.
@@ -82,9 +84,11 @@ A valid draft can still widen access. Read the code and the simulation before yo
 
 On the **Audit search** tab an owner or admin asks a question about the audit log. The LLM turns it into a filter: an action (exact, or a prefix such as `access.request`), an actor (a member's login or email; with [PII masking](/enterprise/pii/) on, an email in the question is masked before the LLM sees it, so name members by login), a target type and id, and a time window (the last 7 days when the question names none, at most 400 days back). Werbot checks the filter, shows it, and lists at most 50 matching events of the organization, newest first, with your rights; each links to the event in the audit log. An answer that is not a valid filter is refused with `assistant could not build a valid filter`. A search is audited as `ai.audit.search` with the filter and the number of events found.
 
+While the organization is suspended or waits for its deletion, the audit search is closed, because it spends tokens.
+
 ## Stored data
 
-Summaries, risk explanations, policy drafts and the daily token usage follow the audit retention (`WERBOT_AUDIT_RETENTION`): once a day the `ai.retention` job deletes, in every organization, the summaries and risk explanations made before the retention window, the drafts created or last applied before it, and the token usage of the days before it. With no retention set they are kept until the organization is deleted. The job also runs after the license expired; without the feature it does not run. A risk explanation is also deleted with its approval.
+Summaries, risk explanations, policy drafts and the daily token usage follow the audit retention (`WERBOT_AUDIT_RETENTION`, or less where the [plan of the organization](/usage/#retention-by-plan) keeps less): once a day the `ai.retention` job deletes, in every organization that does not wait for its deletion, the summaries and risk explanations made before the retention window, the drafts created or last applied before it, and the token usage of the days before it. With no retention set they are kept until the organization is deleted. The job also runs after the license expired; without the feature it does not run. A risk explanation is also deleted with its approval.
 
 ## When the LLM is down
 

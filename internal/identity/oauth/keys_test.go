@@ -52,8 +52,9 @@ func verifyJWT(t *testing.T, token string, pub crypto.PublicKey) string {
 // TestKeysBuiltin: the built-in key signs, is the only key of All() and
 // its kid is the one in the row.
 func TestKeysBuiltin(t *testing.T) {
-	pool, _ := dbtest.New(t)
-	keys := loadKeys(t, pool)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
+	keys := loadKeys(t, app)
 	var kid string
 	require.NoError(t, pool.QueryRow(context.Background(), "SELECT public_jwk->>'kid' FROM oauth_signing_key").Scan(&kid))
 
@@ -77,7 +78,7 @@ func TestOAuthCryptoKeyStable(t *testing.T) {
 	assert.Equal(t, before, s.keys.CryptoKey())
 
 	code, verifier := login(t, s, s.fx.MemberID)
-	_, srvB := serveProvider(t, s.pool, loadKeys(t, s.pool), nil, s.srv.URL)
+	_, srvB := serveProvider(t, s.app, loadKeys(t, s.app), nil, s.srv.URL)
 	tr := exchangeCode(t, srvB, code, verifier, testRedirect)
 	require.Equal(t, http.StatusOK, tr.Status, tr.Error)
 
@@ -88,10 +89,10 @@ func TestOAuthCryptoKeyStable(t *testing.T) {
 	require.NoError(t, err)
 	_, err = finish(t, s.pool, true, time.Now())
 	require.NoError(t, err)
-	after := loadKeys(t, s.pool)
+	after := loadKeys(t, s.app)
 	require.NotEqual(t, s.key.ID(), after.Signing(time.Now()).ID())
 	assert.Equal(t, before, after.CryptoKey(), "a rotation keeps the CryptoKey")
-	_, srvC := serveProvider(t, s.pool, after, nil, s.srv.URL)
+	_, srvC := serveProvider(t, s.app, after, nil, s.srv.URL)
 	tr = exchangeCode(t, srvC, code, verifier, testRedirect)
 	require.Equal(t, http.StatusOK, tr.Status, tr.Error)
 }
@@ -174,6 +175,12 @@ func TestReloadFailureKeepsKeys(t *testing.T) {
 	assert.Same(t, all[0], s.keys.Signing(time.Now()))
 }
 
+// granted are the grants of a store every organization may use.
+func granted() keystore.Grants {
+	return keystore.Grants{License: func() (bool, bool) { return true, true },
+		Org: func(context.Context, uuid.UUID) (bool, bool) { return true, true }}
+}
+
 // storeKey moves the signing key of pool into store (kind "test") of org
 // and returns its public key.
 func storeKey(t *testing.T, pool *pgxpool.Pool, stores *keystore.Registry, org uuid.UUID) *ecdsa.PublicKey {
@@ -191,17 +198,18 @@ func storeKey(t *testing.T, pool *pgxpool.Pool, stores *keystore.Registry, org u
 // signs through the registry; without a registry, an unregistered kind or a
 // failing store it fails closed with key store unavailable.
 func TestKeysStoreKey(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	ctx := context.Background()
 	org := dbtest.Org(t, pool)
 	st := keystoretest.New("test")
 	stores := keystore.NewRegistry(metrics.NewRegistry())
-	require.NoError(t, stores.Add(st, func() (bool, bool) { return true, true }))
-	loadKeys(t, pool)
+	require.NoError(t, stores.Add(st, granted()))
+	loadKeys(t, app)
 	pub := storeKey(t, pool, stores, org)
 	signsAtCreate, resolvesAtCreate := st.Signs.Load(), st.Resolves.Load() // Create self-checks the key
 
-	keys, err := oauth.LoadKeys(ctx, pool, testBox(t), stores)
+	keys, err := oauth.LoadKeys(ctx, app, testBox(t), stores)
 	require.NoError(t, err)
 	assert.Equal(t, resolvesAtCreate, st.Resolves.Load(), "loading calls no store")
 	token, err := keys.SignJWT(map[string]any{"sub": "s"})
@@ -215,12 +223,12 @@ func TestKeysStoreKey(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrUnavailable, "callers answer Unavailable")
 	assert.EqualError(t, err, "key store unavailable: unavailable", "no store or provider text")
 
-	empty, err := oauth.LoadKeys(ctx, pool, testBox(t), keystore.NewRegistry(metrics.NewRegistry()))
+	empty, err := oauth.LoadKeys(ctx, app, testBox(t), keystore.NewRegistry(metrics.NewRegistry()))
 	require.NoError(t, err)
 	_, err = empty.SignJWT(map[string]any{"sub": "s"})
 	require.ErrorIs(t, err, keystore.ErrUnavailable, "an unregistered kind")
 	assert.EqualError(t, err, "key store unavailable: unavailable", "an unregistered kind")
 
-	_, err = oauth.LoadKeys(ctx, pool, testBox(t), nil)
+	_, err = oauth.LoadKeys(ctx, app, testBox(t), nil)
 	require.ErrorIs(t, err, keystore.ErrUnavailable, "no registry")
 }

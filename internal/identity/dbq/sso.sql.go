@@ -11,28 +11,23 @@ import (
 	"github.com/google/uuid"
 )
 
-const listOrganizationIDs = `-- name: ListOrganizationIDs :many
-SELECT id FROM organization ORDER BY id
+const getLoginOrg = `-- name: GetLoginOrg :one
+SELECT org_id, sso_enforced FROM org_setting WHERE org_id = coalesce(
+    (SELECT d.org_id FROM org_domain d WHERE d.domain = $1 AND d.verified_at IS NOT NULL),
+    (SELECT (array_agg(o.id))[1] FROM (SELECT id FROM organization LIMIT 2) o HAVING count(*) = 1))
 `
 
-// Every organization of the installation, for the module connectors' identity
-// providers on the login page.
-func (q *Queries) ListOrganizationIDs(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listOrganizationIDs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type GetLoginOrgRow struct {
+	OrgID       uuid.UUID
+	SsoEnforced bool
+}
+
+// The organization an email with domain signs in to before the user is known:
+// the one that verified the domain, else the only one of the installation. It
+// reads no user and no membership.
+func (q *Queries) GetLoginOrg(ctx context.Context, domain string) (GetLoginOrgRow, error) {
+	row := q.db.QueryRow(ctx, getLoginOrg, domain)
+	var i GetLoginOrgRow
+	err := row.Scan(&i.OrgID, &i.SsoEnforced)
+	return i, err
 }

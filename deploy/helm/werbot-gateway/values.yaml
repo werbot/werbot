@@ -1,0 +1,61 @@
+# Werbot server URL the gateway enrolls with, for example https://werbot.example.com. Required.
+serverURL: ""
+
+# Pool join token of the Gateways page. Set exactly one of joinToken and existingSecret.
+# The token is spent on the first start; the identity then stays on the volume. A new token is needed
+# when the volume is lost, when a pod was down until its certificate expired (8 to 24 hours, depending
+# on its last renewal) and for every replica after the first when the token is single use. helm uninstall keeps the volume:
+# a reinstall uses the old identity and ignores the new token (kubectl delete pvc -l app.kubernetes.io/instance=<release> first).
+joinToken: ""
+# Name of a Secret that holds the token under the key WERBOT_GATEWAY_JOIN_TOKEN.
+existingSecret: ""
+
+image:
+  repository: ghcr.io/werbot/werbot # Enterprise: ghcr.io/werbot/werbot-ee
+  tag: "" # empty: v<appVersion> of the chart
+
+# Every replica enrolls on its own: the token needs max_uses of at least this number.
+replicas: 1
+
+persistence:
+  # Instance identity, pool host key and recording spool. The spool cap is 1 GiB by default, so the volume
+  # is larger. Kubernetes does not let helm upgrade change it: choose before the first install.
+  size: 2Gi
+
+resources: {}
+
+# More environment variables of the gateway, each with name and value, the value in quotes:
+# (here for a pod with a memory limit of 1 GiB, other sizes: docs/scaling.md, Resources)
+#   - name: GOMEMLIMIT
+#     value: "920MiB"
+#   - name: WERBOT_GATEWAY_MAX_SESSIONS_PER_USER
+#     value: "100"
+extraEnv: []
+
+kubernetes:
+  # Lets kubernetes resources with mode in_cluster of this pool reach the cluster the gateway runs in:
+  # a service account for the pod and a ClusterRole that may impersonate users. Whoever holds the
+  # token of the pod can act as any user, so keep the namespace closed.
+  inCluster: false
+  # auto: constrained impersonation from Kubernetes 1.36, the legacy impersonate verb below.
+  # constrained or legacy force one, for example legacy on a 1.36 cluster with ConstrainedImpersonation off.
+  rbac: auto
+  # Kubernetes groups the gateway may impersonate: every group that a resource maps a team to.
+  # Empty: no group.
+  groups: []
+  # What impersonated requests may do (constrained only). The rights of the user still apply.
+  impersonateVerbs: [get, list, watch, create, update, patch, delete, deletecollection]
+
+https:
+  # The https front of the pool for applications and kubernetes resources, with a readiness probe.
+  # The certificate comes from the apps domain of the pool.
+  # It also opens /readyz and /metrics on port 9090 in the pod network, without authentication:
+  # keep that port inside the cluster (NetworkPolicy).
+  enabled: false
+  port: 8443 # in the pod: 1024 to 65535 (the gateway does not run as root), not 2222 or 9090
+
+service:
+  # A Service that publishes the https front on port 443. Needs https.enabled.
+  enabled: false
+  type: LoadBalancer
+  annotations: {}

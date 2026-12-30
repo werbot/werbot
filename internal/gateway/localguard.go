@@ -2,12 +2,23 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"slices"
 	"syscall"
 	"time"
+)
+
+// errLocalTarget is an address that localGuard refuses.
+var errLocalTarget = fmt.Errorf("%w: own or database host of the server", ErrTargetNotAllowed)
+
+const (
+	// localTargetText is what the user of such a resource reads (localText).
+	localTargetText = "This gateway does not open targets on the server's own host or its database host, contact your administrator"
+	// localTargetHealth is its health error, for the admins of the organization.
+	localTargetHealth = "target is not allowed: own or database host of the server, see WERBOT_LOCAL_POOL_ALLOW_LOOPBACK"
 )
 
 // localGuard keeps the embedded gateway (Config.DenyLocalTargets) off the server's
@@ -29,11 +40,11 @@ func (g localGuard) dialer() func(ctx context.Context, network, address string) 
 	return d.DialContext
 }
 
-// control is a net.Dialer ControlContext that refuses with ErrTargetNotAllowed.
+// control is a net.Dialer ControlContext that refuses with errLocalTarget.
 func (g localGuard) control(ctx context.Context, _, address string, _ syscall.RawConn) error {
 	ap, err := netip.ParseAddrPort(address)
 	if err != nil {
-		return fmt.Errorf("%w: %s", ErrTargetNotAllowed, address)
+		return fmt.Errorf("%w: %s", errLocalTarget, address)
 	}
 	return g.allowIPs(ctx, ap.Addr())
 }
@@ -67,11 +78,19 @@ func (g localGuard) allowIPs(ctx context.Context, ips ...netip.Addr) error {
 	for _, ip := range ips {
 		ip = ip.Unmap().WithZone("")
 		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
-			return fmt.Errorf("%w: %s is a local address", ErrTargetNotAllowed, ip)
+			return fmt.Errorf("%w: %s is a local address", errLocalTarget, ip)
 		}
 		if slices.Contains(own, ip) {
-			return fmt.Errorf("%w: %s is the server database host", ErrTargetNotAllowed, ip)
+			return fmt.Errorf("%w: %s is the server database host", errLocalTarget, ip)
 		}
 	}
 	return nil
+}
+
+// localText is the user text of a target localGuard refused; "" for any other error.
+func localText(err error) string {
+	if errors.Is(err, errLocalTarget) {
+		return localTargetText
+	}
+	return ""
 }

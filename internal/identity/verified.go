@@ -13,24 +13,25 @@ import (
 )
 
 // markEmailVerified records in tx that the owner of userID proved the mailbox
-// of email: an accepted invite, a password reset or a login whose identity
-// provider vouched for the email. It marks nothing when users.email is no
-// longer email.
+// of email by an accepted invite or a password reset, or that an identity
+// provider whose organization may say so (emailTrust.mayVerify) vouched for
+// the email. It marks nothing when users.email is no longer email.
 func markEmailVerified(ctx context.Context, tx pgx.Tx, userID uuid.UUID, email string) error {
 	return dbq.New(tx).MarkEmailVerified(ctx, dbq.MarkEmailVerifiedParams{ID: userID, Email: email})
 }
 
-// joinInvited makes userID a member as the invite c says and verifies the
-// invited email; an existing membership is ErrAlreadyExists.
-func joinInvited(ctx context.Context, tx pgx.Tx, st Store, userID uuid.UUID, c tokenClaims) error {
+// joinInvited verifies the invited email of userID and makes the user a
+// member as the invite c says; an existing membership is ErrAlreadyExists. The
+// user row changes first, then the membership (lock order: ensureDeletable).
+func joinInvited(ctx context.Context, tx pgx.Tx, st *dbq.Queries, userID uuid.UUID, c tokenClaims) error {
+	if err := markEmailVerified(ctx, tx, userID, c.Email); err != nil {
+		return err
+	}
 	err := st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: *c.OrgID, UserID: userID, Role: c.Role})
 	if isUniqueViolation(err) {
 		return fmt.Errorf("already a member: %w", apperr.ErrAlreadyExists)
 	}
-	if err != nil {
-		return err
-	}
-	return markEmailVerified(ctx, tx, userID, c.Email)
+	return err
 }
 
 // UserByVerifiedEmail returns the enabled member of orgID whose verified

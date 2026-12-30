@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/pires/go-proxyproto"
 	gossh "golang.org/x/crypto/ssh"
+	"golang.org/x/time/rate"
 
 	"github.com/werbot/werbot/internal/platform/sshdgram"
 	"github.com/werbot/werbot/internal/platform/version"
@@ -32,19 +33,20 @@ type sshFront struct {
 	log              *slog.Logger
 	handshakeTimeout time.Duration // closes a connection that has not authenticated by then
 	keepalive        time.Duration // keepalive@openssh.com period while a session waits to open
+	stuckGrace       time.Duration // how long a client holds a session after its end (sshClient.watch)
+	window           *windowBudget // of the unread input of its connections; tests have their own
+	logins           *loginLimit   // of its connections whose sign-in is not finished
+	leftWait         time.Duration // how long a connection without a session waits for a client that still reads (connIdle.waitLeft)
+	answerGrace      time.Duration // how long a client may take to answer the close of a channel (connIdle.awaitAnswer)
 
 	once   sync.Once
 	srv    *ssh.Server   // shared by every listener; built by the first Serve
 	closed chan struct{} // closed once srv is closed, after the pipeline stopped
 }
 
-var _ Front = (*sshFront)(nil)
-
 func newSSHFront(cfg Config, hostKey gossh.Signer, logger *slog.Logger) *sshFront {
-	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second}
+	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second, stuckGrace: 10 * time.Second, leftWait: leftLimit, answerGrace: windowAnswerGrace, window: sshWindow, logins: newLoginLimit(cfg.Metrics, logger)}
 }
-
-func (*sshFront) Name() string { return "ssh" }
 
 // Serve accepts SSH connections on ln until ctx ends, then closes ln. It may run
 // on several listeners at once: they share one server. A failed listener closes
@@ -81,22 +83,31 @@ func (f *sshFront) server(p *Pipeline) *ssh.Server {
 }
 
 func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
-	h := &sshHandler{p: p, log: f.log, keepalive: f.keepalive}
+	f.window.attachMetrics(f.cfg.Metrics, f.log)
+	h := &sshHandler{p: p, log: f.log, keepalive: f.keepalive, stuckGrace: f.stuckGrace}
+	people := &leftByPerson{n: map[uuid.UUID]int{}}
 	srv := &ssh.Server{
 		Version:          "Werbot_" + strings.ReplaceAll(version.Version, "-", "_"),
 		PublicKeyHandler: h.auth,
 		Handler:          h.session,
 		ChannelHandlers: map[string]ssh.ChannelHandler{
-			"session": sessionChannel, "direct-tcpip": h.forward, sshdgram.ChannelType: h.forward,
+			"session": h.guardChannel(sessionChannel), "direct-tcpip": h.guardChannel(h.forward), sshdgram.ChannelType: h.guardChannel(h.forward),
 		},
-		RequestHandlers:   map[string]ssh.RequestHandler{sshdgram.ResourceRequest: h.resourceInfo, tcpipForward: h.remoteForward, cancelTCPIPForward: h.cancelRemoteForward},
+		RequestHandlers:   map[string]ssh.RequestHandler{sshdgram.ResourceRequest: h.guardRequest(h.resourceInfo), tcpipForward: h.guardRequest(h.remoteForward), cancelTCPIPForward: h.guardRequest(h.cancelRemoteForward)},
 		SubsystemHandlers: map[string]ssh.SubsystemHandler{"sftp": h.sftp}, // any other name is refused at request level
-		ConnCallback: func(ctx ssh.Context, conn net.Conn) net.Conn {
-			ctx.SetValue(transportKey{}, transportOf(conn))
-			idle := newConnIdle(conn, f.cfg.IdleTimeout)
+		ConnCallback: f.logins.guard(func(ctx ssh.Context, conn net.Conn) net.Conn {
+			transport, timeout := transportOf(conn), f.handshakeTimeout
+			if transport == transportRelay {
+				timeout = min(timeout, relayHandshakeTimeout)
+			}
+			ctx.SetValue(transportKey{}, transport)
+			cw := &connWindow{conn: conn, h: h, budget: f.window, refusals: rate.Sometimes{Interval: windowLogEvery}}
+			ctx.SetValue(connWindowKey{}, cw)
+			conn = windowConn{Conn: conn, cw: cw}
+			idle := newConnIdle(f.cfg.IdleTimeout, leftCalls{conn: conn, people: people, log: f.log, grace: f.stuckGrace, limit: f.leftWait, answer: f.answerGrace, by: map[*sshClient]int{}})
 			ctx.SetValue(connIdleKey{}, idle)
-			return newHandshakeConn(ctx, conn, f.handshakeTimeout, func() { idle.stop(); h.authFailed(ctx) })
-		},
+			return newHandshakeConn(ctx, conn, timeout, func() { loginOver(ctx); idle.stop(); h.authFailed(ctx) })
+		}),
 		ServerConfigCallback: h.verified,
 	}
 	srv.AddHostKey(f.hostKey)
@@ -148,9 +159,10 @@ func (h *sshHandler) authFailed(ctx ssh.Context) {
 }
 
 type sshHandler struct {
-	p         *Pipeline
-	log       *slog.Logger
-	keepalive time.Duration
+	p          *Pipeline
+	log        *slog.Logger
+	keepalive  time.Duration
+	stuckGrace time.Duration
 }
 
 // auth checks the key and the login. x/crypto also calls it for keys the client
@@ -159,6 +171,7 @@ type sshHandler struct {
 // (CVE-2024-45337). An unreachable control plane accepts the key without a user;
 // the signature is still checked and every channel gets the not ready text.
 func (h *sshHandler) auth(ctx ssh.Context, key ssh.PublicKey) bool {
+	defer recoverConn(ctx, nil) // false
 	ctx.SetValue(userKey{}, (*authed)(nil))
 	login, _, err := ParseLogin(ctx.User())
 	if err != nil {
@@ -175,6 +188,7 @@ func (h *sshHandler) auth(ctx ssh.Context, key ssh.PublicKey) bool {
 	}
 	switch {
 	case unreachable(err), errors.Is(err, ErrNotReady):
+		registerConnWindow(ctx, uuid.Nil) // authenticated but the owner is unknown
 		return true
 	case err != nil:
 		lvl := slog.LevelWarn
@@ -190,6 +204,7 @@ func (h *sshHandler) auth(ctx ssh.Context, key ssh.PublicKey) bool {
 		return false
 	}
 	ctx.SetValue(userKey{}, &authed{u: u, id: id, at: start})
+	registerConnWindow(ctx, u.ID)
 	return true
 }
 
@@ -216,6 +231,10 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.ConnectionFailed, "invalid "+nc.ChannelType()+" request")
 		return
 	}
+	if len(d.Host) > windowMaxHostname {
+		_ = nc.Reject(gossh.Prohibited, "host name too long")
+		return
+	}
 	_, resource, _ := ParseLogin(conn.User()) // checked at the handshake
 	switch {
 	case handshakeUser(ctx) == nil:
@@ -225,29 +244,33 @@ func (h *sshHandler) forward(_ *ssh.Server, conn *gossh.ServerConn, nc gossh.New
 		_ = nc.Reject(gossh.Prohibited, usageText)
 		return
 	}
-	ec := &earlyChannel{nc: nc}
+	cctx := newChannelContext(ctx)
+	defer cctx.cancel()
+	ec := &earlyChannel{nc: nc, ctx: cctx, client: cctx.client, gone: make(chan struct{})}
 	r := h.request(ctx, resource, kind, Window{}, net.JoinHostPort(d.Host, strconv.FormatUint(uint64(d.Port), 10)))
 	r.Accept = ec.accept
-	sess, err := h.p.Open(ctx, r)
+	sess, done, err := h.open(cctx, ec.client, r)
 	if err != nil {
 		ec.reject(openText(err, resource, kind, h.p.ctl.Policy()))
 		return
 	}
+	defer done()
+	defer h.p.abort(sess) // nothing once Run ended it
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
-		h.p.abort(sess)
 		ec.reject(openText(ErrUnsupportedType, resource, kind, h.p.ctl.Policy()))
 		return
 	}
 	ch, err := ec.open()
 	if err != nil {
-		h.p.abort(sess)
 		return
 	}
-	defer ch.Close() //nolint:errcheck // the client may be gone
+	defer ch.Close()            //nolint:errcheck // the client may be gone
+	defer recoverConn(ctx, nil) // before the close, which may wait for the client
 	attach(sess, kind, ch)
-	defer session(ctx)()
-	_ = h.p.Run(ctx, sess, c) // the pipeline logs connector errors
+	sess.Gone = ec.gone
+	_ = h.run(cctx, ec.client, sess, c) // the pipeline logs connector errors
+	done()                              // before the close, which may wait for the client
 }
 
 // request is the OpenRequest of the key that signed the handshake; a
@@ -264,6 +287,7 @@ func (h *sshHandler) request(ctx ssh.Context, resource string, kind Kind, w Wind
 		r.Identity, r.Handshake = a.id, &Handshake{User: a.u, At: a.at}
 	}
 	r.Transport, _ = ctx.Value(transportKey{}).(string)
+	r.portToken, _ = ctx.Value(portTokenKey{}).(uuid.UUID)
 	r.MFA.Method, _ = ctx.Value(mfaMethodKey{}).(string)
 	sid, _ := ctx.Value(ssh.ContextKeySessionID).(string) // hex, set with the connection metadata
 	r.MFA.Session, _ = hex.DecodeString(sid)

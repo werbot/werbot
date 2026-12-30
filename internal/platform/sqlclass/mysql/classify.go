@@ -35,13 +35,22 @@ func (r *refs) statement(s ast.StmtNode) set {
 	case *ast.ExplainStmt:
 		return r.explain(s)
 	case *ast.UseStmt:
-		r.tables = append(r.tables, r.name(s.DBName, "*"))
-		r.db = s.DBName // the statements after it run there
-		return cRead
+		return r.use(s)
 	case *ast.SetStmt:
 		return setClasses(s)
 	}
 	return r.change(s)
+}
+
+// use: the statements after it run in its database, whose name then stands
+// before each of their tables. No database has a name over maxName.
+func (r *refs) use(s *ast.UseStmt) set {
+	if len(s.DBName) > maxName {
+		return cOpaque
+	}
+	r.tables = append(r.tables, r.name(s.DBName, "*"))
+	r.db = s.DBName
+	return cRead
 }
 
 // show: SHOW CREATE USER and SHOW GRANTS (MariaDB prints password hashes)
@@ -89,10 +98,10 @@ func (r *refs) change(s ast.StmtNode) set {
 		r.joinTargets(s.Table.TableRefs, nil)
 		return cWrite
 	case *ast.UpdateStmt:
-		r.joinTargets(s.TableRefs.TableRefs, s.With)
+		r.joinTargets(s.TableRefs.TableRefs, namesOf(s.With))
 		return filtered(s.Where)
 	case *ast.DeleteStmt:
-		r.joinTargets(s.TableRefs.TableRefs, s.With)
+		r.joinTargets(s.TableRefs.TableRefs, namesOf(s.With))
 		return filtered(s.Where)
 	case *ast.LoadDataStmt:
 		r.write(s.Table)

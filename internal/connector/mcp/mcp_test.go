@@ -13,6 +13,7 @@ import (
 
 	mcpv1 "github.com/werbot/werbot/gen/werbot/connector/mcp/v1"
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/platform/shellclass"
 )
 
 func TestMCPTypeRegistered(t *testing.T) {
@@ -61,6 +62,8 @@ func TestMCPValidate(t *testing.T) {
 		OauthScopes: []string{"read:jira-work", "offline_access"}, TrustAnnotations: true, CaPem: testCA(t),
 		ToolClasses: []*mcpv1.ToolClassRule{{Pattern: "delete_*", Classes: []string{"destructive", "write"}}}}
 	require.NoError(t, Validate(full))
+	require.NoError(t, Validate(&mcpv1.Config{Url: "https://x/mcp", ToolClasses: []*mcpv1.ToolClassRule{{Pattern: "*", Classes: allClasses()}}}),
+		"all eight classes")
 	require.NoError(t, Validate(&mcpv1.Config{Url: "https://x/mcp", AuthMode: AuthHeaders}))
 
 	for _, u := range []string{"http://x/mcp", "https://u:p@x/mcp", "https://x/mcp#f", "https://x/mcp#", "", "https:///mcp",
@@ -93,8 +96,8 @@ func TestMCPValidate(t *testing.T) {
 			c.ToolClasses = []*mcpv1.ToolClassRule{{Pattern: "*", Classes: []string{"bogus"}}}
 		},
 		"no class": func(c *mcpv1.Config) { c.ToolClasses = []*mcpv1.ToolClassRule{{Pattern: "*"}} },
-		"8 classes": func(c *mcpv1.Config) {
-			c.ToolClasses = []*mcpv1.ToolClassRule{{Pattern: "*", Classes: strings.Fields("read write destructive privilege secrets egress opaque read")}}
+		"9 classes": func(c *mcpv1.Config) {
+			c.ToolClasses = []*mcpv1.ToolClassRule{{Pattern: "*", Classes: append(allClasses(), "read")}}
 		},
 		"101 rules":   func(c *mcpv1.Config) { c.ToolClasses = rules },
 		"junk ca_pem": func(c *mcpv1.Config) { c.CaPem = "junk" },
@@ -105,6 +108,14 @@ func TestMCPValidate(t *testing.T) {
 		assert.Error(t, Validate(c), name)
 	}
 	assert.Error(t, Validate(&wrapperspb.StringValue{}), "another config type")
+}
+
+func allClasses() []string {
+	var out []string
+	for _, c := range shellclass.Classes() {
+		out = append(out, string(c))
+	}
+	return out
 }
 
 func TestMCPEndpoint(t *testing.T) {

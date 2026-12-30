@@ -14,7 +14,8 @@ ON CONFLICT (org_id, purpose) DO NOTHING;
 SELECT public_key, next_public_key FROM org_ca WHERE org_id = @org_id AND purpose = 'host';
 
 -- name: TargetCertSession :one
--- An open session of the instance in the organization, its resource, the kind
+-- An open session of the instance in the organization, no child (its parent
+-- has the credential), its resource, the kind
 -- of its primary credential and the current target CA key (NULL before the
 -- first use). One round trip on the connection path.
 SELECT (s.agent_run_id IS NOT NULL)::bool AS agent, r.type, r.config, c.kind AS credential_kind,
@@ -24,7 +25,8 @@ FROM session s
 JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 LEFT JOIN credential c ON c.resource_id = r.id AND c.org_id = r.org_id AND c.slot = 'primary'
 LEFT JOIN org_ca ca ON ca.org_id = s.org_id AND ca.purpose = 'target'
-WHERE s.id = @id AND s.org_id = @org_id AND s.gateway_instance_id = @instance_id::uuid AND s.ended_at IS NULL;
+WHERE s.id = @id AND s.org_id = @org_id AND s.gateway_instance_id = @instance_id::uuid AND s.ended_at IS NULL
+  AND s.parent_id IS NULL;
 
 -- name: ListOrgCAs :many
 -- User, target, then host.
@@ -63,8 +65,3 @@ WHERE org_id = @org_id AND revoked_at IS NULL AND cert_expires_at > now() AND la
 -- key store kind.
 SELECT (EXISTS (SELECT 1 FROM org_ca c WHERE c.org_id = @org_id::uuid AND @kind::text IN (c.key_store, c.next_key_store))
     OR EXISTS (SELECT 1 FROM oauth_signing_key k WHERE k.org_id = @org_id::uuid AND @kind::text IN (k.key_store, k.next_key_store)))::bool;
-
--- name: IsFirstOrganization :one
--- The first organization by creation time (Setup creates it; the embedded
--- gateway joins it) runs the installation.
-SELECT coalesce((SELECT id = @org_id::uuid FROM organization ORDER BY created_at LIMIT 1), false)::bool;

@@ -1,28 +1,32 @@
 package modules
 
 import (
+	"context"
 	"fmt"
 	"slices"
+
+	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/sdk"
 )
 
-// AddApprovalRule registers r with the access service, available while its
-// feature is enforced; the grant is read on every lookup.
+// AddApprovalRule registers r with the access service, available to an
+// organization while its feature is enforced there; the grant is read on
+// every lookup.
 func (m *module) AddApprovalRule(r sdk.ApprovalRule) {
 	m.mustInit("AddApprovalRule")
 	f := r.Feature()
 	if !slices.Contains(m.m.Features, f) {
 		panic(fmt.Sprintf("sdk: approval rule feature %q not in module %q", f, m.m.Name))
 	}
-	m.host.cfg.Access.AddRule(r, func() bool { return m.License(f).Enforce })
+	m.host.cfg.Access.AddRule(r, func(ctx context.Context, orgID uuid.UUID) bool { return m.Grant(ctx, orgID, f).Enforce })
 }
 
-// AddApprovalHook registers hk with the access service, called while the
-// module grant is enforced.
+// AddApprovalHook registers hk with the access service, called for an
+// organization while the module grant is enforced there.
 func (m *module) AddApprovalHook(hk sdk.ApprovalHook) {
 	m.mustInit("AddApprovalHook")
-	m.host.cfg.Access.AddHook(hk, func() bool { return m.grant().Enforce })
+	m.host.cfg.Access.AddHook(hk, func(ctx context.Context, orgID uuid.UUID) bool { return m.orgGrant(ctx, orgID).Enforce })
 }
 
 // AddApprovalChannel registers the kind of ch with the access service, so

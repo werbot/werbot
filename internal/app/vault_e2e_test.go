@@ -25,20 +25,18 @@ import (
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
-// The gateway logs in to OpenBao with a workload JWT the server signs and
-// OpenBao verifies with the server's /oauth/keys, reads the target password
-// at the reference once and opens the session; secret.fetch records the
-// fetch, and the health pass checks the store without reading a value.
+// The gateway logs in to OpenBao with a workload JWT the server signs, reads
+// the target password at the reference once and opens the session;
+// secret.fetch records the fetch, and the health pass checks the store
+// without reading a value.
 func TestE2EVaultJWTPasswordSSH(t *testing.T) {
 	v := startVaultStack(t)
 	v.addStore(t, v.bao)
 	res := v.sshResource(t, "srv", "password")
-	keys := v.jwks.Load() // OpenBao may read the keys when the auth config is written
 
 	out, code := v.exec(t, v.gwSSH, "alice+srv", "echo ok")
 	require.Equal(t, 0, code, out)
 	assert.Equal(t, "ok\n", out)
-	assert.Greater(t, v.jwks.Load(), keys, "OpenBao verified the JWT with the server's keys")
 
 	sid := endedSession(t, v.stack, res)
 	assert.Equal(t, map[string]any{"store": "main", "mount": "secret", "path": v.path, "version": float64(0), "session_id": sid.String()},
@@ -47,6 +45,30 @@ func TestE2EVaultJWTPasswordSSH(t *testing.T) {
 
 	v.probeNow(t)
 	v.health(t, res, werbotv1.ResourceHealth_STATE_HEALTHY, "")
+}
+
+// OpenBao verifies the workload JWT with the keys at the server's
+// /oauth/keys: while it finds other keys under the same key IDs there, it
+// refuses the login and with it the session; with the server's own keys, and
+// nothing else changed, the same session opens. When OpenBao reads the keys
+// does not matter: the health pass may log in before the session does.
+func TestE2EVaultJWTKeys(t *testing.T) {
+	v := startVaultStack(t)
+	foreign := foreignKeys(t, v.url+"/oauth/keys")
+	v.keys.Store(&foreign) // before the store exists: no login came earlier
+	v.addStore(t, v.bao)
+	res := v.sshResource(t, "srv", "password")
+
+	out, code := v.exec(t, v.gwSSH, "alice+srv", "echo ok")
+	assert.Equal(t, 1, code, out)
+	assert.Contains(t, out, "credential store unavailable")
+	sid := endedSession(t, v.stack, res)
+	assert.Equal(t, "credential store unavailable", v.fetchAudit(t, sid, res)["error"])
+
+	v.keys.Store(nil)
+	out, code = v.exec(t, v.gwSSH, "alice+srv", "echo ok")
+	assert.Equal(t, 0, code, out)
+	assert.Equal(t, "ok\n", out)
 }
 
 // With the store down a new session is refused after its start (reason
@@ -151,7 +173,7 @@ func TestE2EVaultPostgresQuerylog(t *testing.T) {
 	var leaked int
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var rows int
-		require.NoError(c, v.pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE strpos(text || db || error, $2) > 0
+		require.NoError(c, v.sys.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE strpos(text || db || error, $2) > 0
 			OR strpos(text || db || error, $3) > 0) FROM query_event WHERE session_id = $1`, sid, secret, v.marker).Scan(&rows, &leaked))
 		assert.Positive(c, rows)
 	}, 20*time.Second, 200*time.Millisecond)
@@ -181,12 +203,12 @@ func TestE2EVaultSecretNotLeaked(t *testing.T) {
 	v.fetchAudit(t, sid, res)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var n int
-		require.NoError(c, v.pool.QueryRow(context.Background(), "SELECT count(*) FROM recording WHERE session_id = $1", sid).Scan(&n))
+		require.NoError(c, v.sys.QueryRow(context.Background(), "SELECT count(*) FROM recording WHERE session_id = $1", sid).Scan(&n))
 		assert.Equal(c, 1, n)
 	}, 20*time.Second, 200*time.Millisecond)
 
 	var leaked int
-	require.NoError(t, v.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
+	require.NoError(t, v.sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
 		WHERE strpos(data::text, $1) > 0 OR data::text ~ 'eyJ[A-Za-z0-9_-]{8,}\.eyJ'`, v.marker).Scan(&leaked))
 	if leaked != 0 {
 		t.Fatal("the password or a JWT reached audit_event.data")

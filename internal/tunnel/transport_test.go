@@ -9,8 +9,8 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
-// StartSession hands the transport of the request to Sessions.Start; a value
-// outside tcp, ws, internal is InvalidArgument and starts nothing.
+// StartSession hands the transport of the request to Sessions.Start; an
+// unknown value is InvalidArgument and starts nothing.
 func TestStartSessionTransport(t *testing.T) {
 	b := newBench(t, nil)
 	g := b.instance(t, b.org, uuid.New())
@@ -51,4 +51,20 @@ func TestStartSessionTransport(t *testing.T) {
 			t.Fatalf("transports %q, want %q", got, want)
 		}
 	}
+}
+
+// The transport relay reaches Sessions.Start.
+func TestStartSessionTransportRelay(t *testing.T) {
+	b := newBench(t, nil)
+	g := b.instance(t, b.org, uuid.New())
+	b.f.with(func(f *fake) { f.owned = true })
+	if _, err := g.client.StartSession(ctx, connect.NewRequest(&gatewayv1.StartSessionRequest{
+		UserId: uuid.NewString(), ResourceId: uuid.NewString(), ClientIp: "203.0.113.7", Kind: "terminal", Transport: "relay"})); err != nil {
+		t.Fatal(err)
+	}
+	b.f.with(func(f *fake) {
+		if len(f.starts) != 1 || f.starts[0].Transport != "relay" {
+			t.Fatalf("starts %+v, want one with transport relay", f.starts)
+		}
+	})
 }

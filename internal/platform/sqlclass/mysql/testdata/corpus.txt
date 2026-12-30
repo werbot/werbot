@@ -70,6 +70,8 @@ write | t | t | WITH x AS (SELECT 1) UPDATE t SET a = 1 WHERE id = 1
 
 # writes and their targets
 write | t | t | SELECT * FROM t FOR UPDATE
+write | t | - | WITH x AS (SELECT * FROM t) SELECT * FROM x FOR UPDATE
+write | s.x | s.x | WITH x AS (SELECT 1) SELECT * FROM s.x FOR UPDATE
 write | t | t | SELECT * FROM t LOCK IN SHARE MODE
 read, write | t | t | SELECT * FROM (SELECT * FROM t FOR UPDATE) x
 write | s, t | t | INSERT INTO t SELECT * FROM s
@@ -221,6 +223,10 @@ opaque, read | - | - | SELECT sformat('{}', 1)
 opaque, read | - | - | SELECT regexp_like('a', 'b')
 opaque, read | - | - | SELECT uuid_to_bin(uuid())
 opaque, write | t | t | INSERT INTO t VALUES (myudf(1))
+# two WITH of one name: the outer one is still in scope behind the inner one
+read | - | - | with a as (select 1) select * from (with a as (select 2) select * from a) x, a
+# each kind of literal has a marker of its own
+opaque, read | - | - | select timestamp'2020-01-01 00:00:00', time'10:00:00', timeliteral
 opaque | - | - | SELEC 1
 # the value driver of the parser panics on this literal: still deterministic
 opaque | - | - | SELECT 0; 00000000000000000000000000000000000000000000001000000000000000000000000000000000000

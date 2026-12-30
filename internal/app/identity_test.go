@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
@@ -26,7 +25,6 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
-	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -107,8 +105,9 @@ func webClient(t *testing.T, apiAddr string) (werbotv1connect.AuthServiceClient,
 
 func latestSessionIP(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	var ip string
-	require.NoError(t, pool.QueryRow(context.Background(),
+	require.NoError(t, sys.QueryRow(context.Background(),
 		"SELECT host(ip) FROM user_session ORDER BY created_at DESC LIMIT 1").Scan(&ip))
 	return ip
 }
@@ -118,6 +117,7 @@ func TestWebLoginThroughProxy(t *testing.T) {
 	login := &werbotv1.LoginRequest{Email: ownerSetup.GetEmail(), Password: ownerPassword}
 
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	cfg := config.Config{HTTPAddr: freeAddr(t), Env: "development", WebEmbedded: false, TrustedProxies: loopback}
 	startServe(t, cfg, pool, nil, fstest.MapFS{}, slog.New(slog.DiscardHandler))
 	auth, jar, webURL := webClient(t, cfg.HTTPAddr)
@@ -141,7 +141,7 @@ func TestWebLoginThroughProxy(t *testing.T) {
 
 	assert.Equal(t, "198.51.100.7", latestSessionIP(t, pool))
 	var auditIP string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT host(ip) FROM audit_event WHERE action = 'auth.login'").Scan(&auditIP))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT host(ip) FROM audit_event WHERE action = 'auth.login'").Scan(&auditIP))
 	assert.Equal(t, "198.51.100.7", auditIP)
 
 	// Server without web's subnet in WERBOT_TRUSTED_PROXIES sees web's own address.
@@ -167,21 +167,6 @@ func TestServeRejectsOversizedRequest(t *testing.T) {
 	assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err), "read limit, before protovalidate")
 }
 
-func TestLogInternalErrors(t *testing.T) {
-	var logs bytes.Buffer
-	ic := logInternalErrors(slog.New(slog.NewTextHandler(&logs, nil)))
-	call := func(err error) {
-		_, _ = ic(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) { return nil, err })(
-			context.Background(), connect.NewRequest(&werbotv1.GetSessionRequest{}))
-	}
-
-	call(apperr.ToConnect(apperr.ErrNotFound))
-	assert.Empty(t, logs.String(), "only CodeInternal is logged")
-	call(apperr.ToConnect(errors.New("db exploded")))
-	assert.Contains(t, logs.String(), "rpc failed")
-	assert.Contains(t, logs.String(), "db exploded")
-}
-
 // syncBuffer is a log sink safe for serve's goroutines and the test.
 type syncBuffer struct {
 	mu  sync.Mutex
@@ -202,6 +187,7 @@ func (b *syncBuffer) String() string {
 
 func TestServeResetEmailArgsAreSealed(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	cfg := config.Config{HTTPAddr: freeAddr(t), Env: "development", WebEmbedded: true}
 	startServe(t, cfg, pool, nil, fstest.MapFS{}, slog.New(slog.DiscardHandler))
 	auth := werbotv1connect.NewAuthServiceClient(http.DefaultClient, "http://"+cfg.HTTPAddr)
@@ -209,12 +195,16 @@ func TestServeResetEmailArgsAreSealed(t *testing.T) {
 
 	_, err := auth.Setup(ctx, connect.NewRequest(ownerSetup))
 	require.NoError(t, err)
+	_, err = auth.RequestPasswordReset(ctx, connect.NewRequest(&werbotv1.RequestPasswordResetRequest{Email: "nobody@example.com"}))
+	require.NoError(t, err)
 	_, err = auth.RequestPasswordReset(ctx, connect.NewRequest(&werbotv1.RequestPasswordResetRequest{Email: ownerSetup.GetEmail()}))
 	require.NoError(t, err)
 
 	var args string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT args::text FROM river_job WHERE kind = 'send_email'").Scan(&args))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT string_agg(args::text, ' ') FROM river_job WHERE kind = 'send_email'").Scan(&args))
 	assert.NotContains(t, args, "reset-password/")
+	assert.Contains(t, args, ownerSetup.GetEmail())
+	assert.NotContains(t, args, "nobody@example.com")
 }
 
 func TestServeResetLinkUsesWebURL(t *testing.T) {

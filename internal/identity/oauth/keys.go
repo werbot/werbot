@@ -103,7 +103,9 @@ func (k *Keys) open(row dbq.OauthSigningKey) (*keySet, error) {
 }
 
 // openKey opens a built-in key, or wraps a store key in the lazy signer of
-// stores: without stores it is keystore.ErrUnavailable.
+// stores: without stores it is keystore.ErrUnavailable. The key signs for the
+// whole installation, so the plan of orgID, whose store holds it, does not
+// matter (keystore.ServerKey).
 func (k *Keys) openKey(m material, orgID *uuid.UUID) (*SigningKey, error) {
 	if m.ref == nil {
 		return openBuiltin(k.box, m.ciphertext, *m.keyID)
@@ -115,7 +117,7 @@ func (k *Keys) openKey(m material, orgID *uuid.UUID) (*SigningKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newSigningKey(storeSigner{k.stores.Signer(*m.store, *orgID, *m.ref, pub)}, pub)
+	return newSigningKey(storeSigner{k.stores.Signer(*m.store, *orgID, *m.ref, pub, keystore.ServerKey)}, pub)
 }
 
 // storeSigner answers a failed signature of a key store with a bare

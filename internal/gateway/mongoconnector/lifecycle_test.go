@@ -16,6 +16,7 @@ import (
 
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/connectortest"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/mongoconnector/mongotest"
 )
 
@@ -44,6 +45,24 @@ func captureLog(t *testing.T) *syncBuffer {
 	slog.SetDefault(slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	return buf
+}
+
+// TestDatabaseClosedIdle: a command sent to a database that closed the connection
+// has a line with an error, not one that reads as a success.
+func TestDatabaseClosedIdle(t *testing.T) {
+	db := startDB(t, mongotest.Options{})
+	g := listenGW(t, gwOpts{db: db})
+	nc := g.conn(t)
+	ping := bson.D{{Key: "ping", Value: 1}, {Key: "$db", Value: "app"}}
+	okReply(t, run(t, nc, 1, ping))
+	db.CloseConns()
+	_, err := mongotest.Command(nc, 2, ping)
+	require.Error(t, err)
+	require.Error(t, g.serveErr(t))
+	es := g.entries()
+	require.Len(t, es, 2)
+	require.Empty(t, es[0].Error, "positive control")
+	require.Equal(t, dbproxy.NoReply, es[1].Error)
 }
 
 func TestConnectorLifecycle(t *testing.T) {

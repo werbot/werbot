@@ -24,14 +24,19 @@ var (
 )
 
 // enrollmentServices stay open while the caller must enroll a factor, with
-// enrollmentProcedure.
+// enrollmentProcedures.
 var enrollmentServices = []string{
 	"/" + werbotv1connect.AuthServiceName + "/",
 	"/" + werbotv1connect.MFAServiceName + "/",
 	"/" + werbotv1connect.SystemServiceName + "/",
 }
 
-const enrollmentProcedure = werbotv1connect.ProfileServiceGetProfileProcedure
+// enrollmentProcedures: the own profile, and the end of the own support access, which
+// only takes access away.
+var enrollmentProcedures = map[string]bool{
+	werbotv1connect.ProfileServiceGetProfileProcedure:      true,
+	werbotv1connect.SupportAccessServiceEndAccessProcedure: true,
+}
 
 // factorProcedures change the caller's own factors: they need a fresh second
 // factor once the user has one (the first enrollment passes).
@@ -48,7 +53,7 @@ type freshMFA struct{ procedures map[string]bool }
 // RequireFreshMFA gates Connect procedures on the caller's MFA state that
 // Middleware put into the context (no database call). A caller who must
 // enroll a factor (EnrollmentRequired) reaches only AuthService,
-// MFAService, SystemService and ProfileService/GetProfile; others get
+// MFAService, SystemService and enrollmentProcedures; others get
 // PermissionDenied "mfa enrollment required". procedures, a break-glass
 // access request and, once the user has a factor, the factor changes of
 // MFAService need a second factor of the credential within FreshMFAWindow
@@ -121,7 +126,7 @@ func CheckFreshMFA(ctx context.Context) error {
 }
 
 func enrollmentOpen(procedure string) bool {
-	if procedure == enrollmentProcedure {
+	if enrollmentProcedures[procedure] {
 		return true
 	}
 	for _, svc := range enrollmentServices {

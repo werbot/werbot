@@ -13,6 +13,9 @@ const SHOTS = 'sdd/stage16-beta/screens/t4';
 // Signs in through the identity provider as the realm's sso-alice.
 async function signInWithSSO(page: Page) {
 	await page.goto('/login');
+	// the only organization offers its provider for any email
+	await page.getByLabel(en.field_email, { exact: true }).fill('sso-alice@example.com');
+	await page.getByRole('button', { name: en.auth_email_continue, exact: true }).click();
 	await page.getByRole('button', { name: en.auth_sso_with.replace('{name}', IDP) }).click();
 	await page.locator('#username').fill('sso-alice');
 	await page.locator('#password').fill('sso-alice-password');

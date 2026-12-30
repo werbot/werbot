@@ -66,7 +66,7 @@ func TestRegistryCreateTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := keystore.NewRegistry(metrics.NewRegistry())
 		st := &deadlineStore{Store: keystoretest.New("test")}
-		require.NoError(t, r.Add(st, granted().grant))
+		require.NoError(t, r.Add(st, granted().grants()))
 
 		start := time.Now()
 		_, _, err := r.Create(t.Context(), "test", uuid.New(), "k")

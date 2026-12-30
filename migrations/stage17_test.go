@@ -18,7 +18,8 @@ import (
 // asciicast and querylog only, session.queries defaults to 0, and 00260 goes
 // down to 00221 and up again.
 func TestMigrations17Querylog(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -48,7 +49,7 @@ func TestMigrations17Querylog(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "SELECT queries FROM session WHERE id = $1", s1).Scan(&queries))
 	assert.Zero(t, queries)
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)
@@ -68,7 +69,8 @@ func TestMigrations17Querylog(t *testing.T) {
 // (primary, agent_readonly), kind client_cert is accepted, and 00261 goes down
 // to 00221 dropping the non-primary and client_cert rows, then up again.
 func TestMigrations17CredentialSlot(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -88,7 +90,7 @@ func TestMigrations17CredentialSlot(t *testing.T) {
 	_, err = pool.Exec(ctx, "UPDATE credential SET kind = 'bogus' WHERE slot = 'primary'")
 	pgCode(t, err, "23514")
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)
@@ -108,11 +110,12 @@ func TestMigrations17CredentialSlot(t *testing.T) {
 // type postgres to postgres-<8 hex of its id>, its resources keep preset_id,
 // other presets keep their names; Down changes nothing, and Up runs again.
 func TestMigrations17PresetRename(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)

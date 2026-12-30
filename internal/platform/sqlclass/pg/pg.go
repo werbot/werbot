@@ -41,10 +41,10 @@ type engine struct {
 
 type parser struct{}
 
-// Classify classifies sql. It never blocks longer than acquireTimeout for an
-// instance; the parse itself is not interruptible (sqlclass.MaxText bounds it).
-func (parser) Classify(sql string, _ sqlclass.Options) sqlclass.Result {
-	return eng.classify(sql)
+// Classify classifies sql. A short text waits at most acquireTimeout for an
+// instance; a costly one may wait and take longer (costly).
+func (parser) Classify(sql string, opt sqlclass.Options) sqlclass.Result {
+	return eng.classify(sql, opt)
 }
 
 // Warmup compiles the parser and fills the instance pool. It is idempotent:
@@ -55,18 +55,63 @@ func Warmup() error { return eng.warmup() }
 // Broken reports whether the parser is unusable until the process restarts.
 func Broken() bool { return eng.broken.Load() }
 
-func (e *engine) classify(sql string) sqlclass.Result {
-	if e.broken.Load() || !e.isReady() || !acquire() {
+func (e *engine) classify(sql string, opt sqlclass.Options) sqlclass.Result {
+	if e.broken.Load() || !e.isReady() {
 		return sqlclass.Transient()
+	}
+	price := scanPrice(sql)
+	if price > turnPrice {
+		return e.costly(sql, price, opt)
+	}
+	r, _ := e.fast(sql, price)
+	return r
+}
+
+// fast classifies sql, whose scan costs price, in the fast form. When the tree
+// is too dear for that it returns the tokens instead.
+func (e *engine) fast(sql string, price int) (r sqlclass.Result, dear []*pgq.ScanToken) {
+	if !acquire() {
+		return sqlclass.Transient(), nil
 	}
 	defer func() { <-sem }()
 	scan, err := guarded(e.scan, sql)
 	if isTrap(err) {
-		return e.trapped()
+		return e.trapped(), nil
 	}
 	if err != nil || tooDeep(scan) {
-		return sqlclass.Opaque()
+		return sqlclass.Opaque(), nil
 	}
+	if price+treePrice(scan.GetTokens(), len(sql)) > maxPrice {
+		return r, scan.GetTokens()
+	}
+	return e.parsed(sql), nil
+}
+
+// tokens scans sql, which is cheap to scan, in the fast form.
+func (e *engine) tokens(sql string) ([]*pgq.ScanToken, error) {
+	if !acquire() {
+		return nil, errBusy
+	}
+	defer func() { <-sem }()
+	scan, err := guarded(e.scan, sql)
+	if isTrap(err) {
+		e.trapped()
+		return nil, errBusy
+	}
+	return scan.GetTokens(), err
+}
+
+// piece classifies sql, which is cheap, in the fast form.
+func (e *engine) piece(sql string) sqlclass.Result {
+	if !acquire() {
+		return sqlclass.Transient()
+	}
+	defer func() { <-sem }()
+	return e.parsed(sql)
+}
+
+// parsed classifies sql by its tree; the caller has an instance.
+func (e *engine) parsed(sql string) sqlclass.Result {
 	tree, err := guarded(e.parse, sql)
 	if isTrap(err) {
 		return e.trapped()

@@ -14,7 +14,7 @@ import (
 // TestMigrationInstallationLicense: 00460 creates the single installation
 // row and the license table of at most one row, and goes down and up again.
 func TestMigrationInstallationLicense(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 

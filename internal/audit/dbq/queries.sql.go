@@ -231,10 +231,12 @@ func (q *Queries) EnrichSessions(ctx context.Context, arg EnrichSessionsParams) 
 }
 
 const getSinkForExport = `-- name: GetSinkForExport :one
-SELECT id, kind, format, categories, config, secret_ciphertext, key_id, enabled,
-       cursor_xid, cursor_id, query_cursor_xid, query_cursor_id, chain_hash, chain_event_id
-FROM audit_sink
-WHERE id = $1 AND org_id = $2
+SELECT k.id, k.kind, k.format, k.categories, k.config, k.secret_ciphertext, k.key_id, k.enabled,
+       k.cursor_xid, k.cursor_id, k.query_cursor_xid, k.query_cursor_id, k.chain_hash, k.chain_event_id, coalesce(k.last_error, '')::text AS last_error,
+       (greatest(k.cursor_xid, k.query_cursor_xid)::text::bigint
+           > pg_snapshot_xmax(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::bool AS ahead
+FROM audit_sink k
+WHERE k.id = $1 AND k.org_id = $2 AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = k.org_id AND o.state = 'blocked')
 `
 
 type GetSinkForExportParams struct {
@@ -257,8 +259,12 @@ type GetSinkForExportRow struct {
 	QueryCursorID    uuid.UUID
 	ChainHash        []byte
 	ChainEventID     *uuid.UUID
+	LastError        string
+	Ahead            bool
 }
 
+// No row for a blocked organization, whose job can have waited in the queue. ahead: a
+// cursor is above the counter of PostgreSQL, so new events would be behind it.
 func (q *Queries) GetSinkForExport(ctx context.Context, arg GetSinkForExportParams) (GetSinkForExportRow, error) {
 	row := q.db.QueryRow(ctx, getSinkForExport, arg.ID, arg.OrgID)
 	var i GetSinkForExportRow
@@ -277,12 +283,19 @@ func (q *Queries) GetSinkForExport(ctx context.Context, arg GetSinkForExportPara
 		&i.QueryCursorID,
 		&i.ChainHash,
 		&i.ChainEventID,
+		&i.LastError,
+		&i.Ahead,
 	)
 	return i, err
 }
 
 const listAuditEvents = `-- name: ListAuditEvents :many
-SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, e.actor_kind, e.action,
+SELECT e.id, e.actor_user_id, coalesce((
+           SELECT sr.requester_name FROM support_access_request sr
+           WHERE sr.org_id = e.org_id AND sr.id = (SELECT (e.data->>'support_request_id')::uuid)
+             AND (sr.requested_by = e.actor_user_id OR (sr.requested_by IS NULL AND e.actor_user_id IS NOT NULL
+                  AND e.action NOT IN ('support_access.approve', 'support_access.deny', 'support_access.revoke', 'support_access.end')))
+       ), u.login, '')::text AS actor_login, e.actor_kind, e.action,
        e.target_type, e.target_id, e.ip, e.data, e.created_at,
        -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
        (count(*) OVER ())::int AS total
@@ -333,6 +346,13 @@ type ListAuditEventsRow struct {
 }
 
 // The LEFT JOIN keeps events of deleted users. Events without an org_id never match.
+// A person of support has the name of the request, during the access and after it,
+// when row-level security hides the account. Others are the actor of an event with a
+// request too, the owner who decides about it: the name is only that of its
+// requester. Without the account that is everybody but those of the four actions.
+// A subquery and not a join: it runs for the rows of the page only. The id is a
+// subquery too: row-level security keeps a comparison with the data itself away
+// from the index. Only auditlog writes the key, always an id.
 func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error) {
 	rows, err := q.db.Query(ctx, listAuditEvents,
 		arg.OrgID,
@@ -379,20 +399,20 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 
 const listEnabledSinks = `-- name: ListEnabledSinks :many
 
-SELECT id, org_id, extract(epoch FROM now() - coalesce(last_success_at, created_at))::bigint AS lag_seconds
-FROM audit_sink
-WHERE enabled
-ORDER BY id
+SELECT k.id, k.org_id
+FROM audit_sink k
+WHERE k.enabled AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = k.org_id AND o.state = 'blocked')
+ORDER BY k.id
 `
 
 type ListEnabledSinksRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	LagSeconds int64
+	ID    uuid.UUID
+	OrgID uuid.UUID
 }
 
 // Export schedule (audit.export.schedule). A system job over every
-// organization's sinks.
+// organization's sinks. Nothing leaves a blocked organization: its sinks wait, are not
+// behind and alert nobody, and go on from their cursors when it is not blocked any more.
 func (q *Queries) ListEnabledSinks(ctx context.Context) ([]ListEnabledSinksRow, error) {
 	rows, err := q.db.Query(ctx, listEnabledSinks)
 	if err != nil {
@@ -402,7 +422,95 @@ func (q *Queries) ListEnabledSinks(ctx context.Context) ([]ListEnabledSinksRow, 
 	var items []ListEnabledSinksRow
 	for rows.Next() {
 		var i ListEnabledSinksRow
-		if err := rows.Scan(&i.ID, &i.OrgID, &i.LagSeconds); err != nil {
+		if err := rows.Scan(&i.ID, &i.OrgID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInstanceAuditEvents = `-- name: ListInstanceAuditEvents :many
+SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, e.actor_kind, e.action,
+       e.target_type, e.target_id, e.ip, e.data, e.created_at,
+       (count(*) OVER ())::int AS total
+FROM audit_event e
+LEFT JOIN users u ON u.id = e.actor_user_id
+WHERE e.org_id IS NULL
+  AND ($1::text = '' OR e.action = $1 OR starts_with(e.action, $1 || '.'))
+  AND ($2::uuid IS NULL OR e.actor_user_id = $2)
+  AND ($3::text = '' OR lower(u.login) = lower($3) OR u.email = lower($3))
+  AND ($4::text = '' OR e.target_type = $4)
+  AND ($5::text = '' OR e.target_id = $5)
+  AND ($6::timestamptz IS NULL OR e.created_at >= $6)
+  AND ($7::timestamptz IS NULL OR e.created_at < $7)
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT $9::int OFFSET $8::int
+`
+
+type ListInstanceAuditEventsParams struct {
+	Action      string
+	ActorUserID *uuid.UUID
+	Actor       string
+	TargetType  string
+	TargetID    string
+	FromTs      *time.Time
+	ToTs        *time.Time
+	RowOffset   int32
+	RowLimit    int32
+}
+
+type ListInstanceAuditEventsRow struct {
+	ID          uuid.UUID
+	ActorUserID *uuid.UUID
+	ActorLogin  string
+	ActorKind   string
+	Action      string
+	TargetType  string
+	TargetID    string
+	Ip          *netip.Addr
+	Data        []byte
+	CreatedAt   time.Time
+	Total       int32
+}
+
+// The events of the installation: those without an organization, never one of
+// an organization. The columns are those of ListAuditEvents; actor is any user.
+func (q *Queries) ListInstanceAuditEvents(ctx context.Context, arg ListInstanceAuditEventsParams) ([]ListInstanceAuditEventsRow, error) {
+	rows, err := q.db.Query(ctx, listInstanceAuditEvents,
+		arg.Action,
+		arg.ActorUserID,
+		arg.Actor,
+		arg.TargetType,
+		arg.TargetID,
+		arg.FromTs,
+		arg.ToTs,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInstanceAuditEventsRow
+	for rows.Next() {
+		var i ListInstanceAuditEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorUserID,
+			&i.ActorLogin,
+			&i.ActorKind,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Ip,
+			&i.Data,
+			&i.CreatedAt,
+			&i.Total,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -414,28 +522,35 @@ func (q *Queries) ListEnabledSinks(ctx context.Context) ([]ListEnabledSinksRow, 
 }
 
 const listMonthTables = `-- name: ListMonthTables :many
-SELECT relname::text AS name
-FROM pg_catalog.pg_class
-WHERE relkind = 'r' AND pg_table_is_visible(oid)
-  AND relname ~ '^(audit_event|query_event)_[0-9]{6}$'
-ORDER BY relname
+SELECT c.relname::text AS name, (i.inhrelid IS NOT NULL AND NOT i.inhdetachpending)::bool AS attached
+FROM pg_catalog.pg_class c
+LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid = c.oid
+WHERE c.relkind = 'r' AND pg_table_is_visible(c.oid)
+  AND c.relname ~ '^(audit_event|query_event)_[0-9]{6}$'
+ORDER BY coalesce(i.inhdetachpending, false) DESC, c.relname
 `
 
+type ListMonthTablesRow struct {
+	Name     string
+	Attached bool
+}
+
 // The monthly tables of audit_event and query_event: partitions, and
-// detached tables an interrupted run did not drop.
-func (q *Queries) ListMonthTables(ctx context.Context) ([]string, error) {
+// detached tables an interrupted run did not drop. One whose detach is pending is
+// first: until that is over PostgreSQL detaches no other month of its parent.
+func (q *Queries) ListMonthTables(ctx context.Context) ([]ListMonthTablesRow, error) {
 	rows, err := q.db.Query(ctx, listMonthTables)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []ListMonthTablesRow
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var i ListMonthTablesRow
+		if err := rows.Scan(&i.Name, &i.Attached); err != nil {
 			return nil, err
 		}
-		items = append(items, name)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -493,8 +608,7 @@ func (q *Queries) ListSinkCursors(ctx context.Context) ([]ListSinkCursorsRow, er
 
 const listSinks = `-- name: ListSinks :many
 SELECT id, name, kind, format, categories, config, (secret_ciphertext IS NOT NULL)::bool AS has_secret, enabled,
-       last_success_at, last_error, failing_since,
-       extract(epoch FROM now() - coalesce(last_success_at, created_at))::bigint AS lag_seconds, created_at
+       last_success_at, last_error, failing_since, created_at
 FROM audit_sink
 WHERE org_id = $1 AND ($2::uuid IS NULL OR id = $2)
 ORDER BY name
@@ -517,7 +631,6 @@ type ListSinksRow struct {
 	LastSuccessAt *time.Time
 	LastError     *string
 	FailingSince  *time.Time
-	LagSeconds    int64
 	CreatedAt     time.Time
 }
 
@@ -542,7 +655,6 @@ func (q *Queries) ListSinks(ctx context.Context, arg ListSinksParams) ([]ListSin
 			&i.LastSuccessAt,
 			&i.LastError,
 			&i.FailingSince,
-			&i.LagSeconds,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -565,9 +677,10 @@ func (q *Queries) LockSink(ctx context.Context, sinkID uuid.UUID) error {
 }
 
 const markFailingSinksAlerted = `-- name: MarkFailingSinksAlerted :many
-UPDATE audit_sink SET alerted_at = now()
-WHERE enabled AND failing_since < now() - interval '1 hour' AND alerted_at IS NULL
-RETURNING id, org_id, name, failing_since, coalesce(last_error, '')::text AS last_error
+UPDATE audit_sink k SET alerted_at = now()
+WHERE k.enabled AND k.failing_since < now() - interval '1 hour' AND k.alerted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = k.org_id AND o.state = 'blocked')
+RETURNING k.id, k.org_id, k.name, k.failing_since, coalesce(k.last_error, '')::text AS last_error
 `
 
 type MarkFailingSinksAlertedRow struct {
@@ -608,12 +721,18 @@ func (q *Queries) MarkFailingSinksAlerted(ctx context.Context) ([]MarkFailingSin
 const readAuditEvents = `-- name: ReadAuditEvents :many
 
 SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, coalesce(u.email, '')::text AS actor_email,
+       (CASE WHEN e.data ? 'support_request_id' THEN ARRAY(
+           SELECT sr.requester_name FROM support_access_request sr
+           WHERE sr.org_id = e.org_id AND sr.id = (SELECT (e.data->>'support_request_id')::uuid)
+             AND (sr.requested_by = e.actor_user_id OR (sr.requested_by IS NULL AND e.actor_user_id IS NOT NULL
+                  AND e.action NOT IN ('support_access.approve', 'support_access.deny', 'support_access.revoke', 'support_access.end')))
+       ) END)::text[] AS support_name,
        e.actor_kind, e.action, e.target_type, e.target_id, e.ip, e.data, e.created_at, e.xid
 FROM audit_event e
 LEFT JOIN users u ON u.id = e.actor_user_id
 WHERE e.org_id = $1::uuid
   AND (e.xid, e.id) > ($2::xid8, $3::uuid)
-  AND e.xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND e.xid < (SELECT (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + i.xid_offset)::text::xid8 FROM installation i)
 ORDER BY e.xid, e.id
 LIMIT $4::int
 `
@@ -630,6 +749,7 @@ type ReadAuditEventsRow struct {
 	ActorUserID *uuid.UUID
 	ActorLogin  string
 	ActorEmail  string
+	SupportName []string
 	ActorKind   string
 	Action      string
 	TargetType  string
@@ -643,7 +763,11 @@ type ReadAuditEventsRow struct {
 // Export (internal/audit/export.Read). A stream is read after the cursor in
 // (xid, id) order and only below the oldest running transaction: a later
 // commit of an earlier xid is never skipped. The bound is part of the
-// statement's own snapshot. Every join carries org_id.
+// statement's own snapshot, a subquery as a whole so that it is computed once
+// and not for every row; it has the offset that the stored numbers have
+// (KeepOrder). Every join carries org_id.
+// support_name: the name of support as in ListAuditEvents, no element for anybody else.
+// Only a marked event is looked up: an export reads every event.
 func (q *Queries) ReadAuditEvents(ctx context.Context, arg ReadAuditEventsParams) ([]ReadAuditEventsRow, error) {
 	rows, err := q.db.Query(ctx, readAuditEvents,
 		arg.OrgID,
@@ -663,6 +787,7 @@ func (q *Queries) ReadAuditEvents(ctx context.Context, arg ReadAuditEventsParams
 			&i.ActorUserID,
 			&i.ActorLogin,
 			&i.ActorEmail,
+			&i.SupportName,
 			&i.ActorKind,
 			&i.Action,
 			&i.TargetType,
@@ -684,7 +809,10 @@ func (q *Queries) ReadAuditEvents(ctx context.Context, arg ReadAuditEventsParams
 
 const readQueryEvents = `-- name: ReadQueryEvents :many
 SELECT q.id, q.session_id, q.t, q.kind, q.text, q.db, q.classes, q.tables, q.decision, q.rows, q.duration_us, q.error,
-       q.created_at, q.xid, s.user_id, coalesce(u.login, '')::text AS user_login, coalesce(u.email, '')::text AS user_email,
+       q.created_at, q.xid, s.user_id, s.support_request_id, coalesce(CASE WHEN s.support_request_id IS NOT NULL THEN (
+           SELECT sr.requester_name FROM support_access_request sr WHERE sr.id = s.support_request_id AND sr.org_id = s.org_id
+       ) END, u.login, '')::text AS user_login,
+       (CASE WHEN s.support_request_id IS NULL THEN coalesce(u.email, '') ELSE '' END)::text AS user_email,
        s.client_ip, coalesce(s.kind, '')::text AS session_kind, s.agent_run_id, s.resource_id,
        coalesce(r.name, '')::text AS resource_name, coalesce(r.type, '')::text AS resource_type,
        coalesce(a.name, '')::text AS agent_name
@@ -696,7 +824,7 @@ LEFT JOIN agent_run ar ON ar.id = s.agent_run_id AND ar.org_id = s.org_id
 LEFT JOIN agent a ON a.id = ar.agent_id AND a.org_id = ar.org_id
 WHERE q.org_id = $1::uuid
   AND (q.xid, q.id) > ($2::xid8, $3::uuid)
-  AND q.xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND q.xid < (SELECT (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + i.xid_offset)::text::xid8 FROM installation i)
 ORDER BY q.xid, q.id
 LIMIT $4::int
 `
@@ -709,33 +837,35 @@ type ReadQueryEventsParams struct {
 }
 
 type ReadQueryEventsRow struct {
-	ID           uuid.UUID
-	SessionID    uuid.UUID
-	T            time.Time
-	Kind         string
-	Text         string
-	Db           string
-	Classes      []string
-	Tables       []string
-	Decision     string
-	Rows         int64
-	DurationUs   int64
-	Error        string
-	CreatedAt    time.Time
-	Xid          uint64
-	UserID       *uuid.UUID
-	UserLogin    string
-	UserEmail    string
-	ClientIp     *netip.Addr
-	SessionKind  string
-	AgentRunID   *uuid.UUID
-	ResourceID   *uuid.UUID
-	ResourceName string
-	ResourceType string
-	AgentName    string
+	ID               uuid.UUID
+	SessionID        uuid.UUID
+	T                time.Time
+	Kind             string
+	Text             string
+	Db               string
+	Classes          []string
+	Tables           []string
+	Decision         string
+	Rows             int64
+	DurationUs       int64
+	Error            string
+	CreatedAt        time.Time
+	Xid              uint64
+	UserID           *uuid.UUID
+	SupportRequestID *uuid.UUID
+	UserLogin        string
+	UserEmail        string
+	ClientIp         *netip.Addr
+	SessionKind      string
+	AgentRunID       *uuid.UUID
+	ResourceID       *uuid.UUID
+	ResourceName     string
+	ResourceType     string
+	AgentName        string
 }
 
-// The session user is the actor (the sponsor of an agent run).
+// The session user is the actor (the sponsor of an agent run). Support has the name of
+// the request, and its id beside it: they chose the name themselves.
 func (q *Queries) ReadQueryEvents(ctx context.Context, arg ReadQueryEventsParams) ([]ReadQueryEventsRow, error) {
 	rows, err := q.db.Query(ctx, readQueryEvents,
 		arg.OrgID,
@@ -766,6 +896,7 @@ func (q *Queries) ReadQueryEvents(ctx context.Context, arg ReadQueryEventsParams
 			&i.CreatedAt,
 			&i.Xid,
 			&i.UserID,
+			&i.SupportRequestID,
 			&i.UserLogin,
 			&i.UserEmail,
 			&i.ClientIp,
@@ -789,10 +920,10 @@ func (q *Queries) ReadQueryEvents(ctx context.Context, arg ReadQueryEventsParams
 const resetSink = `-- name: ResetSink :execrows
 UPDATE audit_sink s SET
     cursor_xid = least((SELECT min(e.xid) FROM audit_event e WHERE e.org_id = $1::uuid AND e.created_at >= $2::timestamptz),
-                       pg_snapshot_xmin(pg_current_snapshot())),
+                       (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::text::xid8),
     cursor_id = '00000000-0000-0000-0000-000000000000',
     query_cursor_xid = least((SELECT min(q.xid) FROM query_event q WHERE q.org_id = $1::uuid AND q.created_at >= $2::timestamptz),
-                             pg_snapshot_xmin(pg_current_snapshot())),
+                             (pg_snapshot_xmin(pg_current_snapshot())::text::bigint + (SELECT i.xid_offset FROM installation i))::text::xid8),
     query_cursor_id = '00000000-0000-0000-0000-000000000000'
 WHERE s.id = $3 AND s.org_id = $1::uuid
 `
@@ -900,14 +1031,56 @@ func (q *Queries) SinkHealthy(ctx context.Context, arg SinkHealthyParams) error 
 	return err
 }
 
+const sinkLags = `-- name: SinkLags :many
+SELECT k.id, extract(epoch FROM now() - least(coalesce(k.last_success_at, k.created_at),
+    (SELECT e.created_at FROM audit_event e
+     WHERE e.org_id = k.org_id AND (e.xid, e.id) > (k.cursor_xid, k.cursor_id) ORDER BY e.xid, e.id LIMIT 1),
+    (SELECT q.created_at FROM query_event q
+     WHERE k.categories && '{queries,tool_calls}' AND q.org_id = k.org_id
+       AND (q.xid, q.id) > (k.query_cursor_xid, k.query_cursor_id) ORDER BY q.xid, q.id LIMIT 1)))::bigint AS lag_seconds
+FROM audit_sink k
+WHERE ($1::uuid IS NULL AND k.enabled AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = k.org_id AND o.state = 'blocked'))
+   OR k.org_id = $1::uuid
+ORDER BY k.id
+`
+
+type SinkLagsRow struct {
+	ID         uuid.UUID
+	LagSeconds int64
+}
+
+// The time since the last run without an error, or the age of the first event after the
+// cursor when that is more: a run finds nothing while an older transaction is open. Every
+// event after the cursor waits, as a run also moves it over those the sink does not take.
+func (q *Queries) SinkLags(ctx context.Context, orgID *uuid.UUID) ([]SinkLagsRow, error) {
+	rows, err := q.db.Query(ctx, sinkLags, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SinkLagsRow
+	for rows.Next() {
+		var i SinkLagsRow
+		if err := rows.Scan(&i.ID, &i.LagSeconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sinkManagerEmails = `-- name: SinkManagerEmails :many
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = $1 AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
+WHERE m.org_id = $1 AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL AND m.support_request_id IS NULL
 ORDER BY u.email
 `
 
+// The enabled owners and admins, without support.
 func (q *Queries) SinkManagerEmails(ctx context.Context, orgID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, sinkManagerEmails, orgID)
 	if err != nil {
@@ -946,7 +1119,8 @@ func (q *Queries) TryLockSink(ctx context.Context, sinkID uuid.UUID) (bool, erro
 
 const updateSink = `-- name: UpdateSink :exec
 UPDATE audit_sink SET name = $1, format = $2, categories = $3, config = $4,
-    secret_ciphertext = $5, key_id = $6, enabled = $7::bool,
+    secret_ciphertext = coalesce($5, secret_ciphertext), key_id = coalesce($6, key_id),
+    enabled = $7::bool,
     failing_since = CASE WHEN enabled OR NOT $7::bool THEN failing_since END,
     alerted_at = CASE WHEN enabled OR NOT $7::bool THEN alerted_at END
 WHERE id = $8 AND org_id = $9
@@ -965,6 +1139,8 @@ type UpdateSinkParams struct {
 }
 
 // Re-enabling a sink starts a new failing episode: the old one never alerts.
+// Without a new secret the stored one is not written: its key may be replaced
+// while the update runs.
 func (q *Queries) UpdateSink(ctx context.Context, arg UpdateSinkParams) error {
 	_, err := q.db.Exec(ctx, updateSink,
 		arg.Name,

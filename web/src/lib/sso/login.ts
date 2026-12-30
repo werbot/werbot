@@ -1,5 +1,6 @@
 import type { IdentityProviderRef } from '#lib/gen/werbot/v1/auth_pb.js';
 import { safeNext } from '#lib/next.js';
+import { m } from '#lib/paraglide/messages.js';
 
 /**
  * Start route of a redirect identity provider: OIDC has its own namespace,
@@ -11,7 +12,9 @@ export function ssoStartHref(p: Pick<IdentityProviderRef, 'id' | 'kind'>, next: 
 	return `${base}/start?next=${encodeURIComponent(safeNext(next))}`;
 }
 
-/** The `?error=` values a failed identity provider callback redirects to /login with. */
-export function isSSOError(param: string | null): boolean {
-	return param === 'oidc' || param === 'sso';
+/** What to say about the `?error=` that a failed identity provider callback redirects to /login with; '' for any other value. */
+export function ssoErrorText(param: string | null): string {
+	if (param === 'busy') return m.error_busy();
+	if (param === 'domain') return m.auth_domain_not_verified();
+	return param === 'oidc' || param === 'sso' ? m.auth_oidc_failed() : '';
 }

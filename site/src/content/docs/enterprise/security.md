@@ -23,10 +23,10 @@ sha256sum --check --ignore-missing checksums.txt
 cosign verify \
   --certificate-identity-regexp '^https://github\.com/werbot/werbot-(enterprise|ee)/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/werbot/werbot-ee:v1.2.0
+  ghcr.io/werbot/werbot-ee:v1.3.0
 ```
 
-Check `ghcr.io/werbot/werbot-ee:v1.2.0-pkcs11` the same way. Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signatures are stored in the new bundle format. To pin one release exactly, replace the regexp by the identity of that release, for v1.2.0 `--certificate-identity https://github.com/werbot/werbot-enterprise/.github/workflows/release.yml@refs/tags/v1.2.0`.
+Check `ghcr.io/werbot/werbot-ee:v1.3.0-pkcs11` the same way. Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signatures are stored in the new bundle format. To pin one release exactly, replace the regexp by the identity of that release, for v1.3.0 `--certificate-identity https://github.com/werbot/werbot-ee/.github/workflows/release.yml@refs/tags/v1.3.0`.
 
 ### With the release's trusted root
 
@@ -49,7 +49,7 @@ This check uses three files of the release: `checksums.txt`, its bundle `checksu
 Each archive has an SPDX SBOM in the release assets, `*.tar.gz.sbom.json`. The image SBOM:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/werbot/werbot-ee:v1.2.0 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/werbot/werbot-ee:v1.3.0 --format '{{ json .SBOM }}'
 ```
 
 ## What a release contains
@@ -71,5 +71,5 @@ docker buildx imagetools inspect ghcr.io/werbot/werbot-ee:v1.2.0 --format '{{ js
 
 - **Any change to a token breaks it.** An edited token, on upload or in the database, fails the signature: upload refuses it with `license: bad signature` or `license: malformed`, and a stored token that no longer verifies puts the installation in the state `none`.
 - **No license is Community.** In the state `none` every module stops: module rules such as moderation and PII masking no longer apply, while rules that fail closed keep refusing: a request under a module approval rule (`approval rule unavailable`) and a session whose credential refers to an Enterprise secret store kind (`credential store unavailable`) ([Enterprise to Community](/enterprise/upgrading/#enterprise-to-community)).
-- **Who can change it.** Only owners of the installation's first organization upload or delete the license, with a fresh second factor when they have one or the organization requires one for owners. Both are audited (`license.set`, `license.delete`), and every state change writes `license.state` in every organization.
+- **Who can change it.** Only [instance admins](/organizations/#instance-admins) read, upload or delete the license, with a fresh second factor when they have one or their organization requires one. Both changes are audited as events of the installation (`license.set`, `license.delete`): they are in no organization's audit log and no audit sink exports them; instance admins read them on **Instance, Audit log**. Every state change writes `license.state` in every organization.
 - **Expiry never opens access.** After the grace period modules keep enforcing what is configured; only their settings are frozen ([Frozen settings](/enterprise/license/#frozen-settings)).

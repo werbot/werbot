@@ -1,15 +1,19 @@
-import type { Resource } from '#lib/gen/werbot/v1/resource_pb.js';
+import { isConsole } from '#lib/apps/console.js';
+import type { AccessibleResource, Resource } from '#lib/gen/werbot/v1/resource_pb.js';
 
 // a card is pending until its call settles; a failed call only breaks its own card,
 // which then offers to retry that call
 export type Slot<T> = { state: 'loading' } | { state: 'error'; retry: () => void } | { state: 'ok'; value: T };
 
-// one page of active sessions is the most the counter can show
-export const ACTIVE_PAGE = 200;
+// a loading or failed slot passes through
+const only = (slot: Slot<AccessibleResource[]>, keep: (r: AccessibleResource) => boolean): Slot<AccessibleResource[]> =>
+	slot.state === 'ok' ? { state: 'ok', value: slot.value.filter(keep) } : slot;
 
-export function activeLabel(count: number): string {
-	return count >= ACTIVE_PAGE ? `${ACTIVE_PAGE}+` : String(count);
-}
+/** The resources of an accessible-resources slot that have this kind. */
+export const onlyKind = (slot: Slot<AccessibleResource[]>, kind: string) => only(slot, (r) => r.kinds.includes(kind));
+
+/** What opens in the browser as an application: http resources, and cloud consoles, which have no kinds. Support opens none. */
+export const appsOf = (slot: Slot<AccessibleResource[]>, support: boolean) => only(slot, (r) => !support && ((r.kinds.includes('http') && r.type !== 'kubernetes') || isConsole(r.type)));
 
 export function unhealthy(list: Resource[]): Resource[] {
 	return list.filter((r) => r.health?.error).sort((a, b) => a.name.localeCompare(b.name));

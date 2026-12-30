@@ -15,7 +15,7 @@ import (
 // needs quoting included; goose_db_version and the River tables are left out.
 func TestTableCounts(t *testing.T) {
 	db, _ := dbtest.New(t)
-	_, err := db.Exec(t.Context(), `CREATE TABLE public."Probe Rows" (x int); INSERT INTO public."Probe Rows" VALUES (1), (2)`)
+	_, err := dbtest.OwnerPool(t, db).Exec(t.Context(), `CREATE TABLE public."Probe Rows" (x int); INSERT INTO public."Probe Rows" VALUES (1), (2)`)
 	require.NoError(t, err)
 
 	counts, err := TableCounts(t.Context(), db)

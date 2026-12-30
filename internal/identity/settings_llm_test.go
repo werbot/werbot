@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -65,7 +66,7 @@ func TestSettingsLLM(t *testing.T) {
 	var keyID string
 	require.NoError(t, pool.QueryRow(context.Background(), "SELECT llm_api_key_ciphertext, llm_key_id FROM org_setting WHERE org_id = $1",
 		p.OrgID).Scan(&ct, &keyID))
-	assert.Equal(t, svc.cfg.Box.KeyID(), keyID)
+	assert.True(t, strings.HasPrefix(keyID, orgkey.KeyIDPrefix), keyID)
 	if bytes.Contains(ct, []byte(testLLMKey)) {
 		t.Error("the stored key is not sealed")
 	}

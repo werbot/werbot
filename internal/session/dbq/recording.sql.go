@@ -13,7 +13,7 @@ import (
 )
 
 const deleteRecordings = `-- name: DeleteRecordings :execrows
-DELETE FROM recording WHERE org_id = $1 AND session_id = ANY($2::uuid[])
+DELETE FROM recording WHERE org_id = $1 AND session_id = ANY($2::uuid[]) AND deleting_at IS NOT NULL
 `
 
 type DeleteRecordingsParams struct {
@@ -21,6 +21,8 @@ type DeleteRecordingsParams struct {
 	SessionIds []uuid.UUID
 }
 
+// A mark keeps later chunks away, so the objects that were deleted are all there were. A
+// row without it is kept: another run took the mark because of a hold.
 func (q *Queries) DeleteRecordings(ctx context.Context, arg DeleteRecordingsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteRecordings, arg.OrgID, arg.SessionIds)
 	if err != nil {
@@ -31,15 +33,15 @@ func (q *Queries) DeleteRecordings(ctx context.Context, arg DeleteRecordingsPara
 
 const findRecordings = `-- name: FindRecordings :many
 SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
-       coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
-       r.chunks, r.chunk_versions, r.manifest_version,
+       coalesce(greatest(s.ended_at, r.verified_at), s.started_at)::timestamptz AS ended_at,
+       r.chunks, r.chunk_versions, r.manifest_version, r.store, r.enc_version, r.enc_key,
        coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
                  WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.org_id = $1 AND r.manifest_signature IS NOT NULL
   AND (s.id = ANY($2::uuid[]) OR s.user_id = ANY($3::uuid[]) OR s.resource_id = ANY($4::uuid[]))
-  AND ($5::timestamptz IS NULL OR coalesce(s.ended_at, r.verified_at, s.started_at) > $5)
+  AND ($5::timestamptz IS NULL OR coalesce(greatest(s.ended_at, r.verified_at), s.started_at) > $5)
   AND ($6::timestamptz IS NULL OR s.started_at < $6)
 ORDER BY s.started_at, s.id
 `
@@ -63,13 +65,17 @@ type FindRecordingsRow struct {
 	Chunks          int32
 	ChunkVersions   []string
 	ManifestVersion *string
+	Store           string
+	EncVersion      int16
+	EncKey          *string
 	Labels          []byte
 }
 
 // The finished recordings of the organization of any of the sessions, users
 // or resources whose [started_at, ended_at] intersects (after, before); a
-// NULL bound is open. A recording finished before its session ended ends
-// when it was finished (verified_at).
+// NULL bound is open. A recording ends when it was finished (verified_at), if
+// its session ended before: the server ends the session of a silent gateway,
+// which goes on and sends the rest later.
 func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) ([]FindRecordingsRow, error) {
 	rows, err := q.db.Query(ctx, findRecordings,
 		arg.OrgID,
@@ -96,11 +102,120 @@ func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) 
 			&i.Chunks,
 			&i.ChunkVersions,
 			&i.ManifestVersion,
+			&i.Store,
+			&i.EncVersion,
+			&i.EncKey,
 			&i.Labels,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markRecordingDeleting = `-- name: MarkRecordingDeleting :execrows
+UPDATE recording SET deleting_at = now()
+WHERE session_id = (SELECT r.session_id FROM recording r
+                    WHERE r.session_id = $1 AND r.org_id = $2
+                      AND r.chunks = $3 AND (r.manifest_version IS NOT NULL) = $4::bool
+                      AND EXISTS (SELECT 1 FROM session s WHERE s.id = r.session_id AND s.org_id = r.org_id
+                                    AND s.ended_at = $5::timestamptz AND (s.lost_at IS NULL OR s.gateway_instance_id IS NULL))
+                    FOR UPDATE SKIP LOCKED)
+`
+
+type MarkRecordingDeletingParams struct {
+	SessionID    uuid.UUID
+	OrgID        uuid.UUID
+	Chunks       int32
+	Finished     bool
+	SessionEnded time.Time
+}
+
+// Only a recording that has the chunks and the manifest, or none, that were read
+// before, and that nobody writes now: later objects need the row. Its session is over with
+// the end that was read: a later one starts its age anew, and a lost one (lost_at) can come
+// back, unless its instance is deleted.
+func (q *Queries) MarkRecordingDeleting(ctx context.Context, arg MarkRecordingDeletingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markRecordingDeleting,
+		arg.SessionID,
+		arg.OrgID,
+		arg.Chunks,
+		arg.Finished,
+		arg.SessionEnded,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const recordingObject = `-- name: RecordingObject :one
+SELECT store, enc_version, chunks, coalesce(chunk_versions[$1::int + 1], '')::text AS chunk_version, manifest_version
+FROM recording
+WHERE session_id = $2 AND org_id = $3
+`
+
+type RecordingObjectParams struct {
+	Seq       int32
+	SessionID uuid.UUID
+	OrgID     uuid.UUID
+}
+
+type RecordingObjectRow struct {
+	Store           string
+	EncVersion      int16
+	Chunks          int32
+	ChunkVersion    string
+	ManifestVersion *string
+}
+
+// What a recording knows about its chunk seq and its manifest object.
+func (q *Queries) RecordingObject(ctx context.Context, arg RecordingObjectParams) (RecordingObjectRow, error) {
+	row := q.db.QueryRow(ctx, recordingObject, arg.Seq, arg.SessionID, arg.OrgID)
+	var i RecordingObjectRow
+	err := row.Scan(
+		&i.Store,
+		&i.EncVersion,
+		&i.Chunks,
+		&i.ChunkVersion,
+		&i.ManifestVersion,
+	)
+	return i, err
+}
+
+const recordingRetentionCutoff = `-- name: RecordingRetentionCutoff :many
+SELECT ($1::timestamptz - k.keep)::timestamptz AS before
+FROM (SELECT least((SELECT recording_retention FROM org_setting WHERE org_id = $2),
+                   make_interval(secs => nullif($3::float8, 0))) AS keep) k
+WHERE k.keep IS NOT NULL
+`
+
+type RecordingRetentionCutoffParams struct {
+	Now      time.Time
+	OrgID    uuid.UUID
+	KeepSecs float64
+}
+
+// The recordings of the organization whose last data came before it are due: now minus
+// the shorter of its recording_retention and the plan's keep_secs (0: the plan
+// sets none). No row: neither sets one, recordings are kept for ever.
+func (q *Queries) RecordingRetentionCutoff(ctx context.Context, arg RecordingRetentionCutoffParams) ([]time.Time, error) {
+	rows, err := q.db.Query(ctx, recordingRetentionCutoff, arg.Now, arg.OrgID, arg.KeepSecs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []time.Time
+	for rows.Next() {
+		var before time.Time
+		if err := rows.Scan(&before); err != nil {
+			return nil, err
+		}
+		items = append(items, before)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -110,108 +225,28 @@ func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) 
 
 const recordingRetentionOrgs = `-- name: RecordingRetentionOrgs :many
 
-SELECT org_id, (now() - recording_retention)::timestamptz AS before
-FROM org_setting
-WHERE recording_retention IS NOT NULL
+SELECT o.id FROM organization o
+WHERE o.state IN ('active', 'suspended') AND EXISTS (SELECT 1 FROM recording r WHERE r.org_id = o.id)
+ORDER BY random()
 `
 
-type RecordingRetentionOrgsRow struct {
-	OrgID  uuid.UUID
-	Before time.Time
-}
-
-// Recording retention (recording.retention). A system job over every
-// organization with recording_retention set.
-func (q *Queries) RecordingRetentionOrgs(ctx context.Context) ([]RecordingRetentionOrgsRow, error) {
+// Recording retention (recording.retention). A system job that takes one
+// organization at a time.
+// The organizations with recordings, in random order: none is always the last.
+// One that is blocked or to be deleted keeps its recordings: it can come back.
+func (q *Queries) RecordingRetentionOrgs(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, recordingRetentionOrgs)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []RecordingRetentionOrgsRow
+	var items []uuid.UUID
 	for rows.Next() {
-		var i RecordingRetentionOrgsRow
-		if err := rows.Scan(&i.OrgID, &i.Before); err != nil {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const retentionCandidates = `-- name: RetentionCandidates :many
-SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
-       coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
-       r.chunks, r.chunk_versions, r.manifest_version,
-       coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
-                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
-FROM recording r
-JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
-LEFT JOIN org_setting o ON o.org_id = r.org_id
-WHERE s.ended_at IS NOT NULL
-  AND ((r.retain_until IS NOT NULL AND r.retain_until <= $1::timestamptz)
-    OR (r.retain_until IS NULL AND s.ended_at + o.recording_retention < $1::timestamptz))
-  AND (s.ended_at, r.session_id) > ($2::timestamptz, $3::uuid)
-ORDER BY s.ended_at, r.session_id
-LIMIT $4::int
-`
-
-type RetentionCandidatesParams struct {
-	Now          time.Time
-	AfterEnded   time.Time
-	AfterSession uuid.UUID
-	Lim          int32
-}
-
-type RetentionCandidatesRow struct {
-	SessionID       uuid.UUID
-	OrgID           uuid.UUID
-	UserID          *uuid.UUID
-	ResourceID      *uuid.UUID
-	StartedAt       time.Time
-	EndedAt         time.Time
-	Chunks          int32
-	ChunkVersions   []string
-	ManifestVersion *string
-	Labels          []byte
-}
-
-// One page of the recordings due for deletion at now, of every organization,
-// after the (ended_at, session_id) cursor: retain_until passed, or no
-// retain_until and the organization's recording_retention elapsed. The
-// columns are those of FindRecordings.
-func (q *Queries) RetentionCandidates(ctx context.Context, arg RetentionCandidatesParams) ([]RetentionCandidatesRow, error) {
-	rows, err := q.db.Query(ctx, retentionCandidates,
-		arg.Now,
-		arg.AfterEnded,
-		arg.AfterSession,
-		arg.Lim,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []RetentionCandidatesRow
-	for rows.Next() {
-		var i RetentionCandidatesRow
-		if err := rows.Scan(
-			&i.SessionID,
-			&i.OrgID,
-			&i.UserID,
-			&i.ResourceID,
-			&i.StartedAt,
-			&i.EndedAt,
-			&i.Chunks,
-			&i.ChunkVersions,
-			&i.ManifestVersion,
-			&i.Labels,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -235,4 +270,30 @@ type SetRecordingRetainUntilParams struct {
 func (q *Queries) SetRecordingRetainUntil(ctx context.Context, arg SetRecordingRetainUntilParams) error {
 	_, err := q.db.Exec(ctx, setRecordingRetainUntil, arg.RetainUntil, arg.SessionID, arg.OrgID)
 	return err
+}
+
+const unmarkRecording = `-- name: UnmarkRecording :execrows
+UPDATE recording SET deleting_at = NULL, incomplete_at = CASE WHEN $1::bool THEN incomplete_at ELSE coalesce(incomplete_at, now()) END
+WHERE session_id = $2 AND org_id = $3 AND deleting_at < now() - make_interval(secs => $4::float8)
+`
+
+type UnmarkRecordingParams struct {
+	Whole     bool
+	SessionID uuid.UUID
+	OrgID     uuid.UUID
+	StaleSecs float64
+}
+
+// Only a mark older than stale_secs: a younger one can be that of a pass which deletes now.
+func (q *Queries) UnmarkRecording(ctx context.Context, arg UnmarkRecordingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, unmarkRecording,
+		arg.Whole,
+		arg.SessionID,
+		arg.OrgID,
+		arg.StaleSecs,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

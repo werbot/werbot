@@ -74,7 +74,7 @@ func connectConfig(ctx context.Context, env Env, args []string) (connectcli.Conf
 		return cfg, err
 	}
 	if !hasFlag(args, "i") {
-		cfg.Signer = func(ctx context.Context) (ssh.Signer, error) { return p.Signer(ctx, home) }
+		cfg.Signer = profileSigner(p, home)
 	}
 	pending, ownHosts := hostOf(cfg.Gateway) == pendingGateway, !hasFlag(args, "known-hosts")
 	if !pending && !ownHosts {
@@ -85,29 +85,30 @@ func connectConfig(ctx context.Context, env Env, args []string) (connectcli.Conf
 		return cfg, err
 	}
 	if pending {
-		if cfg.Gateway, cfg.WSURL, err = sharedGateway(rs, cfg.Specs); err != nil {
+		ep, err := sharedEndpoint(rs, cfg.Specs)
+		if err != nil {
 			return cfg, err
 		}
+		cfg.Gateway, cfg.WSURL, cfg.RelayURL, cfg.HTTPClient = ep.SSHAddress, ep.WSURL, ep.RelayURL, relayClient(p)
 	}
 	if ownHosts {
 		cfg.KnownHosts = filepath.Join(clientauth.Dir(home, p.Server), "known_hosts")
-		err = writeKnownHosts(cfg.KnownHosts, rs)
+		err = writeKnownHosts(env.Stderr, cfg.KnownHosts, p, rs)
 	}
 	return cfg, err
 }
 
-// sharedGateway is the one pool of the resources in specs: its ssh_address
-// and its WebSocket URL.
-func sharedGateway(rs []*werbotv1.AccessibleResource, specs []connectcli.Spec) (sshAddress, wsURL string, err error) {
+// sharedEndpoint is the one pool of the resources in specs.
+func sharedEndpoint(rs []*werbotv1.AccessibleResource, specs []connectcli.Spec) (connectcli.Endpoint, error) {
 	var eps []connectcli.Endpoint
 	var names []string
 	for _, sp := range specs {
 		r, err := find(rs, sp.Resource)
 		if err != nil {
-			return "", "", err
+			return connectcli.Endpoint{}, err
 		}
-		if _, _, err := gatewayAddr(r); err != nil && !wsOnly(r) {
-			return "", "", err
+		if connectcli.HostKeyAddr(endpoint(r)) == "" {
+			return connectcli.Endpoint{}, errNoAddress(r)
 		}
 		if !slices.Contains(eps, endpoint(r)) {
 			eps = append(eps, endpoint(r))
@@ -115,9 +116,9 @@ func sharedGateway(rs []*werbotv1.AccessibleResource, specs []connectcli.Spec) (
 		names = append(names, r.GetName())
 	}
 	if len(eps) > 1 {
-		return "", "", fmt.Errorf("resources %s are behind different gateways; use --gateway", strings.Join(names, ", "))
+		return connectcli.Endpoint{}, fmt.Errorf("resources %s are behind different gateways; use --gateway", strings.Join(names, ", "))
 	}
-	return eps[0].SSHAddress, eps[0].WSURL, nil
+	return eps[0], nil
 }
 
 func hostOf(addr string) string {
@@ -225,4 +226,21 @@ func vnetPrefix(value *string) (netip.Prefix, error) {
 		return p, fmt.Errorf("--vnet-prefix: %w", err)
 	}
 	return p, nil
+}
+
+// profileSigner signs with the profile of p.
+func profileSigner(p *clientauth.Profile, home string) func(context.Context) (ssh.Signer, error) {
+	return func(ctx context.Context) (ssh.Signer, error) {
+		s, err := p.Signer(ctx, home)
+		return s, signInError(err)
+	}
+}
+
+// signInError marks err final when a login to another organization or user
+// replaced the profile: no redial can fix it and the link ends (ErrSignerFinal).
+func signInError(err error) error {
+	if errors.Is(err, clientauth.ErrProfileChanged) {
+		return fmt.Errorf("%w: %w", connectcli.ErrSignerFinal, err)
+	}
+	return err
 }

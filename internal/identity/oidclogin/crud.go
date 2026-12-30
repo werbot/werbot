@@ -52,7 +52,7 @@ func (s *Store) GetInOrg(ctx context.Context, p principal.Principal, id uuid.UUI
 
 // Create stores in, already validated, in the organization of p (idp.create).
 func (s *Store) Create(ctx context.Context, p principal.Principal, in IdP) (IdP, error) {
-	sealed, keyID, err := s.box.Seal([]byte(in.ClientSecret))
+	sealed, keyID, err := s.keys.Seal(ctx, p.OrgID, []byte(in.ClientSecret))
 	if err != nil {
 		return IdP{}, err
 	}
@@ -82,12 +82,13 @@ func (s *Store) Create(ctx context.Context, p principal.Principal, in IdP) (IdP,
 
 // Update replaces IdP in.ID of the organization of p with in, already
 // validated; an empty ClientSecret keeps the stored one, only for the same
-// issuer and client id (idp.update).
+// issuer and client id (idp.update). Switching it off is identity.ErrNoOwnerSignIn
+// when no active owner could sign in without it.
 func (s *Store) Update(ctx context.Context, p principal.Principal, in IdP) (IdP, error) {
 	arg := dbq.UpdateIdPParams{ID: in.ID, OrgID: p.OrgID, Name: in.Name, Issuer: in.Issuer, ClientID: in.ClientID,
 		Scopes: in.Scopes, AllowSignup: in.AllowSignup, Enabled: in.Enabled}
 	if in.ClientSecret != "" {
-		sealed, keyID, err := s.box.Seal([]byte(in.ClientSecret))
+		sealed, keyID, err := s.keys.Seal(ctx, p.OrgID, []byte(in.ClientSecret))
 		if err != nil {
 			return IdP{}, err
 		}
@@ -97,8 +98,12 @@ func (s *Store) Update(ctx context.Context, p principal.Principal, in IdP) (IdP,
 	if arg.ClaimsMapping, err = json.Marshal(in.Mapping); err != nil {
 		return IdP{}, err
 	}
+	begin := func(fn func(pgx.Tx) error) error { return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, fn) }
+	if !in.Enabled {
+		begin = func(fn func(pgx.Tx) error) error { return s.svc.WithdrawProvider(ctx, p.OrgID, in.ID, fn) }
+	}
 	var out IdP
-	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	err = begin(func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		if err := checkTeams(ctx, q, p, in.Mapping); err != nil {
 			return err
@@ -118,9 +123,10 @@ func (s *Store) Update(ctx context.Context, p principal.Principal, in IdP) (IdP,
 	return out, crudErr(err)
 }
 
-// Delete removes IdP id of the organization of p with its links (idp.delete).
+// Delete removes IdP id of the organization of p with its links (idp.delete),
+// unless no active owner could sign in without it (identity.ErrNoOwnerSignIn).
 func (s *Store) Delete(ctx context.Context, p principal.Principal, id uuid.UUID) error {
-	return crudErr(dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	return crudErr(s.svc.WithdrawProvider(ctx, p.OrgID, id, func(tx pgx.Tx) error {
 		name, err := dbq.New(tx).DeleteIdP(ctx, dbq.DeleteIdPParams{ID: id, OrgID: p.OrgID})
 		if err != nil {
 			return err

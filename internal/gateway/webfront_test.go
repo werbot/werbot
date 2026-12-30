@@ -32,6 +32,7 @@ func TestWebFrontOpensTerminalSession(t *testing.T) {
 		})
 
 		st.in <- frame{data: []byte("ls\r")}
+		synctest.Wait() // input and window changes reach the connector on two paths: no order between them
 		st.in <- frame{cols: 100, rows: 30}
 		synctest.Wait()
 		assert.Equal(t, "win=120x40\nls\rresize=100x30\n", st.output(), "a terminal kind with the ticket window; input and resize reach it")
@@ -196,7 +197,7 @@ func TestWebFrontBadTicket(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWebEnv(t, 10)
 		ticket := uuid.New() // unknown, spent, expired or of another instance: the server finds none
-		w.wf.enqueue(ticket)
+		w.wf.enqueue(streamOpen{Ticket: ticket})
 		synctest.Wait()
 		auths, opens := w.ctl.calls()
 		assert.Equal(t, 1, auths)

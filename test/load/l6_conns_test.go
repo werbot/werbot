@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
@@ -116,19 +115,8 @@ var l6DBs = []l6DB{
 	{"prod-redis", "6379", "10.231.0.53", "", openRedis, connectRedis, seedRedisStream, redisStream, "redistarget"}, // no AUTH, as a client of werbot connect
 }
 
-func dialPG(ctx context.Context, dial dialer, user, pass string) (*pgconn.PgConn, error) {
-	cfg, err := pgconn.ParseConfig("postgres://" + user + "@target/app?sslmode=disable")
-	if err != nil {
-		return nil, err
-	}
-	cfg.Password = pass
-	cfg.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
-	cfg.DialFunc = func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) }
-	return pgconn.ConnectConfig(ctx, cfg)
-}
-
 func connectPG(ctx context.Context, dial dialer, user, pass string) error {
-	c, err := dialPG(ctx, dial, user, pass)
+	c, err := DialPG(ctx, dial, user, pass)
 	if err == nil {
 		err = c.Close(ctx)
 	}
@@ -136,7 +124,7 @@ func connectPG(ctx context.Context, dial dialer, user, pass string) error {
 }
 
 func openPG(ctx context.Context, dial dialer, user, pass string) (*l6Conn, error) {
-	c, err := dialPG(ctx, dial, user, pass)
+	c, err := DialPG(ctx, dial, user, pass)
 	if err != nil {
 		return nil, err
 	}

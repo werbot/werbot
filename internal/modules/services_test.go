@@ -15,7 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -74,6 +76,7 @@ func newTestBox(t *testing.T) *secretbox.Box {
 
 func TestHostServices(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	ctx := t.Context()
 	var logs bytes.Buffer
@@ -86,24 +89,49 @@ func TestHostServices(t *testing.T) {
 	}})
 
 	t.Run("audit", func(t *testing.T) {
-		require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		require.NoError(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			require.NoError(t, h.Audit(ctx, tx, sdk.AuditEvent{OrgID: f.OrgID, ActorUserID: &f.OwnerID, Action: "t.change",
 				TargetType: "t", TargetID: "1", Data: struct {
 					N int `json:"n"`
 				}{7}}))
-			require.NoError(t, h.Audit(ctx, tx, sdk.AuditEvent{Action: "t.tick"}))
+			require.NoError(t, h.Audit(ctx, tx, sdk.AuditEvent{OrgID: f.OrgID, ActorUserID: &f.OwnerID, Action: "t.marks",
+				Data: map[string]any{"n": 7, "support_request_id": uuid.New()}}))
 			assert.Error(t, h.Audit(ctx, tx, sdk.AuditEvent{Action: "t.bad", Data: []int{1}}), "data must be an object")
 			return nil
 		}))
+		// An event of no organization is written in a system tx (Host.System).
+		require.NoError(t, dbx.System(ctx, pool, dbx.ReasonModule, func(tx pgx.Tx) error {
+			return h.Audit(ctx, tx, sdk.AuditEvent{Action: "t.tick"})
+		}))
 		var kind, data string
 		var org *uuid.UUID
-		require.NoError(t, pool.QueryRow(ctx, "SELECT actor_kind, data::text, org_id FROM audit_event WHERE action = 't.change'").Scan(&kind, &data, &org))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT actor_kind, data::text, org_id FROM audit_event WHERE action = 't.change'").Scan(&kind, &data, &org))
 		assert.Equal(t, "user", kind)
 		assert.JSONEq(t, `{"n": 7}`, data)
 		assert.Equal(t, &f.OrgID, org)
-		require.NoError(t, pool.QueryRow(ctx, "SELECT actor_kind, org_id FROM audit_event WHERE action = 't.tick'").Scan(&kind, &org))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT data::text FROM audit_event WHERE action = 't.marks'").Scan(&data))
+		assert.JSONEq(t, `{"n": 7}`, data, "a module cannot mark its event as one of support, and still gets it")
+		require.NoError(t, sys.QueryRow(ctx, "SELECT actor_kind, org_id FROM audit_event WHERE action = 't.tick'").Scan(&kind, &org))
 		assert.Equal(t, "system", kind)
 		assert.Nil(t, org, "uuid.Nil: no organization")
+	})
+
+	t.Run("audit address", func(t *testing.T) {
+		write := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			assert.NoError(t, dbx.InOrg(r.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+				if err := h.Audit(r.Context(), tx, sdk.AuditEvent{OrgID: f.OrgID, Action: "t.ip.shown"}); err != nil {
+					return err
+				}
+				return h.Audit(r.Context(), tx, sdk.AuditEvent{OrgID: f.OrgID, Action: "t.ip.hidden", HideIP: true})
+			}))
+		})
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/", nil)
+		req.RemoteAddr = "203.0.113.7:1234"
+		clientip.Middleware(nil)(write).ServeHTTP(httptest.NewRecorder(), req)
+		var got string
+		require.NoError(t, sys.QueryRow(ctx, `SELECT string_agg(action || ' ' || coalesce(host(ip), 'none'), ', ' ORDER BY action)
+			FROM audit_event WHERE action LIKE 't.ip.%'`).Scan(&got))
+		assert.Equal(t, "t.ip.hidden none, t.ip.shown 203.0.113.7", got)
 	})
 
 	t.Run("seal", func(t *testing.T) {
@@ -167,21 +195,21 @@ func TestHostServices(t *testing.T) {
 	})
 
 	t.Run("mail", func(t *testing.T) {
-		require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		require.NoError(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, To: []string{"x@example.com", "x@example.com"}, ToRoles: []string{principal.RoleOwner},
 				Template: "alert", Data: map[string]string{"what": "db"}})
 		}))
 		var owner string
-		require.NoError(t, pool.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", f.OwnerID).Scan(&owner))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", f.OwnerID).Scan(&owner))
 		assert.ElementsMatch(t, []string{"x@example.com", owner}, mails.To(name+".alert"), "each address once; only owners")
-		assert.Error(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		assert.Error(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, To: []string{"x@example.com"}, Template: "nope"})
 		}))
 		many := make([]string, 51)
 		for i := range many {
 			many[i] = uuid.NewString() + "@example.com"
 		}
-		assert.Error(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		assert.Error(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, To: many, Template: "alert"})
 		}), "over 50 addresses")
 	})
@@ -191,20 +219,21 @@ func TestHostServices(t *testing.T) {
 // and never the disabled one.
 func TestHostMailSkipsDisabled(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	ctx := t.Context()
 	off := dbtest.User(t, pool, f.OrgID, principal.RoleOwner)
-	_, err := pool.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", off)
+	_, err := sys.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", off)
 	require.NoError(t, err)
 	mails := &dbtest.Mails{}
 	h := keepHost(t, Config{Pool: pool, Box: newTestBox(t), Metrics: metrics.NewRegistry(), Emails: mails}, sdk.Module{Name: "td",
 		MailTemplates: map[string]sdk.MailTemplate{"alert": {Subject: "a", HTML: `{{define "content"}}a{{end}}`}}})
 
-	require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	require.NoError(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 		return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, ToRoles: []string{principal.RoleOwner}, Template: "alert"})
 	}))
 	email := func(id uuid.UUID) (e string) {
-		require.NoError(t, pool.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&e))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&e))
 		return e
 	}
 	assert.Equal(t, []string{email(f.OwnerID)}, mails.To("td.alert"), "the enabled owner only")
@@ -246,4 +275,25 @@ func TestHostSafeHTTP(t *testing.T) {
 
 	assert.Equal(t, http.ErrUseLastResponse, c.CheckRedirect(nil, nil), "a redirect is the answer")
 	assert.Equal(t, 30*time.Second, c.Timeout)
+}
+
+// TestSupportNotARecipient: mail of a module to the owners and admins never goes to a
+// temporary member of support in the role admin, nor to organization B.
+func TestSupportNotARecipient(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	f := dbtest.Seed(t, pool)
+	dbtest.Unchanged(t, pool, dbtest.NewFullTenant(t, pool, "b").ID)
+	_, request := dbtest.NewSupport(t, pool, dbtest.Tenant{ID: f.OrgID, Name: "a"})
+	dbtest.GrantSupport(t, pool, request)
+	mails := &dbtest.Mails{}
+	h := keepHost(t, Config{Pool: pool, Box: newTestBox(t), Metrics: metrics.NewRegistry(), Emails: mails}, sdk.Module{Name: "ts",
+		MailTemplates: map[string]sdk.MailTemplate{"alert": {Subject: "a", HTML: `{{define "content"}}a{{end}}`}}})
+	require.NoError(t, dbx.InOrg(t.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+		return h.Mail(t.Context(), tx, sdk.Mail{OrgID: f.OrgID, ToRoles: []string{principal.RoleOwner, principal.RoleAdmin}, Template: "alert"})
+	}))
+	rows, err := dbtest.SystemPool(t, pool).Query(t.Context(), "SELECT email FROM users WHERE id = ANY($1)", []uuid.UUID{f.OwnerID, f.AdminID})
+	require.NoError(t, err)
+	want, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.ElementsMatch(t, want, mails.To("ts.alert"))
 }

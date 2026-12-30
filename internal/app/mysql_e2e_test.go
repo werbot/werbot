@@ -64,12 +64,12 @@ func TestMySQLThroughPipeline(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{"DROP TABLE t": "deny", "SELECT 1": "allow"}, decisions)
 	var queries int64
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT queries FROM session WHERE id = $1", sid).Scan(&queries))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT queries FROM session WHERE id = $1", sid).Scan(&queries))
 	assert.EqualValues(t, 2, queries, "session.queries counts the querylog lines")
 
 	var raw []byte
 	require.EventuallyWithT(t, func(c *assert.CollectT) { // a person's denial reaches the server with a heartbeat
-		require.NoError(c, s.pool.QueryRow(ctx, `SELECT data FROM audit_event WHERE action = 'session.command_denied'
+		require.NoError(c, s.sys.QueryRow(ctx, `SELECT data FROM audit_event WHERE action = 'session.command_denied'
 			AND target_id = $1`, sid.String()).Scan(&raw))
 	}, 20*time.Second, 200*time.Millisecond)
 	var denial struct{ Classes, Reasons []string }
@@ -77,11 +77,11 @@ func TestMySQLThroughPipeline(t *testing.T) {
 	assert.Equal(t, []string{"destructive"}, denial.Classes)
 	assert.NotEmpty(t, denial.Reasons)
 	var hasDB bool
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT data ? 'db_name' FROM audit_event
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT data ? 'db_name' FROM audit_event
 		WHERE action = 'session.start' AND data->>'session_id' = $1`, sid.String()).Scan(&hasDB))
 	assert.False(t, hasDB, "no PreSession: session.start has no db_name (Ruling C19)")
 	var leaked int
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
 	if leaked != 0 {
 		t.Fatal("the resource password reached the audit log")
 	}
@@ -109,7 +109,7 @@ func lastEndedSession(t *testing.T, s *stack, resource uuid.UUID) uuid.UUID {
 	var sid uuid.UUID
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var ended bool
-		require.NoError(c, s.pool.QueryRow(context.Background(), `SELECT id, ended_at IS NOT NULL FROM session
+		require.NoError(c, s.sys.QueryRow(context.Background(), `SELECT id, ended_at IS NOT NULL FROM session
 			WHERE resource_id = $1 ORDER BY started_at DESC LIMIT 1`, resource).Scan(&sid, &ended))
 		assert.True(c, ended)
 	}, 20*time.Second, 100*time.Millisecond)

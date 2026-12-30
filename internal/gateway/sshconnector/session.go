@@ -75,8 +75,9 @@ func (cmd command) run(ctx context.Context, client *gossh.Client, rec gateway.Re
 	ended := make(chan struct{})
 	defer close(ended)
 	g.Detach(func() error {
-		_ = copyRec(stdin, cmd.stdin, live.Input) // a read or write error is the end of the input
-		_ = stdin.Close()                         // EOF to the target
+		if copyRec(stdin, cmd.stdin, live.Input) == nil { // input that broke off has no end
+			_ = stdin.Close() // EOF to the target
+		}
 		return nil
 	})
 	if cmd.resize != nil {

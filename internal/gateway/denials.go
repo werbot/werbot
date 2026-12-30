@@ -51,11 +51,14 @@ func (d *denials) take() []*gatewayv1.Denial {
 }
 
 // denialReason is the Denial.reason of an Open error; "" for ErrNotReady, which is
-// not reported: the server is out of reach then, and for ErrHandled and
-// ApprovalPendingError: no refusal (the approval is still pending).
+// not reported: the server is out of reach then, and for what is no refusal of
+// access: ErrHandled, ApprovalPendingError (the approval is still pending), and a
+// child whose parent is over or whose server is too old for it. Nor are
+// ErrTooManyApprovals and ErrTooManySessions: an event for each would be the flood that their limits end.
 func denialReason(err error) string {
 	switch {
-	case approvalPending(err), errors.Is(err, ErrNotReady), errors.Is(err, ErrHandled):
+	case approvalPending(err), errors.Is(err, ErrNotReady), errors.Is(err, ErrHandled), errors.Is(err, ErrTooManyApprovals), errors.Is(err, ErrTooManySessions),
+		errors.Is(err, ErrParentEnded), errors.Is(err, ErrChildUnsupported):
 		return ""
 	case errors.Is(err, ErrBusy):
 		return "busy"
@@ -74,7 +77,7 @@ func denialReason(err error) string {
 	case errors.Is(err, ErrModuleUnavailable):
 		return "module_unavailable"
 	}
-	return cmp.Or(filterReason(err), restrictedReason(err), "denied")
+	return cmp.Or(filterReason(err), restrictedReason(err), portTokenReason(err), "denied")
 }
 
 // newDenial builds a Denial that passes the wire bounds: every string is cut to
@@ -100,8 +103,12 @@ func newDenial(reason string, user uuid.UUID, fingerprint, resource string, kind
 
 // deny reports a refused Open of req: an agent's policy denial at once
 // (reportAgentDenial), anything else in the next heartbeat; the target of a
-// request with a command is the command.
+// request with a command is the command, for a child behind the place it was to
+// run in.
 func (p *Pipeline) deny(ctx context.Context, r OpenRequest, req AccessRequest, err error) {
+	if r.parent != nil && r.Target != "" {
+		r.Command = r.Target + " " + r.Command
+	}
 	if !p.reportAgentDenial(ctx, r, req, err) {
 		p.denyLater(r, req.User.ID, err)
 	}
@@ -117,7 +124,7 @@ func (p *Pipeline) denyLater(r OpenRequest, user uuid.UUID, err error) {
 // fingerprint is the key fingerprint a denial of id reports; a web identity's
 // value is its stream ticket, which never leaves the gateway in a denial.
 func (id Identity) fingerprint() string {
-	if id.Method == "web-ticket" {
+	if id.Method == "web-ticket" || id.Method == "app-session" {
 		return ""
 	}
 	return id.Value

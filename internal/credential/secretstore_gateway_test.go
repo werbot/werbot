@@ -22,7 +22,7 @@ import (
 func (e storeEnv) inPool(t *testing.T, name string, gatewayID uuid.UUID) uuid.UUID {
 	t.Helper()
 	id := dbtest.Resource(t, e.pool, e.f.OrgID, name, nil)
-	_, err := e.pool.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", gatewayID, id)
+	_, err := e.sys.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", gatewayID, id)
 	require.NoError(t, err)
 	return id
 }
@@ -52,7 +52,7 @@ func TestSnapshotStores(t *testing.T) {
 	require.NoError(t, e.svc.SetRef(e.ctx, e.f.OrgID, want[0], credential.SlotAgentReadonly, connector.CredentialPassword, "vault://main/kv/x#k"))
 	require.NoError(t, e.svc.SetRef(e.ctx, e.f.OrgID, e.f.ResourceID, credential.SlotPrimary, connector.CredentialPassword, "vault://main-2/kv/a#k"))
 	inP2 := e.inPool(t, "p2", p2)
-	_, err = e.pool.Exec(context.Background(),
+	_, err = e.sys.Exec(context.Background(),
 		"INSERT INTO credential (org_id, resource_id, kind, ref, slot) VALUES ($1, $2, 'password', 'vault://main/kv/a#k', 'primary')", e.f.OrgID, inP2)
 	require.NoError(t, err)
 	slices.SortFunc(want, func(x, y uuid.UUID) int { return bytes.Compare(x[:], y[:]) })

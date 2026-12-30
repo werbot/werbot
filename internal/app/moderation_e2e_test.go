@@ -78,7 +78,7 @@ func TestE2EGatedExecRefused(t *testing.T) {
 	assert.Equal(t, sessions+1, sessionCount(t, s, gated), "only the exec the gate refused started a session")
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var reason string
-		require.NoError(c, s.pool.QueryRow(context.Background(), `SELECT coalesce(end_reason, '') FROM session
+		require.NoError(c, s.sys.QueryRow(context.Background(), `SELECT coalesce(end_reason, '') FROM session
 			WHERE resource_id = $1 ORDER BY started_at DESC LIMIT 1`, gated).Scan(&reason))
 		assert.Equal(c, "gate_denied", reason)
 	}, settle, 100*time.Millisecond, "the gate's refusal ends it gate_denied")

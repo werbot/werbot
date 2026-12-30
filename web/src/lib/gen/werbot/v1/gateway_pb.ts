@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/gateway.proto.
  */
 export const file_werbot_v1_gateway: GenFile = /*@__PURE__*/
-  fileDesc("Chd3ZXJib3QvdjEvZ2F0ZXdheS5wcm90bxIJd2VyYm90LnYxIu8BCgdHYXRld2F5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGb25saW5lGAMgASgIEhIKCmNvbm5lY3RvcnMYBCADKAkSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJaW5zdGFuY2VzGAYgAygLMhoud2VyYm90LnYxLkdhdGV3YXlJbnN0YW5jZRITCgtzc2hfYWRkcmVzcxgHIAEoCRIQCghob3N0X2tleRgIIAEoCRIOCgZ3c191cmwYCSABKAkSEAoIZGVncmFkZWQYCiABKAginwIKD0dhdGV3YXlJbnN0YW5jZRIKCgJpZBgBIAEoCRIQCghob3N0bmFtZRgCIAEoCRIPCgd2ZXJzaW9uGAMgASgJEhIKCmNvbm5lY3RvcnMYBCADKAkSDgoGb25saW5lGAUgASgIEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMwoPY2VydF9leHBpcmVzX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgljbGllbnRfaXAYCCABKAkSLgoKY3JlYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHbW9kdWxlcxgKIAMoCSLbAQoJSm9pblRva2VuEgoKAmlkGAEgASgJEhAKCG1heF91c2VzGAIgASgFEgwKBHVzZXMYAyABKAUSLgoKZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmV2b2tlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKY3JlYXRlZF9ieRgGIAEoCRIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIvChRDcmVhdGVHYXRld2F5UmVxdWVzdBIXCgRuYW1lGAEgASgJQgm6SAZyBBABGD8iPAoVQ3JlYXRlR2F0ZXdheVJlc3BvbnNlEiMKB2dhdGV3YXkYASABKAsyEi53ZXJib3QudjEuR2F0ZXdheSIVChNMaXN0R2F0ZXdheXNSZXF1ZXN0IjwKFExpc3RHYXRld2F5c1Jlc3BvbnNlEiQKCGdhdGV3YXlzGAEgAygLMhIud2VyYm90LnYxLkdhdGV3YXkiZQoUVXBkYXRlR2F0ZXdheVJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEh0KC3NzaF9hZGRyZXNzGAIgASgJQgi6SAVyAyisAhIYCgZ3c191cmwYAyABKAlCCLpIBXIDKIAQIjwKFVVwZGF0ZUdhdGV3YXlSZXNwb25zZRIjCgdnYXRld2F5GAEgASgLMhIud2VyYm90LnYxLkdhdGV3YXkiLAoURGVsZXRlR2F0ZXdheVJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIhcKFURlbGV0ZUdhdGV3YXlSZXNwb25zZSKXAQoWQ3JlYXRlSm9pblRva2VuUmVxdWVzdBIcCgpnYXRld2F5X2lkGAEgASgJQgi6SAVyA7ABARJBCgpleHBpcmVzX2luGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uQhK6SA+qAQwiBQiA54QPMgMIkBwSHAoIbWF4X3VzZXMYAyABKAVCCrpIBxoFGOgHKAAiZAoXQ3JlYXRlSm9pblRva2VuUmVzcG9uc2USCgoCaWQYASABKAkSDQoFdG9rZW4YAiABKAkSLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiNQoVTGlzdEpvaW5Ub2tlbnNSZXF1ZXN0EhwKCmdhdGV3YXlfaWQYASABKAlCCLpIBXIDsAEBIj4KFkxpc3RKb2luVG9rZW5zUmVzcG9uc2USJAoGdG9rZW5zGAEgAygLMhQud2VyYm90LnYxLkpvaW5Ub2tlbiIuChZSZXZva2VKb2luVG9rZW5SZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIZChdSZXZva2VKb2luVG9rZW5SZXNwb25zZSI0ChxEZWxldGVHYXRld2F5SW5zdGFuY2VSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIfCh1EZWxldGVHYXRld2F5SW5zdGFuY2VSZXNwb25zZSKqAQoNRW5yb2xsUmVxdWVzdBIeCgpqb2luX3Rva2VuGAEgASgJQgq6SAdyBRABGIACEhsKB2Nzcl9kZXIYAiABKAxCCrpIB3oFEAEYgCASHAoIaG9zdG5hbWUYAyABKAlCCrpIB3IFEAEY/wESGAoHdmVyc2lvbhgEIAEoCUIHukgEcgIYQBIkCgpjb25uZWN0b3JzGAUgAygJQhC6SA2SAQoQQCIGcgQQARhAIoUBCg5FbnJvbGxSZXNwb25zZRISCgpnYXRld2F5X2lkGAEgASgJEhMKC2luc3RhbmNlX2lkGAIgASgJEhAKCGNlcnRfcGVtGAMgASgJEg4KBmNhX3BlbRgEIAEoCRISCgp0dW5uZWxfdXJsGAUgASgJEhQKDGhvc3Rfa2V5X3BlbRgGIAEoCTLUBQoOR2F0ZXdheVNlcnZpY2USUgoNQ3JlYXRlR2F0ZXdheRIfLndlcmJvdC52MS5DcmVhdGVHYXRld2F5UmVxdWVzdBogLndlcmJvdC52MS5DcmVhdGVHYXRld2F5UmVzcG9uc2USTwoMTGlzdEdhdGV3YXlzEh4ud2VyYm90LnYxLkxpc3RHYXRld2F5c1JlcXVlc3QaHy53ZXJib3QudjEuTGlzdEdhdGV3YXlzUmVzcG9uc2USUgoNVXBkYXRlR2F0ZXdheRIfLndlcmJvdC52MS5VcGRhdGVHYXRld2F5UmVxdWVzdBogLndlcmJvdC52MS5VcGRhdGVHYXRld2F5UmVzcG9uc2USUgoNRGVsZXRlR2F0ZXdheRIfLndlcmJvdC52MS5EZWxldGVHYXRld2F5UmVxdWVzdBogLndlcmJvdC52MS5EZWxldGVHYXRld2F5UmVzcG9uc2USWAoPQ3JlYXRlSm9pblRva2VuEiEud2VyYm90LnYxLkNyZWF0ZUpvaW5Ub2tlblJlcXVlc3QaIi53ZXJib3QudjEuQ3JlYXRlSm9pblRva2VuUmVzcG9uc2USVQoOTGlzdEpvaW5Ub2tlbnMSIC53ZXJib3QudjEuTGlzdEpvaW5Ub2tlbnNSZXF1ZXN0GiEud2VyYm90LnYxLkxpc3RKb2luVG9rZW5zUmVzcG9uc2USWAoPUmV2b2tlSm9pblRva2VuEiEud2VyYm90LnYxLlJldm9rZUpvaW5Ub2tlblJlcXVlc3QaIi53ZXJib3QudjEuUmV2b2tlSm9pblRva2VuUmVzcG9uc2USagoVRGVsZXRlR2F0ZXdheUluc3RhbmNlEicud2VyYm90LnYxLkRlbGV0ZUdhdGV3YXlJbnN0YW5jZVJlcXVlc3QaKC53ZXJib3QudjEuRGVsZXRlR2F0ZXdheUluc3RhbmNlUmVzcG9uc2UyVQoUR2F0ZXdheUVucm9sbFNlcnZpY2USPQoGRW5yb2xsEhgud2VyYm90LnYxLkVucm9sbFJlcXVlc3QaGS53ZXJib3QudjEuRW5yb2xsUmVzcG9uc2VCkwEKDWNvbS53ZXJib3QudjFCDEdhdGV3YXlQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("Chd3ZXJib3QvdjEvZ2F0ZXdheS5wcm90bxIJd2VyYm90LnYxIt8CCgdHYXRld2F5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGb25saW5lGAMgASgIEhIKCmNvbm5lY3RvcnMYBCADKAkSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJaW5zdGFuY2VzGAYgAygLMhoud2VyYm90LnYxLkdhdGV3YXlJbnN0YW5jZRITCgtzc2hfYWRkcmVzcxgHIAEoCRIQCghob3N0X2tleRgIIAEoCRIOCgZ3c191cmwYCSABKAkSEAoIZGVncmFkZWQYCiABKAgSDQoFcmVsYXkYCyABKAgSEQoJcmVsYXlfdXJsGAwgASgJEhMKC2FwcHNfZG9tYWluGA0gASgJEjcKE2FwcHNfY2VydF9ub3RfYWZ0ZXIYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wItACCg9HYXRld2F5SW5zdGFuY2USCgoCaWQYASABKAkSEAoIaG9zdG5hbWUYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRISCgpjb25uZWN0b3JzGAQgAygJEg4KBm9ubGluZRgFIAEoCBIwCgxsYXN0X3NlZW5fYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKD2NlcnRfZXhwaXJlc19hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJY2xpZW50X2lwGAggASgJEi4KCmNyZWF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB21vZHVsZXMYCiADKAkSFgoOdmVyc2lvbl9zdGF0dXMYCyABKAkSFwoPYWN0aXZlX3Nlc3Npb25zGAwgASgFItsBCglKb2luVG9rZW4SCgoCaWQYASABKAkSEAoIbWF4X3VzZXMYAiABKAUSDAoEdXNlcxgDIAEoBRIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyZXZva2VkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpjcmVhdGVkX2J5GAYgASgJEi4KCmNyZWF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIi8KFENyZWF0ZUdhdGV3YXlSZXF1ZXN0EhcKBG5hbWUYASABKAlCCbpIBnIEEAEYPyI8ChVDcmVhdGVHYXRld2F5UmVzcG9uc2USIwoHZ2F0ZXdheRgBIAEoCzISLndlcmJvdC52MS5HYXRld2F5IhUKE0xpc3RHYXRld2F5c1JlcXVlc3QiPAoUTGlzdEdhdGV3YXlzUmVzcG9uc2USJAoIZ2F0ZXdheXMYASADKAsyEi53ZXJib3QudjEuR2F0ZXdheSKDAQoUVXBkYXRlR2F0ZXdheVJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEh0KC3NzaF9hZGRyZXNzGAIgASgJQgi6SAVyAyisAhIYCgZ3c191cmwYAyABKAlCCLpIBXIDKIAQEhIKBXJlbGF5GAQgASgISACIAQFCCAoGX3JlbGF5IjwKFVVwZGF0ZUdhdGV3YXlSZXNwb25zZRIjCgdnYXRld2F5GAEgASgLMhIud2VyYm90LnYxLkdhdGV3YXkiLAoURGVsZXRlR2F0ZXdheVJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjUKFURlbGV0ZUdhdGV3YXlSZXNwb25zZRIcChRzZXNzaW9uc191bmNvbmZpcm1lZBgBIAEoBSKXAQoWQ3JlYXRlSm9pblRva2VuUmVxdWVzdBIcCgpnYXRld2F5X2lkGAEgASgJQgi6SAVyA7ABARJBCgpleHBpcmVzX2luGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uQhK6SA+qAQwiBQiA54QPMgMIkBwSHAoIbWF4X3VzZXMYAyABKAVCCrpIBxoFGOgHKAAiZAoXQ3JlYXRlSm9pblRva2VuUmVzcG9uc2USCgoCaWQYASABKAkSDQoFdG9rZW4YAiABKAkSLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiNQoVTGlzdEpvaW5Ub2tlbnNSZXF1ZXN0EhwKCmdhdGV3YXlfaWQYASABKAlCCLpIBXIDsAEBIj4KFkxpc3RKb2luVG9rZW5zUmVzcG9uc2USJAoGdG9rZW5zGAEgAygLMhQud2VyYm90LnYxLkpvaW5Ub2tlbiIuChZSZXZva2VKb2luVG9rZW5SZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIZChdSZXZva2VKb2luVG9rZW5SZXNwb25zZSI0ChxEZWxldGVHYXRld2F5SW5zdGFuY2VSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASI9Ch1EZWxldGVHYXRld2F5SW5zdGFuY2VSZXNwb25zZRIcChRzZXNzaW9uc191bmNvbmZpcm1lZBgBIAEoBSKQAQoUU2V0QXBwc0RvbWFpblJlcXVlc3QSHAoKZ2F0ZXdheV9pZBgBIAEoCUIIukgFcgOwAQESGgoGZG9tYWluGAIgASgJQgq6SAdyBRABGP0BEh0KCGNlcnRfcGVtGAMgASgJQgu6SAhyBhABKICABBIfCgdrZXlfcGVtGAQgASgJQg6AAQG6SAhyBhABKICAASI8ChVTZXRBcHBzRG9tYWluUmVzcG9uc2USIwoHZ2F0ZXdheRgBIAEoCzISLndlcmJvdC52MS5HYXRld2F5IjUKFURlbGV0ZUFwcHNDZXJ0UmVxdWVzdBIcCgpnYXRld2F5X2lkGAEgASgJQgi6SAVyA7ABASIYChZEZWxldGVBcHBzQ2VydFJlc3BvbnNlIqoBCg1FbnJvbGxSZXF1ZXN0Eh4KCmpvaW5fdG9rZW4YASABKAlCCrpIB3IFEAEYgAISGwoHY3NyX2RlchgCIAEoDEIKukgHegUQARiAIBIcCghob3N0bmFtZRgDIAEoCUIKukgHcgUQARj/ARIYCgd2ZXJzaW9uGAQgASgJQge6SARyAhhAEiQKCmNvbm5lY3RvcnMYBSADKAlCELpIDZIBChBAIgZyBBABGEAihQEKDkVucm9sbFJlc3BvbnNlEhIKCmdhdGV3YXlfaWQYASABKAkSEwoLaW5zdGFuY2VfaWQYAiABKAkSEAoIY2VydF9wZW0YAyABKAkSDgoGY2FfcGVtGAQgASgJEhIKCnR1bm5lbF91cmwYBSABKAkSFAoMaG9zdF9rZXlfcGVtGAYgASgJMv8GCg5HYXRld2F5U2VydmljZRJSCg1DcmVhdGVHYXRld2F5Eh8ud2VyYm90LnYxLkNyZWF0ZUdhdGV3YXlSZXF1ZXN0GiAud2VyYm90LnYxLkNyZWF0ZUdhdGV3YXlSZXNwb25zZRJPCgxMaXN0R2F0ZXdheXMSHi53ZXJib3QudjEuTGlzdEdhdGV3YXlzUmVxdWVzdBofLndlcmJvdC52MS5MaXN0R2F0ZXdheXNSZXNwb25zZRJSCg1VcGRhdGVHYXRld2F5Eh8ud2VyYm90LnYxLlVwZGF0ZUdhdGV3YXlSZXF1ZXN0GiAud2VyYm90LnYxLlVwZGF0ZUdhdGV3YXlSZXNwb25zZRJSCg1EZWxldGVHYXRld2F5Eh8ud2VyYm90LnYxLkRlbGV0ZUdhdGV3YXlSZXF1ZXN0GiAud2VyYm90LnYxLkRlbGV0ZUdhdGV3YXlSZXNwb25zZRJYCg9DcmVhdGVKb2luVG9rZW4SIS53ZXJib3QudjEuQ3JlYXRlSm9pblRva2VuUmVxdWVzdBoiLndlcmJvdC52MS5DcmVhdGVKb2luVG9rZW5SZXNwb25zZRJVCg5MaXN0Sm9pblRva2VucxIgLndlcmJvdC52MS5MaXN0Sm9pblRva2Vuc1JlcXVlc3QaIS53ZXJib3QudjEuTGlzdEpvaW5Ub2tlbnNSZXNwb25zZRJYCg9SZXZva2VKb2luVG9rZW4SIS53ZXJib3QudjEuUmV2b2tlSm9pblRva2VuUmVxdWVzdBoiLndlcmJvdC52MS5SZXZva2VKb2luVG9rZW5SZXNwb25zZRJqChVEZWxldGVHYXRld2F5SW5zdGFuY2USJy53ZXJib3QudjEuRGVsZXRlR2F0ZXdheUluc3RhbmNlUmVxdWVzdBooLndlcmJvdC52MS5EZWxldGVHYXRld2F5SW5zdGFuY2VSZXNwb25zZRJSCg1TZXRBcHBzRG9tYWluEh8ud2VyYm90LnYxLlNldEFwcHNEb21haW5SZXF1ZXN0GiAud2VyYm90LnYxLlNldEFwcHNEb21haW5SZXNwb25zZRJVCg5EZWxldGVBcHBzQ2VydBIgLndlcmJvdC52MS5EZWxldGVBcHBzQ2VydFJlcXVlc3QaIS53ZXJib3QudjEuRGVsZXRlQXBwc0NlcnRSZXNwb25zZTJVChRHYXRld2F5RW5yb2xsU2VydmljZRI9CgZFbnJvbGwSGC53ZXJib3QudjEuRW5yb2xsUmVxdWVzdBoZLndlcmJvdC52MS5FbnJvbGxSZXNwb25zZUKTAQoNY29tLndlcmJvdC52MUIMR2F0ZXdheVByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message werbot.v1.Gateway
@@ -57,7 +57,8 @@ export type Gateway = Message<"werbot.v1.Gateway"> & {
   sshAddress: string;
 
   /**
-   * pool host key in authorized_keys format
+   * pool host key in authorized_keys format; empty when the server cannot read
+   * it, and in the answer of CreateGateway: do not trust the pool on first use
    *
    * @generated from field: string host_key = 8;
    */
@@ -76,6 +77,34 @@ export type Gateway = Message<"werbot.v1.Gateway"> & {
    * @generated from field: bool degraded = 10;
    */
   degraded: boolean;
+
+  /**
+   * clients may reach the pool through the server
+   *
+   * @generated from field: bool relay = 11;
+   */
+  relay: boolean;
+
+  /**
+   * WebSocket URL of the relay; empty when relay is off
+   *
+   * @generated from field: string relay_url = 12;
+   */
+  relayUrl: string;
+
+  /**
+   * apps domain of the pool (<slug>.<apps_domain>); empty until set
+   *
+   * @generated from field: string apps_domain = 13;
+   */
+  appsDomain: string;
+
+  /**
+   * expiry of the wildcard certificate; unset without one
+   *
+   * @generated from field: google.protobuf.Timestamp apps_cert_not_after = 14;
+   */
+  appsCertNotAfter?: Timestamp | undefined;
 };
 
 /**
@@ -140,6 +169,20 @@ export type GatewayInstance = Message<"werbot.v1.GatewayInstance"> & {
    * @generated from field: repeated string modules = 10;
    */
   modules: string[];
+
+  /**
+   * "ok", "deprecated" or "unsupported"
+   *
+   * @generated from field: string version_status = 11;
+   */
+  versionStatus: string;
+
+  /**
+   * Sessions the instance runs, those of an instance without a link included.
+   *
+   * @generated from field: int32 active_sessions = 12;
+   */
+  activeSessions: number;
 };
 
 /**
@@ -282,6 +325,13 @@ export type UpdateGatewayRequest = Message<"werbot.v1.UpdateGatewayRequest"> & {
    * @generated from field: string ws_url = 3;
    */
   wsUrl: string;
+
+  /**
+   * Unset: unchanged.
+   *
+   * @generated from field: optional bool relay = 4;
+   */
+  relay?: boolean | undefined;
 };
 
 /**
@@ -326,9 +376,17 @@ export const DeleteGatewayRequestSchema: GenMessage<DeleteGatewayRequest> = /*@_
   messageDesc(file_werbot_v1_gateway, 9);
 
 /**
+ * The answer comes when the sessions of the instances have ended, after 10 seconds at most.
+ *
  * @generated from message werbot.v1.DeleteGatewayResponse
  */
 export type DeleteGatewayResponse = Message<"werbot.v1.DeleteGatewayResponse"> & {
+  /**
+   * Sessions whose end or recording had not arrived when the instances were deleted.
+   *
+   * @generated from field: int32 sessions_unconfirmed = 1;
+   */
+  sessionsUnconfirmed: number;
 };
 
 /**
@@ -480,9 +538,17 @@ export const DeleteGatewayInstanceRequestSchema: GenMessage<DeleteGatewayInstanc
   messageDesc(file_werbot_v1_gateway, 17);
 
 /**
+ * The answer comes when the sessions of the instance have ended, after 10 seconds at most.
+ *
  * @generated from message werbot.v1.DeleteGatewayInstanceResponse
  */
 export type DeleteGatewayInstanceResponse = Message<"werbot.v1.DeleteGatewayInstanceResponse"> & {
+  /**
+   * Sessions whose end or recording had not arrived when the instance was deleted.
+   *
+   * @generated from field: int32 sessions_unconfirmed = 1;
+   */
+  sessionsUnconfirmed: number;
 };
 
 /**
@@ -491,6 +557,91 @@ export type DeleteGatewayInstanceResponse = Message<"werbot.v1.DeleteGatewayInst
  */
 export const DeleteGatewayInstanceResponseSchema: GenMessage<DeleteGatewayInstanceResponse> = /*@__PURE__*/
   messageDesc(file_werbot_v1_gateway, 18);
+
+/**
+ * @generated from message werbot.v1.SetAppsDomainRequest
+ */
+export type SetAppsDomainRequest = Message<"werbot.v1.SetAppsDomainRequest"> & {
+  /**
+   * @generated from field: string gateway_id = 1;
+   */
+  gatewayId: string;
+
+  /**
+   * Apps domain of the pool; the certificate must cover *.<domain>.
+   *
+   * @generated from field: string domain = 2;
+   */
+  domain: string;
+
+  /**
+   * Certificate chain, leaf first.
+   *
+   * @generated from field: string cert_pem = 3;
+   */
+  certPem: string;
+
+  /**
+   * Private key of the leaf; sealed on the server, never returned.
+   *
+   * @generated from field: string key_pem = 4;
+   */
+  keyPem: string;
+};
+
+/**
+ * Describes the message werbot.v1.SetAppsDomainRequest.
+ * Use `create(SetAppsDomainRequestSchema)` to create a new message.
+ */
+export const SetAppsDomainRequestSchema: GenMessage<SetAppsDomainRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_gateway, 19);
+
+/**
+ * @generated from message werbot.v1.SetAppsDomainResponse
+ */
+export type SetAppsDomainResponse = Message<"werbot.v1.SetAppsDomainResponse"> & {
+  /**
+   * @generated from field: werbot.v1.Gateway gateway = 1;
+   */
+  gateway?: Gateway | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.SetAppsDomainResponse.
+ * Use `create(SetAppsDomainResponseSchema)` to create a new message.
+ */
+export const SetAppsDomainResponseSchema: GenMessage<SetAppsDomainResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_gateway, 20);
+
+/**
+ * @generated from message werbot.v1.DeleteAppsCertRequest
+ */
+export type DeleteAppsCertRequest = Message<"werbot.v1.DeleteAppsCertRequest"> & {
+  /**
+   * @generated from field: string gateway_id = 1;
+   */
+  gatewayId: string;
+};
+
+/**
+ * Describes the message werbot.v1.DeleteAppsCertRequest.
+ * Use `create(DeleteAppsCertRequestSchema)` to create a new message.
+ */
+export const DeleteAppsCertRequestSchema: GenMessage<DeleteAppsCertRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_gateway, 21);
+
+/**
+ * @generated from message werbot.v1.DeleteAppsCertResponse
+ */
+export type DeleteAppsCertResponse = Message<"werbot.v1.DeleteAppsCertResponse"> & {
+};
+
+/**
+ * Describes the message werbot.v1.DeleteAppsCertResponse.
+ * Use `create(DeleteAppsCertResponseSchema)` to create a new message.
+ */
+export const DeleteAppsCertResponseSchema: GenMessage<DeleteAppsCertResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_gateway, 22);
 
 /**
  * @generated from message werbot.v1.EnrollRequest
@@ -527,7 +678,7 @@ export type EnrollRequest = Message<"werbot.v1.EnrollRequest"> & {
  * Use `create(EnrollRequestSchema)` to create a new message.
  */
 export const EnrollRequestSchema: GenMessage<EnrollRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_gateway, 19);
+  messageDesc(file_werbot_v1_gateway, 23);
 
 /**
  * @generated from message werbot.v1.EnrollResponse
@@ -569,7 +720,7 @@ export type EnrollResponse = Message<"werbot.v1.EnrollResponse"> & {
  * Use `create(EnrollResponseSchema)` to create a new message.
  */
 export const EnrollResponseSchema: GenMessage<EnrollResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_gateway, 20);
+  messageDesc(file_werbot_v1_gateway, 24);
 
 /**
  * GatewayService manages gateway pools; owners and admins only.
@@ -640,6 +791,24 @@ export const GatewayService: GenService<{
     methodKind: "unary";
     input: typeof DeleteGatewayInstanceRequestSchema;
     output: typeof DeleteGatewayInstanceResponseSchema;
+  },
+  /**
+   * Owner or admin with a fresh MFA.
+   *
+   * @generated from rpc werbot.v1.GatewayService.SetAppsDomain
+   */
+  setAppsDomain: {
+    methodKind: "unary";
+    input: typeof SetAppsDomainRequestSchema;
+    output: typeof SetAppsDomainResponseSchema;
+  },
+  /**
+   * @generated from rpc werbot.v1.GatewayService.DeleteAppsCert
+   */
+  deleteAppsCert: {
+    methodKind: "unary";
+    input: typeof DeleteAppsCertRequestSchema;
+    output: typeof DeleteAppsCertResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_gateway, 0);

@@ -22,7 +22,7 @@ import (
 func (e recEnv) retentionEvents(t *testing.T, org uuid.UUID) []map[string]any {
 	t.Helper()
 	var data []map[string]any
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(data ORDER BY created_at, id), '[]') FROM audit_event
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(data ORDER BY created_at, id), '[]') FROM audit_event
 		WHERE org_id = $1 AND action = 'recording.retention'`, org).Scan(&data))
 	return data
 }
@@ -44,13 +44,13 @@ func skipped(t *testing.T, reg *metrics.Registry, reason string) string {
 // organization's retention elapsed when until is nil.
 func (e *lockEnv) expire(t *testing.T, until *time.Time) {
 	t.Helper()
-	e.exec(t, "UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", e.sid)
+	e.endedTwoDaysAgo(t)
 	e.exec(t, "UPDATE recording SET retain_until = $2 WHERE session_id = $1", e.sid, until)
 }
 
 func (e *lockEnv) retention(t *testing.T, store session.RecordingStore, reg *metrics.Registry) (int, error) {
 	t.Helper()
-	return session.ApplyRecordingRetention(t.Context(), e.pool, store, e.locks, time.Now(), reg)
+	return session.ApplyRecordingRetention(t.Context(), e.pool, session.StaticStores(store, "fs"), e.keys, e.locks, nil, time.Now(), reg)
 }
 
 func TestRetentionByRule(t *testing.T) {
@@ -105,6 +105,7 @@ func TestRetentionSkipsHeld(t *testing.T) {
 			e := newLockEnv(t)
 			e.locks.Add(tc.hook, off)
 			e.finished(t)
+			e.lockJob(t, "completed") // until then the recording is not due
 			past := time.Now().Add(-time.Hour)
 			e.expire(t, &past)
 			store, reg := &deleteLog{RecordingStore: e.mem}, metrics.NewRegistry()
@@ -154,18 +155,18 @@ func TestRetentionContinuesAfterFailure(t *testing.T) {
 		INSERT INTO recording (session_id, org_id, store) SELECT id, org_id, 'fs' FROM s`, e.f.OrgID)
 	store, reg := &failFirst{RecordingStore: e.store}, metrics.NewRegistry()
 
-	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, time.Now(), reg)
+	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, session.StaticStores(store, "fs"), e.keys, nil, nil, time.Now(), reg)
 	require.ErrorContains(t, err, "AccessDenied", "the pass reports the failure for a retry")
 	assert.Equal(t, 149, n, "the walk goes on after the failure")
 	_, rows := e.retentionCounts(t)
 	assert.Equal(t, 1, rows)
 	assert.Equal(t, `werbot_recording_retention_skipped_total{reason="failed"} 1`, skipped(t, reg, "failed"))
 	var failed int
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT coalesce(sum((data->>'failed')::int), 0) FROM audit_event
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT coalesce(sum((data->>'failed')::int), 0) FROM audit_event
 		WHERE org_id = $1 AND action = 'recording.retention'`, e.f.OrgID).Scan(&failed))
 	assert.Equal(t, 1, failed)
 
-	n, err = session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, time.Now(), reg)
+	n, err = session.ApplyRecordingRetention(t.Context(), e.pool, session.StaticStores(store, "fs"), e.keys, nil, nil, time.Now(), reg)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n, "the next pass tries it again")
 	assert.True(t, e.hasNoRecording(t, store.sid))
@@ -174,6 +175,6 @@ func TestRetentionContinuesAfterFailure(t *testing.T) {
 func (e recEnv) hasNoRecording(t *testing.T, sid uuid.UUID) bool {
 	t.Helper()
 	var ok bool
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT NOT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", sid).Scan(&ok))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT NOT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", sid).Scan(&ok))
 	return ok
 }

@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/profile.proto.
  */
 export const file_werbot_v1_profile: GenFile = /*@__PURE__*/
-  fileDesc("Chd3ZXJib3QvdjEvcHJvZmlsZS5wcm90bxIJd2VyYm90LnYxIhMKEUdldFByb2ZpbGVSZXF1ZXN0IjMKEkdldFByb2ZpbGVSZXNwb25zZRIdCgR1c2VyGAEgASgLMg8ud2VyYm90LnYxLlVzZXIicgoUVXBkYXRlUHJvZmlsZVJlcXVlc3QSGAoEbmFtZRgBIAEoCUIKukgHcgUQARiAARIZCgVlbWFpbBgCIAEoCUIKukgHcgUY/gFgARIlChBjdXJyZW50X3Bhc3N3b3JkGAMgASgJQgu6SAjYAQFyAxiAAiI2ChVVcGRhdGVQcm9maWxlUmVzcG9uc2USHQoEdXNlchgBIAEoCzIPLndlcmJvdC52MS5Vc2VyIl8KFUNoYW5nZVBhc3N3b3JkUmVxdWVzdBIkChBjdXJyZW50X3Bhc3N3b3JkGAEgASgJQgq6SAdyBRABGIACEiAKDG5ld19wYXNzd29yZBgCIAEoCUIKukgHcgUQDBiAAiIYChZDaGFuZ2VQYXNzd29yZFJlc3BvbnNlIh8KHVJlcXVlc3RBY2NvdW50RGVsZXRpb25SZXF1ZXN0IiAKHlJlcXVlc3RBY2NvdW50RGVsZXRpb25SZXNwb25zZSI6Ch1Db25maXJtQWNjb3VudERlbGV0aW9uUmVxdWVzdBIZCgV0b2tlbhgBIAEoCUIKukgHcgUQARiAASIgCh5Db25maXJtQWNjb3VudERlbGV0aW9uUmVzcG9uc2Uy5AMKDlByb2ZpbGVTZXJ2aWNlEkkKCkdldFByb2ZpbGUSHC53ZXJib3QudjEuR2V0UHJvZmlsZVJlcXVlc3QaHS53ZXJib3QudjEuR2V0UHJvZmlsZVJlc3BvbnNlElIKDVVwZGF0ZVByb2ZpbGUSHy53ZXJib3QudjEuVXBkYXRlUHJvZmlsZVJlcXVlc3QaIC53ZXJib3QudjEuVXBkYXRlUHJvZmlsZVJlc3BvbnNlElUKDkNoYW5nZVBhc3N3b3JkEiAud2VyYm90LnYxLkNoYW5nZVBhc3N3b3JkUmVxdWVzdBohLndlcmJvdC52MS5DaGFuZ2VQYXNzd29yZFJlc3BvbnNlEm0KFlJlcXVlc3RBY2NvdW50RGVsZXRpb24SKC53ZXJib3QudjEuUmVxdWVzdEFjY291bnREZWxldGlvblJlcXVlc3QaKS53ZXJib3QudjEuUmVxdWVzdEFjY291bnREZWxldGlvblJlc3BvbnNlEm0KFkNvbmZpcm1BY2NvdW50RGVsZXRpb24SKC53ZXJib3QudjEuQ29uZmlybUFjY291bnREZWxldGlvblJlcXVlc3QaKS53ZXJib3QudjEuQ29uZmlybUFjY291bnREZWxldGlvblJlc3BvbnNlQpMBCg1jb20ud2VyYm90LnYxQgxQcm9maWxlUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_werbot_v1_user]);
+  fileDesc("Chd3ZXJib3QvdjEvcHJvZmlsZS5wcm90bxIJd2VyYm90LnYxIhMKEUdldFByb2ZpbGVSZXF1ZXN0IkoKEkdldFByb2ZpbGVSZXNwb25zZRIdCgR1c2VyGAEgASgLMg8ud2VyYm90LnYxLlVzZXISFQoNcGVuZGluZ19lbWFpbBgCIAEoCSJyChRVcGRhdGVQcm9maWxlUmVxdWVzdBIYCgRuYW1lGAEgASgJQgq6SAdyBRABGIABEhkKBWVtYWlsGAIgASgJQgq6SAdyBRj+AWABEiUKEGN1cnJlbnRfcGFzc3dvcmQYAyABKAlCC7pICNgBAXIDGIACIk0KFVVwZGF0ZVByb2ZpbGVSZXNwb25zZRIdCgR1c2VyGAEgASgLMg8ud2VyYm90LnYxLlVzZXISFQoNcGVuZGluZ19lbWFpbBgCIAEoCSIaChhDYW5jZWxFbWFpbENoYW5nZVJlcXVlc3QiGwoZQ2FuY2VsRW1haWxDaGFuZ2VSZXNwb25zZSJfChVDaGFuZ2VQYXNzd29yZFJlcXVlc3QSJAoQY3VycmVudF9wYXNzd29yZBgBIAEoCUIKukgHcgUQARiAAhIgCgxuZXdfcGFzc3dvcmQYAiABKAlCCrpIB3IFEAwYgAIiGAoWQ2hhbmdlUGFzc3dvcmRSZXNwb25zZSIfCh1SZXF1ZXN0QWNjb3VudERlbGV0aW9uUmVxdWVzdCIgCh5SZXF1ZXN0QWNjb3VudERlbGV0aW9uUmVzcG9uc2UiOgodQ29uZmlybUFjY291bnREZWxldGlvblJlcXVlc3QSGQoFdG9rZW4YASABKAlCCrpIB3IFEAEYgAEiIAoeQ29uZmlybUFjY291bnREZWxldGlvblJlc3BvbnNlMsQECg5Qcm9maWxlU2VydmljZRJJCgpHZXRQcm9maWxlEhwud2VyYm90LnYxLkdldFByb2ZpbGVSZXF1ZXN0Gh0ud2VyYm90LnYxLkdldFByb2ZpbGVSZXNwb25zZRJSCg1VcGRhdGVQcm9maWxlEh8ud2VyYm90LnYxLlVwZGF0ZVByb2ZpbGVSZXF1ZXN0GiAud2VyYm90LnYxLlVwZGF0ZVByb2ZpbGVSZXNwb25zZRJeChFDYW5jZWxFbWFpbENoYW5nZRIjLndlcmJvdC52MS5DYW5jZWxFbWFpbENoYW5nZVJlcXVlc3QaJC53ZXJib3QudjEuQ2FuY2VsRW1haWxDaGFuZ2VSZXNwb25zZRJVCg5DaGFuZ2VQYXNzd29yZBIgLndlcmJvdC52MS5DaGFuZ2VQYXNzd29yZFJlcXVlc3QaIS53ZXJib3QudjEuQ2hhbmdlUGFzc3dvcmRSZXNwb25zZRJtChZSZXF1ZXN0QWNjb3VudERlbGV0aW9uEigud2VyYm90LnYxLlJlcXVlc3RBY2NvdW50RGVsZXRpb25SZXF1ZXN0Gikud2VyYm90LnYxLlJlcXVlc3RBY2NvdW50RGVsZXRpb25SZXNwb25zZRJtChZDb25maXJtQWNjb3VudERlbGV0aW9uEigud2VyYm90LnYxLkNvbmZpcm1BY2NvdW50RGVsZXRpb25SZXF1ZXN0Gikud2VyYm90LnYxLkNvbmZpcm1BY2NvdW50RGVsZXRpb25SZXNwb25zZUKTAQoNY29tLndlcmJvdC52MUIMUHJvZmlsZVByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_werbot_v1_user]);
 
 /**
  * @generated from message werbot.v1.GetProfileRequest
@@ -36,6 +36,15 @@ export type GetProfileResponse = Message<"werbot.v1.GetProfileResponse"> & {
    * @generated from field: werbot.v1.User user = 1;
    */
   user?: User | undefined;
+
+  /**
+   * The new email that waits for its confirmation link; empty for none. It
+   * waits in the same way when no link was sent, because the address is in use
+   * or belongs to the domain of another organization.
+   *
+   * @generated from field: string pending_email = 2;
+   */
+  pendingEmail: string;
 };
 
 /**
@@ -60,7 +69,11 @@ export type UpdateProfileRequest = Message<"werbot.v1.UpdateProfileRequest"> & {
   email: string;
 
   /**
-   * Required, and checked, only when email changes.
+   * Required, and checked, only when email changes. A new email takes effect
+   * only when the link mailed to it is followed (AuthService.ConfirmEmailChange).
+   * The answer does not say whether the address can be used: its owner gets a
+   * letter, with the link or with the news that somebody asked. At most 5
+   * requests an hour for an account, and 3 an hour and 6 a day for a mailbox.
    *
    * @generated from field: string current_password = 3;
    */
@@ -82,6 +95,13 @@ export type UpdateProfileResponse = Message<"werbot.v1.UpdateProfileResponse"> &
    * @generated from field: werbot.v1.User user = 1;
    */
   user?: User | undefined;
+
+  /**
+   * As GetProfileResponse.pending_email, after the update.
+   *
+   * @generated from field: string pending_email = 2;
+   */
+  pendingEmail: string;
 };
 
 /**
@@ -90,6 +110,32 @@ export type UpdateProfileResponse = Message<"werbot.v1.UpdateProfileResponse"> &
  */
 export const UpdateProfileResponseSchema: GenMessage<UpdateProfileResponse> = /*@__PURE__*/
   messageDesc(file_werbot_v1_profile, 3);
+
+/**
+ * @generated from message werbot.v1.CancelEmailChangeRequest
+ */
+export type CancelEmailChangeRequest = Message<"werbot.v1.CancelEmailChangeRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.CancelEmailChangeRequest.
+ * Use `create(CancelEmailChangeRequestSchema)` to create a new message.
+ */
+export const CancelEmailChangeRequestSchema: GenMessage<CancelEmailChangeRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_profile, 4);
+
+/**
+ * @generated from message werbot.v1.CancelEmailChangeResponse
+ */
+export type CancelEmailChangeResponse = Message<"werbot.v1.CancelEmailChangeResponse"> & {
+};
+
+/**
+ * Describes the message werbot.v1.CancelEmailChangeResponse.
+ * Use `create(CancelEmailChangeResponseSchema)` to create a new message.
+ */
+export const CancelEmailChangeResponseSchema: GenMessage<CancelEmailChangeResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_profile, 5);
 
 /**
  * @generated from message werbot.v1.ChangePasswordRequest
@@ -111,7 +157,7 @@ export type ChangePasswordRequest = Message<"werbot.v1.ChangePasswordRequest"> &
  * Use `create(ChangePasswordRequestSchema)` to create a new message.
  */
 export const ChangePasswordRequestSchema: GenMessage<ChangePasswordRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_profile, 4);
+  messageDesc(file_werbot_v1_profile, 6);
 
 /**
  * @generated from message werbot.v1.ChangePasswordResponse
@@ -124,7 +170,7 @@ export type ChangePasswordResponse = Message<"werbot.v1.ChangePasswordResponse">
  * Use `create(ChangePasswordResponseSchema)` to create a new message.
  */
 export const ChangePasswordResponseSchema: GenMessage<ChangePasswordResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_profile, 5);
+  messageDesc(file_werbot_v1_profile, 7);
 
 /**
  * @generated from message werbot.v1.RequestAccountDeletionRequest
@@ -137,7 +183,7 @@ export type RequestAccountDeletionRequest = Message<"werbot.v1.RequestAccountDel
  * Use `create(RequestAccountDeletionRequestSchema)` to create a new message.
  */
 export const RequestAccountDeletionRequestSchema: GenMessage<RequestAccountDeletionRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_profile, 6);
+  messageDesc(file_werbot_v1_profile, 8);
 
 /**
  * @generated from message werbot.v1.RequestAccountDeletionResponse
@@ -150,7 +196,7 @@ export type RequestAccountDeletionResponse = Message<"werbot.v1.RequestAccountDe
  * Use `create(RequestAccountDeletionResponseSchema)` to create a new message.
  */
 export const RequestAccountDeletionResponseSchema: GenMessage<RequestAccountDeletionResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_profile, 7);
+  messageDesc(file_werbot_v1_profile, 9);
 
 /**
  * @generated from message werbot.v1.ConfirmAccountDeletionRequest
@@ -167,7 +213,7 @@ export type ConfirmAccountDeletionRequest = Message<"werbot.v1.ConfirmAccountDel
  * Use `create(ConfirmAccountDeletionRequestSchema)` to create a new message.
  */
 export const ConfirmAccountDeletionRequestSchema: GenMessage<ConfirmAccountDeletionRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_profile, 8);
+  messageDesc(file_werbot_v1_profile, 10);
 
 /**
  * @generated from message werbot.v1.ConfirmAccountDeletionResponse
@@ -180,7 +226,7 @@ export type ConfirmAccountDeletionResponse = Message<"werbot.v1.ConfirmAccountDe
  * Use `create(ConfirmAccountDeletionResponseSchema)` to create a new message.
  */
 export const ConfirmAccountDeletionResponseSchema: GenMessage<ConfirmAccountDeletionResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_profile, 9);
+  messageDesc(file_werbot_v1_profile, 11);
 
 /**
  * @generated from service werbot.v1.ProfileService
@@ -201,6 +247,16 @@ export const ProfileService: GenService<{
     methodKind: "unary";
     input: typeof UpdateProfileRequestSchema;
     output: typeof UpdateProfileResponseSchema;
+  },
+  /**
+   * Ends the email change that waits for its link, if there is one.
+   *
+   * @generated from rpc werbot.v1.ProfileService.CancelEmailChange
+   */
+  cancelEmailChange: {
+    methodKind: "unary";
+    input: typeof CancelEmailChangeRequestSchema;
+    output: typeof CancelEmailChangeResponseSchema;
   },
   /**
    * @generated from rpc werbot.v1.ProfileService.ChangePassword

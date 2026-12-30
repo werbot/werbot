@@ -18,7 +18,8 @@ import (
 // TestMigrations21: remote MCP columns, composite same-org keys, plan approvals
 // and internal stream tickets; 00340–00342 go down to 00320 and up again.
 func TestMigrations21(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "a21")
@@ -143,7 +144,7 @@ func TestMigrations21(t *testing.T) {
 	})
 
 	t.Run("goose down and up", func(t *testing.T) {
-		sqlDB := stdlib.OpenDBFromPool(pool)
+		sqlDB := stdlib.OpenDBFromPool(owner)
 		defer func() { _ = sqlDB.Close() }()
 		p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 		require.NoError(t, err)

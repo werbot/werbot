@@ -68,7 +68,7 @@ func (s *Service) RecordToolCall(ctx context.Context, p principal.Principal, in 
 		in.Traceparent = ""
 	}
 	var id uuid.UUID
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		if err := toolCallGate(ctx, st, p.OrgID, *p.RunID); err != nil {
 			return err
 		}
@@ -99,7 +99,7 @@ func toolArguments(in ToolCallInput) ([]byte, error) {
 
 // toolCallGate locks the run and refuses a call of an inactive run; the
 // insert after it refuses one over MaxToolCallsPerRun.
-func toolCallGate(ctx context.Context, st Store, orgID, runID uuid.UUID) error {
+func toolCallGate(ctx context.Context, st *dbq.Queries, orgID, runID uuid.UUID) error {
 	active, err := st.ToolCallGate(ctx, dbq.ToolCallGateParams{OrgID: orgID, ID: runID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

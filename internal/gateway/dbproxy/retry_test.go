@@ -123,6 +123,20 @@ func TestRetryApprovalUnavailable(t *testing.T) {
 	assert.Equal(t, "approval unavailable, try again later", v.Message)
 }
 
+// Past the limit of approval requests the operation does not run, and its text does not say
+// that somebody denied it; the next request may pass.
+func TestRetryApprovalLimited(t *testing.T) {
+	_, a, g := retryEnv(t, "approved")
+	a.err = gateway.ErrTooManyApprovals
+	v := retry(t, g, query("update t set a = 1"))
+	assert.False(t, v.Allow)
+	assert.Empty(t, v.ApprovalID)
+	assert.Equal(t, "werbot: query not run: too many approval requests, try again in a minute", dbproxy.DeniedText(v))
+	assert.Equal(t, "werbot: query denied: approval denied", dbproxy.DeniedText(dbproxy.Refused(v, "approval denied")))
+	a.err = nil
+	assert.True(t, retry(t, g, query("update t set a = 1")).Allow)
+}
+
 func TestRetryApprovalTooLong(t *testing.T) {
 	e, a, g := retryEnv(t, "approved")
 	long := "update t set a = '" + strings.Repeat("x", 16384) + "'"

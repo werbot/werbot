@@ -16,7 +16,7 @@ func TestRoleLogsInAndIsDropped(t *testing.T) {
 	t.Run("role", func(t *testing.T) {
 		var password string
 		name, password = dbtest.Role(t, "NOINHERIT")
-		_, err := pool.Exec(t.Context(), "create table g (x int); grant select on g to "+name)
+		_, err := dbtest.OwnerPool(t, pool).Exec(t.Context(), "create table g (x int); grant select on g to "+name)
 		require.NoError(t, err)
 		cfg, err := pgx.ParseConfig(url)
 		require.NoError(t, err)

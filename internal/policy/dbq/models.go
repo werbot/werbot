@@ -82,6 +82,35 @@ type AgentToolCall struct {
 	Source      string
 }
 
+type AppLoginCode struct {
+	CodeHash      []byte
+	StateHash     []byte
+	OrgID         uuid.UUID
+	UserID        uuid.UUID
+	ResourceID    uuid.UUID
+	GatewayID     uuid.UUID
+	UserSessionID uuid.UUID
+	ExpiresAt     time.Time
+	UsedAt        *time.Time
+	CreatedAt     time.Time
+}
+
+type AppSession struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	UserID        uuid.UUID
+	ResourceID    uuid.UUID
+	GatewayID     uuid.UUID
+	TokenHash     []byte
+	UserSessionID *uuid.UUID
+	CliSessionID  *uuid.UUID
+	AgentRunID    *uuid.UUID
+	CreatedAt     time.Time
+	LastSeenAt    time.Time
+	ExpiresAt     time.Time
+	RevokedAt     *time.Time
+}
+
 type Approval struct {
 	ID                uuid.UUID
 	OrgID             uuid.UUID
@@ -226,6 +255,7 @@ type CliSession struct {
 	RevokedAt         *time.Time
 	RevokeReason      *string
 	AgentID           *uuid.UUID
+	IdpBound          bool
 }
 
 type CommandClassRule struct {
@@ -283,6 +313,8 @@ type Gateway struct {
 	CreatedAt         time.Time
 	SshAddress        string
 	WsUrl             string
+	Relay             bool
+	AppsDomain        string
 }
 
 type GatewayInstance struct {
@@ -299,6 +331,7 @@ type GatewayInstance struct {
 	ClientIp       *netip.Addr
 	CreatedAt      time.Time
 	Modules        []string
+	RemovingAt     *time.Time
 }
 
 type GatewayJoinToken struct {
@@ -312,6 +345,16 @@ type GatewayJoinToken struct {
 	RevokedAt *time.Time
 	CreatedBy *uuid.UUID
 	CreatedAt time.Time
+}
+
+type GatewayTlsCert struct {
+	GatewayID     uuid.UUID
+	OrgID         uuid.UUID
+	CertPem       string
+	KeyCiphertext []byte
+	KeyID         string
+	NotAfter      time.Time
+	UpdatedAt     time.Time
 }
 
 type GeoipDb struct {
@@ -358,11 +401,19 @@ type IdpOidc struct {
 }
 
 type Installation struct {
-	ID           uuid.UUID
-	CreatedAt    time.Time
-	ActiveUsers  int32
-	ActiveAgents int32
-	UsageAt      *time.Time
+	ID                uuid.UUID
+	CreatedAt         time.Time
+	ActiveUsers       int32
+	ActiveAgents      int32
+	UsageAt           *time.Time
+	OrgCreation       string
+	GatewayMinVersion string
+	ResealedKeyID     *string
+	SetupAt           *time.Time
+	BoundTo           []byte
+	Stopped           []byte
+	XidOffset         int64
+	XidCluster        *string
 }
 
 type IpBlocklist struct {
@@ -432,6 +483,9 @@ type Membership struct {
 	DisabledAt        *time.Time
 	DisabledReason    *string
 	SessionsRevokedAt *time.Time
+	ExpiresAt         *time.Time
+	SupportRequestID  *uuid.UUID
+	EnabledAt         *time.Time
 }
 
 type MfaChallenge struct {
@@ -479,22 +533,26 @@ type MfaVerification struct {
 }
 
 type OauthAuthRequest struct {
-	ID             uuid.UUID
-	ClientID       string
-	RedirectUri    string
-	CodeChallenge  string
-	Scopes         []string
-	State          string
-	ClientHostname string
-	ClientIp       *netip.Addr
-	UserID         *uuid.UUID
-	OrgID          *uuid.UUID
-	CodeHash       []byte
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
-	Resource       *string
-	ClientKind     string
-	AgentID        *uuid.UUID
+	ID              uuid.UUID
+	ClientID        string
+	RedirectUri     string
+	CodeChallenge   string
+	Scopes          []string
+	State           string
+	ClientHostname  string
+	ClientIp        *netip.Addr
+	UserID          *uuid.UUID
+	OrgID           *uuid.UUID
+	CodeHash        []byte
+	ExpiresAt       time.Time
+	CreatedAt       time.Time
+	Resource        *string
+	ClientKind      string
+	AgentID         *uuid.UUID
+	OrgHint         string
+	IdpBound        bool
+	ApprovedSession *uuid.UUID
+	Nonce           *string
 }
 
 type OauthClientMetadatum struct {
@@ -506,19 +564,22 @@ type OauthClientMetadatum struct {
 }
 
 type OauthDeviceCode struct {
-	ID             uuid.UUID
-	DeviceCodeHash []byte
-	UserCode       string
-	ClientID       string
-	Scopes         []string
-	ClientHostname string
-	ClientIp       *netip.Addr
-	UserID         *uuid.UUID
-	OrgID          *uuid.UUID
-	Status         string
-	LastPollAt     *time.Time
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
+	ID              uuid.UUID
+	DeviceCodeHash  []byte
+	UserCode        string
+	ClientID        string
+	Scopes          []string
+	ClientHostname  string
+	ClientIp        *netip.Addr
+	UserID          *uuid.UUID
+	OrgID           *uuid.UUID
+	Status          string
+	LastPollAt      *time.Time
+	ExpiresAt       time.Time
+	CreatedAt       time.Time
+	OrgHint         string
+	IdpBound        bool
+	ApprovedSession *uuid.UUID
 }
 
 type OauthSigningKey struct {
@@ -540,6 +601,19 @@ type OauthSigningKey struct {
 	RotationStartedAt *time.Time
 	CryptoCiphertext  []byte
 	CryptoKeyID       *string
+}
+
+type OidcAppClient struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	ResourceID       uuid.UUID
+	ClientID         string
+	SecretCiphertext []byte
+	KeyID            string
+	RedirectUris     []string
+	Pkce             bool
+	CreatedAt        time.Time
+	RotatedAt        *time.Time
 }
 
 type OneTimeToken struct {
@@ -575,6 +649,48 @@ type OrgCa struct {
 	NextKeyRef        *string
 }
 
+type OrgDomain struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	Domain       string
+	Token        string
+	VerifiedAt   *time.Time
+	CheckedAt    *time.Time
+	MissingSince *time.Time
+	CreatedAt    time.Time
+}
+
+type OrgExport struct {
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RequestedBy       *uuid.UUID
+	Status            string
+	Store             *string
+	EncKey            *string
+	ObjectKey         *string
+	Bytes             int64
+	SkippedRecordings int32
+	FailureCode       *string
+	ExpiresAt         *time.Time
+	CreatedAt         time.Time
+	ReplacedBy        *uuid.UUID
+}
+
+type OrgKey struct {
+	OrgID     uuid.UUID
+	Wrapped   []byte
+	WrapKeyID string
+	CreatedAt time.Time
+}
+
+type OrgLimit struct {
+	OrgID     uuid.UUID
+	Limit     string
+	Value     int64
+	SetBy     string
+	UpdatedAt time.Time
+}
+
 type OrgSetting struct {
 	OrgID                   uuid.UUID
 	CliSessionTtl           pgtype.Interval
@@ -593,12 +709,34 @@ type OrgSetting struct {
 	LlmModel                string
 	LlmApiKeyCiphertext     []byte
 	LlmKeyID                *string
+	SsoEnforced             bool
+	SupportEmergencyAccess  string
+	MspAccess               string
+}
+
+type OrgStorage struct {
+	OrgID            uuid.UUID
+	Endpoint         string
+	Bucket           string
+	Prefix           string
+	Region           string
+	AccessKey        string
+	SecretCiphertext []byte
+	SecretKeyID      string
+	VerifiedAt       time.Time
+	UpdatedAt        time.Time
 }
 
 type Organization struct {
-	ID        uuid.UUID
-	Name      string
-	CreatedAt time.Time
+	ID             uuid.UUID
+	Name           string
+	CreatedAt      time.Time
+	State          string
+	PurgeAfter     *time.Time
+	DeletedBy      *uuid.UUID
+	PurgeStartedAt *time.Time
+	PurgeReport    []byte
+	ParentID       *uuid.UUID
 }
 
 type PathRule struct {
@@ -654,6 +792,10 @@ type Recording struct {
 	ChunkVersions     []string
 	ManifestVersion   *string
 	RetainUntil       *time.Time
+	EncVersion        int16
+	EncKey            *string
+	DeletingAt        *time.Time
+	IncompleteAt      *time.Time
 }
 
 type Resource struct {
@@ -689,6 +831,8 @@ type ResourceHealth struct {
 	Ok                bool
 	Error             string
 	CheckedAt         time.Time
+	Warnings          []string
+	Version           string
 }
 
 type ResourceHostKey struct {
@@ -734,6 +878,17 @@ type ResourceSchedule struct {
 	OrgID      uuid.UUID
 	Weekday    int16
 	Hour       int16
+}
+
+type SamlIdpKey struct {
+	OrgID             uuid.UUID
+	CertPem           string
+	KeyCiphertext     []byte
+	KeyID             string
+	NextCertPem       *string
+	NextKeyCiphertext []byte
+	NextKeyID         *string
+	RotatedAt         *time.Time
 }
 
 type SecretStore struct {
@@ -792,6 +947,10 @@ type Session struct {
 	TerminateReason      *string
 	Transport            string
 	Queries              int64
+	SupportRequestID     *uuid.UUID
+	LostAt               *time.Time
+	AppSessionID         *uuid.UUID
+	ParentID             *uuid.UUID
 }
 
 type SigningKey struct {
@@ -841,6 +1000,28 @@ type StreamTicket struct {
 	ToolCallID        *uuid.UUID
 }
 
+type SupportAccessRequest struct {
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	RequestedBy    *uuid.UUID
+	RequesterName  string
+	RequesterEmail string
+	Reason         string
+	Ticket         string
+	Role           string
+	Duration       pgtype.Interval
+	Emergency      bool
+	Status         string
+	DecidedBy      *uuid.UUID
+	DecidedAt      *time.Time
+	StartedAt      *time.Time
+	ExpiresAt      time.Time
+	CreatedAt      time.Time
+	MailFailedAt   *time.Time
+	GrantedTo      *uuid.UUID
+	MspName        string
+}
+
 type Team struct {
 	ID        uuid.UUID
 	OrgID     uuid.UUID
@@ -873,6 +1054,13 @@ type TotpSecret struct {
 	LastStep    int64
 }
 
+type UsageDaily struct {
+	OrgID     uuid.UUID
+	Day       pgtype.Date
+	Kind      string
+	SubjectID uuid.UUID
+}
+
 type User struct {
 	ID              uuid.UUID
 	Email           string
@@ -882,6 +1070,7 @@ type User struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	EmailVerifiedAt *time.Time
+	InstanceAdmin   bool
 }
 
 type UserIdpLink struct {
@@ -905,6 +1094,7 @@ type UserSession struct {
 	Ip         *netip.Addr
 	UserAgent  string
 	MfaAt      *time.Time
+	IdpBound   bool
 }
 
 type UserSshKey struct {
@@ -914,6 +1104,7 @@ type UserSshKey struct {
 	PublicKey         string
 	FingerprintSha256 string
 	CreatedAt         time.Time
+	BoundOrgID        *uuid.UUID
 }
 
 type WebauthnCeremony struct {

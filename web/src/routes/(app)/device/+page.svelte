@@ -10,12 +10,19 @@
 	import { oauthConsent } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import type { LookupDeviceCodeResponse } from '#lib/gen/werbot/v1/oauth_pb.js';
+	import OrgHintGate from '#lib/orgs/OrgHintGate.svelte';
+	import { enterConsent, loadConsentTarget, type ConsentTarget } from '#lib/orgs/switch.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	let userCode = $state(page.url.searchParams.get('user_code') ?? '');
 	let client = $state<LookupDeviceCodeResponse>();
 	let outcome = $state<'done' | 'denied'>();
 	let busy = $state(false);
+	// werbot login --device --org: approved only in the organization it names
+	let target = $state<ConsentTarget>({ kind: 'here' });
 
 	// a mistyped, expired or answered code is NotFound; a malformed one InvalidArgument
 	function fail(e: unknown) {
@@ -27,16 +34,30 @@
 		e?.preventDefault();
 		busy = true;
 		try {
-			client = await oauthConsent.lookupDeviceCode({ userCode });
+			const found = await oauthConsent.lookupDeviceCode({ userCode });
+			target = await loadConsentTarget(found.orgHint, data.session.organization);
+			client = found;
 		} catch (err) {
 			fail(err);
 		}
 		busy = false;
 	}
 
+	// switches to the organization the code names first (enterConsent); the
+	// identity provider of that organization brings the browser back with the code
+	async function enter(): Promise<boolean> {
+		const entered = await enterConsent(target, '/device?user_code=' + encodeURIComponent(userCode), () => oauthConsent.lookupDeviceCode({ userCode }));
+		if (entered.request) {
+			client = entered.request;
+			target = { kind: 'here' };
+		}
+		return entered.approve;
+	}
+
 	async function decide(approve: boolean) {
 		busy = true;
 		try {
+			if (approve && !(await enter())) return void (busy = false);
 			await (approve ? oauthConsent.approveDeviceCode({ userCode }) : oauthConsent.denyDeviceCode({ userCode }));
 			outcome = approve ? 'done' : 'denied';
 		} catch (e) {
@@ -59,15 +80,17 @@
 	{:else if outcome === 'denied'}
 		<Banner tone="info">{m.device_denied()}</Banner>
 	{:else if client}
-		<ClientCard
-			{client}
-			hint={m.device_hint}
-			approve={m.device_approve()}
-			deny={m.device_deny()}
-			{busy}
-			onapprove={() => decide(true)}
-			ondeny={() => decide(false)}
-		/>
+		<OrgHintGate {target}>
+			<ClientCard
+				{client}
+				hint={m.device_hint}
+				approve={m.device_approve()}
+				deny={m.device_deny()}
+				{busy}
+				onapprove={() => decide(true)}
+				ondeny={() => decide(false)}
+			/>
+		</OrgHintGate>
 	{:else}
 		<SettingsCard>
 			<form onsubmit={lookup}>

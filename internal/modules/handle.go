@@ -6,9 +6,11 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
 // connectPrefix is the Connect namespace of every module service.
@@ -47,10 +49,13 @@ func (m *module) guard(next http.Handler) http.Handler {
 	})
 }
 
-// admit refuses a request of an unlicensed module and, on Connect paths, an
-// agent token, a caller who must enroll a second factor first (the module
-// handlers run without the core interceptors) and a mutating procedure once
-// the license no longer allows configuration.
+// admit refuses a request of a module that is not granted to the caller's
+// organization, unless servedWithoutFeature lets it through (without a caller,
+// on a public path: not licensed; the module checks Host.Grant once it knows
+// the organization) and, on Connect paths, an agent token, a caller who must
+// enroll a second factor first (the module handlers run without the core
+// interceptors) and a mutating procedure once the license or the plan no
+// longer allows configuration.
 //
 // Through the server (app.Run) an agent token never gets here: agentRoutes
 // (internal/app/agents.go), inside identity.Middleware and in front of the
@@ -60,14 +65,20 @@ func (m *module) guard(next http.Handler) http.Handler {
 // depth: the host refuses agent tokens on its own, whatever mounts its mux
 // (TestHandleAgentToken).
 func (m *module) admit(r *http.Request) *connect.Error {
-	g := m.grant()
-	if !g.Enforce {
+	var g sdk.Grant
+	p, signedIn := principal.From(r.Context())
+	if signedIn {
+		g = m.orgGrant(r.Context(), p.OrgID)
+	} else {
+		g = m.grant()
+	}
+	if !g.Enforce && !m.servedWithoutFeature(p.OrgID, r.URL.Path) {
 		return connect.NewError(connect.CodePermissionDenied, errNotLicensed)
 	}
 	if !strings.HasPrefix(r.URL.Path, connectPrefix) {
 		return nil
 	}
-	if p, ok := principal.From(r.Context()); ok {
+	if signedIn {
 		if p.IsAgent() {
 			return connect.NewError(connect.CodePermissionDenied, errAgent)
 		}
@@ -79,4 +90,15 @@ func (m *module) admit(r *http.Request) *connect.Error {
 		return connect.NewError(connect.CodeFailedPrecondition, errExpired)
 	}
 	return nil
+}
+
+// servedWithoutFeature reports whether the procedure path is served to orgID
+// although the module is not granted to it: the option without_feature opens
+// it where the license grants the module and only the plan of orgID lacks it.
+// The handler gets an empty Host.Grant and only reads or removes. A procedure
+// that is mutating too stays closed.
+func (m *module) servedWithoutFeature(orgID uuid.UUID, path string) bool {
+	cfg := &m.host.cfg
+	return orgID != uuid.Nil && strings.HasPrefix(path, connectPrefix) &&
+		cfg.WithoutFeature[path] && !cfg.Mutating[path] && m.grant().Enforce
 }

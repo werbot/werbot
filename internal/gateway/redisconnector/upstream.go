@@ -40,7 +40,8 @@ type login struct {
 type dbConn struct {
 	nc net.Conn
 	r  *bufio.Reader
-	w  *bufio.Writer
+	in *gateway.Input
+	w  *bufio.Writer      // to in
 	ra *dbproxy.ReadAhead // of the session's replies; nil: none
 }
 
@@ -64,7 +65,8 @@ func dialDB(ctx context.Context, dial func(ctx context.Context, network, addr st
 		tc := tls.Client(nc, tlsCfg)
 		err, nc = tc.HandshakeContext(ctx), tc
 	}
-	d := &dbConn{nc: nc, r: bufio.NewReaderSize(nc, bufSize), w: bufio.NewWriterSize(nc, bufSize)}
+	in := gateway.NewInput(nc)
+	d := &dbConn{nc: nc, r: bufio.NewReaderSize(nc, bufSize), in: in, w: bufio.NewWriterSize(in, bufSize)}
 	if err == nil {
 		err = d.login(l)
 	}
@@ -142,9 +144,9 @@ func (d *dbConn) send(p []byte) error {
 }
 
 // readAhead is a reader of the replies that reads the connection ahead on
-// its own goroutine (dbproxy.ReadAhead); close ends it.
-func (d *dbConn) readAhead() *bufio.Reader {
-	d.ra = dbproxy.NewReadAhead(d.r)
+// its own goroutine (dbproxy.ReadAhead) and tells p; close ends it.
+func (d *dbConn) readAhead(p *pace) *bufio.Reader {
+	d.ra = dbproxy.NewReadAhead(pacedReader{d.r, p})
 	return bufio.NewReaderSize(d.ra, bufSize)
 }
 

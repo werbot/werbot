@@ -98,7 +98,7 @@ func TestE2EShellExecForward(t *testing.T) {
 	_, instanceID, _ := instanceIdentity(t, s.gwData)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var total, closed int
-		require.NoError(c, s.pool.QueryRow(context.Background(), `SELECT count(*), count(*) FILTER (WHERE end_reason = 'closed'
+		require.NoError(c, s.sys.QueryRow(context.Background(), `SELECT count(*), count(*) FILTER (WHERE end_reason = 'closed'
 			AND gateway_id = $1 AND gateway_instance_id = $2) FROM session`, s.gatewayID, instanceID).Scan(&total, &closed))
 		assert.Equal(c, 3, total)
 		assert.Equal(c, 3, closed, "exec, shell and forward ended as closed on this pool and instance")
@@ -131,7 +131,7 @@ func TestE2EDenies(t *testing.T) {
 	}
 	noRules := func(t *testing.T) { setRules(t, &werbotv1.SetResourceRulesRequest{}) }
 	exec := func(t *testing.T, sql string) {
-		_, err := s.pool.Exec(ctx, sql)
+		_, err := s.sys.Exec(ctx, sql)
 		require.NoError(t, err)
 	}
 	for _, tc := range []struct {
@@ -178,7 +178,7 @@ func TestE2EHostKeyMismatch(t *testing.T) {
 	require.NoError(t, err)
 	foreign, err := gossh.NewPublicKey(pub)
 	require.NoError(t, err)
-	_, err = s.pool.Exec(context.Background(), `INSERT INTO resource_host_key (resource_id, org_id, key_type, public_key, fingerprint_sha256)
+	_, err = s.sys.Exec(context.Background(), `INSERT INTO resource_host_key (resource_id, org_id, key_type, public_key, fingerprint_sha256)
 		SELECT id, org_id, $2, $3, $4 FROM resource WHERE id = $1`,
 		id, foreign.Type(), string(gossh.MarshalAuthorizedKey(foreign)), gossh.FingerprintSHA256(foreign))
 	require.NoError(t, err)
@@ -192,7 +192,7 @@ func TestE2EHostKeyMismatch(t *testing.T) {
 	assert.Contains(t, out, "SSH host key mismatch")
 	assert.Equal(t, 1, code)
 	var pinned string
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT fingerprint_sha256 FROM resource_host_key WHERE resource_id = $1", id).Scan(&pinned))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT fingerprint_sha256 FROM resource_host_key WHERE resource_id = $1", id).Scan(&pinned))
 	assert.Equal(t, gossh.FingerprintSHA256(foreign), pinned, "the pinned key is kept")
 }
 
@@ -203,7 +203,7 @@ func TestE2EHostKeyRepinnedAfterClear(t *testing.T) {
 	id := s.addResource(t, "srv", "ssh")
 	pinned := func() bool {
 		var n int
-		require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT count(*) FROM resource_host_key WHERE resource_id = $1", id).Scan(&n))
+		require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT count(*) FROM resource_host_key WHERE resource_id = $1", id).Scan(&n))
 		return n == 1
 	}
 	connected := func() bool {
@@ -224,7 +224,7 @@ func TestE2EHostKeyRepinnedAfterClear(t *testing.T) {
 	// again waits out the debounce: the snapshot its pin triggers is built
 	// before the next DELETE, or it would be built without the pin again.
 	require.Eventually(t, func() bool {
-		_, err := s.pool.Exec(context.Background(), "DELETE FROM resource_host_key WHERE resource_id = $1", id)
+		_, err := s.sys.Exec(context.Background(), "DELETE FROM resource_host_key WHERE resource_id = $1", id)
 		require.NoError(t, err)
 		if connected() && !pinned() {
 			return true

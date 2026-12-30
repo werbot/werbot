@@ -62,7 +62,7 @@ func (c *clientSide) describe(n int, src io.Reader) error {
 	if m.Decode(body) == nil {
 		it.desc = c.describedDesc(m)
 	}
-	if err := c.q.push(it); err != nil {
+	if err := c.push(it, n); err != nil {
 		return err
 	}
 	return c.passOn('D', n, bytes.NewReader(body))

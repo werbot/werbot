@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/gen/gateway/v1/gatewayv1connect"
@@ -55,6 +56,8 @@ type fakeTunnel struct {
 	rec        recCalls // the spool RPCs, tunnel_fake_rec_test.go
 	csrs       [][]byte
 	startCalls int
+	startedAt  time.Time            // the last StartSession arrived
+	accessLeft *durationpb.Duration // of the support access in a StartSession answer; nil: the field is not there
 	unaryIP    []string
 }
 
@@ -138,6 +141,8 @@ func (f *fakeTunnel) AuthenticateUser(_ context.Context, r *connect.Request[gate
 func (f *fakeTunnel) StartSession(ctx context.Context, r *connect.Request[gatewayv1.StartSessionRequest]) (*connect.Response[gatewayv1.StartSessionResponse], error) {
 	f.mu.Lock()
 	f.startCalls++
+	f.startedAt = time.Now()
+	left := f.accessLeft
 	f.mu.Unlock()
 	if r.Msg.GetUserId() == uuid.Nil.String() { // hangs
 		<-ctx.Done()
@@ -146,18 +151,8 @@ func (f *fakeTunnel) StartSession(ctx context.Context, r *connect.Request[gatewa
 	if r.Msg.GetResourceId() == uuid.Nil.String() { // no credential
 		return connect.NewResponse(&gatewayv1.StartSessionResponse{SessionId: testSessionID.String()}), nil
 	}
-	return connect.NewResponse(&gatewayv1.StartSessionResponse{SessionId: testSessionID.String(),
+	return connect.NewResponse(&gatewayv1.StartSessionResponse{SessionId: testSessionID.String(), AccessLeft: left,
 		Credential: &gatewayv1.Credential{Kind: "password", Value: []byte("pw")}}), nil
-}
-
-func (f *fakeTunnel) PinHostKey(_ context.Context, r *connect.Request[gatewayv1.PinHostKeyRequest]) (*connect.Response[gatewayv1.PinHostKeyResponse], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.pins = append(f.pins, r.Msg)
-	if f.pinErr != nil {
-		return nil, f.pinErr
-	}
-	return connect.NewResponse(&gatewayv1.PinHostKeyResponse{}), nil
 }
 
 func (f *fakeTunnel) RenewCertificate(_ context.Context, r *connect.Request[gatewayv1.RenewCertificateRequest]) (*connect.Response[gatewayv1.RenewCertificateResponse], error) {
@@ -203,6 +198,7 @@ func (s *syncBuffer) String() string {
 }
 
 // tunnelEnv is a fake tunnel server and an enrolled client with fast test timings.
+// The limit of a call stays that of the gateway: load can use up a short one.
 type tunnelEnv struct {
 	f   *fakeTunnel
 	c   *tunnelClient
@@ -229,7 +225,7 @@ func newTunnelEnv(t *testing.T, plan func(n int) attempt, certTTL time.Duration)
 
 	e := &tunnelEnv{f: f, reg: metrics.NewRegistry(), log: &syncBuffer{}, dir: dir}
 	e.c = newTunnelClient(state{TunnelURL: tunnelURL}, roots, cs, e.reg, slog.New(slog.NewTextHandler(e.log, nil)))
-	e.c.heartbeatEvery, e.c.backoffMin, e.c.callTimeout = 50*time.Millisecond, 10*time.Millisecond, 100*time.Millisecond
+	e.c.heartbeatEvery, e.c.backoffMin = 50*time.Millisecond, 10*time.Millisecond
 	return e
 }
 

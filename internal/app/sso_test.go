@@ -33,6 +33,7 @@ type ssoConnector struct {
 	feature sdk.Feature
 	idp     uuid.UUID
 	pool    *pgxpool.Pool
+	sys     *pgxpool.Pool // raw test SQL runs as werbot_system
 	mu      sync.Mutex
 	begun   []uuid.UUID
 }
@@ -54,7 +55,7 @@ func (c *ssoConnector) Begin(_ context.Context, id uuid.UUID, w http.ResponseWri
 }
 func (c *ssoConnector) Finish(ctx context.Context, _ *http.Request) (sdk.IdPRef, sdk.ExternalIdentity, error) {
 	var org uuid.UUID
-	err := c.pool.QueryRow(ctx, "SELECT id FROM organization").Scan(&org)
+	err := c.sys.QueryRow(ctx, "SELECT id FROM organization").Scan(&org)
 	ref := sdk.IdPRef{OrgID: org, IdPID: c.idp,
 		Lookup: func(context.Context, string) (uuid.UUID, bool, error) { return uuid.Nil, false, nil },
 		Link:   func(context.Context, pgx.Tx, uuid.UUID, string) error { return nil }}
@@ -82,8 +83,8 @@ func (c *ssoConnector) begins() []uuid.UUID {
 // /api/sso/ routes, the login list and the license gate reach the connector.
 func TestSSOStart(t *testing.T) {
 	pool, _ := dbtest.New(t)
-	saml := &ssoConnector{kind: "saml", feature: sdk.FeatureSAML, idp: uuid.New(), pool: pool}
-	nosup := &ssoConnector{kind: "ssonosup", feature: sdk.FeatureLDAP, idp: uuid.New(), pool: pool}
+	saml := &ssoConnector{kind: "saml", feature: sdk.FeatureSAML, idp: uuid.New(), pool: pool, sys: dbtest.SystemPool(t, pool)}
+	nosup := &ssoConnector{kind: "ssonosup", feature: sdk.FeatureLDAP, idp: uuid.New(), pool: pool, sys: dbtest.SystemPool(t, pool)}
 	var host sdk.Host
 	mods := []sdk.Module{{Name: "ssotest", Features: []sdk.Feature{sdk.FeatureSAML, sdk.FeatureLDAP},
 		Init: func(_ context.Context, h sdk.Host) error {
@@ -164,8 +165,9 @@ func loginList(t *testing.T, base string) []string {
 // samlLogins counts the auth.login events of saml logins.
 func samlLogins(t *testing.T, pool *pgxpool.Pool) int {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	var n int
-	require.NoError(t, pool.QueryRow(context.Background(),
+	require.NoError(t, sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM audit_event WHERE action = 'auth.login' AND data->>'method' = 'saml'").Scan(&n))
 	return n
 }

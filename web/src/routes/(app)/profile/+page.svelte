@@ -11,7 +11,8 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { members, profile } from '#lib/api.js';
-	import { failToast } from '#lib/errors.js';
+	import { profileEmail } from '#lib/emailchange.js';
+	import { failToast, refusal } from '#lib/errors.js';
 	import { fmtDay } from '#lib/format.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -28,6 +29,8 @@
 	let email = $state('');
 	let savedEmail = $state('');
 	let emailPassword = $state('');
+	// a new email that waits for the link mailed to it
+	let pending = $state('');
 	const emailChanged = $derived(email.trim().toLowerCase() !== savedEmail);
 	const profileChanged = $derived(name.trim() !== savedName || emailChanged);
 	let current = $state('');
@@ -50,14 +53,26 @@
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		try {
-			const { user } = await profile.updateProfile({ name, email, currentPassword: emailChanged ? emailPassword : '' });
-			savedEmail = user?.email ?? '';
-			savedName = name = user?.name ?? name;
+			const sent = emailChanged;
+			const res = await profile.updateProfile({ name, email, currentPassword: sent ? emailPassword : '' });
+			({ email: savedEmail, pending } = profileEmail(res));
+			email = savedEmail;
+			savedName = name = res.user?.name ?? name;
 			emailPassword = '';
-			toast({ tone: 'success', text: m.common_saved() });
+			toast({ tone: 'success', text: sent ? m.profile_email_sent({ email: pending }) : m.common_saved() });
 		} catch (e) {
-			failToast(e);
+			failToast(refusal(e));
 			if (ConnectError.from(e).code === Code.InvalidArgument) await refreshSavedEmail();
+		}
+	}
+
+	async function cancelEmail() {
+		try {
+			await profile.cancelEmailChange({});
+			pending = '';
+			toast({ tone: 'success', text: m.profile_email_canceled() });
+		} catch (e) {
+			failToast(refusal(e));
 		}
 	}
 
@@ -68,16 +83,18 @@
 			toast({ tone: 'success', text: m.common_saved() });
 			current = next = '';
 		} catch (e) {
-			failToast(e);
+			failToast(refusal(e));
 		}
 	}
 
 	async function load() {
 		failed = false;
 		try {
-			const { user } = await profile.getProfile({});
+			const res = await profile.getProfile({});
+			const user = res.user;
 			name = savedName = user?.name ?? '';
-			email = savedEmail = user?.email ?? '';
+			({ email: savedEmail, pending } = profileEmail(res));
+			email = savedEmail;
 			login = user?.login ?? '';
 			createdAt = user?.createdAt;
 		} catch (e) {
@@ -98,7 +115,7 @@
 			await profile.requestAccountDeletion({});
 			toast({ tone: 'success', text: m.profile_delete_sent() });
 		} catch (e) {
-			failToast(ConnectError.from(e).code === Code.FailedPrecondition ? m.profile_delete_last_owner() : e);
+			failToast(refusal(e));
 		}
 	}
 </script>
@@ -124,9 +141,15 @@
 					<FilledField label={m.field_name()} bind:value={name} required autocomplete="name" />
 					<FilledField type="email" label={m.field_email()} bind:value={email} required autocomplete="email" />
 				</FieldRow>
+				{#if pending}
+					<div class="stack">
+						<p class="muted">{m.profile_email_pending({ email: pending })}</p>
+						<div><Button size={40} scheme="g" variant="plain" onclick={cancelEmail}>{m.profile_email_cancel()}</Button></div>
+					</div>
+				{/if}
 				{#if emailChanged}
 					<FieldRow even>
-						<FilledField type="password" label={m.profile_email_password()} bind:value={emailPassword} required autocomplete="current-password" />
+						<FormField type="password" label={m.profile_password_current()} hint={m.profile_email_password()} bind:value={emailPassword} required autocomplete="current-password" />
 					</FieldRow>
 				{/if}
 				<div><Button size={40} type="submit" variant="solid" disabled={!profileChanged || (emailChanged && !emailPassword)}>{m.profile_save()}</Button></div>

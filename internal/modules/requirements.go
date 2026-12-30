@@ -11,7 +11,8 @@ import (
 
 var errRequirementPanic = errors.New("requirement panicked")
 
-// AddSessionRequirement keeps r, asked while its feature is enforced.
+// AddSessionRequirement keeps r, asked while its feature is enforced for the
+// organization of the session.
 func (m *module) AddSessionRequirement(r sdk.SessionRequirement) {
 	m.mustInit("AddSessionRequirement")
 	if f := r.Feature(); !slices.Contains(m.m.Features, f) {
@@ -20,9 +21,9 @@ func (m *module) AddSessionRequirement(r sdk.SessionRequirement) {
 	m.reqs = append(m.reqs, r)
 }
 
-// Require asks the requirements whose feature is enforced, by module Name,
-// and returns the modules q requires and those that asked for the admin
-// credential, each once and ascending. The first error or panic of a
+// Require asks the requirements whose feature is enforced for q.OrgID, by
+// module Name, and returns the modules q requires and those that asked for the
+// admin credential, each once and ascending. The first error or panic of a
 // requirement fails it: `module "<name>": <err>`. A nil Host (a server
 // without the module host) has no requirement.
 func (h *Host) Require(ctx context.Context, q sdk.RequirementQuery) (required, admin []string, err error) {
@@ -52,7 +53,7 @@ func (m *module) require(ctx context.Context, q sdk.RequirementQuery) (out sdk.R
 		}
 	}()
 	for _, r := range m.reqs {
-		if !m.License(r.Feature()).Enforce {
+		if !m.Grant(ctx, q.OrgID, r.Feature()).Enforce {
 			continue
 		}
 		got, err := r.Require(ctx, q)

@@ -47,6 +47,7 @@ func (r *procRequest) Spec() connect.Spec { return connect.Spec{Procedure: r.pro
 // active run; a person's token is never restricted.
 func TestAgentTokenProcedureAllowList(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.AdminID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	p := f.Principal(f.AdminID)
@@ -71,7 +72,7 @@ func TestAgentTokenProcedureAllowList(t *testing.T) {
 	}
 	assert.Len(t, agentic.AgentProcedures, 12)
 
-	end(t, pool, run, "1 second")
+	end(t, sys, run, "1 second")
 	for _, proc := range []string{werbotv1connect.CertServiceIssueUserCertProcedure, werbotv1connect.ResourceServiceListAccessibleResourcesProcedure,
 		werbotv1connect.AccessRequestServiceCreateRequestProcedure, werbotv1connect.AgentServiceRecordToolCallProcedure} {
 		assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(callThrough(ctx, svc, proc)), "ended run: "+proc)

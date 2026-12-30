@@ -80,7 +80,7 @@ func TestFramePassesThroughReadAhead(t *testing.T) {
 		require.Equal(t, [2]any{int32(1), true}, [2]any{r.id, r.more})
 		r2, err := c.frame(up, r.id, nil) // read from where the first frame ended
 		require.NoError(t, err)
-		require.Equal(t, copied{n: int64(len(small)), id: 2}, r2)
+		require.Equal(t, copied{n: int64(len(small)), id: 2, whole: true}, r2)
 		if h.Mask == nil {
 			require.Equal(t, int64(len(first)), r.n)
 			require.True(t, bytes.Equal(frames, out.Bytes()), "frames arrive as they came")

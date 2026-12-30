@@ -23,6 +23,9 @@ message StreamFrame {
     Resize resize = 3;
     StreamClose close = 4;
     ModeratorCommand moderator = 5;
+    // From the gateway of a web terminal only: how many more bytes of its input
+    // the session took. A first one of 0 says that the gateway reports them.
+    uint32 input_taken = 6;
   }
 }
 
@@ -49,17 +52,29 @@ message Resize {
   int32 rows = 2;
 }
 
-// StreamClose ends a stream: "closed", "denied", "not_found", "limit" or "error".
+// StreamClose ends a stream: "closed", "denied", "not_found", "limit",
+// "input_blocked" or "error".
 message StreamClose {
   string reason = 1 [(buf.validate.field).string.max_len = 32];
 }
 
+// OpenStreamKind is the input of the gateway an OpenStream is for.
+// 2 is taken by OPEN_STREAM_KIND_APPS (connectors track).
+enum OpenStreamKind {
+  // The browser input; the mode comes from AuthenticateUserResponse.web.mode.
+  OPEN_STREAM_KIND_UNSPECIFIED = 0;
+  // An SSH connection relayed by the server.
+  OPEN_STREAM_KIND_RELAY = 1;
+}
+
 // OpenStream asks the receiving instance to open TunnelService.Stream for a
-// ticket; the stream kind comes from AuthenticateUserResponse.web.mode.
+// ticket.
 message OpenStream {
   string ticket_id = 1;
   reserved 2;
   reserved "mode";
+  OpenStreamKind kind = 3;
+  string client_ip = 4; // relay only: the address of the SSH client
 }
 
 // Terminate asks the receiving instance to end one of its sessions.

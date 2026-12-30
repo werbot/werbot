@@ -18,7 +18,7 @@ import (
 // empty value.
 func TestSetCredentialSSHCA(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialSSHCA, nil))
 	kinds, err := svc.Kinds(e.ctx, e.org, []uuid.UUID{e.res}, credential.SlotPrimary)

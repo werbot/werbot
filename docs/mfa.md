@@ -41,7 +41,7 @@ The organization setting `require_mfa` (**Settings**, owners and admins) takes:
 | `admins` | Owners and admins. |
 | `all` | Every member. |
 
-A user who must have a factor and has none can reach only the sign-in, MFA, system and profile calls until they enroll one: other API calls answer `mfa enrollment required` (403), and the web UI leads to `/profile/mfa`. The enrollment itself counts as a fresh factor, so admin actions in the next 5 minutes ask no step-up.
+A user who must have a factor and has none can reach only the sign-in, MFA, system and profile calls until they enroll one, and can end their own support access: other API calls answer `mfa enrollment required` (403), and the web UI leads to `/profile/mfa`. The enrollment itself counts as a fresh factor, so admin actions in the next 5 minutes ask no step-up.
 
 ## MFA rules
 
@@ -109,6 +109,10 @@ The web terminal asks no prompt. When an MFA rule covers the resource and the se
 
 A web terminal opened with a Bearer token (not a browser cookie) has no browser session to bind a factor to: under an MFA rule it always gets `4001`.
 
+## Cloud consoles
+
+A `gcp_console` or `azure_portal` resource has no gateway that could ask later, so an MFA rule must hold when the person opens the console. Only a factor of the same browser session counts, as for the web terminal. Without one of the rule's age and strength the step-up dialog opens. A login with a recovery code does not meet the rule, and a TOTP step-up does not meet a rule of strength `webauthn` ([idp-consoles.md](idp-consoles.md#what-opening-a-console-checks)).
+
 ## Fresh MFA for admin actions
 
 Admin actions need a second factor passed within the last 5 minutes. Without it the call is refused with `mfa required` and the UI shows a step-up dialog (`StepUpDialog`) before it repeats the call. The check applies when the user has a factor, or when `require_mfa` asks one of the user's role.
@@ -118,11 +122,21 @@ The guarded actions:
 - access requests: approve, deny, revoke a grant, review a break-glass access; a break-glass request itself;
 - approval policies, locks, bindings: create, update, delete;
 - command, class, folder, terminal, custom Cedar and MFA rules, resource rules: create, update, delete;
-- gateways and join tokens: create, delete;
+- gateways and join tokens: create, delete; apps domain of a pool: set, delete;
 - members: invite, change role, remove; team members: add, remove;
 - resource credentials: set, clear, clear the host key;
 - organization settings;
-- identity providers: create, update, delete ([sso.md](sso.md)).
+- the own recording bucket: set, remove ([organization-data.md](organization-data.md#own-recording-bucket));
+- an export of the organization: start, download ([organization-data.md](organization-data.md#start-and-download)). The page asks for the factor before it starts the download; the link itself answers 403 without a fresh one;
+- identity providers: create, update, delete ([sso.md](sso.md));
+- verified domains: add, verify, delete ([sso.md](sso.md#verified-domains));
+- the own organization: delete, restore;
+- [support access](support-access.md): ask for it, approve, deny, revoke, and switch into the organization that gave it; ending your own access needs no factor;
+- children of an [MSP](msp.md) (Enterprise): create, invite the first owner, set or remove a quota, enter, generate the signing key of the usage report;
+- the installation: create, suspend, block, resume and delete an organization, change the installation settings, delete an account, take the right of an instance admin away ([organizations.md](organizations.md)); the Enterprise license: upload, delete;
+- OIDC clients of applications: create, change, rotate the secret, delete ([idp.md](idp.md));
+- cloud consoles (`gcp_console`, `azure_portal`): create, change the settings; a new name or new labels ask for nothing ([idp-consoles.md](idp-consoles.md#before-you-start));
+- the signing key for cloud consoles: make the next key, put it to use ([idp-consoles.md](idp-consoles.md#change-the-signing-key)).
 
 Changing your own factors also needs a fresh factor once you have one.
 
@@ -153,7 +167,16 @@ Counters live in PostgreSQL, so every replica shares them. A refused call answer
 | Login: 100 attempts | client IP | 1 minute |
 | Login: 10 attempts | client IP and email | 1 minute |
 | Password reset: 3 requests | email | 1 hour |
+| Password reset: 100 requests, together with login attempts | client IP | 1 minute |
+| Change of the own email: 5 requests | user | any 60 minutes |
+| Invitations: 500, or 10 on the plan Free | organization | any 60 minutes |
+| Letters to one mailbox: 3, and 6 a day | mailbox | any 60 minutes, any 24 hours |
 | TOTP and recovery code: 5 attempts, **successful ones too** | user | 5 minutes |
+| Switch to another organization: 30 | user | 1 minute |
+| Approved CLI, device and MCP sign-ins and new agent profiles: 300 together | user | 1 minute |
+| New access requests, command approvals and plans, by hand and by agents: 300 together | organization and user | 1 minute |
+| Break-glass requests: 30 by hand, and 30 by all agents of the user together | organization and user | 1 minute |
+| Access requests during a support access: 30 | organization and user | 1 minute |
 | `POST /oauth/token`: 60 requests | client IP | 1 minute; answers 429 with `Retry-After: 60` |
 | Device flow poll faster than 5 seconds | device code | the token endpoint answers `slow_down` |
 
@@ -161,13 +184,16 @@ Notes:
 
 - The MFA counter counts successes. A user who is busy (many connects, each with a TOTP code) can lock their own MFA for up to 5 minutes. A passkey confirmation does not count.
 - Without a trusted proxy the server cannot see client IPs: all users share one IP bucket. Set `WERBOT_TRUSTED_PROXIES` ([configuration.md](configuration.md#behind-a-reverse-proxy)).
-- Counter keys contain email addresses and client IPs. A job deletes keys older than 2 hours.
+- Letters to a mailbox have two counts. Invitations of organizations on a paid plan or without a plan have one. Changes of an email, invitations on the plan Free and the sign-up of a module share the other. An address with and without `+tag` is one mailbox. Only the invitations of your own installation count for the exact address, so `team+anna@` and `team+ben@` do not share a limit. Password resets are in neither, so nobody can use up the resets of somebody else with other letters. The letter that confirms the deletion of an account goes out 3 times an hour for the account; while the person has not proved the address, it also counts with the letters of strangers.
+- A refused invitation or change of an email uses up no letter of the mailbox. When the mailbox has had enough letters, the attempt still counts for the organization or the user. The answer names the time from which the next one is possible.
+- Counter keys contain email addresses and client IPs; those of letters contain the SHA-256 of the mailbox. A job deletes keys older than 2 hours, and those with a limit for any 60 minutes or 24 hours after a day.
+- The requests of an agent count for its sponsor. Only the break-glass requests of agents have a count beside the one of the sponsor, so they never use up the emergency access of that person. A command that finds its open or approved request, or a step of an approved plan, does not count. A plan counts before its steps are checked, also when none of them needs an approval or the plan is refused. An access or break-glass request that is refused for another reason, such as no policy for it or an unknown resource, counts. Past the limit nothing is stored, audited or mailed, and the command does not run ([policies.md](policies.md#command-approvals)). Of the break-glass requests refused in a minute, only the first by hand and the first by an agent of the person are audited, as `access.request.limit`.
 - Agents use the token endpoint too (token exchange): a shared NAT can reach 60 requests per minute.
 
 ## Audit
 
 | Event | When |
 | --- | --- |
-| `auth.login` | A sign-in; data has the method (`password`, `oidc`). |
+| `auth.login` | A sign-in; data has the method (`password`, `oidc`, `saml`, `ldap`, or `switch` for a switch into the organization). |
 | `auth.mfa.fail` | A wrong code or assertion. |
 | `lock.create`, `lock.delete` | A `mfa_device` lock. |

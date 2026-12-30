@@ -62,9 +62,6 @@ func TestProxyCopies(t *testing.T) {
 // Over WebSocket (no half-close) Proxy waits proxyDrain for the gateway's end
 // after the end of input, then closes and returns nil.
 func TestProxyWebSocketDrain(t *testing.T) {
-	old := proxyDrain
-	proxyDrain = 300 * time.Millisecond
-	t.Cleanup(func() { proxyDrain = old })
 	ws := startWSGateway(t, false)
 	out, done := proxyRun(t.Context(), Endpoint{WSURL: ws.url("")}, strings.NewReader("ping"))
 	require.NoError(t, proxyDone(t, done))

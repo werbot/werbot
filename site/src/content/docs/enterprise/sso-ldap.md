@@ -7,7 +7,7 @@ sidebar:
 
 Werbot Enterprise signs users in with the login and password of an LDAP directory: Active Directory, Samba AD or OpenLDAP. It needs a [license](/enterprise/license/) with the feature `ldap`. Directory users share the sign-in rules of OpenID Connect: [linking and new members](/sso/#provisioning-and-linking), the [claims mapping](/sso/#claims-mapping) and the cookie session.
 
-The login page shows **Sign in with {name}** for each enabled directory. The button opens a form for the directory login and password. Werbot then:
+The login page shows **Sign in with {name}** for each enabled directory after the email step, when the organization of the directory verified the domain of the address or is the only organization ([Sign-in by email address](/sso/#sign-in-by-email-address)). With several organizations, a member whose address is outside the verified domains gets the form only when, already signed in, the member switches into an organization that requires single sign-on. The button opens a form for the directory login and password. Werbot then:
 
 1. connects over TLS and binds with the service account,
 2. searches the user base DN with the user filter and needs exactly one entry,
@@ -30,7 +30,7 @@ Open **Organization, LDAP** (owners change directories and are asked for their s
 | **User filter** | Finds the entry of a sign-in name; must contain `{login}`. **Active Directory** and **OpenLDAP** fill in a preset. |
 | **Group base DN**, **Resolve nested groups** | See [groups](#groups). |
 | **Enabled** | Off hides the button. |
-| **Create a member on first sign-in** | A user whose email matches no member becomes a new member. |
+| **Create a member on first sign-in** | A user whose email matches no member becomes a new member. In a cloud only under a [verified domain](/sso/#verified-domains). |
 | **Claim mapping** | Rules from groups to teams and roles. |
 
 The presets:
@@ -76,6 +76,7 @@ The job `idp.recheck` looks up every linked directory user about once an hour (e
 | The entry is gone from the user base DN | Ends the user's web sessions, revokes the CLI sessions with the reason `idp` (audit `idp.recheck.revoke`). |
 | Active Directory: the account is disabled (`ACCOUNTDISABLE` in `userAccountControl`) | The same: sessions end. A disabled account also cannot sign in. |
 | The directory is unreachable, refuses the service bind or TLS, or the user base DN is missing | Nothing changes; the user is checked again 50 minutes later. |
+| The answer cannot be applied because other work holds the locks of the member | Werbot tries up to 3 times. After that nothing has changed, and the next run checks the user again. |
 
 A disabled user can therefore keep access for up to about an hour. To end it at once, lock the user ([locks](/jit/#locks)) or remove the member.
 
@@ -92,6 +93,7 @@ The core adds a suffix with the error code to each message; the web UI shows its
 | `invalid credentials: unauthenticated` | Wrong login or password, no entry or more than one entry for the login, or a disabled account. The answer is the same in every case. |
 | `identity provider unavailable: unavailable` | The directory did not answer, or TLS or the service bind failed. |
 | `no linked account: permission denied` | The user is not linked, no member has the email, and **Create a member on first sign-in** is off. |
+| `the domain is not verified by the organization, verify it or invite the person: permission denied` | Only in a cloud: the user would be a new member, and the domain of the email is not [verified](/sso/#verified-domains). |
 | `identity provider not found: not found` | The directory is disabled, deleted or not licensed. |
 | `too many requests` | More than 100 sign-in attempts a minute from one address, or more than 10 for one login from one address. |
 

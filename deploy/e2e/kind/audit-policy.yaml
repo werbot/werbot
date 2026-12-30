@@ -1,0 +1,7 @@
+# The API server audit of the kind stand: who did what, and as whom. Metadata
+# only, so that no body of a Secret is ever written.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+  - level: Metadata

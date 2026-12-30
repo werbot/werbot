@@ -2,9 +2,7 @@ package audit
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -15,6 +13,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rpcid"
 )
 
 // Handler serves AuditService.
@@ -42,10 +41,10 @@ func (h *Handler) ListEvents(ctx context.Context, req *connect.Request[werbotv1.
 		}
 		f.ActorUserID = &u
 	}
-	if f.From, err = optionalTime(m.GetFrom()); err != nil {
+	if f.From, err = rpcid.OptionalTime(m.GetFrom()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	if f.To, err = optionalTime(m.GetTo()); err != nil {
+	if f.To, err = rpcid.OptionalTime(m.GetTo()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	events, next, total, err := h.svc.ListEventsPage(ctx, p, f)
@@ -54,7 +53,7 @@ func (h *Handler) ListEvents(ctx context.Context, req *connect.Request[werbotv1.
 	}
 	res := &werbotv1.ListEventsResponse{NextPage: int32(next), Total: int32(total)} //nolint:gosec // a page number and a row count
 	for _, e := range events {
-		pe, err := toProto(e)
+		pe, err := ToProto(eventFor(p, e))
 		if err != nil {
 			return nil, apperr.ToConnect(err)
 		}
@@ -77,14 +76,15 @@ func (h *Handler) GetEvent(ctx context.Context, req *connect.Request[werbotv1.Ge
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	pe, err := toProto(e)
+	pe, err := ToProto(eventFor(p, e))
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	return connect.NewResponse(&werbotv1.GetEventResponse{Event: pe}), nil
 }
 
-func toProto(e Event) (*werbotv1.AuditEvent, error) {
+// ToProto converts e to its API message.
+func ToProto(e Event) (*werbotv1.AuditEvent, error) {
 	data, err := structpb.NewStruct(e.Data)
 	if err != nil {
 		return nil, fmt.Errorf("audit: event data: %w", err)
@@ -98,16 +98,4 @@ func toProto(e Event) (*werbotv1.AuditEvent, error) {
 		out.Ip = e.IP.String()
 	}
 	return out, nil
-}
-
-// optionalTime is nil for an absent timestamp and apperr.ErrInvalidArgument for an out-of-range one.
-func optionalTime(ts *timestamppb.Timestamp) (*time.Time, error) {
-	if ts == nil {
-		return nil, nil //nolint:nilnil // no filter
-	}
-	if err := ts.CheckValid(); err != nil {
-		return nil, fmt.Errorf("invalid timestamp: %w", errors.Join(apperr.ErrInvalidArgument, err))
-	}
-	t := ts.AsTime()
-	return &t, nil
 }

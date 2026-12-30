@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -13,11 +12,13 @@ import (
 	mcpv1 "github.com/werbot/werbot/gen/werbot/connector/mcp/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/connector/mcp"
+	"github.com/werbot/werbot/internal/connector/site"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/tunnel"
 )
 
@@ -54,7 +55,8 @@ func (m mcpCreds) workloadIssuer() string {
 
 // RefreshCredential implements tunnel.CredentialRefresher: a forced new
 // credential of open session sessionID of gw's instance whose resource, still
-// in gw's pool, is an mcp resource with auth_mode oauth or assertion.
+// in gw's pool, is an mcp resource with auth_mode oauth or assertion, or a
+// site resource with jwt (siteSecret).
 func (c tunnelCredentials) RefreshCredential(ctx context.Context, gw tunnel.Gateway, sessionID uuid.UUID) (tunnel.Secret, time.Time, error) {
 	open, err := c.sessions.OpenSession(ctx, gw.OrgID, gw.InstanceID, sessionID)
 	if err != nil {
@@ -63,6 +65,9 @@ func (c tunnelCredentials) RefreshCredential(ctx context.Context, gw tunnel.Gate
 	res, err := c.inv.Get(ctx, gw.OrgID, open.ResourceID)
 	if err != nil {
 		return tunnel.Secret{}, time.Time{}, err
+	}
+	if res.Type == site.TypeName {
+		return c.siteSecret(ctx, gw, sessionID, open, res)
 	}
 	if mode := authMode(res); mode != mcp.AuthOAuth && mode != mcp.AuthAssertion {
 		return tunnel.Secret{}, time.Time{}, errNotRefreshable
@@ -134,17 +139,17 @@ func (c tunnelCredentials) memberSecret(ctx context.Context, s tunnel.SessionSta
 func (c tunnelCredentials) reaches(ctx context.Context, s tunnel.SessionStart, agent *tunnel.AgentRef, resourceID uuid.UUID) error {
 	var ok bool
 	if agent != nil {
-		rs, err := c.pol.AgentResources(ctx, s.OrgID, agent.AgentID, s.ClientIP, time.Time{})
+		pol, err := c.pol.AgentPolicy(ctx, s.OrgID, agent.AgentID, s.ClientIP, time.Time{})
 		if err != nil {
 			return err
 		}
-		_, ok = rs[resourceID]
+		ok = pol.Reaches(resourceID)
 	} else {
-		ids, err := c.pol.AccessibleResources(ctx, s.OrgID, s.UserID, s.ClientIP, time.Time{})
-		if err != nil {
+		d, err := c.pol.CheckAccess(ctx, s.OrgID, s.UserID, resourceID, s.ClientIP, time.Time{}, 0)
+		if err != nil && !errors.Is(err, apperr.ErrNotFound) {
 			return err
 		}
-		ok = slices.Contains(ids, resourceID)
+		ok = err == nil && policy.Reachable(d)
 	}
 	if !ok {
 		return fmt.Errorf("mcp resource not accessible: %w", apperr.ErrPermissionDenied)

@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { Badge, Button, Drawer, EmptyState, MenuItem, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
 	import { auditSinks } from '#lib/api.js';
-	import { failToast, serverText } from '#lib/errors.js';
+	import { failToast, refusal, serverText } from '#lib/errors.js';
 	import { fmtShort } from '#lib/format.js';
 	import type { AuditSink, AuditSinkKind } from '#lib/gen/werbot/v1/audit_pb.js';
 	import FailingBanner from '#lib/auditsinks/FailingBanner.svelte';
@@ -59,7 +59,7 @@
 			editing = '';
 			toast({ tone: 'success', text: m.common_saved() });
 		} catch (e) {
-			failToast(serverText(e));
+			failToast(refusal(serverText(e)));
 		}
 		await load();
 	}
@@ -84,7 +84,7 @@
 			await auditSinks.update(disableInput(s));
 			toast({ tone: 'success', text: m.common_saved() });
 		} catch (e) {
-			failToast(serverText(e));
+			failToast(refusal(serverText(e)));
 		}
 		await load();
 	}

@@ -50,7 +50,7 @@ func TestExchangeRefusesMCPSubject(t *testing.T) {
 func TestAgentProfilesExcludeMCPSessions(t *testing.T) {
 	s := newStand(t)
 	ctx := context.Background()
-	p := s.fx.Principal(s.fx.MemberID)
+	p := cookieAs(s.fx, s.fx.MemberID)
 	agent := dbtest.Agent(t, s.pool, s.fx.OrgID, s.fx.MemberID, "ops")
 	mcp := s.fx.MCPSession(t, s.pool, s.fx.MemberID, agent)
 

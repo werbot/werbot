@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/platform/shellclass"
 )
@@ -39,7 +40,7 @@ var (
 	ErrUnsafeHome = errors.New("sftp: unsupported home directory")
 )
 
-// errClosed ends an own request once the session is closed.
+// errClosed ends a wait of the client reader once the session is closed.
 var errClosed = errors.New("sftp: session closed")
 
 // proxy is the state of one session. The client reader checks requests one
@@ -57,12 +58,14 @@ type proxy struct {
 	mu        sync.Mutex
 	lastID    uint32
 	pending   map[uint32]*call   // requests sent to the target, by the id sent
-	inflight  int                // client requests not answered to the client yet
+	inflight  int                // client requests the target has not answered yet
+	answering bool               // an answer, off inflight already, is being written to the client
 	opening   int                // checked OPEN and OPENDIR awaiting their reply
 	handles   map[string]*handle // open handles, by the target's handle string
 	clientEOF bool
 
-	own                 chan reply // the reply to the one own request in flight
+	own                 chan reply    // the reply to the one own request in flight
+	room                chan struct{} // an answer took inflight below MaxInFlight
 	closed, drained     chan struct{}
 	closeOnce, drainOne sync.Once
 }
@@ -110,13 +113,13 @@ func Proxy(ctx context.Context, client, target io.ReadWriteCloser, g Guard) erro
 	p := &proxy{
 		client: client, target: target, g: g, start: time.Now(), cancel: cancel,
 		pending: map[uint32]*call{}, handles: map[string]*handle{},
-		own: make(chan reply, 1), closed: make(chan struct{}), drained: make(chan struct{}),
+		own: make(chan reply, 1), room: make(chan struct{}, 1), closed: make(chan struct{}), drained: make(chan struct{}),
 	}
 	stop := context.AfterFunc(ctx, p.close)
 	defer stop()
+	defer p.logUnclosed() // also when a panic passes
+	defer p.close()
 	err := p.run(inner)
-	p.close()
-	p.logUnclosed()
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -128,19 +131,20 @@ func (p *proxy) run(ctx context.Context) error {
 	if err := p.handshake(); err != nil {
 		return err
 	}
-	errc := make(chan error, 2)
-	go func() { errc <- p.fromTarget() }()
-	go func() { errc <- p.fromClient(ctx) }()
-	err := <-errc
-	p.close()
-	<-errc
-	return err
+	ends := make(chan error, 2)
+	g := gateway.NewGuard(p.close, gateway.Secret{})
+	g.Go(func() error { defer p.close(); ends <- p.fromTarget(); return nil })
+	g.Go(func() error { defer p.close(); ends <- p.fromClient(ctx); return nil })
+	_ = g.Wait() // only a panic, for the pipeline
+	return <-ends
 }
 
 // close ends both streams and every wait; it is safe to repeat.
 func (p *proxy) close() {
 	p.closeOnce.Do(func() {
+		p.mu.Lock() // orders the close of target after the last write of a reader in awaitRoom
 		close(p.closed)
+		p.mu.Unlock()
 		p.cancel()
 		_ = p.client.Close()
 		_ = p.target.Close()
@@ -192,7 +196,7 @@ func (p *proxy) fromClient(ctx context.Context) error {
 		return err
 	}
 	var buf []byte
-	for {
+	for p.awaitRoom() { // before the read: a request is decided when it can go
 		pk, frame, err := readPacket(p.client, buf)
 		buf = frame
 		switch {
@@ -209,6 +213,7 @@ func (p *proxy) fromClient(ctx context.Context) error {
 			return err
 		}
 	}
+	return errClosed
 }
 
 // request forwards r, a client request with id id in frame, after its
@@ -282,10 +287,6 @@ func (p *proxy) paths(r request, specs []pathSpec, op *Op) error {
 // forward sends a client request to the target under a new id.
 func (p *proxy) forward(c *call, frame []byte) error {
 	p.mu.Lock()
-	if p.inflight == MaxInFlight {
-		p.mu.Unlock()
-		return ErrTooManyRequests
-	}
 	id := p.newID()
 	p.pending[id] = c
 	p.inflight++

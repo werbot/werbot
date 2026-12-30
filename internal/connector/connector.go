@@ -25,6 +25,9 @@ const (
 	CategoryClouds       Category = "clouds"
 )
 
+// Categories are all resource categories; read only.
+var Categories = []Category{CategoryServers, CategoryDatabases, CategoryApplications, CategoryDesktops, CategoryContainers, CategoryClouds}
+
 // CredentialKind is a kind of secret a type accepts.
 type CredentialKind string
 
@@ -41,6 +44,12 @@ const (
 	// CredentialSSHCA stores no value: the gateway signs in with a session key
 	// and a short-lived certificate of the organization's target CA (ssh).
 	CredentialSSHCA CredentialKind = "ssh_ca"
+	// CredentialBasic is a JSON object {username, password} sent upstream as HTTP Basic (site).
+	CredentialBasic CredentialKind = "basic"
+	// CredentialCookie is a Cookie header value whose pairs the gateway sets upstream (site).
+	CredentialCookie CredentialKind = "cookie"
+	// CredentialKubeconfig is a kubeconfig file with an embedded token or client certificate (kubernetes).
+	CredentialKubeconfig CredentialKind = "kubeconfig"
 )
 
 // Recording formats of a type: asciicast for terminals, querylog (NDJSON, one
@@ -59,12 +68,13 @@ const (
 	KindExec     Kind = "exec"
 	KindStream   Kind = "stream"
 	KindDatagram Kind = "datagram"
+	KindHTTP     Kind = "http"
 )
 
 // allowedKinds grows together with the gateway entry of a new kind.
-var allowedKinds = []Kind{KindTerminal, KindExec, KindStream, KindDatagram}
+var allowedKinds = []Kind{KindTerminal, KindExec, KindStream, KindDatagram, KindHTTP}
 
-var nameRe = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
+var nameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
 // Type describes a resource type.
 type Type struct {
@@ -74,14 +84,23 @@ type Type struct {
 	Validate     func(proto.Message) error // may normalize the message (defaults)
 	Credentials  []CredentialKind
 	Actions      []string
-	Level        string // "L1" | "L2" | "L3"
-	Kinds        []Kind
+	Level        string                           // "L1" | "L2" | "L3"
+	Kinds        []Kind                           // empty: no gateway session, so no pool and no health check
 	Recorded     []Kind                           // ⊆ Kinds: kinds whose sessions are recorded
 	RecordFormat string                           // RecordAsciicast (default) or RecordQuerylog
 	Endpoint     func(cfg proto.Message) Endpoint // required when Kinds has stream or datagram
 	// ReadonlyPrimary: the agent_readonly check of the type also reads the
 	// primary credential.
 	ReadonlyPrimary bool
+	// PrimaryCheck: the resource check of the type uses the primary credential,
+	// whatever the agent_readonly status is.
+	PrimaryCheck bool
+	// AgentPrimary: agents use the primary credential, not the agent_readonly
+	// one, because every query is checked at L3; it requires a query action.
+	AgentPrimary bool
+	// QueryContext are the context fields of the query action besides the
+	// shared ones: name to Cedar type (String, Bool, Long or Set<String>).
+	QueryContext map[string]string
 }
 
 var (
@@ -113,8 +132,6 @@ func check(t Type) {
 		bad("NewConfig and Validate are required")
 	case len(t.Actions) == 0:
 		bad("no actions")
-	case len(t.Kinds) == 0:
-		bad("no kinds")
 	}
 	for _, k := range t.Kinds {
 		if !slices.Contains(allowedKinds, k) {
@@ -149,7 +166,16 @@ func checkActions(t Type) string {
 	if slices.Contains(t.Kinds, KindTerminal) && !slices.Contains(t.Actions, t.Name+".shell") {
 		return fmt.Sprintf("terminal kind needs action %q", t.Name+".shell")
 	}
-	return checkRecordFormat(t)
+	return cmp.Or(checkKindless(t), checkRecordFormat(t), checkQuery(t))
+}
+
+// checkKindless returns why t, a type without kinds, is invalid; "" if it is
+// valid or has kinds. What only a gateway session reads must be empty.
+func checkKindless(t Type) string {
+	if len(t.Kinds) == 0 && (t.Endpoint != nil || len(t.QueryContext) > 0 || t.AgentPrimary) {
+		return "a type without kinds has no Endpoint, QueryContext or AgentPrimary"
+	}
+	return ""
 }
 
 func checkRecordFormat(t Type) string {
@@ -196,6 +222,14 @@ func (t Type) ExecAction() (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// ChildExec reports a type whose commands run only in child sessions: it has an
+// exec action, but its own sessions are of other kinds. Nobody knows the home and
+// the working folder of such a command, and agents run none.
+func (t Type) ChildExec() bool {
+	_, exec := t.ExecAction()
+	return exec && len(t.Kinds) > 0 && !slices.Contains(t.Kinds, KindExec)
 }
 
 // ShellAction returns the action of t that opens a terminal without a

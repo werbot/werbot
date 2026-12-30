@@ -1,0 +1,26 @@
+[Unit]
+Description=Werbot gateway
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/werbot/gateway.env
+Environment=WERBOT_GATEWAY_DATA_DIR=/var/lib/werbot/gateway
+ExecStart=/usr/bin/werbot-server gateway
+User=werbot
+Group=werbot
+StateDirectory=werbot
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+# worst case of a stop: 30 s of drain (WERBOT_GATEWAY_DRAIN_TIMEOUT), 10 s for sessions that are cancelled,
+# 10 s for the session ends in the spool. A longer drain timeout needs a drop-in with a larger value here.
+TimeoutStopSec=60
+LimitNOFILE=65536
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

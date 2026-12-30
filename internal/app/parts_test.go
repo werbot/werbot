@@ -76,6 +76,7 @@ func init() {
 // callbacks.
 func TestPartFailureKeepsCoreSnapshot(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	partsGateway.Store(nil)
 	t.Cleanup(func() { partsPart.fail.Store(false) })
 	r := startLicensed(t, dbURL, "--with-gateway")
@@ -92,14 +93,23 @@ func TestPartFailureKeepsCoreSnapshot(t *testing.T) {
 	require.Eventually(t, func() bool { return part() == "v1" }, licenseWait, 50*time.Millisecond, "positive control: the part arrives")
 
 	var org uuid.UUID
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT id FROM organization").Scan(&org))
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT id FROM organization").Scan(&org))
 	partsPart.fail.Store(true)
 	seen, watched := partsSeen.Load(), watchSeen.Load()
+	// The failed part reaches the gateway first, so the next snapshot differs
+	// from it only by the member change: a refresh still pending from the
+	// license change may build before the member insert commits and would
+	// otherwise count as its snapshot.
+	_, err = sys.Exec(context.Background(), "SELECT pg_notify('werbot_org_changed', $1::text)", org)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return watchSeen.Load() > watched }, licenseWait, 50*time.Millisecond,
+		"the snapshot without the part arrives")
+	watched = watchSeen.Load()
 	member := dbtest.User(t, pool, org, "member") // a core change while the part fails
 	require.Eventually(t, func() bool { return watchSeen.Load() > watched }, licenseWait, 50*time.Millisecond,
 		"the snapshot still arrives")
 	watched = watchSeen.Load()
-	_, err = pool.Exec(context.Background(), "DELETE FROM membership WHERE user_id = $1", member)
+	_, err = sys.Exec(context.Background(), "DELETE FROM membership WHERE user_id = $1", member)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return watchSeen.Load() > watched }, licenseWait, 50*time.Millisecond,
 		"the member removal reaches the gateway while the part fails")
@@ -148,7 +158,7 @@ func TestPoolSnapshotParts(t *testing.T) {
 	assert.Equal(t, []string{"parts"}, failed.GetFailedParts())
 	assert.Len(t, failed.GetResources(), 3, "the core part is complete")
 
-	_, err = s.pool.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", org, member)
+	_, err = s.sys.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", org, member)
 	require.NoError(t, err)
 	removed, err := buildSnapshot(ctx, snaps, org, gw)
 	require.NoError(t, err)
@@ -187,6 +197,7 @@ func TestSnapshotVersionCoversParts(t *testing.T) {
 // while the snapshot's license enforces its feature; an OSS module's always.
 func TestOnSnapshotNeedsGrant(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	partsGateway.Store(nil)
 	r := startLicensed(t, dbURL, "--with-gateway")
 	hc := ownerOf(t, r.api)
@@ -194,7 +205,7 @@ func TestOnSnapshotNeedsGrant(t *testing.T) {
 	gh := partsGateway.Load()
 	require.NotNil(t, gh)
 	var org uuid.UUID
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT id FROM organization").Scan(&org))
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT id FROM organization").Scan(&org))
 	// change sends a new snapshot and waits until the OSS module saw it.
 	change := func(msg string) {
 		watched := watchSeen.Load()

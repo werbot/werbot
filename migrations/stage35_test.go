@@ -26,11 +26,12 @@ func insertSlotCredential(pool *pgxpool.Pool, f dbtest.Fixture, resource uuid.UU
 // carries a login name; down deletes admin rows and restores the two-slot
 // check without the username column.
 func TestMigrationCredentialSlotAdmin(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	res := dbtest.Resource(t, pool, f.OrgID, "admin", nil)
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 
 	_, err := pr.DownTo(ctx, 601)
 	require.NoError(t, err)
@@ -94,6 +95,7 @@ var stage39ReadableColumns = map[string]string{
 // with their own SQL: renaming one or changing its type breaks them.
 func TestModuleReadableSchema(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	want := map[string]string{
 		"resource.id": "uuid", "resource.org_id": "uuid", "resource.name": "text", "resource.type": "text", "resource.gateway_id": "uuid",
 		"session.id": "uuid", "session.org_id": "uuid", "session.resource_id": "uuid", "session.gateway_id": "uuid",
@@ -106,13 +108,19 @@ func TestModuleReadableSchema(t *testing.T) {
 		"resource_label.value": "text", "session.user_id": "uuid", "session.kind": "text",
 		"session.gateway_instance_id": "uuid", "session.started_at": "timestamp with time zone",
 		"users.id": "uuid", "users.login": "text",
+		// stage 47: background work leaves an organization that is not active
+		"organization.id": "uuid", "organization.state": "text",
+		// stage 48: the versions of the gateways of an organization
+		"gateway_instance.org_id": "uuid", "gateway_instance.version": "text", "gateway_instance.last_seen_at": "timestamp with time zone",
+		// stage 49: a letter about the plan is not written while the purge runs
+		"organization.purge_started_at": "timestamp with time zone",
 	}
 	maps.Copy(want, stage39ReadableColumns)
 	tables := map[string]bool{}
 	for col := range want {
 		tables[strings.SplitN(col, ".", 2)[0]] = true
 	}
-	rows, err := pool.Query(context.Background(), `SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
+	rows, err := sys.Query(context.Background(), `SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
 		WHERE table_schema = current_schema() AND table_name = ANY($1)`, slices.Collect(maps.Keys(tables)))
 	require.NoError(t, err)
 	got := map[string]string{}

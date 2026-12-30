@@ -11,6 +11,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rpcid"
+	"github.com/werbot/werbot/internal/platform/supportview"
 )
 
 // Handler serves AgentService; roles and run scoping are in the service.
@@ -132,10 +133,13 @@ func (h *Handler) GetRun(ctx context.Context, req *connect.Request[werbotv1.GetR
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
+	// The run goes with the membership of its sponsor, so one of an earlier access is gone.
+	hidden := supportview.Hides(p, &tl.Run.SponsorID, p.SupportRequestID) && tl.hideText()
 	res, err := timelineToProto(tl)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
+	res.TextHidden = hidden
 	return connect.NewResponse(res), nil
 }
 

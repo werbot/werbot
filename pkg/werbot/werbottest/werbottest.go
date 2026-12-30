@@ -16,12 +16,12 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/riverqueue/river"
@@ -32,9 +32,9 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/app"
 	"github.com/werbot/werbot/internal/modules"
+	"github.com/werbot/werbot/internal/platform/db"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/jobs"
-	"github.com/werbot/werbot/internal/platform/license"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -58,23 +58,44 @@ type Options struct {
 	// Log receives the server's JSON log lines; nil: io.Discard. The server
 	// writes from its own goroutines while the test may read it.
 	Log io.Writer
+	// Plans is the source of organization plans; nil: none, every
+	// organization may use all the license grants, without limits, unless a
+	// module adds a source (Host.AddOrgPlans). Plans wins over that source,
+	// which is never asked then. A *PlanMap can be changed with Server.SetPlan.
+	Plans sdk.OrgPlans
+	// Env adds variables to the environment of this server alone, such as
+	// WERBOT_RECORDINGS_S3_* for a recordings bucket (a fake on loopback:
+	// set the access and secret key too, else the AWS SDK looks for some).
+	// The environment of the process does not change. A variable Start sets
+	// itself (database, keys, addresses) fails the test.
+	Env map[string]string
 }
 
 // Server is one werbot-server started by Start.
 type Server struct {
-	URL            string        // http://127.0.0.1:<port>
-	Pool           *pgxpool.Pool // its database
-	Client         *http.Client  // signed in as the owner
+	URL string // http://127.0.0.1:<port>
+	// Pool is its database as werbot_system: the SQL of tests sees and
+	// writes every organization. The server itself runs as werbot_app.
+	Pool           *pgxpool.Pool
+	Client         *http.Client // signed in as the owner
 	OrgID, OwnerID uuid.UUID
 	GatewaySSHAddr string // the SSH address of the embedded gateway; "" without Options.Gateway
+	secretKey      string // WERBOT_SECRET_KEY of the server
+	plans          sdk.OrgPlans
+	log            *markLog
+	licenses       atomic.Int64 // licenses stored beside plans
 }
 
 // DB is a fresh database with the core migrations and those of the modules
-// registered in sdk.
+// registered in sdk. The module migrations run as werbot_owner on a
+// db.OpenBootstrap pool, as in bootstrap; the returned pool runs as werbot_app.
 func DB(t testing.TB) *pgxpool.Pool {
 	t.Helper()
-	pool, _ := dbtest.New(t)
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	pool, url := dbtest.New(t)
+	owner, err := db.OpenBootstrap(context.Background(), url)
+	require.NoError(t, err)
+	defer owner.Close()
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	require.NoError(t, modules.Migrate(context.Background(), sqlDB, sdk.Modules()))
 	return pool
@@ -104,13 +125,19 @@ func Start(t testing.TB, opts Options) *Server {
 	if opts.Gateway {
 		args = append(args, "--with-gateway")
 	}
-	r := startServer(t, dbURL, args, cmp.Or[io.Writer](opts.Log, io.Discard), func(vars map[string]string) {
+	log := &markLog{w: cmp.Or[io.Writer](opts.Log, io.Discard)}
+	system := dbtest.SystemPool(t, pool)
+	r := startServer(t, dbURL, system, args, log, opts.Plans, func(vars map[string]string) {
 		if opts.LocalTargets {
 			vars["WERBOT_LOCAL_POOL_ALLOW_LOOPBACK"] = "true"
 		}
+		if err := addEnv(vars, opts.Env); err != nil {
+			t.Fatalf("%v", err)
+		}
 	})
 	vars, stopped := r.vars, r.stopped
-	s := &Server{URL: "http://" + vars["WERBOT_HTTP_ADDR"], Pool: pool}
+	s := &Server{URL: "http://" + vars["WERBOT_HTTP_ADDR"], Pool: system, secretKey: vars["WERBOT_SECRET_KEY"],
+		plans: opts.Plans, log: log}
 	s.setup(t)
 	if opts.Gateway {
 		s.GatewaySSHAddr = vars["WERBOT_GATEWAY_SSH_ADDR"]
@@ -170,77 +197,9 @@ func (s *Server) gatewayOnline() bool {
 	return false
 }
 
-// SetLicense stores a license of features expiring at expiresAt, signed by
-// the issuer "test", in place of the current one; an expired license too,
-// which LicenseService refuses. It notifies the replicas and waits up to 5s
-// for GetFeatures to answer it.
-func (s *Server) SetLicense(t testing.TB, features []sdk.Feature, expiresAt time.Time) {
-	t.Helper()
-	p := license.Payload{V: 1, ID: "werbottest-" + uuid.NewString()[:8], KID: "test", Customer: "werbottest",
-		IssuedAt: expiresAt.AddDate(-1, 0, 0), ExpiresAt: expiresAt}
-	for _, f := range features {
-		p.Features = append(p.Features, string(f))
-	}
-	ctx := context.Background()
-	require.NoError(t, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, "SELECT id::text FROM installation").Scan(&p.Aud); err != nil {
-			return err
-		}
-		tok, err := license.Sign(p, issuerKey)
-		if err != nil {
-			return err
-		}
-		_, payload, sig, err := license.Parse(tok)
-		if err != nil {
-			return err
-		}
-		return changeLicense(ctx, tx, "INSERT INTO license (id, payload, signature, kid, state) VALUES ($1, $2, $3, $4, $5)",
-			p.ID, payload, sig, p.KID, string(license.StateAt(&p, time.Now()).Status))
-	}))
-	s.waitLicense(t, license.StateAt(&p, time.Now()).Status, p.Features)
-}
-
-// DeleteLicense removes the license, notifies the replicas and waits up to
-// 5s for GetFeatures to answer none.
-func (s *Server) DeleteLicense(t testing.TB) {
-	t.Helper()
-	ctx := context.Background()
-	require.NoError(t, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error { return changeLicense(ctx, tx, "") }))
-	s.waitLicense(t, license.StatusNone, nil)
-}
-
-// changeLicense deletes the license, runs insert (none: "") and notifies
-// every replica in tx.
-func changeLicense(ctx context.Context, tx pgx.Tx, insert string, args ...any) error {
-	_, err := tx.Exec(ctx, "DELETE FROM license")
-	if err == nil && insert != "" {
-		_, err = tx.Exec(ctx, insert, args...)
-	}
-	if err == nil {
-		_, err = tx.Exec(ctx, "SELECT pg_notify('werbot_license_changed', '')")
-	}
-	return err
-}
-
-// waitLicense waits up to 5s for GetFeatures to answer status and features.
-func (s *Server) waitLicense(t testing.TB, status license.Status, features []string) {
-	t.Helper()
-	waitFor(t, nil, licenseWait, "license "+string(status), func() bool {
-		f, err := s.features(context.Background())
-		return err == nil && f.GetStatus() == string(status) && slices.Equal(f.GetFeatures(), features)
-	})
-}
-
-func (s *Server) features(ctx context.Context) (*werbotv1.GetFeaturesResponse, error) {
-	res, err := werbotv1connect.NewSystemServiceClient(s.Client, s.URL).GetFeatures(ctx, connect.NewRequest(&werbotv1.GetFeaturesRequest{}))
-	if err != nil {
-		return nil, err
-	}
-	return res.Msg, nil
-}
-
 // coreQueues are the queues of the core job kinds a module test runs.
-var coreQueues = map[string]string{"idp.recheck": jobs.QueueIdP, "approval.expire": jobs.QueueMaintenance}
+var coreQueues = map[string]string{"idp.recheck": jobs.QueueIdP, "approval.expire": jobs.QueueMaintenance,
+	"orglife.reseal": jobs.QueueMaintenance, "orglife.purge": jobs.QueueMaintenance, "orglife.idle": jobs.QueueMaintenance}
 
 // RunJob inserts the module job kind ("<module>.<name>") with args in the
 // queue ee_<module>, or a core kind of coreQueues in its core queue, and

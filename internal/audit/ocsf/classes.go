@@ -52,7 +52,8 @@ var exact = map[string]mapping{
 	"access.grant.revoke": {authorizeSession, activityOther},
 
 	"auth.setup": {userManagement, 1}, "member.accept": {userManagement, 1},
-	"member.remove": {userManagement, 3}, "profile.delete": {userManagement, 3},
+	"member.create.deny": {userManagement, 1},
+	"member.remove":      {userManagement, 3}, "profile.delete": {userManagement, 3},
 	"member.role_update": {userManagement, 16}, "auth.password_reset": {userManagement, 9},
 	"profile.password_change": {userManagement, 8}, "mfa.factor.add": {userManagement, 12},
 	"mfa.factor.delete": {userManagement, 13}, "ssh_key.add": {userManagement, 18}, "ssh_key.delete": {userManagement, 19},
@@ -117,25 +118,25 @@ func classify(n *export.Native) mapping {
 
 // sessionActions are mapped by the resource type and session kind: the
 // mapping of action i is entry i of its sessionClasses row.
-var sessionActions = []string{"session.start", "session.end", "session.terminate"}
+var sessionActions = []string{"session.start", "session.end", "session.terminate", "session.found"}
 
 // sessionMappings are the mappings of the session actions of one resource
 // type, by action index.
-type sessionMappings [3]mapping
+type sessionMappings [4]mapping
 
-var datastoreSession = sessionMappings{{datastoreActivity, 3}, {datastoreActivity, activityOther}, {datastoreActivity, activityOther}}
+var datastoreSession = sessionMappings{{datastoreActivity, 3}, {datastoreActivity, activityOther}, {datastoreActivity, activityOther}, {datastoreActivity, activityOther}}
 
 // sessionClasses map sessions by resource type ("ssh stream": an ssh
 // stream session, a tunnel); networkSession maps every other type.
 var (
 	sessionClasses = map[string]sessionMappings{
-		"ssh":        {{sshActivity, 1}, {sshActivity, 2}, {sshActivity, 3}},
-		"ssh stream": {{tunnelActivity, 1}, {tunnelActivity, 2}, {tunnelActivity, activityOther}},
+		"ssh":        {{sshActivity, 1}, {sshActivity, 2}, {sshActivity, 3}, {sshActivity, activityOther}},
+		"ssh stream": {{tunnelActivity, 1}, {tunnelActivity, 2}, {tunnelActivity, activityOther}, {tunnelActivity, activityOther}},
 		"postgres":   datastoreSession, "mysql": datastoreSession, "redis": datastoreSession,
 		"mongodb": datastoreSession, "elasticsearch": datastoreSession,
-		"mcp": {{apiActivity, activityOther}, {apiActivity, activityOther}, {apiActivity, activityOther}},
+		"mcp": {{apiActivity, activityOther}, {apiActivity, activityOther}, {apiActivity, activityOther}, {apiActivity, activityOther}},
 	}
-	networkSession = sessionMappings{{networkActivity, 1}, {networkActivity, 2}, {networkActivity, 3}}
+	networkSession = sessionMappings{{networkActivity, 1}, {networkActivity, 2}, {networkActivity, 3}, {networkActivity, activityOther}}
 )
 
 // sessionMapping maps session action i of n.

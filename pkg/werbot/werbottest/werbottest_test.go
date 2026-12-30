@@ -122,7 +122,7 @@ func TestWerbottestRunJob(t *testing.T) {
 	s := Start(t, Options{})
 	assert.Equal(t, "available", s.RunJob(t, "compat.job", nil, 2*time.Second), "no grant: the queue is not served")
 	s.SetLicense(t, []sdk.Feature{sdk.FeatureSAML}, time.Now().AddDate(1, 0, 0))
-	assert.Equal(t, "completed", s.RunJob(t, "compat.job", map[string]int{"n": 1}, 10*time.Second))
+	assert.Equal(t, "completed", s.RunJob(t, "compat.job", map[string]any{"n": 1, "org_id": uuid.New()}, 10*time.Second))
 }
 
 func TestRunJobCoreRecheck(t *testing.T) {
@@ -131,7 +131,7 @@ func TestRunJobCoreRecheck(t *testing.T) {
 	assert.Equal(t, "completed", s.RunJob(t, "idp.recheck", struct{}{}, 10*time.Second))
 	assert.Equal(t, "idp", s.lastQueue(t, "idp.recheck"), "the core kind runs in the core queue")
 	assert.EqualValues(t, 1, compatStale.Load(), "the core worker rechecks the connector links")
-	assert.Equal(t, "completed", s.RunJob(t, "compat.job", nil, 10*time.Second))
+	assert.Equal(t, "completed", s.RunJob(t, "compat.job", map[string]uuid.UUID{"org_id": uuid.New()}, 10*time.Second))
 	assert.Equal(t, "ee_compat", s.lastQueue(t, "compat.job"), "a module kind runs in ee_<module>")
 }
 
@@ -139,6 +139,26 @@ func TestRunJobCoreExpire(t *testing.T) {
 	s := Start(t, Options{})
 	assert.Equal(t, "completed", s.RunJob(t, "approval.expire", struct{}{}, 10*time.Second))
 	assert.Equal(t, "maintenance", s.lastQueue(t, "approval.expire"), "the core kind runs in the core queue")
+}
+
+func TestRunJobCorePurge(t *testing.T) {
+	s := Start(t, Options{})
+	assert.Equal(t, "completed", s.RunJob(t, "orglife.purge", struct{}{}, 10*time.Second))
+	assert.Equal(t, "maintenance", s.lastQueue(t, "orglife.purge"), "the core kind runs in the core queue")
+}
+
+// TestStartHeld: WERBOT_OUTBOUND=off in Options.Env gives a held server, in
+// which the license works.
+func TestStartHeld(t *testing.T) {
+	held := func(env map[string]string) bool {
+		s := Start(t, Options{Features: []sdk.Feature{sdk.FeatureSAML}, Env: env})
+		f, err := s.features(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []string{"saml"}, f.GetFeatures())
+		return f.GetOutbound().GetStopped()
+	}
+	assert.False(t, held(nil), "by default the server acts")
+	assert.True(t, held(map[string]string{"WERBOT_OUTBOUND": "off"}))
 }
 
 func TestRecheckUnlicensedSkipped(t *testing.T) {
@@ -161,7 +181,13 @@ func (s *Server) lastQueue(t *testing.T, kind string) string {
 }
 
 func TestDB(t *testing.T) {
-	assert.True(t, (&Server{Pool: DB(t)}).tableExists(t, "ee_compat"), "module migrations ran")
+	pool := DB(t)
+	assert.True(t, (&Server{Pool: pool}).tableExists(t, "ee_compat"), "module migrations ran")
+	var owner, user string
+	require.NoError(t, pool.QueryRow(context.Background(),
+		"SELECT tableowner::text, current_user::text FROM pg_tables WHERE tablename = 'ee_compat'").Scan(&owner, &user))
+	assert.Equal(t, "werbot_owner", owner, "module migrations run as werbot_owner")
+	assert.Equal(t, "werbot_app", user)
 }
 
 // tableExists reports whether the table name exists in the server's database.

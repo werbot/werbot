@@ -100,7 +100,7 @@ https://werbot.example.com/requests?id=0199f0c2-…
 ```
 
 - Approved: stderr reads `Approved`, the gateway decides the operation again on its current policy and evaluates its paths again. When they now hit other folder rules, the operation is refused with `path rules changed during the approval; retry`.
-- Denied, timed out, or the server unreachable: the operation is refused with `approval denied`, `approval timed out` or `approval unavailable, try again later`; the session goes on.
+- Denied, timed out, past the [limit of requests](mfa.md#rate-limits), or the server unreachable: the operation is refused with `approval denied`, `approval timed out`, `too many approval requests, try again in a minute` or `approval unavailable, try again later`; the session goes on.
 - The gateway decides requests one at a time, in order, so a wait stops every later request of the session. One approval covers one operation: a batch upload under an approval rule asks once per file. For bulk work, use a folder rule or a JIT grant ([jit.md](jit.md)).
 
 ## Query log
@@ -133,7 +133,8 @@ The baseline policy `agent:baseline:sftp` forbids `ssh.sftp` to every agent. It 
 ## Limits
 
 - SFTP version 3 (`draft-ietf-secsh-filexfer-02`) with the OpenSSH extensions above. Another version ends the session with `sftp: unsupported protocol version <n>`.
-- A packet holds at most 256 KiB, a session at most 64 requests in flight and 1024 open handles. Past the first two the session ends (`sftp: packet too large`, `sftp: too many requests in flight`); one more `open` gets `too many open handles`. OpenSSH clients stay within them. A target that advertises larger limits (`limits@openssh.com`) lets a client send packets the gateway refuses, and the session ends.
+- A packet holds at most 256 KiB, a session at most 1024 open handles. A larger packet ends the session (`sftp: packet too large`); one more `open` gets `too many open handles`. With 65 requests in flight the gateway reads no more from the client until the target answers one: a client that sends more at once (`-R` over 64, paramiko) is slowed down, not refused. A target that advertises larger limits (`limits@openssh.com`) lets a client send packets the gateway refuses, and the session ends.
+- Requests that wait at this limit stay in the memory of the gateway, less than 10 MiB for a session of an ordinary client, and count into the window limit of the gateway ([scaling.md](scaling.md#resources)). With the default of 192 MiB, about 20 large paramiko downloads of one person at once can reach it, and the gateway then closes some of them.
 - The target must answer `STATUS` with a message and a language tag, as the protocol requires and OpenSSH does. Any other reply that breaks the protocol ends the session with `sftp: malformed packet`.
 - A path with NUL or another control character, a bidirectional control, U+2028 or U+2029, invalid UTF-8, or over 4096 bytes is refused with `path cannot be resolved`, both from the client and from the target.
 - A home that cannot be resolved ends the session with `sftp: cannot resolve home directory`. A home that is not an absolute clean path, or holds a control character or one of `*?[\`, ends it with `sftp: unsupported home directory`.

@@ -70,7 +70,8 @@ func TestApproveHoldFlow(t *testing.T) {
 func TestApproveDeniedAndTimeout(t *testing.T) {
 	e, g := writeEnv(t)
 	notify := func(string, string, time.Duration) error { return nil }
-	for err, msg := range map[error]string{gateway.ErrApprovalDenied: "approval denied", gateway.ErrApprovalTimeout: "approval timed out"} {
+	for err, msg := range map[error]string{gateway.ErrApprovalDenied: "approval denied", gateway.ErrApprovalTimeout: "approval timed out",
+		gateway.ErrTooManyApprovals: "too many approval requests, try again in a minute"} {
 		e.approve = approveWith(err, time.Minute)
 		v, aerr := approve(t, g, query("update t set a = 1"), notify)
 		require.NoError(t, aerr)
@@ -115,6 +116,22 @@ func TestApprovedParseDoesNotCoverExecuteOtherParams(t *testing.T) {
 	v = check(t, g, dbproxy.Op{Kind: "execute", Text: parse.Text, Statement: "s1", DB: "app"})
 	assert.False(t, v.Allow, "a newer deny rule wins over the approval")
 	assert.Equal(t, "frozen", v.Message)
+}
+
+// An approval covers a text as the classifier reads it, not as a session reads
+// it that lexes it otherwise.
+func TestApprovalDoesNotCoverOpaqueExecute(t *testing.T) {
+	e, g := writeEnv(t)
+	e.pdp.set(denyClasses("ask ops", "approval", "write", "opaque"))
+	parse := dbproxy.Op{Kind: "parse", Text: "update t set a = 1", Statement: "s1", DB: "app"}
+	_, err := approve(t, g, parse, func(string, string, time.Duration) error { return nil })
+	require.NoError(t, err)
+	exec := dbproxy.Op{Kind: "execute", Text: parse.Text, Statement: "s1", DB: "app"}
+	require.True(t, check(t, g, exec).Allow)
+	exec.Opaque = true
+	v := check(t, g, exec)
+	assert.False(t, v.Allow)
+	assert.Equal(t, []string{"approval"}, v.Obligations)
 }
 
 func TestApprovedButDeniedByNewRule(t *testing.T) {

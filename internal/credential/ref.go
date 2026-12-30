@@ -37,7 +37,8 @@ func (s *Service) setRef(ctx context.Context, arg dbq.UpsertCredentialParams, re
 	}
 	canonical := r.String()
 	arg.Ref = &canonical
-	return s.write(ctx, arg, func(st Store) error { return s.refStoreAllows(ctx, st, arg.OrgID, arg.ResourceID, r) })
+	g := s.grants(ctx, arg.OrgID)
+	return s.write(ctx, arg, func(st *dbq.Queries) error { return g.refStoreAllows(ctx, st, arg.OrgID, arg.ResourceID, r) })
 }
 
 // checkRefKind refuses a kind without a value check and the kinds the server
@@ -54,7 +55,7 @@ func checkRefKind(kind connector.CredentialKind) error {
 
 // refStoreAllows checks that the store of r exists in orgID, is offered to
 // the pool of resourceID and allows r (refAllowed).
-func (s *Service) refStoreAllows(ctx context.Context, st Store, orgID, resourceID uuid.UUID, r secrets.Ref) error {
+func (g grants) refStoreAllows(ctx context.Context, st *dbq.Queries, orgID, resourceID uuid.UUID, r secrets.Ref) error {
 	pool, err := st.GetResourcePool(ctx, dbq.GetResourcePoolParams{ResourceID: resourceID, OrgID: orgID})
 	if err != nil {
 		return err // no row: notFound
@@ -69,13 +70,13 @@ func (s *Service) refStoreAllows(ctx context.Context, st Store, orgID, resourceI
 	if pool == nil || !slices.Contains(store.PoolIds, *pool) {
 		return ErrStoreNotForPool
 	}
-	return s.refAllowed(store, r)
+	return g.refAllowed(store, r)
 }
 
 // refAllowed checks r against its store's kind: the kind is known, its
 // scheme is r's, the license allows a new reference (a change: an expired
 // license refuses it, C17) and the kind's ValidateRef passes.
-func (s *Service) refAllowed(row dbq.ShareRefStoreRow, r secrets.Ref) error {
+func (g grants) refAllowed(row dbq.ShareRefStoreRow, r secrets.Ref) error {
 	d, err := describe(row.Kind)
 	if err != nil {
 		return err
@@ -83,7 +84,7 @@ func (s *Service) refAllowed(row dbq.ShareRefStoreRow, r secrets.Ref) error {
 	if d.Scheme() != refScheme(r) {
 		return ErrSchemeMismatch
 	}
-	if err := s.licensed(d); err != nil {
+	if err := g.licensed(d); err != nil {
 		return err
 	}
 	store, err := withMaps(secrets.Store{Name: r.Store, Kind: row.Kind, AuthMethod: row.AuthMethod}, row.KvMounts, row.AuthConfig)
@@ -100,7 +101,7 @@ func (s *Service) refAllowed(row dbq.ShareRefStoreRow, r secrets.Ref) error {
 // ref has no key. Only rows of orgID are read.
 func (s *Service) Refs(ctx context.Context, orgID uuid.UUID, resourceIDs []uuid.UUID) (map[uuid.UUID]map[string]string, error) {
 	out := map[uuid.UUID]map[string]string{}
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListCredentialRefs(ctx, dbq.ListCredentialRefsParams{OrgID: orgID, ResourceIds: resourceIDs})
 		for _, r := range rows {
 			if out[r.ResourceID] == nil {

@@ -17,7 +17,7 @@ func (g *gateRun) await(ctx context.Context, s *Session, c Connector) error {
 		started, refused, text := g.started, g.refused, g.waitText
 		g.mu.Unlock()
 		switch {
-		case refused != nil:
+		case errors.Is(refused, ErrGateDenied): // else the client left, and ctx ends as well
 			return refused
 		case started:
 			return nil
@@ -47,8 +47,10 @@ func showWait(ctx context.Context, s *Session, c Connector, msg string) error {
 // startGated is the gate step of Run before Serve: s waits for its gates
 // (await), then its traffic is held while they pause it (wrap). A refusal
 // is told to the client and ends s gate_denied; false: s never reaches
-// the connector.
+// the connector. From here on the client may be written to, so its front
+// watches it (watchClient).
 func (p *Pipeline) startGated(ctx context.Context, s *Session, c Connector, cancel context.CancelCauseFunc) bool {
+	watchClient(ctx)
 	g := s.gate
 	if g == nil {
 		return true

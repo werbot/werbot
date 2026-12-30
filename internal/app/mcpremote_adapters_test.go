@@ -120,7 +120,7 @@ func TestToolCallSourceServer(t *testing.T) {
 	rpc, err := newAgentHandler(s.d).RecordToolCall(ctx, connect.NewRequest(&werbotv1.RecordToolCallRequest{Tool: "ssh_exec"}))
 	require.NoError(t, err)
 	source := func(id string) (src string) {
-		require.NoError(t, s.pool.QueryRow(ctx, "SELECT source FROM agent_tool_call WHERE id = $1", id).Scan(&src))
+		require.NoError(t, s.sys.QueryRow(ctx, "SELECT source FROM agent_tool_call WHERE id = $1", id).Scan(&src))
 		return src
 	}
 	assert.Equal(t, "server", source(remote.Msg.GetId()))

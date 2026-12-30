@@ -14,6 +14,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/policy/dbq"
 )
 
 // change is the audit event of a write: Action is "<target type>.<verb>".
@@ -25,7 +26,7 @@ type change struct {
 
 // apply runs fn and writes the audit event it returns in one transaction of
 // the principal. what names the object in not-found and taken errors.
-func (s *Service) apply(ctx context.Context, orgID uuid.UUID, what string, fn func(st Store, actor uuid.UUID) (change, error)) error {
+func (s *Service) apply(ctx context.Context, orgID uuid.UUID, what string, fn func(st *dbq.Queries, actor uuid.UUID) (change, error)) error {
 	p, err := principal.Require(ctx)
 	if err != nil {
 		return err
@@ -36,7 +37,7 @@ func (s *Service) apply(ctx context.Context, orgID uuid.UUID, what string, fn fu
 }
 
 // applyTx runs fn in tx and writes the audit event it returns as actor.
-func applyTx(ctx context.Context, tx pgx.Tx, orgID, actor uuid.UUID, fn func(st Store, actor uuid.UUID) (change, error)) error {
+func applyTx(ctx context.Context, tx pgx.Tx, orgID, actor uuid.UUID, fn func(st *dbq.Queries, actor uuid.UUID) (change, error)) error {
 	c, err := fn(newStore(tx), actor)
 	if err != nil {
 		return err

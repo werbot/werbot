@@ -53,6 +53,7 @@ func TestTunnelUnaryCalls(t *testing.T) {
 
 func TestTunnelUnaryDeadline(t *testing.T) {
 	e := newTunnelEnv(t, nil, time.Hour)
+	e.c.callTimeout = 100 * time.Millisecond
 	start := time.Now()
 	_, err := e.c.StartSession(t.Context(), uuid.Nil, uuid.New(), netip.MustParseAddr("192.0.2.7"), KindTerminal, "", "", nil, nil, startArgs{}) // the fake hangs
 	require.Less(t, time.Since(start), time.Second)
@@ -109,7 +110,11 @@ func TestTunnelRenewSwapsCertificate(t *testing.T) {
 }
 
 func TestTunnelRenewsOnTimer(t *testing.T) {
-	e := newTunnelEnv(t, nil, time.Second) // the skewed NotBefore puts renewAt in the past
+	// The skewed NotBefore puts renewAt of such a certificate in the past. A
+	// lifetime of a second would not do: its NotAfter has whole seconds, so it can
+	// be over before the client connects.
+	e := newTunnelEnv(t, nil, 20*time.Second)
+	e.c.callTimeout = time.Second // a renewal that fails is tried again only after renewRetry
 	old := e.c.certs.Leaf().SerialNumber
 	e.run(t, nil)
 	require.Eventually(t, func() bool {
@@ -117,25 +122,26 @@ func TestTunnelRenewsOnTimer(t *testing.T) {
 		defer e.f.mu.Unlock()
 		n := len(e.f.peers)
 		return len(e.f.csrs) == 1 && n > 0 && e.f.peers[n-1].SerialNumber.Cmp(old) != 0
-	}, 2*time.Second, time.Millisecond)
-	require.Eventually(t, e.c.Connected, 2*time.Second, time.Millisecond)
+	}, 10*time.Second, time.Millisecond)
+	require.Eventually(t, e.c.Connected, 10*time.Second, time.Millisecond)
 }
 
 func TestPinHostKeyMismatch(t *testing.T) {
 	e := newTunnelEnv(t, nil, time.Hour)
-	rid := uuid.New()
-	require.NoError(t, e.c.PinHostKey(t.Context(), rid, "ssh-ed25519", []byte("key")))
+	sid, rid := uuid.New(), uuid.New()
+	require.NoError(t, e.c.PinHostKey(t.Context(), sid, rid, "ssh-ed25519", []byte("key")))
 	e.f.with(func(f *fakeTunnel) {
+		require.Equal(t, sid.String(), f.pins[0].GetSessionId())
 		require.Equal(t, rid.String(), f.pins[0].GetResourceId())
 		require.Equal(t, "ssh-ed25519", f.pins[0].GetAlg())
 		require.Equal(t, []byte("key"), f.pins[0].GetPublicKey())
 		f.pinErr = connect.NewError(connect.CodeFailedPrecondition, errors.New("host key mismatch"))
 	})
-	err := e.c.PinHostKey(t.Context(), rid, "ssh-ed25519", []byte("other"))
+	err := e.c.PinHostKey(t.Context(), sid, rid, "ssh-ed25519", []byte("other"))
 	require.ErrorIs(t, err, ErrHostKeyMismatch)
 
 	e.f.with(func(f *fakeTunnel) { f.pinErr = connect.NewError(connect.CodeInternal, errors.New("db down")) })
-	err = e.c.PinHostKey(t.Context(), rid, "ssh-ed25519", []byte("other"))
+	err = e.c.PinHostKey(t.Context(), sid, rid, "ssh-ed25519", []byte("other"))
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrHostKeyMismatch)
 }

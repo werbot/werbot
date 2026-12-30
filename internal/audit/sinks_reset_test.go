@@ -26,7 +26,7 @@ func TestResetSink(t *testing.T) {
 	e.query(t, now.Add(-72*time.Hour))
 	qRecent := e.query(t, now.Add(-24*time.Hour))
 	var recentXID uint64
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT xid FROM audit_event WHERE id = $1", recent).Scan(&recentXID))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT xid FROM audit_event WHERE id = $1", recent).Scan(&recentXID))
 	s, _ := e.create(t, webhook("replay", r.srv.URL), "")
 
 	from := now.Add(-48 * time.Hour).UTC().Truncate(time.Second)

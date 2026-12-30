@@ -1,0 +1,15 @@
+{
+  "name": "grafana",
+  "display_name": "Grafana",
+  "sso_mode": "jwt",
+  "inject": {"credential": "none"},
+  "role_map": {"target": "claim:role", "roles": ["Viewer", "Editor", "Admin"], "default": "Viewer"},
+  "path_rules": [
+    {"glob": "/api/admin/**", "class": "admin"},
+    {"glob": "/api/datasources/proxy/**", "class": "admin"},
+    {"glob": "/api/serviceaccounts**", "class": "admin"}
+  ],
+  "min_version": "12.4.10 / 13.0.8 / 13.1.5 / 13.2.1",
+  "default_port": 3000,
+  "category": "applications"
+}

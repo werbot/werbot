@@ -11,7 +11,7 @@ Werbot Enterprise changes the password of a resource after its last session ends
 
 Rotation works for resources of type `postgres`, `mysql` (MySQL and MariaDB), `mongodb` and `ssh`. It changes only the primary credential, and only when that credential is a stored password. A `vault://` or other store reference is never rotated: the store owns that secret. A private key is not rotated either.
 
-Owners and admins turn it on per resource in **Settings, Password rotation**. Each row shows the switch, the state of the last rotation, its failed attempts, its last error and when the state changed. Turning rotation on or off asks for your second factor again and is audited as `rotation_policy.set`. Turning it on applies to sessions that start once the gateways have the new snapshot, about a second later: the end of such a session starts a rotation. The API is `werbot.ee.v1.RotationService` (`List`, `Set`).
+Owners and admins turn it on per resource in **Settings, Password rotation**. Each row shows the switch, the state of the last rotation, its failed attempts, its last error and when the state changed. Turning rotation on or off asks for your second factor again and is audited as `rotation_policy.set`. Turning it on applies to every session that ends afterwards: the end of one that was open already starts a rotation about half a minute later. The API is `werbot.ee.v1.RotationService` (`List`, `Set`).
 
 ## How a rotation runs
 
@@ -23,7 +23,13 @@ When a session of a resource with rotation ends, its gateway instance waits unti
 4. If that login fails, the gateway sets the old password back.
 5. The gateway reports the result. Only then does the server store the new password as the primary credential.
 
-One instance rotates a resource at a time. A rotation whose result never reaches the server is retried when its lease expires.
+One instance rotates a resource at a time. A rotation whose result never reaches the server is retried when its lease expires, if the organization still has the feature.
+
+Every end of a session counts, whatever ended it. When the gateway cannot ask for the rotation itself, the server makes it due about 30 seconds after it learns of the end, and an instance of the pool runs it. The server learns of the end when a gateway that lost its connection or restarted is back, or within 2.5 minutes after a gateway went silent or was removed. If the pool has no instance then, the rotation waits for one. Several sessions of one resource that end this way give one rotation.
+
+While the organization is suspended or waits for its deletion nothing rotates. The rotation runs after the organization is resumed or restored. If the deletion goes through, Werbot never changes these passwords: set new ones on the targets yourself.
+
+If the server refuses the result because the license or the [plan of the organization](/enterprise/#organizations-and-plans) lost the feature meanwhile, the gateway sets the old password back: Werbot did not store the new one.
 
 Step 2 makes one failed login with the new password on every rotation. Count it in the target's lockout policy: an account that locks after a few failed logins can lock itself this way.
 
@@ -51,7 +57,7 @@ MySQL and MariaDB connections clear `NO_BACKSLASH_ESCAPES` from the session `sql
 | State | Meaning |
 | --- | --- |
 | Never rotated | No session has ended since rotation was turned on. |
-| Pending | A rotation runs or waits for its retry. |
+| Pending | A rotation runs, or waits for its retry, for a gateway, for the end of another session, or until the organization is active again. |
 | May be applied | An attempt failed and the old password could not be set back: the target may hold the new password, which Werbot keeps and tries first. |
 | Done | The target and Werbot hold the new password. |
 | Failed | Werbot stopped after 3 attempts, or an admin changed the credential during the rotation. The stored password is unchanged. |
@@ -72,4 +78,11 @@ Every result is audited as `credential.rotate` of the resource, with `result` (`
 
 ## License
 
-Without the feature the page and the API refuse, and gateways do not rotate. After the license expires, rotations keep running and rotation can still be turned off, but not turned on, until a new license is uploaded.
+Without the feature the page and the API refuse, and gateways do not rotate. A target can then still hold a new password that only Werbot has, and sessions fail to log in:
+
+- The feature went while a rotation ran, and the old password could not be set back. The gateway logs `rotation: rotate failed` with `the target keeps the new password`.
+- A rotation was waiting for its retry, in the state **May be applied** or because its result was lost.
+
+Werbot keeps the new password and retries within an hour after the feature returns. To end this sooner, reset the password on the target and enter it as the primary credential of the resource.
+
+After the license expires, rotations keep running and rotation can still be turned off, but not turned on, until a new license is uploaded.

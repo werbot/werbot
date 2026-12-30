@@ -58,8 +58,10 @@ func (h *Handler) resources(ctx context.Context, org uuid.UUID, rs ...Resource) 
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
+	p, _ := principal.From(ctx)
 	out := make([]*werbotv1.Resource, len(rs))
 	for i, r := range rs {
+		r.Config = configFor(p, r.Config)
 		c := credentialView{kinds[r.ID], agentKinds[r.ID], adminKinds[r.ID], usernames[r.ID], refs[r.ID]}
 		if out[i], err = resourceToProto(r, c); err != nil {
 			return nil, apperr.ToConnect(err)
@@ -68,7 +70,8 @@ func (h *Handler) resources(ctx context.Context, org uuid.UUID, rs ...Resource) 
 	return out, nil
 }
 
-// ListResourceTypes lists the registered resource types, then the presets of the organization; any member may read them.
+// ListResourceTypes lists the registered resource types, then the built-in site
+// presets, then the presets of the organization; any member may read them.
 func (h *Handler) ListResourceTypes(ctx context.Context, _ *connect.Request[werbotv1.ListResourceTypesRequest]) (*connect.Response[werbotv1.ListResourceTypesResponse], error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -82,6 +85,7 @@ func (h *Handler) ListResourceTypes(ctx context.Context, _ *connect.Request[werb
 	for _, t := range connector.Types() {
 		res.Types = append(res.Types, typeToProto(t))
 	}
+	res.Types = append(res.Types, builtinPresetTypes()...)
 	for _, pr := range ps {
 		if base, ok := connector.Lookup(pr.BaseType); ok {
 			res.Types = append(res.Types, presetTypeToProto(pr, base))

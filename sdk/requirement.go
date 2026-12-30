@@ -14,7 +14,8 @@ type SessionRequirement interface {
 	// Feature gates the requirement: the core asks it only while Feature is
 	// enforced.
 	Feature() Feature
-	// Require answers for q; an error refuses the session (fail closed).
+	// Require answers for q; an error refuses the session (fail closed). It
+	// reads the database only: the starts of others wait for it.
 	Require(ctx context.Context, q RequirementQuery) (Requirement, error)
 }
 

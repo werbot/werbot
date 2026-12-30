@@ -32,10 +32,11 @@ func commands(env Env) []*cobra.Command {
 		newRequestCommand(env), newRequestsCommand(env), newDecideCommand(env, true), newDecideCommand(env, false),
 		newMCPCommand(env), newAgentsCommand(env),
 	}
-	agent := newAgentCommand(env)
+	agent, org := newAgentCommand(env), newOrgCommand(env)
 	requireLogin(cmds...)
 	requireLogin(agent.Commands()...)
-	return append(cmds, agent, hostCommand(env))
+	requireLogin(org.Commands()...)
+	return append(cmds, agent, org, hostCommand(env), kubeCommand(env))
 }
 
 // requireLogin ends every command in cmds with loginRequired.

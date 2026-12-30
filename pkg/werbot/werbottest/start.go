@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/werbot/werbot/internal/app"
+	"github.com/werbot/werbot/sdk"
 )
 
 // startTries bounds the starts of one server: another process can take a
@@ -28,14 +31,15 @@ type run struct {
 	err     error // valid once stopped is closed
 }
 
-// launch starts werbot-server with args and vars, its log going to log.
-func launch(args []string, vars map[string]string, log io.Writer) *run {
+// launch starts werbot-server with args and vars, its log going to log, with
+// the source of plans plans (nil: none).
+func launch(args []string, vars map[string]string, log io.Writer, plans sdk.OrgPlans) *run {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &run{vars: vars, cancel: cancel, stopped: make(chan struct{})}
 	go func() {
 		defer close(r.stopped)
 		r.err = app.RunWithOptions(ctx, args, func(k string) string { return vars[k] }, log,
-			app.Options{LicenseKeys: map[string]ed25519.PublicKey{"test": issuerPub}})
+			app.Options{LicenseKeys: map[string]ed25519.PublicKey{"test": issuerPub}, OrgPlans: plans})
 	}()
 	return r
 }
@@ -53,8 +57,16 @@ func (r *run) stop(t testing.TB) {
 	}
 }
 
-// ready reports whether /readyz answers 200.
-func (r *run) ready() bool {
+// ready reports whether this server answers 200 on /readyz. Its row in
+// server_instance of its own database says it has bound all its listeners.
+// Before that another process may hold the HTTP port and answer for it.
+func (r *run) ready(system *pgxpool.Pool) bool {
+	var bound bool
+	err := system.QueryRow(context.Background(), "SELECT EXISTS (SELECT 1 FROM server_instance WHERE internal_url = $1)",
+		r.vars["WERBOT_INTERNAL_URL"]).Scan(&bound)
+	if err != nil || !bound {
+		return false
+	}
 	res, err := http.Get("http://" + r.vars["WERBOT_HTTP_ADDR"] + "/readyz")
 	if err != nil {
 		return false
@@ -63,11 +75,12 @@ func (r *run) ready() bool {
 	return res.StatusCode == http.StatusOK
 }
 
-// startServer starts werbot-server on the database at dbURL and waits for
-// /readyz; a server that stops first because a port was taken starts again
-// on fresh ports (same secret key and data directory), at most startTries
-// times. Its log goes to log. The test cleanup stops it.
-func startServer(t testing.TB, dbURL string, args []string, log io.Writer, setEnv func(map[string]string)) *run {
+// startServer starts werbot-server on the database at dbURL, which system
+// reads as werbot_system, and waits until it is ready; a server that stops
+// first because a port was taken starts again on fresh ports (same secret
+// key and data directory), at most startTries times. Its log goes to log and
+// its plans come from plans (nil: none). The test cleanup stops it.
+func startServer(t testing.TB, dbURL string, system *pgxpool.Pool, args []string, log io.Writer, plans sdk.OrgPlans, setEnv func(map[string]string)) *run {
 	t.Helper()
 	var first map[string]string
 	for try := 1; ; try++ {
@@ -78,9 +91,9 @@ func startServer(t testing.TB, dbURL string, args []string, log io.Writer, setEn
 		// the first start may have sealed its CA on the database already
 		vars["WERBOT_SECRET_KEY"], vars["WERBOT_DATA_DIR"] = first["WERBOT_SECRET_KEY"], first["WERBOT_DATA_DIR"]
 		setEnv(vars)
-		r := launch(args, vars, log)
+		r := launch(args, vars, log, plans)
 		t.Cleanup(func() { r.stop(t) })
-		waitUntil(t, r.stopped, 30*time.Second, "server ready", r.ready)
+		waitUntil(t, r.stopped, 30*time.Second, "server ready", func() bool { return r.ready(system) })
 		select {
 		case <-r.stopped:
 		default:

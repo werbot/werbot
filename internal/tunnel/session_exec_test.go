@@ -31,8 +31,8 @@ func TestStartSessionCommand(t *testing.T) {
 	if err := start("", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := start(strings.Repeat("a", 65536), []string{"read", "write", "destructive", "privilege", "secrets", "egress", "opaque"}); err != nil {
-		t.Fatalf("command at the 64 KiB bound, all seven classes: %v", err)
+	if err := start(strings.Repeat("a", 65536), []string{"read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"}); err != nil {
+		t.Fatalf("command at the 64 KiB bound, all eight classes: %v", err)
 	}
 	b.f.with(func(f *fake) {
 		if len(f.starts) != 3 {
@@ -46,10 +46,10 @@ func TestStartSessionCommand(t *testing.T) {
 		}
 	})
 
-	// command over 64 KiB, unknown class, eight classes
+	// command over 64 KiB, unknown class, nine classes
 	wantCode(t, start(strings.Repeat("a", 65537), []string{"read"}), connect.CodeInvalidArgument, "")
 	wantCode(t, start("ls", []string{"shell"}), connect.CodeInvalidArgument, "")
-	wantCode(t, start("ls", slices.Repeat([]string{"read"}, 8)), connect.CodeInvalidArgument, "")
+	wantCode(t, start("ls", slices.Repeat([]string{"read"}, 9)), connect.CodeInvalidArgument, "")
 	b.f.with(func(f *fake) {
 		if len(f.starts) != 3 {
 			t.Fatalf("Start called for an invalid request: %d calls", len(f.starts))

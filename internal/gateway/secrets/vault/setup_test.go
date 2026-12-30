@@ -30,6 +30,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/dockertest"
 	"github.com/werbot/werbot/sdk/secrets"
 )
 
@@ -189,8 +190,9 @@ func (a *countAuth) Login(context.Context, secrets.Store) (string, time.Duration
 }
 
 // callbacks starts the stand's host side and returns its URL: the JWKS of a test ES256 key at
-// /oauth/keys (jwt) and a TokenReview API accepting only s.saToken (kubernetes). It listens on
-// 0.0.0.0, reached through -vault-host, only once a stand flag is set (Ruling G14).
+// /oauth/keys (jwt) and a TokenReview API accepting only s.saToken (kubernetes). It listens only
+// once a stand flag is set (Ruling G14), on an address that only this host and its containers
+// reach (dockertest.HostGateway); the stand calls it through -vault-host.
 func (s *stand) callbacks(t *testing.T) string {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
@@ -223,7 +225,9 @@ func (s *stand) callbacks(t *testing.T) string {
 	require.NoError(t, err)
 	s.kubernetesCAPEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "0.0.0.0:0")
+	host, err := dockertest.HostGateway(t.Context())
+	require.NoError(t, err)
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", net.JoinHostPort(host, "0"))
 	require.NoError(t, err)
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {

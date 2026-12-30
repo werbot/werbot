@@ -41,11 +41,12 @@ type replica struct {
 
 // startReplica runs `werbot server --with-gateway` on free loopback ports with
 // the embedded gateway state under dataDir; it does not wait for it (see healthy).
+// Every replica and every restart has the same public address.
 func startReplica(t *testing.T, dbURL, dataDir string) replica {
 	t.Helper()
 	httpAddr := freeAddr(t)
 	getenv := env(map[string]string{
-		"WERBOT_DATABASE_URL": dbURL, "WERBOT_HTTP_ADDR": httpAddr, "WERBOT_PUBLIC_URL": "http://" + httpAddr,
+		"WERBOT_DATABASE_URL": dbURL, "WERBOT_HTTP_ADDR": httpAddr, "WERBOT_PUBLIC_URL": testPublicURL,
 		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": freeAddr(t), "WERBOT_DATA_DIR": dataDir,
 		"WERBOT_ENV": "development", "WERBOT_GATEWAY_SSH_ADDR": "127.0.0.1:0",
 	})
@@ -63,6 +64,12 @@ func startRun(t *testing.T, args []string, getenv func(string) string) replica {
 // startRunWith is startRun with RunWithOptions.
 func startRunWith(t *testing.T, args []string, getenv func(string) string, opts Options) replica {
 	t.Helper()
+	return startRunLogged(t, args, getenv, opts, io.Discard)
+}
+
+// startRunLogged is startRunWith with the log going to log.
+func startRunLogged(t *testing.T, args []string, getenv func(string) string, opts Options, log io.Writer) replica {
+	t.Helper()
 	if args[0] == "server" && getenv("WERBOT_INTERNAL_ADDR") == "" {
 		base, internal := getenv, freeAddr(t)
 		getenv = func(k string) string {
@@ -77,7 +84,7 @@ func startRunWith(t *testing.T, args []string, getenv func(string) string, opts 
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- RunWithOptions(ctx, args, getenv, io.Discard, opts) }()
+	go func() { done <- RunWithOptions(ctx, args, getenv, log, opts) }()
 	r := replica{api: "http://" + getenv("WERBOT_HTTP_ADDR")}
 	stopped := false
 	r.stop = func() {
@@ -134,12 +141,13 @@ func localPool(t *testing.T, gws werbotv1connect.GatewayServiceClient, want int,
 
 func TestServerWithGatewayEnrollsLocal(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	dataDir := t.TempDir()
 	ctx := context.Background()
 	r := startReplica(t, url, dataDir).healthy(t)
 
 	var pools int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM gateway").Scan(&pools))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM gateway").Scan(&pools))
 	assert.Zero(t, pools, "no pool before Setup")
 
 	hc, _ := jarClient(t, http.DefaultTransport)
@@ -170,6 +178,7 @@ func TestServerWithGatewayEnrollsLocal(t *testing.T) {
 
 func TestTwoReplicasJoinLocal(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	// Both start at once: bootstrap, the CA and the pool "local" race.
 	a, b := startReplica(t, url, t.TempDir()), startReplica(t, url, t.TempDir())
@@ -191,6 +200,6 @@ func TestTwoReplicasJoinLocal(t *testing.T) {
 		assert.Equal(t, int32(1), tok.GetMaxUses())
 	}
 	var keys int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM ca_key").Scan(&keys))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM ca_key").Scan(&keys))
 	assert.Equal(t, 1, keys)
 }

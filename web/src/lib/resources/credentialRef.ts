@@ -1,5 +1,5 @@
 import { Code, ConnectError } from '@connectrpc/connect';
-import { serverText } from '#lib/errors.js';
+import { orgStateText, serverText } from '#lib/errors.js';
 import { m } from '#lib/paraglide/messages.js';
 
 /** Credential kinds the server resolves itself: they take a value, never a ref (Ruling G5). */
@@ -17,5 +17,5 @@ export function refPattern(prefixes: string[]): string {
 
 /** A failed ref save: a missing or not offered store gets its own text; a bad ref keeps the server text. */
 export function refError(e: unknown): unknown {
-	return ConnectError.from(e).code === Code.FailedPrecondition ? m.resources_credential_ref_store() : serverText(e);
+	return orgStateText(e) || (ConnectError.from(e).code === Code.FailedPrecondition ? m.resources_credential_ref_store() : serverText(e));
 }

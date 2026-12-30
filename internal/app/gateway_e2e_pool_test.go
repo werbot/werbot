@@ -83,7 +83,7 @@ func TestE2ECredentialIsolation(t *testing.T) {
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(start(b)))
 
 	var sessions int
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM session").Scan(&sessions))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM session").Scan(&sessions))
 	assert.Zero(t, sessions)
 }
 

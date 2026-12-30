@@ -28,13 +28,14 @@ func TestUpdateProfile(t *testing.T) {
 	u, err := svc.UpdateProfile(ctx, "Alice New", "  Alice.New@Example.com ", testPassword)
 	require.NoError(t, err)
 	assert.Equal(t, "Alice New", u.Name)
-	assert.Equal(t, "alice.new@example.com", u.Email)
+	assert.Equal(t, "alice@example.com", u.Email, "a new email waits for its link")
 	got, err := svc.Profile(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, u, got)
 
-	_, err = svc.UpdateProfile(ctx, "Alice", "BOB@example.com", testPassword)
-	assert.ErrorIs(t, err, apperr.ErrAlreadyExists)
+	u, err = svc.UpdateProfile(ctx, "Alice", "BOB@example.com", testPassword)
+	require.NoError(t, err, "the answer does not say that the address is in use")
+	assert.Equal(t, "alice@example.com", u.Email)
 	assert.Contains(t, dbtest.AuditActions(t, pool), "profile.update")
 }
 
@@ -52,9 +53,7 @@ func profileAuditData(t *testing.T, pool *pgxpool.Pool) map[string]any {
 func TestUpdateProfileEmailRequiresPassword(t *testing.T) {
 	svc, pool, q := newTestService(t)
 	seedUser(t, pool, seedOrg(t, pool, "Acme"), "alice", principal.RoleOwner)
-	resetToken := requestReset(t, svc, q)
 	ctx, _ := loginCtx(t, svc, "alice")
-	_, other := loginCtx(t, svc, "alice")
 	audit := dbtest.AuditActions(t, pool)
 
 	for _, pw := range []string{"", "wrong password!"} {
@@ -67,18 +66,10 @@ func TestUpdateProfileEmailRequiresPassword(t *testing.T) {
 	assert.Equal(t, "alice", got.Name, "a refused change keeps the name too")
 	assert.Equal(t, audit, dbtest.AuditActions(t, pool), "a refused change writes no audit event")
 
-	u, err := svc.UpdateProfile(ctx, "Alice", "New@Example.com", testPassword)
+	_, err = svc.UpdateProfile(ctx, "Alice", "New@Example.com", testPassword)
 	require.NoError(t, err)
-	assert.Equal(t, "new@example.com", u.Email)
-	assert.Equal(t, map[string]any{"email_changed": true}, profileAuditData(t, pool))
-
-	bg := context.Background()
-	_, err = svc.AuthenticateSession(bg, other)
-	assert.ErrorIs(t, err, apperr.ErrUnauthenticated, "other sessions are revoked")
-	_, err = svc.CurrentSession(ctx)
-	require.NoError(t, err, "the current session survives")
-	assert.ErrorIs(t, svc.ResetPassword(bg, resetToken, "new correct horse"), apperr.ErrNotFound,
-		"a reset link sent to the old address is void")
+	assert.Equal(t, []string{"new@example.com"}, q.To("email_change"), "the right password sends the link")
+	assert.Equal(t, map[string]any{"email_change_requested": true}, profileAuditData(t, pool))
 }
 
 func TestUpdateProfileNameOnlyNoPassword(t *testing.T) {

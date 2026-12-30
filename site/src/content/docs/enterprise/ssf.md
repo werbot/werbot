@@ -19,7 +19,7 @@ The IdP is the transmitter, Werbot the receiver. The connection is a stream: Wer
 | RISC `account-purged` | The same as `account-disabled`. The member stays, disabled. |
 | RISC `account-enabled` | Enables the membership again, whatever disabled it (SCIM, the hourly check or an earlier event). |
 
-Other event types are ignored. Each applied event is audited as `ssf.event` with the type, the subject format and the result: `applied`, `unresolved` (no single member matches the subject) or `rejected` (the last enabled owner, who is never disabled). A disable is audited as `member.deprovision` with the source `ssf:<stream id>`.
+Other event types are ignored. Each applied event is audited as `ssf.event` with the type, the subject format and the result: `applied`, `unresolved` (no single member matches the subject) or `rejected` (the last enabled owner, who is never disabled, and an `account-enabled` that the plan or the state of the organization does not allow). A rejected event is final. An `account-enabled` that came while the organization was suspended or waited for its deletion is not made up for later: once the organization is active again, an admin enables that person on the Members page. A disable is audited as `member.deprovision` with the source `ssf:<stream id>`.
 
 ## Subjects
 
@@ -84,6 +84,8 @@ A push without the stream's own bearer token gets one answer, `401`, whether the
 Nothing is revoked while no event arrives. A poll stream turns **Failing** and Werbot keeps polling every 30 seconds; once the transmitter answers, the stream is **Verified** or **Not verified** again and the missed events arrive, as long as they are at most 7 days old. A push stream gets the events the transmitter retries.
 
 When the transmitter's JWKS cannot be fetched, Werbot keeps trusting the last good keys for at most 24 hours after the last successful fetch. After that the stream refuses SETs: a push gets `500`, so the transmitter retries, and polls fail, until a fetch succeeds again.
+
+When other work holds the locks of the member for too long, a push gets `503` with `Retry-After`. The event is not accepted and nothing has changed: the transmitter sends it again.
 
 SCIM and the hourly check keep disabling members meanwhile ([failure modes](/failure-modes/)).
 

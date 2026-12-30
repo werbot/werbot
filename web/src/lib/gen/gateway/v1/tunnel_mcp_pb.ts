@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file gateway/v1/tunnel_mcp.proto.
  */
 export const file_gateway_v1_tunnel_mcp: GenFile = /*@__PURE__*/
-  fileDesc("ChtnYXRld2F5L3YxL3R1bm5lbF9tY3AucHJvdG8SCmdhdGV3YXkudjEiZQoVUmVwb3J0TUNQVG9vbHNSZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARItCgV0b29scxgCIAMoCzITLmdhdGV3YXkudjEuTUNQVG9vbEIJukgGkgEDEOgHIq4BCgdNQ1BUb29sEiwKBG5hbWUYASABKAlCHrpIG3IZMhdeW0EtWmEtejAtOV8uLV17MSwxMjh9JBIVCgRoYXNoGAIgASgMQge6SAR6AmggEh4KC2Rlc2NyaXB0aW9uGAMgASgJQgm6SAZyBCiAgAQSJgoRaW5wdXRfc2NoZW1hX2pzb24YBCABKAlCC7pICHIGIAIogIAEEhYKDnJlYWRfb25seV9oaW50GAUgASgIIj4KFlJlcG9ydE1DUFRvb2xzUmVzcG9uc2USJAoEcGlucxgBIAMoCzIWLmdhdGV3YXkudjEuTUNQVG9vbFBpbiJNCgpNQ1BUb29sUGluEhMKC3Jlc291cmNlX2lkGAEgASgJEgwKBHRvb2wYAiABKAkSDAoEaGFzaBgDIAEoDBIOCgZzdGF0dXMYBCABKAlCnAEKDmNvbS5nYXRld2F5LnYxQg5UdW5uZWxNY3BQcm90b1ABWjFnaXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL2dhdGV3YXkvdjE7Z2F0ZXdheXYxogIDR1hYqgIKR2F0ZXdheS5WMcoCCkdhdGV3YXlcVjHiAhZHYXRld2F5XFYxXEdQQk1ldGFkYXRh6gILR2F0ZXdheTo6VjFiBnByb3RvMw", [file_buf_validate_validate]);
+  fileDesc("ChtnYXRld2F5L3YxL3R1bm5lbF9tY3AucHJvdG8SCmdhdGV3YXkudjEihgEKFVJlcG9ydE1DUFRvb2xzUmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESLQoFdG9vbHMYAiADKAsyEy5nYXRld2F5LnYxLk1DUFRvb2xCCbpIBpIBAxDoBxIfCgpzZXNzaW9uX2lkGAMgASgJQgu6SAjYAQFyA7ABASKuAQoHTUNQVG9vbBIsCgRuYW1lGAEgASgJQh66SBtyGTIXXltBLVphLXowLTlfLi1dezEsMTI4fSQSFQoEaGFzaBgCIAEoDEIHukgEegJoIBIeCgtkZXNjcmlwdGlvbhgDIAEoCUIJukgGcgQogIAEEiYKEWlucHV0X3NjaGVtYV9qc29uGAQgASgJQgu6SAhyBiACKICABBIWCg5yZWFkX29ubHlfaGludBgFIAEoCCI+ChZSZXBvcnRNQ1BUb29sc1Jlc3BvbnNlEiQKBHBpbnMYASADKAsyFi5nYXRld2F5LnYxLk1DUFRvb2xQaW4iTQoKTUNQVG9vbFBpbhITCgtyZXNvdXJjZV9pZBgBIAEoCRIMCgR0b29sGAIgASgJEgwKBGhhc2gYAyABKAwSDgoGc3RhdHVzGAQgASgJQpwBCg5jb20uZ2F0ZXdheS52MUIOVHVubmVsTWNwUHJvdG9QAVoxZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi9nYXRld2F5L3YxO2dhdGV3YXl2MaICA0dYWKoCCkdhdGV3YXkuVjHKAgpHYXRld2F5XFYx4gIWR2F0ZXdheVxWMVxHUEJNZXRhZGF0YeoCC0dhdGV3YXk6OlYxYgZwcm90bzM", [file_buf_validate_validate]);
 
 /**
  * ReportMCPToolsRequest reports the tools an mcp resource of the caller's pool
@@ -29,6 +29,14 @@ export type ReportMCPToolsRequest = Message<"gateway.v1.ReportMCPToolsRequest"> 
    * @generated from field: repeated gateway.v1.MCPTool tools = 2;
    */
   tools: MCPTool[];
+
+  /**
+   * the session that listed the tools: one of the calling instance on
+   * resource_id; empty from an older gateway
+   *
+   * @generated from field: string session_id = 3;
+   */
+  sessionId: string;
 };
 
 /**

@@ -28,13 +28,20 @@ import { HostService } from '#lib/gen/werbot/v1/host_pb.js';
 import { CAService } from '#lib/gen/werbot/v1/ca_pb.js';
 import { SecretStoreService } from '#lib/gen/werbot/v1/secret_store_pb.js';
 import { LicenseService } from '#lib/gen/werbot/v1/license_pb.js';
+import { OrganizationService, OrgExportService, OrgStorageService } from '#lib/gen/werbot/v1/organization_pb.js';
+import { InstanceService } from '#lib/gen/werbot/v1/instance_pb.js';
+import { UsageService } from '#lib/gen/werbot/v1/usage_pb.js';
+import { SupportAccessService } from '#lib/gen/werbot/v1/support_access_pb.js';
+import { AppService } from '#lib/gen/werbot/v1/app_pb.js';
 import { stepUpInterceptor } from '#lib/stepup.svelte.js';
+import { undeliveredInterceptor } from '#lib/undelivered.js';
 
 // Same origin in all-in-one mode and behind `werbot web`.
 // Binary format keeps google.protobuf.Any connector configs opaque, so an
 // unknown resource type still decodes without a type registry.
 // An "mfa required" refusal opens the step-up dialog and repeats the request once.
-export const transport: Transport = createConnectTransport({ baseUrl: '/', useBinaryFormat: true, interceptors: [stepUpInterceptor()] });
+// A change that has not reached the gateways on other hosts shows a warning.
+export const transport: Transport = createConnectTransport({ baseUrl: '/', useBinaryFormat: true, interceptors: [stepUpInterceptor(), undeliveredInterceptor()] });
 
 export const system: Client<typeof SystemService> = createClient(SystemService, transport);
 export const auth: Client<typeof AuthService> = createClient(AuthService, transport);
@@ -67,3 +74,10 @@ export const hosts: Client<typeof HostService> = createClient(HostService, trans
 export const cas: Client<typeof CAService> = createClient(CAService, transport);
 export const secretStores: Client<typeof SecretStoreService> = createClient(SecretStoreService, transport);
 export const license: Client<typeof LicenseService> = createClient(LicenseService, transport);
+export const organizations: Client<typeof OrganizationService> = createClient(OrganizationService, transport);
+export const orgStorage: Client<typeof OrgStorageService> = createClient(OrgStorageService, transport);
+export const orgExports: Client<typeof OrgExportService> = createClient(OrgExportService, transport);
+export const instance: Client<typeof InstanceService> = createClient(InstanceService, transport);
+export const usage: Client<typeof UsageService> = createClient(UsageService, transport);
+export const supportAccess: Client<typeof SupportAccessService> = createClient(SupportAccessService, transport);
+export const apps: Client<typeof AppService> = createClient(AppService, transport);

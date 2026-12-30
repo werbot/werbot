@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"errors"
 	"net"
 	"strconv"
@@ -30,11 +31,9 @@ func allowTarget(res Resource, target string) (string, uint16, error) {
 }
 
 // dialHost is the host a TargetDialer connector dials: the endpoint host, or the
-// requested host when the endpoint allows any target (or has no host).
+// requested host when the endpoint has none. The target of an ssh stream is not
+// dialed from here: the endpoint host opens it.
 func dialHost(res Resource, requested string) string {
 	ep, _, _ := res.Endpoint()
-	if ep.AnyTarget || ep.Host == "" {
-		return requested
-	}
-	return ep.Host
+	return cmp.Or(ep.Host, requested)
 }

@@ -376,7 +376,10 @@ func (*GetFeaturesRequest) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_system_proto_rawDescGZIP(), []int{7}
 }
 
-// With status "none" fields 3-5 are empty.
+// With status "none" fields 3-5 are empty. Only instance admins get
+// expires_at, limits and usage. Fields 8-11 are about the caller's
+// organization; only its owners and admins get plan_limits and usage_period.
+// Field 12 is about the installation; Outbound says who gets which part.
 type GetFeaturesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// community or enterprise (a build with modules).
@@ -389,6 +392,17 @@ type GetFeaturesResponse struct {
 	Usage     *LicenseUsage          `protobuf:"bytes,6,opt,name=usage,proto3" json:"usage,omitempty"`
 	// The organization has an LLM endpoint for command explanations.
 	LlmConfigured bool `protobuf:"varint,7,opt,name=llm_configured,json=llmConfigured,proto3" json:"llm_configured,omitempty"`
+	// The name of the plan; empty without a source of plans and when the plan
+	// is unknown.
+	Plan string `protobuf:"bytes,8,opt,name=plan,proto3" json:"plan,omitempty"`
+	// active, past_due, frozen or free; empty when the plan is unknown.
+	PlanState string `protobuf:"bytes,9,opt,name=plan_state,json=planState,proto3" json:"plan_state,omitempty"`
+	// The limits of the organization by limit name; a missing key means no
+	// limit.
+	PlanLimits map[string]int64 `protobuf:"bytes,10,rep,name=plan_limits,json=planLimits,proto3" json:"plan_limits,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	// Who was active on the last 30 UTC days, today included.
+	UsagePeriod   *UsageCounts `protobuf:"bytes,11,opt,name=usage_period,json=usagePeriod,proto3" json:"usage_period,omitempty"`
+	Outbound      *Outbound    `protobuf:"bytes,12,opt,name=outbound,proto3" json:"outbound,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -472,6 +486,286 @@ func (x *GetFeaturesResponse) GetLlmConfigured() bool {
 	return false
 }
 
+func (x *GetFeaturesResponse) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+func (x *GetFeaturesResponse) GetPlanState() string {
+	if x != nil {
+		return x.PlanState
+	}
+	return ""
+}
+
+func (x *GetFeaturesResponse) GetPlanLimits() map[string]int64 {
+	if x != nil {
+		return x.PlanLimits
+	}
+	return nil
+}
+
+func (x *GetFeaturesResponse) GetUsagePeriod() *UsageCounts {
+	if x != nil {
+		return x.UsagePeriod
+	}
+	return nil
+}
+
+func (x *GetFeaturesResponse) GetOutbound() *Outbound {
+	if x != nil {
+		return x.Outbound
+	}
+	return nil
+}
+
+// Whether the server acts by itself. A stopped one answers the API and the web
+// interface, but sessions, mail and background jobs wait for its operator.
+type Outbound struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Stopped bool                   `protobuf:"varint,1,opt,name=stopped,proto3" json:"stopped,omitempty"`
+	// While stopped, for owners and admins of an organization with gateways on
+	// other hosts, not for support access: the gateways of the organization.
+	Gateways *GatewayReturn `protobuf:"bytes,2,opt,name=gateways,proto3" json:"gateways,omitempty"`
+	// Only for instance admins.
+	Installation  *Installation `protobuf:"bytes,3,opt,name=installation,proto3" json:"installation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Outbound) Reset() {
+	*x = Outbound{}
+	mi := &file_werbot_v1_system_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Outbound) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Outbound) ProtoMessage() {}
+
+func (x *Outbound) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_system_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Outbound.ProtoReflect.Descriptor instead.
+func (*Outbound) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_system_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Outbound) GetStopped() bool {
+	if x != nil {
+		return x.Stopped
+	}
+	return false
+}
+
+func (x *Outbound) GetGateways() *GatewayReturn {
+	if x != nil {
+		return x.Gateways
+	}
+	return nil
+}
+
+func (x *Outbound) GetInstallation() *Installation {
+	if x != nil {
+		return x.Installation
+	}
+	return nil
+}
+
+// How gateways on other hosts come back to a server that is stopped.
+type GatewayReturn struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// By themselves until then: the first of their certificates that is still
+	// valid ends. unset: none is valid.
+	Until *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=until,proto3" json:"until,omitempty"`
+	// Gateways whose certificate has ended since the stop: they have to be
+	// connected again.
+	Expired int64 `protobuf:"varint,2,opt,name=expired,proto3" json:"expired,omitempty"`
+	// The server has another host name than before: all of them have to be
+	// connected again.
+	HostChanged   bool `protobuf:"varint,3,opt,name=host_changed,json=hostChanged,proto3" json:"host_changed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GatewayReturn) Reset() {
+	*x = GatewayReturn{}
+	mi := &file_werbot_v1_system_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayReturn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayReturn) ProtoMessage() {}
+
+func (x *GatewayReturn) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_system_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayReturn.ProtoReflect.Descriptor instead.
+func (*GatewayReturn) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_system_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GatewayReturn) GetUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Until
+	}
+	return nil
+}
+
+func (x *GatewayReturn) GetExpired() int64 {
+	if x != nil {
+		return x.Expired
+	}
+	return 0
+}
+
+func (x *GatewayReturn) GetHostChanged() bool {
+	if x != nil {
+		return x.HostChanged
+	}
+	return false
+}
+
+// Installation compares this server with the confirmed installation. Fields 3 to
+// 8 are only set while the server is stopped.
+type Installation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The address of this server, host[:port].
+	Address string `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"`
+	// The server cannot read the number of its PostgreSQL cluster, so it does
+	// not notice a copy of the whole cluster under the same address.
+	ClusterUnchecked bool `protobuf:"varint,2,opt,name=cluster_unchecked,json=clusterUnchecked,proto3" json:"cluster_unchecked,omitempty"`
+	// changed: another database or address than the confirmed one.
+	// never_confirmed: only started with WERBOT_OUTBOUND=off yet.
+	// switched_off: WERBOT_OUTBOUND=off.
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The installation has to be confirmed with the command, also when reason is
+	// switched_off.
+	Unconfirmed bool `protobuf:"varint,4,opt,name=unconfirmed,proto3" json:"unconfirmed,omitempty"`
+	// What differs from the confirmed installation: cluster, database, table,
+	// address.
+	Changed          []string               `protobuf:"bytes,5,rep,name=changed,proto3" json:"changed,omitempty"`
+	ConfirmedAddress string                 `protobuf:"bytes,6,opt,name=confirmed_address,json=confirmedAddress,proto3" json:"confirmed_address,omitempty"`
+	StoppedSince     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=stopped_since,json=stoppedSince,proto3" json:"stopped_since,omitempty"`
+	// All gateways on other hosts. unset: there are none to wait for.
+	Gateways      *GatewayReturn `protobuf:"bytes,8,opt,name=gateways,proto3" json:"gateways,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Installation) Reset() {
+	*x = Installation{}
+	mi := &file_werbot_v1_system_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Installation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Installation) ProtoMessage() {}
+
+func (x *Installation) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_system_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Installation.ProtoReflect.Descriptor instead.
+func (*Installation) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_system_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *Installation) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *Installation) GetClusterUnchecked() bool {
+	if x != nil {
+		return x.ClusterUnchecked
+	}
+	return false
+}
+
+func (x *Installation) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *Installation) GetUnconfirmed() bool {
+	if x != nil {
+		return x.Unconfirmed
+	}
+	return false
+}
+
+func (x *Installation) GetChanged() []string {
+	if x != nil {
+		return x.Changed
+	}
+	return nil
+}
+
+func (x *Installation) GetConfirmedAddress() string {
+	if x != nil {
+		return x.ConfirmedAddress
+	}
+	return ""
+}
+
+func (x *Installation) GetStoppedSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StoppedSince
+	}
+	return nil
+}
+
+func (x *Installation) GetGateways() *GatewayReturn {
+	if x != nil {
+		return x.Gateways
+	}
+	return nil
+}
+
 // The last count of active people and agents over 30 days.
 type LicenseUsage struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
@@ -485,7 +779,7 @@ type LicenseUsage struct {
 
 func (x *LicenseUsage) Reset() {
 	*x = LicenseUsage{}
-	mi := &file_werbot_v1_system_proto_msgTypes[9]
+	mi := &file_werbot_v1_system_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -497,7 +791,7 @@ func (x *LicenseUsage) String() string {
 func (*LicenseUsage) ProtoMessage() {}
 
 func (x *LicenseUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_system_proto_msgTypes[9]
+	mi := &file_werbot_v1_system_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -510,7 +804,7 @@ func (x *LicenseUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LicenseUsage.ProtoReflect.Descriptor instead.
 func (*LicenseUsage) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_system_proto_rawDescGZIP(), []int{9}
+	return file_werbot_v1_system_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *LicenseUsage) GetActiveUsers() int32 {
@@ -538,7 +832,7 @@ var File_werbot_v1_system_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_system_proto_rawDesc = "" +
 	"\n" +
-	"\x16werbot/v1/system.proto\x12\twerbot.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17werbot/v1/license.proto\"\x13\n" +
+	"\x16werbot/v1/system.proto\x12\twerbot.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17werbot/v1/license.proto\x1a\x15werbot/v1/usage.proto\"\x13\n" +
 	"\x11GetVersionRequest\"\x92\x01\n" +
 	"\x12GetVersionResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
@@ -555,7 +849,7 @@ const file_werbot_v1_system_proto_rawDesc = "" +
 	"\x12GetClientIPRequest\"%\n" +
 	"\x13GetClientIPResponse\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\tR\x02ip\"\x14\n" +
-	"\x12GetFeaturesRequest\"\xa6\x02\n" +
+	"\x12GetFeaturesRequest\"\xd5\x04\n" +
 	"\x13GetFeaturesResponse\x12\x18\n" +
 	"\aedition\x18\x01 \x01(\tR\aedition\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x129\n" +
@@ -564,7 +858,35 @@ const file_werbot_v1_system_proto_rawDesc = "" +
 	"\bfeatures\x18\x04 \x03(\tR\bfeatures\x120\n" +
 	"\x06limits\x18\x05 \x01(\v2\x18.werbot.v1.LicenseLimitsR\x06limits\x12-\n" +
 	"\x05usage\x18\x06 \x01(\v2\x17.werbot.v1.LicenseUsageR\x05usage\x12%\n" +
-	"\x0ellm_configured\x18\a \x01(\bR\rllmConfigured\"\x93\x01\n" +
+	"\x0ellm_configured\x18\a \x01(\bR\rllmConfigured\x12\x12\n" +
+	"\x04plan\x18\b \x01(\tR\x04plan\x12\x1d\n" +
+	"\n" +
+	"plan_state\x18\t \x01(\tR\tplanState\x12O\n" +
+	"\vplan_limits\x18\n" +
+	" \x03(\v2..werbot.v1.GetFeaturesResponse.PlanLimitsEntryR\n" +
+	"planLimits\x129\n" +
+	"\fusage_period\x18\v \x01(\v2\x16.werbot.v1.UsageCountsR\vusagePeriod\x12/\n" +
+	"\boutbound\x18\f \x01(\v2\x13.werbot.v1.OutboundR\boutbound\x1a=\n" +
+	"\x0fPlanLimitsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\x97\x01\n" +
+	"\bOutbound\x12\x18\n" +
+	"\astopped\x18\x01 \x01(\bR\astopped\x124\n" +
+	"\bgateways\x18\x02 \x01(\v2\x18.werbot.v1.GatewayReturnR\bgateways\x12;\n" +
+	"\finstallation\x18\x03 \x01(\v2\x17.werbot.v1.InstallationR\finstallation\"~\n" +
+	"\rGatewayReturn\x120\n" +
+	"\x05until\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x18\n" +
+	"\aexpired\x18\x02 \x01(\x03R\aexpired\x12!\n" +
+	"\fhost_changed\x18\x03 \x01(\bR\vhostChanged\"\xcd\x02\n" +
+	"\fInstallation\x12\x18\n" +
+	"\aaddress\x18\x01 \x01(\tR\aaddress\x12+\n" +
+	"\x11cluster_unchecked\x18\x02 \x01(\bR\x10clusterUnchecked\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12 \n" +
+	"\vunconfirmed\x18\x04 \x01(\bR\vunconfirmed\x12\x18\n" +
+	"\achanged\x18\x05 \x03(\tR\achanged\x12+\n" +
+	"\x11confirmed_address\x18\x06 \x01(\tR\x10confirmedAddress\x12?\n" +
+	"\rstopped_since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\fstoppedSince\x124\n" +
+	"\bgateways\x18\b \x01(\v2\x18.werbot.v1.GatewayReturnR\bgateways\"\x93\x01\n" +
 	"\fLicenseUsage\x12!\n" +
 	"\factive_users\x18\x01 \x01(\x05R\vactiveUsers\x12#\n" +
 	"\ractive_agents\x18\x02 \x01(\x05R\factiveAgents\x12;\n" +
@@ -591,7 +913,7 @@ func file_werbot_v1_system_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_system_proto_rawDescData
 }
 
-var file_werbot_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_werbot_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_werbot_v1_system_proto_goTypes = []any{
 	(*GetVersionRequest)(nil),     // 0: werbot.v1.GetVersionRequest
 	(*GetVersionResponse)(nil),    // 1: werbot.v1.GetVersionResponse
@@ -602,29 +924,42 @@ var file_werbot_v1_system_proto_goTypes = []any{
 	(*GetClientIPResponse)(nil),   // 6: werbot.v1.GetClientIPResponse
 	(*GetFeaturesRequest)(nil),    // 7: werbot.v1.GetFeaturesRequest
 	(*GetFeaturesResponse)(nil),   // 8: werbot.v1.GetFeaturesResponse
-	(*LicenseUsage)(nil),          // 9: werbot.v1.LicenseUsage
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
-	(*LicenseLimits)(nil),         // 11: werbot.v1.LicenseLimits
+	(*Outbound)(nil),              // 9: werbot.v1.Outbound
+	(*GatewayReturn)(nil),         // 10: werbot.v1.GatewayReturn
+	(*Installation)(nil),          // 11: werbot.v1.Installation
+	(*LicenseUsage)(nil),          // 12: werbot.v1.LicenseUsage
+	nil,                           // 13: werbot.v1.GetFeaturesResponse.PlanLimitsEntry
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*LicenseLimits)(nil),         // 15: werbot.v1.LicenseLimits
+	(*UsageCounts)(nil),           // 16: werbot.v1.UsageCounts
 }
 var file_werbot_v1_system_proto_depIdxs = []int32{
 	3,  // 0: werbot.v1.ListCountriesResponse.countries:type_name -> werbot.v1.Country
-	10, // 1: werbot.v1.GetFeaturesResponse.expires_at:type_name -> google.protobuf.Timestamp
-	11, // 2: werbot.v1.GetFeaturesResponse.limits:type_name -> werbot.v1.LicenseLimits
-	9,  // 3: werbot.v1.GetFeaturesResponse.usage:type_name -> werbot.v1.LicenseUsage
-	10, // 4: werbot.v1.LicenseUsage.computed_at:type_name -> google.protobuf.Timestamp
-	0,  // 5: werbot.v1.SystemService.GetVersion:input_type -> werbot.v1.GetVersionRequest
-	2,  // 6: werbot.v1.SystemService.ListCountries:input_type -> werbot.v1.ListCountriesRequest
-	5,  // 7: werbot.v1.SystemService.GetClientIP:input_type -> werbot.v1.GetClientIPRequest
-	7,  // 8: werbot.v1.SystemService.GetFeatures:input_type -> werbot.v1.GetFeaturesRequest
-	1,  // 9: werbot.v1.SystemService.GetVersion:output_type -> werbot.v1.GetVersionResponse
-	4,  // 10: werbot.v1.SystemService.ListCountries:output_type -> werbot.v1.ListCountriesResponse
-	6,  // 11: werbot.v1.SystemService.GetClientIP:output_type -> werbot.v1.GetClientIPResponse
-	8,  // 12: werbot.v1.SystemService.GetFeatures:output_type -> werbot.v1.GetFeaturesResponse
-	9,  // [9:13] is the sub-list for method output_type
-	5,  // [5:9] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	14, // 1: werbot.v1.GetFeaturesResponse.expires_at:type_name -> google.protobuf.Timestamp
+	15, // 2: werbot.v1.GetFeaturesResponse.limits:type_name -> werbot.v1.LicenseLimits
+	12, // 3: werbot.v1.GetFeaturesResponse.usage:type_name -> werbot.v1.LicenseUsage
+	13, // 4: werbot.v1.GetFeaturesResponse.plan_limits:type_name -> werbot.v1.GetFeaturesResponse.PlanLimitsEntry
+	16, // 5: werbot.v1.GetFeaturesResponse.usage_period:type_name -> werbot.v1.UsageCounts
+	9,  // 6: werbot.v1.GetFeaturesResponse.outbound:type_name -> werbot.v1.Outbound
+	10, // 7: werbot.v1.Outbound.gateways:type_name -> werbot.v1.GatewayReturn
+	11, // 8: werbot.v1.Outbound.installation:type_name -> werbot.v1.Installation
+	14, // 9: werbot.v1.GatewayReturn.until:type_name -> google.protobuf.Timestamp
+	14, // 10: werbot.v1.Installation.stopped_since:type_name -> google.protobuf.Timestamp
+	10, // 11: werbot.v1.Installation.gateways:type_name -> werbot.v1.GatewayReturn
+	14, // 12: werbot.v1.LicenseUsage.computed_at:type_name -> google.protobuf.Timestamp
+	0,  // 13: werbot.v1.SystemService.GetVersion:input_type -> werbot.v1.GetVersionRequest
+	2,  // 14: werbot.v1.SystemService.ListCountries:input_type -> werbot.v1.ListCountriesRequest
+	5,  // 15: werbot.v1.SystemService.GetClientIP:input_type -> werbot.v1.GetClientIPRequest
+	7,  // 16: werbot.v1.SystemService.GetFeatures:input_type -> werbot.v1.GetFeaturesRequest
+	1,  // 17: werbot.v1.SystemService.GetVersion:output_type -> werbot.v1.GetVersionResponse
+	4,  // 18: werbot.v1.SystemService.ListCountries:output_type -> werbot.v1.ListCountriesResponse
+	6,  // 19: werbot.v1.SystemService.GetClientIP:output_type -> werbot.v1.GetClientIPResponse
+	8,  // 20: werbot.v1.SystemService.GetFeatures:output_type -> werbot.v1.GetFeaturesResponse
+	17, // [17:21] is the sub-list for method output_type
+	13, // [13:17] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_system_proto_init() }
@@ -633,13 +968,14 @@ func file_werbot_v1_system_proto_init() {
 		return
 	}
 	file_werbot_v1_license_proto_init()
+	file_werbot_v1_usage_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_system_proto_rawDesc), len(file_werbot_v1_system_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

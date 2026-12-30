@@ -18,9 +18,6 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 )
 
-// maxCustomPolicyBytes is the size limit of a custom Cedar text.
-const maxCustomPolicyBytes = 65536
-
 // maxConditionBytes is the size limit of an auto-approval condition.
 const maxConditionBytes = 1024
 
@@ -37,19 +34,19 @@ var (
 	trialTime     = time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
 )
 
-// ValidateCustom checks a custom Cedar text before it is stored: size,
-// syntax, at least one policy, annotations, the schema and a trial
+// ValidateCustom checks a custom Cedar text before it is stored: size
+// (customSize), syntax, at least one policy, annotations, the schema and a trial
 // evaluation of each policy. The first error is returned with its position.
 func ValidateCustom(cedarText string) error {
-	if len(cedarText) > maxCustomPolicyBytes {
-		return errors.New("custom policy is too large")
-	}
-	list, err := cedar.NewPolicyListFromBytes("custom", []byte(cedarText))
+	list, size, err := parseCustom(cedarText)
 	if err != nil {
 		return err
 	}
 	if len(list) == 0 {
 		return errors.New("no policies")
+	}
+	if err := size.check(); err != nil {
+		return err
 	}
 	v, err := validator()
 	if err != nil {
@@ -175,9 +172,9 @@ func trialError(p *cedar.Policy) string {
 }
 
 // writeCustomPolicies emits the custom policies by ID, the policies of each
-// text in order, each with @id("custom:<policy_id>:<n>"). A text that does
-// not parse or carries @id fails the whole compile (fail-closed).
-func writeCustomPolicies(b *strings.Builder, custom []SnapshotCustomPolicy) error {
+// text in order, each with @id("custom:<policy_id>:<n>") and a permit with the clause
+// except. A text that does not parse or carries @id fails the whole compile (fail-closed).
+func writeCustomPolicies(b *strings.Builder, custom []SnapshotCustomPolicy, except string) error {
 	for _, c := range slices.SortedFunc(slices.Values(custom), func(x, y SnapshotCustomPolicy) int { return compareIDs(x.ID, y.ID) }) {
 		list, err := cedar.NewPolicyListFromBytes("custom", []byte(c.Cedar))
 		if err != nil {
@@ -187,7 +184,11 @@ func writeCustomPolicies(b *strings.Builder, custom []SnapshotCustomPolicy) erro
 			if _, ok := p.Annotations()["id"]; ok {
 				return fmt.Errorf("policy: custom policy %s: @id is reserved", c.ID)
 			}
-			fmt.Fprintf(b, "@id(\"custom:%s:%d\")\n%s\n\n", c.ID, n, p.MarshalCedar())
+			text := string(p.MarshalCedar())
+			if p.Effect() == cedar.Permit {
+				text = strings.TrimSuffix(text, ";") + except + ";"
+			}
+			fmt.Fprintf(b, "@id(\"custom:%s:%d\")\n%s\n\n", c.ID, n, text)
 		}
 	}
 	return nil

@@ -75,11 +75,11 @@ func TestSnapshotToolPins(t *testing.T) {
 	deps := newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	sum := sha256.Sum256([]byte("v1"))
 	tool := &gatewayv1.MCPTool{Name: "search", Hash: sum[:], Description: "d", InputSchemaJson: `{"type":"object"}`}
-	pins, err := deps.MCPTools.ReportMCPTools(context.Background(), org, gw, jira.ID, []*gatewayv1.MCPTool{tool})
+	pins, err := deps.MCPTools.ReportMCPTools(context.Background(), org, gw, jira.ID, []*gatewayv1.MCPTool{tool}, nil)
 	require.NoError(t, err)
 	require.Len(t, pins, 1)
 	assert.Equal(t, "approved", pins[0].GetStatus())
-	_, err = deps.MCPTools.ReportMCPTools(context.Background(), org, other.ID, foreign.ID, []*gatewayv1.MCPTool{tool})
+	_, err = deps.MCPTools.ReportMCPTools(context.Background(), org, other.ID, foreign.ID, []*gatewayv1.MCPTool{tool}, nil)
 	require.NoError(t, err)
 
 	build := func() *gatewayv1.Snapshot {
@@ -92,7 +92,7 @@ func TestSnapshotToolPins(t *testing.T) {
 	require.Len(t, before.GetMcpToolPins(), 1, "only the pins of the pool's resources")
 	assert.Equal(t, jira.ID.String(), before.GetMcpToolPins()[0].GetResourceId())
 
-	_, err = s.d.Inventory.DecideToolPin(ctx, principal.Principal{UserID: owner, OrgID: org, Role: "owner"}, jira.ID, "search", inventory.PinBlocked, nil)
+	_, err = s.d.Inventory.DecideToolPin(ctx, principal.Principal{UserID: owner, OrgID: org, Role: "owner"}, jira.ID, "search", inventory.PinBlocked, nil, false)
 	require.NoError(t, err)
 	after := build()
 	assert.NotEqual(t, marshalSnapshot(t, before), marshalSnapshot(t, after), "a decision changes the snapshot")
@@ -117,7 +117,7 @@ func TestUpdateMCPURLDisconnects(t *testing.T) {
 	require.NoError(t, err)
 	sealed, keyID, err := box.Seal([]byte("tok-marker"))
 	require.NoError(t, err)
-	_, err = s.pool.Exec(context.Background(), `INSERT INTO mcp_upstream_token
+	_, err = s.sys.Exec(context.Background(), `INSERT INTO mcp_upstream_token
 		(org_id, user_id, resource_id, client_id, issuer, access_ciphertext, key_id, expires_at)
 		VALUES ($1, $2, $3, 'werbot', 'https://as.example', $4, $5, now() + interval '1 hour')`, org, owner, res.ID, sealed, keyID)
 	require.NoError(t, err)

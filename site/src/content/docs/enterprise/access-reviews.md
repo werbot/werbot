@@ -26,7 +26,7 @@ Owners and admins click **New campaign**:
 | When overdue | **Keep undecided** or **Revoke undecided** items once the run is due. |
 | Signers | At most 100 users and 100 teams who sign the run off. |
 
-Creating, changing and deleting a campaign ask for your second factor again and are audited as `access_review.campaign.create`, `access_review.campaign.update` and `access_review.campaign.delete`. A campaign that has runs cannot be deleted: its runs are the evidence of the review. To stop such a campaign, set **Every N months** to 0: no further run is planned, and its runs stay. Changing a one-time campaign before its first run keeps that run planned. The first run is planned when the campaign is saved; **Start run** starts one at once and takes the place of a planned run that is already due, so the server does not start a second one.
+Creating, changing and deleting a campaign ask for your second factor again and are audited as `access_review.campaign.create`, `access_review.campaign.update` and `access_review.campaign.delete`, with the campaign's name. `access_review.campaign.update` also has `enabled`: whether a run is still planned after the change; it is also false for a one-time campaign that has had its run. A campaign that has runs cannot be deleted: its runs are the evidence of the review. To stop such a campaign, set **Every N months** to 0: no further run is planned, and its runs stay. Changing a one-time campaign before its first run keeps that run planned. The first run is planned when the campaign is saved; **Start run** starts one at once and takes the place of a planned run that is already due, so the server does not start a second one.
 
 ## Reviewers
 
@@ -54,6 +54,22 @@ An overdue run with **Revoke undecided** revokes its undecided items as the syst
 
 Overdue revokes fail closed. When the core refuses to remove a right, that item stays undecided and the right stays; the run stays open, and the next hourly pass tries again. Any other failure of a pass is logged and retried the same way.
 
+## After an interruption
+
+The hourly check marks each open run that it can serve. When the last mark, or the start of the run, is more than two hours old, the server was down, had no license with the feature, or did not know the plan of the organization. The next check then adds the whole time since that mark to the deadline of the run before it settles overdue runs, so the reviewers have the time they had left. After more than 24 hours without a mark the new deadline is also at least 24 hours ahead. The audit log has `access_review.run.extend` with `run_id` and `due_at`, by the system. An interruption of up to two hours moves no deadline: a run that fell due in that time is settled.
+
+A run that started before the upgrade to the version with these marks has none until the first check. If it is past its deadline then, it gets 24 hours once.
+
+## Plans of organizations
+
+When the [plan of an organization](/enterprise/#organizations-and-plans) lacks `access_reviews`, its campaigns start no run and its open runs are paused: reviewers cannot decide, and no overdue rule revokes. The server notices this, and the return of the function, at its hourly check. On the return each deadline moves by the time the run was paused, to at least 24 hours ahead, and the audit log has `access_review.run.extend` with `run_id` and `due_at`, by the system. A function that goes and returns between two checks moves no deadline, so a run that falls due in that time is settled.
+
+While the server does not know the plan, for example when the source of plans fails after a restart, the hourly check leaves the organization out: it settles no run, holds no deadline and starts no campaign. Reviewers can decide. The first check that knows the plan goes on by it, and [adds the time](#after-an-interruption) when that took more than two hours.
+
+## Suspended and deleted organizations
+
+While an organization is suspended or waits for its deletion, reviewers cannot decide and campaigns cannot be changed. The hourly check starts no run and holds the deadlines of the open runs. After the organization is resumed or restored, each run gets the paused time back, to at least 24 hours ahead. A run whose deadline passed while the organization was away, or that falls due within a day after the return, gets 24 hours more.
+
 ## Sign-off
 
 A signer (one of the signer users or a member of a signer team) can sign a run off once every item is decided: **Sign off** on the run page, with an optional comment and your second factor again. A signer who reviews no item sees only the counts of the run. A signed run never changes: no decision, no sign-off again.
@@ -62,4 +78,4 @@ The sign-off stores a digest: the hex SHA-256 of one line per item, sorted by it
 
 ## License
 
-While the license is expired, campaigns cannot be created or changed. A recurring campaign can still be stopped: **Stop schedule** sets it to run no more and changes nothing else. Deleting a campaign without runs, scheduled and manual runs, decisions, overdue revokes and sign-off keep working. Without the feature every call is refused with `feature not licensed`. The API is `werbot.ee.v1.AccessReviewService`.
+While the license is expired, campaigns cannot be created or changed. A recurring campaign can still be stopped: **Stop schedule** sets it to run no more and changes nothing else. Deleting a campaign without runs, scheduled and manual runs, decisions, overdue revokes and sign-off keep working. Without the feature every call is refused with `feature not licensed`. While the license lacks the feature no check runs. The first check under a new license [gives the open runs that time back](#after-an-interruption). The API is `werbot.ee.v1.AccessReviewService`.

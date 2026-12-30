@@ -1,0 +1,16 @@
+GET /api/admin/settings
+GET /api/dashboards/uid/x
+GET /api/live/ws websocket
+GET /v2/droplets
+GET /v2/kubernetes/clusters/c1/kubeconfig
+POST /v2/droplets/1/actions body:type=reboot
+POST /v2/droplets/1/actions body:type=rebuild
+POST /v2/droplets/1/actions body:type!
+DELETE /v2/droplets/1
+DELETE /v2/droplets?tag_name=x
+GET /v1/servers
+POST /v1/servers/1/actions/reset_password
+GET /a?a=1&b=2
+GET /a query!
+POST /a body:type=re+build
+GET /a%20b%3Fc

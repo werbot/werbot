@@ -33,11 +33,13 @@ func partitions(t *testing.T, pool *pgxpool.Pool, parent string) []string {
 	return names
 }
 
-// dropLast drops the partitions of the month three ahead of both tables.
+// dropLast drops the partitions of the month three ahead of both tables as
+// their owner.
 func dropLast(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	owner := dbtest.OwnerPool(t, pool)
 	for _, parent := range []string{"audit_event", "query_event"} {
-		_, err := pool.Exec(t.Context(), "DROP TABLE "+monthNames(t, pool, parent)[3])
+		_, err := owner.Exec(t.Context(), "DROP TABLE "+monthNames(t, pool, parent)[3])
 		require.NoError(t, err)
 	}
 }
@@ -80,10 +82,11 @@ func TestEnsurePartitionsConcurrent(t *testing.T) {
 // every organization writer behind it; once the writer ends, the retry succeeds.
 func TestEnsurePartitionsLockTimeout(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	dropLast(t, pool)
 	ctx := context.Background()
-	writer, err := pool.Begin(ctx)
+	writer, err := sys.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = writer.Rollback(ctx) }()
 	_, err = writer.Exec(ctx, "UPDATE organization SET name = name WHERE id = $1", f.OrgID) // ROW EXCLUSIVE until rollback

@@ -12,6 +12,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/session/dbq"
 	"github.com/werbot/werbot/sdk"
 )
@@ -51,14 +52,15 @@ const historyTimeout = "SET LOCAL statement_timeout = '30s'"
 // query events of a type with a query action. Each source gives at most
 // perSource records, its newest; truncated tells that one had more. All
 // reads run in one read-only repeatable-read transaction. A record without
-// a known user or resource is left out. An empty window or a perSource
-// below 1 is apperr.ErrInvalidArgument.
+// a user or a known resource is left out; a denial keeps the user id of a
+// member removed since or of a deleted account, a session of a deleted
+// account has none. An empty window or a perSource below 1 is
+// apperr.ErrInvalidArgument.
 func (s *Service) DecisionHistory(ctx context.Context, orgID uuid.UUID, from, to time.Time, perSource int) (recs []Recorded, truncated bool, err error) {
 	if !to.After(from) || perSource < 1 {
 		return nil, false, fmt.Errorf("decision history needs from before to and a limit of at least 1: %w", apperr.ErrInvalidArgument)
 	}
-	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
-	err = pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
+	err = dbx.InOrgReadOnly(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, historyTimeout); err != nil {
 			return err
 		}

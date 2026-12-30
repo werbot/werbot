@@ -31,7 +31,7 @@ func (s *Service) UserCA(ctx context.Context, orgID uuid.UUID) (ssh.Signer, erro
 	if row.NextPublicKey != nil && row.RotationStartedAt != nil && !time.Now().Before(row.RotationStartedAt.Add(oauth.RotationSettle)) {
 		key = nextKey(row)
 	}
-	ca, err := s.caSigner(orgID, key)
+	ca, err := s.caSigner(ctx, orgID, key)
 	if err != nil {
 		return nil, fmt.Errorf("user CA: %w", err)
 	}
@@ -90,7 +90,7 @@ func (s *Service) IssueUserCert(ctx context.Context, p principal.Principal, pub 
 // certificate's principal. A disabled member is ErrMembershipDisabled;
 // anything else is ErrNotFound.
 func (s *Service) AuthenticateCert(ctx context.Context, orgID uuid.UUID, id sshca.Identity) (UserRef, error) {
-	return s.lookupRef(orgID, func(st Store) (dbq.LookupLoginUserRow, error) {
+	return s.lookupRef(orgID, func(st *dbq.Queries) (dbq.LookupLoginUserRow, error) {
 		r, err := st.LookupCertUser(ctx, dbq.LookupCertUserParams{ID: id.CLISessionID, OrgID: orgID, UserID: id.UserID, Login: id.Login})
 		return dbq.LookupLoginUserRow(r), err
 	})

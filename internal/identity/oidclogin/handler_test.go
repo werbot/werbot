@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -14,8 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
 func TestOIDCLoginAppliesMapping(t *testing.T) {
@@ -51,8 +54,8 @@ func TestRefreshTokenSealed(t *testing.T) {
 	var keyID string
 	require.NoError(t, s.pool.QueryRow(context.Background(),
 		"SELECT refresh_ciphertext, key_id FROM user_idp_link WHERE subject = 'sub-bob'").Scan(&sealed, &keyID))
-	assert.Equal(t, s.box.KeyID(), keyID)
-	refresh, err := s.box.Open(sealed, keyID)
+	assert.True(t, strings.HasPrefix(keyID, orgkey.KeyIDPrefix), keyID)
+	refresh, err := s.keys.Open(context.Background(), s.org, sealed, keyID)
 	require.NoError(t, err)
 	require.NotEmpty(t, refresh)
 	assert.False(t, bytes.Contains(sealed, refresh), "the refresh token is stored sealed")
@@ -178,6 +181,62 @@ func TestOIDCParityAuditData(t *testing.T) {
 	_, ok = s.session(s.login("/", nil))
 	require.True(t, ok)
 	assert.JSONEq(t, `{"idp_id": "`+s.idp.ID.String()+`", "method": "oidc", "role": "admin"}`, lastData())
+}
+
+// TestOIDCBusySignIn: when others hold up the sign-in the login page says so, not that the
+// identity provider refused it.
+func TestOIDCBusySignIn(t *testing.T) {
+	s := newStand(t)
+	bob := s.bob()
+	s.op.SetUser("sub-bob", map[string]any{"email": "bob@example.com", "email_verified": true})
+	tx, err := s.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer tx.Rollback(context.Background()) //nolint:errcheck // a no-op after the one below
+	_, err = tx.Exec(t.Context(), "SELECT FROM membership WHERE user_id = $1 FOR UPDATE", bob)
+	require.NoError(t, err)
+	assert.Equal(t, "/login?error=busy", s.login("/", nil).Location)
+	require.NoError(t, tx.Rollback(t.Context()))
+	_, ok := s.session(s.login("/", nil))
+	assert.True(t, ok, "control: later")
+}
+
+// free is a source of plans in which every organization is on the plan Free.
+type free struct{}
+
+func (free) Plan(context.Context, uuid.UUID) (sdk.Plan, error) {
+	return sdk.Plan{Name: "free", State: sdk.PlanFree}, nil
+}
+
+// TestOIDCDomain: in a cloud the login page tells a new person that the domain is not verified,
+// the same whether or not the address has an account. Elsewhere, also with a source of plans,
+// the person gets an account.
+func TestOIDCDomain(t *testing.T) {
+	s := newStand(t)
+	require.NoError(t, s.plans.SetSource(free{}))
+	exec := func(query string, args ...any) {
+		t.Helper()
+		_, err := s.pool.Exec(t.Context(), query, args...)
+		require.NoError(t, err)
+	}
+	exec("UPDATE idp_oidc SET allow_signup = true")
+	other := dbtest.Org(t, s.pool)
+	exec("UPDATE users SET email = 'olga@out.example.test', email_verified_at = now() WHERE id = $1", dbtest.User(t, s.pool, other, principal.RoleMember))
+	enter := func(email string) reply {
+		s.op.SetUser("sub-"+email, map[string]any{"email": email, "email_verified": true})
+		return s.login("/", nil)
+	}
+	_, ok := s.session(enter("first@out.example.test"))
+	require.True(t, ok, "not a cloud")
+
+	s.limit.SetCloud(func() bool { return true })
+	for _, email := range []string{"free@out.example.test", "olga@out.example.test"} {
+		assert.Equal(t, "/login?error=domain", enter(email).Location, email)
+	}
+	_, ok = s.session(enter("first@out.example.test"))
+	assert.True(t, ok, "a member")
+	exec("INSERT INTO org_domain (org_id, domain, token, verified_at) VALUES ($1, 'out.example.test', repeat('x', 43), now())", s.org)
+	_, ok = s.session(enter("free@out.example.test"))
+	assert.True(t, ok, "the domain is verified")
 }
 
 // A refresh token Link cannot seal is logged as step seal.

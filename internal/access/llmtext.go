@@ -64,7 +64,7 @@ func (s *Service) ApprovalLLMText(ctx context.Context, orgID, approvalID uuid.UU
 // approvalSource reads the texts of approval approvalID of orgID; none for
 // an access request.
 func (s *Service) approvalSource(ctx context.Context, orgID, approvalID uuid.UUID) (src explainSource, err error) {
-	err = s.tx(ctx, orgID, uuid.Nil, func(st Store, _ pgx.Tx) error {
+	err = s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, _ pgx.Tx) error {
 		row, err := st.GetApproval(ctx, dbq.GetApprovalParams{ID: approvalID, OrgID: orgID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
@@ -86,7 +86,7 @@ func (s *Service) approvalSource(ctx context.Context, orgID, approvalID uuid.UUI
 }
 
 // explainParts are the texts of a, the command or every plan step, with the types of their resources.
-func explainParts(ctx context.Context, st Store, a Approval) (explainSource, error) {
+func explainParts(ctx context.Context, st *dbq.Queries, a Approval) (explainSource, error) {
 	var src explainSource
 	types := map[uuid.UUID]string{}
 	typeOf := func(id *uuid.UUID) (string, error) {

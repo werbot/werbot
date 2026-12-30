@@ -26,13 +26,15 @@ forbid (principal, action, resource) when { context.ip_blocked };
 // Compile turns s into a policy set and its Cedar text. The text is
 // deterministic: bindings sort by ID, rules by ResourceID, list items by
 // value, grants, locks, command, path, terminal and MFA rules and custom
-// policies by ID; the agent baseline follows (writeBaseline) and the
-// member:disabled forbid ends it (writeDisabled).
+// policies by ID; the approval of presets (writePresetApproval) and the agent
+// baseline follow (writeBaseline) and the member:disabled forbid ends it
+// (writeDisabled).
 // Agent entities join the resource entities.
 func Compile(s Snapshot) (*PolicySet, string, error) {
 	var b strings.Builder
+	except := exceptSupport(s.SupportUsers)
 	for _, bd := range slices.SortedFunc(slices.Values(s.Bindings), func(x, y SnapshotBinding) int { return compareIDs(x.ID, y.ID) }) {
-		if err := writeBinding(&b, bd); err != nil {
+		if err := writeBinding(&b, bd, except); err != nil {
 			return nil, "", err
 		}
 	}
@@ -49,10 +51,11 @@ func Compile(s Snapshot) (*PolicySet, string, error) {
 		writeMFARules(&b, s.MFARules, s.Resources)); err != nil {
 		return nil, "", err
 	}
-	if err := writeCustomPolicies(&b, s.CustomPolicies); err != nil {
+	if err := writeCustomPolicies(&b, s.CustomPolicies, except); err != nil {
 		return nil, "", err
 	}
 	b.WriteString(blocklistPolicy + "\n")
+	writePresetApproval(&b, connector.Types())
 	writeBaseline(&b, connector.Types(), s.BlockedRuns)
 	writeDisabled(&b, s.DisabledUsers)
 	text := b.String()
@@ -77,8 +80,8 @@ func writeDisabled(b *strings.Builder, users []uuid.UUID) {
 		strings.Join(entityRefs("Werbot::User", users), ", "))
 }
 
-// resourceEntities are the Cedar entities of resources: name, type and
-// agent_readonly attributes, labels as tags.
+// resourceEntities are the Cedar entities of resources: name, type,
+// agent_readonly and approval_classes attributes, labels as tags.
 func resourceEntities(resources []SnapshotResource) cedar.EntityMap {
 	entities := make(cedar.EntityMap, len(resources))
 	for _, r := range resources {
@@ -87,7 +90,8 @@ func resourceEntities(resources []SnapshotResource) cedar.EntityMap {
 		for k, v := range r.Labels {
 			tags[cedar.String(k)] = cedar.String(v)
 		}
-		attrs := cedar.RecordMap{"name": cedar.String(r.Name), "type": cedar.String(r.Type), "agent_readonly": cedar.Boolean(r.AgentReadonly)}
+		attrs := cedar.RecordMap{"name": cedar.String(r.Name), "type": cedar.String(r.Type), "agent_readonly": cedar.Boolean(r.AgentReadonly),
+			"approval_classes": stringSet(r.ApprovalClasses)}
 		entities[uid] = cedar.Entity{
 			UID:        uid,
 			Attributes: cedar.NewRecord(attrs),
@@ -114,11 +118,12 @@ func parse(text string) (*cedar.PolicySet, error) {
 	return ps, nil
 }
 
-func writeBinding(b *strings.Builder, bd SnapshotBinding) error {
+// writeBinding emits the permit of bd, that of a team with the clause except.
+func writeBinding(b *strings.Builder, bd SnapshotBinding, except string) error {
 	var principal string
 	switch bd.SubjectType {
 	case "user":
-		principal = fmt.Sprintf("principal == Werbot::User::%q", bd.SubjectID)
+		principal, except = fmt.Sprintf("principal == Werbot::User::%q", bd.SubjectID), ""
 	case "team":
 		principal = fmt.Sprintf("principal in Werbot::Team::%q", bd.SubjectID)
 	default:
@@ -133,7 +138,7 @@ func writeBinding(b *strings.Builder, bd SnapshotBinding) error {
 		}
 		b.WriteString("\nwhen { " + cond + " }")
 	}
-	b.WriteString(";\n\n")
+	b.WriteString(except + ";\n\n")
 	return nil
 }
 

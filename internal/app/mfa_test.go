@@ -99,6 +99,7 @@ func wrongTOTP(t *testing.T, secret string) string {
 // challenge's user reads it through MFAChallengeService.
 func TestMFANotifyReachesStream(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	httpAddr := freeAddr(t)
 	cfg := config.Config{HTTPAddr: httpAddr, GatewayAddr: freeAddr(t), Env: "development", PublicURL: "http://" + httpAddr, WebEmbedded: true}
 	startServe(t, cfg, pool, nil, fstest.MapFS{}, slog.New(slog.DiscardHandler))
@@ -122,7 +123,7 @@ func TestMFANotifyReachesStream(t *testing.T) {
 	// The factor comes after the admin set-up, which would otherwise need a step-up.
 	secret := enrollTOTP(t, newMFAClients(hc, api))
 	var owner uuid.UUID
-	require.NoError(t, pool.QueryRow(ctx, "SELECT user_id FROM membership WHERE role = 'owner'").Scan(&owner))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT user_id FROM membership WHERE role = 'owner'").Scan(&owner))
 
 	sctx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)

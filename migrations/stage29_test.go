@@ -22,7 +22,8 @@ import (
 // together or not at all; disabling notifies werbot_org_changed; down drops
 // both columns and up adds them again.
 func TestMigration00500(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	const cols = `SELECT count(*) FROM information_schema.columns
@@ -51,7 +52,7 @@ func TestMigration00500(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, f.OrgID.String(), n.Payload)
 
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 	_, err = pr.DownTo(ctx, 480)
 	require.NoError(t, err)
 	assert.Zero(t, count22(t, pool, cols))
@@ -64,30 +65,31 @@ func TestMigration00500(t *testing.T) {
 // to approve returns an enabled member and never a disabled one.
 func TestPeopleQueriesSkipDisabled(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	owner2 := dbtest.User(t, pool, f.OrgID, principal.RoleOwner)
 	email := func(id uuid.UUID) (e string) {
-		require.NoError(t, pool.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&e))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&e))
 		return e
 	}
-	_, err := pool.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id IN ($1, $2)", owner2, f.MemberID)
+	_, err := sys.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id IN ($1, $2)", owner2, f.MemberID)
 	require.NoError(t, err)
 	on, off := []string{email(f.OwnerID), email(f.AdminID)}, []string{email(owner2), email(f.MemberID)}
 
-	owners, err := systemdbq.New(pool).OwnerEmails(ctx)
+	owners, err := systemdbq.New(sys).LicenseMailEmails(ctx) // no instance admin: the owners
 	require.NoError(t, err)
-	sinks, err := auditdbq.New(pool).SinkManagerEmails(ctx, f.OrgID)
+	sinks, err := auditdbq.New(sys).SinkManagerEmails(ctx, f.OrgID)
 	require.NoError(t, err)
-	hosts, err := inventorydbq.New(pool).OrgManagerEmails(ctx, f.OrgID)
+	hosts, err := inventorydbq.New(sys).OrgManagerEmails(ctx, f.OrgID)
 	require.NoError(t, err)
-	alertRows, err := agenticdbq.New(pool).AlertRecipients(ctx, agenticdbq.AlertRecipientsParams{OrgID: f.OrgID, SponsorUserID: f.MemberID})
+	alertRows, err := agenticdbq.New(sys).AlertRecipients(ctx, agenticdbq.AlertRecipientsParams{OrgID: f.OrgID, SponsorUserID: f.MemberID})
 	require.NoError(t, err)
 	var alerts []string
 	for _, r := range alertRows {
 		alerts = append(alerts, r.Email)
 	}
-	rows, err := accessdbq.New(pool).ListMembers(ctx, f.OrgID)
+	rows, err := accessdbq.New(sys).ListMembers(ctx, f.OrgID)
 	require.NoError(t, err)
 	var approvers []string
 	for _, r := range rows {

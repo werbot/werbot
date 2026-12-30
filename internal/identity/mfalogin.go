@@ -15,6 +15,8 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
+	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -50,33 +52,52 @@ func (p MFAProof) method() (string, error) {
 }
 
 // finishLogin opens the session of a user who passed the password check
-// and has no second factor, or issues the mfa_token and offers the factors.
-// auth.login is written only when a session is opened.
-func (s *Service) finishLogin(ctx context.Context, userID, orgID uuid.UUID, userAgent string) (LoginResult, error) {
+// with the credentials was and has no second factor, or issues the mfa_token
+// and offers the factors. auth.login is written only when a session is opened.
+// Login read the user in an earlier transaction: a user with another password
+// or email by now, or a member who must use the identity provider, is
+// errInvalidCredentials, as when Login finds it out itself.
+func (s *Service) finishLogin(ctx context.Context, userID, orgID uuid.UUID, was credentials, userAgent string) (LoginResult, error) {
 	var (
 		res LoginResult
 		f   dbq.GetLoginFactorsRow
 	)
-	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
-		st := newStore(tx)
-		if res.MFAToken, f, err = beginMFALogin(ctx, st, tokenClaims{OrgID: &orgID, UserID: &userID}); err != nil || res.MFAToken != "" {
-			return err
-		}
-		if res.Token, err = s.createSession(ctx, st, userID, orgID, userAgent); err != nil {
-			return err
-		}
-		return writeLoginAudit(ctx, tx, orgID, userID, map[string]any{"method": "password"})
+	err := s.signIn(ctx, userID, orgstate.ShareAccount, func(ctx context.Context, tx pgx.Tx) (err error) {
+		res, f, err = s.passwordSession(ctx, tx, userID, orgID, was, userAgent)
+		return err
 	})
+	if errors.Is(err, ErrSSORequired) {
+		return LoginResult{}, errInvalidCredentials
+	}
 	if err != nil || res.Token != "" {
 		return res, err
 	}
 	return s.offerFactors(ctx, res, orgID, userID, f)
 }
 
+// passwordSession is finishLogin's effect in tx: the session, or the mfa_token
+// of a user with the second factors f.
+func (s *Service) passwordSession(ctx context.Context, tx pgx.Tx, userID, orgID uuid.UUID, was credentials, userAgent string) (res LoginResult, f dbq.GetLoginFactorsRow, err error) {
+	st := newStore(tx)
+	if err = lockPasswordLogin(ctx, st, orgID, userID); err != nil {
+		return res, f, err
+	}
+	if err = recheckPassword(ctx, st, userID, was, errInvalidCredentials); err != nil {
+		return res, f, err
+	}
+	if res.MFAToken, f, err = beginMFALogin(ctx, st, tokenClaims{OrgID: &orgID, UserID: &userID}); err != nil || res.MFAToken != "" {
+		return res, f, err
+	}
+	if res.Token, err = s.createSession(ctx, st, userID, orgID, false, userAgent); err != nil {
+		return res, f, err
+	}
+	return res, f, writeLoginAudit(ctx, tx, orgID, userID, map[string]any{"method": "password"})
+}
+
 // beginMFALogin issues the mfa_token of c's user when the user has a second
 // factor (TOTP or passkey), and returns the factors offerFactors lists after
 // the commit; the token is empty when the user has none.
-func beginMFALogin(ctx context.Context, st Store, c tokenClaims) (string, dbq.GetLoginFactorsRow, error) {
+func beginMFALogin(ctx context.Context, st *dbq.Queries, c tokenClaims) (string, dbq.GetLoginFactorsRow, error) {
 	f, err := st.GetLoginFactors(ctx, *c.UserID)
 	if err != nil || (!f.HasTotp && !f.HasPasskey) {
 		return "", f, err
@@ -110,9 +131,13 @@ func mfaRef(mfaToken string) string { return hex.EncodeToString(hashSecret(mfaTo
 // CompleteMFA finishes a password login or a form external login: it spends
 // mfaToken and opens a session that has passed a second factor (mfa_at =
 // now()); auth.login names the token's login method and IdP. An unknown, used
-// or expired token is ErrNotFound. A TOTP or recovery code attempt counts
-// against mfa:<user_id> first (WebAuthn does not). A wrong factor is
-// ErrInvalidCode: the token stays usable and auth.mfa.fail is written.
+// or expired token is ErrNotFound, also one issued before a new password
+// or email (endOtherSignIns) or a revoke (revokeSessions). A TOTP or recovery
+// code attempt counts against mfa:<user_id> first (WebAuthn does not), unless it ends
+// as orgstate.ErrSignInBusy. A wrong factor is ErrInvalidCode: the token stays usable and auth.mfa.fail is written.
+// The token of a password login is ErrSSORequired when the organization turned
+// sso_enforced on since, or the owner lost the role; that of an external login
+// ErrNoAccount when the user is only a temporary member by now.
 func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAProof, userAgent string) (string, error) {
 	method, err := proof.method()
 	if err != nil {
@@ -124,7 +149,7 @@ func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAPro
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)
+		return "", errInvalidToken
 	}
 	if err != nil {
 		return "", err
@@ -135,29 +160,63 @@ func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAPro
 		}
 	}
 	var token string
-	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
+	err = s.signIn(ctx, who.UserID, orgstate.ChangeAccount, func(ctx context.Context, tx pgx.Tx) (err error) {
 		token, err = s.mfaSession(ctx, tx, who, mfaToken, proof, method, userAgent)
 		return err
 	})
-	if errors.Is(err, apperr.ErrPermissionDenied) && !errors.Is(err, ErrMembershipDisabled) { // a wrong factor or a locked passkey
-		return "", errors.Join(err, s.auditMFAFail(ctx, who.OrgID, who.UserID, method))
+	if err != nil {
+		return "", s.mfaRefused(ctx, who, method, err)
 	}
-	return token, err
+	return token, nil
 }
 
-// mfaSession is CompleteMFA's effect in tx: it spends the token, checks the
-// factor of the token's user and opens the session; a passkey or TOTP check
-// is recorded as mfa_verification of the session (web:<id>).
+// mfaRefused is err of CompleteMFA after what goes with it: a wrong factor or a locked passkey
+// is audited; an attempt that ended as busy has tried no factor in vain and is given back.
+func (s *Service) mfaRefused(ctx context.Context, who dbq.GetMFALoginTokenRow, method string, err error) error {
+	switch {
+	case errors.Is(err, orgstate.ErrSignInBusy) && method != factorWebAuthn:
+		if gerr := rate.Undo(ctx, s.pool, "mfa:"+who.UserID.String()); gerr != nil {
+			s.logger().WarnContext(ctx, "a busy sign-in has cost an attempt at the second factor", "err", gerr)
+		}
+	case errors.Is(err, apperr.ErrPermissionDenied) && !errors.Is(err, ErrMembershipDisabled) && !errors.Is(err, ErrNoAccount):
+		return errors.Join(err, s.auditMFAFail(ctx, who.OrgID, who.UserID, method))
+	}
+	return err
+}
+
+// lockMFALogin locks the user, as consumeToken does, then the membership of the
+// login that mfaToken finishes: before the token, which a revoke reaches in
+// that order. A token that ended before the user was locked is errInvalidToken.
+func lockMFALogin(ctx context.Context, st *dbq.Queries, who dbq.GetMFALoginTokenRow, mfaToken string) error {
+	if err := st.LockUser(ctx, who.UserID); err != nil {
+		return err
+	}
+	if _, err := tokenUser(ctx, st, tokenMFALogin, mfaToken); err != nil {
+		return err
+	}
+	if who.LoginMethod == nil {
+		return lockPasswordLogin(ctx, st, who.OrgID, who.UserID)
+	}
+	return lockProviderLogin(ctx, st, who.OrgID, who.UserID)
+}
+
+// mfaSession is CompleteMFA's effect in tx: it locks the user and the
+// membership, spends the token, checks the factor of the token's user and opens
+// the session; a passkey or TOTP check is recorded as mfa_verification of the
+// session (web:<id>).
 func (s *Service) mfaSession(ctx context.Context, tx pgx.Tx, who dbq.GetMFALoginTokenRow, mfaToken string, proof MFAProof, method, userAgent string) (string, error) {
 	st := newStore(tx)
-	claims, err := consumeToken(ctx, st, tokenMFALogin, mfaToken)
+	if err := lockMFALogin(ctx, st, who, mfaToken); err != nil {
+		return "", err
+	}
+	claims, err := spendToken(ctx, st, tokenMFALogin, mfaToken)
 	if err != nil {
 		return "", err
 	}
 	if err = s.checkProof(ctx, tx, who, mfaRef(mfaToken), proof, method); err != nil {
 		return "", err
 	}
-	token, err := s.createSession(ctx, st, who.UserID, who.OrgID, userAgent)
+	token, err := s.createSession(ctx, st, who.UserID, who.OrgID, who.LoginMethod != nil, userAgent)
 	if err != nil {
 		return "", err
 	}

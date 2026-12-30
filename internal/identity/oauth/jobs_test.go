@@ -15,14 +15,15 @@ import (
 
 // TestClientMetadataGC: rows that expired over a day ago go.
 func TestClientMetadataGC(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	ctx := context.Background()
 	_, err := pool.Exec(ctx, `INSERT INTO oauth_client_metadata (client_id, document, expires_at, error) VALUES
 		('https://old.example/c', NULL, now() - interval '25 hours', 'status 404'),
 		('https://recent.example/c', '{}', now() - interval '23 hours', NULL),
 		('https://live.example/c', '{}', now() + interval '1 hour', NULL)`)
 	require.NoError(t, err)
-	n, err := oauth.GCClientMetadata(ctx, pool)
+	n, err := oauth.GCClientMetadata(ctx, app)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, n)
 	var left []string
@@ -38,5 +39,5 @@ func TestClientMetadataGC(t *testing.T) {
 
 	assert.Equal(t, "oauth_client_metadata.gc", oauth.ClientMetadataGCArgs{}.Kind())
 	assert.Equal(t, jobs.QueueMaintenance, oauth.ClientMetadataGCArgs{}.InsertOpts().Queue)
-	assert.Len(t, oauth.RegisterJobs(river.NewWorkers(), pool), 1)
+	assert.Len(t, oauth.RegisterJobs(river.NewWorkers(), app), 1)
 }

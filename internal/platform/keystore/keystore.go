@@ -27,7 +27,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
-// SignTimeout bounds the resolution and the signature of one Sign, and
+// SignTimeout bounds the grant, the resolution and the signature of one Sign, and
 // each of Create's store call and self-check (sdk.KeySignTimeout).
 const SignTimeout = 5 * time.Second
 
@@ -42,8 +42,39 @@ type Store interface {
 	Signer(ctx context.Context, orgID uuid.UUID, keyRef string) (crypto.Signer, error)
 }
 
-// Grant answers the installation's grant of a store's feature when asked.
-type Grant func() (enforce, configure bool)
+// Grants answer the two grants of a store's feature when asked.
+type Grants struct {
+	Org     func(ctx context.Context, orgID uuid.UUID) (enforce, configure bool) // of an organization: license and plan
+	License func() (enforce, configure bool)                                     // of the installation
+}
+
+// Owner is whose key a store key is: it chooses the grant that decides.
+type Owner uint8
+
+const (
+	// OrgKey is a key of the organization of the store: its grant decides.
+	OrgKey Owner = iota
+	// ServerKey is a key of the server in the store of an organization. It
+	// serves the whole installation, so the license decides, not the plan of
+	// the organization that holds it.
+	ServerKey
+)
+
+// of is the grant of a key of owner in the store of orgID.
+func (g Grants) of(ctx context.Context, orgID uuid.UUID, owner Owner) (enforce, configure bool) {
+	if owner == ServerKey {
+		return g.License()
+	}
+	return g.Org(ctx, orgID)
+}
+
+// ownerOf is the owner a caller named, OrgKey by default.
+func ownerOf(owner []Owner) Owner {
+	if slices.Contains(owner, ServerKey) {
+		return ServerKey
+	}
+	return OrgKey
+}
 
 // kindName is a valid key store kind.
 var kindName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
@@ -62,7 +93,7 @@ type Registry struct {
 // entry is one registered kind.
 type entry struct {
 	store   Store
-	grant   Grant
+	grants  Grants
 	seconds *metrics.Histogram
 	errors  *metrics.Counter
 }
@@ -79,9 +110,9 @@ func NewRegistry(m *metrics.Registry) *Registry {
 	return &Registry{m: m, kinds: map[string]entry{}}
 }
 
-// Add registers s under the grant g. It refuses an invalid kind and a kind
+// Add registers s under the grants g. It refuses an invalid kind and a kind
 // already added.
-func (r *Registry) Add(s Store, g Grant) error {
+func (r *Registry) Add(s Store, g Grants) error {
 	kind := s.Kind()
 	if !kindName.MatchString(kind) {
 		return fmt.Errorf("sdk: invalid key store kind %q", kind)
@@ -91,7 +122,7 @@ func (r *Registry) Add(s Store, g Grant) error {
 	if _, ok := r.kinds[kind]; ok {
 		return fmt.Errorf("sdk: key store %q already registered", kind)
 	}
-	r.kinds[kind] = entry{store: s, grant: g, seconds: signSeconds(r.m, kind), errors: signErrors(r.m, kind)}
+	r.kinds[kind] = entry{store: s, grants: g, seconds: signSeconds(r.m, kind), errors: signErrors(r.m, kind)}
 	return nil
 }
 
@@ -111,13 +142,13 @@ func (r *Registry) lookup(kind string) (entry, bool) {
 
 // Create makes the P-256 key name in orgID's store of kind, signs with it
 // once and checks the signature. It calls no store unless kind is
-// registered, enforced and configurable.
-func (r *Registry) Create(ctx context.Context, kind string, orgID uuid.UUID, name string) (ref string, pub *ecdsa.PublicKey, err error) {
+// registered, enforced and configurable for the owner of the key.
+func (r *Registry) Create(ctx context.Context, kind string, orgID uuid.UUID, name string, owner ...Owner) (ref string, pub *ecdsa.PublicKey, err error) {
 	e, ok := r.lookup(kind)
 	if !ok {
 		return "", nil, fmt.Errorf("unknown key store %q: %w", kind, apperr.ErrInvalidArgument)
 	}
-	switch enforce, configure := e.grant(); {
+	switch enforce, configure := e.grants.of(ctx, orgID, ownerOf(owner)); {
 	case !enforce:
 		return "", nil, fmt.Errorf("feature not licensed: %w", apperr.ErrPermissionDenied)
 	case !configure:
@@ -200,9 +231,10 @@ func signWithin(ctx context.Context, s crypto.Signer, rand io.Reader, digest []b
 
 // Signer returns the signer of ref in orgID's store of kind with public key
 // pub. It calls no store until Sign, which signs only while kind is
-// registered and enforced, and returns ErrUnavailable on any failure.
-func (r *Registry) Signer(kind string, orgID uuid.UUID, ref string, pub *ecdsa.PublicKey) crypto.Signer {
-	return &signer{r: r, key: signerKey{kind: kind, org: orgID, ref: ref}, pub: pub}
+// registered and enforced for the owner of the key, and returns
+// ErrUnavailable on any failure.
+func (r *Registry) Signer(kind string, orgID uuid.UUID, ref string, pub *ecdsa.PublicKey, owner ...Owner) crypto.Signer {
+	return &signer{r: r, key: signerKey{kind: kind, org: orgID, ref: ref}, owner: ownerOf(owner), pub: pub}
 }
 
 // Name is the name of a new key for purpose: werbot-<purpose>-<UTC time>.
@@ -213,22 +245,23 @@ func Name(purpose string, now time.Time) string {
 // signer is the lazy signer of one key; the store signer it resolves is
 // kept in the registry until it fails.
 type signer struct {
-	r   *Registry
-	key signerKey
-	pub *ecdsa.PublicKey
+	r     *Registry
+	key   signerKey
+	owner Owner
+	pub   *ecdsa.PublicKey
 }
 
 func (s *signer) Public() crypto.PublicKey { return s.pub }
 
 func (s *signer) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), SignTimeout)
+	defer cancel()
 	e, ok := s.r.lookup(s.key.kind)
-	if !ok || !enforced(e.grant) {
+	if !ok || !s.enforced(ctx, e) {
 		signErrors(s.r.m, s.key.kind).Inc()
 		return nil, fmt.Errorf("%w: %s not licensed", ErrUnavailable, s.key.kind)
 	}
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), SignTimeout)
-	defer cancel()
 	sig, err := s.sign(ctx, e.store, rand, digest, opts)
 	if err != nil {
 		s.r.signers.Delete(s.key)
@@ -239,8 +272,8 @@ func (s *signer) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]
 	return sig, nil
 }
 
-func enforced(g Grant) bool {
-	enforce, _ := g()
+func (s *signer) enforced(ctx context.Context, e entry) bool {
+	enforce, _ := e.grants.of(ctx, s.key.org, s.owner)
 	return enforce
 }
 

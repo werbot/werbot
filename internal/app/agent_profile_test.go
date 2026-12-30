@@ -117,7 +117,7 @@ func TestFreezeRevokesAgentProfiles(t *testing.T) {
 	require.Len(t, list.Msg.GetProfiles(), 1)
 	assert.Equal(t, other.GetId(), list.Msg.GetProfiles()[0].GetId(), "another agent's profile stays")
 	var n int
-	require.NoError(t, r.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'agent.profile.revoke'
+	require.NoError(t, r.sys.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'agent.profile.revoke'
 		AND data->>'reason' = 'agent_frozen' AND data->>'agent_id' = $1`, ops).Scan(&n))
 	assert.Equal(t, 2, n)
 	_, oauthErr := r.refreshProfile(t, refresh)

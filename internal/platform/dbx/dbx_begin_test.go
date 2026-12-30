@@ -64,8 +64,8 @@ func TestInOrgSetsContextInBegin(t *testing.T) {
 
 	require.NoError(t, dbx.InOrg(ctx, pool, org, user, func(tx pgx.Tx) error {
 		sent := log.reset()
-		require.Len(t, sent, 1, "BEGIN and set_config go in one round trip: %q", sent)
-		assert.True(t, strings.HasPrefix(sent[0], "BEGIN;"), sent[0])
+		require.Len(t, sent, 1, "BEGIN, the role and set_config go in one round trip: %q", sent)
+		assert.True(t, strings.HasPrefix(sent[0], "BEGIN; SET LOCAL ROLE werbot_app;"), sent[0])
 		assert.Contains(t, sent[0], "set_config('werbot.org_id', '"+org.String()+"', true)")
 		assert.Contains(t, sent[0], "set_config('werbot.user_id', '"+user.String()+"', true)")
 		o, err := setting(ctx, tx, "werbot.org_id")
@@ -74,6 +74,15 @@ func TestInOrgSetsContextInBegin(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, org.String(), o)
 		assert.Equal(t, user.String(), u)
+		return nil
+	}))
+
+	// No user (Ruling G5): werbot.user_id is set to the empty string.
+	log.reset()
+	require.NoError(t, dbx.InOrg(ctx, pool, org, uuid.Nil, func(pgx.Tx) error {
+		sent := log.reset()
+		require.Len(t, sent, 1)
+		assert.Contains(t, sent[0], "set_config('werbot.user_id', '', true)")
 		return nil
 	}))
 
@@ -93,13 +102,12 @@ func TestInOrgRollsBackOnError(t *testing.T) {
 	pool, _ := tracedPool(t)
 	ctx := context.Background()
 	boom := errors.New("boom")
-	err := dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "INSERT INTO organization (name) VALUES ('o')")
+	org := uuid.New()
+	err := dbx.InOrg(ctx, pool, org, uuid.Nil, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO organization (id, name) VALUES ($1, 'o')", org)
 		require.NoError(t, err)
 		return boom
 	})
 	require.ErrorIs(t, err, boom)
-	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM organization").Scan(&n))
-	assert.Zero(t, n)
+	assert.Zero(t, orgCount(t, pool, "o"))
 }

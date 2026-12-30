@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -93,11 +94,7 @@ func startSSHBanner(t *testing.T) string {
 // closedAddr is a loopback address nobody listens on.
 func closedAddr(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	addr := ln.Addr().String()
-	require.NoError(t, ln.Close())
-	return addr
+	return "127.0.0.1:" + strconv.Itoa(int(freePortNum(t)))
 }
 
 // banner reads the first line of c.
@@ -145,11 +142,9 @@ func TestDialFallsBackToWebSocket(t *testing.T) {
 	assert.EqualValues(t, 2, ws.hits.Load())
 }
 
-// An SSH address that does not answer gives way to the WebSocket URL after sshDialTimeout.
+// An SSH address that does not answer gives way to the WebSocket URL after dialTimeout.
 func TestDialFallsBackAfterTimeout(t *testing.T) {
-	old := sshDialTimeout
-	sshDialTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { sshDialTimeout = old })
+	setDialTimeout(t, 200*time.Millisecond)
 	ws := startWSGateway(t, false)
 	start := time.Now()
 	c, err := Dial(t.Context(), Endpoint{SSHAddress: "192.0.2.1:2222", WSURL: ws.url("")}) // TEST-NET-1

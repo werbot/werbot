@@ -26,6 +26,7 @@ var bg = context.Background()
 type env struct {
 	svc            *Service
 	pool           *pgxpool.Pool
+	sys            *pgxpool.Pool // werbot_system: test SQL
 	org, user, res uuid.UUID
 	gw, a, b       uuid.UUID // pool and two of its instances
 }
@@ -36,7 +37,7 @@ func setup(t *testing.T) env {
 	org := dbtest.Org(t, pool)
 	gw := dbtest.Gateway(t, pool, org, "edge")
 	return env{
-		svc: New(pool), pool: pool, org: org,
+		svc: New(pool), pool: pool, sys: dbtest.SystemPool(t, pool), org: org,
 		user: dbtest.User(t, pool, org, "member"),
 		res:  dbtest.Resource(t, pool, org, "web", nil),
 		gw:   gw, a: dbtest.Instance(t, pool, org, gw), b: dbtest.Instance(t, pool, org, gw),
@@ -45,7 +46,7 @@ func setup(t *testing.T) env {
 
 func (e env) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
-	_, err := e.pool.Exec(bg, sql, args...)
+	_, err := e.sys.Exec(bg, sql, args...)
 	require.NoError(t, err)
 }
 
@@ -53,7 +54,7 @@ func (e env) exec(t *testing.T, sql string, args ...any) {
 func (e env) open(t *testing.T, instance *uuid.UUID, age time.Duration) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, e.pool.QueryRow(bg,
+	require.NoError(t, e.sys.QueryRow(bg,
 		`INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, started_at)
 		 VALUES ($1, $2, $3, $4, $5, '10.0.0.1', now() - $6::float8 * interval '1 second') RETURNING id`,
 		e.org, e.user, e.res, e.gw, instance, age.Seconds()).Scan(&id))
@@ -62,14 +63,14 @@ func (e env) open(t *testing.T, instance *uuid.UUID, age time.Duration) uuid.UUI
 
 func (e env) ended(t *testing.T, id uuid.UUID) (reason *string) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT end_reason FROM session WHERE id = $1", id).Scan(&reason))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT end_reason FROM session WHERE id = $1", id).Scan(&reason))
 	return reason
 }
 
 func (e env) endAudits(t *testing.T, kind string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(bg,
+	require.NoError(t, e.sys.QueryRow(bg,
 		"SELECT count(*) FROM audit_event WHERE action = 'session.end' AND actor_kind = $1", kind).Scan(&n))
 	return n
 }
@@ -84,13 +85,13 @@ func TestStartAndEnd(t *testing.T) {
 	var gw, inst uuid.UUID
 	var ip netip.Addr
 	var endedNull bool
-	require.NoError(t, e.pool.QueryRow(bg,
+	require.NoError(t, e.sys.QueryRow(bg,
 		"SELECT gateway_id, gateway_instance_id, client_ip, ended_at IS NULL FROM session WHERE id = $1", id).
 		Scan(&gw, &inst, &ip, &endedNull))
 	assert.Equal(t, [4]any{e.gw, e.a, netip.MustParseAddr("203.0.113.7"), true}, [4]any{gw, inst, ip, endedNull})
 
 	var targetType, targetID, sid string
-	require.NoError(t, e.pool.QueryRow(bg,
+	require.NoError(t, e.sys.QueryRow(bg,
 		"SELECT target_type, target_id, data->>'session_id' FROM audit_event WHERE action = 'session.start' AND actor_kind = 'user'").
 		Scan(&targetType, &targetID, &sid))
 	assert.Equal(t, [3]string{"resource", e.res.String(), id.String()}, [3]string{targetType, targetID, sid})
@@ -123,7 +124,7 @@ func TestEndMissingScopedToInstance(t *testing.T) {
 	assert.Nil(t, e.ended(t, a1))
 	require.NotNil(t, e.ended(t, a2))
 	assert.Equal(t, "gateway_lost", *e.ended(t, a2))
-	assert.Nil(t, e.ended(t, a3), "started under a minute ago")
+	assert.Nil(t, e.ended(t, a3), "started under 2 minutes ago")
 	assert.Nil(t, e.ended(t, b1), "other instance")
 	assert.Equal(t, 1, e.endAudits(t, "gateway"))
 
@@ -144,6 +145,20 @@ func (s *sqlOf) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error)
 	return nil, errors.New("recorded")
 }
 
+// genericPlan is the plan of sql, whose $n have no values, as text.
+func genericPlan(t *testing.T, conn *pgx.Conn, sql string) string {
+	t.Helper()
+	// The simple protocol sends $n unbound, as GENERIC_PLAN needs.
+	res, err := conn.PgConn().Exec(bg, "EXPLAIN (GENERIC_PLAN, COSTS OFF) "+sql).ReadAll()
+	require.NoError(t, err)
+	var plan strings.Builder
+	for _, row := range res[0].Rows {
+		plan.Write(row[0])
+		plan.WriteByte('\n')
+	}
+	return plan.String()
+}
+
 // The active-set check must stay O(rows + ids) under a generic plan too.
 func TestEndMissingPlanIsHashed(t *testing.T) {
 	e := setup(t)
@@ -153,20 +168,13 @@ func TestEndMissingPlanIsHashed(t *testing.T) {
 	conn, err := e.pool.Acquire(bg)
 	require.NoError(t, err)
 	defer conn.Release()
-	// The simple protocol sends $n unbound, as GENERIC_PLAN needs.
-	res, err := conn.Conn().PgConn().Exec(bg, "EXPLAIN (GENERIC_PLAN, COSTS OFF) "+rec.sql).ReadAll()
-	require.NoError(t, err)
-	var plan strings.Builder
-	for _, row := range res[0].Rows {
-		plan.Write(row[0])
-		plan.WriteByte('\n')
-	}
-	assert.Contains(t, plan.String(), "hashed SubPlan", plan.String())
+	plan := genericPlan(t, conn.Conn(), rec.sql)
+	assert.Contains(t, plan, "hashed SubPlan", plan)
 }
 
 func TestEndMissingLargeActiveSet(t *testing.T) {
 	e := setup(t)
-	rows, err := e.pool.Query(bg,
+	rows, err := e.sys.Query(bg,
 		`INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, started_at)
 		 SELECT $1, $2, $3, $4, $5, '10.0.0.1', now() - interval '2 minutes' FROM generate_series(1, 600)
 		 RETURNING id`, e.org, e.user, e.res, e.gw, e.a)
@@ -183,7 +191,7 @@ func TestEndMissingLargeActiveSet(t *testing.T) {
 	require.NoError(t, err)
 	assert.EqualValues(t, 100, n)
 	var closed int
-	require.NoError(t, e.pool.QueryRow(bg,
+	require.NoError(t, e.sys.QueryRow(bg,
 		"SELECT count(*) FROM session WHERE id = ANY($1) AND ended_at IS NOT NULL", absent).Scan(&closed))
 	assert.Equal(t, 100, closed, "exactly the absent ones")
 }
@@ -199,9 +207,9 @@ func TestEndLost(t *testing.T) {
 	n, err := e.svc.EndLost(bg, 2*time.Minute)
 	require.NoError(t, err)
 	assert.EqualValues(t, 3, n)
-	for _, id := range []uuid.UUID{s1, s2, s4} {
+	for id, reason := range map[uuid.UUID]string{s1: "gateway_lost", s2: "gateway_removed", s4: "gateway_lost"} {
 		require.NotNil(t, e.ended(t, id))
-		assert.Equal(t, "gateway_lost", *e.ended(t, id))
+		assert.Equal(t, reason, *e.ended(t, id))
 	}
 	assert.Nil(t, e.ended(t, s3))
 	assert.Equal(t, 3, e.endAudits(t, "system"))
@@ -224,6 +232,9 @@ func TestEndLostJobStartupGrace(t *testing.T) {
 
 	assert.Equal(t, "session.end_lost", EndLostArgs{}.Kind())
 	assert.Equal(t, jobs.QueueMaintenance, EndLostArgs{}.InsertOpts().Queue)
+	assert.Equal(t, 1, EndLostArgs{}.InsertOpts().MaxAttempts, "the next period is the retry")
+	assert.Zero(t, EndLostArgs{}.InsertOpts().UniqueOpts, "no job waits for one of a crashed server")
+	assert.Equal(t, 25*time.Second, w.Timeout(nil), "a run ends before the next is due")
 }
 
 func TestEndLostPeriodicJob(t *testing.T) {
@@ -250,7 +261,7 @@ func TestSessionStartMarksBreakGlass(t *testing.T) {
 			ClientIP: netip.MustParseAddr("10.0.0.1")})
 		require.NoError(t, err)
 		var v *bool
-		require.NoError(t, e.pool.QueryRow(bg,
+		require.NoError(t, e.sys.QueryRow(bg,
 			"SELECT (data->'break_glass')::bool FROM audit_event WHERE action = 'session.start' AND data->>'session_id' = $1", id.String()).Scan(&v))
 		return v
 	}

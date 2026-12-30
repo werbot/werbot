@@ -30,8 +30,12 @@ type SSHKey struct {
 	PublicKey         string                 `protobuf:"bytes,3,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
 	FingerprintSha256 string                 `protobuf:"bytes,4,opt,name=fingerprint_sha256,json=fingerprintSha256,proto3" json:"fingerprint_sha256,omitempty"`
 	CreatedAt         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The only organization the key signs in to: it was added in a session whose
+	// identity provider does not speak for the user's email domain. Empty: every
+	// organization of the user.
+	BoundOrgId    string `protobuf:"bytes,6,opt,name=bound_org_id,json=boundOrgId,proto3" json:"bound_org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SSHKey) Reset() {
@@ -97,6 +101,13 @@ func (x *SSHKey) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *SSHKey) GetBoundOrgId() string {
+	if x != nil {
+		return x.BoundOrgId
+	}
+	return ""
 }
 
 type ListSSHKeysRequest struct {
@@ -455,7 +466,7 @@ var File_werbot_v1_ssh_key_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_ssh_key_proto_rawDesc = "" +
 	"\n" +
-	"\x17werbot/v1/ssh_key.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb5\x01\n" +
+	"\x17werbot/v1/ssh_key.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd7\x01\n" +
 	"\x06SSHKey\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -463,7 +474,9 @@ const file_werbot_v1_ssh_key_proto_rawDesc = "" +
 	"public_key\x18\x03 \x01(\tR\tpublicKey\x12-\n" +
 	"\x12fingerprint_sha256\x18\x04 \x01(\tR\x11fingerprintSha256\x129\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x14\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12 \n" +
+	"\fbound_org_id\x18\x06 \x01(\tR\n" +
+	"boundOrgId\"\x14\n" +
 	"\x12ListSSHKeysRequest\"<\n" +
 	"\x13ListSSHKeysResponse\x12%\n" +
 	"\x04keys\x18\x01 \x03(\v2\x11.werbot.v1.SSHKeyR\x04keys\"a\n" +

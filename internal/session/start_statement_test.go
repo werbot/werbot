@@ -59,13 +59,14 @@ func TestStartWritesSessionAndAuditInOneStatement(t *testing.T) {
 	id, err := New(pool).Start(bg, Start{OrgID: org, UserID: user, ResourceID: res, GatewayID: gw, InstanceID: inst,
 		ClientIP: netip.MustParseAddr("10.0.0.7"), Kind: "stream", Target: "db:5432"})
 	require.NoError(t, err)
-	assert.Equal(t, 4, trace.take(), "BEGIN, the break-glass check, the insert, COMMIT")
+	assert.Equal(t, 5, trace.take(), "BEGIN, the break-glass check, the insert, the usage row of the first session of the day, COMMIT")
 
+	sys := dbtest.SystemPool(t, setupPool)
 	var a struct {
 		org, actor                          uuid.UUID
 		kind, action, typ, target, ip, data string
 	}
-	require.NoError(t, setupPool.QueryRow(bg, `SELECT org_id, actor_user_id, actor_kind, action, target_type, target_id, host(ip), data::text
+	require.NoError(t, sys.QueryRow(bg, `SELECT org_id, actor_user_id, actor_kind, action, target_type, target_id, host(ip), data::text
 		FROM audit_event WHERE action = 'session.start'`).Scan(&a.org, &a.actor, &a.kind, &a.action, &a.typ, &a.target, &a.ip, &a.data))
 	assert.Equal(t, org, a.org)
 	assert.Equal(t, user, a.actor)
@@ -76,7 +77,7 @@ func TestStartWritesSessionAndAuditInOneStatement(t *testing.T) {
 	assert.JSONEq(t, `{"session_id":"`+id.String()+`","kind":"stream","target":"db:5432","transport":"tcp"}`, a.data)
 
 	var n int
-	require.NoError(t, setupPool.QueryRow(bg, `SELECT count(*) FROM session WHERE id = $1 AND org_id = $2 AND user_id = $3
+	require.NoError(t, sys.QueryRow(bg, `SELECT count(*) FROM session WHERE id = $1 AND org_id = $2 AND user_id = $3
 		AND resource_id = $4 AND gateway_id = $5 AND gateway_instance_id = $6 AND client_ip = '10.0.0.7' AND kind = 'stream'
 		AND target = 'db:5432' AND ended_at IS NULL`, id, org, user, res, gw, inst).Scan(&n))
 	assert.Equal(t, 1, n)

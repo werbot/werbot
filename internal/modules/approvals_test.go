@@ -64,13 +64,13 @@ func approvalModule(r sdk.ApprovalRule, hk sdk.ApprovalHook, h *sdk.Host, featur
 // Init, a rule only for a feature of its module.
 func TestHostApprovalRuleLicense(t *testing.T) {
 	acc := access.New(nil, nil, nil, access.Config{})
-	g := grants{}
+	g, org := grants{}, uuid.New()
 	var h sdk.Host
 	newTestHost(t, Config{Access: acc}, g, approvalModule(stubRule{"chain", sdk.FeatureApprovalChains}, &stubHook{}, &h,
 		sdk.FeatureApprovalChains, sdk.FeatureOnCall))
 	state := func() (rule bool, hooks int) {
-		_, rule = acc.Rule("chain")
-		return rule, len(acc.ActiveHooks())
+		_, rule = acc.Rule(t.Context(), org, "chain")
+		return rule, len(acc.ActiveHooks(t.Context(), org))
 	}
 
 	g[sdk.FeatureApprovalChains] = sdk.Grant{Enforce: true, Configure: true}
@@ -95,7 +95,7 @@ func TestHostApprovalRuleLicense(t *testing.T) {
 		h.AddApprovalRule(stubRule{"late", sdk.FeatureApprovalChains})
 	})
 	assert.PanicsWithValue(t, "sdk: AddApprovalHook called outside Init", func() { h.AddApprovalHook(&stubHook{}) })
-	_, ok := acc.Rule("late")
+	_, ok := acc.Rule(t.Context(), org, "late")
 	assert.False(t, ok)
 }
 
@@ -120,7 +120,7 @@ func TestHostApprovals(t *testing.T) {
 	var h sdk.Host
 	newTestHost(t, Config{Access: access.New(pool, nil, nil, access.Config{})}, grants{},
 		sdk.Module{Name: "m", Init: func(_ context.Context, host sdk.Host) error { h = host; return nil }})
-	_, err := h.Approvals().Get(t.Context(), uuid.New())
+	_, err := h.Approvals().Get(h.WithOrg(t.Context(), f.OrgID), uuid.New())
 	require.ErrorIs(t, err, sdk.ErrNotFound)
 	var got []uuid.UUID
 	require.NoError(t, dbx.InOrg(t.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) (err error) {
@@ -178,6 +178,7 @@ func TestAddApprovalChannel(t *testing.T) {
 // gets its queue ee_<name> served while granted.
 func TestChannelModuleQueue(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	logger := slog.New(slog.DiscardHandler)
 	var g atomic.Pointer[grants]
 	g.Store(&grants{})
@@ -197,7 +198,7 @@ func TestChannelModuleQueue(t *testing.T) {
 	t.Cleanup(func() { cancel(); _ = client.Stop(context.Background()) })
 	require.NoError(t, host.Start(ctx, client))
 	queue := func(name string) (n int) {
-		require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM river_queue WHERE name = $1 AND paused_at IS NULL`, name).Scan(&n))
+		require.NoError(t, sys.QueryRow(t.Context(), `SELECT count(*) FROM river_queue WHERE name = $1 AND paused_at IS NULL`, name).Scan(&n))
 		return n
 	}
 
@@ -220,6 +221,7 @@ func (fixedSettings) AccessSettings(context.Context, uuid.UUID) (access.Settings
 // Host.Approvals().Decide check chat approval, granted or not.
 func TestHostChannelGatesChatVotes(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	acc := access.New(pool, &dbtest.Mails{}, fixedSettings{}, access.Config{})
 	var h sdk.Host
@@ -229,10 +231,10 @@ func TestHostChannelGatesChatVotes(t *testing.T) {
 		Duration: time.Hour, Reason: "x"})
 	require.NoError(t, err)
 
-	err = h.Approvals().Decide(t.Context(), a.ID, f.AdminID, sdk.VoteApprove, "", "slack")
+	err = h.Approvals().Decide(h.WithOrg(t.Context(), f.OrgID), a.ID, f.AdminID, sdk.VoteApprove, "", "slack")
 	require.ErrorIs(t, err, sdk.ErrNotEligible)
 	assert.ErrorContains(t, err, "chat approval is disabled by policy")
-	_, err = pool.Exec(t.Context(), "UPDATE approval_policy SET chat_approve = true WHERE id = $1", pol)
+	_, err = sys.Exec(t.Context(), "UPDATE approval_policy SET chat_approve = true WHERE id = $1", pol)
 	require.NoError(t, err)
-	require.NoError(t, h.Approvals().Decide(t.Context(), a.ID, f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: chat approval on")
+	require.NoError(t, h.Approvals().Decide(h.WithOrg(t.Context(), f.OrgID), a.ID, f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: chat approval on")
 }

@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
@@ -104,6 +105,51 @@ func TestInternalListenerRefusesHTTP1(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 	assert.Error(t, err, "HTTP/1.1 from a registered replica is refused")
+}
+
+// Browsers that stop reading on one replica hold only their own streams: a
+// new stream over the same connection between the replicas still opens in time.
+func TestStalledBrowsersKeepReplicaStreams(t *testing.T) {
+	const stalled = 70 // at 64 KiB each, more than the 4 MiB Go documents as the limit of a whole connection
+	c := newCluster(t, 2, nil)
+	b, bridge := c.rs[0], c.rs[1]
+	g := startGateway(t, c, bridge)
+	open := func(msg string) Pipe {
+		p, err := b.Terminal(context.Background(), nobody, "web1", 80, 24)
+		require.NoError(t, err, msg)
+		t.Cleanup(func() { _ = p.Close(ReasonClosed) })
+		take(t, g.ids)
+		return p
+	}
+
+	sent := make(chan struct{})
+	for range stalled {
+		p := open("before the stall")
+		gw := peer(t, g)
+		require.NoError(t, gw.Write([]byte("ready")))
+		require.Equal(t, "ready", readData(t, p), "the stream works while the browser reads")
+		go func() { // the browser reads no more: Write blocks once every buffer on the way is full
+			chunk := make([]byte, 4<<10)
+			for gw.Write(chunk) == nil {
+				select {
+				case sent <- struct{}{}:
+				case <-t.Context().Done():
+					return
+				}
+			}
+		}()
+	}
+	for full := false; !full; {
+		select {
+		case <-sent:
+		case <-time.After(time.Second):
+			full = true
+		}
+	}
+
+	p := open("during the stall")
+	require.NoError(t, peer(t, g).Write([]byte("ready")))
+	assert.Equal(t, "ready", readData(t, p), "during the stall")
 }
 
 func TestClientCertPerHandshake(t *testing.T) {

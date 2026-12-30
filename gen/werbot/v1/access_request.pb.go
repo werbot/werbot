@@ -111,7 +111,10 @@ type AccessRequest struct {
 	Ticket       string                 `protobuf:"bytes,28,opt,name=ticket,proto3" json:"ticket,omitempty"`                                 // the ITSM ticket key the request refers to; empty: none
 	// The risk (0–100) modules computed when it was created; it never changes.
 	// Unset: not computed (no module provides it).
-	Risk          *int32 `protobuf:"varint,29,opt,name=risk,proto3,oneof" json:"risk,omitempty"`
+	Risk *int32 `protobuf:"varint,29,opt,name=risk,proto3,oneof" json:"risk,omitempty"`
+	// The command, the text of the steps and the explanation are empty because
+	// support access does not show the commands of others.
+	TextHidden    bool `protobuf:"varint,30,opt,name=text_hidden,json=textHidden,proto3" json:"text_hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -347,6 +350,13 @@ func (x *AccessRequest) GetRisk() int32 {
 		return *x.Risk
 	}
 	return 0
+}
+
+func (x *AccessRequest) GetTextHidden() bool {
+	if x != nil {
+		return x.TextHidden
+	}
+	return false
 }
 
 // ApprovalVote is one person's decision on a request.
@@ -1563,7 +1573,7 @@ var File_werbot_v1_access_request_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
-	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf7\b\n" +
+	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x98\t\n" +
 	"\rAccessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12*\n" +
@@ -1601,7 +1611,9 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\rstep_deadline\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\fstepDeadline\x12\x12\n" +
 	"\x04rule\x18\x1b \x01(\tR\x04rule\x12\x16\n" +
 	"\x06ticket\x18\x1c \x01(\tR\x06ticket\x12\x17\n" +
-	"\x04risk\x18\x1d \x01(\x05H\x00R\x04risk\x88\x01\x01\x1a@\n" +
+	"\x04risk\x18\x1d \x01(\x05H\x00R\x04risk\x88\x01\x01\x12\x1f\n" +
+	"\vtext_hidden\x18\x1e \x01(\bR\n" +
+	"textHidden\x1a@\n" +
 	"\x12LabelSelectorEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\a\n" +

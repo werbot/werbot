@@ -67,7 +67,7 @@ func (s *Service) ListAgents(ctx context.Context, p principal.Principal) ([]Agen
 		return nil, err
 	}
 	var out []AgentView
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) (err error) {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) (err error) {
 		out, err = listAgents(ctx, st, dbq.ListAgentsParams{OrgID: p.OrgID, SponsorUserID: ownSponsor(p)})
 		return err
 	})
@@ -76,7 +76,8 @@ func (s *Service) ListAgents(ctx context.Context, p principal.Principal) ([]Agen
 
 // CreateAgent creates an agent (audit agent.create). A member creates only
 // own agents; owner and admin name any member as sponsor. A taken name is
-// ErrAlreadyExists, a sponsor outside the organization ErrNotFound.
+// ErrAlreadyExists, a sponsor outside the organization ErrNotFound, no room
+// left in the plan sdk.ErrLimitReached.
 func (s *Service) CreateAgent(ctx context.Context, p principal.Principal, in CreateAgentInput) (AgentView, error) {
 	if err := person(p); err != nil {
 		return AgentView{}, err
@@ -92,9 +93,10 @@ func (s *Service) CreateAgent(ctx context.Context, p principal.Principal, in Cre
 	if err != nil {
 		return AgentView{}, err
 	}
+	org := s.cfg.PlanLimits.For(ctx, p.OrgID)
 	var out AgentView
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
-		row, err := st.InsertAgent(ctx, dbq.InsertAgentParams{OrgID: p.OrgID, SponsorUserID: sponsor, Name: in.Name,
+	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
+		row, err := insertAgent(ctx, st, tx, org, dbq.InsertAgentParams{OrgID: p.OrgID, SponsorUserID: sponsor, Name: in.Name,
 			Limits: limits, CreatedBy: &p.UserID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errAgentExists
@@ -117,8 +119,8 @@ func (s *Service) CreateAgent(ctx context.Context, p principal.Principal, in Cre
 
 // UpdateAgent changes the limits or status of an agent p manages (audit
 // agent.update); limits apply to new runs only. Freezing revokes the agent's
-// profiles in the same transaction. Another sponsor's agent is
-// ErrNotFound for a member.
+// profiles in the same transaction, unfreezing needs room in the plan
+// (sdk.ErrLimitReached). Another sponsor's agent is ErrNotFound for a member.
 func (s *Service) UpdateAgent(ctx context.Context, p principal.Principal, in UpdateAgentInput) (AgentView, error) {
 	if err := person(p); err != nil {
 		return AgentView{}, err
@@ -127,10 +129,14 @@ func (s *Service) UpdateAgent(ctx context.Context, p principal.Principal, in Upd
 	if err != nil {
 		return AgentView{}, err
 	}
+	org := s.statusLimits(ctx, p.OrgID, in.Status)
 	var out AgentView
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := lockAgent(ctx, st, p, in.ID)
 		if err != nil {
+			return err
+		}
+		if err := checkUnfreeze(ctx, tx, org, row, in.Status); err != nil {
 			return err
 		}
 		stored, status := limits, cmp.Or(in.Status, row.Status)
@@ -179,7 +185,7 @@ func (s *Service) DeleteAgent(ctx context.Context, p principal.Principal, id uui
 	if err := person(p); err != nil {
 		return err
 	}
-	return s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := lockAgent(ctx, st, p, id)
 		if err != nil {
 			return err
@@ -194,7 +200,7 @@ func (s *Service) DeleteAgent(ctx context.Context, p principal.Principal, id uui
 
 // lockAgent reads an agent of p's organization FOR UPDATE; a missing agent
 // and, for a member, another sponsor's agent are ErrNotFound.
-func lockAgent(ctx context.Context, st Store, p principal.Principal, id uuid.UUID) (dbq.Agent, error) {
+func lockAgent(ctx context.Context, st *dbq.Queries, p principal.Principal, id uuid.UUID) (dbq.Agent, error) {
 	row, err := st.LockAgent(ctx, dbq.LockAgentParams{OrgID: p.OrgID, ID: id})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -207,7 +213,7 @@ func lockAgent(ctx context.Context, st Store, p principal.Principal, id uuid.UUI
 	return row, nil
 }
 
-func listAgents(ctx context.Context, st Store, arg dbq.ListAgentsParams) ([]AgentView, error) {
+func listAgents(ctx context.Context, st *dbq.Queries, arg dbq.ListAgentsParams) ([]AgentView, error) {
 	rows, err := st.ListAgents(ctx, arg)
 	if err != nil {
 		return nil, err
@@ -224,7 +230,7 @@ func listAgents(ctx context.Context, st Store, arg dbq.ListAgentsParams) ([]Agen
 }
 
 // agentView reads agent id of orgID with its sponsor's login and live runs.
-func agentView(ctx context.Context, st Store, orgID, id uuid.UUID) (AgentView, error) {
+func agentView(ctx context.Context, st *dbq.Queries, orgID, id uuid.UUID) (AgentView, error) {
 	vs, err := listAgents(ctx, st, dbq.ListAgentsParams{OrgID: orgID, ID: &id})
 	if err != nil {
 		return AgentView{}, err

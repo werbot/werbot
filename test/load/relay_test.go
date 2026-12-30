@@ -11,10 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/coder/websocket"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/relay"
 	"github.com/werbot/werbot/test/cluster"
 )
 
@@ -30,24 +34,12 @@ const (
 // line every 5 s. werbot_relay_streams is the count on both replicas, no
 // stream is rejected for the limit, RSS is within the §10.1 budgets.
 func l5Relays(t *testing.T) {
-	_, setOutput := useTarget(t)
+	target, setOutput := useTarget(t)
 	setOutput(0)
+	users := relayUsers(t, "relay", target, *relays) // long before their terminals: the gateway needs the bindings
 	ctx, stop := context.WithCancel(t.Context())
-	samples := sampleEvery(ctx, t, st)  // gw2 is resolved here, before it stops
-	t.Cleanup(func() { st.Healthy(t) }) // runs after the terminals close
-	srv1, srv2 := st.Addr(t, "server1", 9100), st.Addr(t, "server2", 9100)
-	_, err := st.Compose(context.Background(), "stop", "gw2")
-	require.NoError(t, err)
-	require.Eventually(t, func() bool { n, err := cluster.ReadMetric(srv2, "werbot_tunnel_streams"); return err == nil && n == 0 },
-		cluster.RestoreMax, time.Second, "server2 holds no tunnel after gw2 stopped")
-	// a ticket picks any instance seen within 45 s (TerminalTarget): until gw2
-	// leaves that window, half the terminals wait for a stopped gateway
-	require.Eventually(t, func() bool {
-		var n int
-		err := st.DB.QueryRow(context.Background(), `SELECT count(*) FROM gateway_instance
-			WHERE gateway_id = $1 AND hostname <> 'gw1' AND last_seen_at > now() - interval '45 seconds'`, st.PoolID).Scan(&n)
-		return err == nil && n == 0
-	}, time.Minute, time.Second, "gw1 is the only online instance of the pool")
+	samples := sampleEvery(ctx, t, st) // gw2 is resolved here, before it stops
+	srv1, srv2 := oneGateway(t)        // its cleanup runs after the terminals close
 
 	var conns []*websocket.Conn
 	t.Cleanup(func() {
@@ -55,8 +47,8 @@ func l5Relays(t *testing.T) {
 			_ = c.CloseNow()
 		}
 	})
-	for range *relays {
-		c, err := cluster.DialWSConn(st.B, relayPath)
+	for i := range *relays {
+		c, err := cluster.DialWSConn(users[i/relay.MaxUserStreams], relayPath)
 		require.NoError(t, err, "terminal %d", len(conns)+1)
 		conns = append(conns, c)
 	}
@@ -86,17 +78,57 @@ func l5Relays(t *testing.T) {
 
 	Report(t, "L5", "terminals broken during the hold", "0", fmt.Sprint(broken.errs.Load()), broken.errs.Load() == 0)
 	Report(t, "L5", "werbot_relay_streams server2 / server1", fmt.Sprintf("%d / %d", n, n), fmt.Sprintf("%d / %d", browsers, bridges), browsers == n && bridges == n)
-	rejected := limitRejects(t, srv1) + limitRejects(t, srv2)
+	rejected := relayRejects(t, srv1, "reason", "limit") + relayRejects(t, srv2, "reason", "limit")
 	Report(t, "L5", "werbot_relay_rejected_total{reason=\"limit\"}", "0", fmt.Sprint(rejected), rejected == 0)
 	reportRSS(t, "L5", all, "gw1", GatewayBudget)
 	reportRSS(t, "L5", all, "server1", ServerBudget)
 	reportRSS(t, "L5", all, "server2", ServerBudget)
 }
 
-// limitRejects is werbot_relay_rejected_total{reason="limit"} of the replica
-// at addr: 0 while the counter has no series (no reject yet).
-func limitRejects(t *testing.T, addr string) int64 {
-	n, err := cluster.ReadMetric(addr, "werbot_relay_rejected_total", "reason", "limit")
+// oneGateway stops gw2 until the end of the test and returns the metrics
+// addresses of server1, which then holds the only tunnel, and server2.
+func oneGateway(t *testing.T) (srv1, srv2 string) {
+	t.Helper()
+	t.Cleanup(func() { st.Healthy(t) })
+	srv1, srv2 = st.Addr(t, "server1", 9100), st.Addr(t, "server2", 9100)
+	_, err := st.Compose(context.Background(), "stop", "gw2")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { n, err := cluster.ReadMetric(srv2, "werbot_tunnel_streams"); return err == nil && n == 0 },
+		cluster.RestoreMax, time.Second, "server2 holds no tunnel after gw2 stopped")
+	// a ticket picks any instance seen within 45 s (TerminalTarget): until gw2
+	// leaves that window, half the terminals wait for a stopped gateway
+	require.Eventually(t, func() bool {
+		var n int
+		err := st.DB.QueryRow(context.Background(), `SELECT count(*) FROM gateway_instance
+			WHERE gateway_id = $1 AND hostname <> 'gw1' AND last_seen_at > now() - interval '45 seconds'`, st.PoolID).Scan(&n)
+		return err == nil && n == 0
+	}, time.Minute, time.Second, "gw1 is the only online instance of the pool")
+	return srv1, srv2
+}
+
+// relayUsers is alice and as many members <name>-<i> with access to target as n
+// streams of server2 need: one person holds at most relay.MaxUserStreams there.
+// The base URL of each is server2; the RPC clients of the members stay on Edge.
+func relayUsers(t *testing.T, name string, target uuid.UUID, n int) []cluster.API {
+	users := []cluster.API{st.B}
+	for i := 1; i*relay.MaxUserStreams < n; i++ {
+		m := st.AddMember(t, fmt.Sprintf("%s-%d@example.com", name, i), werbotv1.Role_ROLE_MEMBER)
+		me, err := m.Auth.GetSession(t.Context(), connect.NewRequest(&werbotv1.GetSessionRequest{}))
+		require.NoError(t, err)
+		_, err = st.Edge.Access.CreateBinding(t.Context(), connect.NewRequest(&werbotv1.CreateBindingRequest{
+			SubjectType: "user", SubjectId: me.Msg.GetUser().GetId(), ResourceId: target.String(),
+		}))
+		require.NoError(t, err)
+		m.BaseURL = st.B.BaseURL
+		users = append(users, m)
+	}
+	return users
+}
+
+// relayRejects is werbot_relay_rejected_total{labels} of the replica at addr, of
+// every reason without labels: 0 while the counter has no series (no reject yet).
+func relayRejects(t *testing.T, addr string, labels ...string) int64 {
+	n, err := cluster.ReadMetric(addr, "werbot_relay_rejected_total", labels...)
 	if errors.Is(err, cluster.ErrNoSeries) {
 		return 0
 	}

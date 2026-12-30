@@ -40,18 +40,18 @@ SELECT pg_notify(@channel::text, '');
 -- name: CreateAuthRequest :one
 -- Also drops requests that ended over an hour ago (no cleanup job).
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, expires_at)
-VALUES (@client_id, @client_kind, @resource, @redirect_uri, @code_challenge, @scopes, @state, @client_hostname, @client_ip, now() + interval '10 minutes')
+INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, nonce, client_hostname, client_ip, org_hint, expires_at)
+VALUES (@client_id, @client_kind, @resource, @redirect_uri, @code_challenge, @scopes, @state, @nonce, @client_hostname, @client_ip, @org_hint, now() + interval '10 minutes')
 RETURNING id;
 
 -- name: GetAuthRequest :one
 -- No expiry filter: op needs redirect_uri to report an ended request.
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE id = @id;
 
 -- name: GetAuthRequestByCode :one
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE code_hash = @code_hash AND expires_at > now();
 
@@ -59,43 +59,66 @@ FROM oauth_auth_request WHERE code_hash = @code_hash AND expires_at > now();
 UPDATE oauth_auth_request SET code_hash = @code_hash
 WHERE id = @id AND user_id IS NOT NULL AND expires_at > now();
 
--- name: DeleteAuthRequest :exec
-DELETE FROM oauth_auth_request WHERE id = @id;
-
 -- name: GetPendingAuthRequest :one
 -- client_hostname of a URL client is its client_name (CreateAuthRequest).
-SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri FROM oauth_auth_request
-WHERE id = @id AND user_id IS NULL AND expires_at > now();
+-- org_name: the caller's organization, for matchOrgHint.
+-- An application's request has no consent page: GetPendingAppRequest.
+SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri, org_hint,
+       coalesce((SELECT o.name FROM organization o WHERE o.id = @caller_org_id::uuid), '')::text AS org_name
+FROM oauth_auth_request r
+WHERE r.id = @id AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app';
 
 -- name: ApproveAuthRequest :execrows
--- agent_id: the agent a URL client acts as; NULL for werbot-cli.
-UPDATE oauth_auth_request SET user_id = @user_id, org_id = @org_id, agent_id = sqlc.narg(agent_id)::uuid
+-- agent_id: the agent a URL client acts as; NULL for werbot-cli. idp_bound is
+-- the approving session's; the cli_session of the request gets it. The code
+-- goes with session_id, the approving session.
+UPDATE oauth_auth_request SET user_id = @user_id, org_id = @org_id, agent_id = sqlc.narg(agent_id)::uuid, idp_bound = @idp_bound,
+    approved_session = @session_id
 WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: DenyAuthRequest :execrows
 -- The callback then sees an unfinished request: interaction_required.
+-- An application's request: DenyAppRequest.
 UPDATE oauth_auth_request SET expires_at = now()
-WHERE id = @id AND user_id IS NULL AND expires_at > now();
+WHERE id = @id AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app';
+
+-- name: LockMember :one
+-- The user, then the membership, before the rows that refer to them (lock
+-- order: identity.ensureDeletable); a disabled, expired or missing one is no row. A new
+-- password, a revoke of the member's sessions, the removal and the deletion of
+-- the account wait for this transaction, other sign-ins of the user do not.
+WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = sqlc.narg(user_id)::uuid FOR SHARE)
+SELECT m.user_id FROM u JOIN membership m ON m.user_id = u.id
+WHERE m.org_id = @org_id AND m.disabled_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now()) FOR SHARE OF m;
+
+-- name: IsSessionLive :one
+-- Whether the browser or the CLI session of a caller has not ended since the
+-- request was authenticated. The browser session stays locked as by the foreign
+-- key of the code it approves: one that is just ending is waited for.
+SELECT (EXISTS (SELECT 1 FROM user_session s WHERE s.id = @session_id AND s.user_id = @user_id FOR KEY SHARE)
+    OR EXISTS (SELECT 1 FROM cli_session c WHERE c.id = @cli_session_id AND c.user_id = @user_id AND c.revoked_at IS NULL))::bool AS live;
 
 -- name: ConsumeAuthRequest :one
 -- Of concurrent exchanges of one code exactly one deletes the row.
 DELETE FROM oauth_auth_request
 WHERE id = @id AND code_hash = @code_hash AND user_id IS NOT NULL AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip, agent_id;
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, agent_id, idp_bound;
 
 -- name: CreateCLISession :one
 -- Lifetimes come from the organization's settings; no row, no session.
--- agent_id: an MCP client session.
-INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, expires_at, absolute_expires_at)
-SELECT s.org_id, @user_id, @client_id, @hostname, @ip, @refresh_hash, sqlc.narg(agent_id)::uuid, now() + s.cli_session_ttl, now() + s.cli_session_max
+-- agent_id: an MCP client session. idp_bound: of the session that approved it.
+INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, idp_bound, expires_at, absolute_expires_at)
+SELECT s.org_id, @user_id, @client_id, @hostname, @ip, @refresh_hash, sqlc.narg(agent_id)::uuid, @idp_bound, now() + s.cli_session_ttl, now() + s.cli_session_max
 FROM org_setting s WHERE s.org_id = @org_id
 RETURNING id;
 
 -- name: CreateDeviceCode :exec
 -- Also drops codes that ended over an hour ago (no cleanup job).
 WITH gc AS (DELETE FROM oauth_device_code WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_device_code (device_code_hash, user_code, client_id, scopes, client_hostname, client_ip, expires_at)
-VALUES (@device_code_hash, @user_code, @client_id, @scopes, @client_hostname, @client_ip, @expires_at);
+INSERT INTO oauth_device_code (device_code_hash, user_code, client_id, scopes, client_hostname, client_ip, org_hint, expires_at)
+VALUES (@device_code_hash, @user_code, @client_id, @scopes, @client_hostname, @client_ip, @org_hint, @expires_at);
 
 -- name: PollDeviceCode :one
 -- prev_poll_at is the poll before this one (slow_down under 5 s).
@@ -113,14 +136,19 @@ RETURNING d.id, d.status, d.scopes, d.user_id, d.org_id, d.expires_at, (d.expire
 -- Same columns as ConsumeAuthRequest.
 UPDATE oauth_device_code SET status = 'used'
 WHERE id = @id AND status = 'approved' AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip, NULL::uuid AS agent_id;
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, NULL::uuid AS agent_id, idp_bound;
 
 -- name: GetPendingDeviceCode :one
-SELECT client_id, client_hostname, client_ip, scopes FROM oauth_device_code
+-- Same columns as GetPendingAuthRequest; a device code is always werbot-cli's.
+SELECT client_id, client_hostname, client_ip, scopes, ''::text AS client_kind, ''::text AS redirect_uri, org_hint,
+       coalesce((SELECT o.name FROM organization o WHERE o.id = @caller_org_id::uuid), '')::text AS org_name
+FROM oauth_device_code
 WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: ApproveDeviceCode :execrows
-UPDATE oauth_device_code SET status = 'approved', user_id = @user_id, org_id = @org_id
+-- The code goes with session_id, as in ApproveAuthRequest.
+UPDATE oauth_device_code SET status = 'approved', user_id = @user_id, org_id = @org_id, idp_bound = @idp_bound,
+    approved_session = @session_id
 WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: DenyDeviceCode :execrows
@@ -129,11 +157,12 @@ WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: GetLiveCLISession :one
 -- The session of a refresh token, if live under the current settings and
--- its member enabled. agent_id with client_id werbot-cli: an agent profile;
+-- its member enabled and not expired. agent_id with client_id werbot-cli: an agent profile;
 -- with a URL client_id: an MCP client session.
 SELECT c.id, c.org_id, c.user_id, c.client_id, c.agent_id FROM cli_session c
 JOIN org_setting s ON s.org_id = c.org_id
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
+    AND (m.expires_at IS NULL OR m.expires_at > now())
 WHERE c.refresh_hash = @refresh_hash AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now();
 
@@ -160,10 +189,11 @@ RETURNING org_id;
 
 -- name: LiveCLISessionMember :one
 -- A token exchange subject: its werbot-cli session is live and its user an
--- enabled member; an agent profile also names its agent. An MCP client
+-- enabled member, not expired; an agent profile also names its agent. An MCP client
 -- session is never a subject.
 SELECT c.id, c.agent_id, a.name AS agent_name FROM cli_session c
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
+    AND (m.expires_at IS NULL OR m.expires_at > now())
 LEFT JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
 WHERE c.id = @id AND c.org_id = @org_id AND c.user_id = @user_id AND c.client_id = 'werbot-cli'
   AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now();
@@ -187,7 +217,8 @@ WHERE c.org_id = @org_id AND c.agent_id = @agent_id::uuid AND c.client_id = 'wer
   AND c.expires_at > now() AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now();
 
 -- name: CreateAgentProfile :one
--- Idle past cli_session_ttl or older than ttl, the profile ends.
+-- Idle past cli_session_ttl or older than ttl, the profile ends. idp_bound
+-- keeps its default, bound: a profile only starts runs of its agent.
 INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, expires_at, absolute_expires_at)
 SELECT s.org_id, @user_id, 'werbot-cli', @hostname, @ip, @refresh_hash, @agent_id::uuid,
        least(now() + s.cli_session_ttl, now() + make_interval(secs => @ttl_secs::float8)),
@@ -235,3 +266,47 @@ ON CONFLICT (client_id) DO UPDATE SET document = excluded.document, fetched_at =
 
 -- name: GCClientMetadata :execrows
 DELETE FROM oauth_client_metadata WHERE expires_at < now() - interval '1 day';
+
+-- name: InsertAppClient :one
+-- The client of an application of the organization; no row when the resource
+-- has one already (also from a concurrent call) or is not the organization's.
+INSERT INTO oidc_app_client (org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce)
+SELECT r.org_id, r.id, @client_id, @secret_ciphertext, @key_id, @redirect_uris, @pkce
+FROM resource r WHERE r.id = @resource_id AND r.org_id = @org_id
+ON CONFLICT (resource_id) DO NOTHING
+RETURNING *;
+
+-- name: UpdateAppClient :one
+-- pkce NULL keeps the stored rule.
+UPDATE oidc_app_client SET redirect_uris = @redirect_uris, pkce = coalesce(sqlc.narg(pkce)::boolean, pkce)
+WHERE resource_id = @resource_id AND org_id = @org_id
+RETURNING *;
+
+-- name: GetAppClient :one
+SELECT * FROM oidc_app_client WHERE resource_id = @resource_id AND org_id = @org_id;
+
+-- name: RotateAppClientSecret :one
+UPDATE oidc_app_client SET secret_ciphertext = @secret_ciphertext, key_id = @key_id, rotated_at = now()
+WHERE resource_id = @resource_id AND org_id = @org_id
+RETURNING client_id;
+
+-- name: DeleteAppClient :one
+DELETE FROM oidc_app_client WHERE resource_id = @resource_id AND org_id = @org_id
+RETURNING client_id;
+
+-- name: GetAppClientByClientID :one
+SELECT * FROM oidc_app_client WHERE client_id = @client_id;
+
+-- name: GetAppClientByID :one
+-- No row while the organization is blocked: a token from before the block tells nothing of it.
+SELECT c.* FROM oidc_app_client c
+WHERE c.id = @id AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = c.org_id AND o.state = 'blocked');
+
+-- name: GetPendingAppRequest :one
+-- The pending request of an application client; no row for another kind.
+SELECT client_id, redirect_uri, state FROM oauth_auth_request
+WHERE id = @id AND client_kind = 'app' AND user_id IS NULL AND expires_at > now();
+
+-- name: DenyAppRequest :execrows
+UPDATE oauth_auth_request SET expires_at = now()
+WHERE id = @id AND client_kind = 'app' AND user_id IS NULL AND expires_at > now();

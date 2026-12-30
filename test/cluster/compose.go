@@ -85,7 +85,7 @@ func (s *Stand) ComposeIn(ctx context.Context, stdin string, args ...string) (st
 // command is docker compose args on both compose files of the stand (the
 // phase-3 targets are under the profile p3) and Options.Files after them,
 // with the Up interpolation environment and env over it. down always covers
-// the profile p3: an earlier phase-3 run never leaves its containers behind.
+// the profiles p3 and copy: an earlier run never leaves its containers behind.
 func (s *Stand) command(ctx context.Context, env map[string]string, args []string) *exec.Cmd {
 	full := []string{"compose", "-p", s.project, "-f", filepath.Join(standDir, "docker-compose.yaml"),
 		"-f", filepath.Join(standDir, "..", "targets", "phase3.yaml")}
@@ -93,7 +93,7 @@ func (s *Stand) command(ctx context.Context, env map[string]string, args []strin
 		full = append(full, "-f", f)
 	}
 	if len(args) > 0 && args[0] == "down" {
-		full = append(full, "--profile", "p3")
+		full = append(full, "--profile", "p3", "--profile", "copy")
 	}
 	cmd := exec.CommandContext(ctx, "docker", append(full, args...)...) //nolint:gosec // fixed binary, arguments from the harness
 	cmd.Env = append(os.Environ(), "CLUSTER_BIN_DIR="+binDir)
@@ -192,17 +192,19 @@ func buildStand(ctx context.Context) error {
 	return buildWerbot(ctx) // werbot connect on this host (scenario 14, L1)
 }
 
-// buildTargets builds the static echo target (ruling C5) and SSH target
-// (stage 16 ruling G3) with env (linuxEnv: the docker server's architecture)
-// into the bin directory, and writes the certificates before any container
-// that trusts them starts.
+// buildTargets builds the static echo target (ruling C5), SSH target
+// (stage 16 ruling G3), web application and fake cloud API
+// (test/targets/apps.yaml) with env (linuxEnv: the docker server's
+// architecture) into the bin directory, and writes the certificates, that of
+// the cloud API too, before any container that trusts them starts.
 func buildTargets(ctx context.Context, env []string) error {
-	for _, name := range []string{"echotarget", "sshtarget"} {
-		if err := goBuild(ctx, env, filepath.Join(binDir, name), "./internal/e2e/"+name); err != nil {
+	for _, pkg := range []string{"echotarget", "sshtarget", "httpecho", "cloudapi/cmd"} {
+		name, _, _ := strings.Cut(pkg, "/")
+		if err := goBuild(ctx, env, filepath.Join(binDir, name), "./internal/e2e/"+pkg); err != nil {
 			return err
 		}
 	}
-	return p3stand.WriteCerts(CertDir, p3stand.CertNames...)
+	return p3stand.WriteCerts(CertDir, append([]string{"cloudapi"}, p3stand.CertNames...)...)
 }
 
 // BuildWerbotLinux builds werbot for the docker server's architecture into

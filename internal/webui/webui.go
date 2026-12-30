@@ -85,19 +85,46 @@ func parseAPIURL(s string) (*url.URL, error) {
 // Connect services.
 const connectPrefix = "/werbot."
 
-// apiPrefixes are the paths proxied to the API server: Connect, /api/ and the
-// OAuth authorization server of the CLI.
-var apiPrefixes = []string{connectPrefix, "/api/", "/oauth/", "/.well-known/"}
+// apiPrefixes are the paths proxied to the API server: Connect, /api/, the
+// OAuth authorization server of the CLI, the SAML identity provider and the SSH
+// relay. TestWebProxiesServerPaths holds them against the routes of the server.
+var apiPrefixes = []string{connectPrefix, "/api/", "/oauth/", "/.well-known/", "/saml/", "/v1/ssh/"}
 
-// mcpPath is the remote MCP endpoint of the API server: proxied as this exact path only.
-const mcpPath = "/mcp"
+// mcpPath is the remote MCP endpoint of the API server and installPath its
+// gateway install script: each is proxied as this exact path only.
+const (
+	mcpPath     = "/mcp"
+	installPath = "/install.sh"
+)
 
 // proxied reports whether path goes to the API server.
 func proxied(path string) bool {
-	return path == mcpPath || slices.ContainsFunc(apiPrefixes, func(p string) bool { return strings.HasPrefix(path, p) })
+	return path == mcpPath || path == installPath || slices.ContainsFunc(apiPrefixes, func(p string) bool { return strings.HasPrefix(path, p) })
 }
 
-// Handler serves /healthz, /readyz, proxies apiPrefixes and /mcp to cfg.APIURL and
+// ClientLimits are the times for a slow client. The API server has shorter ones and
+// answers first; the proxy can pass that answer on when it no longer waits for the body.
+var ClientLimits = httpserver.Limits{Body: 65 * time.Second, Gap: 35 * time.Second, Answer: 5 * time.Minute,
+	Steady: func(r *http.Request) bool { return r.URL.Path == mcpPath }}
+
+// protect refuses cross-origin changing requests to next. It trusts no origin:
+// browsers call the API on the origin that served them the UI. /mcp passes,
+// the API server checks its Origin itself.
+func protect(next http.Handler) (http.Handler, error) {
+	protected, err := httpserver.CrossOrigin(next)
+	if err != nil {
+		return nil, err
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == mcpPath {
+			next.ServeHTTP(w, r)
+			return
+		}
+		protected.ServeHTTP(w, r)
+	}), nil
+}
+
+// Handler serves /healthz, /readyz, proxies apiPrefixes, /mcp and /install.sh to cfg.APIURL and
 // serves the UI from ui for everything else.
 func Handler(cfg Config, ui fs.FS, draining *atomic.Bool, reg *metrics.Registry, logger *slog.Logger) (http.Handler, error) {
 	api, err := parseAPIURL(cfg.APIURL)
@@ -152,7 +179,11 @@ func Handler(cfg Config, ui fs.FS, draining *atomic.Bool, reg *metrics.Registry,
 		}
 		spa.ServeHTTP(w, r)
 	})
-	return clientip.Middleware(cfg.TrustedProxies)(mux), nil
+	protected, err := protect(mux)
+	if err != nil {
+		return nil, err
+	}
+	return httpserver.Pace(clientip.Middleware(cfg.TrustedProxies)(protected), ClientLimits), nil
 }
 
 // Run serves Handler on cfg.Addr (and /metrics on cfg.MetricsAddr when set)
@@ -189,7 +220,7 @@ func Run(ctx context.Context, cfg Config, ui fs.FS, logger *slog.Logger) error {
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	for _, s := range servers {
-		if serr := s.Shutdown(sctx); serr != nil {
+		if serr := httpserver.Shutdown(sctx, s); serr != nil {
 			logger.Error("server shutdown", "addr", s.Addr, "error", serr)
 		}
 	}

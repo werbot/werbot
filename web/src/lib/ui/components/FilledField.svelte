@@ -194,6 +194,16 @@
 		transform: translate3d(0, -12px, 0) scale(0.75);
 	}
 
+	/* a long label ends before the eye button; the lifted one is smaller and has room for more */
+	.miso-filled:has(> .miso-filled__eye) .miso-filled__label {
+		max-width: calc(100% - 64px);
+	}
+
+	.miso-filled:has(> .miso-filled__eye):focus-within .miso-filled__label,
+	.miso-filled:has(> .miso-filled__eye) .miso-filled__label--up {
+		max-width: calc((100% - 64px) / 0.75);
+	}
+
 	.miso-filled__eye {
 		display: inline-flex;
 		flex-shrink: 0;

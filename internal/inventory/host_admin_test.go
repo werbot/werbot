@@ -48,7 +48,7 @@ func TestRevokeHost(t *testing.T) {
 	assert.Equal(t, 1, e.count(t, "SELECT count(*) FROM audit_event WHERE action = 'host.revoke' AND target_id = $1", a.String()),
 		"audited once")
 	var raw []byte
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT data FROM audit_event WHERE action = 'host.revoke' AND target_type = 'ssh_host' AND target_id = $1 AND actor_user_id = $2",
 		a.String(), e.owner).Scan(&raw), "audited by the user")
 	var data map[string]any

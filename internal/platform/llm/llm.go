@@ -1,6 +1,6 @@
 // Package llm is a client of OpenAI-compatible chat completion APIs. The
 // address is set by an organization owner or admin and may be a local model
-// in a private network, so the client does not use safehttp; its dialer
+// in a private network, so the client is not one of safehttp; its dialer
 // refuses only unspecified, link-local (cloud metadata) and multicast
 // addresses.
 package llm
@@ -20,6 +20,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/werbot/werbot/internal/platform/safehttp"
 )
 
 const (
@@ -58,6 +60,8 @@ var defaultHTTP = &http.Client{
 		Proxy:           nil,
 		DialContext:     (&net.Dialer{Control: refuseSpecial}).DialContext,
 		IdleConnTimeout: 90 * time.Second,
+
+		MaxResponseHeaderBytes: safehttp.MaxHeaderBytes,
 	},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }

@@ -1,6 +1,7 @@
 package dbproxy_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -107,6 +108,27 @@ func TestSecretTablesDottedNameInSessionDatabase(t *testing.T) {
 	assert.Equal(t, []string{"read"}, check(t, g, other).Classes)
 	ctx := t.Context()
 	assert.Zero(t, testing.AllocsPerRun(1000, func() { _, _ = g.Check(ctx, other) }), "a repeated dotted name qualified without allocating")
+}
+
+// Past the bound of the match work an operation reads secrets unmatched; the
+// name of the session database counts where names are qualified with it.
+func TestSecretTablesWorkBound(t *testing.T) {
+	e := newEnv(rules)
+	e.secrets = slices.Repeat([]string{"*" + strings.Repeat("a", 249)}, 64) // 16 000 bytes: 2000 bytes of names are the most
+	short, long := strings.Repeat("b", 900), strings.Repeat("b", 2001)
+	e.dialect.res["short"] = result(cRead, []string{short}, nil)
+	e.dialect.res["long"] = result(cRead, []string{long}, nil)
+	e.dialect.res["both"] = result(cWrite, []string{long[:1000]}, []string{long[:1001]})
+	plain := e.guard(t)
+	e.qualify = true
+	g := e.guard(t)
+	in := func(db, text string) dbproxy.Op { return dbproxy.Op{Kind: "query", Text: text, DB: db} }
+
+	assert.Equal(t, []string{"read"}, check(t, plain, in("app", "short")).Classes)
+	assert.Equal(t, []string{"read", "secrets"}, check(t, plain, in("app", "long")).Classes)
+	assert.Equal(t, []string{"secrets", "write"}, check(t, plain, in("app", "both")).Classes, "both lists count together")
+	assert.Equal(t, []string{"read"}, check(t, g, in("app", "short")).Classes)
+	assert.Equal(t, []string{"read", "secrets"}, check(t, g, in(strings.Repeat("d", 200), "short")).Classes, "900 + 200 + 1 + 900 bytes")
 }
 
 // The querylog writer classifies fast-path command lines too, by Full when

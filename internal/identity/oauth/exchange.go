@@ -18,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/sdk"
 )
 
 // Token exchange (RFC 8693): a member's CLI access token and scope
@@ -45,13 +46,16 @@ var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 // internal/app). StartAgentRun creates the sponsor's agent name on first use
 // and starts one run of it; client and reason describe the run, and the
 // subject's CLI session cliSessionID opens it (its revoke ends the run).
-// apperr.ErrPermissionDenied (agent frozen or locked) and
-// apperr.ErrUnauthenticated (the session revoked meanwhile) answer
-// invalid_grant, any other error is a server error; either way no token is
-// issued.
+// apperr.ErrPermissionDenied (agent frozen or locked),
+// apperr.ErrUnauthenticated (the session revoked meanwhile),
+// the refusals of orgstate (the organization is not active) and
+// sdk.ErrLimitReached (no room for a new agent; the client reads its text)
+// answer invalid_grant, apperr.ErrUnavailable (the database is busy or away) asks for
+// another try, any other error is a server error; in no case a token is issued.
 // EnsureAgent returns the sponsor's agent of an MCP client's name, creating
-// it on first use; PreviewAgent the name and limits it would have, creating
-// nothing.
+// it on first use, unless a lock holds the sponsor or all agents
+// (apperr.ErrPermissionDenied); PreviewAgent the name and limits it would
+// have, creating nothing.
 type Agents interface {
 	StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string, cliSessionID *uuid.UUID) (agentID, runID uuid.UUID, expiresAt time.Time, err error)
 	EnsureAgent(ctx context.Context, orgID, userID uuid.UUID, clientName string) (agentID uuid.UUID, err error)
@@ -120,8 +124,14 @@ func (s *storage) CreateTokenExchangeRequest(ctx context.Context, _ op.TokenExch
 	if errors.Is(err, apperr.ErrUnauthenticated) { // revoked after liveSubject
 		return oidc.ErrInvalidGrant().WithDescription("cli session ended")
 	}
+	if inactiveOrg(err) {
+		return errInactiveOrg()
+	}
+	if errors.Is(err, sdk.ErrLimitReached) {
+		return oidc.ErrInvalidGrant().WithDescription("%s", err)
+	}
 	if err != nil {
-		return err
+		return notDone(ctx, err)
 	}
 	g.agentID, g.runID, g.expiresAt = agentID, runID, expiresAt
 	return nil
@@ -257,7 +267,7 @@ func (s *storage) liveSubject(ctx context.Context, g *agentGrant) error {
 	case errors.Is(err, pgx.ErrNoRows):
 		return oidc.ErrInvalidGrant().WithDescription("cli session ended")
 	case err != nil:
-		return err
+		return notRead(ctx, err)
 	case (row.AgentID != nil) != g.profile:
 		return oidc.ErrInvalidGrant().WithDescription("subject token does not match its cli session")
 	case g.profile && (row.AgentName == nil || *row.AgentName != g.name):

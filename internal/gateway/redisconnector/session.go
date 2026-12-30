@@ -18,10 +18,6 @@ import (
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
-// drainTimeout bounds how long a session whose client left waits for the
-// replies it still owes; a variable for the tests.
-var drainTimeout = 5 * time.Second
-
 // errPassLocal ends a session that passes frames through when the gateway
 // would answer a command itself: no reply of its own can take a place
 // there (Ruling G6).
@@ -39,23 +35,25 @@ type session struct {
 	db  *dbConn
 	q   *queue
 	rep *replies
+	pace
 	// what the session follows of the database's connection state
-	dbNum          string      // the selected database, "0" at the start
-	multi, aborted bool        // inside MULTI; a command of it was refused
-	pass           bool        // frames pass through (after SUBSCRIBE, MONITOR)
-	resp3          atomic.Bool // RESP3 once a HELLO 3 succeeded; read by both goroutines
-	t0             time.Time
+	dbNum          string        // the selected database, "0" at the start
+	multi, aborted bool          // inside MULTI; a command of it was refused
+	pass           bool          // frames pass through (after SUBSCRIBE, MONITOR)
+	resp3          atomic.Bool   // RESP3 once a HELLO 3 succeeded; read by both goroutines
 	out            []byte        // the canonical RESP of the command being sent
 	watch          chan struct{} // closed when the client watch of a barrier ends
 	shutOnce       sync.Once
 }
 
 func newSession(s *gateway.Session, cfg *redisv1.Config, h gateway.SessionHooks, g *dbproxy.Guard, db *dbConn) *session {
-	c := &session{s: s, cfg: cfg, h: h, g: g, db: db, dbNum: "0", t0: time.Now(),
-		cr: newReader(bufio.NewReaderSize(s.Stream, bufSize)), q: newQueue(bufio.NewWriterSize(s.Stream, bufSize))}
-	src := db.readAhead()
-	c.rep = &replies{q: c.q, src: src, lim: limitOf(h), resp3: &c.resp3, log: g.Log, secret: s.Secret,
-		drop: bufio.NewWriterSize(io.Discard, headSize), ra: db.ra, raw: s.Stream}
+	c := &session{s: s, cfg: cfg, h: h, g: g, db: db, dbNum: "0", cr: newReader(bufio.NewReaderSize(s.Stream, bufSize))}
+	c.t0, c.wait = time.Now(), drainTimeout
+	client := pacedWriter{s.Stream, &c.pace}
+	c.q = newQueue(bufio.NewWriterSize(client, bufSize))
+	src := db.readAhead(&c.pace)
+	c.rep = &replies{q: c.q, src: src, lim: limitOf(h), resp3: &c.resp3, log: g.Log, in: db.in, secret: s.Secret,
+		drop: bufio.NewWriterSize(io.Discard, headSize), ra: db.ra, raw: client}
 	return c
 }
 
@@ -72,7 +70,8 @@ func limitOf(h gateway.SessionHooks) *replyLimit {
 }
 
 // serve serves the session until either side ends; ending one side closes
-// the other.
+// the other. When the database takes no more commands, the client gets the rest
+// of its replies first.
 func (c *session) serve(ctx context.Context) error {
 	defer context.AfterFunc(ctx, c.shut)()
 	dbErr := make(chan error, 1)
@@ -83,13 +82,19 @@ func (c *session) serve(ctx context.Context) error {
 		dbErr <- err
 	}()
 	err := c.loop(ctx)
-	if err == nil && c.flushDB() == nil { // the replies the client still waits for
-		stop := time.AfterFunc(drainTimeout, c.q.close)
-		_, _ = c.q.idle()
-		stop.Stop()
+	if err == nil {
+		err = c.flushDB()
 	}
-	c.shut()
-	return cmp.Or(quiet(err), quiet(<-dbErr))
+	if c.db.in.Lost(c.s.Stream) == nil {
+		if err == nil { // the replies the client still waits for
+			c.drain(c.q.close)
+			_, _ = c.q.idle()
+		}
+		c.shut()
+	}
+	derr := <-dbErr
+	c.q.unanswered(c.db.in.Sent(), c.g.Log)
+	return cmp.Or(quiet(err), quiet(derr))
 }
 
 // shut closes both sides once.
@@ -144,51 +149,51 @@ func (c *session) readFailed(err error) error {
 func (c *session) flushDB() error { return c.db.w.Flush() }
 
 // settle sends the written commands and waits until every reply due is
-// sent; it returns the head of the last barrier's reply. A client that
-// leaves meanwhile gets drainTimeout for those replies, as after its
-// last command.
+// sent; it returns the head of the last barrier's reply. When the client's
+// input ends meanwhile, those replies come as after its last command (drain).
 func (c *session) settle() ([]byte, error) {
 	if err := c.flushDB(); err != nil {
 		return nil, err
 	}
 	if c.watch == nil && c.cr.r.Buffered() == 0 {
-		w, d := make(chan struct{}), drainTimeout
+		w := make(chan struct{})
 		c.watch = w
 		go func() {
 			defer close(w)
 			if _, err := c.cr.r.Peek(1); err != nil {
-				time.AfterFunc(d, c.q.close)
+				c.drain(c.q.close)
 			}
 		}()
 	}
 	return c.q.idle()
 }
 
-// send writes args to the database as their canonical RESP (Ruling G4) and
-// queues sl for the reply; once frames pass through, it logs sl's line.
+// send queues sl for the reply and writes args to the database as their
+// canonical RESP (Ruling G4). sl comes first: a command longer than the write
+// buffer goes out at once, and its reply may come before Write returns. Once
+// frames pass through, no reply is waited for: send logs sl's line itself.
 func (c *session) send(args [][]byte, sl slot) error {
 	c.out = connredis.AppendCommand(c.out[:0], args)
+	sl.end = c.db.in.Sent() + int64(c.db.w.Buffered()+len(c.out))
+	if !c.pass {
+		if err := c.room(); err != nil {
+			return err
+		}
+		if err := c.q.add(sl); err != nil {
+			return err
+		}
+	}
 	_, err := c.db.w.Write(c.out)
 	if cap(c.out) > keepBuf {
 		c.out = nil
 	}
-	switch {
-	case err != nil:
-		return err
-	case c.pass:
-		c.g.Log(sl.e)
-		return nil
+	if err == nil && c.pass { // its line needs no reply, but the database must have it
+		if err = c.flushDB(); err == nil {
+			c.g.Log(sl.e)
+		}
 	}
-	if err := c.room(); err != nil {
-		return err
-	}
-	if err := c.q.add(sl); err != nil {
-		return err
-	}
-	if sl.pass {
-		c.pass = true
-	}
-	return nil
+	c.pass = c.pass || sl.pass
+	return err
 }
 
 // reply sends the gateway's reply p in its turn.

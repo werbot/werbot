@@ -44,6 +44,9 @@ func auditNative(orgID uuid.UUID, r dbq.ReadAuditEventsRow) (Native, error) {
 		Actor:  NativeActor{Kind: r.ActorKind, UserID: r.ActorUserID, Login: r.ActorLogin, Email: r.ActorEmail},
 		Target: NativeTarget{Type: r.TargetType, ID: r.TargetID},
 	}
+	if len(r.SupportName) > 0 { // their address belongs to the installation: it is never exported
+		n.Actor.Login, n.Actor.Email = r.SupportName[0], ""
+	}
 	if r.Ip != nil {
 		n.IP = r.Ip.String()
 	}

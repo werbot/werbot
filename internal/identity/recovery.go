@@ -30,6 +30,9 @@ func (s *Service) GenerateRecoveryCodes(ctx context.Context, p principal.Princip
 	}
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		st := newStore(tx)
+		if err := st.LockUser(ctx, p.UserID); err != nil { // lock order: ensureDeletable
+			return err
+		}
 		if _, err := st.DeleteRecoveryCodes(ctx, p.UserID); err != nil {
 			return err
 		}

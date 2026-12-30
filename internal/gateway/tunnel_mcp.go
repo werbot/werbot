@@ -24,14 +24,15 @@ const (
 	maxToolText    = 64 << 10
 )
 
-// ReportMCPTools reports the tools of mcp resource resourceID and returns
+// ReportMCPTools reports the tools that session sessionID listed on mcp resource
+// resourceID and returns
 // their pins. A tool the server would refuse (name, text bounds, a schema
 // that is not a JSON object) is left out: it gets no pin, so it stays
 // hidden. The rest go in batches that fit one request.
-func (c *tunnelClient) ReportMCPTools(ctx context.Context, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error) {
+func (c *tunnelClient) ReportMCPTools(ctx context.Context, sessionID, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error) {
 	var out []MCPToolPin
 	for _, batch := range reportBatches(tools) {
-		pins, err := c.reportMCPTools(ctx, resourceID, batch)
+		pins, err := c.reportMCPTools(ctx, sessionID, resourceID, batch)
 		if err != nil {
 			return nil, err
 		}
@@ -40,11 +41,11 @@ func (c *tunnelClient) ReportMCPTools(ctx context.Context, resourceID uuid.UUID,
 	return out, nil
 }
 
-func (c *tunnelClient) reportMCPTools(ctx context.Context, resourceID uuid.UUID, batch []*gatewayv1.MCPTool) ([]MCPToolPin, error) {
+func (c *tunnelClient) reportMCPTools(ctx context.Context, sessionID, resourceID uuid.UUID, batch []*gatewayv1.MCPTool) ([]MCPToolPin, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
 	resp, err := c.conn.Load().rpc.ReportMCPTools(ctx, connect.NewRequest(&gatewayv1.ReportMCPToolsRequest{
-		ResourceId: resourceID.String(), Tools: batch,
+		SessionId: sessionID.String(), ResourceId: resourceID.String(), Tools: batch,
 	}))
 	if err != nil {
 		return nil, err

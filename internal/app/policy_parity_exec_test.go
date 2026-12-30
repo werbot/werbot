@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -71,15 +72,22 @@ func TestPolicyParityExec(t *testing.T) {
 		}, command: "curl https://example.com", want: policy.Decision{Message: "no egress"}},
 		{name: "custom eval error", setup: func() {
 			// passes the validator, fails at evaluation; stored directly since the API trial evaluation refuses it
-			_, err := s.pool.Exec(ctx, "INSERT INTO custom_policy (org_id, name, cedar) VALUES ($1, 'overflow', $2)", org,
+			_, err := s.sys.Exec(ctx, "INSERT INTO custom_policy (org_id, name, cedar) VALUES ($1, 'overflow', $2)", org,
 				`forbid (principal, action == Werbot::Action::"ssh.exec", resource) when { context.hour + 9223372036854775807 > 0 };`)
 			require.NoError(t, err)
 		}, command: "ls", want: policy.Decision{}},
+		{name: "too much work for the class rules", setup: func() { // last: the class rules stay
+			_, err := s.sys.Exec(ctx, `INSERT INTO command_class_rule (org_id, pattern, classes)
+				SELECT $1::uuid, '*' || repeat('a', 246) || to_char(i, 'FM000'), '{write}'::text[] FROM generate_series(1, 400) i UNION ALL SELECT $1, 'b*', '{read}'`, org)
+			require.NoError(t, err)
+			rule("deny", "Not readable", "opaque")
+		}, command: strings.Repeat("b", 4096), want: policy.Decision{Message: "Not readable"}},
+		{name: "a deletion with too much work", setup: func() { rule("deny", "No deletions", "destructive") }, command: "rm -rf /data; " + strings.Repeat("b", 4000), want: policy.Decision{Message: "No deletions"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, table := range []string{"command_rule", "custom_policy"} {
-				_, err := s.pool.Exec(ctx, "DELETE FROM "+table+" WHERE org_id = $1", org)
+				_, err := s.sys.Exec(ctx, "DELETE FROM "+table+" WHERE org_id = $1", org)
 				require.NoError(t, err)
 			}
 			if tc.setup != nil {

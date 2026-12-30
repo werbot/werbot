@@ -141,8 +141,28 @@ func TestOrgMembers(t *testing.T) {
 	got, err := svc.OrgMembers(context.Background(), org)
 	require.NoError(t, err)
 	want := []OrgMember{{UserID: alice, TeamIDs: []uuid.UUID{}}, {UserID: bob, TeamIDs: sortedIDs(ops.ID, dev.ID)}}
-	slices.SortFunc(want, func(a, b OrgMember) int { return strings.Compare(a.UserID.String(), b.UserID.String()) })
+	byID := func(a, b OrgMember) int { return strings.Compare(a.UserID.String(), b.UserID.String()) }
+	slices.SortFunc(want, byID)
 	assert.Equal(t, want, got, "members of org only, by user id, teams sorted")
+
+	support, request := dbtest.NewSupport(t, pool, dbtest.Tenant{ID: org, Name: "Acme"})
+	dbtest.GrantSupport(t, pool, request)
+	want = append(want, OrgMember{UserID: support, TeamIDs: []uuid.UUID{}, Support: true})
+	slices.SortFunc(want, byID)
+	got, err = svc.OrgMembers(context.Background(), org)
+	require.NoError(t, err)
+	assert.Equal(t, want, got, "support is marked")
+	_, err = pool.Exec(context.Background(), `WITH r AS (UPDATE support_access_request SET role = 'member' WHERE id = $1)
+		UPDATE membership SET role = 'member' WHERE support_request_id = $1`, request)
+	require.NoError(t, err)
+	got, err = svc.OrgMembers(context.Background(), org)
+	require.NoError(t, err)
+	assert.Equal(t, want, got, "whatever its role")
+	_, err = pool.Exec(context.Background(), "UPDATE membership SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 second' WHERE user_id = $1", support)
+	require.NoError(t, err)
+	got, err = svc.OrgMembers(context.Background(), org)
+	require.NoError(t, err)
+	assert.Equal(t, want, got, "also when the access has expired")
 }
 
 func sortedIDs(ids ...uuid.UUID) []uuid.UUID {

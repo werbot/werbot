@@ -37,7 +37,8 @@ type gwOpts struct {
 type gw struct {
 	addr string
 	rec  *connectortest.MemRecording
-	errs chan error // the result of each Serve
+	errs chan error         // the result of each Serve
+	stop context.CancelFunc // ends the sessions
 }
 
 func tcpDial(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -77,6 +78,7 @@ func startGW(t testing.TB, addr string, o gwOpts) *gw {
 		secret = appPass
 	}
 	ctx, cancel := context.WithCancel(gateway.WithHooks(context.Background(), o.hooks))
+	g.stop = cancel
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for {

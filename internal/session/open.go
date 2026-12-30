@@ -15,17 +15,19 @@ import (
 )
 
 // OpenSession is an open session as a gateway instance serves it: the
-// member (an agent's sponsor), the resource, the client's address and, for
-// an agent, its run.
+// member (an agent's sponsor), the resource, the client's address, for
+// an agent its run, and for an https session its app session.
 type OpenSession struct {
 	UserID, ResourceID uuid.UUID
 	ClientIP           netip.Addr
 	AgentRunID         *uuid.UUID // nil for a person
+	AppSessionID       *uuid.UUID // nil but for an https session
 }
 
 // OpenSession returns open session id of orgID served by instanceID. A
 // session of another instance is ErrPermissionDenied, an ended one
-// ErrFailedPrecondition, none (or one without its user or resource) ErrNotFound.
+// ErrFailedPrecondition, none (or one without its user or resource, or a child)
+// ErrNotFound.
 func (s *Service) OpenSession(ctx context.Context, orgID, instanceID, id uuid.UUID) (OpenSession, error) {
 	var row dbq.OpenSessionRow
 	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(r *dbx.Read) (err error) {
@@ -42,5 +44,6 @@ func (s *Service) OpenSession(ctx context.Context, orgID, instanceID, id uuid.UU
 	case row.Ended:
 		return OpenSession{}, fmt.Errorf("session ended: %w", apperr.ErrFailedPrecondition)
 	}
-	return OpenSession{UserID: row.UserID, ResourceID: row.ResourceID, ClientIP: row.ClientIp, AgentRunID: row.AgentRunID}, nil
+	return OpenSession{UserID: row.UserID, ResourceID: row.ResourceID, ClientIP: row.ClientIp, AgentRunID: row.AgentRunID,
+		AppSessionID: row.AppSessionID}, nil
 }

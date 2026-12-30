@@ -29,6 +29,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/tunnel"
@@ -68,6 +69,8 @@ func TestAuditSinkKindsWired(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied, "no license loaded")
 
 	s.d.Licenses = system.NewLicenses(system.LicenseConfig{Pool: s.pool, Keys: testLicenseKeys})
+	_, err = initModules(ctx, http.NewServeMux(), s.pool, s.d, nil, &subscriptions{}, metrics.NewRegistry(), 0, safehttp.Allow{}, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
 	storeLicense(t, s.pool, []string{"siem_test"}, time.Now().AddDate(1, 0, 0))
 	require.NoError(t, s.d.Licenses.Load(ctx))
 	sink, _, err := s.d.Sinks.Create(ctx, p, in, "")
@@ -87,7 +90,7 @@ func TestAuditSinkKindsWired(t *testing.T) {
 // A querylog.ingest run ends before River could rescue it as stuck: a
 // rescued run next to the first could insert its rows twice (s24r4 M1).
 func TestQuerylogIngestTimeoutBelowRescue(t *testing.T) {
-	w := session.NewQuerylogWorker(nil, nil, nil)
+	w := session.NewQuerylogWorker(nil, nil, nil, nil)
 	assert.Less(t, cmp.Or(w.Timeout(&river.Job[session.QuerylogIngestArgs]{}), river.JobTimeoutDefault), jobs.RescueStuckJobsAfter)
 }
 
@@ -95,20 +98,21 @@ func TestQuerylogIngestTimeoutBelowRescue(t *testing.T) {
 // the current month through three ahead (Ruling C19).
 func TestBootstrapEnsuresPartitions(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	last := func(parent string) string {
 		var name string
-		require.NoError(t, pool.QueryRow(ctx, `SELECT $1 || '_' || to_char((now() AT TIME ZONE 'UTC') + interval '3 months', 'YYYYMM')`,
+		require.NoError(t, sys.QueryRow(ctx, `SELECT $1 || '_' || to_char((now() AT TIME ZONE 'UTC') + interval '3 months', 'YYYYMM')`,
 			parent).Scan(&name))
 		return name
 	}
 	exists := func(name string) bool {
 		var ok bool
-		require.NoError(t, pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", name).Scan(&ok))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", name).Scan(&ok))
 		return ok
 	}
 	for _, parent := range []string{"audit_event", "query_event"} {
-		_, err := pool.Exec(ctx, "DROP TABLE "+last(parent))
+		_, err := dbtest.OwnerPool(t, pool).Exec(ctx, "DROP TABLE "+last(parent))
 		require.NoError(t, err)
 	}
 	_, err := bootstrap(ctx, url, nil, nil)
@@ -124,7 +128,7 @@ func TestQuerylogIngestWired(t *testing.T) {
 	s := newStage4(t, slog.New(slog.DiscardHandler))
 	f := dbtest.Seed(t, s.pool)
 	ctx := context.Background()
-	_, err := s.pool.Exec(ctx, "UPDATE resource SET type = 'postgres' WHERE id = $1", f.ResourceID)
+	_, err := s.sys.Exec(ctx, "UPDATE resource SET type = 'postgres' WHERE id = $1", f.ResourceID)
 	require.NoError(t, err)
 	d := newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	id, err := d.Sessions.Start(ctx, tunnel.SessionStart{OrgID: f.OrgID, GatewayID: f.GatewayID, InstanceID: f.InstanceID,
@@ -143,7 +147,7 @@ func TestQuerylogIngestWired(t *testing.T) {
 	t.Cleanup(func() { _ = s.d.Jobs.Stop(context.Background()) })
 	assert.Eventually(t, func() bool {
 		var text string
-		err := s.pool.QueryRow(ctx, "SELECT text FROM query_event WHERE session_id = $1", id).Scan(&text)
+		err := s.sys.QueryRow(ctx, "SELECT text FROM query_event WHERE session_id = $1", id).Scan(&text)
 		return err == nil && text == "SELECT 1"
 	}, 10*time.Second, 50*time.Millisecond)
 }

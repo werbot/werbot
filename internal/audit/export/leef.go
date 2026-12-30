@@ -57,8 +57,8 @@ func writeLEEFAttributes(b *strings.Builder, n Native, class string, sev int, ms
 		{"devTime", strconv.FormatInt(t.UnixMilli(), 10)}, {"cat", class}, {"sev", strconv.Itoa(sev)},
 		{"eventId", n.ID.String()}, {"action", n.Action}, {"werbotCategory", n.Category}, {"orgId", n.OrgID.String()},
 		{"usrName", n.Actor.Login}, {"src", n.IP}, {"resource", n.Target.Name}, {"targetType", n.Target.Type},
-		{"targetId", n.Target.ID}, {"sessionId", sessionID}, {"agent", n.Actor.Agent}, {"decision", DecisionOf(n)},
-		{"msg", msg},
+		{"targetId", n.Target.ID}, {"sessionId", sessionID}, {"agent", n.Actor.Agent}, {"supportRequestId", supportRequest(n)},
+		{"decision", DecisionOf(n)}, {"msg", msg},
 	} {
 		if kv[1] == "" {
 			continue

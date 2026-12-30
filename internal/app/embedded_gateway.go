@@ -26,7 +26,7 @@ import (
 )
 
 // orgPollInterval is how often an unenrolled embedded gateway looks for the
-// first organization (created by Setup) and the first wait before it retries
+// first active organization (created by Setup) and the first wait before it retries
 // a failed enrollment; tests shorten it.
 var orgPollInterval = 5 * time.Second
 
@@ -50,10 +50,12 @@ var embeddedGateway = runEmbeddedGateway
 // cfg.GatewayAddr. It runs InitGateway of mods (the server's modules) first.
 // Its first run serves SSH on sshLn (bound by serve; nil: it listens itself),
 // later runs listen again: a run closes its listeners when it returns.
-// An unenrolled instance waits for the first organization,
-// then joins with a single-use system token. Database and enrollment errors
-// before the instance is enrolled are logged and retried; a listen error or
-// a failure after enrollment is returned. It returns nil when ctx ends.
+// An unenrolled instance waits for the first active organization,
+// then joins with a single-use system token. When its organization was purged, it
+// forgets its identity and joins again; an instance that was deleted alone does
+// so when its certificate expires. Database and enrollment errors before the
+// instance is enrolled are logged and retried; a listen error or a failure after
+// enrollment is returned. It returns nil when ctx ends.
 func runEmbeddedGateway(ctx context.Context, cfg config.Config, getenv func(string) string, sshLn net.Listener,
 	pool *pgxpool.Pool, mods []sdk.Module, gws *inventory.Gateways, reg *metrics.Registry, logger *slog.Logger) error {
 	gcfg, err := embeddedConfig(ctx, cfg, getenv, mods, reg, logger)
@@ -70,9 +72,12 @@ func runEmbeddedGateway(ctx context.Context, cfg config.Config, getenv func(stri
 		if err != nil {
 			logger.Warn("embedded gateway: join token failed, retrying", "error", err, "retry_in", wait)
 		} else {
-			err = runGateway(ctx, gcfg, logger)
+			var gone bool
+			gone, err = j.run(ctx, gcfg)
 			gcfg.SSHListener = nil // closed by the run
-			if runEnded(ctx, &gcfg, err, wait, logger) {
+			if gone {
+				wait = orgPollInterval // refresh forgets the identity
+			} else if runEnded(ctx, &gcfg, err, wait, logger) {
 				return err
 			}
 		}
@@ -88,14 +93,24 @@ type embeddedJoin struct {
 	gws    *inventory.Gateways
 	logger *slog.Logger
 	minted time.Time // when the token was issued; zero without one
+	warned bool      // gone has said that the identity names no organization
 }
 
-// refresh gives gcfg a join token unless the instance is enrolled or holds
-// one younger than tokenRefresh. It reports false when ctx ended while
-// waiting for the first organization; a failed mint clears the token and
-// returns its error.
+// refresh forgets the identity of an organization that is gone and gives gcfg a
+// join token unless the instance is enrolled or holds one younger than
+// tokenRefresh of an organization that is still active. It reports false when ctx
+// ended while waiting for the first organization; a failed mint clears the token
+// and returns its error.
 func (j *embeddedJoin) refresh(ctx context.Context, gcfg *gateway.Config) (bool, error) {
-	if gateway.Enrolled(gcfg.DataDir) || gcfg.JoinToken != "" && time.Since(j.minted) <= tokenRefresh {
+	if j.gone(ctx, gcfg.DataDir) {
+		j.logger.Warn("embedded gateway: its organization was purged, enrolling again")
+		if err := gateway.Forget(gcfg.DataDir); err != nil {
+			return true, err
+		}
+		gcfg.JoinToken = "" // of the organization that is gone
+	}
+	if gateway.Enrolled(gcfg.DataDir) ||
+		gcfg.JoinToken != "" && time.Since(j.minted) <= tokenRefresh && j.takesGateways(ctx, gcfg.OrgID) {
 		return true, nil
 	}
 	org := firstOrganization(ctx, j.pool, j.logger)
@@ -107,17 +122,17 @@ func (j *embeddedJoin) refresh(ctx context.Context, gcfg *gateway.Config) (bool,
 		gcfg.JoinToken = ""
 		return true, err
 	}
-	gcfg.JoinToken, j.minted = token, time.Now()
+	gcfg.JoinToken, gcfg.OrgID, j.minted = token, org, time.Now()
 	return true, nil
 }
 
 // runEnded handles the end of a gateway run with err and reports whether
 // runEmbeddedGateway returns it: ctx ended, the instance is enrolled or a
-// listener failed. A spent or rejected token, or an expired certificate,
-// drops the token so the next try mints one.
+// listener failed. A spent or rejected token or an expired certificate drops the
+// token so the next try mints one.
 func runEnded(ctx context.Context, gcfg *gateway.Config, err error, wait time.Duration, logger *slog.Logger) bool {
 	expired := errors.Is(err, gateway.ErrCertExpired)
-	if expired || connect.CodeOf(err) == connect.CodePermissionDenied {
+	if code := connect.CodeOf(err); expired || code == connect.CodePermissionDenied {
 		gcfg.JoinToken = "" // spent or rejected, or a new identity is needed: mint a new one
 	}
 	if ctx.Err() != nil || gateway.Enrolled(gcfg.DataDir) || isListenError(err) {
@@ -196,15 +211,13 @@ func loopbackURL(scheme, addr string) (string, error) {
 	return scheme + "://" + net.JoinHostPort("127.0.0.1", port), nil
 }
 
-// firstOrganization checks every orgPollInterval until an organization exists
-// and returns the oldest one; database errors are logged and retried. It
+// firstOrganization checks every orgPollInterval until an active organization
+// exists and returns the oldest one; database errors are logged and retried. It
 // returns uuid.Nil when ctx ends first.
 func firstOrganization(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) uuid.UUID {
 	for {
 		var id uuid.UUID
-		err := dbx.System(ctx, pool, dbx.ReasonBootstrap, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, "SELECT id FROM organization ORDER BY created_at LIMIT 1").Scan(&id)
-		})
+		err := lookUp(ctx, pool, &id, "SELECT id FROM organization WHERE state = 'active' ORDER BY created_at LIMIT 1")
 		switch {
 		case ctx.Err() != nil:
 			return uuid.Nil
@@ -217,6 +230,13 @@ func firstOrganization(ctx context.Context, pool *pgxpool.Pool, logger *slog.Log
 			return uuid.Nil
 		}
 	}
+}
+
+// lookUp reads the one value of query, over every organization, into dest.
+func lookUp(ctx context.Context, pool *pgxpool.Pool, dest any, query string, args ...any) error {
+	return dbx.System(ctx, pool, dbx.ReasonBootstrap, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, query, args...).Scan(dest)
+	})
 }
 
 // databaseHosts are the network hosts of the server's database URL (unix socket

@@ -5,12 +5,13 @@
 	import { readPubKeyFile } from '#lib/sshkey.js';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
-	import { sshKeys } from '#lib/api.js';
-	import { errorMessage, failToast } from '#lib/errors.js';
+	import { auth, sshKeys } from '#lib/api.js';
+	import { errorMessage, failToast, refusal } from '#lib/errors.js';
 	import type { SSHKey } from '#lib/gen/werbot/v1/ssh_key_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -26,11 +27,20 @@
 	let publicKey = $state('');
 	let removing = $state<SSHKey | null>(null);
 	let menuOpen = $state('');
+	// names of the user's organizations, read only when a key is bound to one
+	let orgNames = $state<Record<string, string>>({});
 
 	async function refresh() {
 		keys = (await sshKeys.listSSHKeys({})).keys;
 		loaded = true;
+		if (keys.some((k) => k.boundOrgId)) {
+			const r = await auth.listMyOrganizations({}).catch(() => ({ organizations: [] }));
+			orgNames = Object.fromEntries(r.organizations.map((o) => [o.id, o.name]));
+		}
 	}
+
+	// a key added through an organization's own identity provider signs in to that organization only
+	const boundOrg = (key: SSHKey) => orgNames[key.boundOrgId] ?? `…${key.boundOrgId.slice(-8)}`;
 
 	// a failed load toasts and swaps the list for LoadFailed until a reload succeeds
 	const load = () => refresh().then(() => (failed = false), (e) => ((failed = true), failToast(e)));
@@ -40,7 +50,7 @@
 			await action();
 			toast({ tone: 'success', text: message });
 		} catch (e) {
-			failToast(e);
+			failToast(refusal(e));
 			await refresh().catch(() => {});
 			return false;
 		}
@@ -126,6 +136,9 @@
 							<InlineEdit value={key.name} placeholder={m.keys_rename()} onsave={(value) => run(() => sshKeys.updateSSHKey({ id: key.id, name: value }))} />
 							{#snippet sub()}
 								<Label variant="soft" size={16}>{key.publicKey.split(' ')[0].replace(/^ssh-/, '')}</Label>
+								{#if key.boundOrgId}
+									<Tooltip text={m.keys_bound_org_hint({ org: boundOrg(key) })}><Label variant="soft" color="coolgrey" size={16}>{m.keys_bound_org({ org: boundOrg(key) })}</Label></Tooltip>
+								{/if}
 								<Tooltip text={key.fingerprintSha256}><code class="fp">{key.fingerprintSha256}</code></Tooltip>
 							{/snippet}
 						</CellLead>
@@ -154,6 +167,7 @@
 
 <Modal open={removing !== null} onclose={() => (removing = null)} title={m.keys_delete()}>
 	<p>{m.keys_delete_confirm()}</p>
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (removing = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={remove}>{m.keys_delete()}</Button>

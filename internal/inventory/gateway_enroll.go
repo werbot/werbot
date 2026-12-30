@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"encoding/pem"
@@ -15,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 )
 
@@ -55,7 +57,10 @@ func (g *Gateways) issue(csrDER []byte, gatewayID, instanceID uuid.UUID) ([]byte
 }
 
 // Enroll spends one use of the join token and registers a new instance of its
-// pool. Any failure after the spend rolls it back.
+// pool. Any failure after the spend rolls it back, also a gateway version the
+// server does not accept or an organization that is not active (the errors of
+// orgstate), which only the holder of a valid token learns. A host
+// key that cannot be opened spends nothing: the pool never gets another one.
 func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, error) {
 	hash, fingerprint, ok := parseJoinToken(r.JoinToken)
 	if !ok {
@@ -73,15 +78,22 @@ func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, err
 	if connectors == nil {
 		connectors = []string{}
 	}
-	out := Enrollment{CAPEM: g.ca.RootPEM()}
+	hostKey, err := g.enrollHostKey(ctx, hash)
+	if err != nil {
+		return Enrollment{}, err
+	}
+	out := Enrollment{CAPEM: g.ca.RootPEM(), HostKeyPEM: hostKey}
 	// The organization is known only after the token is spent.
-	err := dbx.System(ctx, g.pool, dbx.ReasonEnroll, func(tx pgx.Tx) error {
+	err = dbx.System(ctx, g.pool, dbx.ReasonEnroll, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		tok, err := st.SpendJoinToken(ctx, hash)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInvalidJoinToken
 		}
 		if err != nil {
+			return err
+		}
+		if err := mayEnroll(ctx, tx, tok.OrgID, r); err != nil {
 			return err
 		}
 		instanceID, err := uuid.NewV7()
@@ -97,13 +109,6 @@ func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, err
 			Version: r.Version, Connectors: connectors, ClientIp: ip}); err != nil {
 			return err
 		}
-		key, err := st.GetGatewayHostKey(ctx, dbq.GetGatewayHostKeyParams{ID: tok.GatewayID, OrgID: tok.OrgID})
-		if err != nil {
-			return err
-		}
-		if out.HostKeyPEM, err = g.box.Open(key.HostKeyCiphertext, key.HostKeyKeyID); err != nil {
-			return err
-		}
 		out.GatewayID, out.InstanceID, out.CertPEM = tok.GatewayID, instanceID, certPEM
 		return actor{kind: "gateway", ip: r.IP}.audit(ctx, tx, tok.OrgID, "gateway.instance.enroll", "gateway_instance", instanceID,
 			map[string]any{"gateway_id": tok.GatewayID.String(), "instance_id": instanceID.String(), "token_id": tok.ID.String(),
@@ -113,6 +118,15 @@ func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, err
 		return Enrollment{}, err
 	}
 	return out, nil
+}
+
+// mayEnroll refuses r in an organization that is not active and with a version the
+// server does not accept.
+func mayEnroll(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, r EnrollRequest) error {
+	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
+		return err
+	}
+	return checkEnrollVersion(ctx, newStore(tx), r)
 }
 
 // Renew issues a new certificate with the same common name. The serial the
@@ -142,15 +156,19 @@ func (g *Gateways) Renew(ctx context.Context, instanceID uuid.UUID, csrDER []byt
 	return certPEM, nil
 }
 
+// ErrNoInstance is ErrUnauthenticated for an instance that the database does not have.
+var ErrNoInstance = fmt.Errorf("gateway instance does not exist: %w", apperr.ErrUnauthenticated)
+
 // Authenticate checks the ids and serial of a verified client certificate
-// against the current instance; any mismatch is ErrUnauthenticated.
+// against the current instance; any mismatch is ErrUnauthenticated, and
+// ErrNoInstance only when the database was read and has no such instance.
 func (g *Gateways) Authenticate(ctx context.Context, gatewayID, instanceID uuid.UUID, certSerial string) (Instance, error) {
 	var out Instance
 	err := dbx.System(ctx, g.pool, dbx.ReasonTunnel, func(tx pgx.Tx) error {
 		r, err := newStore(tx).AuthenticateInstance(ctx, dbq.AuthenticateInstanceParams{
 			ID: instanceID, GatewayID: gatewayID, CertSerial: certSerial})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errUnknownInstance
+			return whyUnknown(ctx, newStore(tx), instanceID)
 		}
 		if err != nil {
 			return err
@@ -162,6 +180,15 @@ func (g *Gateways) Authenticate(ctx context.Context, gatewayID, instanceID uuid.
 		return Instance{}, err
 	}
 	return out, nil
+}
+
+// whyUnknown is ErrNoInstance when there is no instance instanceID, else errUnknownInstance.
+func whyUnknown(ctx context.Context, st *dbq.Queries, instanceID uuid.UUID) error {
+	exists, err := st.InstanceExists(ctx, instanceID)
+	if err == nil && !exists {
+		return ErrNoInstance
+	}
+	return cmp.Or(err, errUnknownInstance)
 }
 
 // Heartbeat marks the instance online and stores its version, connectors and

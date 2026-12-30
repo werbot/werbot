@@ -59,6 +59,7 @@ func TestRedirectOtherHost(t *testing.T) {
 	require.Contains(t, string(body), `"isError":true`)
 	require.Contains(t, string(body), "werbot: upstream unavailable: ")
 	require.Contains(t, string(body), "redirect to another host is not allowed")
+	require.NotContains(t, string(body), "/moved", "the path can hold a token")
 	require.Empty(t, moved)
 
 	target = srv.URL + "/moved"
@@ -147,6 +148,10 @@ func TestProbe(t *testing.T) {
 		}
 		require.Equal(t, "POST /mcp 2026-07-28 server/discover "+discover, got.Load())
 	}
+
+	err := New().Probe(t.Context(), probeResource(t, "https://127.0.0.1:1/path-token?apiKey=query-token", ""), d.DialContext)
+	require.ErrorContains(t, err, "127.0.0.1:1", "control: the server cannot be reached")
+	require.NotContains(t, err.Error(), "token", "the path and the query can hold a token")
 }
 
 func TestProbeUsesDial(t *testing.T) {

@@ -202,22 +202,21 @@ func (c *Conn) sendWindowSizeLocked() error {
 }
 
 func (c *Conn) writeCommandLocked(command []byte) error {
-	if c.writeErr != nil {
-		return c.writeErr
+	if err := c.writeErr.Load(); err != nil {
+		return *err
 	}
 	if _, err := c.rw.Write(command); err != nil {
-		c.writeErr = err
+		c.writeErr.Store(&err)
 		return err
 	}
 	return nil
 }
 
 func (c *Conn) takeWriteError() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	err := c.writeErr
-	c.writeErr = nil
-	return err
+	if err := c.writeErr.Swap(nil); err != nil {
+		return *err
+	}
+	return nil
 }
 
 func commandBytes(verb, option byte) []byte {

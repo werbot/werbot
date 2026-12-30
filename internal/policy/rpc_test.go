@@ -41,7 +41,7 @@ func TestRPCCheckAccess(t *testing.T) {
 	_, err = h.SetResourceRules(mctx, connect.NewRequest(&werbotv1.SetResourceRulesRequest{ResourceId: r.String()}))
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 
-	_, err = e.pool.Exec(context.Background(), "INSERT INTO ip_blocklist (cidr, source) VALUES ('203.0.113.0/24', 'test')")
+	_, err = e.sys.Exec(context.Background(), "INSERT INTO ip_blocklist (cidr, source) VALUES ('203.0.113.0/24', 'test')")
 	require.NoError(t, err)
 	for _, ip := range []string{"10.1.2.3", "203.0.113.7"} {
 		res, err := h.CheckAccess(e.ctx, req(ip))

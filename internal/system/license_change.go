@@ -12,6 +12,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/license"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/system/dbq"
 )
@@ -53,6 +54,9 @@ func (l *Licenses) Set(ctx context.Context, p principal.Principal, token string)
 		if err != nil {
 			return err
 		}
+		if err := orgstate.RequireAdmin(ctx, tx, p.UserID); err != nil {
+			return err
+		}
 		if err := license.Verify(pl, payload, sig, l.cfg.Keys, id.String()); err != nil {
 			return invalidLicense{err}
 		}
@@ -84,6 +88,9 @@ func (l *Licenses) Delete(ctx context.Context, p principal.Principal) error {
 		if _, err := q.LockInstallation(ctx); err != nil {
 			return err
 		}
+		if err := orgstate.RequireAdmin(ctx, tx, p.UserID); err != nil {
+			return err
+		}
 		ids, err := q.DeleteLicense(ctx)
 		if err != nil {
 			return err
@@ -100,10 +107,10 @@ func (l *Licenses) Delete(ctx context.Context, p principal.Principal) error {
 	return nil
 }
 
-// auditChange audits a license change in the subject's organization and
-// notifies every replica.
+// auditChange audits a license change by p as an event of the installation
+// and notifies every replica.
 func auditChange(ctx context.Context, tx pgx.Tx, p principal.Principal, action, licenseID string, data map[string]any) error {
-	if err := auditlog.Write(ctx, tx, auditlog.Event{OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user",
+	if err := auditlog.Write(ctx, tx, auditlog.Event{ActorUserID: &p.UserID, ActorKind: "user",
 		Action: action, TargetType: "license", TargetID: licenseID, IP: clientip.From(ctx), Data: data}); err != nil {
 		return err
 	}

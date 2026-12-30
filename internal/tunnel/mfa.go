@@ -111,16 +111,15 @@ func (h *Handler) mfaCaller(ctx context.Context, challengeID string) (Gateway, u
 	return g, id, err
 }
 
-// setMFAAge sets the age and method of u's last second factor for the
-// binding of m on res: key:<fingerprint>, cert:<certificate fingerprint> or
-// web:<the ticket's cookie session>. A login, an agent and a request without
-// a binding have none (NoMFA); without MFA the fields stay unset.
-func (h *Handler) setMFAAge(ctx context.Context, g Gateway, m *gatewayv1.AuthenticateUserRequest, u User, wt *WebTicket, res *gatewayv1.AuthenticateUserResponse) error {
+// setMFAAge sets the age and method of u's last second factor for binding
+// on res: key:<fingerprint>, cert:<certificate fingerprint>,
+// web:<cookie session> or cli:<cli session>. A login, an agent and a request
+// without a binding have none (NoMFA); without MFA the fields stay unset.
+func (h *Handler) setMFAAge(ctx context.Context, g Gateway, u User, binding string, res *gatewayv1.AuthenticateUserResponse) error {
 	if h.d.MFA == nil {
 		return nil
 	}
 	res.MfaAgeSeconds = NoMFA
-	binding := mfaBinding(m, wt)
 	if binding == "" || u.Agent != nil {
 		return nil
 	}
@@ -148,8 +147,7 @@ func mfaBinding(m *gatewayv1.AuthenticateUserRequest, wt *WebTicket) string {
 
 // MFAConfirmed queues mfa_confirmed for payload "<instance_id>:<challenge_id>"
 // on that instance's streams on this replica; it never reads the database.
-// A full queue closes the stream with "overflow": the reconnected gateway
-// gets the confirmation resent.
+// A stream with a full queue sends all confirmations again (resend).
 func (h *Hub) MFAConfirmed(payload string) {
 	inst, id, ok := h.parsePayload("mfa_confirmed", payload)
 	if ok && h.enqueue(inst, ctlMsg{kind: mfaConfirmed, id: id}, true) {

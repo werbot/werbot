@@ -33,10 +33,10 @@ type toolCall struct {
 	Ended                     bool
 }
 
-func toolCallOf(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) toolCall {
+func toolCallOf(t *testing.T, sys *pgxpool.Pool, id uuid.UUID) toolCall {
 	t.Helper()
 	var c toolCall
-	require.NoError(t, pool.QueryRow(bg,
+	require.NoError(t, sys.QueryRow(bg,
 		"SELECT tool, traceparent, status, arguments, ended_at IS NOT NULL FROM agent_tool_call WHERE id = $1", id).
 		Scan(&c.Tool, &c.Traceparent, &c.Status, &c.Arguments, &c.Ended))
 	return c
@@ -44,6 +44,7 @@ func toolCallOf(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) toolCall {
 
 func TestToolCalls(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	p := agentPrincipal(f, agent, run)
@@ -53,10 +54,10 @@ func TestToolCalls(t *testing.T) {
 		Arguments: map[string]any{"resource": "web", "command": "uptime"}, Traceparent: trace})
 	require.NoError(t, err)
 	assert.Equal(t, toolCall{Tool: "ssh_exec", Traceparent: trace, Status: "running",
-		Arguments: map[string]any{"resource": "web", "command": "uptime"}}, toolCallOf(t, pool, id))
+		Arguments: map[string]any{"resource": "web", "command": "uptime"}}, toolCallOf(t, sys, id))
 
 	require.NoError(t, svc.FinishToolCall(bg, p, id, "ok"))
-	got := toolCallOf(t, pool, id)
+	got := toolCallOf(t, sys, id)
 	assert.Equal(t, "ok", got.Status)
 	assert.True(t, got.Ended)
 	assert.ErrorIs(t, svc.FinishToolCall(bg, p, id, "error"), apperr.ErrFailedPrecondition, "a finished call")
@@ -64,7 +65,7 @@ func TestToolCalls(t *testing.T) {
 
 	id, err = svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: "list_resources", Traceparent: "x"})
 	require.NoError(t, err)
-	assert.Equal(t, toolCall{Tool: "list_resources", Status: "running", Arguments: map[string]any{}}, toolCallOf(t, pool, id),
+	assert.Equal(t, toolCall{Tool: "list_resources", Status: "running", Arguments: map[string]any{}}, toolCallOf(t, sys, id),
 		"a traceparent outside W3C is stored empty")
 
 	otherRun := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
@@ -78,7 +79,7 @@ func TestToolCalls(t *testing.T) {
 	_, err = svc.RecordToolCall(bg, foreign, agentic.ToolCallInput{Tool: "ssh_exec"})
 	assert.ErrorIs(t, err, apperr.ErrNotFound, "run of another organization")
 	assert.ErrorIs(t, svc.FinishToolCall(bg, foreign, id, "ok"), apperr.ErrNotFound, "run of another organization")
-	assert.Equal(t, "running", toolCallOf(t, pool, id).Status)
+	assert.Equal(t, "running", toolCallOf(t, sys, id).Status)
 
 	for name, in := range map[string]agentic.ToolCallInput{
 		"tool with a space":   {Tool: "ssh exec"},
@@ -90,12 +91,12 @@ func TestToolCalls(t *testing.T) {
 		assert.ErrorIs(t, err, apperr.ErrInvalidArgument, name)
 	}
 
-	exec(t, pool, `INSERT INTO agent_tool_call (org_id, run_id, tool, status)
+	exec(t, sys, `INSERT INTO agent_tool_call (org_id, run_id, tool, status)
 		SELECT $1, $2, 'ssh_exec', 'ok' FROM generate_series(1, $3::int - 2)`, f.OrgID, run, agentic.MaxToolCallsPerRun)
 	_, err = svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: "ssh_exec"})
 	require.ErrorIs(t, err, agentic.ErrLimitExceeded, "call 1001 of a run")
 
-	end(t, pool, otherRun, "1 minute")
+	end(t, sys, otherRun, "1 minute")
 	_, err = svc.RecordToolCall(bg, agentPrincipal(f, agent, otherRun), agentic.ToolCallInput{Tool: "ssh_exec"})
 	require.ErrorIs(t, err, agentic.ErrRunNotActive, "ended run")
 }
@@ -104,12 +105,13 @@ func TestToolCalls(t *testing.T) {
 // upstream tools capitals and ".", and a name has up to 128 characters.
 func TestToolCallProxyNames(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	p := agentPrincipal(f, agent, dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4))
 	for _, tool := range []string{"my-jira__getIssue", "jira__search.v2", "jira__" + strings.Repeat("x", 122)} {
 		id, err := svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: tool})
 		require.NoError(t, err, tool)
-		assert.Equal(t, tool, toolCallOf(t, pool, id).Tool)
+		assert.Equal(t, tool, toolCallOf(t, sys, id).Tool)
 	}
 	for _, tool := range []string{"jira__" + strings.Repeat("x", 123), "jira__get issue"} {
 		_, err := svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: tool})
@@ -119,11 +121,12 @@ func TestToolCallProxyNames(t *testing.T) {
 
 func TestToolCallSource(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	p := agentPrincipal(f, agent, run)
 	source := func(id uuid.UUID) (s string) {
-		require.NoError(t, pool.QueryRow(bg, "SELECT source FROM agent_tool_call WHERE id = $1", id).Scan(&s))
+		require.NoError(t, sys.QueryRow(bg, "SELECT source FROM agent_tool_call WHERE id = $1", id).Scan(&s))
 		return s
 	}
 
@@ -145,10 +148,11 @@ func TestToolCallSource(t *testing.T) {
 // recorded (the gate's lock and the insert's count after it).
 func TestToolCallLimitConcurrent(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	p := agentPrincipal(f, agent, run)
-	exec(t, pool, `INSERT INTO agent_tool_call (org_id, run_id, tool, status)
+	exec(t, sys, `INSERT INTO agent_tool_call (org_id, run_id, tool, status)
 		SELECT $1, $2, 'ssh_exec', 'ok' FROM generate_series(1, $3::int - 1)`, f.OrgID, run, agentic.MaxToolCallsPerRun)
 
 	var ok, limited atomic.Int32
@@ -170,7 +174,7 @@ func TestToolCallLimitConcurrent(t *testing.T) {
 	assert.Equal(t, int32(1), ok.Load())
 	assert.Equal(t, int32(7), limited.Load())
 	var n int
-	require.NoError(t, pool.QueryRow(bg, "SELECT count(*) FROM agent_tool_call WHERE run_id = $1", run).Scan(&n))
+	require.NoError(t, sys.QueryRow(bg, "SELECT count(*) FROM agent_tool_call WHERE run_id = $1", run).Scan(&n))
 	assert.Equal(t, agentic.MaxToolCallsPerRun, n)
 }
 
@@ -178,6 +182,7 @@ func TestToolCallLimitConcurrent(t *testing.T) {
 // ErrFailedPrecondition; the first status stays.
 func TestFinishToolCallConcurrent(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	p := agentPrincipal(f, agent, run)
@@ -204,7 +209,7 @@ func TestFinishToolCallConcurrent(t *testing.T) {
 		}
 		assert.Equal(t, 1, done)
 		assert.Equal(t, 1, refused)
-		got := toolCallOf(t, pool, id)
+		got := toolCallOf(t, sys, id)
 		assert.True(t, got.Ended)
 		assert.Contains(t, []string{"ok", "error"}, got.Status)
 	}

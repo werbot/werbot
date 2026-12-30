@@ -142,7 +142,7 @@ func TestRelayTruncate(t *testing.T) {
 		return p, "", nil
 	}
 	got, info, left, err := relayBytes(src, respResult, false, hook, nil)
-	want := respInfo{Rows: 1, Bytes: int64(len(rows[0])), Status: autocommit, Columns: 2, LastSeq: 6, Truncated: true,
+	want := respInfo{Rows: 1, Bytes: int64(len(rows[0])), Status: autocommit, Columns: 2, LastSeq: 6, Truncated: true, Whole: true,
 		Cols: []field{{name: "a", typ: mysql.MYSQL_TYPE_LONG}, {name: "b", typ: mysql.MYSQL_TYPE_VAR_STRING}}}
 	if err != nil || left != 0 || calls != 2 || !reflect.DeepEqual(info, want) {
 		t.Fatalf("relay: %v, left %d, calls %d, info %+v", err, left, calls, info)

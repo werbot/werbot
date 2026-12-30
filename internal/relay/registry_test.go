@@ -78,10 +78,16 @@ func newRelay(t testing.TB, pool *pgxpool.Pool, ca *tlsca.CA) *Relay {
 // start runs r until the test ends and waits for its first registration.
 func start(t testing.TB, r *Relay) (stop func() error) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
 	ln, err := r.Listen()
 	require.NoError(t, err)
+	return startOn(t, r, ln)
+}
+
+// startOn is start with ln as the listener of r.
+func startOn(t testing.TB, r *Relay, ln net.Listener) (stop func() error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
 	go func() { done <- r.Run(ctx, ln) }()
 	require.Eventually(t, r.registered.Load, 5*time.Second, 10*time.Millisecond)
 	var once sync.Once
@@ -94,10 +100,10 @@ func start(t testing.TB, r *Relay) (stop func() error) {
 	return stop
 }
 
-func lastSeen(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (time.Time, bool) {
+func lastSeen(t *testing.T, sys *pgxpool.Pool, id uuid.UUID) (time.Time, bool) {
 	t.Helper()
 	var ts time.Time
-	err := pool.QueryRow(context.Background(), "SELECT last_seen_at FROM server_instance WHERE id = $1", id).Scan(&ts)
+	err := sys.QueryRow(context.Background(), "SELECT last_seen_at FROM server_instance WHERE id = $1", id).Scan(&ts)
 	if err != nil {
 		return time.Time{}, false
 	}
@@ -106,6 +112,7 @@ func lastSeen(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (time.Time, bool) 
 
 func TestRunRegistersAndDeregisters(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	r := newRelay(t, pool, newCA(t))
 	stop := start(t, r)
 	ctx := context.Background()
@@ -113,60 +120,62 @@ func TestRunRegistersAndDeregisters(t *testing.T) {
 	host, err := os.Hostname()
 	require.NoError(t, err)
 	var gotHost, gotURL, gotVersion string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT hostname, internal_url, version FROM server_instance WHERE id = $1",
+	require.NoError(t, sys.QueryRow(ctx, "SELECT hostname, internal_url, version FROM server_instance WHERE id = $1",
 		r.cfg.InstanceID).Scan(&gotHost, &gotURL, &gotVersion))
 	assert.Equal(t, host, gotHost)
 	assert.Equal(t, r.cfg.InternalURL, gotURL)
 	assert.Equal(t, "v-test", gotVersion)
 
-	first, _ := lastSeen(t, pool, r.cfg.InstanceID)
+	first, _ := lastSeen(t, sys, r.cfg.InstanceID)
 	require.Eventually(t, func() bool {
-		ts, ok := lastSeen(t, pool, r.cfg.InstanceID)
+		ts, ok := lastSeen(t, sys, r.cfg.InstanceID)
 		return ok && ts.After(first)
 	}, 2*time.Second, 10*time.Millisecond, "heartbeat must move last_seen_at")
 
-	_, err = pool.Exec(ctx, "DELETE FROM server_instance WHERE id = $1", r.cfg.InstanceID)
+	_, err = sys.Exec(ctx, "DELETE FROM server_instance WHERE id = $1", r.cfg.InstanceID)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		_, ok := lastSeen(t, pool, r.cfg.InstanceID)
+		_, ok := lastSeen(t, sys, r.cfg.InstanceID)
 		return ok
 	}, 200*time.Millisecond, 5*time.Millisecond, "heartbeat after GC registers again")
 
 	require.NoError(t, stop())
-	_, ok := lastSeen(t, pool, r.cfg.InstanceID)
+	_, ok := lastSeen(t, sys, r.cfg.InstanceID)
 	assert.False(t, ok, "row removed on exit")
 }
 
 func TestRunFailsOnBusyAddress(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	r := newRelay(t, pool, newCA(t))
 	ln, err := net.Listen("tcp", r.cfg.InternalAddr)
 	require.NoError(t, err)
 	defer ln.Close()
 	_, err = r.Listen()
 	require.Error(t, err)
-	_, ok := lastSeen(t, pool, r.cfg.InstanceID)
+	_, ok := lastSeen(t, sys, r.cfg.InstanceID)
 	assert.False(t, ok, "no row left behind")
 }
 
 func TestOnlineURLOfflineAfterWindow(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	r := newRelay(t, pool, newCA(t))
 	ctx := context.Background()
 	peer := uuid.New()
-	_, err := pool.Exec(ctx, "INSERT INTO server_instance (id, hostname, internal_url) VALUES ($1, 'b', 'https://b:8444')", peer)
+	_, err := sys.Exec(ctx, "INSERT INTO server_instance (id, hostname, internal_url) VALUES ($1, 'b', 'https://b:8444')", peer)
 	require.NoError(t, err)
 
 	got, err := r.onlineURL(ctx, peer)
 	require.NoError(t, err)
 	assert.Equal(t, "https://b:8444", got)
 
-	_, err = pool.Exec(ctx, "UPDATE server_instance SET last_seen_at = now() - interval '44 seconds' WHERE id = $1", peer)
+	_, err = sys.Exec(ctx, "UPDATE server_instance SET last_seen_at = now() - interval '44 seconds' WHERE id = $1", peer)
 	require.NoError(t, err)
 	_, err = r.onlineURL(ctx, peer)
 	require.NoError(t, err, "44s without heartbeat is still online")
 
-	_, err = pool.Exec(ctx, "UPDATE server_instance SET last_seen_at = now() - interval '46 seconds' WHERE id = $1", peer)
+	_, err = sys.Exec(ctx, "UPDATE server_instance SET last_seen_at = now() - interval '46 seconds' WHERE id = $1", peer)
 	require.NoError(t, err)
 	_, err = r.onlineURL(ctx, peer)
 	assert.True(t, errors.Is(err, apperr.ErrUnavailable), "46s without heartbeat is offline: %v", err)
@@ -177,19 +186,20 @@ func TestOnlineURLOfflineAfterWindow(t *testing.T) {
 
 func TestGCDeletesStaleInstances(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	r := newRelay(t, pool, newCA(t))
 	ctx := context.Background()
 	stale, fresh := uuid.New(), uuid.New()
 	for id, age := range map[uuid.UUID]string{stale: "11 minutes", fresh: "9 minutes"} {
-		_, err := pool.Exec(ctx, "INSERT INTO server_instance (id, hostname, internal_url, last_seen_at) VALUES ($1, 'h', 'https://h:8444', now() - $2::interval)", id, age)
+		_, err := sys.Exec(ctx, "INSERT INTO server_instance (id, hostname, internal_url, last_seen_at) VALUES ($1, 'h', 'https://h:8444', now() - $2::interval)", id, age)
 		require.NoError(t, err)
 	}
 	n, err := r.GC(ctx)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, n)
-	_, ok := lastSeen(t, pool, stale)
+	_, ok := lastSeen(t, sys, stale)
 	assert.False(t, ok)
-	_, ok = lastSeen(t, pool, fresh)
+	_, ok = lastSeen(t, sys, fresh)
 	assert.True(t, ok)
 
 	periodic := RegisterJobs(river.NewWorkers(), r)

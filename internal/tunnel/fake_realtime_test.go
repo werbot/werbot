@@ -27,6 +27,10 @@ func (f *fake) PendingTerminations(context.Context, uuid.UUID, uuid.UUID) ([]uui
 	return nil, nil
 }
 
+func (f *fake) StreamOpenInfo(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (string, netip.Addr, error) {
+	return "web", netip.Addr{}, nil
+}
+
 func (f *fake) Now(context.Context) (time.Time, error) { return time.Now(), nil }
 
 // realtimeFake answers web tickets, pending terminations and bridges over the bench fake.
@@ -42,6 +46,8 @@ type realtimeFake struct {
 	pendErr   error
 	pendCalls [][2]uuid.UUID // org, instance
 	pendHold  chan struct{}  // set: PendingTerminations returns once it is closed or ctx ends
+	// openInfo answers StreamOpenInfo; nil: every ticket is a web ticket
+	openInfo func(ctx context.Context, orgID, instanceID, ticketID uuid.UUID) (string, netip.Addr, error)
 }
 
 // bridgeCall is one Bridge; the test ends it by sending its result to done.
@@ -76,6 +82,16 @@ func (r *realtimeFake) PendingTerminations(ctx context.Context, orgID, instanceI
 		}
 	}
 	return ids, err
+}
+
+func (r *realtimeFake) StreamOpenInfo(ctx context.Context, orgID, instanceID, ticketID uuid.UUID) (string, netip.Addr, error) {
+	r.mu.Lock()
+	info := r.openInfo
+	r.mu.Unlock()
+	if info == nil {
+		return r.fake.StreamOpenInfo(ctx, orgID, instanceID, ticketID)
+	}
+	return info(ctx, orgID, instanceID, ticketID)
 }
 
 func (r *realtimeFake) Bridge(ctx context.Context, gw Gateway, ticketID uuid.UUID, p Pipe) error {

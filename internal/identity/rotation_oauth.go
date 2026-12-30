@@ -2,44 +2,18 @@ package identity
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/oauth"
-	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // CAPurposeOAuth names the installation's OAuth AS key among the CAs.
 const CAPurposeOAuth = "oauth"
-
-var errNotFirstOrgOwner = fmt.Errorf("only owners of the first organization manage the installation: %w", apperr.ErrPermissionDenied)
-
-// RequireFirstOrgOwner refuses callers other than owners of the first
-// organization, who manage the installation: the AS key signs for the whole
-// installation (a key store key of it lives in that organization's stores),
-// and the license covers it.
-func (s *Service) RequireFirstOrgOwner(ctx context.Context, p principal.Principal) error {
-	if p.Role != principal.RoleOwner {
-		return errNotFirstOrgOwner
-	}
-	var first bool
-	err := dbx.ReadInOrg(s.pool, p.OrgID, p.UserID, func(rd *dbx.Read) (err error) {
-		first, err = newStore(rd).IsFirstOrganization(ctx, p.OrgID)
-		return err
-	})
-	switch {
-	case err != nil:
-		return err
-	case !first:
-		return errNotFirstOrgOwner
-	}
-	return nil
-}
 
 // toOAuthCA is the AS key as a CA: its public keys are JWK JSON.
 func toOAuthCA(k oauth.KeyState) CA {
@@ -47,13 +21,11 @@ func toOAuthCA(k oauth.KeyState) CA {
 		RotationState: k.RotationState, RotationStartedAt: k.RotationStartedAt, KeyStore: k.KeyStore, NextKeyStore: k.NextKeyStore}
 }
 
-// withOAuthCA appends the AS key to cas when p may manage it.
+// withOAuthCA appends the AS key to cas when p may manage it. Support works in the
+// organization of a customer and not on the installation.
 func (s *Service) withOAuthCA(ctx context.Context, p principal.Principal, cas []CA) ([]CA, error) {
-	if err := s.RequireFirstOrgOwner(ctx, p); err != nil {
-		if errors.Is(err, errNotFirstOrgOwner) {
-			return cas, nil
-		}
-		return nil, err
+	if p.SupportRequestID != nil || caAdmin(ctx, p, CAPurposeOAuth) != nil {
+		return cas, nil
 	}
 	k, err := oauth.ReadState(ctx, s.pool)
 	if err != nil {
@@ -77,6 +49,11 @@ func (s *Service) startOAuthRotation(ctx context.Context, p principal.Principal,
 		return CA{}, err
 	}
 	ca, err := s.rotateOAuth(ctx, p, "ca.rotation.start", func(tx pgx.Tx) (oauth.KeyState, map[string]any, error) {
+		if key.OrgID != nil { // a deletion of that organization asks for this key once, under the same lock
+			if err := orgstate.RequireActive(ctx, tx, *key.OrgID); err != nil {
+				return oauth.KeyState{}, nil, err
+			}
+		}
 		k, err := oauth.StartRotation(ctx, tx, key, time.Now())
 		return k, withKeyStore(map[string]any{}, keyStore), err
 	})
@@ -107,14 +84,17 @@ func (s *Service) finishOAuthRotation(ctx context.Context, p principal.Principal
 	})
 }
 
-// rotateOAuth runs step on the AS key and audits action in p's
-// organization, in one transaction.
+// rotateOAuth runs step on the AS key, an installation row written only as
+// werbot_system, and audits action in p's organization, in one transaction.
 func (s *Service) rotateOAuth(ctx context.Context, p principal.Principal, action string,
 	step func(pgx.Tx) (oauth.KeyState, map[string]any, error)) (CA, error) {
 	var ca CA
-	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	err := dbx.System(ctx, s.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
 		k, data, err := step(tx)
 		if err != nil {
+			return err
+		}
+		if err := orgstate.RequireAdmin(ctx, tx, p.UserID); err != nil {
 			return err
 		}
 		ca = toOAuthCA(k)

@@ -91,7 +91,7 @@ func (c *session) filteredEvents(w http.ResponseWriter, res *http.Response, m *M
 	writeHeader(w, res)
 	rc := http.NewResponseController(w)
 	_ = rc.Flush()
-	// ponytail: the bound is per event plus what bufio read ahead (≤ 4 KiB).
+	// The bound is per event plus what bufio read ahead (≤ 4 KiB).
 	lr := &io.LimitedReader{R: res.Body, N: dbproxy.MaxFilterBuffer + 1}
 	var sent int64
 	var ferr error

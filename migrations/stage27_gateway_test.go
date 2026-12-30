@@ -13,7 +13,8 @@ import (
 // TestMigrationGatewayInstanceModules: 00462 adds gateway_instance.modules,
 // empty by default, and goes down and up again.
 func TestMigrationGatewayInstanceModules(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	var empty bool
@@ -24,7 +25,7 @@ func TestMigrationGatewayInstanceModules(t *testing.T) {
 	_, err = pool.Exec(ctx, `UPDATE gateway_instance SET modules = NULL WHERE id = $1`, f.InstanceID)
 	pgCode(t, err, "23502")
 
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 	_, err = pr.DownTo(ctx, 461)
 	require.NoError(t, err)
 	assert.Zero(t, count22(t, pool, `SELECT count(*) FROM information_schema.columns

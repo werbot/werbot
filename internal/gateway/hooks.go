@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,8 +42,8 @@ type SessionHooks struct {
 	// user, resource and address: a request sets only its operation fields.
 	PDP PDP
 	// Approve requests an approval and waits for it: nil once approved;
-	// ErrApprovalDenied, ErrApprovalTimeout, ErrNotReady or the context
-	// error. notify gets the ticket before any wait; timeout 0 marks an
+	// ErrApprovalDenied, ErrApprovalTimeout, ErrTooManyApprovals, ErrNotReady
+	// or the context error. notify gets the ticket before any wait; timeout 0 marks an
 	// approval granted before, with no wait.
 	Approve func(ctx context.Context, in ApprovalInput, notify func(id, url string, timeout time.Duration) error) error
 	// Approver requests an approval without waiting (retry mode).
@@ -63,6 +64,9 @@ type SessionHooks struct {
 	// (oauth or assertion); nil for any other session. The caller replaces
 	// its secret.
 	RefreshCredential func(ctx context.Context) (Secret, error)
+	// Assertion is a new JWT assertion for the user of the session (NewAssertion
+	// caches it); nil for any session but a site's.
+	Assertion func(ctx context.Context) (Secret, error)
 	// ReportMCPTools reports the tools of the session's mcp resource and
 	// returns their pins.
 	ReportMCPTools func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error)
@@ -126,12 +130,13 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 			return p.resolve(ctx, s, sec) // fetched again for this write, never cached
 		},
 		RefreshCredential: p.refreshCredential(s),
+		Assertion:         p.assertionHook(s),
 		ReportMCPTools: func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error) {
-			return p.ctl.ReportMCPTools(ctx, s.Resource.ID, tools)
+			return p.ctl.ReportMCPTools(ctx, s.ID, s.Resource.ID, tools)
 		},
 		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
 		Filter:     s.filter,
-		Redact:     s.redactSent,
+		Redact:     s.sentRedactor(),
 	}
 	if a := s.User.Agent; a != nil {
 		h.Limits = &a.Limits
@@ -171,24 +176,27 @@ func (s sessionPDP) PathEval(refs []shellclass.PathRef, home string, unresolved 
 	return s.policy().PathEval(refs, home, unresolved)
 }
 
-// with is the base request with the operation fields of r.
+// with is the base request with the time and the operation fields of r.
 func (s sessionPDP) with(r AccessRequest) AccessRequest {
 	b := s.base
 	b.Action, b.Command, b.Classes, b.ApprovalGranted = r.Action, r.Command, r.Classes, r.ApprovalGranted
 	b.DBName, b.Tables, b.WriteTables, b.Tool, b.Args = r.DBName, r.Tables, r.WriteTables, r.Tool, r.Args
 	b.Paths, b.PathHits, b.PathOutside, b.SFTPOp = r.Paths, r.PathHits, r.PathOutside, r.SFTPOp
+	b.Query, b.Time = r.Query, r.Time
 	return b
 }
 
 // approveQuery requests an approval of an operation of s and waits for it,
 // holding the idle limit meanwhile. An unreachable server is ErrNotReady, a
-// refused request ErrApprovalDenied.
+// refused request ErrApprovalDenied, one past the limit ErrTooManyApprovals.
 func (p *Pipeline) approveQuery(ctx context.Context, s *Session, in ApprovalInput, notify func(id, url string, timeout time.Duration) error) error {
 	defer p.active.hold(s.ID)()
 	t, err := p.ctl.RequestApproval(ctx, queryApproval(s, in))
 	switch {
 	case unreachable(err):
 		return controlErr(err)
+	case errors.Is(err, ErrTooManyApprovals):
+		return err
 	case err != nil:
 		p.log.Warn("approval: request refused", "session_id", s.ID, "error", err)
 		return ErrApprovalDenied

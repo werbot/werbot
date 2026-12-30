@@ -34,9 +34,11 @@ event_id,event_category,name,severity,low_level_category_id
 4001-1,network_activity,Werbot Network Activity Open,1,4016
 4001-2,network_activity,Werbot Network Activity Close,1,4017
 4001-3,network_activity,Werbot Network Activity Reset,1,4019
+4001-99,network_activity,Werbot Network Activity Other,1,4016
 4007-1,ssh_activity,Werbot SSH Activity Open,1,18037
 4007-2,ssh_activity,Werbot SSH Activity Close,1,18038
 4007-3,ssh_activity,Werbot SSH Activity Reset,1,18040
+4007-99,ssh_activity,Werbot SSH Activity Other,1,18037
 4014-1,tunnel_activity,Werbot Tunnel Activity Open,1,4016
 4014-2,tunnel_activity,Werbot Tunnel Activity Close,1,4017
 4014-99,tunnel_activity,Werbot Tunnel Activity Other,1,4019

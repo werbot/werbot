@@ -87,15 +87,6 @@ func env(kv map[string]string) func(string) string {
 	return func(k string) string { return kv[k] }
 }
 
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	addr := l.Addr().String()
-	require.NoError(t, l.Close())
-	return addr
-}
-
 func get(t *testing.T, url string) (int, string) {
 	t.Helper()
 	res, err := http.Get(url) //nolint:gosec // loopback test server
@@ -107,7 +98,9 @@ func get(t *testing.T, url string) (int, string) {
 }
 
 // startServe runs serve in a goroutine, waits for /healthz (waitHealthz) and
-// returns a stop func that cancels ctx and asserts serve returns nil within 10s.
+// returns a stop func that cancels ctx and asserts serve returns nil within 30s:
+// it gives each part of its shutdown 10s, and a gateway that was just connecting
+// can take one of them whole.
 func startServe(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, logger *slog.Logger) (stop func()) {
 	t.Helper()
 	return startServeKeys(t, cfg, pool, modules, ui, logger, nil)
@@ -135,8 +128,8 @@ func startServeKeys(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules
 		select {
 		case err := <-done:
 			assert.NoError(t, err)
-		case <-time.After(10 * time.Second):
-			t.Fatal("serve did not return within 10s")
+		case <-time.After(30 * time.Second):
+			t.Fatal("serve did not return within 30s")
 		}
 	}
 	t.Cleanup(stop)
@@ -171,11 +164,12 @@ func TestRunServerUnreachableDB(t *testing.T) {
 
 func TestRunMigrateTwice(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	getenv := env(map[string]string{"WERBOT_DATABASE_URL": url, "WERBOT_PUBLIC_URL": testPublicURL, "WERBOT_SECRET_KEY": testSecretKey})
 	require.NoError(t, Run(context.Background(), []string{"migrate"}, getenv, io.Discard))
 	require.NoError(t, Run(context.Background(), []string{"migrate"}, getenv, io.Discard))
 	var ok bool
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT to_regclass('river_job') IS NOT NULL").Scan(&ok))
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT to_regclass('river_job') IS NOT NULL").Scan(&ok))
 	assert.True(t, ok)
 }
 

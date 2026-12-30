@@ -76,7 +76,7 @@ func TestModerateSessionRPC(t *testing.T) {
 	assert.Equal(t, []checkCall{{e.a.OrgID, e.mine, e.a.OtherMemberID}}, calls)
 	var mode string
 	var user, target uuid.UUID
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT mode, user_id, target_server_id FROM stream_ticket WHERE id = $1",
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT mode, user_id, target_server_id FROM stream_ticket WHERE id = $1",
 		res.Msg.GetTicketId()).Scan(&mode, &user, &target))
 	assert.Equal(t, "moderate", mode)
 	assert.Equal(t, []uuid.UUID{e.a.OtherMemberID, replica}, []uuid.UUID{user, target})

@@ -15,7 +15,8 @@ import (
 // TestMFAGC: challenges and verifications older than 24h are deleted, fresh
 // ones stay.
 func TestMFAGC(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	for _, age := range []string{"25 hours", "23 hours"} {
@@ -27,7 +28,7 @@ func TestMFAGC(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	n, err := MFAGC(ctx, pool, MFAGCOlderThan)
+	n, err := MFAGC(ctx, app, MFAGCOlderThan)
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), n)
 	for _, q := range []string{
@@ -43,5 +44,5 @@ func TestMFAGC(t *testing.T) {
 
 	assert.Equal(t, "mfa.gc", MFAGCArgs{}.Kind())
 	assert.Equal(t, jobs.QueueMaintenance, MFAGCArgs{}.InsertOpts().Queue)
-	assert.Len(t, RegisterMFAJobs(river.NewWorkers(), pool), 1)
+	assert.Len(t, RegisterMFAJobs(river.NewWorkers(), app), 1)
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -46,9 +47,12 @@ type locked struct {
 
 // vote records the vote of user on approval id and decides the approval by
 // its rule: the core rule lets the first vote decide, a module rule
-// evaluates the votes so far. It holds the approval row from the first
-// statement to the end of tx, so concurrent votes run one by one.
-func (s *Service) vote(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id uuid.UUID, in voteInput, set Settings) (Approval, error) {
+// evaluates the votes so far. It holds the organization, which must be active,
+// and the approval row to the end of tx, so concurrent votes run one by one.
+func (s *Service) vote(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, user, id uuid.UUID, in voteInput, set Settings) (Approval, error) {
+	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
+		return Approval{}, err
+	}
 	l, err := s.lockDecidable(ctx, st, orgID, user, id, in)
 	if err != nil {
 		return Approval{}, err
@@ -86,7 +90,7 @@ func (s *Service) vote(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id
 // lockDecidable locks approval id and refuses, in this order, a user who
 // does not see it, an approval of no resource, a user who may not cast in,
 // and an approval that is decided or past a deadline.
-func (s *Service) lockDecidable(ctx context.Context, st Store, orgID, user, id uuid.UUID, in voteInput) (locked, error) {
+func (s *Service) lockDecidable(ctx context.Context, st *dbq.Queries, orgID, user, id uuid.UUID, in voteInput) (locked, error) {
 	row, err := st.LockApproval(ctx, dbq.LockApprovalParams{ID: id, OrgID: orgID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return locked{}, errNotFound
@@ -110,7 +114,7 @@ func (s *Service) lockDecidable(ctx context.Context, st Store, orgID, user, id u
 
 // loadVisible is load for user: a user who does not see the approval gets
 // errNotFound.
-func (s *Service) loadVisible(ctx context.Context, st Store, orgID, user uuid.UUID, row dbq.Approval) (Approval, evaluator, error) {
+func (s *Service) loadVisible(ctx context.Context, st *dbq.Queries, orgID, user uuid.UUID, row dbq.Approval) (Approval, evaluator, error) {
 	a, e, err := s.load(ctx, st, orgID, row)
 	if err == nil && !e.visible(a, user) {
 		return Approval{}, evaluator{}, errNotFound
@@ -120,7 +124,7 @@ func (s *Service) loadVisible(ctx context.Context, st Store, orgID, user uuid.UU
 
 // load completes row with its plan steps, votes and added approvers and
 // loads the evaluator of orgID.
-func (s *Service) load(ctx context.Context, st Store, orgID uuid.UUID, row dbq.Approval) (Approval, evaluator, error) {
+func (s *Service) load(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, row dbq.Approval) (Approval, evaluator, error) {
 	a, err := toApproval(row)
 	if err == nil {
 		err = attachSteps(ctx, st, orgID, []*Approval{&a})
@@ -155,7 +159,7 @@ func decision(approve bool) string {
 }
 
 // attachVotes loads the votes and the enabled added approvers of as.
-func attachVotes(ctx context.Context, st Store, orgID uuid.UUID, as []*Approval) error {
+func attachVotes(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, as []*Approval) error {
 	if len(as) == 0 {
 		return nil
 	}

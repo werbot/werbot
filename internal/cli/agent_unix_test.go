@@ -70,6 +70,8 @@ func TestAgentRunChildEnv(t *testing.T) {
 	assert.NotContains(t, h.out.String(), "sponsor-refresh")
 }
 
+// The marker comes from a builtin, not from `touch`: bash 3.2 as sh (macOS) holds an interrupt
+// that arrives while a foreground command runs and then execs sleep, which outlives the 2 s below.
 func TestAgentRunInterrupt(t *testing.T) {
 	h := newHarness(t)
 	f := useAgentServer(t, h)
@@ -77,7 +79,7 @@ func TestAgentRunInterrupt(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		done <- h.runCtx(ctx, "agent", "run", "--agent", "ops", "--", "sh", "-c", "touch "+marker+"; exec sleep 30")
+		done <- h.runCtx(ctx, "agent", "run", "--agent", "ops", "--", "sh", "-c", ": > "+marker+"; exec sleep 30")
 	}()
 	require.Eventually(t, func() bool { _, err := os.Stat(marker); return err == nil }, 10*time.Second, 10*time.Millisecond)
 	cancel()
@@ -98,6 +100,18 @@ func TestAgentRunStartFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, []string{f.runID.String()}, f.endedRuns())
 	noRunDirs(t, h.home)
+}
+
+// The ssh config of a run leaves out what werbot ssh-config leaves out.
+func TestAgentRunRefusesUnsafeNames(t *testing.T) {
+	h := newHarness(t)
+	useAgentServer(t, h)
+	h.resources = append(h.resources, &werbotv1.AccessibleResource{Name: "web\n  ProxyCommand other", Type: "ssh", Allowed: true,
+		SshAddress: "gw.example.com:2222", HostKey: h.resources[0].HostKey})
+	require.NoError(t, h.run("agent", "run", "--agent", "ops", "--", "sh", "-c", `cat "$(dirname "$(dirname "$(command -v ssh)")")/ssh_config"`))
+	assert.Contains(t, h.out.String(), "Host db\n")
+	assert.NotContains(t, h.out.String(), "web")
+	assert.Contains(t, h.errOut.String(), `werbot: resource "web?  ProxyCommand other" is left out: `)
 }
 
 func TestAgentRunLocalPorts(t *testing.T) {

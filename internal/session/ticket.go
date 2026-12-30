@@ -40,7 +40,8 @@ var (
 // instance: mode "observe" watches SessionID, mode "web" opens a terminal on
 // ResourceID; modes "exec" (Command) and "stream" (Target, "" for the
 // resource's own endpoint) run for the agent run AgentRunID, with its tool
-// call ToolCallID when set.
+// call ToolCallID when set; mode "relay" is an SSH connection to the pool of
+// InstanceID and names none of them.
 type StreamTicket struct {
 	// InstanceID is the gateway instance the ticket is addressed to;
 	// TargetServerID the server replica holding the browser's WebSocket.
@@ -49,7 +50,7 @@ type StreamTicket struct {
 	Login, ResourceName                           string // set by LookupStreamTicket only
 	SessionID, ResourceID                         *uuid.UUID
 	Cols, Rows                                    int
-	ClientIP                                      netip.Addr // the browser's address; zero when unknown
+	ClientIP                                      netip.Addr // the address of the browser or, for mode "relay", the SSH client; zero when unknown
 	UserSessionID                                 *uuid.UUID // the browser's cookie session: the MFA binding web:<id>
 	ExpiresAt                                     time.Time
 	Command, Target                               string
@@ -124,7 +125,7 @@ func (s *Service) CreateTerminalTicket(ctx context.Context, p principal.Principa
 // random online instance of its pool serving its type. An unknown resource
 // is apperr.ErrNotFound, one without a pool or an online instance
 // apperr.ErrUnavailable.
-func resourceTarget(ctx context.Context, st Store, orgID uuid.UUID, resource string, arg *dbq.InsertStreamTicketParams) error {
+func resourceTarget(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, resource string, arg *dbq.InsertStreamTicketParams) error {
 	t, err := st.TerminalTarget(ctx, dbq.TerminalTargetParams{OrgID: orgID, Name: resource})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
@@ -141,7 +142,7 @@ func resourceTarget(ctx context.Context, st Store, orgID uuid.UUID, resource str
 
 // insertTicket stores arg as a ticket of p from the request's client address
 // and cookie session (deleted with it), valid for StreamTicketTTL.
-func insertTicket(ctx context.Context, st Store, p principal.Principal, arg dbq.InsertStreamTicketParams) (StreamTicket, error) {
+func insertTicket(ctx context.Context, st *dbq.Queries, p principal.Principal, arg dbq.InsertStreamTicketParams) (StreamTicket, error) {
 	arg.OrgID, arg.UserID, arg.TtlSecs = p.OrgID, p.UserID, StreamTicketTTL.Seconds()
 	if p.SessionID != uuid.Nil {
 		arg.UserSessionID = &p.SessionID

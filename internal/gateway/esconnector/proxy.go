@@ -231,7 +231,8 @@ func (c *session) rewrite(pr *httputil.ProxyRequest, body []byte, auth string) {
 
 // failed answers a request the gateway could not complete: the agent's
 // limit is a 403 of its own; any other failure (the database unreachable,
-// a reply it cannot pass) is a 502 naming only the resource.
+// a reply it cannot pass) is a 502 naming only the resource. Nobody reads
+// the answer once the session is over: only the line is left.
 func (x *exchange) failed(w http.ResponseWriter, r *http.Request, err error) {
 	if le, ok := errors.AsType[limitError](err); ok {
 		x.status = http.StatusForbidden
@@ -239,9 +240,11 @@ func (x *exchange) failed(w http.ResponseWriter, r *http.Request, err error) {
 		x.log(0, le.Error())
 		return
 	}
-	if r.Context().Err() == nil {
-		slog.Warn("elasticsearch: request failed", "resource", x.c.s.Resource.Name, "error", x.c.s.Secret.Redact(err.Error()))
+	if r.Context().Err() != nil {
+		x.log(0, dbproxy.NoReply)
+		return
 	}
+	slog.Warn("elasticsearch: request failed", "resource", x.c.s.Resource.Name, "error", x.c.s.Secret.Redact(err.Error()))
 	x.status = http.StatusBadGateway
 	x.log(0, unreachable(w, x.c.s.Resource.Name))
 }

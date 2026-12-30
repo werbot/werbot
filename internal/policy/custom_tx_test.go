@@ -19,7 +19,7 @@ func TestCreateCustomTx(t *testing.T) {
 	e := setup(t)
 	p, _ := principal.From(e.ctx)
 	in := sdk.CustomPolicyInput{Name: "from draft", Cedar: approvalCedar, Enabled: true,
-		AuditData: map[string]any{"draft_id": "d1", "name": "other", "enabled": false}}
+		AuditData: map[string]any{"draft_id": "d1", "name": "other", "enabled": false, "support_request_id": "r"}}
 
 	var id uuid.UUID
 	require.NoError(t, dbx.InOrg(e.ctx, e.pool, e.org, e.owner, func(tx pgx.Tx) (err error) {
@@ -41,9 +41,9 @@ func TestCreateCustomTx(t *testing.T) {
 	assert.Equal(t, CustomPolicyInput{Name: in.Name, Cedar: in.Cedar, Enabled: true}, list[0].CustomPolicyInput)
 	assert.Equal(t, &e.owner, list[0].CreatedBy)
 	assert.Equal(t, []string{`{"name": "from draft", "enabled": true, "draft_id": "d1"}`}, auditData(t, e, "custom_policy.create"),
-		"AuditData joins the event; the core keys win")
+		"AuditData joins the event without the mark of support access; the core keys win")
 	var target string
-	require.NoError(t, e.pool.QueryRow(e.ctx, "SELECT target_id FROM audit_event WHERE org_id = $1 AND action = 'custom_policy.create'",
+	require.NoError(t, e.sys.QueryRow(e.ctx, "SELECT target_id FROM audit_event WHERE org_id = $1 AND action = 'custom_policy.create'",
 		e.org).Scan(&target))
 	assert.Equal(t, id.String(), target)
 }

@@ -73,11 +73,11 @@ func selects(sel Selector, r SnapshotResource) bool {
 
 // writeCommandRules emits one forbid per deny or approval rule of people or
 // agents, sorted by ID, and the agent permit of each allow and approval rule
-// (writeAgentPermit), both on the operation actions (operationActions):
+// (writeAgentPermit) on the actions agents run, both on operation actions:
 // bindings already allow people every action. Rules without subjects,
 // without resources or without operation types emit nothing.
 func writeCommandRules(b *strings.Builder, rules []SnapshotCommandRule) error {
-	actions := operationActions()
+	actions, agents := operationActions(), agentOperationActions()
 	for _, r := range slices.SortedFunc(slices.Values(rules), func(x, y SnapshotCommandRule) int { return compareIDs(x.ID, y.ID) }) {
 		if !slices.Contains(commandEffects, r.Effect) || len(r.Classes) == 0 {
 			return fmt.Errorf("policy: command rule %s: invalid effect or classes", r.ID)
@@ -86,7 +86,7 @@ func writeCommandRules(b *strings.Builder, rules []SnapshotCommandRule) error {
 			writeForbid(b, r.forbid(t, actions))
 		}
 		if r.Effect != "deny" {
-			writeAgentPermit(b, r, actions)
+			writeAgentPermit(b, r, agents)
 		}
 	}
 	return nil
@@ -126,10 +126,10 @@ func principalIn(typ string, ids []uuid.UUID) string {
 	return "principal in [" + strings.Join(entityRefs(typ, ids), ", ") + "]"
 }
 
-// execActions are the exec actions of the registered types, by type name.
-func execActions() []string {
+// execActions are the references of the exec actions of types, by type name.
+func execActions(types []connector.Type) []string {
 	var out []string
-	for _, t := range connector.Types() {
+	for _, t := range types {
 		if a, ok := t.ExecAction(); ok {
 			out = append(out, fmt.Sprintf("Werbot::Action::%q", a))
 		}

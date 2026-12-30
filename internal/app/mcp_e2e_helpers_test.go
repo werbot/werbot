@@ -86,7 +86,7 @@ func endedSessions(t *testing.T, s *stack, resource uuid.UUID) []uuid.UUID {
 	t.Helper()
 	var ids []uuid.UUID
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		rows, err := s.pool.Query(context.Background(), `SELECT id, ended_at IS NOT NULL FROM session WHERE resource_id = $1`, resource)
+		rows, err := s.sys.Query(context.Background(), `SELECT id, ended_at IS NOT NULL FROM session WHERE resource_id = $1`, resource)
 		require.NoError(c, err)
 		defer rows.Close()
 		ids = ids[:0]
@@ -173,7 +173,7 @@ func toolForbid(principal string, resource uuid.UUID, glob string) string {
 // auditCount counts the audit events of action whose data has key = value.
 func (s *stack) auditCount(t require.TestingT, action, key, value string) int {
 	var n int
-	require.NoError(t, s.pool.QueryRow(context.Background(),
+	require.NoError(t, s.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM audit_event WHERE action = $1 AND data->>$2 = $3", action, key, value).Scan(&n))
 	return n
 }

@@ -15,8 +15,8 @@ import (
 
 // lookupRef runs a gateway lookup in orgID; no member row is ErrNotFound, a
 // disabled member ErrMembershipDisabled. One statement returns the member
-// with its teams, in one round trip.
-func (s *Service) lookupRef(orgID uuid.UUID, q func(Store) (dbq.LookupLoginUserRow, error)) (UserRef, error) {
+// with its teams, in one round trip. An expired member is no row.
+func (s *Service) lookupRef(orgID uuid.UUID, q func(*dbq.Queries) (dbq.LookupLoginUserRow, error)) (UserRef, error) {
 	var (
 		ref      UserRef
 		disabled bool
@@ -37,7 +37,7 @@ func (s *Service) lookupRef(orgID uuid.UUID, q func(Store) (dbq.LookupLoginUserR
 
 // LookupSSHKey returns the member of orgID who owns the key with fingerprintSHA256.
 func (s *Service) LookupSSHKey(ctx context.Context, orgID uuid.UUID, fingerprintSHA256 string) (UserRef, error) {
-	return s.lookupRef(orgID, func(st Store) (dbq.LookupLoginUserRow, error) {
+	return s.lookupRef(orgID, func(st *dbq.Queries) (dbq.LookupLoginUserRow, error) {
 		r, err := st.LookupSSHKeyUser(ctx, dbq.LookupSSHKeyUserParams{OrgID: orgID, FingerprintSha256: fingerprintSHA256})
 		return dbq.LookupLoginUserRow(r), err
 	})
@@ -45,14 +45,22 @@ func (s *Service) LookupSSHKey(ctx context.Context, orgID uuid.UUID, fingerprint
 
 // LookupLogin returns the member of orgID with the given login.
 func (s *Service) LookupLogin(ctx context.Context, orgID uuid.UUID, login string) (UserRef, error) {
-	return s.lookupRef(orgID, func(st Store) (dbq.LookupLoginUserRow, error) {
+	return s.lookupRef(orgID, func(st *dbq.Queries) (dbq.LookupLoginUserRow, error) {
 		return st.LookupLoginUser(ctx, dbq.LookupLoginUserParams{OrgID: orgID, Login: login})
+	})
+}
+
+// LookupUser returns member userID of orgID.
+func (s *Service) LookupUser(ctx context.Context, orgID, userID uuid.UUID) (UserRef, error) {
+	return s.lookupRef(orgID, func(st *dbq.Queries) (dbq.LookupLoginUserRow, error) {
+		r, err := st.LookupUserByID(ctx, dbq.LookupUserByIDParams{OrgID: orgID, UserID: userID})
+		return dbq.LookupLoginUserRow(r), err
 	})
 }
 
 // Membership returns the role of userID in orgID; no member row is
 // ErrNotFound, a disabled member ErrMembershipDisabled. It implements
-// oauth.Users.
+// oauth.Users. An expired member is no row.
 func (s *Service) Membership(ctx context.Context, orgID, userID uuid.UUID) (string, error) {
 	var r dbq.GetMemberRoleRow
 	err := dbx.ReadInOrg(s.pool, orgID, userID, func(rd *dbx.Read) (err error) {

@@ -1,10 +1,12 @@
 package sshconnector
 
 import (
+	"context"
 	"io"
 	"net"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -102,6 +104,21 @@ func TestExecStdinEOF(t *testing.T) {
 	require.NoError(t, wait(t, serve(t.Context(), s)))
 	require.Equal(t, "abc", stdout.String())
 	require.Equal(t, 0, *code)
+}
+
+// Input that broke off has no end: a target that takes the end for the whole input would work
+// on a part of it.
+func TestExecStdinBrokenOff(t *testing.T) {
+	tg := sshtest.StartTarget(t, "pw", nil)
+	s := newSession(t, tg, gateway.KindExec)
+	stdout, code := attachExec(s, "cat", io.MultiReader(strings.NewReader("abc"), iotest.ErrReader(io.ErrUnexpectedEOF)))
+	ctx, cancel := context.WithCancel(t.Context())
+	served := serve(ctx, s)
+	require.Eventually(t, func() bool { return stdout.String() == "abc" }, waitFor, 10*time.Millisecond)
+	require.Never(t, func() bool { return len(served) > 0 }, 200*time.Millisecond, 10*time.Millisecond, "the target ended as after its whole input")
+	cancel()
+	require.NoError(t, wait(t, served))
+	require.Equal(t, -1, *code)
 }
 
 // attachTerminal gives s a terminal of 120x40 on a pipe; out collects what the user sees.

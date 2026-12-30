@@ -3,6 +3,7 @@ package gateway
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"strconv"
@@ -157,16 +158,25 @@ func (h *sshHandler) remoteForward(ctx ssh.Context, _ *ssh.Server, req *gossh.Re
 	}
 	r := h.request(ctx, resource, KindStream, Window{}, RemoteForward{BindHost: b.Host, BindPort: b.Port}.Addr())
 	r.RemoteForward = true
-	sess, err := h.p.Open(ctx, r)
+	client := newSSHClient()
+	sess, done, err := h.open(ctx, client, r)
 	if err != nil {
 		return false, nil
 	}
+	handed := false
+	defer func() {
+		if !handed { // the goroutine of the forward ends the session otherwise
+			done()
+			h.p.abort(sess)
+		}
+	}()
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
-		h.p.abort(sess)
 		return false, nil
 	}
-	return fs.run(ctx, h.p, sess, c, b), nil
+	ok = fs.run(ctx, h, sess, c, b, client, done)
+	handed = true
+	return ok, nil
 }
 
 // cancelRemoteForward serves cancel-tcpip-forward: the forward ends
@@ -242,22 +252,31 @@ func (fs *forwards) drop(addr string, fw *forward) bool {
 // session ends with "error"). The forward holds the connection's idle limit.
 // A forward the client did not end (cancel-tcpip-forward, the connection
 // closed) closes the connection once it was ready, so the client learns it is gone.
-func (fs *forwards) run(ctx ssh.Context, p *Pipeline, sess *Session, c Connector, b bindAddr) bool {
+func (fs *forwards) run(ctx ssh.Context, h *sshHandler, sess *Session, c Connector, b bindAddr, client *sshClient, done func()) bool {
 	conn, _ := ctx.Value(ssh.ContextKeyConn).(gossh.Conn)
 	ready := make(chan struct{})
 	var once sync.Once
 	sess.RemoteForward = &RemoteForward{BindHost: b.Host, BindPort: b.Port, Ready: func() { once.Do(func() { close(ready) }) },
-		Open: func(addr string, port uint32) (io.ReadWriteCloser, error) { return openForwarded(conn, b, addr, port) }}
+		Open: func(addr string, port uint32) (io.ReadWriteCloser, error) {
+			st, err := openForwarded(ctx, conn, client, b, addr, port)
+			if errors.Is(err, errForwardsFull) {
+				connWindowOf(ctx).refusals.Do(func() {
+					h.log.Warn("ssh: connection to a remote forward refused: too many are open", "session_id", sess.ID, "limit", windowMaxChannelsPerConn-windowOwnChannels)
+				})
+			}
+			return st, err
+		}}
 	sctx, cancel := context.WithCancelCause(ctx)
 	fw := &forward{cancel: cancel, ran: make(chan struct{})}
 	fs.mu.Lock()
 	fs.m[b.String()] = fw
 	fs.mu.Unlock()
-	done := session(ctx)
 	go func() {
+		defer recoverConn(ctx, nil)
 		defer close(fw.ran)
 		defer done()
-		_ = p.Run(sctx, sess, c) // the pipeline logs connector errors
+		defer h.p.abort(sess)            // nothing once Run ended it
+		_ = h.run(sctx, client, sess, c) // the pipeline logs connector errors
 		cancel(nil)
 		if fs.drop(b.String(), fw) && closed(ready) && ctx.Err() == nil {
 			_ = conn.Close()
@@ -272,24 +291,4 @@ func (fs *forwards) run(ctx ssh.Context, p *Pipeline, sess *Session, c Connector
 	fs.drop(b.String(), fw)
 	cancel(errForwardNotReady)
 	return false
-}
-
-// openForwarded opens a forwarded-tcpip channel for b on conn, from origin addr:port.
-func openForwarded(conn gossh.Conn, b bindAddr, addr string, port uint32) (io.ReadWriteCloser, error) {
-	ch, reqs, err := conn.OpenChannel("forwarded-tcpip", gossh.Marshal(forwardedTCPIP{b.Host, b.Port, addr, port}))
-	if err != nil {
-		return nil, err
-	}
-	go gossh.DiscardRequests(reqs)
-	return ch, nil
-}
-
-// closed reports whether c is closed.
-func closed(c <-chan struct{}) bool {
-	select {
-	case <-c:
-		return true
-	default:
-		return false
-	}
 }

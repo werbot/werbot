@@ -13,14 +13,25 @@ const (
 
 // sedParser walks a sed script command by command as GNU sed reads it.
 type sedParser struct {
-	s string
-	i int
+	s     string
+	i     int
+	reads bool // an r or R command was passed: it names a file
 }
 
 // sedRuns reports a script with an e, w or W command or an e or w flag of
 // s, or one that does not parse.
-func sedRuns(script string) bool {
+func sedRuns(script string) bool { return (&sedParser{s: script}).runs() }
+
+// sedReads reports a sed command whose script reads the file of an r or R command; only
+// for a script that does not run anything (sedRuns).
+func sedReads(args []word) bool {
+	opts, operands, _ := scanRole(args[1:], pathRoles["sed"].spec)
+	script, _ := sedScript(opts, operands)
 	p := &sedParser{s: script}
+	return !p.runs() && p.reads
+}
+
+func (p *sedParser) runs() bool {
 	for p.skip(" \t\n;"); p.i < len(p.s); p.skip(" \t\n;") {
 		if runs, ok := p.command(); runs || !ok {
 			return true
@@ -44,6 +55,7 @@ func (p *sedParser) command() (runs, ok bool) {
 	case strings.IndexByte(sedText, c) >= 0:
 		p.line(true)
 	case strings.IndexByte(sedLine, c) >= 0:
+		p.reads = p.reads || c != '#'
 		p.line(false)
 	case strings.IndexByte(sedWord, c) >= 0:
 		p.skip(" \t")

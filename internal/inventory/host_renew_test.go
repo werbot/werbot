@@ -32,7 +32,7 @@ func (e hostEnv) enrolledHost(t *testing.T, principals ...string) (uuid.UUID, ss
 
 func (e hostEnv) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
-	_, err := e.pool.Exec(context.Background(), sql, args...)
+	_, err := e.sys.Exec(context.Background(), sql, args...)
 	require.NoError(t, err)
 }
 
@@ -66,7 +66,7 @@ func TestRenew(t *testing.T) {
 	nonce := beginRenew(t, e.hosts, id)
 	assert.Len(t, nonce, 32)
 	var exp time.Time
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT expires_at FROM host_renew_nonce WHERE host_id = $1", id).Scan(&exp))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT expires_at FROM host_renew_nonce WHERE host_id = $1", id).Scan(&exp))
 	assert.WithinDuration(t, time.Now().Add(inventory.HostRenewNonceTTL), exp, 5*time.Second)
 
 	r, err := e.hosts.Renew(context.Background(), id, nonce, renewSig(t, s, id, nonce), s.PublicKey())
@@ -89,7 +89,7 @@ func TestRenew(t *testing.T) {
 
 	var kind string
 	var raw []byte
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT actor_kind, data FROM audit_event WHERE action = 'host.renew' AND target_type = 'ssh_host' AND target_id = $1", id.String()).
 		Scan(&kind, &raw))
 	assert.Equal(t, "system", kind)
@@ -158,7 +158,7 @@ func TestRenewRateLimit(t *testing.T) {
 	e := setupHosts(t)
 	id, _ := e.enrolledHost(t, "web-1")
 	other, _ := e.enrolledHost(t, "web-2")
-	dbtest.FreshRateWindow()
+	dbtest.OneRateWindow(t, e.pool)
 	for range inventory.BeginRenewPerHost {
 		beginRenew(t, e.hosts, id)
 	}
@@ -199,7 +199,7 @@ func TestRenewHostChangedMeanwhile(t *testing.T) {
 		return func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			_, err := e.pool.Exec(ctx, sql, id)
+			_, err := e.sys.Exec(ctx, sql, id)
 			require.NoError(t, err, "the host row is not locked while signing")
 		}
 	}

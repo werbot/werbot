@@ -124,6 +124,7 @@ type PipeFrame struct {
 	//	*PipeFrame_Resize
 	//	*PipeFrame_Close
 	//	*PipeFrame_Moderator
+	//	*PipeFrame_InputTaken
 	Frame         isPipeFrame_Frame `protobuf_oneof:"frame"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -211,6 +212,15 @@ func (x *PipeFrame) GetModerator() *v1.ModeratorCommand {
 	return nil
 }
 
+func (x *PipeFrame) GetInputTaken() uint32 {
+	if x != nil {
+		if x, ok := x.Frame.(*PipeFrame_InputTaken); ok {
+			return x.InputTaken
+		}
+	}
+	return 0
+}
+
 type isPipeFrame_Frame interface {
 	isPipeFrame_Frame()
 }
@@ -228,12 +238,18 @@ type PipeFrame_Resize struct {
 }
 
 type PipeFrame_Close struct {
-	// "closed", "denied", "not_found", "limit" or "error"
+	// "closed", "denied", "not_found", "limit", "support_access",
+	// "input_blocked" or "error"
 	Close string `protobuf:"bytes,4,opt,name=close,proto3,oneof"`
 }
 
 type PipeFrame_Moderator struct {
 	Moderator *v1.ModeratorCommand `protobuf:"bytes,5,opt,name=moderator,proto3,oneof"`
+}
+
+type PipeFrame_InputTaken struct {
+	// As in StreamFrame of the gateway; only the bridging replica sends it.
+	InputTaken uint32 `protobuf:"varint,6,opt,name=input_taken,json=inputTaken,proto3,oneof"`
 }
 
 func (*PipeFrame_TicketId) isPipeFrame_Frame() {}
@@ -245,6 +261,8 @@ func (*PipeFrame_Resize) isPipeFrame_Frame() {}
 func (*PipeFrame_Close) isPipeFrame_Frame() {}
 
 func (*PipeFrame_Moderator) isPipeFrame_Frame() {}
+
+func (*PipeFrame_InputTaken) isPipeFrame_Frame() {}
 
 // Resize is a terminal window size in cells.
 type Resize struct {
@@ -307,13 +325,15 @@ const file_werbot_relay_v1_relay_proto_rawDesc = "" +
 	"\vPipeRequest\x120\n" +
 	"\x05frame\x18\x01 \x01(\v2\x1a.werbot.relay.v1.PipeFrameR\x05frame\"@\n" +
 	"\fPipeResponse\x120\n" +
-	"\x05frame\x18\x01 \x01(\v2\x1a.werbot.relay.v1.PipeFrameR\x05frame\"\xe5\x01\n" +
+	"\x05frame\x18\x01 \x01(\v2\x1a.werbot.relay.v1.PipeFrameR\x05frame\"\x88\x02\n" +
 	"\tPipeFrame\x12'\n" +
 	"\tticket_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01H\x00R\bticketId\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04data\x121\n" +
 	"\x06resize\x18\x03 \x01(\v2\x17.werbot.relay.v1.ResizeH\x00R\x06resize\x12\x1f\n" +
 	"\x05close\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18 H\x00R\x05close\x12<\n" +
-	"\tmoderator\x18\x05 \x01(\v2\x1c.gateway.v1.ModeratorCommandH\x00R\tmoderatorB\a\n" +
+	"\tmoderator\x18\x05 \x01(\v2\x1c.gateway.v1.ModeratorCommandH\x00R\tmoderator\x12!\n" +
+	"\vinput_taken\x18\x06 \x01(\rH\x00R\n" +
+	"inputTakenB\a\n" +
 	"\x05frame\"0\n" +
 	"\x06Resize\x12\x12\n" +
 	"\x04cols\x18\x01 \x01(\x05R\x04cols\x12\x12\n" +
@@ -368,6 +388,7 @@ func file_werbot_relay_v1_relay_proto_init() {
 		(*PipeFrame_Resize)(nil),
 		(*PipeFrame_Close)(nil),
 		(*PipeFrame_Moderator)(nil),
+		(*PipeFrame_InputTaken)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

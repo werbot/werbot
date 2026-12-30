@@ -31,6 +31,7 @@ type respInfo struct {
 	Cols            []field // columns of the last result set, collected only with a row hook
 	LastSeq         byte    // sequence id of the last packet the client got (before the reply: the command's)
 	Truncated       bool    // a row hook cut the reply
+	Whole           bool    // the reply came to its end, whether or not the client got it
 }
 
 // rowHook sees each row of a reply before the client does: p is the row
@@ -75,6 +76,7 @@ func relay(dst *bufio.Writer, src *bufio.Reader, kind respKind, binary bool, hoo
 	default:
 		err = errMalformed
 	}
+	r.info.Whole = err == nil
 	if ferr := dst.Flush(); err == nil {
 		err = ferr
 	}

@@ -4,23 +4,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
+import { DeleteGatewayInstanceResponseSchema, ListGatewaysResponseSchema } from '../src/lib/gen/werbot/v1/gateway_pb';
 import { choose } from './support/select';
 import { loginAsOwner } from './support/auth';
 import { openNew } from './support/resources';
-import { removeNamed } from './support/rpc';
+import { answer, removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
 
 const procs: ChildProcess[] = [];
 test.afterAll(() => procs.forEach((p) => p.kill()));
-// a failed step leaves the WebSocket pool behind
-test.afterEach(({ page }) => removeNamed(page, 'GatewayService', 'Gateway', 'gateways', 'e2e-ws-pool'));
+// a failed step leaves its pools and the resource behind, and the resource specs count on a single pool
+test.afterEach(async ({ page }) => {
+	await removeNamed(page, 'ResourceService', 'Resource', 'resources', 'e2e-pool-res');
+	for (const name of ['e2e-pool', 'e2e-pool-2', 'e2e-drawer-pool', 'e2e-ws-pool']) await removeNamed(page, 'GatewayService', 'Gateway', 'gateways', name);
+});
 
+// the wizard has its own spec: these tests only need a pool
 async function createPool(page: Page, name: string) {
-	await page.getByRole('button', { name: en.gateways_create }).click();
-	const modal = page.getByRole('dialog', { name: en.gateways_create });
-	await modal.getByLabel(en.gateways_name_label).fill(name);
-	await modal.getByRole('button', { name: en.gateways_create }).click();
-	await expect(modal).toHaveCount(0);
+	await rpc(page, 'werbot.v1.GatewayService/CreateGateway', { name });
+	await page.goto('/gateways');
 }
 
 const poolRow = (page: Page, name: string) => page.getByRole('row', { name: new RegExp(`^${name}\\s`) });
@@ -28,7 +30,7 @@ const poolRow = (page: Page, name: string) => page.getByRole('row', { name: new 
 test('pool with two instances, join token and revocation', async ({ page, baseURL }) => {
 	test.setTimeout(120_000);
 	await loginAsOwner(page);
-	await page.getByRole('link', { name: en.nav_access }).click();
+	await page.getByRole('link', { name: en.nav_access, exact: true }).click();
 	await page.getByRole('link', { name: en.nav_gateways }).click();
 	await createPool(page, 'e2e-pool');
 	// a click anywhere on the row, not only on the name, opens the pool
@@ -111,6 +113,12 @@ test('pool with two instances, join token and revocation', async ({ page, baseUR
 	await pickPool('e2e-pool');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
+	// a new pool has the relay on and no SSH address: only the client reaches it
+	await expect(page.locator('code', { hasText: /^werbot ssh e2e-pool-res$/ })).toBeVisible();
+	await expect(page.getByText('<gateway-host>')).toHaveCount(0);
+	const { gateways } = await rpc(page, 'werbot.v1.GatewayService/ListGateways', {});
+	await rpc(page, 'werbot.v1.GatewayService/UpdateGateway', { id: gateways.find((g: { name: string }) => g.name === 'e2e-pool').id, sshAddress: '127.0.0.1:2222' });
+	await page.reload();
 	await expect(page.locator('code', { hasText: /^ssh \S+\+e2e-pool-res@/ })).toBeVisible(); // the sftp and scp hints name it too
 
 	await pickPool('e2e-pool-2');
@@ -174,15 +182,17 @@ test('pool WebSocket URL is saved and a bad scheme is refused', async ({ page })
 	await page.getByRole('button', { name: 'e2e-ws-pool', exact: true }).click();
 	const drawer = page.getByRole('dialog', { name: 'e2e-ws-pool', exact: true });
 	const field = drawer.getByLabel(en.gateways_ws_url_label);
+	// the apps domain card of the drawer has a Save of its own
+	const save = drawer.locator('form', { has: page.getByLabel(en.gateways_ws_url_label) }).getByRole('button', { name: en.gateways_ssh_address_save });
 
 	await field.fill('http://x');
-	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
+	await save.click();
 	await expect(page.getByText(/ws_url must be a ws:\/\/ or wss:\/\/ URL/)).toBeVisible();
 
 	await field.fill('wss://gw.example.com/v1/ssh');
 	// the "Saved" toast of the new pool may still show: wait for the update call itself
 	const updated = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.GatewayService/UpdateGateway'));
-	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
+	await save.click();
 	expect((await updated).ok()).toBe(true);
 	await shot(page, 'sdd/stage15-wave1/screens/t12-pool-ws-url.png');
 	await page.reload();
@@ -191,9 +201,25 @@ test('pool WebSocket URL is saved and a bad scheme is refused', async ({ page })
 
 	// restore: empty URL, then delete the pool
 	await field.fill('');
-	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
+	await save.click();
 	await expect(page.getByText(en.common_saved).first()).toBeVisible();
 	await page.keyboard.press('Escape');
 	await deletePoolFromRow(page, 'e2e-ws-pool');
 	await expect(poolRow(page, 'e2e-ws-pool')).toHaveCount(0);
+});
+
+test('deleting an instance names its sessions and the ends that are missing', async ({ page }) => {
+	await loginAsOwner(page);
+	const id = (n: number) => `019d0000-0000-7000-8000-00000000000${n}`;
+	const instances = [{ id: id(2), hostname: 'busy', online: true, activeSessions: 3 }];
+	await answer(page, '**/werbot.v1.GatewayService/ListGateways', ListGatewaysResponseSchema, () => ({ gateways: [{ id: id(1), name: 'mocked', online: true, instances }] }));
+	await answer(page, '**/werbot.v1.GatewayService/DeleteGatewayInstance', DeleteGatewayInstanceResponseSchema, () => ({ sessionsUnconfirmed: 2 }));
+	await page.goto('/gateways');
+	await page.getByRole('button', { name: 'mocked', exact: true }).click();
+	await page.getByRole('row', { name: /busy/ }).getByRole('button', { name: en.common_more }).click();
+	await page.getByRole('menuitem', { name: en.gateways_instance_delete }).click();
+	const confirm = page.getByRole('dialog', { name: en.gateways_instance_delete, exact: true });
+	await expect(confirm.getByText('3 sessions are going on and will end.')).toBeVisible();
+	await confirm.getByRole('button', { name: en.gateways_instance_delete }).click();
+	await expect(page.getByText('The gateway did not confirm the end of 2 sessions.')).toBeVisible();
 });

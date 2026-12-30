@@ -13,6 +13,7 @@ import (
 
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
 // Old test data lives in 2020: Run with the real now and 720h drops it and
@@ -22,12 +23,14 @@ var (
 	jan20 = time.Date(2020, 1, 20, 0, 0, 0, 0, time.UTC)
 )
 
-type retEnv struct{ pool *pgxpool.Pool }
+// retEnv runs retention on pool (werbot_app); its SQL runs on sys
+// (werbot_system) and its schema changes on owner (werbot_owner).
+type retEnv struct{ pool, sys, owner *pgxpool.Pool }
 
 func newRetEnv(t *testing.T) retEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	e := retEnv{pool: pool}
+	e := retEnv{pool: pool, sys: dbtest.SystemPool(t, pool), owner: dbtest.OwnerPool(t, pool)}
 	for _, parent := range []string{"audit_event", "query_event"} {
 		e.exec(t, "SELECT werbot_month_partitions($1, '2020-01-15+00', '2020-02-15+00')", parent)
 	}
@@ -36,7 +39,7 @@ func newRetEnv(t *testing.T) retEnv {
 
 func (e retEnv) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), sql, args...)
+	_, err := e.sys.Exec(t.Context(), sql, args...)
 	require.NoError(t, err)
 }
 
@@ -55,7 +58,7 @@ func (e retEnv) queryAt(t *testing.T, org uuid.UUID, kind string, at time.Time) 
 func (e retEnv) sink(t *testing.T, org uuid.UUID, name string, enabled bool, categories ...string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"INSERT INTO audit_sink (org_id, name, kind, format, categories, enabled) VALUES ($1, $2, 'webhook', 'native', $3, $4) RETURNING id",
 		org, name, categories, enabled).Scan(&id))
 	return id
@@ -70,13 +73,13 @@ func (e retEnv) deliverAll(t *testing.T, id uuid.UUID) {
 func (e retEnv) exists(t *testing.T, table string) bool {
 	t.Helper()
 	var ok bool
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT to_regclass($1) IS NOT NULL", table).Scan(&ok))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT to_regclass($1) IS NOT NULL", table).Scan(&ok))
 	return ok
 }
 
 func (e retEnv) run(t *testing.T, retention time.Duration, now time.Time) error {
 	t.Helper()
-	return audit.NewRetention(e.pool, retention, nil, slog.New(slog.DiscardHandler)).Run(t.Context(), now)
+	return audit.NewRetention(e.pool, retention, nil, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Run(t.Context(), now)
 }
 
 type gapData struct {
@@ -90,7 +93,7 @@ type gapData struct {
 // gaps returns the export.gap events of org by target sink and stream.
 func (e retEnv) gaps(t *testing.T, org uuid.UUID) map[string]gapData {
 	t.Helper()
-	rows, err := e.pool.Query(t.Context(),
+	rows, err := e.sys.Query(t.Context(),
 		`SELECT actor_kind, target_type, target_id, data FROM audit_event WHERE org_id = $1 AND action = 'export.gap'`, org)
 	require.NoError(t, err)
 	out := map[string]gapData{}

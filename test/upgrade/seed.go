@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"path"
@@ -26,7 +25,6 @@ import (
 	udpv1 "github.com/werbot/werbot/gen/werbot/connector/udp/v1"
 	connectorv1 "github.com/werbot/werbot/gen/werbot/connector/v1"
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
-	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
 // Seed through the beta API. Requests set only fields of
@@ -98,11 +96,7 @@ func (s *stand) invite(t *testing.T, alice api, email string, role werbotv1.Role
 	row := s.psql(t, `SELECT args FROM river_job WHERE kind = 'send_email' AND args->>'template' = 'invite'
 		AND args->>'to' = '`+email+`' ORDER BY id DESC LIMIT 1`) // fixed test address
 	require.NoError(t, json.Unmarshal([]byte(row), &args))
-	key, err := base64.StdEncoding.DecodeString(secretKey)
-	require.NoError(t, err)
-	box, err := secretbox.New(key, nil)
-	require.NoError(t, err)
-	plain, err := box.Open(args.SealedData, args.KeyID)
+	plain, err := s.box(t).Open(args.SealedData, args.KeyID)
 	require.NoError(t, err)
 	var data map[string]string
 	require.NoError(t, json.Unmarshal(plain, &data))
@@ -155,12 +149,15 @@ func createResource(t *testing.T, alice api, name, typ, pool string, labels map[
 	require.NoError(t, err, "create %s", name)
 	id := res.Msg.GetResource().GetId()
 	if password != "" {
-		_, err = alice.Resources.SetCredential(t.Context(), connect.NewRequest(&werbotv1.SetCredentialRequest{
-			ResourceId: id, Kind: "password", Value: []byte(password),
-		}))
-		require.NoError(t, err, "credential of %s", name)
+		setCredential(t, alice, &werbotv1.SetCredentialRequest{ResourceId: id, Kind: "password", Value: []byte(password)})
 	}
 	return id
+}
+
+func setCredential(t *testing.T, a api, req *werbotv1.SetCredentialRequest) {
+	t.Helper()
+	_, err := a.Resources.SetCredential(t.Context(), connect.NewRequest(req))
+	require.NoError(t, err, "%s credential", req.GetKind())
 }
 
 // bind binds user to resource.
@@ -247,7 +244,7 @@ func auditIDs(t testing.TB, a api) []string {
 func waitVerified(t testing.TB, a api, resource string) string {
 	t.Helper()
 	var id string
-	require.NoError(t, poll(uploadDrain, func(ctx context.Context) error {
+	require.NoError(t, Poll(uploadDrain, func(ctx context.Context) error {
 		res, err := a.Sessions.ListSessions(ctx, connect.NewRequest(&werbotv1.ListSessionsRequest{ResourceId: resource}))
 		if err != nil {
 			return err

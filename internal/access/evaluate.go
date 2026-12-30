@@ -8,13 +8,17 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// member is a member of the organization as an approval sees it.
+// member is a member of the organization as an approval sees it. Support, a temporary
+// member of the support of the installation, asks for access as the others do, but
+// never decides (hasVote) and is told of no approval (membersWhere).
 type member struct {
 	approver
 	Email, Login string
+	Support      bool
 }
 
 // isManager reports whether role is owner or admin.
@@ -32,7 +36,7 @@ type evaluator struct {
 	eligible func(a Approval, user uuid.UUID) (bool, error)
 }
 
-func loadEvaluator(ctx context.Context, st Store, orgID uuid.UUID) (evaluator, error) {
+func loadEvaluator(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) (evaluator, error) {
 	e := evaluator{names: map[uuid.UUID]string{}, members: map[uuid.UUID]member{}}
 	prows, err := st.ListApprovalPolicies(ctx, orgID)
 	if err != nil {
@@ -62,7 +66,7 @@ func loadEvaluator(ctx context.Context, st Store, orgID uuid.UUID) (evaluator, e
 		return e, err
 	}
 	for _, r := range mrows {
-		e.members[r.UserID] = member{approver{UserID: r.UserID, TeamIDs: r.TeamIds, Role: r.Role}, r.Email, r.Login}
+		e.members[r.UserID] = member{approver{UserID: r.UserID, TeamIDs: r.TeamIds, Role: r.Role}, r.Email, r.Login, r.Support}
 	}
 	return e, nil
 }
@@ -103,7 +107,17 @@ func (e evaluator) terms(a Approval) (terms, bool) {
 	if !ok {
 		return terms{}, false
 	}
-	if a.Kind == KindCommand {
+	t, ok := termsOf(a.Kind, ms)
+	if ok && e.bySupport(a) {
+		t = t.byPerson()
+	}
+	return t, ok
+}
+
+// termsOf are the terms ms (in name order) set for one request of kind;
+// false when there is none for an access request.
+func termsOf(kind ApprovalKind, ms []ApprovalPolicy) (terms, bool) {
+	if kind == KindCommand {
 		return commandTerms(ms), true
 	}
 	if len(ms) == 0 {
@@ -112,16 +126,35 @@ func (e evaluator) terms(a Approval) (terms, bool) {
 	return combine(ms), true
 }
 
+// bySupport reports whether support, or an agent of it, asks for a. Such a request is
+// decided by the vote of a person of the organization and by nothing else: no policy, no
+// system vote, no break-glass.
+func (e evaluator) bySupport(a Approval) bool { return e.members[a.RequesterID].Support }
+
+// hasVote reports whether user is a permanent member: support has no vote, nor has
+// who is no longer a member.
+func (e evaluator) hasVote(user uuid.UUID) bool {
+	m, ok := e.members[user]
+	return ok && !m.Support
+}
+
 // canDecide reports whether user may decide a under the current policies; a
 // plan only who may decide a command on the resource of every step. An
-// approver a module added to the current step may too, unless the requester.
-// Under a module rule, ruleEligible decides.
+// approver a module added to the current step may too, the requester only as
+// sponsorDecides allows. Under a module rule, ruleEligible decides. Who has no vote
+// (hasVote) never may, and nobody may when the requester is no longer a member.
 func (e evaluator) canDecide(a Approval, user uuid.UUID) bool {
+	if _, asks := e.members[a.RequesterID]; !asks || !e.hasVote(user) {
+		return false
+	}
 	if a.Rule != "" {
 		ok, _ := e.ruleEligible(a, user)
 		return ok
 	}
-	if user != a.RequesterID && a.addedApprover(user, a.Step) {
+	if user == a.RequesterID {
+		return e.sponsorDecides(a)
+	}
+	if a.addedApprover(user, a.Step) {
 		return true
 	}
 	if a.Kind == KindPlan {
@@ -139,11 +172,12 @@ func (e evaluator) visible(a Approval, user uuid.UUID) bool {
 		a.addedApprover(user, -1) || a.voted(user)
 }
 
-// membersWhere returns the members keep accepts, by user id.
+// membersWhere returns the members keep accepts, by user id, never support: they
+// are who may decide or whom to tell.
 func (e evaluator) membersWhere(keep func(member) bool) []member {
 	var out []member
 	for _, m := range e.members {
-		if keep(m) {
+		if !m.Support && keep(m) {
 			out = append(out, m)
 		}
 	}
@@ -151,7 +185,10 @@ func (e evaluator) membersWhere(keep func(member) bool) []member {
 	return out
 }
 
-// approvers are the members who may decide a under t.
+// approvers are the members who may decide a, new and with terms t: the
+// approvers by policy, or a sponsor who decides alone.
 func (e evaluator) approvers(a Approval, t terms) []member {
-	return e.membersWhere(func(m member) bool { return canDecide(a, t, m.approver) })
+	return e.membersWhere(func(m member) bool {
+		return canDecide(a, t, m.approver) || (m.UserID == a.RequesterID && e.sponsorDecides(a))
+	})
 }

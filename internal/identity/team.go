@@ -126,7 +126,7 @@ func (s *Service) DeleteTeam(ctx context.Context, id uuid.UUID) error {
 // unknown team or a user outside the organization is ErrNotFound.
 func (s *Service) AddTeamMember(ctx context.Context, teamID, userID uuid.UUID) error {
 	return s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
-		changed, err := setTeamMember(ctx, newStore(tx), p.OrgID, teamID, userID, true)
+		changed, err := setTeamMember(ctx, tx, p.OrgID, teamID, userID, true)
 		if err != nil {
 			return err
 		}
@@ -140,7 +140,7 @@ func (s *Service) AddTeamMember(ctx context.Context, teamID, userID uuid.UUID) e
 // RemoveTeamMember removes a user from a team; a missing membership is ErrNotFound.
 func (s *Service) RemoveTeamMember(ctx context.Context, teamID, userID uuid.UUID) error {
 	return s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
-		changed, err := setTeamMember(ctx, newStore(tx), p.OrgID, teamID, userID, false)
+		changed, err := setTeamMember(ctx, tx, p.OrgID, teamID, userID, false)
 		if errors.Is(err, apperr.ErrNotFound) || err == nil && !changed {
 			return fmt.Errorf("team member not found: %w", apperr.ErrNotFound)
 		}
@@ -165,6 +165,7 @@ func (s *Service) UserTeams(ctx context.Context, orgID, userID uuid.UUID) ([]uui
 type OrgMember struct {
 	UserID  uuid.UUID
 	TeamIDs []uuid.UUID
+	Support bool // a temporary member of support
 }
 
 // OrgMembers returns every member of orgID by user id, each with its sorted team ids.
@@ -176,7 +177,7 @@ func (s *Service) OrgMembers(ctx context.Context, orgID uuid.UUID) ([]OrgMember,
 			return err
 		}
 		for _, r := range rows {
-			out = append(out, OrgMember{UserID: r.UserID, TeamIDs: r.TeamIds})
+			out = append(out, OrgMember{UserID: r.UserID, TeamIDs: r.TeamIds, Support: r.Support})
 		}
 		return nil
 	})

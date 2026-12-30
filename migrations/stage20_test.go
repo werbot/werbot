@@ -16,7 +16,8 @@ import (
 // TestMigrations20: credential.kind accepts api_key and rejects other unknown
 // kinds; 00320 goes down to 00281 dropping api_key rows and up again.
 func TestMigrations20(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -31,7 +32,7 @@ func TestMigrations20(t *testing.T) {
 	_, err := pool.Exec(ctx, "UPDATE credential SET kind = 'bogus' WHERE slot = 'primary'")
 	pgCode(t, err, "23514")
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)

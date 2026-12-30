@@ -2,7 +2,6 @@ package session
 
 import (
 	"bytes"
-	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -11,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +19,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/session/dbq"
@@ -64,28 +63,39 @@ type QuerylogIngestArgs struct {
 // Kind implements river.JobArgs.
 func (QuerylogIngestArgs) Kind() string { return "querylog.ingest" }
 
-// InsertOpts runs the job in the export queue, once per chunk, until it succeeds.
+// InsertOpts runs the job in the export queue, unless querylogQueue says
+// otherwise, once per chunk, until it succeeds.
 func (QuerylogIngestArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueExport, MaxAttempts: math.MaxInt16, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+}
+
+// querylogQueue is the queue of querylog.ingest for a recording in the store
+// kind. An own bucket can hang on each chunk, and there is no limit of chunks.
+func querylogQueue(kind string) string {
+	if isOwn(kind) {
+		return jobs.QueueQuerylogOwn
+	}
+	return jobs.QueueExport
 }
 
 // QuerylogWorker writes the lines of a querylog chunk to query_event.
 type QuerylogWorker struct {
 	river.WorkerDefaults[QuerylogIngestArgs]
+	chunkAccess
 	pool   *pgxpool.Pool
-	store  RecordingStore
 	logger *slog.Logger
 }
 
 // NewQuerylogWorker returns the querylog.ingest worker.
-func NewQuerylogWorker(pool *pgxpool.Pool, store RecordingStore, logger *slog.Logger) *QuerylogWorker {
-	return &QuerylogWorker{pool: pool, store: store, logger: logger}
+func NewQuerylogWorker(pool *pgxpool.Pool, stores Stores, keys *orgkey.Keys, logger *slog.Logger) *QuerylogWorker {
+	return &QuerylogWorker{chunkAccess: chunkAccess{stores, keys}, pool: pool, logger: logger}
 }
 
 // Work reads the recording row in one short transaction, the store outside
 // any, then inserts the rows and completes the job in one transaction, so a
 // retry never inserts a line twice (Ruling G12). A recording that is gone
-// (retention) leaves nothing to do.
+// (retention) leaves nothing to do. One that cannot be read, also for its data
+// key, fails the job, which River repeats until it can.
 func (w *QuerylogWorker) Work(ctx context.Context, job *river.Job[QuerylogIngestArgs]) error {
 	a := job.Args
 	var rec dbq.QuerylogRecordingRow
@@ -99,7 +109,14 @@ func (w *QuerylogWorker) Work(ctx context.Context, job *river.Job[QuerylogIngest
 	if err != nil {
 		return err
 	}
-	raw, err := w.ownedLines(ctx, a, rec)
+	chunks, err := w.reader(ctx, a.Org, a.SessionID, storedChunks{rec.Store, rec.EncVersion, rec.EncKey, rec.ChunkVersions})
+	if err != nil {
+		return err
+	}
+	// The server ends the session of a silent gateway, which goes on: what counts then is
+	// how long the next chunk is missing.
+	rec.Abandoned = rec.Abandoned && time.Since(job.CreatedAt) >= 24*time.Hour
+	raw, err := w.ownedLines(ctx, a, rec, chunks)
 	if err != nil {
 		return err
 	}
@@ -107,11 +124,13 @@ func (w *QuerylogWorker) Work(ctx context.Context, job *river.Job[QuerylogIngest
 	if skipped > 0 {
 		w.logger.Warn("querylog lines skipped", "session_id", a.SessionID, "chunk", a.Chunk, "skipped", skipped)
 	}
-	for i := range rows {
-		rows[i].OrgID, rows[i].SessionID = a.Org, a.SessionID
+	events, err := json.Marshal(rows)
+	if err != nil {
+		return err
 	}
 	return dbx.InOrg(ctx, w.pool, a.Org, uuid.Nil, func(tx pgx.Tx) error {
-		if _, err := dbq.New(tx).InsertQueryEvents(ctx, rows); err != nil {
+		arg := dbq.InsertQueryEventsParams{OrgID: a.Org, SessionID: a.SessionID, Events: events}
+		if _, err := dbq.New(tx).InsertQueryEvents(ctx, arg); err != nil {
 			return err
 		}
 		_, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
@@ -128,8 +147,8 @@ var lineStart = []byte(`{"t":`)
 // ownedLines returns the lines chunk a.Chunk owns (Ruling G1): its bytes
 // without a leading continuation of an earlier chunk's line, and with an
 // unterminated last line completed from the next chunks.
-func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow) ([]byte, error) {
-	raw, err := w.chunk(ctx, a, rec, a.Chunk)
+func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, chunks *chunkReader) ([]byte, error) {
+	raw, err := chunks.inflated(ctx, a.Chunk)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +160,7 @@ func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, r
 		raw = raw[i+1:]
 	}
 	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
-		return w.completeLine(ctx, a, rec, raw)
+		return w.completeLine(ctx, a, rec, chunks, raw)
 	}
 	return raw, nil
 }
@@ -150,12 +169,12 @@ func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, r
 // at most maxQuerylogLine bytes of the line. A missing next chunk snoozes the
 // job while the recording may still get it: the gateway uploads the rest of a
 // long line at recorder close and retries it through server outages. Once the
-// recording is finished (final_hash) or the session ended 24 h ago
-// (abandoned), the line is lost and dropped (Ruling T4-c).
-func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, raw []byte) ([]byte, error) {
+// recording is finished (final_hash), or the session ended and this chunk came
+// 24 h ago (abandoned), the line is lost and dropped (Ruling T4-c).
+func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, chunks *chunkReader, raw []byte) ([]byte, error) {
 	start := bytes.LastIndexByte(raw, '\n') + 1
 	for next := a.Chunk + 1; next < int(rec.Chunks); next++ {
-		more, err := w.chunk(ctx, a, rec, next)
+		more, err := chunks.inflated(ctx, next)
 		if err != nil {
 			return nil, err
 		}
@@ -173,14 +192,13 @@ func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs,
 	return raw[:start], nil
 }
 
-// chunk returns chunk seq at its stored version decompressed, at most maxReplayChunk bytes.
-func (w *QuerylogWorker) chunk(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, seq int) ([]byte, error) {
-	rc, err := w.store.Get(ctx, a.Org, a.SessionID, seq, chunkVersion(rec.ChunkVersions, seq))
+// inflated returns chunk seq decompressed, at most maxReplayChunk bytes.
+func (r *chunkReader) inflated(ctx context.Context, seq int) ([]byte, error) {
+	gz, err := r.read(ctx, seq)
 	if err != nil {
 		return nil, fmt.Errorf("recording store: %w", err)
 	}
-	defer rc.Close()
-	zr, err := gzip.NewReader(rc)
+	zr, err := gzip.NewReader(bytes.NewReader(gz))
 	if err != nil {
 		return nil, fmt.Errorf("recording chunk %d: %w", seq, err)
 	}
@@ -189,102 +207,4 @@ func (w *QuerylogWorker) chunk(ctx context.Context, a QuerylogIngestArgs, rec db
 		err = errChunkTooLarge
 	}
 	return b, err
-}
-
-// querylogLine is the part of a querylog line query_event keeps (D §4.4).
-type querylogLine struct {
-	T          float64  `json:"t"` // seconds since the session start
-	Kind       string   `json:"kind"`
-	SQL        string   `json:"sql"`
-	Command    string   `json:"command"`
-	DB         string   `json:"db"`
-	Classes    []string `json:"classes"`
-	Tables     []string `json:"tables"`
-	Decision   string   `json:"decision"`
-	Rows       int64    `json:"rows"`
-	DurationUS int64    `json:"duration_us"`
-	Error      string   `json:"error"`
-}
-
-// maxLineSeconds keeps t inside time.Duration.
-var maxLineSeconds = time.Duration(math.MaxInt64).Seconds()
-
-// decodeLine decodes the fields of line in order until the first one that
-// does not decode: all of a whole line, the leading ones of a head cut at
-// maxQuerylogLine (a cut value is left out). A value that ends the input is
-// cut: a whole line closes with '}', and a number cut at the end still
-// decodes. whole reports that every field decoded up to the closing brace.
-func decodeLine(line []byte) (l querylogLine, whole bool) {
-	fields := map[string]any{"t": &l.T, "kind": &l.Kind, "sql": &l.SQL, "command": &l.Command, "db": &l.DB,
-		"classes": &l.Classes, "tables": &l.Tables, "decision": &l.Decision, "rows": &l.Rows,
-		"duration_us": &l.DurationUS, "error": &l.Error}
-	d := json.NewDecoder(bytes.NewReader(line))
-	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
-		return querylogLine{}, false
-	}
-	for d.More() {
-		key, err := d.Token()
-		var v json.RawMessage
-		if err != nil || d.Decode(&v) != nil || d.InputOffset() >= int64(len(line)) {
-			return l, false
-		}
-		if dst, ok := fields[fmt.Sprint(key)]; ok && json.Unmarshal(v, dst) != nil {
-			return l, false
-		}
-	}
-	tok, err := d.Token()
-	return l, err == nil && tok == json.Delim('}')
-}
-
-// truncatedError is the error of a row from a cut line: e, if any, then lineTruncated.
-func truncatedError(e string) string {
-	if e == "" {
-		return lineTruncated
-	}
-	return e + "; " + lineTruncated
-}
-
-// parseQuerylogChunk returns a row per line of raw, the session started at
-// startedAt; a line without a kind (not JSON or none decoded) or with a t out
-// of range is skipped and counted, a line that does not decode whole gets
-// lineTruncated in error. OrgID and SessionID are left for the caller.
-func parseQuerylogChunk(raw []byte, startedAt time.Time) (rows []dbq.InsertQueryEventsParams, skipped int) {
-	for line := range bytes.SplitSeq(raw, []byte("\n")) {
-		if len(line) == 0 {
-			continue
-		}
-		l, whole := decodeLine(line)
-		kind := ""
-		if math.Abs(l.T) < maxLineSeconds {
-			kind = pgText(l.Kind)
-		}
-		if kind == "" {
-			skipped++
-			continue
-		}
-		if !whole {
-			l.Error = truncatedError(l.Error)
-		}
-		text := pgText(cmp.Or(l.SQL, l.Command))
-		rows = append(rows, dbq.InsertQueryEventsParams{
-			T: startedAt.Add(time.Duration(l.T * float64(time.Second))), Kind: kind,
-			Text: strings.ToValidUTF8(text[:min(len(text), MaxQueryText)], ""), Db: pgText(l.DB),
-			Classes: pgTexts(l.Classes), Tables: pgTexts(l.Tables), Decision: pgText(l.Decision),
-			Rows: l.Rows, DurationUs: l.DurationUS, Error: pgText(l.Error),
-		})
-	}
-	return rows, skipped
-}
-
-// pgText is s without NUL, which Postgres text refuses: a line holding one
-// must not fail its chunk's job forever. Decoded JSON is valid UTF-8.
-func pgText(s string) string { return strings.ReplaceAll(s, "\x00", "") }
-
-// pgTexts is pgText of each of ss, never nil (the array columns are NOT NULL).
-func pgTexts(ss []string) []string {
-	out := make([]string, len(ss))
-	for i, s := range ss {
-		out[i] = pgText(s)
-	}
-	return out
 }

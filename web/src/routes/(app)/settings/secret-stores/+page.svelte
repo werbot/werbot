@@ -4,7 +4,7 @@
 	import { Code, ConnectError } from '@connectrpc/connect';
 	import { Button, Drawer, EmptyState, MenuItem, Modal, Skeleton, Table, toast, type SelectOption } from '#lib/ui/index.js';
 	import { gateways, secretStores } from '#lib/api.js';
-	import { failToast, serverText } from '#lib/errors.js';
+	import { failToast, orgStateText, serverText } from '#lib/errors.js';
 	import type { SecretStore, SecretStoreKind } from '#lib/gen/werbot/v1/secret_store_pb.js';
 	import CellLead from '#lib/CellLead.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
@@ -75,7 +75,7 @@
 			await secretStores.deleteSecretStore({ id: s.id });
 			toast({ tone: 'success', text: m.common_deleted() });
 		} catch (e) {
-			failToast(ConnectError.from(e).code === Code.FailedPrecondition ? m.secretstores_delete_in_use() : e);
+			failToast(orgStateText(e) || (ConnectError.from(e).code === Code.FailedPrecondition ? m.secretstores_delete_in_use() : e));
 		}
 		await load();
 	}

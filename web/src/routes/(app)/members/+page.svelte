@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { activeTab, tabLinks } from '#lib/tabs.js';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { Button, Chip, EmptyState, Modal, Skeleton, Table, Tabs, FilledField, Tooltip, toast, type SelectOption } from '#lib/ui/index.js';
+	import { Badge, Button, Chip, EmptyState, Modal, Skeleton, Table, Tabs, FilledField, Tooltip, toast, type SelectOption } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { members, teams as teamsApi } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
@@ -12,11 +12,12 @@
 	import type { Team } from '#lib/gen/werbot/v1/team_pb.js';
 	import MemberDrawer from '#lib/members/MemberDrawer.svelte';
 	import RoleLabel from '#lib/members/RoleLabel.svelte';
-	import { memberStatus } from '#lib/members/status.js';
+	import { memberStatus, supportUntil } from '#lib/members/status.js';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -133,6 +134,7 @@
 			{/snippet}
 			{#each list as member (member.user?.id)}
 				{@const status = memberStatus(member)}
+				{@const until = supportUntil(member, page.data.session)}
 				<tr>
 					<td>
 						<CellLead icon="person" avatar={member.user?.login}>
@@ -144,7 +146,10 @@
 					<td>
 						<span class="role">
 							<RoleLabel role={member.role} />
-							{#if status.disabled}
+							{#if until}<Badge tone="upcoming">{until}</Badge>{/if}
+							{#if status.removing}
+								<Chip size={20}>{m.members_status_removing()}</Chip>
+							{:else if status.disabled}
 								<Tooltip text={m.members_disabled_reason({ reason: status.reason })}><Chip size={20}>{m.members_status_disabled()}</Chip></Tooltip>
 							{/if}
 						</span>
@@ -210,6 +215,7 @@
 
 <Modal open={removing !== null} onclose={() => (removing = null)} title={m.members_remove()}>
 	<p>{m.members_remove_confirm()}</p>
+	<FrozenNote />
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (removing = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={remove}>{m.members_remove()}</Button>

@@ -1,0 +1,71 @@
+# Additions of the TestUpgradeSealedSecrets* tests to the upgrade stand, the third
+# compose file: relative paths start at deploy/. STAND_DIR is the directory
+# startFakes writes (test CA, proxy.conf, keys of catarget). The harness sets
+# WERBOT_SECRET_KEY_PREVIOUS and SERVER2_VERSION. Test-only values.
+services:
+  werbot:
+    environment:
+      SSL_CERT_FILE: /stand/ca.pem # Go's roots: the stand CA only
+      WERBOT_SECRET_KEY_PREVIOUS: ${WERBOT_SECRET_KEY_PREVIOUS:-}
+    volumes: ["${STAND_DIR:-.}:/stand:ro"]
+    networks: [default, fakes]
+
+  gateway: { networks: [fakes] } # the MCP upstream
+
+  sshtarget: { networks: [default] } # the built-in gateways reach it too
+
+  server2: # another server, with a built-in gateway: of the old release unless SERVER2_VERSION says otherwise
+    image: ghcr.io/werbot/werbot:${SERVER2_VERSION:-${UPGRADE_FROM:-v1.2.0}}
+    command: ["server", "--with-gateway"]
+    stop_grace_period: 90s
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      WERBOT_DATABASE_URL: postgres://werbot:${POSTGRES_PASSWORD}@postgres:5432/werbot?sslmode=disable
+      WERBOT_SECRET_KEY: ${WERBOT_SECRET_KEY}
+      WERBOT_SECRET_KEY_PREVIOUS: ${WERBOT_SECRET_KEY_PREVIOUS:-}
+      WERBOT_PUBLIC_URL: http://werbot:8080
+      SSL_CERT_FILE: /stand/ca.pem
+    ports: ["127.0.0.1::8080", "127.0.0.1::2222"]
+    volumes: ["server2-data:/var/lib/werbot", "${STAND_DIR:-.}:/stand:ro"]
+    networks: [default, fakes]
+    healthcheck: { test: ["CMD", "/werbot-server", "healthcheck"], interval: 10s, timeout: 5s, retries: 6, start_period: 30s }
+
+  newgateway: # an instance that joins pool edge after the upgrade: it gets the pool host key from the server
+    image: ghcr.io/werbot/werbot:candidate
+    command: ["gateway", "--insecure-enroll"]
+    stop_grace_period: 40s
+    environment:
+      WERBOT_GATEWAY_SERVER_URL: http://werbot:8080
+      WERBOT_GATEWAY_JOIN_TOKEN: ${NEW_JOIN_TOKEN:-}
+    ports: ["127.0.0.1::2222"]
+    networks: [default, private]
+
+  catarget: # sshd that takes no passwords: a certificate of the target CA or the key of authorized_keys
+    build: { context: ../test/sshd, args: { BASE: "debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0" } }
+    image: werbot-upgrade-sshd:test
+    command: ["/usr/sbin/sshd", "-D", "-e", "-o", "PasswordAuthentication=no", "-o", "PerSourcePenalties=no", "-o", "StrictModes=no",
+      "-o", "TrustedUserCAKeys=/stand/target_ca.pub", "-o", "AuthorizedKeysFile=/stand/authorized_keys"]
+    volumes: ["${STAND_DIR:-.}:/stand:ro"]
+    networks: [private]
+
+  openbao: # dev mode, in memory
+    image: quay.io/openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f
+    command: ["server", "-dev", "-dev-root-token-id=root", "-dev-listen-address=0.0.0.0:8200"]
+    environment: { BAO_ADDR: "http://127.0.0.1:8200", BAO_TOKEN: root } # bao in the container
+    healthcheck: { test: ["CMD", "bao", "status"], interval: 1s, timeout: 3s, retries: 30 }
+    networks: [private]
+
+  fakes: # passes TLS on to the fakes in the test process; servers call an MCP authorization server only at a public address
+    image: nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94
+    command: ["nginx", "-g", "daemon off;", "-c", "/stand/proxy.conf"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["${STAND_DIR:-.}:/stand:ro"]
+    networks:
+      default: {}
+      fakes: { aliases: [mcp.werbot.test, idp.werbot.test, hook.werbot.test, hook2.werbot.test, llm.werbot.test] }
+
+networks:
+  # a subnet outside every special-purpose range, as cimdnet of test/cluster; internal: nothing leaves the host
+  fakes: { internal: true, ipam: { config: [{ subnet: 11.0.1.0/24 }] } }
+
+volumes: { server2-data: {} }

@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -165,9 +164,7 @@ func (b *bench) clientCert(t *testing.T, cn string) (tls.Certificate, string) {
 
 func (b *bench) metric(t *testing.T) string {
 	t.Helper()
-	rec := httptest.NewRecorder()
-	b.reg.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	return rec.Body.String()
+	return scrape(b.reg)
 }
 
 // conn is an open Connect stream read by a background goroutine.

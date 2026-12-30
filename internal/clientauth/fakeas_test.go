@@ -35,6 +35,7 @@ type fakeAS struct {
 	srv            *httptest.Server
 	ca             ssh.Signer
 	userID, orgID  uuid.UUID
+	orgName        string // name of orgID in GetSession
 	authorizeQuery url.Values
 
 	mu            sync.Mutex
@@ -45,10 +46,13 @@ type fakeAS struct {
 	refresh       string
 	lastBearer    string
 	revoked       string
+	revokes       []string      // every revoked token, in order
 	authorizeErr  string        // non-empty: /oauth/authorize answers with this error
 	refreshErr    string        // non-empty: refresh grants answer with this error
+	refreshErrs   []string      // answers to refresh grants before refreshErr
 	refreshDelay  time.Duration // widens the race window of concurrent refreshes
 	deviceReplies []string      // device grant answers in order; "" issues tokens
+	codeReplies   []string      // answers to the exchanges of a code before the one that issues tokens
 	certFail      bool          // IssueUserCert answers Unavailable
 	certSkew      time.Duration // server clock ahead of the client
 }
@@ -115,7 +119,11 @@ func (as *fakeAS) issue(w http.ResponseWriter) {
 }
 
 func oauthErr(w http.ResponseWriter, code string) {
-	writeJSON(w, http.StatusBadRequest, map[string]string{"error": code})
+	status := http.StatusBadRequest
+	if code == codeBusy {
+		status = http.StatusServiceUnavailable
+	}
+	writeJSON(w, status, map[string]string{"error": code})
 }
 
 func (as *fakeAS) token(w http.ResponseWriter, r *http.Request) {
@@ -134,10 +142,22 @@ func (as *fakeAS) token(w http.ResponseWriter, r *http.Request) {
 			oauthErr(w, "invalid_grant")
 			return
 		}
+		if len(as.codeReplies) > 0 {
+			reply := as.codeReplies[0]
+			as.codeReplies = as.codeReplies[1:]
+			oauthErr(w, reply)
+			return
+		}
 		as.issue(w)
 	case "refresh_token":
 		as.calls["refresh"]++
 		time.Sleep(as.refreshDelay)
+		if len(as.refreshErrs) > 0 {
+			reply := as.refreshErrs[0]
+			as.refreshErrs = as.refreshErrs[1:]
+			oauthErr(w, reply)
+			return
+		}
 		if as.refreshErr != "" || r.PostForm.Get("refresh_token") != as.refresh {
 			oauthErr(w, cmp.Or(as.refreshErr, "invalid_grant"))
 			return
@@ -175,6 +195,7 @@ func (as *fakeAS) revoke(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	as.mu.Lock()
 	as.revoked = r.PostForm.Get("token") + " " + r.PostForm.Get("token_type_hint")
+	as.revokes = append(as.revokes, r.PostForm.Get("token"))
 	as.mu.Unlock()
 	w.WriteHeader(http.StatusOK)
 }
@@ -196,7 +217,7 @@ func (as *fakeAS) GetSession(_ context.Context, req *connect.Request[werbotv1.Ge
 	}
 	return connect.NewResponse(&werbotv1.GetSessionResponse{
 		User:         &werbotv1.User{Id: as.userID.String(), Login: "alice"},
-		Organization: &werbotv1.Organization{Id: as.orgID.String()},
+		Organization: &werbotv1.Organization{Id: as.orgID.String(), Name: as.orgName},
 	}), nil
 }
 

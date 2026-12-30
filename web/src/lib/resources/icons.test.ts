@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { resolveIcon } from '#lib/ui/icons.js';
 import type { ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
-import { categoryIcon, categoryLabel, groupTypes, typeIcon } from './icons.js';
+import { categoryIcon, categoryLabel, groupTypes, resourceTypeIcon, typeIcon } from './icons.js';
 
 const t = (name: string, category: string) => ({ name, category }) as ResourceType;
 
@@ -27,4 +27,15 @@ test('every mapped icon exists and unknown names fall back', () => {
 test('categoryLabel names known categories and falls back to the raw name', () => {
 	expect(categoryLabel('servers')).toBe('Servers');
 	expect(categoryLabel('mainframes')).toBe('mainframes');
+});
+
+test('the kubernetes icon is its own: no type, category or preset shows it', () => {
+	const icon = typeIcon('kubernetes');
+	expect(resolveIcon(icon)).toBeDefined();
+	const others = [
+		...['ssh', 'tcp', 'telnet', 'udp', 'postgres', 'mysql', 'site', 'nope'].map(typeIcon),
+		...['servers', 'databases', 'applications', 'desktops', 'containers', 'clouds'].map(categoryIcon),
+		...['portainer', 'rancher', 'headlamp', 'netbox', 'hetzner'].map((name) => resourceTypeIcon({ name, baseType: 'site', icon: '', presetId: 'builtin:' + name }))
+	];
+	expect(others).not.toContain(icon);
 });

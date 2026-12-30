@@ -29,7 +29,7 @@ func TestLicensesLoadTampered(t *testing.T) {
 	require.True(t, enforce && configure)
 	require.NotContains(t, e.logs.String(), "license invalid")
 
-	_, err = e.pool.Exec(ctx, "UPDATE license SET payload = payload || '\\x20'::bytea")
+	_, err = e.sys.Exec(ctx, "UPDATE license SET payload = payload || '\\x20'::bytea")
 	require.NoError(t, err)
 	require.NoError(t, e.lic.Load(ctx))
 	assert.Equal(t, license.StatusNone, e.lic.Current().Status, "a payload edited in the database")
@@ -40,7 +40,7 @@ func TestLicensesLoadTampered(t *testing.T) {
 	// A correctly signed license of another installation, written around the API.
 	_, payload, sig, err := license.Parse(e.token(t, func(p *license.Payload) { p.Aud = uuid.NewString() }))
 	require.NoError(t, err)
-	_, err = e.pool.Exec(ctx, "UPDATE license SET payload = $1, signature = $2", payload, sig)
+	_, err = e.sys.Exec(ctx, "UPDATE license SET payload = $1, signature = $2", payload, sig)
 	require.NoError(t, err)
 	require.NoError(t, e.lic.Load(ctx))
 	assert.Equal(t, license.StatusNone, e.lic.Current().Status, "a license of another installation")

@@ -72,11 +72,65 @@ func (SessionStatus) EnumDescriptor() ([]byte, []int) {
 	return file_werbot_v1_session_proto_rawDescGZIP(), []int{0}
 }
 
+type TerminateOutcome int32
+
+const (
+	TerminateOutcome_TERMINATE_OUTCOME_UNSPECIFIED TerminateOutcome = 0
+	TerminateOutcome_TERMINATE_OUTCOME_ENDED       TerminateOutcome = 1 // the gateway has ended the session
+	// The gateway is away or has not confirmed the end yet. It gets the request as soon as
+	// it is back, and again until the session has ended.
+	TerminateOutcome_TERMINATE_OUTCOME_PENDING TerminateOutcome = 2
+)
+
+// Enum value maps for TerminateOutcome.
+var (
+	TerminateOutcome_name = map[int32]string{
+		0: "TERMINATE_OUTCOME_UNSPECIFIED",
+		1: "TERMINATE_OUTCOME_ENDED",
+		2: "TERMINATE_OUTCOME_PENDING",
+	}
+	TerminateOutcome_value = map[string]int32{
+		"TERMINATE_OUTCOME_UNSPECIFIED": 0,
+		"TERMINATE_OUTCOME_ENDED":       1,
+		"TERMINATE_OUTCOME_PENDING":     2,
+	}
+)
+
+func (x TerminateOutcome) Enum() *TerminateOutcome {
+	p := new(TerminateOutcome)
+	*p = x
+	return p
+}
+
+func (x TerminateOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TerminateOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_werbot_v1_session_proto_enumTypes[1].Descriptor()
+}
+
+func (TerminateOutcome) Type() protoreflect.EnumType {
+	return &file_werbot_v1_session_proto_enumTypes[1]
+}
+
+func (x TerminateOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TerminateOutcome.Descriptor instead.
+func (TerminateOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_werbot_v1_session_proto_rawDescGZIP(), []int{1}
+}
+
 type Recording struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Chunks        int32                  `protobuf:"varint,1,opt,name=chunks,proto3" json:"chunks,omitempty"`
-	Bytes         int64                  `protobuf:"varint,2,opt,name=bytes,proto3" json:"bytes,omitempty"`
-	Finished      bool                   `protobuf:"varint,3,opt,name=finished,proto3" json:"finished,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Chunks   int32                  `protobuf:"varint,1,opt,name=chunks,proto3" json:"chunks,omitempty"`
+	Bytes    int64                  `protobuf:"varint,2,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	Finished bool                   `protobuf:"varint,3,opt,name=finished,proto3" json:"finished,omitempty"`
+	// Some of its chunks were deleted when its retention ended, before it had to stay,
+	// for example because of a legal hold.
+	Incomplete    bool `protobuf:"varint,4,opt,name=incomplete,proto3" json:"incomplete,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -132,33 +186,49 @@ func (x *Recording) GetFinished() bool {
 	return false
 }
 
+func (x *Recording) GetIncomplete() bool {
+	if x != nil {
+		return x.Incomplete
+	}
+	return false
+}
+
 // Session ids of a deleted user, resource or gateway are empty.
 type Session struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	UserLogin     string                 `protobuf:"bytes,3,opt,name=user_login,json=userLogin,proto3" json:"user_login,omitempty"`
-	ResourceId    string                 `protobuf:"bytes,4,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	ResourceName  string                 `protobuf:"bytes,5,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
-	GatewayId     string                 `protobuf:"bytes,6,opt,name=gateway_id,json=gatewayId,proto3" json:"gateway_id,omitempty"`
-	ClientIp      string                 `protobuf:"bytes,7,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
-	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
-	EndedAt       *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
-	EndReason     string                 `protobuf:"bytes,10,opt,name=end_reason,json=endReason,proto3" json:"end_reason,omitempty"`
-	Recording     *Recording             `protobuf:"bytes,11,opt,name=recording,proto3" json:"recording,omitempty"`
-	Kind          string                 `protobuf:"bytes,12,opt,name=kind,proto3" json:"kind,omitempty"` // terminal | exec | stream | datagram
-	Target        string                 `protobuf:"bytes,13,opt,name=target,proto3" json:"target,omitempty"`
-	BytesUp       int64                  `protobuf:"varint,14,opt,name=bytes_up,json=bytesUp,proto3" json:"bytes_up,omitempty"`
-	BytesDown     int64                  `protobuf:"varint,15,opt,name=bytes_down,json=bytesDown,proto3" json:"bytes_down,omitempty"`
-	DatagramsUp   int64                  `protobuf:"varint,16,opt,name=datagrams_up,json=datagramsUp,proto3" json:"datagrams_up,omitempty"`
-	DatagramsDown int64                  `protobuf:"varint,17,opt,name=datagrams_down,json=datagramsDown,proto3" json:"datagrams_down,omitempty"`
-	Command       string                 `protobuf:"bytes,18,opt,name=command,proto3" json:"command,omitempty"`                               // exec only; cut at 64 KiB
-	Classes       []string               `protobuf:"bytes,19,rep,name=classes,proto3" json:"classes,omitempty"`                               // exec only: read | write | destructive | privilege | secrets | egress | opaque
-	Front         string                 `protobuf:"bytes,20,opt,name=front,proto3" json:"front,omitempty"`                                   // ssh | web
-	Live          bool                   `protobuf:"varint,21,opt,name=live,proto3" json:"live,omitempty"`                                    // an open terminal session that can be watched or terminated
-	Queries       int64                  `protobuf:"varint,22,opt,name=queries,proto3" json:"queries,omitempty"`                              // querylog lines of the session; output only
-	RecordFormat  string                 `protobuf:"bytes,23,opt,name=record_format,json=recordFormat,proto3" json:"record_format,omitempty"` // asciicast | querylog; empty without a recording; output only
-	Paths         []string               `protobuf:"bytes,25,rep,name=paths,proto3" json:"paths,omitempty"`                                   // paths the command touched; output only
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	UserId           string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserLogin        string                 `protobuf:"bytes,3,opt,name=user_login,json=userLogin,proto3" json:"user_login,omitempty"`
+	ResourceId       string                 `protobuf:"bytes,4,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ResourceName     string                 `protobuf:"bytes,5,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
+	GatewayId        string                 `protobuf:"bytes,6,opt,name=gateway_id,json=gatewayId,proto3" json:"gateway_id,omitempty"`
+	ClientIp         string                 `protobuf:"bytes,7,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
+	StartedAt        *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	EndedAt          *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	EndReason        string                 `protobuf:"bytes,10,opt,name=end_reason,json=endReason,proto3" json:"end_reason,omitempty"`
+	Recording        *Recording             `protobuf:"bytes,11,opt,name=recording,proto3" json:"recording,omitempty"`
+	Kind             string                 `protobuf:"bytes,12,opt,name=kind,proto3" json:"kind,omitempty"` // terminal | exec | stream | datagram
+	Target           string                 `protobuf:"bytes,13,opt,name=target,proto3" json:"target,omitempty"`
+	BytesUp          int64                  `protobuf:"varint,14,opt,name=bytes_up,json=bytesUp,proto3" json:"bytes_up,omitempty"`
+	BytesDown        int64                  `protobuf:"varint,15,opt,name=bytes_down,json=bytesDown,proto3" json:"bytes_down,omitempty"`
+	DatagramsUp      int64                  `protobuf:"varint,16,opt,name=datagrams_up,json=datagramsUp,proto3" json:"datagrams_up,omitempty"`
+	DatagramsDown    int64                  `protobuf:"varint,17,opt,name=datagrams_down,json=datagramsDown,proto3" json:"datagrams_down,omitempty"`
+	Command          string                 `protobuf:"bytes,18,opt,name=command,proto3" json:"command,omitempty"`                                             // exec only; cut at 64 KiB
+	Classes          []string               `protobuf:"bytes,19,rep,name=classes,proto3" json:"classes,omitempty"`                                             // exec only: read | write | destructive | privilege | secrets | egress | opaque | admin
+	Front            string                 `protobuf:"bytes,20,opt,name=front,proto3" json:"front,omitempty"`                                                 // ssh | web
+	Live             bool                   `protobuf:"varint,21,opt,name=live,proto3" json:"live,omitempty"`                                                  // an open terminal session that can be watched or terminated
+	Queries          int64                  `protobuf:"varint,22,opt,name=queries,proto3" json:"queries,omitempty"`                                            // querylog lines of the session; output only
+	RecordFormat     string                 `protobuf:"bytes,23,opt,name=record_format,json=recordFormat,proto3" json:"record_format,omitempty"`               // asciicast | querylog; empty without a recording; output only
+	ParentId         string                 `protobuf:"bytes,24,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`                           // the session this child (an exec or a terminal inside another session) runs in; empty for any other
+	Paths            []string               `protobuf:"bytes,25,rep,name=paths,proto3" json:"paths,omitempty"`                                                 // paths the command touched; output only
+	TextHidden       bool                   `protobuf:"varint,26,opt,name=text_hidden,json=textHidden,proto3" json:"text_hidden,omitempty"`                    // command is empty because support access does not show the commands of others; output only
+	SupportRequestId string                 `protobuf:"bytes,27,opt,name=support_request_id,json=supportRequestId,proto3" json:"support_request_id,omitempty"` // the support access request of a session of support; empty for a member; output only
+	// The gateway of the session is silent, so the server ended the session with
+	// gateway_lost, but the gateway may still run it: it counts as active and can be
+	// terminated. Output only.
+	GatewayAway bool `protobuf:"varint,28,opt,name=gateway_away,json=gatewayAway,proto3" json:"gateway_away,omitempty"`
+	// Somebody asked to end the session, and its gateway has not ended it yet. Output only.
+	EndRequested  bool `protobuf:"varint,29,opt,name=end_requested,json=endRequested,proto3" json:"end_requested,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -354,6 +424,13 @@ func (x *Session) GetRecordFormat() string {
 	return ""
 }
 
+func (x *Session) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
 func (x *Session) GetPaths() []string {
 	if x != nil {
 		return x.Paths
@@ -361,15 +438,45 @@ func (x *Session) GetPaths() []string {
 	return nil
 }
 
+func (x *Session) GetTextHidden() bool {
+	if x != nil {
+		return x.TextHidden
+	}
+	return false
+}
+
+func (x *Session) GetSupportRequestId() string {
+	if x != nil {
+		return x.SupportRequestId
+	}
+	return ""
+}
+
+func (x *Session) GetGatewayAway() bool {
+	if x != nil {
+		return x.GatewayAway
+	}
+	return false
+}
+
+func (x *Session) GetEndRequested() bool {
+	if x != nil {
+		return x.EndRequested
+	}
+	return false
+}
+
 type ListSessionsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	ResourceId    string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	From          *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
-	To            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
-	Status        SessionStatus          `protobuf:"varint,5,opt,name=status,proto3,enum=werbot.v1.SessionStatus" json:"status,omitempty"`
-	Page          int32                  `protobuf:"varint,6,opt,name=page,proto3" json:"page,omitempty"`
-	PageSize      int32                  `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // above 200 is clamped to 200
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	UserId     string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	ResourceId string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	From       *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
+	To         *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
+	Status     SessionStatus          `protobuf:"varint,5,opt,name=status,proto3,enum=werbot.v1.SessionStatus" json:"status,omitempty"`
+	Page       int32                  `protobuf:"varint,6,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize   int32                  `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // above 200 is clamped to 200
+	// only the children of this session; empty: every session, children included
+	ParentId      string `protobuf:"bytes,8,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -453,11 +560,19 @@ func (x *ListSessionsRequest) GetPageSize() int32 {
 	return 0
 }
 
+func (x *ListSessionsRequest) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
 type ListSessionsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sessions      []*Session             `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
-	NextPage      int32                  `protobuf:"varint,2,opt,name=next_page,json=nextPage,proto3" json:"next_page,omitempty"` // 0: no further pages
-	Total         int32                  `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`                       // sessions matching the filter; 0 on a page past the last
+	NextPage      int32                  `protobuf:"varint,2,opt,name=next_page,json=nextPage,proto3" json:"next_page,omitempty"`          // 0: no further pages
+	Total         int32                  `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`                                // sessions matching the filter; 0 on a page past the last
+	GatewayAway   int32                  `protobuf:"varint,4,opt,name=gateway_away,json=gatewayAway,proto3" json:"gateway_away,omitempty"` // sessions of total with gateway_away; 0 on a page past the last
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -509,6 +624,13 @@ func (x *ListSessionsResponse) GetNextPage() int32 {
 func (x *ListSessionsResponse) GetTotal() int32 {
 	if x != nil {
 		return x.Total
+	}
+	return 0
+}
+
+func (x *ListSessionsResponse) GetGatewayAway() int32 {
+	if x != nil {
+		return x.GatewayAway
 	}
 	return 0
 }
@@ -751,6 +873,7 @@ func (x *TerminateSessionRequest) GetReason() string {
 
 type TerminateSessionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Outcome       TerminateOutcome       `protobuf:"varint,1,opt,name=outcome,proto3,enum=werbot.v1.TerminateOutcome" json:"outcome,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -783,6 +906,13 @@ func (x *TerminateSessionResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use TerminateSessionResponse.ProtoReflect.Descriptor instead.
 func (*TerminateSessionResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_session_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *TerminateSessionResponse) GetOutcome() TerminateOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return TerminateOutcome_TERMINATE_OUTCOME_UNSPECIFIED
 }
 
 type ModerateSessionRequest struct {
@@ -879,11 +1009,14 @@ var File_werbot_v1_session_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_session_proto_rawDesc = "" +
 	"\n" +
-	"\x17werbot/v1/session.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"U\n" +
+	"\x17werbot/v1/session.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"u\n" +
 	"\tRecording\x12\x16\n" +
 	"\x06chunks\x18\x01 \x01(\x05R\x06chunks\x12\x14\n" +
 	"\x05bytes\x18\x02 \x01(\x03R\x05bytes\x12\x1a\n" +
-	"\bfinished\x18\x03 \x01(\bR\bfinished\"\xfb\x05\n" +
+	"\bfinished\x18\x03 \x01(\bR\bfinished\x12\x1e\n" +
+	"\n" +
+	"incomplete\x18\x04 \x01(\bR\n" +
+	"incomplete\"\xaf\a\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1d\n" +
@@ -914,8 +1047,14 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\x05front\x18\x14 \x01(\tR\x05front\x12\x12\n" +
 	"\x04live\x18\x15 \x01(\bR\x04live\x12\x18\n" +
 	"\aqueries\x18\x16 \x01(\x03R\aqueries\x12#\n" +
-	"\rrecord_format\x18\x17 \x01(\tR\frecordFormat\x12\x14\n" +
-	"\x05paths\x18\x19 \x03(\tR\x05paths\"\xc9\x02\n" +
+	"\rrecord_format\x18\x17 \x01(\tR\frecordFormat\x12\x1b\n" +
+	"\tparent_id\x18\x18 \x01(\tR\bparentId\x12\x14\n" +
+	"\x05paths\x18\x19 \x03(\tR\x05paths\x12\x1f\n" +
+	"\vtext_hidden\x18\x1a \x01(\bR\n" +
+	"textHidden\x12,\n" +
+	"\x12support_request_id\x18\x1b \x01(\tR\x10supportRequestId\x12!\n" +
+	"\fgateway_away\x18\x1c \x01(\bR\vgatewayAway\x12#\n" +
+	"\rend_requested\x18\x1d \x01(\bR\fendRequested\"\xf3\x02\n" +
 	"\x13ListSessionsRequest\x12$\n" +
 	"\auser_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\x12,\n" +
 	"\vresource_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
@@ -924,11 +1063,13 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\x02to\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12:\n" +
 	"\x06status\x18\x05 \x01(\x0e2\x18.werbot.v1.SessionStatusB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06status\x12 \n" +
 	"\x04page\x18\x06 \x01(\x05B\f\xbaH\t\x1a\a\x18\x80\xad\xe2\x04(\x00R\x04page\x12$\n" +
-	"\tpage_size\x18\a \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpageSize\"y\n" +
+	"\tpage_size\x18\a \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpageSize\x12(\n" +
+	"\tparent_id\x18\b \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\bparentId\"\x9c\x01\n" +
 	"\x14ListSessionsResponse\x12.\n" +
 	"\bsessions\x18\x01 \x03(\v2\x12.werbot.v1.SessionR\bsessions\x12\x1b\n" +
 	"\tnext_page\x18\x02 \x01(\x05R\bnextPage\x12\x14\n" +
-	"\x05total\x18\x03 \x01(\x05R\x05total\";\n" +
+	"\x05total\x18\x03 \x01(\x05R\x05total\x12!\n" +
+	"\fgateway_away\x18\x04 \x01(\x05R\vgatewayAway\";\n" +
 	"\x1fSessionServiceGetSessionRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"P\n" +
 	" SessionServiceGetSessionResponse\x12,\n" +
@@ -942,8 +1083,9 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\x17TerminateSessionRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x12\"\n" +
 	"\x06reason\x18\x02 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x06reason\"\x1a\n" +
-	"\x18TerminateSessionResponse\"2\n" +
+	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x06reason\"Q\n" +
+	"\x18TerminateSessionResponse\x125\n" +
+	"\aoutcome\x18\x01 \x01(\x0e2\x1b.werbot.v1.TerminateOutcomeR\aoutcome\"2\n" +
 	"\x16ModerateSessionRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"6\n" +
 	"\x17ModerateSessionResponse\x12\x1b\n" +
@@ -951,7 +1093,11 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\rSessionStatus\x12\x1e\n" +
 	"\x1aSESSION_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SESSION_STATUS_ACTIVE\x10\x01\x12\x18\n" +
-	"\x14SESSION_STATUS_ENDED\x10\x022\xd9\x03\n" +
+	"\x14SESSION_STATUS_ENDED\x10\x02*q\n" +
+	"\x10TerminateOutcome\x12!\n" +
+	"\x1dTERMINATE_OUTCOME_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17TERMINATE_OUTCOME_ENDED\x10\x01\x12\x1d\n" +
+	"\x19TERMINATE_OUTCOME_PENDING\x10\x022\xd9\x03\n" +
 	"\x0eSessionService\x12O\n" +
 	"\fListSessions\x12\x1e.werbot.v1.ListSessionsRequest\x1a\x1f.werbot.v1.ListSessionsResponse\x12e\n" +
 	"\n" +
@@ -974,48 +1120,50 @@ func file_werbot_v1_session_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_session_proto_rawDescData
 }
 
-var file_werbot_v1_session_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_werbot_v1_session_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_werbot_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_werbot_v1_session_proto_goTypes = []any{
 	(SessionStatus)(0),                       // 0: werbot.v1.SessionStatus
-	(*Recording)(nil),                        // 1: werbot.v1.Recording
-	(*Session)(nil),                          // 2: werbot.v1.Session
-	(*ListSessionsRequest)(nil),              // 3: werbot.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),             // 4: werbot.v1.ListSessionsResponse
-	(*SessionServiceGetSessionRequest)(nil),  // 5: werbot.v1.SessionServiceGetSessionRequest
-	(*SessionServiceGetSessionResponse)(nil), // 6: werbot.v1.SessionServiceGetSessionResponse
-	(*VerifyRecordingRequest)(nil),           // 7: werbot.v1.VerifyRecordingRequest
-	(*VerifyRecordingResponse)(nil),          // 8: werbot.v1.VerifyRecordingResponse
-	(*TerminateSessionRequest)(nil),          // 9: werbot.v1.TerminateSessionRequest
-	(*TerminateSessionResponse)(nil),         // 10: werbot.v1.TerminateSessionResponse
-	(*ModerateSessionRequest)(nil),           // 11: werbot.v1.ModerateSessionRequest
-	(*ModerateSessionResponse)(nil),          // 12: werbot.v1.ModerateSessionResponse
-	(*timestamppb.Timestamp)(nil),            // 13: google.protobuf.Timestamp
+	(TerminateOutcome)(0),                    // 1: werbot.v1.TerminateOutcome
+	(*Recording)(nil),                        // 2: werbot.v1.Recording
+	(*Session)(nil),                          // 3: werbot.v1.Session
+	(*ListSessionsRequest)(nil),              // 4: werbot.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),             // 5: werbot.v1.ListSessionsResponse
+	(*SessionServiceGetSessionRequest)(nil),  // 6: werbot.v1.SessionServiceGetSessionRequest
+	(*SessionServiceGetSessionResponse)(nil), // 7: werbot.v1.SessionServiceGetSessionResponse
+	(*VerifyRecordingRequest)(nil),           // 8: werbot.v1.VerifyRecordingRequest
+	(*VerifyRecordingResponse)(nil),          // 9: werbot.v1.VerifyRecordingResponse
+	(*TerminateSessionRequest)(nil),          // 10: werbot.v1.TerminateSessionRequest
+	(*TerminateSessionResponse)(nil),         // 11: werbot.v1.TerminateSessionResponse
+	(*ModerateSessionRequest)(nil),           // 12: werbot.v1.ModerateSessionRequest
+	(*ModerateSessionResponse)(nil),          // 13: werbot.v1.ModerateSessionResponse
+	(*timestamppb.Timestamp)(nil),            // 14: google.protobuf.Timestamp
 }
 var file_werbot_v1_session_proto_depIdxs = []int32{
-	13, // 0: werbot.v1.Session.started_at:type_name -> google.protobuf.Timestamp
-	13, // 1: werbot.v1.Session.ended_at:type_name -> google.protobuf.Timestamp
-	1,  // 2: werbot.v1.Session.recording:type_name -> werbot.v1.Recording
-	13, // 3: werbot.v1.ListSessionsRequest.from:type_name -> google.protobuf.Timestamp
-	13, // 4: werbot.v1.ListSessionsRequest.to:type_name -> google.protobuf.Timestamp
+	14, // 0: werbot.v1.Session.started_at:type_name -> google.protobuf.Timestamp
+	14, // 1: werbot.v1.Session.ended_at:type_name -> google.protobuf.Timestamp
+	2,  // 2: werbot.v1.Session.recording:type_name -> werbot.v1.Recording
+	14, // 3: werbot.v1.ListSessionsRequest.from:type_name -> google.protobuf.Timestamp
+	14, // 4: werbot.v1.ListSessionsRequest.to:type_name -> google.protobuf.Timestamp
 	0,  // 5: werbot.v1.ListSessionsRequest.status:type_name -> werbot.v1.SessionStatus
-	2,  // 6: werbot.v1.ListSessionsResponse.sessions:type_name -> werbot.v1.Session
-	2,  // 7: werbot.v1.SessionServiceGetSessionResponse.session:type_name -> werbot.v1.Session
-	3,  // 8: werbot.v1.SessionService.ListSessions:input_type -> werbot.v1.ListSessionsRequest
-	5,  // 9: werbot.v1.SessionService.GetSession:input_type -> werbot.v1.SessionServiceGetSessionRequest
-	7,  // 10: werbot.v1.SessionService.VerifyRecording:input_type -> werbot.v1.VerifyRecordingRequest
-	9,  // 11: werbot.v1.SessionService.TerminateSession:input_type -> werbot.v1.TerminateSessionRequest
-	11, // 12: werbot.v1.SessionService.ModerateSession:input_type -> werbot.v1.ModerateSessionRequest
-	4,  // 13: werbot.v1.SessionService.ListSessions:output_type -> werbot.v1.ListSessionsResponse
-	6,  // 14: werbot.v1.SessionService.GetSession:output_type -> werbot.v1.SessionServiceGetSessionResponse
-	8,  // 15: werbot.v1.SessionService.VerifyRecording:output_type -> werbot.v1.VerifyRecordingResponse
-	10, // 16: werbot.v1.SessionService.TerminateSession:output_type -> werbot.v1.TerminateSessionResponse
-	12, // 17: werbot.v1.SessionService.ModerateSession:output_type -> werbot.v1.ModerateSessionResponse
-	13, // [13:18] is the sub-list for method output_type
-	8,  // [8:13] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	3,  // 6: werbot.v1.ListSessionsResponse.sessions:type_name -> werbot.v1.Session
+	3,  // 7: werbot.v1.SessionServiceGetSessionResponse.session:type_name -> werbot.v1.Session
+	1,  // 8: werbot.v1.TerminateSessionResponse.outcome:type_name -> werbot.v1.TerminateOutcome
+	4,  // 9: werbot.v1.SessionService.ListSessions:input_type -> werbot.v1.ListSessionsRequest
+	6,  // 10: werbot.v1.SessionService.GetSession:input_type -> werbot.v1.SessionServiceGetSessionRequest
+	8,  // 11: werbot.v1.SessionService.VerifyRecording:input_type -> werbot.v1.VerifyRecordingRequest
+	10, // 12: werbot.v1.SessionService.TerminateSession:input_type -> werbot.v1.TerminateSessionRequest
+	12, // 13: werbot.v1.SessionService.ModerateSession:input_type -> werbot.v1.ModerateSessionRequest
+	5,  // 14: werbot.v1.SessionService.ListSessions:output_type -> werbot.v1.ListSessionsResponse
+	7,  // 15: werbot.v1.SessionService.GetSession:output_type -> werbot.v1.SessionServiceGetSessionResponse
+	9,  // 16: werbot.v1.SessionService.VerifyRecording:output_type -> werbot.v1.VerifyRecordingResponse
+	11, // 17: werbot.v1.SessionService.TerminateSession:output_type -> werbot.v1.TerminateSessionResponse
+	13, // 18: werbot.v1.SessionService.ModerateSession:output_type -> werbot.v1.ModerateSessionResponse
+	14, // [14:19] is the sub-list for method output_type
+	9,  // [9:14] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_session_proto_init() }
@@ -1028,7 +1176,7 @@ func file_werbot_v1_session_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_session_proto_rawDesc), len(file_werbot_v1_session_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,

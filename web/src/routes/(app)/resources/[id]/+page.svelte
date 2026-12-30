@@ -3,14 +3,20 @@
 	import { goto } from '$app/navigation';
 	import { anyIs, anyUnpack } from '@bufbuild/protobuf/wkt';
 	import { page } from '$app/state';
-	import { Badge, Banner, Button, InfoBlock, Skeleton, Tabs } from '#lib/ui/index.js';
+	import { Badge, Banner, Button, InfoBlock, PropertyRow, Skeleton, Tabs } from '#lib/ui/index.js';
 	import { gateways, resources } from '#lib/api.js';
+	import { isConsole } from '#lib/apps/console.js';
+	import { managesApps } from '#lib/apps/manage.js';
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
+	import type { OIDCClient } from '#lib/gen/werbot/v1/app_pb.js';
+	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { ConfigSchema as SshConfigSchema } from '#lib/gen/werbot/connector/ssh/v1/ssh_pb.js';
 	import { ConfigSchema as McpConfigSchema } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
+	import { connectHints } from '#lib/resources/connectHints.js';
+	import { warningLabel, warningTone } from '#lib/resources/kube.js';
 	import { mcpLocalPort } from '#lib/resources/forms/index.js';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
@@ -22,7 +28,11 @@
 	import HostKeyTab from '#lib/resources/HostKeyTab.svelte';
 	import RulesTab from '#lib/resources/RulesTab.svelte';
 	import SettingsTab from '#lib/resources/SettingsTab.svelte';
-	import { firstPort, launchHint } from '#lib/resources/presets.js';
+	import LaunchHint from '#lib/resources/LaunchHint.svelte';
+	import OidcClientCard from '#lib/resources/OidcClientCard.svelte';
+	import SamlIdpCard from '#lib/resources/SamlIdpCard.svelte';
+	import { firstPort, isBuiltinPreset, launchHint, presetOf } from '#lib/resources/presets.js';
+	import { clientOnly } from '#lib/gateways/relay.js';
 	import { hasTerminal, terminalHref } from '#lib/terminal/socket.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -30,35 +40,38 @@
 	let types = $state<ResourceType[]>([]);
 	let pool = $state<Gateway>();
 	let failed = $state(false);
+	// the OIDC client of an application, loaded by its card
+	let oidc = $state<OIDCClient | null>();
+	const manager = $derived(managesApps(page.data.session?.role, page.data.support));
+	// a cloud console: no gateway, so no health, and the SAML identity provider it trusts
+	const cloud = $derived(isConsole(resource?.type));
 	const tabOptions = $derived(resourceTabs(page.params.id ?? '', resource?.type));
 	// tools is a page of its own: ?tab=tools here falls back to settings
 	const tab = $derived(activeTab(page.url, tabOptions.filter((o) => o.value !== 'tools')));
 
-	const preset = $derived(resource?.presetId ? types.find((t) => t.presetId === resource?.presetId) : undefined);
+	const preset = $derived(resource ? presetOf(types, resource) : undefined);
 	const presetHint = $derived.by(() => {
 		if (!preset?.launchHint || !resource) return '';
-		return launchHint(preset.launchHint, '127.0.0.1', firstPort(resource.configJson) || preset.defaultPorts[0]?.port || 0);
+		const filled = launchHint(preset.launchHint, '127.0.0.1', firstPort(resource.configJson) || preset.defaultPorts[0]?.port || 0);
+		return filled.replaceAll('<resource>', resource.name);
 	});
-	// a pool with only a WebSocket URL has no ssh host to show
-	const wsOnly = $derived(!!pool?.wsUrl && !pool.sshAddress);
+	// a pool with no SSH address, only a WebSocket URL or the relay, has no ssh host to show
+	const wsOnly = $derived(clientOnly(pool));
 
 	// Connect hints by connector kinds: terminal or exec sessions, stream forwarding, datagram access.
 	const hints = $derived.by(() => {
 		const kinds = types.find((t) => t.name === resource?.type)?.kinds ?? [];
-		const args = { login: page.data.session?.user?.login ?? '', resource: resource?.name ?? '' };
 		// an ssh resource without port forwarding refuses every stream
 		const ssh = resource?.config && anyIs(resource.config, SshConfigSchema) ? anyUnpack(resource.config, SshConfigSchema) : undefined;
-		const stream = kinds.includes('stream') && (!ssh || ssh.portForwarding);
-		const out: string[] = [];
-		if (wsOnly) {
-			if (kinds.includes('terminal') || kinds.includes('exec')) out.push(m.resources_connect_hint_ws_ssh(args));
-			if (stream || kinds.includes('datagram')) out.push(m.resources_connect_hint_ws_connect(args));
-			return out;
-		}
-		if (kinds.includes('terminal') || kinds.includes('exec')) out.push(m.resources_connect_hint_terminal(args));
-		if (stream) out.push(m.resources_connect_hint_stream(args));
-		if (stream || kinds.includes('datagram')) out.push(m.resources_connect_hint_connect(args));
-		if (resource?.type === 'ssh') out.push(m.resources_connect_hint_sftp(args), m.resources_connect_hint_scp(args));
+		const out = connectHints({
+			login: page.data.session?.user?.login ?? '',
+			resource: resource?.name ?? '',
+			type: resource?.type ?? '',
+			kinds,
+			stream: kinds.includes('stream') && (!ssh || ssh.portForwarding),
+			wsOnly,
+			support: page.data.support
+		});
 		if (resource?.type === 'mysql') {
 			out.push(launchHint('mysql -h {host} -P {port} --ssl-mode=DISABLED', '127.0.0.1', 3306));
 			out.push(launchHint('mariadb -h {host} -P {port} --skip-ssl', '127.0.0.1', 3306));
@@ -91,8 +104,10 @@
 
 <PageHeader title={resource?.name ?? ''} breadcrumbs={[{ label: m.resources_title(), href: '/resources' }, { label: resource?.name ?? '' }]}>
 	{#snippet toolbar()}
-		{#if resource}<HealthDot health={resource.health} />{/if}
+		{#if resource && !cloud}<HealthDot health={resource.health} />{/if}
 		{#if preset}<Badge tone="accent">{m.resources_preset_badge({ name: preset.displayName || preset.name })}</Badge>{/if}
+		{#if resource?.headerSsoUnverified}<Badge tone="alert">{m.resources_site_header_sso_unverified()}</Badge>{/if}
+		{#if oidc && !oidc.pkce}<Badge tone="alert">{m.idp_oidc_pkce_off()}</Badge>{/if}
 		{#if resource && hasTerminal(types, resource.type)}
 			<Button scheme="g" variant="plain" size={40} onclick={() => goto(terminalHref(resource!.name))}>{m.terminal_open()}</Button>
 		{/if}
@@ -108,10 +123,24 @@
 		<Skeleton variant="rect" height={240} />
 	{:else if resource}
 		{#if resource.health?.error}<Banner tone="alert">{m.resources_health_error({ error: resource.health.error })}</Banner>{/if}
+		{#if resource.health?.version || resource.health?.warnings.length}
+			<div class="checks">
+				{#if resource.health.version}<PropertyRow label={m.resources_health_version()}>{resource.health.version}</PropertyRow>{/if}
+				<!-- by index: a gateway may repeat a code -->
+				{#each resource.health.warnings as code, i (i)}<Banner tone={warningTone(code)}>{warningLabel(code)}</Banner>{/each}
+			</div>
+		{/if}
 		{#if hints.length || presetHint}
 			<InfoBlock title={m.resources_connect_title()}>
 				{#each hints as h (h)}<div><code>{h}</code></div>{/each}
-				{#if presetHint}<div>{m.resources_launch_hint()}: <code>{presetHint}</code></div>{/if}
+				{#if preset && presetHint}
+					<!-- only a built-in hint carries a script after "#" -->
+					{#if isBuiltinPreset(preset)}
+						<LaunchHint hint={presetHint} />
+					{:else}
+						<div>{m.resources_launch_hint()}: <code>{presetHint}</code></div>
+					{/if}
+				{/if}
 			</InfoBlock>
 		{/if}
 		{#if tab === 'rules'}
@@ -122,7 +151,7 @@
 				{#if tab === 'settings'}
 					<SettingsTab bind:resource {types} />
 				{:else if tab === 'credentials'}
-					<CredentialsTab bind:resource type={types.find((t) => t.name === resource?.type)} />
+					<CredentialsTab bind:resource type={types.find((t) => t.name === resource?.type)} {preset} />
 				{:else if tab === 'access'}
 					<AccessTab {resource} />
 				{:else if tab === 'host_key'}
@@ -130,10 +159,22 @@
 				{/if}
 			</div>
 		{/if}
+		{#if manager && resource.type === 'site'}
+			<OidcClientCard resourceId={resource.id} visible={tab === 'settings'} bind:client={oidc} />
+		{/if}
+		{#if manager && cloud && tab === 'settings'}
+			<SamlIdpCard owner={page.data.session?.role === Role.OWNER} />
+		{/if}
 	{/if}
 </PageBody>
 
 <style>
+	.checks {
+		display: flex;
+		flex-direction: column;
+		gap: var(--miso-sp-08);
+	}
+
 	.card {
 		background: var(--miso-cont-top);
 		box-shadow: var(--miso-shadow-cont-minor-outline);

@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"slices"
 	"time"
 
@@ -24,14 +23,6 @@ const (
 	LockModeBestEffort = "best_effort"
 	LockModeStrict     = "strict"
 )
-
-var (
-	maskOutputModes = []string{"agents", "all", "none"}
-	requireMFAModes = []string{"off", "admins", "all"}
-	llmModelRE      = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{0,128}$`)
-)
-
-const maxLLMKeyBytes = 4096
 
 // OrgSettings is the org_setting row of one organization.
 type OrgSettings struct {
@@ -56,6 +47,16 @@ type OrgSettings struct {
 	// "llm_api_key" path ("" removes the key); reads leave it empty.
 	LLMAPIKey string
 	LLMKeySet bool // read-only: a sealed key is stored
+	// SSOEnforced lets members other than owners sign in to the organization
+	// only through its identity provider.
+	SSOEnforced bool
+	// SupportEmergencyAccess says whether support can start an emergency access
+	// without an owner: "allowed" | "disabled". Only an owner may change it.
+	SupportEmergencyAccess string
+	// MSPAccess says whether an owner approves each entry of an admin of the parent
+	// organization: "approval" | "standing". Only an owner may change it. Without a
+	// parent nobody enters, and it has no effect.
+	MSPAccess string
 }
 
 // LLMConfigured reports whether base URL, model and key are all set.
@@ -73,7 +74,8 @@ func settingsFromRow(r dbq.GetOrgSettingsRow) OrgSettings {
 		GrantDefaultTTL: sec(r.GrantDefaultTtlSecs), GrantMaxTTL: sec(r.GrantMaxTtlSecs),
 		RequestPendingTTL: sec(r.RequestPendingTtlSecs), CommandApprovalTTL: sec(r.CommandApprovalTtlSecs), LockMode: r.LockMode, MaskOutput: r.MaskOutput,
 		RequireMFA: r.RequireMfa, MCPAllowedClientDomains: r.McpAllowedClientDomains, RecordingRetention: sec(r.RecordingRetentionSecs),
-		LLMBaseURL: r.LlmBaseUrl, LLMModel: r.LlmModel, LLMKeySet: r.LlmKeySet}
+		LLMBaseURL: r.LlmBaseUrl, LLMModel: r.LlmModel, LLMKeySet: r.LlmKeySet, SSOEnforced: r.SsoEnforced,
+		SupportEmergencyAccess: r.SupportEmergencyAccess, MSPAccess: r.MspAccess}
 }
 
 // Settings returns the settings of orgID without a subject, for adapters in
@@ -91,11 +93,30 @@ func (s *Service) Settings(ctx context.Context, orgID uuid.UUID) (OrgSettings, e
 	return out, nil
 }
 
+// ownerSettings are the paths that only an owner may change, as they decide who enters the
+// organization without being a member. The event about a change has their new values.
+var ownerSettings = []string{"support_emergency_access", "msp_access"}
+
+// mayUpdate refuses who may not change the settings named by paths.
+func mayUpdate(p principal.Principal, paths []string) error {
+	switch {
+	case !isManager(p):
+		return apperr.ErrPermissionDenied
+	case p.Role != principal.RoleOwner && slices.ContainsFunc(paths, func(path string) bool { return slices.Contains(ownerSettings, path) }):
+		return fmt.Errorf("owner role required: %w", apperr.ErrPermissionDenied)
+	}
+	return nil
+}
+
 // UpdateSettings writes the fields of in named by paths (proto field names)
-// and returns the stored settings. Only owner and admin may call it.
+// and returns the stored settings. Only owner and admin may call it, and only an
+// owner with one of ownerSettings.
 func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in OrgSettings, paths []string) (OrgSettings, error) {
-	if !isManager(p) {
-		return OrgSettings{}, apperr.ErrPermissionDenied
+	if err := mayUpdate(p, paths); err != nil {
+		return OrgSettings{}, err
+	}
+	if err := s.checkSSOUpdate(ctx, p.OrgID, in, paths); err != nil {
+		return OrgSettings{}, err
 	}
 	var out OrgSettings
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
@@ -119,11 +140,15 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 			McpAllowedClientDomains: out.MCPAllowedClientDomains,
 			RecordingRetentionSecs:  out.RecordingRetention.Seconds(),
 			LlmBaseUrl:              out.LLMBaseURL, LlmModel: out.LLMModel,
+			SupportEmergencyAccess: out.SupportEmergencyAccess, MspAccess: out.MSPAccess,
 		})
 		if err != nil {
 			return err
 		}
-		data := map[string]any{"fields": paths}
+		if err := writeSSOEnforced(ctx, st, p, cur.SSOEnforced, out.SSOEnforced); err != nil {
+			return err
+		}
+		data := changeData(out, paths)
 		if slices.Contains(paths, "llm_api_key") {
 			if data["llm_api_key"], err = s.writeLLMKey(ctx, st, p.OrgID, out.LLMAPIKey); err != nil {
 				return err
@@ -138,13 +163,27 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 	return out, err
 }
 
-// writeLLMKey seals key into org_setting, or removes the stored key when key
-// is "", and returns the audit value: "set" or "cleared", never the key.
-func (s *Service) writeLLMKey(ctx context.Context, st Store, orgID uuid.UUID, key string) (string, error) {
+// changeData is what the event about a change of paths to out says: the fields, and the
+// new values of ownerSettings among them.
+func changeData(out OrgSettings, paths []string) map[string]any {
+	data := map[string]any{"fields": paths}
+	if slices.Contains(paths, "support_emergency_access") {
+		data["support_emergency_access"] = out.SupportEmergencyAccess
+	}
+	if slices.Contains(paths, "msp_access") {
+		data["msp_access"] = out.MSPAccess
+	}
+	return data
+}
+
+// writeLLMKey seals key with the key of orgID into org_setting, or removes the
+// stored key when key is "", and returns the audit value: "set" or "cleared",
+// never the key.
+func (s *Service) writeLLMKey(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, key string) (string, error) {
 	if key == "" {
 		return "cleared", st.SetOrgLLMKey(ctx, dbq.SetOrgLLMKeyParams{OrgID: orgID})
 	}
-	ct, keyID, err := s.cfg.Box.Seal([]byte(key))
+	ct, keyID, err := s.cfg.Keys.Seal(ctx, orgID, []byte(key))
 	if err != nil {
 		return "", fmt.Errorf("seal llm api key: %w", err)
 	}
@@ -165,7 +204,7 @@ func (s *Service) LLM(ctx context.Context, orgID uuid.UUID) (llm.Client, bool, e
 	if !llmConfigured(r.LlmBaseUrl, r.LlmModel, r.LlmKeyID != nil) {
 		return llm.Client{}, false, nil
 	}
-	key, err := s.cfg.Box.Open(r.LlmApiKeyCiphertext, *r.LlmKeyID)
+	key, err := s.cfg.Keys.Open(ctx, orgID, r.LlmApiKeyCiphertext, *r.LlmKeyID)
 	if err != nil {
 		return llm.Client{}, false, fmt.Errorf("open llm api key: %w", err)
 	}
@@ -201,7 +240,7 @@ func applySettingsMask(cur, in OrgSettings, paths []string) (OrgSettings, error)
 	return cur, nil
 }
 
-// applyMode copies the enum, list, retention or LLM field named by path and
+// applyMode copies the enum, list, retention, sign-in or LLM field named by path and
 // reports whether path is one.
 func applyMode(cur *OrgSettings, in OrgSettings, path string) bool {
 	switch path {
@@ -215,6 +254,12 @@ func applyMode(cur *OrgSettings, in OrgSettings, path string) bool {
 		cur.MCPAllowedClientDomains = in.MCPAllowedClientDomains
 	case "recording_retention":
 		cur.RecordingRetention = in.RecordingRetention
+	case "sso_enforced":
+		cur.SSOEnforced = in.SSOEnforced
+	case "support_emergency_access":
+		cur.SupportEmergencyAccess = in.SupportEmergencyAccess
+	case "msp_access":
+		cur.MSPAccess = in.MSPAccess
 	case "llm_base_url":
 		cur.LLMBaseURL = in.LLMBaseURL
 	case "llm_model":
@@ -225,66 +270,4 @@ func applyMode(cur *OrgSettings, in OrgSettings, path string) bool {
 		return false
 	}
 	return true
-}
-
-// validateUpdate refuses moving a stored LLM key to another base URL without
-// the key in the same update (the key would follow the new address), then
-// checks the whole struct.
-func validateUpdate(cur, out OrgSettings, paths []string) error {
-	if cur.LLMKeySet && out.LLMBaseURL != cur.LLMBaseURL && !slices.Contains(paths, "llm_api_key") {
-		return fmt.Errorf("changing llm_base_url needs llm_api_key again: %w", apperr.ErrInvalidArgument)
-	}
-	return validateSettings(out)
-}
-
-// validateSettings checks the whole struct; the same bounds are in proto
-// rules and in the org_setting CHECK constraints.
-func validateSettings(o OrgSettings) error {
-	switch {
-	case o.CLISessionTTL < time.Hour || o.CLISessionTTL > 720*time.Hour:
-		return fmt.Errorf("cli_session_ttl must be between 1h and 720h: %w", apperr.ErrInvalidArgument)
-	case o.CLISessionMax < 24*time.Hour || o.CLISessionMax > 2160*time.Hour:
-		return fmt.Errorf("cli_session_max must be between 24h and 2160h: %w", apperr.ErrInvalidArgument)
-	case o.CLISessionTTL > o.CLISessionMax:
-		return fmt.Errorf("cli_session_ttl must not exceed cli_session_max: %w", apperr.ErrInvalidArgument)
-	case o.GrantMaxTTL < time.Minute || o.GrantMaxTTL > 14*24*time.Hour:
-		return fmt.Errorf("grant_max_ttl must be between 1m and 336h: %w", apperr.ErrInvalidArgument)
-	case o.GrantDefaultTTL <= 0 || o.GrantDefaultTTL > o.GrantMaxTTL:
-		return fmt.Errorf("grant_default_ttl must be above zero and not exceed grant_max_ttl: %w", apperr.ErrInvalidArgument)
-	case o.RequestPendingTTL < time.Minute || o.RequestPendingTTL > 24*time.Hour:
-		return fmt.Errorf("request_pending_ttl must be between 1m and 24h: %w", apperr.ErrInvalidArgument)
-	case o.CommandApprovalTTL < 30*time.Second || o.CommandApprovalTTL > time.Hour:
-		return fmt.Errorf("command_approval_ttl must be between 30s and 1h: %w", apperr.ErrInvalidArgument)
-	}
-	return validateModes(o)
-}
-
-func validateModes(o OrgSettings) error {
-	switch {
-	case o.LockMode != LockModeBestEffort && o.LockMode != LockModeStrict:
-		return fmt.Errorf("lock_mode must be best_effort or strict: %w", apperr.ErrInvalidArgument)
-	case !slices.Contains(maskOutputModes, o.MaskOutput):
-		return fmt.Errorf("mask_output must be agents, all or none: %w", apperr.ErrInvalidArgument)
-	case !slices.Contains(requireMFAModes, o.RequireMFA):
-		return fmt.Errorf("require_mfa must be off, admins or all: %w", apperr.ErrInvalidArgument)
-	case o.RecordingRetention != 0 && o.RecordingRetention < 24*time.Hour:
-		return fmt.Errorf("recording_retention must be empty or at least 24h: %w", apperr.ErrInvalidArgument)
-	}
-	if err := validateLLM(o); err != nil {
-		return err
-	}
-	return validateClientDomains(o.MCPAllowedClientDomains)
-}
-
-func validateLLM(o OrgSettings) error {
-	if err := llm.ValidateBaseURL(o.LLMBaseURL); err != nil {
-		return fmt.Errorf("%w: %w", err, apperr.ErrInvalidArgument)
-	}
-	switch {
-	case !llmModelRE.MatchString(o.LLMModel):
-		return fmt.Errorf("llm_model must be empty or 1-128 of A-Z a-z 0-9 . _ : / @ -: %w", apperr.ErrInvalidArgument)
-	case len(o.LLMAPIKey) > maxLLMKeyBytes:
-		return fmt.Errorf("llm_api_key must be at most 4096 bytes: %w", apperr.ErrInvalidArgument)
-	}
-	return nil
 }

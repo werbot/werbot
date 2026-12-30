@@ -51,6 +51,10 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !time.Now().Before(t.Expiry) { // while the body arrived; the run of a call looks at the session itself
+		g.refuseToken(w)
+		return
+	}
 	e, rerr := parseEnvelope(body)
 	if rerr == nil {
 		rerr = checkHeaders(r.Header, e)
@@ -86,7 +90,7 @@ func (g *guard) authorize(w http.ResponseWriter, r *http.Request) (Token, bool) 
 	t, err := g.v.VerifyAccessToken(r.Context(), raw)
 	if err != nil || t.Audience != g.resource || t.ClientKind != clientKindCIMD || t.AgentID == uuid.Nil ||
 		t.CLISessionID == uuid.Nil || !time.Now().Before(t.Expiry) {
-		g.challenge(w, http.StatusUnauthorized, `error="invalid_token", `)
+		g.refuseToken(w)
 		return Token{}, false
 	}
 	if !slices.Contains(t.Scopes, scopeMCP) {
@@ -94,6 +98,11 @@ func (g *guard) authorize(w http.ResponseWriter, r *http.Request) (Token, bool) 
 		return Token{}, false
 	}
 	return t, true
+}
+
+// refuseToken answers a request whose token is not or no longer valid.
+func (g *guard) refuseToken(w http.ResponseWriter) {
+	g.challenge(w, http.StatusUnauthorized, `error="invalid_token", `)
 }
 
 func (g *guard) challenge(w http.ResponseWriter, status int, params string) {

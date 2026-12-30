@@ -17,18 +17,20 @@ services:
     healthcheck: { test: ["CMD", "pg_isready", "-U", "werbot", "-d", "werbot"], interval: 5s, timeout: 3s, retries: 20 }
 
   werbot:
-    image: ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.2.0}
+    image: ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.3.0}
     command: ["server", "--with-gateway"]
     restart: unless-stopped
-    # SIGTERM: the embedded gateway drains (WERBOT_GATEWAY_DRAIN_TIMEOUT, 30s),
-    # then the server stops HTTP, the tunnel and River (up to 10s each) + margin
-    stop_grace_period: 70s
+    # SIGTERM: the embedded gateway drains (WERBOT_GATEWAY_DRAIN_TIMEOUT, 30s, then 10s for
+    # cancelled sessions and 10s for the spool), then the server stops the relay (13s), HTTP
+    # and River (10s each): 83s worst case + margin
+    stop_grace_period: 90s
     ulimits: { nofile: 65536 } # >= 4 x WERBOT_GATEWAY_MAX_SESSIONS
     logging: *logging
     depends_on: { postgres: { condition: service_healthy } }
     env_file: .env
     environment:
-      WERBOT_DATABASE_URL: postgres://werbot:${POSTGRES_PASSWORD}@postgres:5432/werbot?sslmode=disable
+      # without pool_max_conns the pool has one connection for each CPU (docs/scaling.md)
+      WERBOT_DATABASE_URL: postgres://werbot:${POSTGRES_PASSWORD}@postgres:5432/werbot?sslmode=disable&pool_max_conns=20
       WERBOT_SECRET_KEY: ${WERBOT_SECRET_KEY:?set WERBOT_SECRET_KEY in .env (openssl rand -base64 32)}
     ports:
       - "8080:8080" # web UI and API

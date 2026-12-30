@@ -11,6 +11,7 @@ werbot login --server https://werbot.example.com
 The CLI opens the browser (the authorization code flow with PKCE and a redirect to `127.0.0.1`). The browser shows a consent page; approve it. On success the CLI prints `Logged in to <server> as <login>; certificate valid until <time>`. If the browser cannot be opened the URL is printed.
 
 - `--device` uses the device flow (RFC 8628) for a machine without a browser: the CLI prints a code and a URL to open on another device.
+- `--org <name|id>` signs in to one of your organizations: the consent page opens that organization and refuses another one with `organization mismatch` (the request stays usable). An id matches only an id (any spelling of a UUID); anything else matches the name, in any case. When the browser is in another of your organizations, the page names the organization, and **Approve** switches the browser to it first and then signs the CLI in there; the browser stays in that organization. When you are not a member of it, or the browser session is [restricted](organizations.md#accounts-shared-by-several-organizations) to its organization, the page says so and has no **Approve**; the request expires. See [Organizations](#organizations).
 - The server comes from `--server`, else `WERBOT_SERVER`, else the server of the last login. When none is set and stdin is a terminal, the command asks `Server URL [<last>]: ` on stderr (`Server URL: ` without a last login); an empty answer keeps the last server. Without a server the command fails with `--server is required`.
 - Use an `https://` server URL in production. Over `http://` the tokens travel in clear text ([security.md](security.md#cli-sessions-and-user-certificates)).
 
@@ -22,7 +23,8 @@ Profiles live in `WERBOT_HOME` (default `~/.werbot`, Windows `%USERPROFILE%\.wer
 |---|---|
 | `profile.json` | server, login, access and refresh token |
 | `id_ed25519`, `id_ed25519-cert.pub` | the CLI key and its user certificate |
-| `known_hosts` | host keys of the gateways, written by `ssh`, `ssh-config` and `connect` |
+| `known_hosts` | host keys of the gateways, written by `ssh`, `ssh-config`, `connect` and `proxy`; its first line is `# organization <id>` |
+| `kube/<id>.json` | the token of a Kubernetes cluster, at most 1 hour |
 | `current` (in the home) | the server of the last login |
 
 Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and-user-certificates)). Set `WERBOT_SERVER` to use another logged-in server for one command.
@@ -33,14 +35,18 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 |---|---|
 | `werbot ls` | Table `NAME TYPE KINDS GATEWAY ACCESS` of the resources you can open (`ACCESS` `yes`) or request (`request`). `--json`: one JSON document `{"resources":[…]}` with `name`, `type`, `kinds`, `gateway`, `access`, `requestable` ([JSON output](#json-output)). |
 | `werbot ssh <resource> [-- command...]` | Runs the system `ssh` with the profile key, certificate and `known_hosts` as `<login>+<resource>`. The exit code of `ssh` is the exit code of `werbot`. |
-| `werbot ssh-config` | Prints an OpenSSH config block `Host <resource>.<server-host>` for each resource with the `terminal`, `exec` or `stream` kind, and refreshes the certificate and `known_hosts`. |
+| `werbot ssh-config` | Prints an OpenSSH config block `Host <resource>.<server-host>` for each resource with the `terminal`, `exec` or `stream` kind, and refreshes the certificate and `known_hosts`. A resource whose name does not match `^[a-z0-9-]{1,63}$` is left out with a line on stderr (the server never makes such a name). |
 | `werbot connect <resource> ...` | As in [connect.md](connect.md), with the login, gateway, key and `known_hosts` taken from the profile. |
-| `werbot proxy <target>` | Connects stdin and stdout to a gateway, for an OpenSSH `ProxyCommand` ([OpenSSH config](#openssh-config)). |
+| `werbot proxy [--server <url>] [--org <id>] <target>` | Connects stdin and stdout to a gateway, for an OpenSSH `ProxyCommand` ([OpenSSH config](#openssh-config)). |
 | `werbot request <resource>` | Asks for access and waits for the decision ([Access requests](#access-requests)). |
 | `werbot requests` | Your access requests; `--to-approve` lists the pending requests you can decide. `--json`: one JSON document `{"requests":[…]}` ([JSON output](#json-output)). |
 | `werbot approve <id>`, `werbot deny <id>` | Decide a request; `--comment` adds a note for the requester. |
 | `werbot status` | Server, user, organization, token expiry and certificate; renews a certificate close to expiry. `--json`: one JSON document ([JSON output](#json-output)). `--all`: every saved human profile, checked online without renewing certificates; a table `SERVER LOGIN TOKEN EXPIRES CERTIFICATE STATE`, or with `--json` `{"profiles":[…]}`. |
+| `werbot org list` | Table `ID NAME ROLE` of your organizations; `*` marks the one of the current profile. `--json`: one JSON document `{"organizations":[…],"restricted":false}` ([JSON output](#json-output)). |
+| `werbot org switch <name\|id>` | Logs in again to another of your organizations ([Organizations](#organizations)). `--device` uses the device flow. |
 | `werbot logout` | Revokes the session on the server and removes the profile. |
+| `werbot kube login <cluster>` | Adds a Kubernetes cluster to your kubeconfig and makes it current; `--kubeconfig` names the file ([kubernetes.md](kubernetes.md#sign-in-with-kubectl)). |
+| `werbot kube credentials --cluster <id>` | Prints the token of a cluster; `kubectl` runs it. |
 | `werbot mcp` | Serves MCP on stdio as an agent of your account ([AI agents](#ai-agents)). |
 | `werbot agent run -- <cmd>` | Runs a program with `ssh` set up for an agent run ([AI agents](#ai-agents)). |
 | `werbot agents` | Table `NAME STATUS MAX ACTIONS MAX DURATION MAX CONCURRENT ACTIVE RUNS` of your agents (owners and admins: all). |
@@ -49,7 +55,27 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 
 `ssh`, `ssh-config` and `connect` use only the resources you can open. `werbot ssh` to a resource you can only request fails with `resource <r> is not accessible; run werbot request <r>`.
 
-A resource without a gateway address fails with `gateway address for <resource> is not set; ask an admin to set it on the Gateways page` ([gateway.md](gateway.md#ssh-address)).
+A resource whose pool has no SSH address, WebSocket URL or [relay](gateway.md#relay) fails with `gateway address for <resource> is not set; ask an admin to set it on the Gateways page` ([gateway.md](gateway.md#ssh-address)). A resource that never uses a gateway, such as `gcp_console` or `azure_portal`, fails with `resource <resource> has no gateway session; open it in the web interface`.
+
+## Organizations
+
+A profile works in one organization. A person who belongs to several ([organizations.md](organizations.md)) lists them and switches with the CLI:
+
+```console
+$ werbot org list
+   ID                                    NAME    ROLE
+*  019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d  Acme    owner
+   019a3c4e-8e20-7b3c-8d4e-6f7a8b9c0d1e  Beta    member
+$ werbot org switch Beta
+```
+
+- `org switch` asks the server for your organizations, picks the one you named (an id, or a name in any case; a name that two of your organizations share is refused with `organization name "<x>" is ambiguous, use the id`) and runs a new login that names its id, as `werbot login --org` does. When the new login succeeds the profile of the server becomes the profile of the new organization, the previous refresh token is revoked and a certificate is issued at once. When that fails, the command exits `1` with `the switch is done, but there is no ssh certificate yet; run werbot status to get one`. If the login fails or is canceled, the previous profile keeps working.
+- A name that is not in the list fails with `not a member of organization "<x>"`. Naming the organization you are in prints `Already in organization "<x>"` and does nothing.
+- The browser applies the sign-in rules of the target organization: a required identity provider and a required second factor.
+- `login --org` refuses a value over 128 bytes or with control characters before anything is sent, so an organization whose name is longer than 128 bytes is chosen there by its id (`org switch` sends the id itself, whatever the name). A name that looks like an id is chosen by its id in both; `werbot org list` prints the ids. If the server signs in to another organization than the one asked for, the login fails, the new token is revoked and the old profile stays.
+- After a switch, run `werbot ssh-config` again to get the blocks of the new organization. The blocks of the old one are refused until you switch back ([OpenSSH config](#openssh-config)). A `werbot connect` that started before the switch does not move to the new organization: when it has to reconnect and renew its certificate it ends with `the saved profile now belongs to another organization or user (a login ran meanwhile); start the command again`. A running `werbot mcp` keeps the run it already started; start it again to work in the new organization.
+- `org list` prints a character that a terminal would act on or hide (tab, newline, escape, direction marks) in a name as `?`; `--json` keeps the name exact.
+- A session opened through an identity provider that does not speak for your email domain stays in its organization ([organizations.md](organizations.md)). `org list` then shows that one organization and prints `This session is restricted to its organization; run werbot login --org <name|id> to open another.` on stderr; `org switch` to another organization fails with `not a member of organization` and the same advice, and `werbot login --org <name|id>` opens it through a new browser login.
 
 ## Access requests
 
@@ -77,7 +103,7 @@ $ werbot approve 019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d --comment ok
 Request 019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d approved
 ```
 
-`EXPIRES` of a pending request is its decision deadline; of an approved request, the end of the grant. Nobody can approve their own request.
+`EXPIRES` of a pending request is its decision deadline; of an approved request, the end of the grant. Nobody can approve a request they made themselves; the sponsor of an agent can approve the agent's requests only while nobody else can and no policy sets `four_eyes` ([jit.md](jit.md#sponsors-of-agents)).
 
 Exit codes: `0` when access is granted, the request is canceled with Ctrl-C, or `approve`/`deny` succeeds; `1` with the message on any error, including `Request <id> was denied: <comment>` and `Request <id> expired`.
 
@@ -96,28 +122,45 @@ werbot ssh-config >> ~/.ssh/config.d/werbot   # or Include it from ~/.ssh/config
 ssh db.werbot.example.com
 ```
 
-The block sets `User <login>+<resource>`, `IdentityFile`, `CertificateFile`, `UserKnownHostsFile` and `IdentitiesOnly yes`. The certificate in it is renewed by `werbot ssh`, `ssh-config`, `connect` and `status`, so run `werbot status` before a long-idle `ssh`. A resource without a gateway address gets a comment line. Resources that only have the `datagram` kind are skipped: use `werbot connect`.
-
-A pool with only a WebSocket URL ([connect.md](connect.md#websocket)) is reached through `werbot proxy`:
+Each resource gets a block like this one (`<profile>` is the profile directory and `<id>` the id of your organization; for a server URL with a port the block also has `Port`, and the alias has the port):
 
 ```text
-Host pg.werbot.example.com
-  HostName pg
-  HostKeyAlias [gw.example.com]:443
-  ProxyCommand werbot proxy %h
-  User alice+pg
-  ...
+Host db.werbot.example.com
+  HostName db.werbot.example.com
+  HostKeyAlias werbot-resource-db.werbot.example.com
+  ProxyCommand werbot proxy --server https://werbot.example.com --org <id> db
+  User alice+db
+  IdentityFile <profile>/id_ed25519
+  CertificateFile <profile>/id_ed25519-cert.pub
+  UserKnownHostsFile <profile>/known_hosts
+  StrictHostKeyChecking yes
+  IdentitiesOnly yes
 ```
 
-`werbot proxy <target>` dials the gateway and copies stdin and stdout until either side ends:
+`ssh` never dials the `HostName`: the `ProxyCommand` does. `werbot proxy` asks the server for your resources on every connection, finds the pool of the resource and dials its SSH address, then its WebSocket URL, then the relay ([connect.md](connect.md#relay)). The `HostKeyAlias` holds no address, so a printed block stays valid when the addresses of the pool or its relay switch change. Print it again to get new or renamed resources, and after an organization switch. The certificate in it is renewed by `werbot ssh`, `ssh-config`, `connect` and `status`, so run `werbot status` before a long-idle `ssh`. A resource without a gateway address gets a comment line. Resources that only have the `datagram` kind are skipped: use `werbot connect`.
 
-- a resource name (the `HostName` above, `%h` in the `ProxyCommand`): the pool of that resource from the profile, SSH address first, then the WebSocket URL;
+- `werbot` must be in the `PATH` that `ssh` sees. An editor, a cron job or a Windows service may have another one: write the absolute path of `werbot` in the `ProxyCommand`.
+- Every connection asks the server first. When the server is unreachable or the CLI session has ended, `ssh` fails, even with a valid certificate and a reachable gateway. Set a moved `WERBOT_HOME` for `ssh` too.
+- `--server` picks the profile of that server, so the blocks of two servers work side by side. Two servers on one host with different ports give equal `Host` patterns: use separate files and `ssh -F`.
+- `--org` ties the block to the organization it was printed for. After a switch to another organization the proxy refuses before it connects, with `this connection belongs to organization <id> ...`; `werbot login --org <id>` or `werbot org switch <id>` makes the block work again at once. A command never lands in the other organization, because a resource of the same name there is another machine. Blocks of 1.2 have no `--org` and use the current organization.
+- The proxy writes the gateway host keys of your resources to the profile's `known_hosts` on every connection, one line per resource: the address of the pool first (for `connect` and agent runs), then the resource name. With `StrictHostKeyChecking yes` a missing key is an error, never a question. A key that changed since the last connection in the same organization is announced on stderr and the connection goes on: `werbot: the gateway key of <resource> changed: SHA256:… before, SHA256:… now`. The first connection after a switch or an upgrade from 1.2 says nothing. A profile directory that cannot be written prints a message, and the connection goes on while the file has the right key.
+- The host keys come from the Werbot server you are logged in to, on every connection. `known_hosts` protects against a wrong gateway, address or relay path, not against that server.
+- A `ProxyJump` that matches earlier in your config wins over `ProxyCommand`, and the jump host is then asked for `<resource>.<server host>`, a name that need not exist.
+- `ConnectTimeout` covers all ways together: two dead addresses take 6 s before the relay is tried.
+- Every `ssh` opens its own connection, and over the relay each one counts toward the limit of opens ([gateway.md](gateway.md#relay)). Share one with `ControlMaster auto`, `ControlPath ~/.ssh/cm-%C` and `ControlPersist 10m` in the block or above it.
+- A config from 1.2 keeps working: its blocks dial the address of the pool, never the relay, and need a new print when the first address of the pool changes. A block of 1.2 for a WebSocket pool runs `werbot proxy %h`, which tries every way.
+
+`werbot proxy <target>` copies stdin and stdout until either side ends. `<target>` is:
+
+- a resource name (`db` in the block above): the pool of that resource from the profile;
 - `ws://…` or `wss://…`: that WebSocket URL; no profile is needed;
 - anything else: `host[:port]` of the SSH port (port `2222` by default). It is looked up as a resource name first, so this form needs a profile too.
 
+With `--server` or `--org` the target is always a resource name.
+
 On Windows keep `werbot` in a directory whose path has no `%`: OpenSSH for Windows may run the `ProxyCommand` through `cmd.exe`, which expands `%NAME%`.
 
-`HostKeyAlias` is the name the gateway host key has in the profile's `known_hosts`. `werbot ssh` adds the same `ProxyCommand` (with the absolute path of `werbot`) and `HostKeyAlias` for such a pool, and `werbot agent run` writes `ProxyCommand <werbot path> proxy <ws_url>` into the run's `ssh_config`, so the agent never uses your profile. The MFA prompt of `werbot ssh` keeps working through the proxy.
+`werbot ssh` runs `ssh` with the same options (and the absolute path of `werbot`). `werbot agent run` writes its own `ssh_config` and never uses your profile ([agents.md](agents.md#werbot-agent-run)). The MFA prompt of `werbot ssh` keeps working through the proxy.
 
 ## CLI sessions
 
@@ -199,6 +242,14 @@ Exit codes: `0` on success; `1` with the message on any error. `status` also exi
 ```
 
 `state` is `ok`, `expired` (the session is revoked or expired: run `werbot login --server <url>`) or `error` (any other failure, text in `error`). `organization` is set only when `state` is `ok`. A profile whose server check fails is reported with state `error`; an unreadable profile file fails the command; no profiles print `{"profiles":[]}`.
+
+`werbot org list --json` prints:
+
+```json
+{"organizations":[{"id":"019a…","name":"Acme","role":"owner","state":"active","current":true}],"restricted":false}
+```
+
+`role` is `owner`, `admin` or `member`. `state` is `active`; more values may be added. `current` marks the organization of the profile. `restricted` is `true` when the session cannot leave its organization; the explanation goes to stderr in both outputs.
 
 ## Windows
 

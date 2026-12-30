@@ -1,7 +1,9 @@
 package gateway
 
 import (
+	"context"
 	"io"
+	"net"
 	"sync/atomic"
 	"time"
 
@@ -52,10 +54,20 @@ func newMeters(reg *metrics.Registry) meters {
 	}
 }
 
-// meter counts the traffic of one session.
+// meter counts the traffic of one session. The output ends with ctx, the context of the
+// session.
 type meter struct {
-	c *counters
-	m meters
+	ctx context.Context
+	c   *counters
+	m   meters
+}
+
+// over is net.ErrClosed once the session ended.
+func (m meter) over() error {
+	if m.ctx.Err() != nil {
+		return net.ErrClosed
+	}
+	return nil
 }
 
 func (m meter) up(n int) {
@@ -127,6 +139,9 @@ func (c countRW) Read(p []byte) (int, error) {
 }
 
 func (c countRW) Write(p []byte) (int, error) {
+	if err := c.m.over(); err != nil {
+		return 0, err
+	}
 	n, err := c.ReadWriter.Write(p)
 	c.m.down(n)
 	return n, err
@@ -149,6 +164,9 @@ type countWriter struct {
 }
 
 func (c countWriter) Write(p []byte) (int, error) {
+	if err := c.m.over(); err != nil {
+		return 0, err
+	}
 	n, err := c.Writer.Write(p)
 	c.m.down(n)
 	return n, err
@@ -182,6 +200,9 @@ func (c countDatagrams) Recv(buf []byte) (uint32, int, error) {
 }
 
 func (c countDatagrams) Send(flow uint32, p []byte) error {
+	if err := c.m.over(); err != nil {
+		return err
+	}
 	err := c.Datagrams.Send(flow, p)
 	if err == nil {
 		c.m.c.dgDown.Add(1)

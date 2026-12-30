@@ -29,6 +29,11 @@ func (q *Mails) EnqueueTx(_ context.Context, _ pgx.Tx, to, template string, data
 	return nil
 }
 
+// RehearseTx records nothing: nobody gets the email.
+func (*Mails) RehearseTx(context.Context, pgx.Tx, string, string, map[string]string) error {
+	return nil
+}
+
 // Sent returns every recorded email in order.
 func (q *Mails) Sent() []Mail {
 	q.mu.Lock()
@@ -63,15 +68,18 @@ func (q *Mails) Reset() {
 	q.sent = nil
 }
 
-// AuditActions lists the audit actions of the database in insertion order (ids are uuidv7).
+// AuditActions lists the audit actions of the database in insertion order
+// (ids are uuidv7), read as werbot_system: every organization's and none.
 func AuditActions(t testing.TB, pool *pgxpool.Pool) []string {
 	t.Helper()
-	rows, err := pool.Query(context.Background(), "SELECT action FROM audit_event ORDER BY id")
-	if err != nil {
-		t.Fatalf("dbtest: audit actions: %v", err)
-	}
-	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
+	var out []string
+	if err := asSystem(pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(context.Background(), "SELECT action FROM audit_event ORDER BY id")
+		if err == nil {
+			out, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		}
+		return err
+	}); err != nil {
 		t.Fatalf("dbtest: audit actions: %v", err)
 	}
 	return out

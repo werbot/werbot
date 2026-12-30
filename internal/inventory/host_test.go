@@ -36,7 +36,7 @@ func TestCreateHostJoinToken(t *testing.T) {
 	assert.Equal(t, 0, e.count(t, "SELECT count(*) FROM host_join_token WHERE position($1 in row_to_json(host_join_token)::text) > 0", raw),
 		"only the hash is stored")
 	var data []byte
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT data FROM audit_event WHERE action = 'host_join_token.create' AND target_id = $1 AND actor_user_id = $2",
 		tok.ID.String(), e.ownerP().UserID).Scan(&data))
 	assert.JSONEq(t, `{"name": "ci"}`, string(data))

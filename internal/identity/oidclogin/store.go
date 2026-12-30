@@ -11,23 +11,28 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oidclogin/dbq"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
-	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
 // Store keeps the IdPs (client secrets sealed) and the links' refresh tokens.
 type Store struct {
 	pool *pgxpool.Pool
-	box  *secretbox.Box
+	keys *orgkey.Keys
+	svc  *identity.Service
 }
 
 var _ IdPStore = (*Store)(nil)
 
-// NewStore returns the store; box seals client secrets and refresh tokens.
-func NewStore(pool *pgxpool.Pool, box *secretbox.Box) *Store { return &Store{pool: pool, box: box} }
+// NewStore returns the store; keys seals client secrets and refresh tokens with
+// the key of their organization, svc keeps an owner who can sign in.
+func NewStore(pool *pgxpool.Pool, keys *orgkey.Keys, svc *identity.Service) *Store {
+	return &Store{pool: pool, keys: keys, svc: svc}
+}
 
 // errSeal marks a refresh token Link could not seal.
 var errSeal = errors.New("seal refresh token")
@@ -36,7 +41,9 @@ var errSeal = errors.New("seal refresh token")
 var errNotFound = fmt.Errorf("identity provider not found: %w", apperr.ErrNotFound)
 
 // Get returns IdP id of any organization with its client secret opened: the
-// public login routes look it up by id (dbx.ReasonLogin).
+// public login routes look it up by id (dbx.ReasonLogin). The organization, and
+// so its key, comes from the row. An IdP whose secret cannot be opened comes
+// without the secret, beside the error.
 func (s *Store) Get(ctx context.Context, id uuid.UUID) (IdP, error) {
 	var row dbq.IdpOidc
 	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
@@ -53,9 +60,12 @@ func (s *Store) Get(ctx context.Context, id uuid.UUID) (IdP, error) {
 	if err != nil {
 		return IdP{}, err
 	}
-	secret, err := s.box.Open(row.ClientSecretCiphertext, row.KeyID)
+	secret, err := s.keys.Open(ctx, row.OrgID, row.ClientSecretCiphertext, row.KeyID)
+	if err != nil {
+		return idp, fmt.Errorf("open client secret: %w", err)
+	}
 	idp.ClientSecret = string(secret)
-	return idp, err
+	return idp, nil
 }
 
 // fromRow is the IdP of row without its secret.
@@ -84,7 +94,7 @@ func (s *Store) Lookup(ctx context.Context, orgID, idpID uuid.UUID, subject stri
 func (s *Store) Link(ctx context.Context, tx pgx.Tx, l Link) error {
 	arg := dbq.UpsertIdPLinkParams{UserID: l.UserID, IdpID: l.IdPID, OrgID: l.OrgID, Subject: l.Subject}
 	if l.Refresh != "" {
-		sealed, keyID, err := s.SealRefresh(l.Refresh)
+		sealed, keyID, err := s.SealRefresh(ctx, l.OrgID, l.Refresh)
 		if err != nil {
 			return fmt.Errorf("%w: %w", errSeal, err)
 		}
@@ -93,25 +103,33 @@ func (s *Store) Link(ctx context.Context, tx pgx.Tx, l Link) error {
 	return dbq.New(tx).UpsertIdPLink(ctx, arg)
 }
 
-// SealRefresh seals an IdP refresh token.
-func (s *Store) SealRefresh(refresh string) ([]byte, string, error) {
-	return s.box.Seal([]byte(refresh))
+// SealRefresh seals an IdP refresh token of a member of orgID.
+func (s *Store) SealRefresh(ctx context.Context, orgID uuid.UUID, refresh string) ([]byte, string, error) {
+	return s.keys.Seal(ctx, orgID, []byte(refresh))
 }
 
 // StaleLinks claims up to limit links with a refresh token whose last check
 // is older than olderThan, oldest first, and returns them with refresh tokens
 // opened (dbx.ReasonMaintenance). A claimed link counts as checked now: a
-// concurrent caller never gets it, and it comes back after olderThan.
-func (s *Store) StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]Link, error) {
-	var rows []dbq.UserIdpLink
-	err := dbx.System(ctx, s.pool, dbx.ReasonMaintenance, func(tx pgx.Tx) (err error) {
-		rows, err = dbq.New(tx).StaleLinks(ctx, dbq.StaleLinksParams{OlderSecs: olderThan.Seconds(), Lim: int32(min(limit, 1000))}) //nolint:gosec // capped
-		return err
-	})
-	if err != nil {
-		return nil, err
+// concurrent caller never gets it, and it comes back after olderThan. A link
+// whose token cannot be opened, or whose next token could not be sealed, is part
+// of the error, not of the links, and keeps its token: an organization without
+// its key does not stop the checks of the others, whose links come next.
+func (s *Store) StaleLinks(ctx context.Context, olderThan time.Duration, limit int) (links []Link, err error) {
+	for {
+		var rows []dbq.UserIdpLink
+		failed := dbx.System(ctx, s.pool, dbx.ReasonMaintenance, func(tx pgx.Tx) (err error) {
+			rows, err = dbq.New(tx).StaleLinks(ctx, dbq.StaleLinksParams{OlderSecs: olderThan.Seconds(), Lim: int32(min(limit, 1000))}) //nolint:gosec // capped
+			return err
+		})
+		if failed != nil || len(rows) == 0 {
+			return nil, errors.Join(err, failed)
+		}
+		links, failed = s.openLinks(ctx, rows)
+		if err = errors.Join(err, failed); len(links) > 0 {
+			return links, err
+		}
 	}
-	return s.openLinks(rows)
 }
 
 // UserStaleLinks claims, as StaleLinks does, the links of userID in orgID
@@ -125,19 +143,53 @@ func (s *Store) UserStaleLinks(ctx context.Context, orgID, userID uuid.UUID, old
 	if err != nil {
 		return nil, err
 	}
-	return s.openLinks(rows)
+	return s.openLinks(ctx, rows)
 }
 
-func (s *Store) openLinks(rows []dbq.UserIdpLink) ([]Link, error) {
+// openLinks returns rows with their refresh tokens opened, each with the key of
+// its own organization. The error counts the others per organization, with the
+// first cause. A key that cannot be had is asked for once: each try can wait for
+// seconds, and the links of other organizations wait behind it.
+func (s *Store) openLinks(ctx context.Context, rows []dbq.UserIdpLink) ([]Link, error) {
 	out := make([]Link, 0, len(rows))
+	failed := map[uuid.UUID][]error{}
+	noKey := map[uuid.UUID]error{}
 	for _, r := range rows {
-		refresh, err := s.box.Open(r.RefreshCiphertext, deref(r.KeyID))
-		if err != nil {
-			return nil, err
+		var refresh string
+		err := noKey[r.OrgID]
+		if err == nil {
+			refresh, noKey[r.OrgID], err = s.openLink(ctx, r)
 		}
-		out = append(out, Link{IdPID: r.IdpID, OrgID: r.OrgID, UserID: r.UserID, Subject: r.Subject, Refresh: string(refresh)})
+		if err != nil {
+			failed[r.OrgID] = append(failed[r.OrgID], err)
+			continue
+		}
+		out = append(out, Link{IdPID: r.IdpID, OrgID: r.OrgID, UserID: r.UserID, Subject: r.Subject, Refresh: refresh})
 	}
-	return out, nil
+	var errs []error
+	for orgID, causes := range failed {
+		errs = append(errs, fmt.Errorf("%d refresh tokens of organization %s not usable: %w", len(causes), orgID, causes[0]))
+	}
+	return out, errors.Join(errs...)
+}
+
+// openLink opens the refresh token of r and proves that the next one can be
+// sealed. An IdP may replace the token when it is asked: without a key for the
+// next one the user would be left with a used token. noKey is err when it
+// concerns the key of the organization, not only this link. The token is opened
+// first, since sealing makes a new key for an organization that lost its own.
+func (s *Store) openLink(ctx context.Context, r dbq.UserIdpLink) (refresh string, noKey, err error) {
+	plain, err := s.keys.Open(ctx, r.OrgID, r.RefreshCiphertext, deref(r.KeyID))
+	if err != nil {
+		if orgkey.Unavailable(err) {
+			noKey = err // the database did not give the key
+		}
+		return "", noKey, err
+	}
+	if _, _, err = s.SealRefresh(ctx, r.OrgID, ""); err != nil {
+		return "", err, err
+	}
+	return string(plain), nil, nil
 }
 
 // UpdateLink sets the last check of l to checkedAt; refresh nil keeps the
@@ -145,7 +197,7 @@ func (s *Store) openLinks(rows []dbq.UserIdpLink) ([]Link, error) {
 func (s *Store) UpdateLink(ctx context.Context, l Link, refresh *string, checkedAt time.Time) error {
 	arg := dbq.UpdateLinkParams{CheckedAt: checkedAt, KeepRefresh: refresh == nil, IdpID: l.IdPID, Subject: l.Subject, OrgID: l.OrgID}
 	if refresh != nil && *refresh != "" {
-		sealed, keyID, err := s.SealRefresh(*refresh)
+		sealed, keyID, err := s.SealRefresh(ctx, l.OrgID, *refresh)
 		if err != nil {
 			return err
 		}

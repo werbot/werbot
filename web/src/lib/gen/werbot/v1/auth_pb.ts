@@ -5,6 +5,8 @@
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Organization, Role, User } from "./user_pb";
 import { file_werbot_v1_user } from "./user_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -13,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/auth.proto.
  */
 export const file_werbot_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChR3ZXJib3QvdjEvYXV0aC5wcm90bxIJd2VyYm90LnYxIhYKFEdldFNldHVwU3RhdGVSZXF1ZXN0IiwKFUdldFNldHVwU3RhdGVSZXNwb25zZRITCgtuZWVkc19zZXR1cBgBIAEoCCK6AQoMU2V0dXBSZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABEjAKBWxvZ2luGAIgASgJQiG6SB5yHDIaXlthLXowLTldW2EtejAtOV8tXXsxLDMxfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARiAARIcCghwYXNzd29yZBgEIAEoCUIKukgHcgUQDBiAAhIlChFvcmdhbml6YXRpb25fbmFtZRgFIAEoCUIKukgHcgUQARiAASIPCg1TZXR1cFJlc3BvbnNlIkcKDExvZ2luUmVxdWVzdBIZCgVlbWFpbBgBIAEoCUIKukgHcgUY/gFgARIcCghwYXNzd29yZBgCIAEoCUIKukgHcgUQARiAAiJjCg1Mb2dpblJlc3BvbnNlEhQKDG1mYV9yZXF1aXJlZBgBIAEoCBIRCgltZmFfdG9rZW4YAiABKAkSDwoHbWV0aG9kcxgDIAMoCRIYChB3ZWJhdXRobl9vcHRpb25zGAQgASgMIroBChJDb21wbGV0ZU1GQVJlcXVlc3QSHQoJbWZhX3Rva2VuGAEgASgJQgq6SAdyBRABGIABEiYKCXRvdHBfY29kZRgCIAEoCUIRukgOcgwyCl5bMC05XXs2fSRIABIpChJ3ZWJhdXRobl9hc3NlcnRpb24YAyABKAxCC7pICHoGEAEYgIABSAASIgoNcmVjb3ZlcnlfY29kZRgEIAEoCUIJukgGcgQQARhASABCDgoFcHJvb2YSBbpIAggBIhUKE0NvbXBsZXRlTUZBUmVzcG9uc2UiDwoNTG9nb3V0UmVxdWVzdCIQCg5Mb2dvdXRSZXNwb25zZSITChFHZXRTZXNzaW9uUmVxdWVzdCKiAQoSR2V0U2Vzc2lvblJlc3BvbnNlEh0KBHVzZXIYASABKAsyDy53ZXJib3QudjEuVXNlchItCgxvcmdhbml6YXRpb24YAiABKAsyFy53ZXJib3QudjEuT3JnYW5pemF0aW9uEh0KBHJvbGUYAyABKA4yDy53ZXJib3QudjEuUm9sZRIfChdtZmFfZW5yb2xsbWVudF9yZXF1aXJlZBgEIAEoCCI4ChtSZXF1ZXN0UGFzc3dvcmRSZXNldFJlcXVlc3QSGQoFZW1haWwYASABKAlCCrpIB3IFGP4BYAEiHgocUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSJTChRSZXNldFBhc3N3b3JkUmVxdWVzdBIZCgV0b2tlbhgBIAEoCUIKukgHcgUQARiAARIgCgxuZXdfcGFzc3dvcmQYAiABKAlCCrpIB3IFEAwYgAIiFwoVUmVzZXRQYXNzd29yZFJlc3BvbnNlIhQKEkJlZ2luU3RlcFVwUmVxdWVzdCJbChNCZWdpblN0ZXBVcFJlc3BvbnNlEg8KB21ldGhvZHMYASADKAkSGAoQd2ViYXV0aG5fb3B0aW9ucxgCIAEoDBILCgN1cmwYAyABKAkSDAoEY29kZRgEIAEoCSJ6ChVDb21wbGV0ZVN0ZXBVcFJlcXVlc3QSJgoJdG90cF9jb2RlGAEgASgJQhG6SA5yDDIKXlswLTldezZ9JEgAEikKEndlYmF1dGhuX2Fzc2VydGlvbhgCIAEoDEILukgIegYQARiAgAFIAEIOCgVwcm9vZhIFukgCCAEiGAoWQ29tcGxldGVTdGVwVXBSZXNwb25zZSIpCidBdXRoU2VydmljZUxpc3RJZGVudGl0eVByb3ZpZGVyc1JlcXVlc3QiXQooQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXNwb25zZRIxCglwcm92aWRlcnMYASADKAsyHi53ZXJib3QudjEuSWRlbnRpdHlQcm92aWRlclJlZiJPChNJZGVudGl0eVByb3ZpZGVyUmVmEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEa2luZBgDIAEoCRIQCghwYXNzd29yZBgEIAEoCCJpChRMb2dpbkV4dGVybmFsUmVxdWVzdBIYCgZpZHBfaWQYASABKAlCCLpIBXIDsAEBEhkKBWxvZ2luGAIgASgJQgq6SAdyBRABGIACEhwKCHBhc3N3b3JkGAMgASgJQgq6SAdyBRABGIAIImsKFUxvZ2luRXh0ZXJuYWxSZXNwb25zZRIUCgxtZmFfcmVxdWlyZWQYASABKAgSEQoJbWZhX3Rva2VuGAIgASgJEg8KB21ldGhvZHMYAyADKAkSGAoQd2ViYXV0aG5fb3B0aW9ucxgEIAEoDDLqBwoLQXV0aFNlcnZpY2USUgoNR2V0U2V0dXBTdGF0ZRIfLndlcmJvdC52MS5HZXRTZXR1cFN0YXRlUmVxdWVzdBogLndlcmJvdC52MS5HZXRTZXR1cFN0YXRlUmVzcG9uc2USOgoFU2V0dXASFy53ZXJib3QudjEuU2V0dXBSZXF1ZXN0Ghgud2VyYm90LnYxLlNldHVwUmVzcG9uc2USOgoFTG9naW4SFy53ZXJib3QudjEuTG9naW5SZXF1ZXN0Ghgud2VyYm90LnYxLkxvZ2luUmVzcG9uc2USTAoLQ29tcGxldGVNRkESHS53ZXJib3QudjEuQ29tcGxldGVNRkFSZXF1ZXN0Gh4ud2VyYm90LnYxLkNvbXBsZXRlTUZBUmVzcG9uc2USPQoGTG9nb3V0Ehgud2VyYm90LnYxLkxvZ291dFJlcXVlc3QaGS53ZXJib3QudjEuTG9nb3V0UmVzcG9uc2USSQoKR2V0U2Vzc2lvbhIcLndlcmJvdC52MS5HZXRTZXNzaW9uUmVxdWVzdBodLndlcmJvdC52MS5HZXRTZXNzaW9uUmVzcG9uc2USZwoUUmVxdWVzdFBhc3N3b3JkUmVzZXQSJi53ZXJib3QudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0Gicud2VyYm90LnYxLlJlcXVlc3RQYXNzd29yZFJlc2V0UmVzcG9uc2USUgoNUmVzZXRQYXNzd29yZBIfLndlcmJvdC52MS5SZXNldFBhc3N3b3JkUmVxdWVzdBogLndlcmJvdC52MS5SZXNldFBhc3N3b3JkUmVzcG9uc2USTAoLQmVnaW5TdGVwVXASHS53ZXJib3QudjEuQmVnaW5TdGVwVXBSZXF1ZXN0Gh4ud2VyYm90LnYxLkJlZ2luU3RlcFVwUmVzcG9uc2USVQoOQ29tcGxldGVTdGVwVXASIC53ZXJib3QudjEuQ29tcGxldGVTdGVwVXBSZXF1ZXN0GiEud2VyYm90LnYxLkNvbXBsZXRlU3RlcFVwUmVzcG9uc2USgAEKFUxpc3RJZGVudGl0eVByb3ZpZGVycxIyLndlcmJvdC52MS5BdXRoU2VydmljZUxpc3RJZGVudGl0eVByb3ZpZGVyc1JlcXVlc3QaMy53ZXJib3QudjEuQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXNwb25zZRJSCg1Mb2dpbkV4dGVybmFsEh8ud2VyYm90LnYxLkxvZ2luRXh0ZXJuYWxSZXF1ZXN0GiAud2VyYm90LnYxLkxvZ2luRXh0ZXJuYWxSZXNwb25zZUKQAQoNY29tLndlcmJvdC52MUIJQXV0aFByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_werbot_v1_user]);
+  fileDesc("ChR3ZXJib3QvdjEvYXV0aC5wcm90bxIJd2VyYm90LnYxIhYKFEdldFNldHVwU3RhdGVSZXF1ZXN0IlAKFUdldFNldHVwU3RhdGVSZXNwb25zZRITCgtuZWVkc19zZXR1cBgBIAEoCBITCgtub19hY2NvdW50cxgCIAEoCBINCgVjbG91ZBgDIAEoCCK6AQoMU2V0dXBSZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABEjAKBWxvZ2luGAIgASgJQiG6SB5yHDIaXlthLXowLTldW2EtejAtOV8tXXsxLDMxfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARiAARIcCghwYXNzd29yZBgEIAEoCUIKukgHcgUQDBiAAhIlChFvcmdhbml6YXRpb25fbmFtZRgFIAEoCUIKukgHcgUQARiAASIPCg1TZXR1cFJlc3BvbnNlIi4KEVN0YXJ0TG9naW5SZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABIj0KElN0YXJ0TG9naW5SZXNwb25zZRInCgdtZXRob2RzGAEgAygLMhYud2VyYm90LnYxLkxvZ2luTWV0aG9kIl0KC0xvZ2luTWV0aG9kEgwKBGtpbmQYASABKAkSDgoGaWRwX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSEAoIaWRwX2tpbmQYBCABKAkSEAoIcGFzc3dvcmQYBSABKAgiRwoMTG9naW5SZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABEhwKCHBhc3N3b3JkGAIgASgJQgq6SAdyBRABGIACImMKDUxvZ2luUmVzcG9uc2USFAoMbWZhX3JlcXVpcmVkGAEgASgIEhEKCW1mYV90b2tlbhgCIAEoCRIPCgdtZXRob2RzGAMgAygJEhgKEHdlYmF1dGhuX29wdGlvbnMYBCABKAwiugEKEkNvbXBsZXRlTUZBUmVxdWVzdBIdCgltZmFfdG9rZW4YASABKAlCCrpIB3IFEAEYgAESJgoJdG90cF9jb2RlGAIgASgJQhG6SA5yDDIKXlswLTldezZ9JEgAEikKEndlYmF1dGhuX2Fzc2VydGlvbhgDIAEoDEILukgIegYQARiAgAFIABIiCg1yZWNvdmVyeV9jb2RlGAQgASgJQgm6SAZyBBABGEBIAEIOCgVwcm9vZhIFukgCCAEiFQoTQ29tcGxldGVNRkFSZXNwb25zZSIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhMKEUdldFNlc3Npb25SZXF1ZXN0IsoCChJHZXRTZXNzaW9uUmVzcG9uc2USHQoEdXNlchgBIAEoCzIPLndlcmJvdC52MS5Vc2VyEi0KDG9yZ2FuaXphdGlvbhgCIAEoCzIXLndlcmJvdC52MS5Pcmdhbml6YXRpb24SHQoEcm9sZRgDIAEoDjIPLndlcmJvdC52MS5Sb2xlEh8KF21mYV9lbnJvbGxtZW50X3JlcXVpcmVkGAQgASgIEhYKDmluc3RhbmNlX2FkbWluGAUgASgIEjQKDnN1cHBvcnRfYWNjZXNzGAYgAygLMhwud2VyYm90LnYxLlN1cHBvcnRBY2Nlc3NJbmZvEhoKEm9yZ2FuaXphdGlvbl9zdGF0ZRgHIAEoCRI8Chhvcmdhbml6YXRpb25fcHVyZ2VfYWZ0ZXIYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIooBChFTdXBwb3J0QWNjZXNzSW5mbxISCgpyZXF1ZXN0X2lkGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBHVzZXIYAyABKAkSEQoJZW1lcmdlbmN5GAQgASgIEhAKCG1zcF9uYW1lGAUgASgJIjgKG1JlcXVlc3RQYXNzd29yZFJlc2V0UmVxdWVzdBIZCgVlbWFpbBgBIAEoCUIKukgHcgUY/gFgASIeChxSZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlIlMKFFJlc2V0UGFzc3dvcmRSZXF1ZXN0EhkKBXRva2VuGAEgASgJQgq6SAdyBRABGIABEiAKDG5ld19wYXNzd29yZBgCIAEoCUIKukgHcgUQDBiAAiIXChVSZXNldFBhc3N3b3JkUmVzcG9uc2UiNgoZQ29uZmlybUVtYWlsQ2hhbmdlUmVxdWVzdBIZCgV0b2tlbhgBIAEoCUIKukgHcgUQARiAASIcChpDb25maXJtRW1haWxDaGFuZ2VSZXNwb25zZSIUChJCZWdpblN0ZXBVcFJlcXVlc3QiWwoTQmVnaW5TdGVwVXBSZXNwb25zZRIPCgdtZXRob2RzGAEgAygJEhgKEHdlYmF1dGhuX29wdGlvbnMYAiABKAwSCwoDdXJsGAMgASgJEgwKBGNvZGUYBCABKAkiegoVQ29tcGxldGVTdGVwVXBSZXF1ZXN0EiYKCXRvdHBfY29kZRgBIAEoCUIRukgOcgwyCl5bMC05XXs2fSRIABIpChJ3ZWJhdXRobl9hc3NlcnRpb24YAiABKAxCC7pICHoGEAEYgIABSABCDgoFcHJvb2YSBbpIAggBIhgKFkNvbXBsZXRlU3RlcFVwUmVzcG9uc2UiKQonQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXF1ZXN0Il0KKEF1dGhTZXJ2aWNlTGlzdElkZW50aXR5UHJvdmlkZXJzUmVzcG9uc2USMQoJcHJvdmlkZXJzGAEgAygLMh4ud2VyYm90LnYxLklkZW50aXR5UHJvdmlkZXJSZWYiTwoTSWRlbnRpdHlQcm92aWRlclJlZhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBGtpbmQYAyABKAkSEAoIcGFzc3dvcmQYBCABKAgiaQoUTG9naW5FeHRlcm5hbFJlcXVlc3QSGAoGaWRwX2lkGAEgASgJQgi6SAVyA7ABARIZCgVsb2dpbhgCIAEoCUIKukgHcgUQARiAAhIcCghwYXNzd29yZBgDIAEoCUIKukgHcgUQARiACCJrChVMb2dpbkV4dGVybmFsUmVzcG9uc2USFAoMbWZhX3JlcXVpcmVkGAEgASgIEhEKCW1mYV90b2tlbhgCIAEoCRIPCgdtZXRob2RzGAMgAygJEhgKEHdlYmF1dGhuX29wdGlvbnMYBCABKAwiHAoaTGlzdE15T3JnYW5pemF0aW9uc1JlcXVlc3QihAEKG0xpc3RNeU9yZ2FuaXphdGlvbnNSZXNwb25zZRIwCg1vcmdhbml6YXRpb25zGAEgAygLMhkud2VyYm90LnYxLk15T3JnYW5pemF0aW9uEh8KF2Nhbl9jcmVhdGVfb3JnYW5pemF0aW9uGAIgASgIEhIKCnJlc3RyaWN0ZWQYAyABKAgimAEKDk15T3JnYW5pemF0aW9uEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSHQoEcm9sZRgDIAEoDjIPLndlcmJvdC52MS5Sb2xlEg0KBXN0YXRlGAQgASgJEhEKCXBhcmVudF9pZBgFIAEoCRIrCgtzc29fbWV0aG9kcxgGIAMoCzIWLndlcmJvdC52MS5Mb2dpbk1ldGhvZCI1ChlTd2l0Y2hPcmdhbml6YXRpb25SZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEiHAoaU3dpdGNoT3JnYW5pemF0aW9uUmVzcG9uc2Uy4QoKC0F1dGhTZXJ2aWNlElIKDUdldFNldHVwU3RhdGUSHy53ZXJib3QudjEuR2V0U2V0dXBTdGF0ZVJlcXVlc3QaIC53ZXJib3QudjEuR2V0U2V0dXBTdGF0ZVJlc3BvbnNlEjoKBVNldHVwEhcud2VyYm90LnYxLlNldHVwUmVxdWVzdBoYLndlcmJvdC52MS5TZXR1cFJlc3BvbnNlEkkKClN0YXJ0TG9naW4SHC53ZXJib3QudjEuU3RhcnRMb2dpblJlcXVlc3QaHS53ZXJib3QudjEuU3RhcnRMb2dpblJlc3BvbnNlEjoKBUxvZ2luEhcud2VyYm90LnYxLkxvZ2luUmVxdWVzdBoYLndlcmJvdC52MS5Mb2dpblJlc3BvbnNlEkwKC0NvbXBsZXRlTUZBEh0ud2VyYm90LnYxLkNvbXBsZXRlTUZBUmVxdWVzdBoeLndlcmJvdC52MS5Db21wbGV0ZU1GQVJlc3BvbnNlEj0KBkxvZ291dBIYLndlcmJvdC52MS5Mb2dvdXRSZXF1ZXN0Ghkud2VyYm90LnYxLkxvZ291dFJlc3BvbnNlEkkKCkdldFNlc3Npb24SHC53ZXJib3QudjEuR2V0U2Vzc2lvblJlcXVlc3QaHS53ZXJib3QudjEuR2V0U2Vzc2lvblJlc3BvbnNlEmcKFFJlcXVlc3RQYXNzd29yZFJlc2V0EiYud2VyYm90LnYxLlJlcXVlc3RQYXNzd29yZFJlc2V0UmVxdWVzdBonLndlcmJvdC52MS5SZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlElIKDVJlc2V0UGFzc3dvcmQSHy53ZXJib3QudjEuUmVzZXRQYXNzd29yZFJlcXVlc3QaIC53ZXJib3QudjEuUmVzZXRQYXNzd29yZFJlc3BvbnNlEmEKEkNvbmZpcm1FbWFpbENoYW5nZRIkLndlcmJvdC52MS5Db25maXJtRW1haWxDaGFuZ2VSZXF1ZXN0GiUud2VyYm90LnYxLkNvbmZpcm1FbWFpbENoYW5nZVJlc3BvbnNlEkwKC0JlZ2luU3RlcFVwEh0ud2VyYm90LnYxLkJlZ2luU3RlcFVwUmVxdWVzdBoeLndlcmJvdC52MS5CZWdpblN0ZXBVcFJlc3BvbnNlElUKDkNvbXBsZXRlU3RlcFVwEiAud2VyYm90LnYxLkNvbXBsZXRlU3RlcFVwUmVxdWVzdBohLndlcmJvdC52MS5Db21wbGV0ZVN0ZXBVcFJlc3BvbnNlEoABChVMaXN0SWRlbnRpdHlQcm92aWRlcnMSMi53ZXJib3QudjEuQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXF1ZXN0GjMud2VyYm90LnYxLkF1dGhTZXJ2aWNlTGlzdElkZW50aXR5UHJvdmlkZXJzUmVzcG9uc2USUgoNTG9naW5FeHRlcm5hbBIfLndlcmJvdC52MS5Mb2dpbkV4dGVybmFsUmVxdWVzdBogLndlcmJvdC52MS5Mb2dpbkV4dGVybmFsUmVzcG9uc2USZAoTTGlzdE15T3JnYW5pemF0aW9ucxIlLndlcmJvdC52MS5MaXN0TXlPcmdhbml6YXRpb25zUmVxdWVzdBomLndlcmJvdC52MS5MaXN0TXlPcmdhbml6YXRpb25zUmVzcG9uc2USYQoSU3dpdGNoT3JnYW5pemF0aW9uEiQud2VyYm90LnYxLlN3aXRjaE9yZ2FuaXphdGlvblJlcXVlc3QaJS53ZXJib3QudjEuU3dpdGNoT3JnYW5pemF0aW9uUmVzcG9uc2VCkAEKDWNvbS53ZXJib3QudjFCCUF1dGhQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp, file_werbot_v1_user]);
 
 /**
  * @generated from message werbot.v1.GetSetupStateRequest
@@ -36,6 +38,22 @@ export type GetSetupStateResponse = Message<"werbot.v1.GetSetupStateResponse"> &
    * @generated from field: bool needs_setup = 1;
    */
   needsSetup: boolean;
+
+  /**
+   * The installation was set up and nobody has an account any more: an operator
+   * runs `werbot-server setup` on the server.
+   *
+   * @generated from field: bool no_accounts = 2;
+   */
+  noAccounts: boolean;
+
+  /**
+   * The installation is a cloud, where people may sign up themselves. The login
+   * page asks only there whether the sign-up is open.
+   *
+   * @generated from field: bool cloud = 3;
+   */
+  cloud: boolean;
 };
 
 /**
@@ -96,6 +114,87 @@ export const SetupResponseSchema: GenMessage<SetupResponse> = /*@__PURE__*/
   messageDesc(file_werbot_v1_auth, 3);
 
 /**
+ * @generated from message werbot.v1.StartLoginRequest
+ */
+export type StartLoginRequest = Message<"werbot.v1.StartLoginRequest"> & {
+  /**
+   * @generated from field: string email = 1;
+   */
+  email: string;
+};
+
+/**
+ * Describes the message werbot.v1.StartLoginRequest.
+ * Use `create(StartLoginRequestSchema)` to create a new message.
+ */
+export const StartLoginRequestSchema: GenMessage<StartLoginRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 4);
+
+/**
+ * @generated from message werbot.v1.StartLoginResponse
+ */
+export type StartLoginResponse = Message<"werbot.v1.StartLoginResponse"> & {
+  /**
+   * The providers by name, then the password.
+   *
+   * @generated from field: repeated werbot.v1.LoginMethod methods = 1;
+   */
+  methods: LoginMethod[];
+};
+
+/**
+ * Describes the message werbot.v1.StartLoginResponse.
+ * Use `create(StartLoginResponseSchema)` to create a new message.
+ */
+export const StartLoginResponseSchema: GenMessage<StartLoginResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 5);
+
+/**
+ * LoginMethod is one way to sign in.
+ *
+ * @generated from message werbot.v1.LoginMethod
+ */
+export type LoginMethod = Message<"werbot.v1.LoginMethod"> & {
+  /**
+   * "sso": the identity provider below; "password": the Werbot password (Login).
+   *
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string idp_id = 2;
+   */
+  idpId: string;
+
+  /**
+   * @generated from field: string name = 3;
+   */
+  name: string;
+
+  /**
+   * "oidc", or the kind of a module connector ("saml", "ldap").
+   *
+   * @generated from field: string idp_kind = 4;
+   */
+  idpKind: string;
+
+  /**
+   * The provider signs in with a login and password form (LoginExternal), not a redirect.
+   *
+   * @generated from field: bool password = 5;
+   */
+  password: boolean;
+};
+
+/**
+ * Describes the message werbot.v1.LoginMethod.
+ * Use `create(LoginMethodSchema)` to create a new message.
+ */
+export const LoginMethodSchema: GenMessage<LoginMethod> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 6);
+
+/**
  * @generated from message werbot.v1.LoginRequest
  */
 export type LoginRequest = Message<"werbot.v1.LoginRequest"> & {
@@ -115,7 +214,7 @@ export type LoginRequest = Message<"werbot.v1.LoginRequest"> & {
  * Use `create(LoginRequestSchema)` to create a new message.
  */
 export const LoginRequestSchema: GenMessage<LoginRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 4);
+  messageDesc(file_werbot_v1_auth, 7);
 
 /**
  * @generated from message werbot.v1.LoginResponse
@@ -155,7 +254,7 @@ export type LoginResponse = Message<"werbot.v1.LoginResponse"> & {
  * Use `create(LoginResponseSchema)` to create a new message.
  */
 export const LoginResponseSchema: GenMessage<LoginResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 5);
+  messageDesc(file_werbot_v1_auth, 8);
 
 /**
  * @generated from message werbot.v1.CompleteMFARequest
@@ -197,7 +296,7 @@ export type CompleteMFARequest = Message<"werbot.v1.CompleteMFARequest"> & {
  * Use `create(CompleteMFARequestSchema)` to create a new message.
  */
 export const CompleteMFARequestSchema: GenMessage<CompleteMFARequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 6);
+  messageDesc(file_werbot_v1_auth, 9);
 
 /**
  * @generated from message werbot.v1.CompleteMFAResponse
@@ -210,7 +309,7 @@ export type CompleteMFAResponse = Message<"werbot.v1.CompleteMFAResponse"> & {
  * Use `create(CompleteMFAResponseSchema)` to create a new message.
  */
 export const CompleteMFAResponseSchema: GenMessage<CompleteMFAResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 7);
+  messageDesc(file_werbot_v1_auth, 10);
 
 /**
  * @generated from message werbot.v1.LogoutRequest
@@ -223,7 +322,7 @@ export type LogoutRequest = Message<"werbot.v1.LogoutRequest"> & {
  * Use `create(LogoutRequestSchema)` to create a new message.
  */
 export const LogoutRequestSchema: GenMessage<LogoutRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 8);
+  messageDesc(file_werbot_v1_auth, 11);
 
 /**
  * @generated from message werbot.v1.LogoutResponse
@@ -236,7 +335,7 @@ export type LogoutResponse = Message<"werbot.v1.LogoutResponse"> & {
  * Use `create(LogoutResponseSchema)` to create a new message.
  */
 export const LogoutResponseSchema: GenMessage<LogoutResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 9);
+  messageDesc(file_werbot_v1_auth, 12);
 
 /**
  * @generated from message werbot.v1.GetSessionRequest
@@ -249,7 +348,7 @@ export type GetSessionRequest = Message<"werbot.v1.GetSessionRequest"> & {
  * Use `create(GetSessionRequestSchema)` to create a new message.
  */
 export const GetSessionRequestSchema: GenMessage<GetSessionRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 10);
+  messageDesc(file_werbot_v1_auth, 13);
 
 /**
  * @generated from message werbot.v1.GetSessionResponse
@@ -277,6 +376,36 @@ export type GetSessionResponse = Message<"werbot.v1.GetSessionResponse"> & {
    * @generated from field: bool mfa_enrollment_required = 4;
    */
   mfaEnrollmentRequired: boolean;
+
+  /**
+   * The user manages the installation: its license and the OAuth signing key.
+   *
+   * @generated from field: bool instance_admin = 5;
+   */
+  instanceAdmin: boolean;
+
+  /**
+   * Support accesses to the organization that go on now, the next one to end
+   * first. Every member sees them.
+   *
+   * @generated from field: repeated werbot.v1.SupportAccessInfo support_access = 6;
+   */
+  supportAccess: SupportAccessInfo[];
+
+  /**
+   * "active", "suspended", "blocked" or "pending_deletion".
+   *
+   * @generated from field: string organization_state = 7;
+   */
+  organizationState: string;
+
+  /**
+   * When the data of an organization that is pending deletion goes at the
+   * earliest; else unset.
+   *
+   * @generated from field: google.protobuf.Timestamp organization_purge_after = 8;
+   */
+  organizationPurgeAfter?: Timestamp | undefined;
 };
 
 /**
@@ -284,7 +413,52 @@ export type GetSessionResponse = Message<"werbot.v1.GetSessionResponse"> & {
  * Use `create(GetSessionResponseSchema)` to create a new message.
  */
 export const GetSessionResponseSchema: GenMessage<GetSessionResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 11);
+  messageDesc(file_werbot_v1_auth, 14);
+
+/**
+ * @generated from message werbot.v1.SupportAccessInfo
+ */
+export type SupportAccessInfo = Message<"werbot.v1.SupportAccessInfo"> & {
+  /**
+   * SupportAccessRequest.id.
+   *
+   * @generated from field: string request_id = 1;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: Timestamp | undefined;
+
+  /**
+   * Name and login of the person, as SupportAccessRequest.requester_name.
+   *
+   * @generated from field: string user = 3;
+   */
+  user: string;
+
+  /**
+   * Started without an owner's approval.
+   *
+   * @generated from field: bool emergency = 4;
+   */
+  emergency: boolean;
+
+  /**
+   * As SupportAccessRequest.msp_name.
+   *
+   * @generated from field: string msp_name = 5;
+   */
+  mspName: string;
+};
+
+/**
+ * Describes the message werbot.v1.SupportAccessInfo.
+ * Use `create(SupportAccessInfoSchema)` to create a new message.
+ */
+export const SupportAccessInfoSchema: GenMessage<SupportAccessInfo> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 15);
 
 /**
  * @generated from message werbot.v1.RequestPasswordResetRequest
@@ -301,7 +475,7 @@ export type RequestPasswordResetRequest = Message<"werbot.v1.RequestPasswordRese
  * Use `create(RequestPasswordResetRequestSchema)` to create a new message.
  */
 export const RequestPasswordResetRequestSchema: GenMessage<RequestPasswordResetRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 12);
+  messageDesc(file_werbot_v1_auth, 16);
 
 /**
  * @generated from message werbot.v1.RequestPasswordResetResponse
@@ -314,7 +488,7 @@ export type RequestPasswordResetResponse = Message<"werbot.v1.RequestPasswordRes
  * Use `create(RequestPasswordResetResponseSchema)` to create a new message.
  */
 export const RequestPasswordResetResponseSchema: GenMessage<RequestPasswordResetResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 13);
+  messageDesc(file_werbot_v1_auth, 17);
 
 /**
  * @generated from message werbot.v1.ResetPasswordRequest
@@ -336,7 +510,7 @@ export type ResetPasswordRequest = Message<"werbot.v1.ResetPasswordRequest"> & {
  * Use `create(ResetPasswordRequestSchema)` to create a new message.
  */
 export const ResetPasswordRequestSchema: GenMessage<ResetPasswordRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 14);
+  messageDesc(file_werbot_v1_auth, 18);
 
 /**
  * @generated from message werbot.v1.ResetPasswordResponse
@@ -349,7 +523,37 @@ export type ResetPasswordResponse = Message<"werbot.v1.ResetPasswordResponse"> &
  * Use `create(ResetPasswordResponseSchema)` to create a new message.
  */
 export const ResetPasswordResponseSchema: GenMessage<ResetPasswordResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 15);
+  messageDesc(file_werbot_v1_auth, 19);
+
+/**
+ * @generated from message werbot.v1.ConfirmEmailChangeRequest
+ */
+export type ConfirmEmailChangeRequest = Message<"werbot.v1.ConfirmEmailChangeRequest"> & {
+  /**
+   * @generated from field: string token = 1;
+   */
+  token: string;
+};
+
+/**
+ * Describes the message werbot.v1.ConfirmEmailChangeRequest.
+ * Use `create(ConfirmEmailChangeRequestSchema)` to create a new message.
+ */
+export const ConfirmEmailChangeRequestSchema: GenMessage<ConfirmEmailChangeRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 20);
+
+/**
+ * @generated from message werbot.v1.ConfirmEmailChangeResponse
+ */
+export type ConfirmEmailChangeResponse = Message<"werbot.v1.ConfirmEmailChangeResponse"> & {
+};
+
+/**
+ * Describes the message werbot.v1.ConfirmEmailChangeResponse.
+ * Use `create(ConfirmEmailChangeResponseSchema)` to create a new message.
+ */
+export const ConfirmEmailChangeResponseSchema: GenMessage<ConfirmEmailChangeResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 21);
 
 /**
  * @generated from message werbot.v1.BeginStepUpRequest
@@ -362,7 +566,7 @@ export type BeginStepUpRequest = Message<"werbot.v1.BeginStepUpRequest"> & {
  * Use `create(BeginStepUpRequestSchema)` to create a new message.
  */
 export const BeginStepUpRequestSchema: GenMessage<BeginStepUpRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 16);
+  messageDesc(file_werbot_v1_auth, 22);
 
 /**
  * @generated from message werbot.v1.BeginStepUpResponse
@@ -401,7 +605,7 @@ export type BeginStepUpResponse = Message<"werbot.v1.BeginStepUpResponse"> & {
  * Use `create(BeginStepUpResponseSchema)` to create a new message.
  */
 export const BeginStepUpResponseSchema: GenMessage<BeginStepUpResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 17);
+  messageDesc(file_werbot_v1_auth, 23);
 
 /**
  * @generated from message werbot.v1.CompleteStepUpRequest
@@ -432,7 +636,7 @@ export type CompleteStepUpRequest = Message<"werbot.v1.CompleteStepUpRequest"> &
  * Use `create(CompleteStepUpRequestSchema)` to create a new message.
  */
 export const CompleteStepUpRequestSchema: GenMessage<CompleteStepUpRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 18);
+  messageDesc(file_werbot_v1_auth, 24);
 
 /**
  * @generated from message werbot.v1.CompleteStepUpResponse
@@ -445,7 +649,7 @@ export type CompleteStepUpResponse = Message<"werbot.v1.CompleteStepUpResponse">
  * Use `create(CompleteStepUpResponseSchema)` to create a new message.
  */
 export const CompleteStepUpResponseSchema: GenMessage<CompleteStepUpResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 19);
+  messageDesc(file_werbot_v1_auth, 25);
 
 /**
  * @generated from message werbot.v1.AuthServiceListIdentityProvidersRequest
@@ -458,7 +662,7 @@ export type AuthServiceListIdentityProvidersRequest = Message<"werbot.v1.AuthSer
  * Use `create(AuthServiceListIdentityProvidersRequestSchema)` to create a new message.
  */
 export const AuthServiceListIdentityProvidersRequestSchema: GenMessage<AuthServiceListIdentityProvidersRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 20);
+  messageDesc(file_werbot_v1_auth, 26);
 
 /**
  * @generated from message werbot.v1.AuthServiceListIdentityProvidersResponse
@@ -475,10 +679,10 @@ export type AuthServiceListIdentityProvidersResponse = Message<"werbot.v1.AuthSe
  * Use `create(AuthServiceListIdentityProvidersResponseSchema)` to create a new message.
  */
 export const AuthServiceListIdentityProvidersResponseSchema: GenMessage<AuthServiceListIdentityProvidersResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 21);
+  messageDesc(file_werbot_v1_auth, 27);
 
 /**
- * IdentityProviderRef names an enabled identity provider on the login page.
+ * IdentityProviderRef names an enabled identity provider.
  *
  * @generated from message werbot.v1.IdentityProviderRef
  */
@@ -513,7 +717,7 @@ export type IdentityProviderRef = Message<"werbot.v1.IdentityProviderRef"> & {
  * Use `create(IdentityProviderRefSchema)` to create a new message.
  */
 export const IdentityProviderRefSchema: GenMessage<IdentityProviderRef> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 22);
+  messageDesc(file_werbot_v1_auth, 28);
 
 /**
  * @generated from message werbot.v1.LoginExternalRequest
@@ -540,7 +744,7 @@ export type LoginExternalRequest = Message<"werbot.v1.LoginExternalRequest"> & {
  * Use `create(LoginExternalRequestSchema)` to create a new message.
  */
 export const LoginExternalRequestSchema: GenMessage<LoginExternalRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 23);
+  messageDesc(file_werbot_v1_auth, 29);
 
 /**
  * @generated from message werbot.v1.LoginExternalResponse
@@ -580,7 +784,133 @@ export type LoginExternalResponse = Message<"werbot.v1.LoginExternalResponse"> &
  * Use `create(LoginExternalResponseSchema)` to create a new message.
  */
 export const LoginExternalResponseSchema: GenMessage<LoginExternalResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 24);
+  messageDesc(file_werbot_v1_auth, 30);
+
+/**
+ * @generated from message werbot.v1.ListMyOrganizationsRequest
+ */
+export type ListMyOrganizationsRequest = Message<"werbot.v1.ListMyOrganizationsRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.ListMyOrganizationsRequest.
+ * Use `create(ListMyOrganizationsRequestSchema)` to create a new message.
+ */
+export const ListMyOrganizationsRequestSchema: GenMessage<ListMyOrganizationsRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 31);
+
+/**
+ * @generated from message werbot.v1.ListMyOrganizationsResponse
+ */
+export type ListMyOrganizationsResponse = Message<"werbot.v1.ListMyOrganizationsResponse"> & {
+  /**
+   * By name.
+   *
+   * @generated from field: repeated werbot.v1.MyOrganization organizations = 1;
+   */
+  organizations: MyOrganization[];
+
+  /**
+   * OrganizationService/CreateOrganization is open to the caller.
+   *
+   * @generated from field: bool can_create_organization = 2;
+   */
+  canCreateOrganization: boolean;
+
+  /**
+   * The identity provider that opened the session does not speak for the
+   * caller's email domain: the session stays in its organization.
+   *
+   * @generated from field: bool restricted = 3;
+   */
+  restricted: boolean;
+};
+
+/**
+ * Describes the message werbot.v1.ListMyOrganizationsResponse.
+ * Use `create(ListMyOrganizationsResponseSchema)` to create a new message.
+ */
+export const ListMyOrganizationsResponseSchema: GenMessage<ListMyOrganizationsResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 32);
+
+/**
+ * @generated from message werbot.v1.MyOrganization
+ */
+export type MyOrganization = Message<"werbot.v1.MyOrganization"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: werbot.v1.Role role = 3;
+   */
+  role: Role;
+
+  /**
+   * "active", "suspended", "blocked" or "pending_deletion".
+   *
+   * @generated from field: string state = 4;
+   */
+  state: string;
+
+  /**
+   * As Organization.parent_id.
+   *
+   * @generated from field: string parent_id = 5;
+   */
+  parentId: string;
+
+  /**
+   * Set when the caller may open the organization only through its identity
+   * providers: SwitchOrganization refuses it.
+   *
+   * @generated from field: repeated werbot.v1.LoginMethod sso_methods = 6;
+   */
+  ssoMethods: LoginMethod[];
+};
+
+/**
+ * Describes the message werbot.v1.MyOrganization.
+ * Use `create(MyOrganizationSchema)` to create a new message.
+ */
+export const MyOrganizationSchema: GenMessage<MyOrganization> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 33);
+
+/**
+ * @generated from message werbot.v1.SwitchOrganizationRequest
+ */
+export type SwitchOrganizationRequest = Message<"werbot.v1.SwitchOrganizationRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+};
+
+/**
+ * Describes the message werbot.v1.SwitchOrganizationRequest.
+ * Use `create(SwitchOrganizationRequestSchema)` to create a new message.
+ */
+export const SwitchOrganizationRequestSchema: GenMessage<SwitchOrganizationRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 34);
+
+/**
+ * @generated from message werbot.v1.SwitchOrganizationResponse
+ */
+export type SwitchOrganizationResponse = Message<"werbot.v1.SwitchOrganizationResponse"> & {
+};
+
+/**
+ * Describes the message werbot.v1.SwitchOrganizationResponse.
+ * Use `create(SwitchOrganizationResponseSchema)` to create a new message.
+ */
+export const SwitchOrganizationResponseSchema: GenMessage<SwitchOrganizationResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 35);
 
 /**
  * @generated from service werbot.v1.AuthService
@@ -601,6 +931,18 @@ export const AuthService: GenService<{
     methodKind: "unary";
     input: typeof SetupRequestSchema;
     output: typeof SetupResponseSchema;
+  },
+  /**
+   * Public: the ways to sign in with an email, asked before the password. The
+   * answer depends on the domain of the email and is the same whether or not an
+   * account exists.
+   *
+   * @generated from rpc werbot.v1.AuthService.StartLogin
+   */
+  startLogin: {
+    methodKind: "unary";
+    input: typeof StartLoginRequestSchema;
+    output: typeof StartLoginResponseSchema;
   },
   /**
    * Checks the password. A user with a second factor gets no session yet:
@@ -657,6 +999,17 @@ export const AuthService: GenService<{
     output: typeof ResetPasswordResponseSchema;
   },
   /**
+   * Sets the new email of a profile change (ProfileService.UpdateProfile);
+   * public: the token from the email sent to the new address is the credential.
+   *
+   * @generated from rpc werbot.v1.AuthService.ConfirmEmailChange
+   */
+  confirmEmailChange: {
+    methodKind: "unary";
+    input: typeof ConfirmEmailChangeRequestSchema;
+    output: typeof ConfirmEmailChangeResponseSchema;
+  },
+  /**
    * Starts a step-up: a fresh second factor for admin actions. A browser
    * session gets the methods and the passkey options; a CLI token gets the
    * TOTP method and, with a passkey, a challenge URL to confirm in the browser.
@@ -679,8 +1032,9 @@ export const AuthService: GenService<{
     output: typeof CompleteStepUpResponseSchema;
   },
   /**
-   * Public: the enabled identity providers of the installation, for the
-   * login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+   * Public: the enabled identity providers of the caller's organization, or,
+   * without a session, of the only organization of the installation (none when
+   * it has several): OIDC (start at /api/oidc/{id}/start), redirect connectors
    * (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
    *
    * @generated from rpc werbot.v1.AuthService.ListIdentityProviders
@@ -692,8 +1046,9 @@ export const AuthService: GenService<{
   },
   /**
    * Public: checks login and password at a form identity provider (password
-   * true in ListIdentityProviders). Answers like Login: the session cookie,
-   * or, for a user with a second factor, the mfa_token for CompleteMFA.
+   * true in StartLogin and ListIdentityProviders). Answers like Login: the
+   * session cookie, or, for a user with a second factor, the mfa_token for
+   * CompleteMFA.
    *
    * @generated from rpc werbot.v1.AuthService.LoginExternal
    */
@@ -701,6 +1056,31 @@ export const AuthService: GenService<{
     methodKind: "unary";
     input: typeof LoginExternalRequestSchema;
     output: typeof LoginExternalResponseSchema;
+  },
+  /**
+   * The organizations the caller may open. A session or CLI token that is
+   * limited to one organization gets only that one, with restricted.
+   *
+   * @generated from rpc werbot.v1.AuthService.ListMyOrganizations
+   */
+  listMyOrganizations: {
+    methodKind: "unary";
+    input: typeof ListMyOrganizationsRequestSchema;
+    output: typeof ListMyOrganizationsResponseSchema;
+  },
+  /**
+   * Opens another organization of the caller: sets the cookie of a new session
+   * there and ends the current one. Browser sessions only. FailedPrecondition:
+   * "organization requires sso" (sign in with one of the organization's
+   * sso_methods), "mfa required" (CompleteStepUp first) or "sign in again to
+   * open another organization" (restricted).
+   *
+   * @generated from rpc werbot.v1.AuthService.SwitchOrganization
+   */
+  switchOrganization: {
+    methodKind: "unary";
+    input: typeof SwitchOrganizationRequestSchema;
+    output: typeof SwitchOrganizationResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_auth, 0);

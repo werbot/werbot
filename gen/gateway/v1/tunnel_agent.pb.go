@@ -304,12 +304,12 @@ const file_gateway_v1_tunnel_agent_proto_rawDesc = "" +
 	"\x10max_result_bytes\x18\x02 \x01(\x03R\x0emaxResultBytes\x120\n" +
 	"\x14statement_timeout_ms\x18\x03 \x01(\x05R\x12statementTimeoutMs\x12\x1f\n" +
 	"\vmax_queries\x18\x04 \x01(\x05R\n" +
-	"maxQueries\"\x90\x02\n" +
+	"maxQueries\"\x97\x02\n" +
 	"\x13RecordDenialRequest\x12\x1f\n" +
 	"\x06run_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05runId\x12#\n" +
 	"\bresource\x18\x02 \x01(\tB\a\xbaH\x04r\x02(?R\bresource\x12\"\n" +
-	"\acommand\x18\x03 \x01(\tB\b\xbaH\x05r\x03(\x80\bR\acommand\x12d\n" +
-	"\aclasses\x18\x04 \x03(\tBJ\xbaHG\x92\x01D\x10\a\"@r>R\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\aclasses\x12)\n" +
+	"\acommand\x18\x03 \x01(\tB\b\xbaH\x05r\x03(\x80\bR\acommand\x12k\n" +
+	"\aclasses\x18\x04 \x03(\tBQ\xbaHN\x92\x01K\x10\b\"GrER\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\x05adminR\aclasses\x12)\n" +
 	"\areasons\x18\x05 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\x10\"\x05r\x03(\x80\x01R\areasons\".\n" +
 	"\x14RecordDenialResponse\x12\x16\n" +
 	"\x06paused\x18\x01 \x01(\bR\x06pausedB\x9e\x01\n" +

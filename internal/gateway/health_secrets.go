@@ -40,7 +40,9 @@ func (h *prober) storeHealth(ctx context.Context, mine []probeTarget, results []
 	for i, name := range names {
 		if failed[i] {
 			for _, r := range users[name] {
-				results[r] = healthResult{err: sdksecrets.ErrUnavailable.Error()}
+				if results[r].err != localTargetHealth {
+					results[r] = healthResult{err: sdksecrets.ErrUnavailable.Error()}
+				}
 			}
 		}
 	}

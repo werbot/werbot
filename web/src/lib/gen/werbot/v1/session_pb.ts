@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/session.proto.
  */
 export const file_werbot_v1_session: GenFile = /*@__PURE__*/
-  fileDesc("Chd3ZXJib3QvdjEvc2Vzc2lvbi5wcm90bxIJd2VyYm90LnYxIjwKCVJlY29yZGluZxIOCgZjaHVua3MYASABKAUSDQoFYnl0ZXMYAiABKAMSEAoIZmluaXNoZWQYAyABKAgikAQKB1Nlc3Npb24SCgoCaWQYASABKAkSDwoHdXNlcl9pZBgCIAEoCRISCgp1c2VyX2xvZ2luGAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhUKDXJlc291cmNlX25hbWUYBSABKAkSEgoKZ2F0ZXdheV9pZBgGIAEoCRIRCgljbGllbnRfaXAYByABKAkSLgoKc3RhcnRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmVuZF9yZWFzb24YCiABKAkSJwoJcmVjb3JkaW5nGAsgASgLMhQud2VyYm90LnYxLlJlY29yZGluZxIMCgRraW5kGAwgASgJEg4KBnRhcmdldBgNIAEoCRIQCghieXRlc191cBgOIAEoAxISCgpieXRlc19kb3duGA8gASgDEhQKDGRhdGFncmFtc191cBgQIAEoAxIWCg5kYXRhZ3JhbXNfZG93bhgRIAEoAxIPCgdjb21tYW5kGBIgASgJEg8KB2NsYXNzZXMYEyADKAkSDQoFZnJvbnQYFCABKAkSDAoEbGl2ZRgVIAEoCBIPCgdxdWVyaWVzGBYgASgDEhUKDXJlY29yZF9mb3JtYXQYFyABKAkSDQoFcGF0aHMYGSADKAkikwIKE0xpc3RTZXNzaW9uc1JlcXVlc3QSHAoHdXNlcl9pZBgBIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYAiABKAlCC7pICNgBAXIDsAEBEigKBGZyb20YAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCgZzdGF0dXMYBSABKA4yGC53ZXJib3QudjEuU2Vzc2lvblN0YXR1c0IIukgFggECEAESGgoEcGFnZRgGIAEoBUIMukgJGgcYgK3iBCgAEhoKCXBhZ2Vfc2l6ZRgHIAEoBUIHukgEGgIoACJeChRMaXN0U2Vzc2lvbnNSZXNwb25zZRIkCghzZXNzaW9ucxgBIAMoCzISLndlcmJvdC52MS5TZXNzaW9uEhEKCW5leHRfcGFnZRgCIAEoBRINCgV0b3RhbBgDIAEoBSI3Ch9TZXNzaW9uU2VydmljZUdldFNlc3Npb25SZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASJHCiBTZXNzaW9uU2VydmljZUdldFNlc3Npb25SZXNwb25zZRIjCgdzZXNzaW9uGAEgASgLMhIud2VyYm90LnYxLlNlc3Npb24iNgoWVmVyaWZ5UmVjb3JkaW5nUmVxdWVzdBIcCgpzZXNzaW9uX2lkGAEgASgJQgi6SAVyA7ABASI7ChdWZXJpZnlSZWNvcmRpbmdSZXNwb25zZRIQCgh2ZXJpZmllZBgBIAEoCBIOCgZyZWFzb24YAiABKAkiSwoXVGVybWluYXRlU2Vzc2lvblJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEhoKBnJlYXNvbhgCIAEoCUIKukgHcgUQARiAAiIaChhUZXJtaW5hdGVTZXNzaW9uUmVzcG9uc2UiLgoWTW9kZXJhdGVTZXNzaW9uUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiLAoXTW9kZXJhdGVTZXNzaW9uUmVzcG9uc2USEQoJdGlja2V0X2lkGAEgASgJKmQKDVNlc3Npb25TdGF0dXMSHgoaU0VTU0lPTl9TVEFUVVNfVU5TUEVDSUZJRUQQABIZChVTRVNTSU9OX1NUQVRVU19BQ1RJVkUQARIYChRTRVNTSU9OX1NUQVRVU19FTkRFRBACMtkDCg5TZXNzaW9uU2VydmljZRJPCgxMaXN0U2Vzc2lvbnMSHi53ZXJib3QudjEuTGlzdFNlc3Npb25zUmVxdWVzdBofLndlcmJvdC52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZRJlCgpHZXRTZXNzaW9uEioud2VyYm90LnYxLlNlc3Npb25TZXJ2aWNlR2V0U2Vzc2lvblJlcXVlc3QaKy53ZXJib3QudjEuU2Vzc2lvblNlcnZpY2VHZXRTZXNzaW9uUmVzcG9uc2USWAoPVmVyaWZ5UmVjb3JkaW5nEiEud2VyYm90LnYxLlZlcmlmeVJlY29yZGluZ1JlcXVlc3QaIi53ZXJib3QudjEuVmVyaWZ5UmVjb3JkaW5nUmVzcG9uc2USWwoQVGVybWluYXRlU2Vzc2lvbhIiLndlcmJvdC52MS5UZXJtaW5hdGVTZXNzaW9uUmVxdWVzdBojLndlcmJvdC52MS5UZXJtaW5hdGVTZXNzaW9uUmVzcG9uc2USWAoPTW9kZXJhdGVTZXNzaW9uEiEud2VyYm90LnYxLk1vZGVyYXRlU2Vzc2lvblJlcXVlc3QaIi53ZXJib3QudjEuTW9kZXJhdGVTZXNzaW9uUmVzcG9uc2VCkwEKDWNvbS53ZXJib3QudjFCDFNlc3Npb25Qcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Chd3ZXJib3QvdjEvc2Vzc2lvbi5wcm90bxIJd2VyYm90LnYxIlAKCVJlY29yZGluZxIOCgZjaHVua3MYASABKAUSDQoFYnl0ZXMYAiABKAMSEAoIZmluaXNoZWQYAyABKAgSEgoKaW5jb21wbGV0ZRgEIAEoCCKBBQoHU2Vzc2lvbhIKCgJpZBgBIAEoCRIPCgd1c2VyX2lkGAIgASgJEhIKCnVzZXJfbG9naW4YAyABKAkSEwoLcmVzb3VyY2VfaWQYBCABKAkSFQoNcmVzb3VyY2VfbmFtZRgFIAEoCRISCgpnYXRld2F5X2lkGAYgASgJEhEKCWNsaWVudF9pcBgHIAEoCRIuCgpzdGFydGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZW5kX3JlYXNvbhgKIAEoCRInCglyZWNvcmRpbmcYCyABKAsyFC53ZXJib3QudjEuUmVjb3JkaW5nEgwKBGtpbmQYDCABKAkSDgoGdGFyZ2V0GA0gASgJEhAKCGJ5dGVzX3VwGA4gASgDEhIKCmJ5dGVzX2Rvd24YDyABKAMSFAoMZGF0YWdyYW1zX3VwGBAgASgDEhYKDmRhdGFncmFtc19kb3duGBEgASgDEg8KB2NvbW1hbmQYEiABKAkSDwoHY2xhc3NlcxgTIAMoCRINCgVmcm9udBgUIAEoCRIMCgRsaXZlGBUgASgIEg8KB3F1ZXJpZXMYFiABKAMSFQoNcmVjb3JkX2Zvcm1hdBgXIAEoCRIRCglwYXJlbnRfaWQYGCABKAkSDQoFcGF0aHMYGSADKAkSEwoLdGV4dF9oaWRkZW4YGiABKAgSGgoSc3VwcG9ydF9yZXF1ZXN0X2lkGBsgASgJEhQKDGdhdGV3YXlfYXdheRgcIAEoCBIVCg1lbmRfcmVxdWVzdGVkGB0gASgIIrMCChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhwKB3VzZXJfaWQYASABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAIgASgJQgu6SAjYAQFyA7ABARIoCgRmcm9tGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCgJ0bxgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMgoGc3RhdHVzGAUgASgOMhgud2VyYm90LnYxLlNlc3Npb25TdGF0dXNCCLpIBYIBAhABEhoKBHBhZ2UYBiABKAVCDLpICRoHGICt4gQoABIaCglwYWdlX3NpemUYByABKAVCB7pIBBoCKAASHgoJcGFyZW50X2lkGAggASgJQgu6SAjYAQFyA7ABASJ0ChRMaXN0U2Vzc2lvbnNSZXNwb25zZRIkCghzZXNzaW9ucxgBIAMoCzISLndlcmJvdC52MS5TZXNzaW9uEhEKCW5leHRfcGFnZRgCIAEoBRINCgV0b3RhbBgDIAEoBRIUCgxnYXRld2F5X2F3YXkYBCABKAUiNwofU2Vzc2lvblNlcnZpY2VHZXRTZXNzaW9uUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiRwogU2Vzc2lvblNlcnZpY2VHZXRTZXNzaW9uUmVzcG9uc2USIwoHc2Vzc2lvbhgBIAEoCzISLndlcmJvdC52MS5TZXNzaW9uIjYKFlZlcmlmeVJlY29yZGluZ1JlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQEiOwoXVmVyaWZ5UmVjb3JkaW5nUmVzcG9uc2USEAoIdmVyaWZpZWQYASABKAgSDgoGcmVhc29uGAIgASgJIksKF1Rlcm1pbmF0ZVNlc3Npb25SZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARIaCgZyZWFzb24YAiABKAlCCrpIB3IFEAEYgAIiSAoYVGVybWluYXRlU2Vzc2lvblJlc3BvbnNlEiwKB291dGNvbWUYASABKA4yGy53ZXJib3QudjEuVGVybWluYXRlT3V0Y29tZSIuChZNb2RlcmF0ZVNlc3Npb25SZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIsChdNb2RlcmF0ZVNlc3Npb25SZXNwb25zZRIRCgl0aWNrZXRfaWQYASABKAkqZAoNU2Vzc2lvblN0YXR1cxIeChpTRVNTSU9OX1NUQVRVU19VTlNQRUNJRklFRBAAEhkKFVNFU1NJT05fU1RBVFVTX0FDVElWRRABEhgKFFNFU1NJT05fU1RBVFVTX0VOREVEEAIqcQoQVGVybWluYXRlT3V0Y29tZRIhCh1URVJNSU5BVEVfT1VUQ09NRV9VTlNQRUNJRklFRBAAEhsKF1RFUk1JTkFURV9PVVRDT01FX0VOREVEEAESHQoZVEVSTUlOQVRFX09VVENPTUVfUEVORElORxACMtkDCg5TZXNzaW9uU2VydmljZRJPCgxMaXN0U2Vzc2lvbnMSHi53ZXJib3QudjEuTGlzdFNlc3Npb25zUmVxdWVzdBofLndlcmJvdC52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZRJlCgpHZXRTZXNzaW9uEioud2VyYm90LnYxLlNlc3Npb25TZXJ2aWNlR2V0U2Vzc2lvblJlcXVlc3QaKy53ZXJib3QudjEuU2Vzc2lvblNlcnZpY2VHZXRTZXNzaW9uUmVzcG9uc2USWAoPVmVyaWZ5UmVjb3JkaW5nEiEud2VyYm90LnYxLlZlcmlmeVJlY29yZGluZ1JlcXVlc3QaIi53ZXJib3QudjEuVmVyaWZ5UmVjb3JkaW5nUmVzcG9uc2USWwoQVGVybWluYXRlU2Vzc2lvbhIiLndlcmJvdC52MS5UZXJtaW5hdGVTZXNzaW9uUmVxdWVzdBojLndlcmJvdC52MS5UZXJtaW5hdGVTZXNzaW9uUmVzcG9uc2USWAoPTW9kZXJhdGVTZXNzaW9uEiEud2VyYm90LnYxLk1vZGVyYXRlU2Vzc2lvblJlcXVlc3QaIi53ZXJib3QudjEuTW9kZXJhdGVTZXNzaW9uUmVzcG9uc2VCkwEKDWNvbS53ZXJib3QudjFCDFNlc3Npb25Qcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message werbot.v1.Recording
@@ -33,6 +33,14 @@ export type Recording = Message<"werbot.v1.Recording"> & {
    * @generated from field: bool finished = 3;
    */
   finished: boolean;
+
+  /**
+   * Some of its chunks were deleted when its retention ended, before it had to stay,
+   * for example because of a legal hold.
+   *
+   * @generated from field: bool incomplete = 4;
+   */
+  incomplete: boolean;
 };
 
 /**
@@ -143,7 +151,7 @@ export type Session = Message<"werbot.v1.Session"> & {
   command: string;
 
   /**
-   * exec only: read | write | destructive | privilege | secrets | egress | opaque
+   * exec only: read | write | destructive | privilege | secrets | egress | opaque | admin
    *
    * @generated from field: repeated string classes = 19;
    */
@@ -178,11 +186,48 @@ export type Session = Message<"werbot.v1.Session"> & {
   recordFormat: string;
 
   /**
+   * the session this child (an exec or a terminal inside another session) runs in; empty for any other
+   *
+   * @generated from field: string parent_id = 24;
+   */
+  parentId: string;
+
+  /**
    * paths the command touched; output only
    *
    * @generated from field: repeated string paths = 25;
    */
   paths: string[];
+
+  /**
+   * command is empty because support access does not show the commands of others; output only
+   *
+   * @generated from field: bool text_hidden = 26;
+   */
+  textHidden: boolean;
+
+  /**
+   * the support access request of a session of support; empty for a member; output only
+   *
+   * @generated from field: string support_request_id = 27;
+   */
+  supportRequestId: string;
+
+  /**
+   * The gateway of the session is silent, so the server ended the session with
+   * gateway_lost, but the gateway may still run it: it counts as active and can be
+   * terminated. Output only.
+   *
+   * @generated from field: bool gateway_away = 28;
+   */
+  gatewayAway: boolean;
+
+  /**
+   * Somebody asked to end the session, and its gateway has not ended it yet. Output only.
+   *
+   * @generated from field: bool end_requested = 29;
+   */
+  endRequested: boolean;
 };
 
 /**
@@ -232,6 +277,13 @@ export type ListSessionsRequest = Message<"werbot.v1.ListSessionsRequest"> & {
    * @generated from field: int32 page_size = 7;
    */
   pageSize: number;
+
+  /**
+   * only the children of this session; empty: every session, children included
+   *
+   * @generated from field: string parent_id = 8;
+   */
+  parentId: string;
 };
 
 /**
@@ -263,6 +315,13 @@ export type ListSessionsResponse = Message<"werbot.v1.ListSessionsResponse"> & {
    * @generated from field: int32 total = 3;
    */
   total: number;
+
+  /**
+   * sessions of total with gateway_away; 0 on a page past the last
+   *
+   * @generated from field: int32 gateway_away = 4;
+   */
+  gatewayAway: number;
 };
 
 /**
@@ -371,6 +430,10 @@ export const TerminateSessionRequestSchema: GenMessage<TerminateSessionRequest> 
  * @generated from message werbot.v1.TerminateSessionResponse
  */
 export type TerminateSessionResponse = Message<"werbot.v1.TerminateSessionResponse"> & {
+  /**
+   * @generated from field: werbot.v1.TerminateOutcome outcome = 1;
+   */
+  outcome: TerminateOutcome;
 };
 
 /**
@@ -442,6 +505,37 @@ export enum SessionStatus {
  */
 export const SessionStatusSchema: GenEnum<SessionStatus> = /*@__PURE__*/
   enumDesc(file_werbot_v1_session, 0);
+
+/**
+ * @generated from enum werbot.v1.TerminateOutcome
+ */
+export enum TerminateOutcome {
+  /**
+   * @generated from enum value: TERMINATE_OUTCOME_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * the gateway has ended the session
+   *
+   * @generated from enum value: TERMINATE_OUTCOME_ENDED = 1;
+   */
+  ENDED = 1,
+
+  /**
+   * The gateway is away or has not confirmed the end yet. It gets the request as soon as
+   * it is back, and again until the session has ended.
+   *
+   * @generated from enum value: TERMINATE_OUTCOME_PENDING = 2;
+   */
+  PENDING = 2,
+}
+
+/**
+ * Describes the enum werbot.v1.TerminateOutcome.
+ */
+export const TerminateOutcomeSchema: GenEnum<TerminateOutcome> = /*@__PURE__*/
+  enumDesc(file_werbot_v1_session, 1);
 
 /**
  * @generated from service werbot.v1.SessionService

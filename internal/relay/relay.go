@@ -24,8 +24,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/gen/werbot/relay/v1/relayv1connect"
+	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 )
 
@@ -39,9 +41,11 @@ const (
 
 // Stream limits.
 const (
-	AwaitTimeout = 10 * time.Second // a gateway opens a browser stream within it
-	MaxStreams   = 1000             // browser WebSockets plus remote bridges per replica
-	pingInterval = 30 * time.Second // browser WebSocket keep-alive
+	AwaitTimeout   = 10 * time.Second // a gateway opens a browser stream within it
+	MaxStreams     = 1000             // client WebSockets plus remote bridges per replica
+	MaxUserStreams = 250              // of them for one person
+	pingInterval   = 30 * time.Second // client WebSocket keep-alive
+	pongTimeout    = 25 * time.Second // the client answers a ping within it: a lost one frees its slot within a minute
 )
 
 // Config identifies this replica.
@@ -52,6 +56,13 @@ type Config struct {
 	Version      string
 	WebURL       string            // WERBOT_WEB_URL: the only Origin a browser WebSocket may come from
 	Metrics      *metrics.Registry // nil: a private registry
+	// Admit returns how many live SSH relays orgID may have, 0: no limit. An
+	// error refuses the new one: over the plan if it is sdk.ErrLimitReached,
+	// for now if it is any other. nil: no limit.
+	Admit func(ctx context.Context, orgID uuid.UUID) (limit int64, err error)
+	// Held returns why no stream may open now, for the user to read; "": they may.
+	// nil: they always may.
+	Held func() string
 }
 
 // Ticket is a spent stream ticket: the gateway instance it is addressed to
@@ -73,7 +84,14 @@ type Tickets interface {
 	// ClaimModerate readdresses p's moderate ticket ticketID for sessionID to
 	// the replica target; any other ticket is apperr.ErrNotFound.
 	ClaimModerate(ctx context.Context, p principal.Principal, sessionID, ticketID, target uuid.UUID) (instanceID uuid.UUID, err error)
+	// CheckRelay and CreateRelay answer apperr.ErrNotFound for every pool p
+	// cannot reach through the relay.
+	CheckRelay(ctx context.Context, p principal.Principal, poolID uuid.UUID) error
+	CreateRelay(ctx context.Context, p principal.Principal, poolID, target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)
 	Consume(ctx context.Context, ticketID uuid.UUID) (Ticket, error)
+	// SupportLeft is how long the support access of p still lasts by the clock of
+	// the database, zero once it has ended or was revoked.
+	SupportLeft(ctx context.Context, p principal.Principal) (time.Duration, error)
 }
 
 // Relay is one server replica in the cluster.
@@ -84,24 +102,29 @@ type Relay struct {
 	cfg     Config
 	log     *slog.Logger
 	reg     *metrics.Registry
-	slots   *metrics.Gauge  // werbot_relay_streams: taken slots
-	mux     *http.ServeMux  // internal listener routes, behind internalHandler
-	tr      *http.Transport // client of the other replicas' listeners
+	slots   map[string]*metrics.Gauge // werbot_relay_streams: taken slots by kind
+	mux     *http.ServeMux            // internal listener routes, behind internalHandler
+	tr      *http.Transport           // client of the other replicas' listeners
+	// allow counts an SSH open under key: rate.Allow; the fuzz test has no database
+	allow func(ctx context.Context, key string, limit int) (bool, error)
 
 	key ed25519.PrivateKey // client key of this replica, in memory only
 	csr []byte             // its CSR, signed again on every TLS handshake
 
-	heartbeat    time.Duration
-	awaitTimeout time.Duration
-	maxStreams   int
-	ping         time.Duration // browser WebSocket ping period
-	registered   atomic.Bool   // set after the first server_instance upsert
-	active       atomic.Int64  // taken stream slots
+	heartbeat      time.Duration
+	awaitTimeout   time.Duration
+	maxStreams     int
+	maxUserStreams int
+	ping           time.Duration // browser WebSocket ping period
+	registered     atomic.Bool   // set after the first server_instance upsert
 
 	mu       sync.Mutex
-	waits    map[uuid.UUID]chan *stream // browsers waiting for their ticket's stream
-	live     map[closer]struct{}        // streams closed on shutdown
-	stopping bool                       // closeAll ran: no stream is taken any more
+	waits    map[uuid.UUID]clientWait // clients waiting for their ticket's stream
+	live     map[closer]struct{}      // streams closed on shutdown
+	sshOrgs  map[uuid.UUID]int64      // SSH relays being opened or open, by organization
+	active   int                      // taken stream slots
+	users    map[uuid.UUID]int        // of them, by the person they are for
+	stopping bool                     // closeAll ran: no stream is taken any more
 }
 
 // closer is a live stream the relay ends on shutdown.
@@ -121,12 +144,18 @@ func New(pool *pgxpool.Pool, ca *tlsca.CA, tickets Tickets, cfg Config, logger *
 		cfg.Metrics = metrics.NewRegistry()
 	}
 	r := &Relay{pool: pool, ca: ca, tickets: tickets, cfg: cfg, log: logger, reg: cfg.Metrics, mux: http.NewServeMux(),
-		key: key, csr: csr, heartbeat: HeartbeatInterval, awaitTimeout: AwaitTimeout, maxStreams: MaxStreams, ping: pingInterval,
-		waits: map[uuid.UUID]chan *stream{}, live: map[closer]struct{}{}}
-	r.slots = r.reg.Gauge("werbot_relay_streams", "Browser streams and remote bridges held by this replica.")
+		key: key, csr: csr, heartbeat: HeartbeatInterval, awaitTimeout: AwaitTimeout, maxStreams: MaxStreams, maxUserStreams: MaxUserStreams, ping: pingInterval,
+		slots: map[string]*metrics.Gauge{}, waits: map[uuid.UUID]clientWait{}, live: map[closer]struct{}{}, sshOrgs: map[uuid.UUID]int64{}, users: map[uuid.UUID]int{}}
+	for _, kind := range []string{slotWeb, slotSSH} {
+		r.slots[kind] = r.reg.Gauge("werbot_relay_streams", "SSH and browser streams and remote bridges held by this replica.", "kind", kind)
+	}
+	r.allow = func(ctx context.Context, key string, limit int) (bool, error) {
+		return rate.Allow(ctx, pool, key, limit, RelayOpenWindow)
+	}
 	r.tr = r.transport()
-	r.mux.Handle(relayv1connect.NewRelayServiceHandler(pipeService{r},
-		connect.WithReadMaxBytes(pipeReadMaxBytes), connect.WithInterceptors(validate.NewInterceptor())))
+	path, pipes := relayv1connect.NewRelayServiceHandler(pipeService{r},
+		connect.WithReadMaxBytes(pipeReadMaxBytes), connect.WithInterceptors(validate.NewInterceptor()))
+	r.mux.Handle(path, httpserver.KeepWriter(pipes))
 	return r
 }
 
@@ -177,7 +206,7 @@ func (r *Relay) keepAlive(ctx context.Context, host string, srv *http.Server, er
 			r.closeAll()
 			sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
-			_ = srv.Shutdown(sctx)
+			_ = httpserver.Shutdown(sctx, srv)
 			<-errc
 			return nil
 		}

@@ -7,6 +7,8 @@ import "werbot/v1/user.proto";
 service ProfileService {
   rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
   rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
+  // Ends the email change that waits for its link, if there is one.
+  rpc CancelEmailChange(CancelEmailChangeRequest) returns (CancelEmailChangeResponse);
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
   rpc RequestAccountDeletion(RequestAccountDeletionRequest) returns (RequestAccountDeletionResponse);
   rpc ConfirmAccountDeletion(ConfirmAccountDeletionRequest) returns (ConfirmAccountDeletionResponse);
@@ -15,17 +17,30 @@ service ProfileService {
 message GetProfileRequest {}
 message GetProfileResponse {
   User user = 1;
+  // The new email that waits for its confirmation link; empty for none. It
+  // waits in the same way when no link was sent, because the address is in use
+  // or belongs to the domain of another organization.
+  string pending_email = 2;
 }
 
 message UpdateProfileRequest {
   string name = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
   string email = 2 [(buf.validate.field).string = {email: true, max_len: 254}];
-  // Required, and checked, only when email changes.
+  // Required, and checked, only when email changes. A new email takes effect
+  // only when the link mailed to it is followed (AuthService.ConfirmEmailChange).
+  // The answer does not say whether the address can be used: its owner gets a
+  // letter, with the link or with the news that somebody asked. At most 5
+  // requests an hour for an account, and 3 an hour and 6 a day for a mailbox.
   string current_password = 3 [(buf.validate.field).string = {max_len: 256}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
 }
 message UpdateProfileResponse {
   User user = 1;
+  // As GetProfileResponse.pending_email, after the update.
+  string pending_email = 2;
 }
+
+message CancelEmailChangeRequest {}
+message CancelEmailChangeResponse {}
 
 message ChangePasswordRequest {
   string current_password = 1 [(buf.validate.field).string = {min_len: 1, max_len: 256}];

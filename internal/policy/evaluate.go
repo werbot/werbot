@@ -119,6 +119,9 @@ func (s *Service) Evaluator(ctx context.Context, orgID uuid.UUID, drafts []Draft
 // Decide decides r: connect on the first action of the resource type, an
 // operation on its action after connect.
 func (e *Evaluator) Decide(ctx context.Context, r EvalRequest) (Decision, error) {
+	if err := ctx.Err(); err != nil { // a simulation is long
+		return Decision{}, err
+	}
 	typ, ok := e.resources[r.ResourceID]
 	if !ok {
 		return Decision{Reasons: []string{"resource_not_found"}}, nil

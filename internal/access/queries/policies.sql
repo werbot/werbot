@@ -32,5 +32,6 @@ RETURNING name, mode, break_glass;
 -- name: CountPolicyRefs :one
 -- How many of the given ids exist in the organization, one count per kind.
 SELECT (SELECT count(*) FROM resource r WHERE r.org_id = @org_id AND r.id = ANY(@resource_ids::uuid[]))::int AS resources,
-       (SELECT count(*) FROM membership m WHERE m.org_id = @org_id AND m.user_id = ANY(@user_ids::uuid[]))::int AS users,
+       (SELECT count(*) FROM membership m WHERE m.org_id = @org_id AND m.user_id = ANY(@user_ids::uuid[])
+           AND (m.expires_at IS NULL OR m.expires_at > now()))::int AS users,
        (SELECT count(*) FROM team t WHERE t.org_id = @org_id AND t.id = ANY(@team_ids::uuid[]))::int AS teams;

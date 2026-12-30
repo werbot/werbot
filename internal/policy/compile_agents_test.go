@@ -58,9 +58,11 @@ func asAgent(r Request, agent, sponsor uuid.UUID) Request {
 	return r
 }
 
-// baselineText is the agent baseline Compile writes with the registered types.
+// baselineText is the preset approval and the agent baseline Compile writes
+// with the registered types.
 func baselineText(blockedRuns ...uuid.UUID) string {
 	var b strings.Builder
+	writePresetApproval(&b, connector.Types())
 	writeBaseline(&b, connector.Types(), blockedRuns)
 	return b.String()
 }
@@ -113,7 +115,7 @@ func TestCompileAgentGolden(t *testing.T) {
 
 func TestCompileEmitsBaselineWithoutAgents(t *testing.T) {
 	text := compileText(t, snap())
-	for _, id := range []string{"connect", "read", "dangerous", "terminal", "sftp", "remote_forward", "db_connect", "db_read", "db_readonly", "frozen"} {
+	for _, id := range []string{"connect", "read", "dangerous", "terminal", "sftp", "remote_forward", "db_connect", "db_read", "db_readonly", "l3_connect", "l3_read", "frozen"} {
 		assert.Contains(t, text, `@id("agent:baseline:`+id+`")`, id)
 	}
 	assert.NotContains(t, text, "agent:baseline:blocked_runs")
@@ -153,8 +155,8 @@ func TestCompiledAgentPoliciesTypecheck(t *testing.T) {
 	list, err := cedar.NewPolicyListFromBytes("werbot.cedar", []byte(text))
 	require.NoError(t, err)
 	// two bindings, two command forbids, two agent permits, a path rule,
-	// four locks, blocklist, thirteen baseline policies
-	require.Len(t, list, 25)
+	// four locks, blocklist, preset approval, fifteen baseline policies
+	require.Len(t, list, 28)
 	for i, p := range list {
 		assert.NoError(t, v.Policy(fmt.Sprint(i), (*xast.Policy)(p.AST())), i)
 	}

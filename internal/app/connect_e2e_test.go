@@ -68,7 +68,7 @@ func TestE2EConnect(t *testing.T) {
 		require.NoError(t, c.Close())
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			var n int
-			require.NoError(c, s.pool.QueryRow(context.Background(),
+			require.NoError(c, s.sys.QueryRow(context.Background(),
 				`SELECT count(*) FROM session WHERE resource_id = $1 AND kind = 'stream'`, pg).Scan(&n))
 			assert.Equal(c, 4, n, "one session per local connection")
 		}, 10*time.Second, 100*time.Millisecond)

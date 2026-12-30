@@ -13,7 +13,8 @@ import (
 // TestMigrationEmailVerified: users gain a nullable email_verified_at that
 // no existing user has (no backfill); down drops it and up adds it again.
 func TestMigrationEmailVerified(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	dbtest.Seed(t, pool)
 	const col = `SELECT count(*) FROM information_schema.columns WHERE table_name = 'users'
@@ -22,7 +23,7 @@ func TestMigrationEmailVerified(t *testing.T) {
 	assert.Positive(t, count22(t, pool, "SELECT count(*) FROM users"), "positive control: seeded users exist")
 	assert.Zero(t, count22(t, pool, "SELECT count(*) FROM users WHERE email_verified_at IS NOT NULL"))
 
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 	_, err := pr.DownTo(ctx, 520)
 	require.NoError(t, err)
 	assert.Zero(t, count22(t, pool, col))

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/audit/dbq"
+	"github.com/werbot/werbot/internal/platform/auditlog"
 )
 
 // Read returns up to limit events of orgID in stream s after from, in (xid,
@@ -67,8 +68,11 @@ func queryNative(orgID uuid.UUID, r dbq.ReadQueryEventsRow) Native {
 		Query: &NativeQuery{T: r.T.UTC(), Kind: r.Kind, Text: r.Text, Classes: r.Classes, Tables: r.Tables, Decision: r.Decision,
 			Rows: r.Rows, DurationUS: r.DurationUs, Error: r.Error, DBName: cmp.Or(r.Db, r.ResourceName)},
 	}
-	if r.UserID != nil {
+	if r.UserID != nil || r.UserLogin != "" { // support keeps its name without the account
 		n.Actor = NativeActor{Kind: "user", UserID: r.UserID, Login: r.UserLogin, Email: r.UserEmail, AgentRunID: r.AgentRunID, Agent: r.AgentName}
+	}
+	if r.SupportRequestID != nil { // where the audit stream has it
+		n.Data = map[string]any{auditlog.SupportKey: r.SupportRequestID.String()}
 	}
 	if r.ResourceID != nil {
 		n.Target.ID = r.ResourceID.String()

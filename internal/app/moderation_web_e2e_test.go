@@ -127,7 +127,7 @@ func TestE2EGatedPauseResumeTerminate(t *testing.T) {
 	assert.Equal(t, websocket.StatusNormalClosure, code)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var reason string
-		require.NoError(c, s.pool.QueryRow(context.Background(), "SELECT coalesce(end_reason, '') FROM session WHERE id = $1", sid).Scan(&reason))
+		require.NoError(c, s.sys.QueryRow(context.Background(), "SELECT coalesce(end_reason, '') FROM session WHERE id = $1", sid).Scan(&reason))
 		assert.Equal(c, "terminated", reason)
 	}, settle, 100*time.Millisecond)
 }
@@ -137,7 +137,7 @@ func TestE2EGatedPauseResumeTerminate(t *testing.T) {
 // there and the stream works both ways.
 func TestE2EModerateAcrossReplicas(t *testing.T) {
 	s, _, gated, dbURL := gatedStack(t)
-	b := startLicensed(t, dbURL)
+	b := startReplicaOf(t, dbURL, s.url)
 	bob := s.moderator(t)
 	w, sid := gatedTerminal(t, s, gated)
 
@@ -181,7 +181,7 @@ func TestE2EGatedPostgres(t *testing.T) {
 
 	var sid uuid.UUID
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		require.NoError(c, s.pool.QueryRow(context.Background(),
+		require.NoError(c, s.sys.QueryRow(context.Background(),
 			"SELECT id FROM session WHERE resource_id = $1 AND ended_at IS NULL", res).Scan(&sid))
 	}, wsWait, 50*time.Millisecond)
 	moderate(t, s.url, s.url, bob, sid).expectEvent("joined")

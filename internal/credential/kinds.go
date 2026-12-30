@@ -2,7 +2,11 @@ package credential
 
 import (
 	"cmp"
+	"context"
 	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/sdk"
@@ -32,28 +36,36 @@ func describe(kind string) (secrets.Describer, error) {
 	return nil, ErrUnknownKind
 }
 
-// grant is the grant of d's feature; a core kind (feature "") is fully
-// granted, a nil License grants nothing.
-func (s *Service) grant(d secrets.Describer) sdk.Grant {
-	f := d.Feature()
-	if f == "" {
-		return sdk.Grant{Enforce: true, Configure: true}
-	}
+// grants is what one organization may use of the store kinds, by feature.
+type grants map[sdk.Feature]sdk.Grant
+
+// grants asks License what orgID may use of the store kinds names;
+// without names, of every kind of this binary. A core kind (feature "") is
+// fully granted and asks nothing, a nil License grants nothing. Ask before a
+// transaction opens: the source of plans may be slow.
+func (s *Service) grants(ctx context.Context, orgID uuid.UUID, names ...string) grants {
+	out := grants{"": {Enforce: true, Configure: true}}
 	if s.License == nil {
-		return sdk.Grant{}
+		return out
 	}
-	return s.License(f)
+	for _, p := range secrets.Kinds() {
+		f := p.(secrets.Describer).Feature() // Kinds returns describers only
+		if f == "" || (len(names) > 0 && !slices.Contains(names, p.Kind())) {
+			continue
+		}
+		out[f] = s.License(ctx, orgID, f)
+	}
+	return out
 }
 
 // licensed refuses a change to a store of d's kind without a grant of its
-// feature (ErrNotLicensed) or with an expired one (ErrLicenseExpired). Reads
-// and deletes never ask.
-func (s *Service) licensed(d secrets.Describer) error {
-	g := s.grant(d)
-	switch {
-	case !g.Enforce:
+// feature (ErrNotLicensed) or with an expired license or a frozen plan
+// (ErrLicenseExpired). Reads and deletes never ask.
+func (g grants) licensed(d secrets.Describer) error {
+	switch has := g[d.Feature()]; {
+	case !has.Enforce:
 		return ErrNotLicensed
-	case !g.Configure:
+	case !has.Configure:
 		return ErrLicenseExpired
 	}
 	return nil
@@ -61,8 +73,8 @@ func (s *Service) licensed(d secrets.Describer) error {
 
 // enforced refuses the use of a store of d's kind without a grant of its
 // feature (ErrNotLicensed); an expired grant keeps working (C17).
-func (s *Service) enforced(d secrets.Describer) error {
-	if !s.grant(d).Enforce {
+func (g grants) enforced(d secrets.Describer) error {
+	if !g[d.Feature()].Enforce {
 		return ErrNotLicensed
 	}
 	return nil

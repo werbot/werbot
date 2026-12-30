@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/user.proto.
  */
 export const file_werbot_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChR3ZXJib3QvdjEvdXNlci5wcm90bxIJd2VyYm90LnYxIm4KBFVzZXISCgoCaWQYASABKAkSDQoFZW1haWwYAiABKAkSDQoFbG9naW4YAyABKAkSDAoEbmFtZRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIoCgxPcmdhbml6YXRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSpNCgRSb2xlEhQKEFJPTEVfVU5TUEVDSUZJRUQQABIOCgpST0xFX09XTkVSEAESDgoKUk9MRV9BRE1JThACEg8KC1JPTEVfTUVNQkVSEANCkAEKDWNvbS53ZXJib3QudjFCCVVzZXJQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChR3ZXJib3QvdjEvdXNlci5wcm90bxIJd2VyYm90LnYxIm4KBFVzZXISCgoCaWQYASABKAkSDQoFZW1haWwYAiABKAkSDQoFbG9naW4YAyABKAkSDAoEbmFtZRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI7CgxPcmdhbml6YXRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglwYXJlbnRfaWQYAyABKAkqTQoEUm9sZRIUChBST0xFX1VOU1BFQ0lGSUVEEAASDgoKUk9MRV9PV05FUhABEg4KClJPTEVfQURNSU4QAhIPCgtST0xFX01FTUJFUhADQpABCg1jb20ud2VyYm90LnYxQglVc2VyUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message werbot.v1.User
@@ -64,6 +64,14 @@ export type Organization = Message<"werbot.v1.Organization"> & {
    * @generated from field: string name = 2;
    */
   name: string;
+
+  /**
+   * The organization of the MSP that created this one; empty: a top level
+   * organization.
+   *
+   * @generated from field: string parent_id = 3;
+   */
+  parentId: string;
 };
 
 /**

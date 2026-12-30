@@ -177,9 +177,9 @@ func (p poolSettings) AccessSettings(ctx context.Context, orgID uuid.UUID) (acce
 // TestAddVoteOneConnection: AddVote in a hook needs no connection but the
 // creation tx's, so it decides on a pool of one connection.
 func TestAddVoteOneConnection(t *testing.T) {
-	_, pool, f, q, _ := newTestService(t)
+	app, pool, f, q, _ := newTestBase(t)
 	f.ApprovalPolicy(t, pool, "prod", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)
-	cfg := pool.Config()
+	cfg := app.Config()
 	cfg.MaxConns = 1
 	one, err := pgxpool.NewWithConfig(bg, cfg)
 	require.NoError(t, err)

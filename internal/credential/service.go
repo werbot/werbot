@@ -11,6 +11,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/credential/dbq"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
@@ -23,20 +24,23 @@ import (
 // Service keeps the credentials of an organization's resources.
 type Service struct {
 	pool *pgxpool.Pool
-	box  *secretbox.Box
-	// License is the installation's grant of a feature, asked for stores of
-	// a licensed kind; nil grants nothing.
-	License func(sdk.Feature) sdk.Grant
+	box  *secretbox.Box // the state of an MCP authorization in progress (upstream_state.go)
+	keys *orgkey.Keys   // everything stored for an organization
+	// License is what an organization may use of a feature (the license and
+	// its plan), asked for its stores of a licensed kind; nil grants nothing.
+	License func(ctx context.Context, orgID uuid.UUID, f sdk.Feature) sdk.Grant
 	// WorkloadIssuer is the iss of workload JWTs (the public URL) while the
 	// server signs them; "" without the AS key.
 	WorkloadIssuer string
 }
 
-// New creates a Service sealing with box.
-func New(pool *pgxpool.Pool, box *secretbox.Box) *Service { return &Service{pool: pool, box: box} }
+// New creates a Service that seals what it stores with keys.
+func New(pool *pgxpool.Pool, box *secretbox.Box, keys *orgkey.Keys) *Service {
+	return &Service{pool: pool, box: box, keys: keys}
+}
 
 // tx runs fn in orgID as the caller (uuid.Nil without a principal).
-func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(Store, pgx.Tx) error) error {
+func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(*dbq.Queries, pgx.Tx) error) error {
 	p, _ := principal.From(ctx)
 	return dbx.InOrg(ctx, s.pool, orgID, p.UserID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
@@ -61,7 +65,7 @@ func audit(ctx context.Context, tx pgx.Tx, action string, c dbq.UpsertCredential
 
 // markAgentReadonly sets the verification status of the agent_readonly slot
 // (pending after Set, none after Clear); the primary slot has none.
-func markAgentReadonly(ctx context.Context, st Store, orgID, resourceID uuid.UUID, slot, status string) error {
+func markAgentReadonly(ctx context.Context, st *dbq.Queries, orgID, resourceID uuid.UUID, slot, status string) error {
 	if slot != SlotAgentReadonly {
 		return nil
 	}
@@ -76,7 +80,7 @@ func notFound(err error) error {
 }
 
 // Set replaces the credential of a resource in slot, sealing value with the
-// current key. The agent_readonly slot marks the resource pending in the same
+// key of the organization. The agent_readonly slot marks the resource pending in the same
 // transaction; the admin slot needs SetAdmin.
 func (s *Service) Set(ctx context.Context, orgID, resourceID uuid.UUID, slot string, kind connector.CredentialKind, value []byte) error {
 	if err := checkUnnamedSlot(slot); err != nil {
@@ -90,9 +94,9 @@ func (s *Service) setValue(ctx context.Context, arg dbq.UpsertCredentialParams, 
 	if err := validate(connector.CredentialKind(arg.Kind), value); err != nil {
 		return err
 	}
-	sealed, keyID, err := s.box.Seal(value)
+	sealed, keyID, err := s.seal(ctx, arg.OrgID, value)
 	if err != nil {
-		return fmt.Errorf("credential: seal: %w", err)
+		return err
 	}
 	arg.Ciphertext, arg.KeyID = sealed, &keyID
 	return s.write(ctx, arg, nil)
@@ -100,9 +104,20 @@ func (s *Service) setValue(ctx context.Context, arg dbq.UpsertCredentialParams, 
 
 // write stores arg (a sealed value or a ref; the other is cleared), marks the
 // agent_readonly slot pending and audits credential.set in one transaction;
-// check runs first in it.
-func (s *Service) write(ctx context.Context, arg dbq.UpsertCredentialParams, check func(Store) error) error {
-	return notFound(s.tx(ctx, arg.OrgID, func(st Store, tx pgx.Tx) error {
+// check runs first in it, after the resource is found in the organization
+// (the upsert of another organization's row fails row-level security, not
+// its WHERE) and, in the admin slot, its type takes arg.Kind.
+func (s *Service) write(ctx context.Context, arg dbq.UpsertCredentialParams, check func(*dbq.Queries) error) error {
+	return notFound(s.tx(ctx, arg.OrgID, func(st *dbq.Queries, tx pgx.Tx) error {
+		typ, err := st.GetResourceType(ctx, dbq.GetResourceTypeParams{ResourceID: arg.ResourceID, OrgID: arg.OrgID})
+		if err != nil {
+			return err
+		}
+		if arg.Slot == SlotAdmin {
+			if err := typeAccepts(typ, connector.CredentialKind(arg.Kind)); err != nil {
+				return err
+			}
+		}
 		if check != nil {
 			if err := check(st); err != nil {
 				return err
@@ -128,7 +143,7 @@ func (s *Service) Clear(ctx context.Context, orgID, resourceID uuid.UUID, slot s
 	if err := checkSlot(slot); err != nil {
 		return err
 	}
-	return s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		key := dbq.GetCredentialParams{ResourceID: resourceID, OrgID: orgID, Slot: slot}
 		cur, err := st.GetCredential(ctx, key)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -155,7 +170,7 @@ func (s *Service) Kinds(ctx context.Context, orgID uuid.UUID, resourceIDs []uuid
 		return nil, err
 	}
 	out := map[uuid.UUID]connector.CredentialKind{}
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListCredentialKinds(ctx, dbq.ListCredentialKindsParams{OrgID: orgID, Slot: slot, ResourceIds: resourceIDs})
 		for _, r := range rows {
 			out[r.ResourceID] = connector.CredentialKind(r.Kind)
@@ -188,8 +203,8 @@ func (s *Service) Reveal(ctx context.Context, orgID, resourceID uuid.UUID, slot 
 	if row.KeyID == nil { // ssh_ca may hold neither a value nor a ref
 		return Secret{}, notFound(pgx.ErrNoRows)
 	}
-	if sec.Value, err = s.box.Open(row.Ciphertext, *row.KeyID); err != nil {
-		return Secret{}, fmt.Errorf("credential: open: %w", err)
+	if sec.Value, err = s.open(ctx, orgID, row.Ciphertext, *row.KeyID); err != nil {
+		return Secret{}, err
 	}
 	return sec, nil
 }

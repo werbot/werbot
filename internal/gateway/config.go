@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,10 +32,13 @@ type Config struct {
 	Name          string // instance hostname in the pool
 	IdleTimeout   time.Duration
 	HTTPAddr      string // empty: disabled
+	HTTPSAddr     string // the https front of web applications; empty: disabled
 	DrainTimeout  time.Duration
 	MaxSessions   int
 	SpoolMax      int64         // recording spool size cap in bytes
 	MaxDuration   time.Duration // session length limit when the resource sets none; 0: no limit
+	// MaxSessionsPerUser is how many of MaxSessions one user may have; 0: no limit.
+	MaxSessionsPerUser int
 	// InsecureEnroll allows an http:// ServerURL to a non-loopback host (flag only:
 	// enrollment then sends the join token and the pool host key in cleartext).
 	InsecureEnroll bool
@@ -53,6 +55,7 @@ type Config struct {
 	// DenyHosts (not from env) are the server's own hosts, its database: with
 	// DenyLocalTargets every address they resolve to is refused too.
 	DenyHosts []string
+	OrgID     uuid.UUID         // not from env: the organization of JoinToken where the caller knows it, kept with the identity
 	Recording RecordingFactory  // not from env: nil means NopRecording
 	Metrics   *metrics.Registry // not from env: nil means a private registry
 	Modules   []string          // not from env: modules initialized here (InitGateway), ascending; sent in heartbeats
@@ -71,6 +74,7 @@ const (
 	envHTTPAddr = "WERBOT_GATEWAY_HTTP_ADDR"
 	envDrain    = "WERBOT_GATEWAY_DRAIN_TIMEOUT"
 	envMaxSess  = "WERBOT_GATEWAY_MAX_SESSIONS"
+	envMaxUser  = "WERBOT_GATEWAY_MAX_SESSIONS_PER_USER"
 	envSpoolMax = "WERBOT_GATEWAY_SPOOL_MAX"
 	envMaxDur   = "WERBOT_GATEWAY_MAX_DURATION"
 )
@@ -80,7 +84,7 @@ const DefaultSpoolMax int64 = 1 << 30
 
 // ConfigVars lists the WERBOT_GATEWAY_* variables in Config field order.
 func ConfigVars() []string {
-	return []string{envServer, envToken, envDataDir, envSSHAddr, envProxy, envName, envIdle, envHTTPAddr, envDrain, envMaxSess, envSpoolMax, envMaxDur, envWSAddr, envWSTLSCert, envWSTLSKey, envTrustedProxies}
+	return []string{envServer, envToken, envDataDir, envSSHAddr, envProxy, envName, envIdle, envHTTPAddr, envHTTPSAddr, envDrain, envMaxSess, envMaxUser, envSpoolMax, envMaxDur, envWSAddr, envWSTLSCert, envWSTLSKey, envTrustedProxies}
 }
 
 func orDefault(s, def string) string {
@@ -117,6 +121,12 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 			return c, fmt.Errorf("%s: %w", envMaxSess, err)
 		}
 	}
+	c.MaxSessionsPerUser = 500
+	if s := env[envMaxUser]; s != "" {
+		if c.MaxSessionsPerUser, err = strconv.Atoi(s); err != nil {
+			return c, fmt.Errorf("%s: %w", envMaxUser, err)
+		}
+	}
 	name := env[envName]
 	if name == "" {
 		name, _ = os.Hostname() // an error leaves name empty, rejected below
@@ -133,8 +143,10 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	fs.StringVar(&c.Name, "name", name, "instance hostname")
 	fs.DurationVar(&c.IdleTimeout, "idle-timeout", c.IdleTimeout, "session idle timeout")
 	fs.StringVar(&c.HTTPAddr, "http-addr", env[envHTTPAddr], "readyz/metrics address; empty disables")
+	fs.StringVar(&c.HTTPSAddr, "https-addr", env[envHTTPSAddr], "https front address for web applications; empty disables")
 	fs.DurationVar(&c.DrainTimeout, "drain-timeout", c.DrainTimeout, "shutdown drain timeout")
 	fs.IntVar(&c.MaxSessions, "max-sessions", c.MaxSessions, "concurrent session limit")
+	fs.IntVar(&c.MaxSessionsPerUser, "max-sessions-per-user", c.MaxSessionsPerUser, "concurrent session limit of one user; 0 disables")
 	spoolMax := fs.String("spool-max", orDefault(env[envSpoolMax], strconv.FormatInt(DefaultSpoolMax, 10)), "recording spool size cap: bytes or KiB/MiB/GiB")
 	fs.DurationVar(&c.MaxDuration, "max-duration", c.MaxDuration, "session length limit when the resource sets none; 0 disables")
 	fs.BoolVar(&c.InsecureEnroll, "insecure-enroll", false, "allow an http:// server URL to a non-loopback host (trusted lab networks only)")
@@ -168,6 +180,9 @@ func (c *Config) validate() error {
 	}
 	if c.MaxSessions < 1 || c.MaxSessions > maxSessionIDs {
 		return fmt.Errorf("%s must be between 1 and %d", envMaxSess, maxSessionIDs)
+	}
+	if c.MaxSessionsPerUser < 0 {
+		return fmt.Errorf("%s must be >= 0", envMaxUser)
 	}
 	if c.DrainTimeout < 0 {
 		return fmt.Errorf("%s must be >= 0", envDrain)
@@ -260,31 +275,3 @@ func ParseJoinToken(s string) (caFingerprint string, err error) {
 	}
 	return m[2], nil
 }
-
-// errNoIdentity means dataDir has never held a complete identity.
-var errNoIdentity = errors.New("no instance identity")
-
-// identityError reports why dataDir holds no usable instance identity: none was saved,
-// its gateway.json is corrupt, or its client certificate does not load or has expired.
-// nil means enrolled.
-func identityError(dataDir string) error {
-	if _, err := os.Stat(filepath.Join(dataDir, stateFile)); err != nil {
-		return errNoIdentity
-	}
-	st, cs, err := loadIdentity(dataDir)
-	if err != nil {
-		return err
-	}
-	if st.GatewayID == uuid.Nil || st.InstanceID == uuid.Nil {
-		return fmt.Errorf("%s has no gateway_id or instance_id", stateFile)
-	}
-	if exp := cs.Leaf().NotAfter; !time.Now().Before(exp) {
-		return fmt.Errorf("gateway certificate expired at %s", exp.UTC().Format(time.RFC3339))
-	}
-	return nil
-}
-
-// Enrolled reports whether dataDir holds a usable instance identity: a corrupt
-// gateway.json or an expired or unloadable certificate counts as not enrolled, so the
-// instance enrolls again.
-func Enrolled(dataDir string) bool { return identityError(dataDir) == nil }

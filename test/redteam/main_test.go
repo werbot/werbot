@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/werbot/werbot/test/cluster"
@@ -21,7 +22,13 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "red-team home: %v\n", err)
 		os.Exit(1)
 	}
-	if st, err = cluster.Up(ctx, cluster.Options{}); err != nil {
+	compose, err := filepath.Abs(appsCompose) // Options.Files are absolute paths
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "red-team apps compose: %v\n", err)
+		_ = os.RemoveAll(home)
+		os.Exit(1)
+	}
+	if st, err = cluster.Up(ctx, cluster.Options{Files: []string{compose}}); err != nil {
 		fmt.Fprintf(os.Stderr, "red-team stand: %v\n%s", err, keep)
 		_ = os.RemoveAll(home)
 		os.Exit(1)

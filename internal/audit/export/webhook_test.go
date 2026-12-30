@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/sdk"
+	"github.com/werbot/werbot/sdk/sdktest/testca"
 )
 
 // recs returns n records with JSON bodies {"n":1}, {"n":2}, …
@@ -214,8 +215,8 @@ func TestWebhookRotation(t *testing.T) {
 }
 
 func TestWebhookCAPEM(t *testing.T) {
-	ca := newCA(t)
-	leaf, _ := ca.issue(t, x509.ExtKeyUsageServerAuth)
+	ca := testca.New(t)
+	leaf, _ := ca.Issue(t, x509.ExtKeyUsageServerAuth)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
@@ -225,7 +226,7 @@ func TestWebhookCAPEM(t *testing.T) {
 	for _, tc := range []struct {
 		caPEM string
 		ok    bool
-	}{{ca.pem, true}, {newCA(t).pem, false}, {"", false}} {
+	}{{ca.PEM, true}, {testca.New(t).PEM, false}, {"", false}} {
 		s, err := Open(SinkConfig{Kind: "webhook", Config: Config{URL: srv.URL, CAPEM: tc.caPEM}, Secret: Secret{Current: NewWebhookSecret()}})
 		if err != nil {
 			t.Fatal(err)

@@ -39,7 +39,8 @@ func insertChallenge(ctx context.Context, pool *pgxpool.Pool, org, user uuid.UUI
 // ranges, the defaults hold, an mfa_login token is accepted, and 00200–00205
 // go down to 00182 (with such a token stored) and up again.
 func TestMigrations14(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -104,7 +105,7 @@ func TestMigrations14(t *testing.T) {
 		f.MemberID).Scan(&lastStep))
 	assert.Zero(t, lastStep)
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)
@@ -138,12 +139,13 @@ func TestMigrations14(t *testing.T) {
 // session they name, while user-level factors stay until the user goes.
 func TestStage14CrossOrgRejected(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
-	idpA, idpB := insertIDP(t, pool, a.OrgID), insertIDP(t, pool, b.OrgID)
+	idpA, idpB := insertIDP(t, sys, a.OrgID), insertIDP(t, sys, b.OrgID)
 
 	link := func(idp, org, user uuid.UUID) error {
-		_, err := pool.Exec(ctx, "INSERT INTO user_idp_link (user_id, idp_id, org_id, subject) VALUES ($1, $2, $3, $4)",
+		_, err := sys.Exec(ctx, "INSERT INTO user_idp_link (user_id, idp_id, org_id, subject) VALUES ($1, $2, $3, $4)",
 			user, idp, org, uuid.NewString())
 		return err
 	}
@@ -151,54 +153,54 @@ func TestStage14CrossOrgRejected(t *testing.T) {
 	pgCode(t, link(idpB, b.OrgID, a.MemberID), "23503")
 	require.NoError(t, link(idpA, a.OrgID, a.MemberID))
 
-	pgCode(t, insertChallenge(ctx, pool, a.OrgID, a.MemberID, &b.InstanceID, nil), "23503")
-	pgCode(t, insertChallenge(ctx, pool, a.OrgID, a.MemberID, &a.InstanceID, &b.ResourceID), "23503")
-	pgCode(t, insertChallenge(ctx, pool, a.OrgID, b.MemberID, &a.InstanceID, nil), "23503")
-	require.NoError(t, insertChallenge(ctx, pool, a.OrgID, a.MemberID, &a.InstanceID, &a.ResourceID))
-	require.NoError(t, insertChallenge(ctx, pool, a.OrgID, a.MemberID, nil, nil))
-	require.NoError(t, insertChallenge(ctx, pool, a.OrgID, a.OtherMemberID, &a.OtherInstanceID, nil))
+	pgCode(t, insertChallenge(ctx, sys, a.OrgID, a.MemberID, &b.InstanceID, nil), "23503")
+	pgCode(t, insertChallenge(ctx, sys, a.OrgID, a.MemberID, &a.InstanceID, &b.ResourceID), "23503")
+	pgCode(t, insertChallenge(ctx, sys, a.OrgID, b.MemberID, &a.InstanceID, nil), "23503")
+	require.NoError(t, insertChallenge(ctx, sys, a.OrgID, a.MemberID, &a.InstanceID, &a.ResourceID))
+	require.NoError(t, insertChallenge(ctx, sys, a.OrgID, a.MemberID, nil, nil))
+	require.NoError(t, insertChallenge(ctx, sys, a.OrgID, a.OtherMemberID, &a.OtherInstanceID, nil))
 	for _, q := range []string{
 		"INSERT INTO mfa_verification (org_id, user_id, binding, method) VALUES ($1, $2, 'b', 'totp')",
 		"INSERT INTO webauthn_ceremony (org_id, user_id, kind, session_data, expires_at) VALUES ($1, $2, 'login', '{}', now())",
 	} {
-		_, err := pool.Exec(ctx, q, a.OrgID, a.MemberID)
+		_, err := sys.Exec(ctx, q, a.OrgID, a.MemberID)
 		require.NoError(t, err, q)
 	}
-	_, err := pool.Exec(ctx, `INSERT INTO totp_secret (user_id, ciphertext, key_id) VALUES ($1, '\x00', 'k')`, a.MemberID)
+	_, err := sys.Exec(ctx, `INSERT INTO totp_secret (user_id, ciphertext, key_id) VALUES ($1, '\x00', 'k')`, a.MemberID)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, "INSERT INTO mfa_verification (org_id, user_id, binding, method) VALUES ($1, $2, 'b', 'totp')", a.OrgID, b.MemberID)
+	_, err = sys.Exec(ctx, "INSERT INTO mfa_verification (org_id, user_id, binding, method) VALUES ($1, $2, 'b', 'totp')", a.OrgID, b.MemberID)
 	pgCode(t, err, "23503")
 
 	count := func(q string, args ...any) (n int) {
-		require.NoError(t, pool.QueryRow(ctx, q, args...).Scan(&n))
+		require.NoError(t, sys.QueryRow(ctx, q, args...).Scan(&n))
 		return n
 	}
-	_, err = pool.Exec(ctx, "DELETE FROM resource WHERE id = $1", a.ResourceID)
+	_, err = sys.Exec(ctx, "DELETE FROM resource WHERE id = $1", a.ResourceID)
 	require.NoError(t, err)
 	assert.Equal(t, 2, count("SELECT count(*) FROM mfa_challenge WHERE user_id = $1 AND resource_id IS NULL", a.MemberID),
 		"a deleted resource is cleared from the challenge, the challenge stays")
-	_, err = pool.Exec(ctx, "DELETE FROM gateway_instance WHERE id = $1", a.OtherInstanceID)
+	_, err = sys.Exec(ctx, "DELETE FROM gateway_instance WHERE id = $1", a.OtherInstanceID)
 	require.NoError(t, err)
 	assert.Zero(t, count("SELECT count(*) FROM mfa_challenge WHERE user_id = $1", a.OtherMemberID), "challenges go with their instance")
 
-	_, err = pool.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", a.OrgID, a.MemberID)
+	_, err = sys.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", a.OrgID, a.MemberID)
 	require.NoError(t, err)
 	for _, tbl := range []string{"user_idp_link", "mfa_verification", "mfa_challenge", "webauthn_ceremony"} {
 		assert.Zero(t, count("SELECT count(*) FROM "+tbl+" WHERE user_id = $1", a.MemberID), tbl)
 	}
 	assert.Equal(t, 1, count("SELECT count(*) FROM totp_secret WHERE user_id = $1", a.MemberID), "factors are user-level")
-	_, err = pool.Exec(ctx, "DELETE FROM users WHERE id = $1", a.MemberID)
+	_, err = sys.Exec(ctx, "DELETE FROM users WHERE id = $1", a.MemberID)
 	require.NoError(t, err)
 	assert.Zero(t, count("SELECT count(*) FROM totp_secret WHERE user_id = $1", a.MemberID))
 
 	var us uuid.UUID
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO user_session (token_hash, user_id, org_id, expires_at)
+	require.NoError(t, sys.QueryRow(ctx, `INSERT INTO user_session (token_hash, user_id, org_id, expires_at)
 		VALUES ('\x01', $1, $2, now() + interval '1 hour') RETURNING id`, a.OwnerID, a.OrgID).Scan(&us))
 	res := dbtest.Resource(t, pool, a.OrgID, "web-2", nil)
-	require.NoError(t, insertTicket(ctx, pool, a.OrgID, "web", nil, &res, a.OwnerID, a.InstanceID))
-	_, err = pool.Exec(ctx, "UPDATE stream_ticket SET user_session_id = $1 WHERE org_id = $2", us, a.OrgID)
+	require.NoError(t, insertTicket(ctx, sys, a.OrgID, "web", nil, &res, a.OwnerID, a.InstanceID))
+	_, err = sys.Exec(ctx, "UPDATE stream_ticket SET user_session_id = $1 WHERE org_id = $2", us, a.OrgID)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, "DELETE FROM user_session WHERE id = $1", us)
+	_, err = sys.Exec(ctx, "DELETE FROM user_session WHERE id = $1", us)
 	require.NoError(t, err)
 	assert.Zero(t, count("SELECT count(*) FROM stream_ticket WHERE org_id = $1", a.OrgID), "a ticket goes with its user session")
 }
@@ -207,6 +209,7 @@ func TestStage14CrossOrgRejected(t *testing.T) {
 // with its organization; the other stage 14 tables do not notify.
 func TestMFARuleNotifiesOrgChanged(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	conn, err := pool.Acquire(ctx)
@@ -216,23 +219,23 @@ func TestMFARuleNotifiesOrgChanged(t *testing.T) {
 	require.NoError(t, err)
 
 	var rule uuid.UUID
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO mfa_rule (org_id, name, subjects, resource_selector, max_age)
+	require.NoError(t, sys.QueryRow(ctx, `INSERT INTO mfa_rule (org_id, name, subjects, resource_selector, max_age)
 		VALUES ($1, 'r', '{}', '{}', '1 minute') RETURNING id`, f.OrgID).Scan(&rule)) // notifies
 	for _, q := range []string{
 		"UPDATE mfa_rule SET strength = 'webauthn' WHERE id = $1", // notifies
 		"DELETE FROM mfa_rule WHERE id = $1",                      // notifies
 	} {
-		_, err = pool.Exec(ctx, q, rule)
+		_, err = sys.Exec(ctx, q, rule)
 		require.NoError(t, err)
 	}
-	insertIDP(t, pool, f.OrgID)                                                             // no
-	require.NoError(t, insertChallenge(ctx, pool, f.OrgID, f.MemberID, &f.InstanceID, nil)) // no
+	insertIDP(t, sys, f.OrgID)                                                             // no
+	require.NoError(t, insertChallenge(ctx, sys, f.OrgID, f.MemberID, &f.InstanceID, nil)) // no
 	for _, q := range []string{
 		"INSERT INTO mfa_verification (org_id, user_id, binding, method) VALUES ($1, $2, 'b', 'totp')",
 		"INSERT INTO webauthn_ceremony (org_id, user_id, kind, session_data, expires_at) VALUES ($1, $2, 'login', '{}', now())",
 		"INSERT INTO rate_limit (key, window_start, count) VALUES ($1::uuid::text || $2::uuid::text, now(), 1)",
 	} {
-		_, err = pool.Exec(ctx, q, f.OrgID, f.MemberID) // no
+		_, err = sys.Exec(ctx, q, f.OrgID, f.MemberID) // no
 		require.NoError(t, err, q)
 	}
 
@@ -256,7 +259,8 @@ func TestMFARuleNotifiesOrgChanged(t *testing.T) {
 // only as ciphertext or hashes (bytea); no column holds them in clear text.
 func TestStage14SecretColumnsSealed(t *testing.T) {
 	pool, _ := dbtest.New(t)
-	rows, err := pool.Query(context.Background(), `SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
+	sys := dbtest.SystemPool(t, pool)
+	rows, err := sys.Query(context.Background(), `SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
 		WHERE table_schema = 'public' AND table_name IN ('idp_oidc', 'user_idp_link', 'totp_secret', 'mfa_recovery_code')`)
 	require.NoError(t, err)
 	cols := map[string]string{}

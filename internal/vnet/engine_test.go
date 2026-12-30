@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/dns/dnsmessage"
 	"golang.zx2c4.com/wireguard/tun/netstack"
+
+	"github.com/werbot/werbot/internal/connectcli"
 )
 
 func ctxT(t *testing.T, d time.Duration) context.Context {
@@ -63,6 +65,39 @@ func TestEngineTCPHalfClose(t *testing.T) {
 	rest, err := io.ReadAll(c) // the target saw EOF, answered and closed: both sides ended
 	require.NoError(t, err)
 	require.Equal(t, "bye", string(rest))
+}
+
+// dialerTo is a gateway whose TCP target is serve.
+func dialerTo(t *testing.T, serve func(net.Conn)) *fakeDialer {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close() //nolint:errcheck // test target
+		serve(c)
+	}()
+	return &fakeDialer{target: ln}
+}
+
+// A program that has finished its input gets an answer that starts later than LeaveDrain.
+func TestEngineTCPLateAnswer(t *testing.T) {
+	d := dialerTo(t, func(c net.Conn) {
+		_, _ = io.Copy(io.Discard, c)
+		time.Sleep(connectcli.LeaveDrain + time.Second)
+		_, _ = io.WriteString(c, "bye")
+	})
+	_, tnet, addrs := startEngine(t, d, netip.Addr{}, res("pg", "stream"))
+	c := dialT(t, tnet, addrs["pg/tcp"], 5432)
+	require.NoError(t, c.(interface{ CloseWrite() error }).CloseWrite())
+	require.NoError(t, c.SetReadDeadline(time.Now().Add(connectcli.LeaveDrain+10*time.Second)))
+	got, err := io.ReadAll(c)
+	require.NoError(t, err)
+	require.Equal(t, "bye", string(got))
 }
 
 func TestEngineTCPDialFails(t *testing.T) {

@@ -228,7 +228,7 @@ func waitQueryRule(t *testing.T) {
 
 // destructiveRefused is nil when a destructive statement of a new prod-db session is refused by the gateway.
 func destructiveRefused(ctx context.Context, dial dialer) error {
-	c, err := dialPG(ctx, dial, "alice", "")
+	c, err := DialPG(ctx, dial, "alice", "")
 	if err != nil {
 		return err
 	}

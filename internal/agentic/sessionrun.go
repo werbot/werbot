@@ -11,6 +11,7 @@ import (
 	"github.com/werbot/werbot/internal/agentic/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 )
 
 var (
@@ -23,7 +24,8 @@ var (
 // the live run of the session, else a new one for the session's agent (audit
 // agent.run.start). A paused run is never replaced (ErrRunNotActive, "agent
 // run is paused"); an ended or expired one is. A revoked, expired or foreign
-// session is ErrUnauthenticated; a frozen or locked agent ErrPermissionDenied.
+// session is ErrUnauthenticated; a frozen or locked agent, and support as its
+// sponsor, ErrPermissionDenied.
 // client names the MCP client (1–128 printable characters).
 func (s *Service) RunForSession(ctx context.Context, orgID, cliSessionID uuid.UUID, client string) (Run, error) {
 	if err := validateRunInput(client, ""); err != nil {
@@ -34,7 +36,7 @@ func (s *Service) RunForSession(ctx context.Context, orgID, cliSessionID uuid.UU
 		return run, err
 	}
 	var runID uuid.UUID
-	err = s.tx(ctx, orgID, uuid.Nil, func(st Store, tx pgx.Tx) (err error) {
+	err = s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, tx pgx.Tx) (err error) {
 		runID, err = openSessionRun(ctx, st, tx, orgID, cliSessionID, client)
 		return err
 	})
@@ -58,6 +60,8 @@ func (s *Service) latestSessionRun(ctx context.Context, orgID, cliSessionID uuid
 		return Run{}, false, nil
 	case err != nil:
 		return Run{}, false, err
+	case row.Support:
+		return Run{}, false, errSupportSponsor
 	case row.Paused:
 		return Run{}, false, errRunPaused
 	case !row.Live:
@@ -69,10 +73,14 @@ func (s *Service) latestSessionRun(ctx context.Context, orgID, cliSessionID uuid
 	return run, err == nil, err
 }
 
-// openSessionRun is the slow path inside tx: lock the agent and the
-// session, re-read its latest run (a concurrent call may have started one)
-// and start a run when none is live. It returns the id of the live run.
-func openSessionRun(ctx context.Context, st Store, tx pgx.Tx, orgID, cliSessionID uuid.UUID, client string) (uuid.UUID, error) {
+// openSessionRun is the slow path inside tx: lock the organization, which must
+// be active (see startRun), the agent and the session, re-read its latest run (a
+// concurrent call may have started one) and start a run when none is live. It
+// returns the id of the live run.
+func openSessionRun(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, cliSessionID uuid.UUID, client string) (uuid.UUID, error) {
+	if err := orgstate.RequireActive(ctx, tx, orgID); err != nil {
+		return uuid.Nil, err
+	}
 	agentID, err := lockSession(ctx, st, orgID, cliSessionID)
 	if err != nil {
 		return uuid.Nil, err
@@ -94,7 +102,7 @@ func openSessionRun(ctx context.Context, st Store, tx pgx.Tx, orgID, cliSessionI
 // the session (LockSession), and returns the agent: agent before
 // cli_session, as a freeze locks them. A session that is gone is
 // errSessionGone.
-func lockSession(ctx context.Context, st Store, orgID, cliSessionID uuid.UUID) (uuid.UUID, error) {
+func lockSession(ctx context.Context, st *dbq.Queries, orgID, cliSessionID uuid.UUID) (uuid.UUID, error) {
 	_, err := st.LockSessionAgent(ctx, dbq.LockSessionAgentParams{OrgID: orgID, ID: cliSessionID})
 	agentID := uuid.Nil
 	if err == nil {
@@ -112,18 +120,10 @@ func (s *Service) PreviewAgent(ctx context.Context, orgID, sponsorID uuid.UUID, 
 	if err := checkName(name); err != nil {
 		return Limits{}, err
 	}
-	var row dbq.Agent
-	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) (err error) {
-		row, err = newStore(rd).GetAgentByName(ctx, dbq.GetAgentByNameParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name})
-		return err
-	})
+	a, err := s.agentByName(ctx, orgID, sponsorID, name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Limits{}.WithDefaults(), nil
 	}
-	if err != nil {
-		return Limits{}, err
-	}
-	a, err := toAgent(row)
 	if err != nil {
 		return Limits{}, err
 	}

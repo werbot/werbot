@@ -41,9 +41,9 @@ type Receiver struct {
 func newReceiver(delay time.Duration) *Receiver { return &Receiver{delay: delay} }
 
 // StartReceiver serves a Receiver over TLS with the FakeHost certificate of
-// dir on every interface, so the stand's servers reach it at its URL and
-// trust it with its CAPEM (preflight 26: C21). It answers each delivery
-// after delay; Cleanup stops it.
+// dir where only this host and its containers reach it, so the stand's
+// servers reach it at its URL and trust it with its CAPEM (preflight 26:
+// C21). It answers each delivery after delay; Cleanup stops it.
 func StartReceiver(t testing.TB, dir string, delay time.Duration) *Receiver {
 	t.Helper()
 	ln, base, ca, err := listenTLS(dir)

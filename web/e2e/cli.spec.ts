@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join, resolve as absolute } from 'node:path';
 import { expect, test } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
@@ -13,10 +13,10 @@ test.afterAll(() => {
 	if (home) rmSync(home, { recursive: true, force: true });
 });
 
-// run resolves with the exit code and output of file, run with the CLI's profile home.
+// run resolves with the exit code and output of file, run with the CLI's profile home and the CLI in PATH (ssh-config calls it).
 function run(file: string, args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
 	return new Promise((resolve) => {
-		execFile(file, args, { env: { ...process.env, WERBOT_HOME: home }, timeout: 20_000 }, (err, stdout, stderr) =>
+		execFile(file, args, { env: { ...process.env, WERBOT_HOME: home, PATH: absolute('../bin') + delimiter + process.env.PATH }, timeout: 20_000 }, (err, stdout, stderr) =>
 			resolve({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, stdout, stderr })
 		);
 	});
@@ -61,6 +61,11 @@ test('werbot login --device, werbot ssh, then revoked in the profile', async ({ 
 	expect((await probe()).code).toBe(0);
 	const sshConfig = join(home, 'ssh_config');
 	writeFileSync(sshConfig, (await werbot('ssh-config')).stdout);
+	const host = `e2e-cli.${new URL(baseURL!).hostname}`;
+	const openssh = (...options: string[]) => run('ssh', ['-F', sshConfig, '-o', 'BatchMode=yes', ...options, host, 'echo', 'werbot-probe']);
+	const direct = ['-o', 'ProxyCommand=none', '-o', 'HostName=127.0.0.1', '-p', '2222'];
+	expect((await openssh()).stdout).toContain('werbot-probe');
+	expect((await openssh(...direct)).stdout).toContain('werbot-probe');
 
 	await page.goto('/profile/cli-sessions');
 	const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: en.common_more }) });
@@ -74,8 +79,12 @@ test('werbot login --device, werbot ssh, then revoked in the profile', async ({ 
 	const after = await probe();
 	expect(after.code).not.toBe(0);
 	expect(after.stderr).toContain('session expired or revoked; run werbot login');
-	// OpenSSH still holds a certificate inside its hour; the gateway refuses its revoked session
-	const openssh = await run('ssh', ['-F', sshConfig, '-o', 'BatchMode=yes', `e2e-cli.${new URL(baseURL!).hostname}`, 'echo', 'werbot-probe']);
-	expect(openssh.code).toBe(255);
-	expect(openssh.stderr).toContain('Permission denied');
+	// so does OpenSSH with the printed config: it reaches the gateway through werbot proxy
+	const proxied = await openssh();
+	expect(proxied.code).toBe(255);
+	expect(proxied.stderr).toContain('session expired or revoked; run werbot login');
+	// straight to the gateway: the certificate is still inside its hour, the gateway refuses its revoked session
+	const refused = await openssh(...direct);
+	expect(refused.code).toBe(255);
+	expect(refused.stderr).toContain('Permission denied');
 });

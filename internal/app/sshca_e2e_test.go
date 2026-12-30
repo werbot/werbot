@@ -37,11 +37,11 @@ func TestE2EHostEnrollConnect(t *testing.T) {
 
 	ctx := context.Background()
 	var n int
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'session.start'
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'session.start'
 		AND data->>'session_id' = $1 AND target_id = $2`, sid, h.resource.String()).Scan(&n))
 	assert.Equal(t, 1, n, "the certificate names the session")
 	for action, target := range map[string]uuid.UUID{"host.enroll": h.id, "resource.create": h.resource} {
-		require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE action = $1 AND target_id = $2",
+		require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE action = $1 AND target_id = $2",
 			action, target.String()).Scan(&n))
 		assert.Equal(t, 1, n, action)
 	}
@@ -55,7 +55,7 @@ func TestE2EUserCertRejectedByTarget(t *testing.T) {
 	h := s.enrollHost(t, "web-1", "")
 	ctx := context.Background()
 	var org uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT org_id FROM membership WHERE user_id = $1", s.alice).Scan(&org))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT org_id FROM membership WHERE user_id = $1", s.alice).Scan(&org))
 	ca, err := s.services(t).Identity.UserCA(ctx, org)
 	require.NoError(t, err)
 	key := newSigner(t)
@@ -85,7 +85,7 @@ func TestE2EHostCertRequiredBareKey(t *testing.T) {
 		return strings.Contains(out, "SSH host key mismatch for bare")
 	}, settle, 100*time.Millisecond)
 	var n int
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT count(*) FROM resource_host_key WHERE resource_id = $1", id).Scan(&n))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT count(*) FROM resource_host_key WHERE resource_id = $1", id).Scan(&n))
 	assert.Zero(t, n, "no host key is pinned")
 }
 

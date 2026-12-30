@@ -29,21 +29,21 @@ func TestTerminateUserSessions(t *testing.T) {
 	run := dbtest.AgentRun(t, e.pool, e.a.OrgID, dbtest.Agent(t, e.pool, e.a.OrgID, e.a.MemberID, "claude"), 10, 2)
 	agentSess := e.a.StartSession(t, e.pool, e.a.OtherMemberID)
 	inB := e.b.StartSession(t, e.pool, e.b.MemberID)
-	_, err := e.pool.Exec(ctx, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", e.b.OrgID, e.a.MemberID)
+	_, err := e.sys.Exec(ctx, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", e.b.OrgID, e.a.MemberID)
 	require.NoError(t, err)
 	sameUserInB := e.b.StartSession(t, e.pool, e.a.MemberID)
 	for q, id := range map[string]uuid.UUID{
 		"UPDATE session SET gateway_instance_id = NULL WHERE id = $1":              web,
 		"UPDATE session SET ended_at = now(), end_reason = 'closed' WHERE id = $1": closed,
 	} {
-		_, err := e.pool.Exec(ctx, q, id)
+		_, err := e.sys.Exec(ctx, q, id)
 		require.NoError(t, err)
 	}
-	_, err = e.pool.Exec(ctx, "UPDATE session SET agent_run_id = $2 WHERE id = $1", agentSess, run)
+	_, err = e.sys.Exec(ctx, "UPDATE session SET agent_run_id = $2 WHERE id = $1", agentSess, run)
 	require.NoError(t, err)
 	terminate := func(fail bool) error {
 		return dbx.InOrg(ctx, e.pool, e.a.OrgID, uuid.Nil, func(tx pgx.Tx) error {
-			if err := e.svc.TerminateUserSessions(ctx, tx, e.a.OrgID, e.a.MemberID, "deprovision"); err != nil {
+			if _, _, err := e.svc.TerminateUserSessions(ctx, tx, e.a.OrgID, e.a.MemberID, "deprovision"); err != nil {
 				return err
 			}
 			assert.Empty(t, e.sent(t), "nothing before the commit")
@@ -73,7 +73,7 @@ func TestTerminateUserSessions(t *testing.T) {
 		assert.Nil(t, at, name)
 	}
 	system := func() (n int) {
-		require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event
+		require.NoError(t, e.sys.QueryRow(ctx, `SELECT count(*) FROM audit_event
 			WHERE action = 'session.terminate' AND actor_kind = 'system' AND actor_user_id IS NULL`).Scan(&n))
 		return n
 	}
@@ -83,4 +83,29 @@ func TestTerminateUserSessions(t *testing.T) {
 	assert.Equal(t, 3, system(), "a second call changes nothing")
 	assert.Empty(t, e.sent(t))
 	assert.Equal(t, []string{"deprovision"}, e.audits(t, e.mine))
+}
+
+// TestTerminateOfDisabledMember: the sessions of a member who was disabled in the same
+// transaction end without a wait for the user, whom the deletion of the account locks
+// before the membership (identity ensureDeletable).
+func TestTerminateOfDisabledMember(t *testing.T) {
+	e := newTermEnv(t)
+	held, err := e.sys.Begin(t.Context())
+	require.NoError(t, err)
+	defer held.Rollback(t.Context()) //nolint:errcheck // ends the lock
+	_, err = held.Exec(t.Context(), "SELECT 1 FROM users WHERE id = $1 FOR UPDATE", e.a.MemberID)
+	require.NoError(t, err)
+
+	require.NoError(t, dbx.InOrg(t.Context(), e.pool, e.a.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+		// what identity.Deprovision writes
+		if _, err := tx.Exec(t.Context(), `SET LOCAL lock_timeout = '5s'; UPDATE membership
+			SET disabled_at = now(), disabled_reason = 'scim', sessions_revoked_at = clock_timestamp()
+			WHERE org_id = '`+e.a.OrgID.String()+"' AND user_id = '"+e.a.MemberID.String()+"'"); err != nil {
+			return err
+		}
+		_, _, err := e.svc.TerminateUserSessions(t.Context(), tx, e.a.OrgID, e.a.MemberID, "deprovision")
+		return err
+	}))
+	at, _ := e.requested(t, e.mine)
+	assert.NotNil(t, at)
 }

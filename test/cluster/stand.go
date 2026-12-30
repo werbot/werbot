@@ -31,7 +31,7 @@ const (
 	S3Outage            = time.Minute      // 10 §8.3 #12
 	NotReadyMax         = 15 * time.Second // unary call deadline 10 s + 5 s
 	PGRecoverMax        = 30 * time.Second // /readyz of both replicas after a Postgres restart
-	ListenRecoverMax    = 45 * time.Second // pgnotify backoff <= 30 s + 15 s
+	ListenRecoverMax    = 20 * time.Second // pgnotify backoff <= 5 s + 15 s
 	UploadDrain         = 90 * time.Second // spool backoff <= 30 s + FlushInterval 10 s + margin
 	RestoreMax          = 2 * time.Minute
 	EndLostStartupGrace = 2 * time.Minute // session.EndLostStartupGrace: test/ imports no internal package
@@ -114,7 +114,7 @@ func Up(ctx context.Context, opts Options) (_ *Stand, err error) {
 		}
 		s.StartedAt[svc] = c.StartedAt
 	}
-	if err := s.connectDB(ctx); err != nil {
+	if err := s.connectDB(ctx, "postgres"); err != nil {
 		return nil, err
 	}
 	if err := s.signIn(ctx); err != nil {

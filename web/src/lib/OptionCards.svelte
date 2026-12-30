@@ -2,7 +2,7 @@
 	import { Icon } from '#lib/ui/index.js';
 
 	// one choice of a few, each with its own explanation: a radio group drawn as cards
-	type Option = { value: string; label: string; description: string };
+	type Option = { value: string; label: string; description?: string };
 	let { options, value = $bindable(), name }: { options: Option[]; value: string; name: string } = $props();
 </script>
 
@@ -13,7 +13,7 @@
 			<span class="opt__dot"><Icon name={value === o.value ? 'input-circle-solid-select' : 'input-circle-blank'} size={20} /></span>
 			<span class="opt__text">
 				<span class="opt__label">{o.label}</span>
-				<span class="opt__desc">{o.description}</span>
+				{#if o.description}<span class="opt__desc">{o.description}</span>{/if}
 			</span>
 		</label>
 	{/each}

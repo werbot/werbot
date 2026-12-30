@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,39 +83,47 @@ func runAgent(ctx context.Context, env Env, o runOptions, argv []string) error {
 	return serveRun(ctx, env, run, dir, o.resources, argv)
 }
 
-// serveRun sets the run directory up, keeps its certificate fresh and local
-// ports open while argv runs, and returns what argv returned.
+// serveRun sets the run directory up, keeps its certificate fresh, local ports
+// and the forwarder open while argv runs, and returns what argv returned.
 func serveRun(ctx context.Context, env Env, run *clientauth.AgentProfile, dir string, names, argv []string) error {
 	res, err := werbotv1connect.NewResourceServiceClient(run.HTTPClient(), run.Server).
 		ListAccessibleResources(ctx, connect.NewRequest(&werbotv1.ListAccessibleResourcesRequest{}))
 	if err != nil {
 		return err
 	}
-	sel, specs, err := selectResources(res.Msg.GetResources(), names)
+	sel, specs, err := selectResources(wellNamed(env.Stderr, res.Msg.GetResources()), names)
 	if err != nil {
 		return err
 	}
 	if _, err := run.Signer(ctx); err != nil {
 		return err
 	}
+	relay := runRelayClient(run)
+	cfg, err := portConfig(run, dir, sel, specs, relay)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	defer func() { cancel(); wg.Wait() }()
+	// the child may still use ssh between the interrupt and its end
+	fwd, err := startForwarder(context.WithoutCancel(ctx), sshEndpoints(sel), func(ctx context.Context, ep connectcli.Endpoint) (net.Conn, error) {
+		ep.HTTPClient = relay
+		return connectcli.Dial(ctx, ep)
+	}, env.Stderr)
+	if err != nil {
+		return err
+	}
+	defer fwd.Close()
 	sshPath, err := exec.LookPath("ssh")
 	if err != nil {
 		sshPath = "ssh" // the wrapper then reports the missing binary when it is used
 	}
-	if err := writeRunDir(dir, run, sel, sshPath, runtime.GOOS); err != nil {
+	if err := writeRunDir(dir, run, sel, fwd, sshPath, runtime.GOOS); err != nil {
 		return err
-	}
-	cfg := connectcli.Config{Login: run.Login, KnownHosts: filepath.Join(dir, "known_hosts"), Specs: specs, Signer: run.Signer}
-	if len(specs) > 0 {
-		if cfg.Gateway, cfg.WSURL, err = sharedGateway(sel, specs); err != nil {
-			return err
-		}
 	}
 	printBanner(env, run, wrapperPath(dir, runtime.GOOS))
 
-	ctx, cancel := context.WithCancel(ctx)
-	var wg sync.WaitGroup
-	defer func() { cancel(); wg.Wait() }()
 	wg.Go(func() { keepFresh(ctx, run, dir, renewEvery, env.Stderr) })
 	if len(specs) > 0 {
 		wg.Go(func() {
@@ -123,6 +133,18 @@ func serveRun(ctx context.Context, env Env, run *clientauth.AgentProfile, dir st
 		})
 	}
 	return runChild(ctx, env, filepath.Join(dir, "bin"), argv)
+}
+
+// portConfig is what connect needs to open the local ports of specs as run.
+func portConfig(run *clientauth.AgentProfile, dir string, sel []*werbotv1.AccessibleResource, specs []connectcli.Spec, relay *http.Client) (connectcli.Config, error) {
+	if len(specs) == 0 {
+		return connectcli.Config{}, nil
+	}
+	ep, err := sharedEndpoint(sel, specs)
+	return connectcli.Config{
+		Gateway: ep.SSHAddress, WSURL: ep.WSURL, RelayURL: ep.RelayURL, HTTPClient: relay,
+		Login: run.Login, KnownHosts: filepath.Join(dir, "known_hosts"), Specs: specs, Signer: run.Signer,
+	}, err
 }
 
 // selectResources returns the resources to set up and a Spec for each one

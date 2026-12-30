@@ -6,6 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/werbot/werbot/sdk"
@@ -31,7 +32,7 @@ func TestContextAttrsTimeout(t *testing.T) {
 		var waited, late time.Duration
 		failed := map[string]int{}
 		pc := func(name string, fn func(ctx context.Context) (map[string]any, error)) policyContext {
-			return policyContext{pc: funcContext{name, fn}, active: func() bool { return true }, failed: func() { failed[name]++ }}
+			return policyContext{pc: funcContext{name, fn}, active: func(context.Context, uuid.UUID) bool { return true }, failed: func() { failed[name]++ }}
 		}
 		start := time.Now()
 		got := contextAttrs(t.Context(), []policyContext{

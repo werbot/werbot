@@ -137,13 +137,13 @@ func TestStoreMaterialLicense(t *testing.T) {
 		_, _, err3 := e.svc.IssueWorkloadCert(ctx, org, pool, uuid.New(), cert.ID, req, time.Now())
 		return []error{err1, err2, err3}
 	}
-	for name, g := range map[string]func(sdk.Feature) sdk.Grant{"granted": grant(true, true), "expired": grant(true, false)} {
+	for name, g := range map[string]func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant{"granted": grant(true, true), "expired": grant(true, false)} {
 		e.svc.License = g
 		for i, err := range use() {
 			assert.NoError(t, err, "%s %d", name, i)
 		}
 	}
-	for name, g := range map[string]func(sdk.Feature) sdk.Grant{"no license": nil, "not enforced": grant(false, false)} {
+	for name, g := range map[string]func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant{"no license": nil, "not enforced": grant(false, false)} {
 		e.svc.License = g
 		for i, err := range use() {
 			assert.ErrorIs(t, err, credential.ErrNotLicensed, "%s %d", name, i)

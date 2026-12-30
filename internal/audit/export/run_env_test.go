@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/hashchain"
@@ -59,8 +60,9 @@ func checkChain(t *testing.T, bodies []json.RawMessage, stored []byte) {
 
 type runEnv struct {
 	pool *pgxpool.Pool
+	sys  *pgxpool.Pool // werbot_system: test SQL
 	org  uuid.UUID
-	box  *secretbox.Box
+	box  *secretbox.Box // the installation key
 	deps Deps
 	logs *bytes.Buffer
 }
@@ -70,9 +72,12 @@ func newRunEnv(t *testing.T) *runEnv {
 	pool, _ := dbtest.New(t)
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
+	keys, err := orgkey.New(t.Context(), pool, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
 	logs := &bytes.Buffer{}
-	return &runEnv{pool: pool, org: dbtest.Org(t, pool), box: box, logs: logs, deps: Deps{
-		Pool: pool, Box: box, Formats: map[string]Format{"native": FormatNative, "ocsf": chainFormat},
+	return &runEnv{pool: pool, sys: dbtest.SystemPool(t, pool), org: dbtest.Org(t, pool), box: box, logs: logs, deps: Deps{
+		Pool: pool, Keys: keys, Formats: map[string]Format{"native": FormatNative, "ocsf": chainFormat},
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 	}}
 }
@@ -88,7 +93,7 @@ func (e *runEnv) addSink(t *testing.T, kind, format string, cats []string, cfg C
 	if sec != nil {
 		raw, err := json.Marshal(sec)
 		require.NoError(t, err)
-		c, k, err := e.box.Seal(raw)
+		c, k, err := e.deps.Keys.Seal(t.Context(), e.org, raw)
 		require.NoError(t, err)
 		ct, kid = c, &k
 	}
@@ -98,7 +103,7 @@ func (e *runEnv) addSink(t *testing.T, kind, format string, cats []string, cfg C
 func (e *runEnv) insertSink(t *testing.T, kind, format string, cats []string, cfg, ct []byte, kid *string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		`INSERT INTO audit_sink (org_id, name, kind, format, categories, config, secret_ciphertext, key_id)
 		 VALUES ($1, 's-' || left(md5(random()::text), 8), $2, $3, $4, $5, $6, $7) RETURNING id`,
 		e.org, kind, format, cats, cfg, ct, kid).Scan(&id))
@@ -128,7 +133,7 @@ func (e *runEnv) event(t *testing.T, action string) uuid.UUID {
 func (e *runEnv) events(t *testing.T, es ...auditlog.Event) []uuid.UUID {
 	t.Helper()
 	ids := make([]uuid.UUID, len(es))
-	require.NoError(t, pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+	require.NoError(t, pgx.BeginFunc(t.Context(), e.sys, func(tx pgx.Tx) error {
 		for i, ev := range es {
 			ids[i], _ = writeEvent(t, tx, &e.org, ev)
 		}
@@ -163,7 +168,7 @@ type sinkState struct {
 func (e *runEnv) state(t *testing.T, id uuid.UUID) sinkState {
 	t.Helper()
 	var s sinkState
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		`SELECT cursor_xid, cursor_id, chain_hash, chain_event_id, last_error, last_success_at, failing_since, alerted_at,
 		        enabled, query_cursor_id FROM audit_sink WHERE id = $1`, id).
 		Scan(&s.CursorXID, &s.CursorID, &s.Chain, &s.ChainEvent, &s.LastError, &s.Success, &s.FailingSince, &s.AlertedAt,

@@ -3,6 +3,7 @@ package oidclogin
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oidclogin/oidctest"
+	"github.com/werbot/werbot/internal/limits"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -23,8 +26,10 @@ import (
 // stand is werbot's OIDC routes in front of an oidctest.OP.
 type stand struct {
 	t     *testing.T
-	pool  *pgxpool.Pool
+	app   *pgxpool.Pool // werbot_app: for a Service or a job client of the test
+	pool  *pgxpool.Pool // werbot_system: raw SQL
 	box   *secretbox.Box
+	keys  *orgkey.Keys
 	op    *oidctest.OP
 	srv   *httptest.Server
 	store *Store
@@ -33,19 +38,28 @@ type stand struct {
 	org   uuid.UUID
 	admin principal.Principal
 	idp   IdP
+	plans *limits.Plans   // without a source
+	limit *limits.Service // of plans
 }
 
 func newStand(t *testing.T) *stand {
 	t.Helper()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
-	s := &stand{t: t, pool: pool, box: box, op: oidctest.NewOP(t), store: NewStore(pool, box), org: dbtest.Org(t, pool)}
+	keys, err := orgkey.New(context.Background(), app, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
+	s := &stand{t: t, app: app, pool: pool, box: box, keys: keys, op: oidctest.NewOP(t), org: dbtest.Org(t, pool)}
 	s.admin = principal.Principal{OrgID: s.org, UserID: dbtest.User(t, pool, s.org, principal.RoleAdmin), Role: principal.RoleAdmin}
 	var h http.Handler
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
 	t.Cleanup(s.srv.Close)
-	s.svc = identity.New(pool, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: box})
+	s.plans = limits.NewPlans(slog.New(slog.DiscardHandler))
+	s.limit = limits.New(s.plans)
+	s.svc = identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: box, Keys: keys, PlanLimits: s.limit})
+	s.store = NewStore(app, keys, s.svc)
 	s.cfg = Config{WebURL: s.srv.URL, HashKey: bytes.Repeat([]byte{1}, 32), BlockKey: bytes.Repeat([]byte{2}, 32), HTTPClient: s.op.Client()}
 	h = Handler(s.svc, s.store, s.cfg)
 	s.idp, err = s.store.Create(context.Background(), s.admin, IdP{Name: "corp", Issuer: s.op.URL, ClientID: oidctest.ClientID,
@@ -92,16 +106,24 @@ func (s *stand) get(c *http.Client, u string) reply {
 func (s *stand) login(next string, beforeCallback func(*url.URL)) reply {
 	s.t.Helper()
 	c := s.browser()
+	cb := s.authorize(c, next)
+	if beforeCallback != nil {
+		beforeCallback(cb)
+	}
+	return s.get(c, cb.String())
+}
+
+// authorize runs start → OP /authorize for next in c. It returns the
+// callback URL the OP sends the browser to.
+func (s *stand) authorize(c *http.Client, next string) *url.URL {
+	s.t.Helper()
 	res := s.get(c, s.srv.URL+"/api/oidc/"+s.idp.ID.String()+"/start?next="+url.QueryEscape(next))
 	require.Equal(s.t, http.StatusFound, res.StatusCode)
 	res = s.get(c, res.Location)
 	require.Equal(s.t, http.StatusFound, res.StatusCode, "OP /authorize")
 	cb, err := url.Parse(res.Location)
 	require.NoError(s.t, err)
-	if beforeCallback != nil {
-		beforeCallback(cb)
-	}
-	return s.get(c, cb.String())
+	return cb
 }
 
 // session is the principal of the session cookie res sets; ok is false without one.

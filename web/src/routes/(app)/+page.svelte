@@ -9,13 +9,14 @@
 	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
 	import type { MCPConnection } from '#lib/gen/werbot/v1/mcp_pb.js';
 	import type { AccessibleResource, Resource } from '#lib/gen/werbot/v1/resource_pb.js';
-	import { type Session, SessionStatus } from '#lib/gen/werbot/v1/session_pb.js';
+	import { type ListSessionsResponse, type Session, SessionStatus } from '#lib/gen/werbot/v1/session_pb.js';
 	import type { SSHKey } from '#lib/gen/werbot/v1/ssh_key_pb.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { serverInfo } from '#lib/version.js';
 	import FailingBanner from '#lib/auditsinks/FailingBanner.svelte';
 	import { failingNames } from '#lib/auditsinks/sink.js';
+	import AppsCard from '#lib/dashboard/AppsCard.svelte';
 	import DashCounters from '#lib/dashboard/DashCounters.svelte';
 	import EventsCard from '#lib/dashboard/EventsCard.svelte';
 	import HealthCard from '#lib/dashboard/HealthCard.svelte';
@@ -24,7 +25,7 @@
 	import PoolsCard from '#lib/dashboard/PoolsCard.svelte';
 	import SessionsCard from '#lib/dashboard/SessionsCard.svelte';
 	import TerminalsCard from '#lib/dashboard/TerminalsCard.svelte';
-	import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, type Slot } from '#lib/dashboard/dashboard.js';
+	import { appsOf, mcpCallback, onlineCount, onlyKind, type Slot } from '#lib/dashboard/dashboard.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -45,13 +46,14 @@
 	const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 	const info = serverInfo();
-	let active = $state<Slot<Session[]>>(loading);
+	let active = $state<Slot<ListSessionsResponse>>(loading);
 	let recent = $state<Slot<Session[]>>(loading);
 	let res = $state<Slot<Resource[]>>(loading);
 	let pools = $state<Slot<Gateway[]>>(loading);
 	let events = $state<Slot<AuditEvent[]>>(loading);
 	let keys = $state<Slot<SSHKey[]>>(loading);
 	let terminals = $state<Slot<AccessibleResource[]>>(loading);
+	let appList = $state<Slot<AccessibleResource[]>>(loading);
 	let mcp = $state<Slot<MCPConnection[]>>(loading);
 	const loadMcp = () => load(() => mcpUpstream.listConnections({}).then((r) => r.connections), (s) => (mcp = s));
 
@@ -69,12 +71,15 @@
 			goto(page.url.pathname, { replace: true, shallow: true });
 		}
 		loadMcp();
-		const list = (status: SessionStatus, pageSize: number) => () => sessions.listSessions({ status, pageSize }).then((r) => r.sessions);
-		load(list(SessionStatus.ACTIVE, ACTIVE_PAGE), (s) => (active = s));
-		load(list(SessionStatus.UNSPECIFIED, 5), (s) => (recent = s));
+		load(() => sessions.listSessions({ status: SessionStatus.ACTIVE, pageSize: 1 }), (s) => (active = s)); // only its totals
+		load(() => sessions.listSessions({ pageSize: 5 }).then((r) => r.sessions), (s) => (recent = s));
+		// one call feeds both cards; a retry refills both
 		load(
-			() => resources.listAccessibleResources({}).then((r) => r.resources.filter((x) => x.allowed && x.kinds.includes('terminal'))),
-			(s) => (terminals = s)
+			() => resources.listAccessibleResources({}).then((r) => r.resources.filter((x) => x.allowed)),
+			(s) => {
+				terminals = onlyKind(s, 'terminal');
+				appList = appsOf(s, data.support);
+			}
 		);
 		if (manager) {
 			load(() => resources.listResources({}).then((r) => r.resources), (s) => (res = s));
@@ -89,14 +94,16 @@
 	// a failed call shows '—' instead of a number
 	const counters = $derived.by(() => {
 		const num = <T,>(s: Slot<T>, f: (v: T) => string) => (s.state === 'ok' ? f(s.value) : '—');
+		const running = [{ loading: active.state === 'loading', value: num(active, (v) => String(v.total - v.gatewayAway)), label: m.dashboard_active_sessions() }];
+		if (active.state === 'ok' && active.value.gatewayAway) running.push({ loading: false, value: String(active.value.gatewayAway), label: m.dashboard_gateway_away() });
 		return manager
 			? [
-					{ loading: active.state === 'loading', value: num(active, (v) => activeLabel(v.length)), label: m.dashboard_active_sessions() },
+					...running,
 					{ loading: res.state === 'loading', value: num(res, (v) => String(v.length)), label: m.dashboard_resources() },
 					{ loading: pools.state === 'loading', value: num(pools, (v) => `${onlineCount(v).online}/${v.length}`), label: m.dashboard_pools_online() }
 				]
 			: [
-					{ loading: active.state === 'loading', value: num(active, (v) => activeLabel(v.length)), label: m.dashboard_active_sessions() },
+					...running,
 					{ loading: keys.state === 'loading', value: num(keys, (v) => String(v.length)), label: m.dashboard_ssh_keys() }
 				];
 	});
@@ -116,6 +123,7 @@
 <div class="grid">
 	<SessionsCard {recent} />
 	<TerminalsCard accessible={terminals} />
+	{#if appList.state === 'error' || (appList.state === 'ok' && appList.value.length)}<AppsCard accessible={appList} />{/if}
 	{#if manager}
 		<HealthCard resources={res} />
 		<PoolsCard {pools} />

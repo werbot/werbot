@@ -16,6 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"github.com/werbot/werbot/sdk/sdktest/testca"
 )
 
 func TestSyslogFrame(t *testing.T) {
@@ -147,15 +149,15 @@ func wantFrames(t *testing.T, g syslogGot, err error) {
 }
 
 func TestSyslogTLS(t *testing.T) {
-	ca := newCA(t)
-	srvCert, _ := ca.issue(t, x509.ExtKeyUsageServerAuth)
-	_, clientPEM := ca.issue(t, x509.ExtKeyUsageClientAuth)
+	ca := testca.New(t)
+	srvCert, _ := ca.Issue(t, x509.ExtKeyUsageServerAuth)
+	_, clientPEM := ca.Issue(t, x509.ExtKeyUsageClientAuth)
 	pool := x509.NewCertPool()
-	pool.AddCert(ca.cert)
+	pool.AddCert(ca.Cert)
 	mutual := &tls.Config{Certificates: []tls.Certificate{srvCert}, ClientCAs: pool, ClientAuth: tls.RequireAndVerifyClientCert}
 	tls11 := &tls.Config{Certificates: []tls.Certificate{srvCert}, MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11} //nolint:gosec // a receiver too old to accept
 
-	g, err := deliverSyslog(t, listen(t, mutual), SyslogConfig{TLS: true, CAPEM: ca.pem}, clientPEM)
+	g, err := deliverSyslog(t, listen(t, mutual), SyslogConfig{TLS: true, CAPEM: ca.PEM}, clientPEM)
 	wantFrames(t, g, err)
 	if g.certs != 1 {
 		t.Fatalf("client certificates presented = %d, want 1", g.certs)
@@ -163,21 +165,39 @@ func TestSyslogTLS(t *testing.T) {
 
 	// TLS 1.3: the receiver refuses a missing client certificate only after
 	// the client's handshake is done, so the frames are written first.
-	if g, err = deliverSyslog(t, listen(t, mutual), SyslogConfig{TLS: true, CAPEM: ca.pem}, ""); err == nil {
+	if g, err = deliverSyslog(t, listen(t, mutual), SyslogConfig{TLS: true, CAPEM: ca.PEM}, ""); err == nil {
 		t.Fatalf("a receiver that refused the connection counted as delivered (receiver: %v)", g.err)
 	}
 
-	_, err = deliverSyslog(t, listen(t, mutual), SyslogConfig{TLS: true, CAPEM: newCA(t).pem}, clientPEM)
+	_, err = deliverSyslog(t, listen(t, mutual), SyslogConfig{TLS: true, CAPEM: testca.New(t).PEM}, clientPEM)
 	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {
 		t.Fatalf("foreign CA: err = %v, want a certificate verification error", err)
 	}
 
-	if _, err = deliverSyslog(t, listen(t, tls11), SyslogConfig{TLS: true, CAPEM: ca.pem}, clientPEM); err == nil {
+	if _, err = deliverSyslog(t, listen(t, tls11), SyslogConfig{TLS: true, CAPEM: ca.PEM}, clientPEM); err == nil {
 		t.Fatal("a TLS 1.1 receiver was accepted")
 	}
 
 	g, err = deliverSyslog(t, listen(t, nil), SyslogConfig{}, "")
 	wantFrames(t, g, err)
+}
+
+// TestSyslogAddressIsHostPort: an address with a path, a query or user info is
+// refused before anything is dialed, and the error does not repeat it.
+func TestSyslogAddressIsHostPort(t *testing.T) {
+	for _, address := range []string{"https://h:6514/leak?token=leak", "https://h", "h/leak", "h?leak", "h#leak", "leak@h", "leak:leak@h:6514", "h/leak:6514", "h:6514/leak"} {
+		c := SyslogConfig{Address: address, TLS: true}
+		for _, err := range []error{c.Validate(), SendSyslog(t.Context(), c, recs(1))} {
+			if err == nil || err.Error() != "syslog address must be host[:port]" {
+				t.Errorf("%s: err = %v", address, err)
+			}
+		}
+	}
+	for _, address := range []string{"h", "h.example.test:514", "127.0.0.1", "127.0.0.1:514", "::1", "[::1]", "[::1]:514"} {
+		if err := (SyslogConfig{Address: address, TLS: true}).Validate(); err != nil {
+			t.Errorf("%s: err = %v", address, err)
+		}
+	}
 }
 
 // TestSyslogDeliverHonoursContext: a receiver that reads to the end but

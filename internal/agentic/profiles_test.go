@@ -36,6 +36,7 @@ func (f *fakeProfiles) RevokeAgentProfiles(ctx context.Context, tx pgx.Tx, _, ag
 // actor); other updates do not; a failed revoke keeps the agent active.
 func TestUpdateAgentFreezeRevokesProfiles(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	profiles := &fakeProfiles{}
 	svc := agentic.New(pool, &dbtest.Mails{}, agentic.Config{RevokeProfiles: profiles.RevokeAgentProfiles})
@@ -50,7 +51,7 @@ func TestUpdateAgentFreezeRevokesProfiles(t *testing.T) {
 	_, err = svc.UpdateAgent(bg, p, agentic.UpdateAgentInput{ID: agent, Status: "frozen"})
 	require.Error(t, err)
 	var status string
-	require.NoError(t, pool.QueryRow(bg, "SELECT status FROM agent WHERE id = $1", agent).Scan(&status))
+	require.NoError(t, sys.QueryRow(bg, "SELECT status FROM agent WHERE id = $1", agent).Scan(&status))
 	assert.Equal(t, "active", status, "the freeze rolls back with the revoke")
 
 	profiles.err, profiles.calls = nil, nil

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"time"
@@ -17,6 +18,10 @@ import (
 
 // keepBuf is the largest command buffer the loop keeps for the next command.
 const keepBuf = 1 << 20
+
+// errNotSent is the end of a session whose command did not reach the database:
+// the command has no line in the query log.
+var errNotSent = errors.New("mysql: command not sent")
 
 // session is one client session after the login: the client's stream, the
 // database side and what the gateway follows of the database's session
@@ -75,6 +80,9 @@ func (c *session) loop(ctx context.Context) error {
 		case p[0] == mysql.COM_QUIT:
 			_ = c.db.send(p) // the database ends its side
 			return nil
+		}
+		if ctx.Err() != nil { // the database side is closed: no line in the query log
+			return ctx.Err()
 		}
 		err = c.command(ctx, p)
 		c.joinKill()
@@ -155,9 +163,14 @@ func (c *session) forward(p []byte, kind respKind, binary bool) (respInfo, error
 // relayFrom sends p to d and relays its reply of kind through the
 // limiter l, the session's masking and filtering. A LOAD DATA LOCAL request
 // is not relayed: the client reads ERR 1227 instead and the session ends.
+// It is errNotSent when d is closed already or p does not go out whole.
 func (c *session) relayFrom(d *dbSide, p []byte, kind respKind, binary bool, l *limiter) (respInfo, error) {
+	if dbproxy.PeerClosed(d.nc) {
+		c.goodbye(d, l)
+		return respInfo{}, fmt.Errorf("%w: the database closed the connection", errNotSent)
+	}
 	if err := d.send(p); err != nil {
-		return respInfo{}, err
+		return respInfo{}, fmt.Errorf("%w: %w", errNotSent, err)
 	}
 	info, err := relay(c.cw, d.r, kind, binary, l.reply(), l.textFn())
 	if errors.Is(err, errLocalInfile) {
@@ -167,15 +180,31 @@ func (c *session) relayFrom(d *dbSide, p []byte, kind respKind, binary bool, l *
 	return info, err
 }
 
+// goodbye answers the client's command with the ERR that d sent before it closed
+// the connection, such as MySQL's 4031, if one waits. It waits a second at most.
+func (c *session) goodbye(d *dbSide, l *limiter) {
+	_ = d.nc.SetReadDeadline(time.Now().Add(time.Second))
+	if b, err := d.r.Peek(5); err == nil && b[4] == mysql.ERR_HEADER {
+		b[3] = 1 // the reply to a command; the database counted from 0
+		_, _ = relay(c.cw, d.r, respSingle, false, nil, l.textFn())
+	}
+}
+
 // logReply logs e with what the reply info of an operation started at
-// start told; a database error without the credential.
+// start told; a database error without the credential. err is the relay's: a
+// command that was not sent has no line.
 func (c *session) logReply(e dbproxy.Entry, info respInfo, err error, start time.Time) {
+	if errors.Is(err, errNotSent) {
+		return
+	}
 	e.Rows, e.Bytes, e.DurationUS = info.Rows, info.Bytes, time.Since(start).Microseconds()
 	switch {
 	case errors.Is(err, errLocalInfile):
 		e.Error = err.Error()
 	case info.ErrCode != 0:
 		e.Error = c.s.Secret.Redact(errText(info.ErrCode, info.ErrState, info.ErrMsg))
+	case !info.Whole:
+		e.Error = dbproxy.NoReply
 	}
 	c.g.Log(e)
 }

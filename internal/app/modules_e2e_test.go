@@ -96,6 +96,7 @@ func TestGrantGainedAndLostAtRuntime(t *testing.T) {
 
 func TestExpiredLicenseFreezesConfiguration(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	r := startLicensed(t, dbURL)
 	hc := ownerOf(t, r.api)
 	storeLicense(t, pool, []string{"saml"}, time.Now().Add(-15*24*time.Hour))
@@ -113,7 +114,7 @@ func TestExpiredLicenseFreezesConfiguration(t *testing.T) {
 	insertJob(t, pool, system.LicenseCheckArgs{})
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
+		require.NoError(t, sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
 			WHERE action = 'license.state' AND data->>'from' = 'valid' AND data->>'to' = 'expired'`).Scan(&n))
 		return n == 1
 	}, licenseWait, 100*time.Millisecond, "license.check records the expiry")
@@ -134,7 +135,7 @@ func TestLicenseChangeAcrossReplicas(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
 	a := startLicensed(t, dbURL)
 	hc := ownerOf(t, a.api)
-	b := startLicensed(t, dbURL) // the session cookie works on both: one database, one host
+	b := startReplicaOf(t, dbURL, a.api) // the session cookie works on both: one database, one host
 	code, _ := compatCall(t, hc, b.api, "Get")
 	require.Equal(t, http.StatusForbidden, code)
 
@@ -244,20 +245,23 @@ func TestServeFailsWhenModuleCannotStart(t *testing.T) {
 	assert.Error(t, err, "nothing listens")
 }
 
-// A module job kind a core worker has (license.check) fails serve at Init:
-// the license jobs are registered before the modules.
+// A module job kind a core worker has (license.check, usage.prune) fails
+// serve at Init: the core jobs are registered before the modules.
 func TestServeRefusesCoreJobKind(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	cfg := config.Config{HTTPAddr: freeAddr(t)}
 	withTestDefaults(t, &cfg)
-	mods := []sdk.Module{{Name: "license", Init: func(_ context.Context, h sdk.Host) error {
-		h.Jobs().AddWorker("license.check", func(context.Context, json.RawMessage) error { return nil })
-		return nil
-	}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	err := serve(ctx, cfg, slog.New(slog.DiscardHandler), pool, mods, nil, testServeOpts(t, cfg, pool))
-	require.ErrorContains(t, err, `module "license": init: sdk: job kind "license.check"`)
+	for _, kind := range []string{"license.check", "usage.prune"} {
+		name, _, _ := strings.Cut(kind, ".")
+		mods := []sdk.Module{{Name: name, Init: func(_ context.Context, h sdk.Host) error {
+			h.Jobs().AddWorker(kind, func(context.Context, json.RawMessage) error { return nil })
+			return nil
+		}}}
+		err := serve(ctx, cfg, slog.New(slog.DiscardHandler), pool, mods, nil, testServeOpts(t, cfg, pool))
+		require.ErrorContains(t, err, `module "`+name+`": init: sdk: job kind "`+kind+`"`)
+	}
 }
 
 // compatCall posts an empty Connect JSON request to CompatService/method.

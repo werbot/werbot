@@ -2,9 +2,7 @@ package session
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -14,6 +12,8 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rpcid"
+	"github.com/werbot/werbot/internal/platform/supportview"
 )
 
 // SessionHandler serves SessionService.
@@ -48,8 +48,24 @@ func (h *SessionHandler) ListSessions(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	m := req.Msg
-	f := ListFilter{Page: int(m.GetPage()), PageSize: int(m.GetPageSize())}
+	f, err := listFilter(req.Msg)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	page, err := h.svc.ListSessionsPage(ctx, p, f)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	res := &werbotv1.ListSessionsResponse{NextPage: int32(page.Next), Total: int32(page.Total), GatewayAway: int32(page.GatewayAway)} //nolint:gosec // a page number and row counts
+	for _, s := range page.Sessions {
+		res.Sessions = append(res.Sessions, protoFor(p, s))
+	}
+	return connect.NewResponse(res), nil
+}
+
+// listFilter is the filter m asks for; a malformed id or time is apperr.ErrInvalidArgument.
+func listFilter(m *werbotv1.ListSessionsRequest) (f ListFilter, err error) {
+	f = ListFilter{Page: int(m.GetPage()), PageSize: int(m.GetPageSize())}
 	switch m.GetStatus() {
 	case werbotv1.SessionStatus_SESSION_STATUS_ACTIVE:
 		f.Status = "active"
@@ -57,26 +73,19 @@ func (h *SessionHandler) ListSessions(ctx context.Context, req *connect.Request[
 		f.Status = "ended"
 	}
 	if f.UserID, err = optionalID(m.GetUserId()); err != nil {
-		return nil, apperr.ToConnect(err)
+		return f, err
 	}
 	if f.ResourceID, err = optionalID(m.GetResourceId()); err != nil {
-		return nil, apperr.ToConnect(err)
+		return f, err
 	}
-	if f.From, err = optionalTime(m.GetFrom()); err != nil {
-		return nil, apperr.ToConnect(err)
+	if f.ParentID, err = optionalID(m.GetParentId()); err != nil {
+		return f, err
 	}
-	if f.To, err = optionalTime(m.GetTo()); err != nil {
-		return nil, apperr.ToConnect(err)
+	if f.From, err = rpcid.OptionalTime(m.GetFrom()); err != nil {
+		return f, err
 	}
-	items, next, total, err := h.svc.ListSessionsPage(ctx, p, f)
-	if err != nil {
-		return nil, apperr.ToConnect(err)
-	}
-	res := &werbotv1.ListSessionsResponse{NextPage: int32(next), Total: int32(total)} //nolint:gosec // a page number and a row count
-	for _, s := range items {
-		res.Sessions = append(res.Sessions, toProto(s))
-	}
-	return connect.NewResponse(res), nil
+	f.To, err = rpcid.OptionalTime(m.GetTo())
+	return f, err
 }
 
 // GetSession returns one session.
@@ -89,7 +98,7 @@ func (h *SessionHandler) GetSession(ctx context.Context, req *connect.Request[we
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.SessionServiceGetSessionResponse{Session: toProto(s)}), nil
+	return connect.NewResponse(&werbotv1.SessionServiceGetSessionResponse{Session: protoFor(p, s)}), nil
 }
 
 // VerifyRecording re-checks the recording of a session the caller may see.
@@ -108,7 +117,7 @@ func (h *SessionHandler) VerifyRecording(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(&werbotv1.VerifyRecordingResponse{Verified: v.Verified, Reason: v.Reason}), nil
 }
 
-// TerminateSession asks the gateway serving an open session to end it.
+// TerminateSession asks the gateway serving a session to end it and answers whether it has.
 func (h *SessionHandler) TerminateSession(ctx context.Context, req *connect.Request[werbotv1.TerminateSessionRequest]) (*connect.Response[werbotv1.TerminateSessionResponse], error) {
 	p, id, err := h.authID(ctx, req.Msg.GetId())
 	if err != nil {
@@ -117,7 +126,11 @@ func (h *SessionHandler) TerminateSession(ctx context.Context, req *connect.Requ
 	if err := h.svc.TerminateSession(ctx, p, id, req.Msg.GetReason()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.TerminateSessionResponse{}), nil
+	outcome := werbotv1.TerminateOutcome_TERMINATE_OUTCOME_PENDING
+	if h.svc.Confirmed(ctx, p.OrgID, id) {
+		outcome = werbotv1.TerminateOutcome_TERMINATE_OUTCOME_ENDED
+	}
+	return connect.NewResponse(&werbotv1.TerminateSessionResponse{Outcome: outcome}), nil
 }
 
 // ModerateSession issues a moderate ticket of a live session the caller may
@@ -184,18 +197,6 @@ func optionalID(s string) (*uuid.UUID, error) {
 	return &id, nil
 }
 
-// optionalTime is nil for an absent timestamp and apperr.ErrInvalidArgument for an out-of-range one.
-func optionalTime(ts *timestamppb.Timestamp) (*time.Time, error) {
-	if ts == nil {
-		return nil, nil //nolint:nilnil // no filter
-	}
-	if err := ts.CheckValid(); err != nil {
-		return nil, fmt.Errorf("invalid timestamp: %w", errors.Join(apperr.ErrInvalidArgument, err))
-	}
-	t := ts.AsTime()
-	return &t, nil
-}
-
 func idString(id *uuid.UUID) string {
 	if id == nil {
 		return ""
@@ -203,14 +204,25 @@ func idString(id *uuid.UUID) string {
 	return id.String()
 }
 
+// protoFor is s as p reads it: support gets the command only of a session of its
+// present access.
+func protoFor(p principal.Principal, s Summary) *werbotv1.Session {
+	out := toProto(s)
+	if out.Command != "" && supportview.Hides(p, s.UserID, s.SupportRequestID) {
+		out.Command, out.TextHidden = "", true
+	}
+	return out
+}
+
 func toProto(s Summary) *werbotv1.Session {
 	out := &werbotv1.Session{
 		Id: s.ID.String(), UserId: idString(s.UserID), UserLogin: s.UserLogin,
-		ResourceId: idString(s.ResourceID), ResourceName: s.ResourceName, GatewayId: idString(s.GatewayID),
+		ResourceId: idString(s.ResourceID), ResourceName: s.ResourceName, GatewayId: idString(s.GatewayID), ParentId: idString(s.ParentID),
 		ClientIp: s.ClientIP.String(), StartedAt: timestamppb.New(s.StartedAt), EndReason: s.EndReason,
 		Kind: s.Kind, Target: s.Target, Command: s.Command, Front: s.Front, Live: s.Live, Classes: s.Classes, Paths: s.Paths, BytesUp: s.BytesUp, BytesDown: s.BytesDown,
 		DatagramsUp: s.DatagramsUp, DatagramsDown: s.DatagramsDown, Queries: s.Queries, RecordFormat: s.RecordFormat,
-		Recording: &werbotv1.Recording{Chunks: int32(s.Chunks), Bytes: s.Bytes, Finished: s.Finished}, //nolint:gosec // chunk count is small
+		Recording:        &werbotv1.Recording{Chunks: int32(s.Chunks), Bytes: s.Bytes, Finished: s.Finished, Incomplete: s.Incomplete}, //nolint:gosec // chunk count is small
+		SupportRequestId: idString(s.SupportRequestID), GatewayAway: s.GatewayAway, EndRequested: s.EndRequested,
 	}
 	if s.EndedAt != nil {
 		out.EndedAt = timestamppb.New(*s.EndedAt)

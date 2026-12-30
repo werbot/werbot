@@ -137,7 +137,7 @@ func fetchData(t *testing.T, s *stack, sid string, want int) []map[string]any {
 	t.Helper()
 	var out []map[string]any
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		rows, err := s.pool.Query(context.Background(), `SELECT data FROM audit_event WHERE action = 'secret.fetch'
+		rows, err := s.sys.Query(context.Background(), `SELECT data FROM audit_event WHERE action = 'secret.fetch'
 			AND data->>'session_id' = $1 ORDER BY (data->>'refetch') NULLS FIRST`, sid)
 		require.NoError(c, err)
 		defer rows.Close()
@@ -183,6 +183,6 @@ func TestE2ERotationSameValueNoSecondLogin(t *testing.T) {
 	assert.Equal(t, 1, refetchCalls())
 
 	var reason string
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT end_reason FROM session WHERE id = $1", endedSession(t, s, res)).Scan(&reason))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT end_reason FROM session WHERE id = $1", endedSession(t, s, res)).Scan(&reason))
 	assert.Equal(t, "error", reason)
 }

@@ -25,6 +25,7 @@ var errNotSponsor = fmt.Errorf("agent run of another user: %w", apperr.ErrPermis
 // ActionInput is one action of a run: a session UserID starts with the run's token.
 type ActionInput struct {
 	OrgID, RunID, UserID uuid.UUID
+	Command              bool // the session runs a command the policy allowed: it ends a series of denials
 }
 
 // Denial is an action of a run the gateway refused by policy.
@@ -38,8 +39,9 @@ type Denial struct {
 // locked first, so parallel starts of one run on any replica count one at a
 // time and never pass max_actions or max_concurrent open sessions. A run of
 // another user, a frozen or locked agent is ErrPermissionDenied; a run that is
-// not running or expired is ErrRunNotActive; a limit is ErrLimitExceeded. An
-// allowed action resets the denial counter.
+// not running or expired is ErrRunNotActive; max_actions is ErrLimitExceeded,
+// max_concurrent ErrTooManyOpen. An allowed command resets the denial counter, any
+// other session keeps it.
 func (s *Service) CountAction(ctx context.Context, tx pgx.Tx, in ActionInput) error {
 	st := newStore(tx)
 	g, err := st.ActionGate(ctx, dbq.ActionGateParams{OrgID: in.OrgID, ID: in.RunID})
@@ -59,9 +61,9 @@ func (s *Service) CountAction(ctx context.Context, tx pgx.Tx, in ActionInput) er
 		return err
 	}
 	if open >= int64(g.MaxConcurrent) {
-		return ErrLimitExceeded
+		return ErrTooManyOpen
 	}
-	return st.CountAction(ctx, dbq.CountActionParams{OrgID: in.OrgID, ID: in.RunID})
+	return st.CountAction(ctx, dbq.CountActionParams{Command: in.Command, OrgID: in.OrgID, ID: in.RunID})
 }
 
 // admit refuses an action of g by userID before the open sessions are counted.
@@ -82,7 +84,8 @@ func admit(g dbq.ActionGateRow, userID uuid.UUID) error {
 }
 
 // RecordDenial records a refused action of a run of orgID in one
-// transaction: the denial counter grows and the PauseAfterDenials-th denial in
+// transaction: the denial counter grows, or starts again at 1 when the run had
+// no counted denial within DenialWindow, and the PauseAfterDenials-th denial in
 // a row pauses a running run (audit agent.run.pause); the denial is audited as
 // session.deny by the sponsor; a secrets or egress class emails agent_alert to
 // the sponsor and every owner and admin, and a destructive or secrets class
@@ -92,7 +95,7 @@ func (s *Service) RecordDenial(ctx context.Context, orgID, runID uuid.UUID, d De
 	if len(d.Command) > maxCommand {
 		return false, fmt.Errorf("command must be at most %d bytes: %w", maxCommand, apperr.ErrInvalidArgument)
 	}
-	err = s.tx(ctx, orgID, uuid.Nil, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, tx pgx.Tx) error {
 		run, err := lockRun(ctx, st, orgID, runID)
 		if err != nil {
 			return err
@@ -108,9 +111,17 @@ func (s *Service) RecordDenial(ctx context.Context, orgID, runID uuid.UUID, d De
 	return paused, err
 }
 
-// countDenial adds one denial to the locked run and reports whether it is paused.
-func countDenial(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun) (bool, error) {
-	n, status := run.DenialsInRow+1, run.Status
+// countDenial adds one denial to the locked run and reports whether it is
+// paused. It runs before writeDenial, whose row is the latest counted denial.
+func countDenial(ctx context.Context, st *dbq.Queries, tx pgx.Tx, run dbq.AgentRun) (bool, error) {
+	series, err := st.DeniedWithin(ctx, dbq.DeniedWithinParams{OrgID: &run.OrgID, RunID: run.ID.String(), WindowSecs: DenialWindow.Seconds()})
+	if err != nil {
+		return false, err
+	}
+	n, status := int32(1), run.Status
+	if series {
+		n = run.DenialsInRow + 1
+	}
 	pause := status == "running" && n >= PauseAfterDenials
 	if pause {
 		status = "paused"
@@ -131,7 +142,7 @@ func countDenial(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun) (bo
 // id when the name matches a resource of the organization, else the name.
 // ponytail: a copy of session.writeDenial kept so count, audit and alert commit
 // in one tx; route it through session.Deny once that atomicity is not needed.
-func writeDenial(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun, d Denial) error {
+func writeDenial(ctx context.Context, st *dbq.Queries, tx pgx.Tx, run dbq.AgentRun, d Denial) error {
 	target := d.Resource
 	id, err := st.ResourceIDByName(ctx, dbq.ResourceIDByNameParams{OrgID: run.OrgID, Name: d.Resource})
 	switch {
@@ -149,7 +160,7 @@ func writeDenial(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun, d D
 // alert queues agent_alert to the sponsor and every owner and admin, once per
 // email, when d has a secrets or egress class, and agent_dangerous for the
 // approval channels when d has a destructive or secrets class.
-func (s *Service) alert(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun, d Denial) error {
+func (s *Service) alert(ctx context.Context, st *dbq.Queries, tx pgx.Tx, run dbq.AgentRun, d Denial) error {
 	mail, chat := hasClass(d.Classes, alertClasses), s.cfg.Channels != nil && hasClass(d.Classes, dangerClasses)
 	if !mail && !chat {
 		return nil

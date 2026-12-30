@@ -28,14 +28,14 @@ import (
 // werbotImplemented method of its package, so a minor release may add methods.
 var sealed = []string{
 	"Host", "GatewayHost", "Auth", "Identity", "Approvals", "Access", "Policy", "Sessions", "LLM",
-	"Credentials", "Jobs", "Leader", "Metrics", "Counter", "Gauge", "Histogram",
+	"Credentials", "Usage", "Limits", "Orgs", "Jobs", "Leader", "Metrics", "Counter", "Gauge", "Histogram",
 	"gateway.GateControl", "recordings.Store", "secrets.Auth", "secrets.WorkloadIdentity", "secrets.Dialer",
 }
 
 // module lists the interfaces modules implement: frozen, no method is added in v1.
 var module = []string{
-	"AuthConnector", "ApprovalRule", "ApprovalHook", "ApprovalChannel", "SnapshotPart", "PolicyContext",
-	"SessionHook", "SessionRequirement", "CredentialIssuer", "SessionGate", "OutputFilter", "SessionFilter",
+	"AuthConnector", "ProviderLister", "LinkReleaser", "ApprovalRule", "ApprovalHook", "ApprovalChannel", "SnapshotPart", "PolicyContext",
+	"OrgPlans", "SessionHook", "SessionRequirement", "CredentialIssuer", "SessionGate", "OutputFilter", "SessionFilter",
 	"KeyStore", "recordings.LockHook", "secrets.Provider", "secrets.Describer", "secrets.Retryable",
 	"secrets.BatchFetcher",
 }
@@ -83,8 +83,8 @@ func interfacesOf(f *ast.File) map[string]bool {
 }
 
 func TestSDKInterfacesClassified(t *testing.T) {
-	assert.Len(t, sealed, 21)
-	assert.Len(t, module, 18)
+	assert.Len(t, sealed, 24)
+	assert.Len(t, module, 21)
 	got := sdkInterfaces(t)
 	assert.Len(t, got, len(sealed)+len(module), "every exported sdk interface is classified")
 	for name, marked := range got {
@@ -124,8 +124,12 @@ func (bareStore) Kind() string { return "" }
 func (bareStore) LockConfig(context.Context) (recordings.LockConfig, error) {
 	return recordings.LockConfig{}, nil
 }
+func (bareStore) LockConfigOf(context.Context, recordings.Object) (recordings.LockConfig, error) {
+	return recordings.LockConfig{}, nil
+}
 func (bareStore) Retain(context.Context, recordings.Object, string, time.Time) error { return nil }
 func (bareStore) LegalHold(context.Context, recordings.Object, bool) error           { return nil }
+func (bareStore) LegalHoldOf(context.Context, recordings.Object) (bool, error)       { return false, nil }
 func (bareStore) Find(context.Context, uuid.UUID, recordings.Filter) ([]recordings.Recording, error) {
 	return nil, nil
 }

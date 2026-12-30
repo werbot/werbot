@@ -49,7 +49,7 @@ func TestBlocklistSkipsPrivateRanges(t *testing.T) {
 	// 0.0.0.0/0 overlaps every private range, so only 203.0.113.0/24 stays.
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}, prefixes(t, e))
 	var blocked bool
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT EXISTS (SELECT 1 FROM ip_blocklist WHERE cidr >>= '10.1.2.3')").Scan(&blocked))
 	assert.False(t, blocked)
 }

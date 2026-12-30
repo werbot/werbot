@@ -7,8 +7,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
+	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -72,21 +74,35 @@ func (l listeners) closeSSH() {
 
 // running is what serve started: the HTTP servers and their errors (errc,
 // the relay's too), the gateway tunnel (plane), the relay, the NOTIFY
-// listener, the license reloader and the embedded gateway, and which of
-// them already stopped.
+// listener, the license reloader, the look for secrets to reseal and the
+// embedded gateway, and which of them already stopped.
 type running struct {
-	servers                         []*http.Server
-	errc, plane, embedded           chan error
-	relayDone, listening, licensing <-chan struct{}
-	hub                             *tunnel.Hub
-	planeDone, embeddedDone         bool
+	servers                                    []*http.Server
+	errc, plane, embedded                      chan error
+	relayDone, listening, licensing, resealing <-chan struct{}
+	hold                                       *hold
+	hub                                        *tunnel.Hub
+	planeDone, embeddedDone                    bool
+}
+
+// startReseal looks for secrets that still have the installation key until ctx
+// ends; the orglife.reseal jobs move them. Nothing waits for it: every reader
+// takes both kinds of keys.
+func startReseal(ctx context.Context, s *services) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		orglife.KeepResealed(ctx, s.pool, s.Jobs, s.Box.KeyID(), s.Logger)
+	}()
+	return done
 }
 
 // wait blocks until a server, the gateway tunnel or the embedded gateway
-// stops or ctx ends; it returns the error that ends serve.
+// stops, the start of a held server fails or ctx ends; it returns the error that ends serve.
 func (r *running) wait(ctx context.Context) (err error) {
 	select {
 	case err = <-r.errc:
+	case err = <-r.hold.failure():
 	case err = <-r.plane:
 		r.planeDone = true
 	case err = <-r.embedded:
@@ -101,10 +117,11 @@ func (r *running) wait(ctx context.Context) (err error) {
 
 // stop shuts down what serve started, once /readyz drains and the embedded
 // gateway's context ended: it lets the embedded gateway drain its sessions
-// (it still needs the tunnel), closes the tunnel streams, ends pctx, waits
-// for the relay (its browser streams close and its replica row goes), shuts
-// the HTTP servers down, waits for the gateway tunnel, the NOTIFY listener
-// and the license reloader, and stops River, each within 10s.
+// (it still needs the tunnel), closes the tunnel streams, ends pctx (the
+// gateway tunnel starts to shut down), waits for the relay (its browser streams
+// close and its replica row goes), shuts the HTTP servers down, all at once,
+// waits for the gateway tunnel, the NOTIFY listener, the license reloader and
+// the look for secrets to reseal, and stops River, each within 10s.
 func (r *running) stop(ctx context.Context, pcancel context.CancelFunc, s *services, gatewayAddr string, logger *slog.Logger) {
 	if !r.embeddedDone {
 		if gerr := <-r.embedded; gerr != nil {
@@ -116,11 +133,15 @@ func (r *running) stop(ctx context.Context, pcancel context.CancelFunc, s *servi
 	<-r.relayDone // its WebSockets closed and its row removed
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	var servers sync.WaitGroup
 	for _, srv := range r.servers {
-		if serr := srv.Shutdown(sctx); serr != nil {
-			logger.Error("server shutdown", "addr", srv.Addr, "error", serr)
-		}
+		servers.Go(func() {
+			if serr := httpserver.Shutdown(sctx, srv); serr != nil {
+				logger.Error("server shutdown", "addr", srv.Addr, "error", serr)
+			}
+		})
 	}
+	servers.Wait()
 	if !r.planeDone {
 		if perr := <-r.plane; perr != nil {
 			logger.Error("gateway tunnel shutdown", "addr", gatewayAddr, "error", perr)
@@ -128,8 +149,10 @@ func (r *running) stop(ctx context.Context, pcancel context.CancelFunc, s *servi
 	}
 	<-r.listening
 	<-r.licensing
+	<-r.resealing
 	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer rcancel()
+	r.hold.settle(rctx) // River never starts after it stopped
 	if rerr := s.Jobs.Stop(rctx); rerr != nil {
 		logger.Error("river stop", "error", rerr)
 	}

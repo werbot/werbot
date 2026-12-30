@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity/oauth"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 const cimdRedirect = "http://127.0.0.1:5555/cb"
@@ -246,6 +247,7 @@ func TestURLClientNeedsMCP(t *testing.T) {
 // from one client IP, a cache miss is refused (429) without a fetch.
 func TestCIMDFetchRateLimit(t *testing.T) {
 	s := newCIMDStand(t)
+	dbtest.OneRateWindow(t, s.app)
 	_, challenge := pkce()
 	for i := range oauth.CIMDFetchPerIP {
 		code, _ := location(t, s.authorizeURL(challenge, url.Values{"client_id": {fmt.Sprintf("%s/c%d.json", s.doc.URL, i)}}))

@@ -13,9 +13,15 @@ message Gateway {
   google.protobuf.Timestamp created_at = 5;
   repeated GatewayInstance instances = 6;
   string ssh_address = 7; // host:port clients dial; empty until set
-  string host_key = 8;    // pool host key in authorized_keys format
+  // pool host key in authorized_keys format; empty when the server cannot read
+  // it, and in the answer of CreateGateway: do not trust the pool on first use
+  string host_key = 8;
   string ws_url = 9;      // WebSocket endpoint clients dial; empty until set
   bool degraded = 10;     // online instances report different module sets
+  bool relay = 11;        // clients may reach the pool through the server
+  string relay_url = 12;  // WebSocket URL of the relay; empty when relay is off
+  string apps_domain = 13; // apps domain of the pool (<slug>.<apps_domain>); empty until set
+  google.protobuf.Timestamp apps_cert_not_after = 14; // expiry of the wildcard certificate; unset without one
 }
 
 message GatewayInstance {
@@ -29,6 +35,9 @@ message GatewayInstance {
   string client_ip = 8;
   google.protobuf.Timestamp created_at = 9;
   repeated string modules = 10; // modules the instance initialized, ascending
+  string version_status = 11;   // "ok", "deprecated" or "unsupported"
+  // Sessions the instance runs, those of an instance without a link included.
+  int32 active_sessions = 12;
 }
 
 message JoinToken {
@@ -51,6 +60,9 @@ service GatewayService {
   rpc ListJoinTokens(ListJoinTokensRequest) returns (ListJoinTokensResponse);
   rpc RevokeJoinToken(RevokeJoinTokenRequest) returns (RevokeJoinTokenResponse);
   rpc DeleteGatewayInstance(DeleteGatewayInstanceRequest) returns (DeleteGatewayInstanceResponse);
+  // Owner or admin with a fresh MFA.
+  rpc SetAppsDomain(SetAppsDomainRequest) returns (SetAppsDomainResponse);
+  rpc DeleteAppsCert(DeleteAppsCertRequest) returns (DeleteAppsCertResponse);
 }
 
 // GatewayEnrollService is public: the join token authorizes the call.
@@ -76,6 +88,8 @@ message UpdateGatewayRequest {
   string ssh_address = 2 [(buf.validate.field).string.max_bytes = 300];
   // "" resets; otherwise ws:// or wss:// URL. Both addresses are replaced on every call.
   string ws_url = 3 [(buf.validate.field).string.max_bytes = 2048];
+  // Unset: unchanged.
+  optional bool relay = 4;
 }
 message UpdateGatewayResponse {
   Gateway gateway = 1;
@@ -84,7 +98,11 @@ message UpdateGatewayResponse {
 message DeleteGatewayRequest {
   string id = 1 [(buf.validate.field).string.uuid = true];
 }
-message DeleteGatewayResponse {}
+// The answer comes when the sessions of the instances have ended, after 10 seconds at most.
+message DeleteGatewayResponse {
+  // Sessions whose end or recording had not arrived when the instances were deleted.
+  int32 sessions_unconfirmed = 1;
+}
 
 message CreateJoinTokenRequest {
   string gateway_id = 1 [(buf.validate.field).string.uuid = true];
@@ -118,7 +136,29 @@ message RevokeJoinTokenResponse {}
 message DeleteGatewayInstanceRequest {
   string id = 1 [(buf.validate.field).string.uuid = true];
 }
-message DeleteGatewayInstanceResponse {}
+// The answer comes when the sessions of the instance have ended, after 10 seconds at most.
+message DeleteGatewayInstanceResponse {
+  // Sessions whose end or recording had not arrived when the instance was deleted.
+  int32 sessions_unconfirmed = 1;
+}
+
+message SetAppsDomainRequest {
+  string gateway_id = 1 [(buf.validate.field).string.uuid = true];
+  // Apps domain of the pool; the certificate must cover *.<domain>.
+  string domain = 2 [(buf.validate.field).string = {min_len: 1, max_len: 253}];
+  // Certificate chain, leaf first.
+  string cert_pem = 3 [(buf.validate.field).string = {min_len: 1, max_bytes: 65536}];
+  // Private key of the leaf; sealed on the server, never returned.
+  string key_pem = 4 [(buf.validate.field).string = {min_len: 1, max_bytes: 16384}, debug_redact = true];
+}
+message SetAppsDomainResponse {
+  Gateway gateway = 1;
+}
+
+message DeleteAppsCertRequest {
+  string gateway_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message DeleteAppsCertResponse {}
 
 message EnrollRequest {
   string join_token = 1 [(buf.validate.field).string = {min_len: 1, max_len: 256}];

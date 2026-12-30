@@ -13,10 +13,11 @@ import (
 // TestMigrationApprovalTicket: 00560 gives approval a nullable ticket key
 // checked by its shape; down drops it and up adds it again.
 func TestMigrationApprovalTicket(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 	const col = `SELECT count(*) FROM information_schema.columns WHERE table_name = 'approval'
 		AND column_name = 'ticket' AND is_nullable = 'YES' AND data_type = 'text'`
 	insert := func(ticket *string) error {

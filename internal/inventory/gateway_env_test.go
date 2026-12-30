@@ -15,6 +15,7 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -23,9 +24,10 @@ import (
 
 type gwEnv struct {
 	env
-	gw  *inventory.Gateways
-	ca  *tlsca.CA
-	box *secretbox.Box
+	gw   *inventory.Gateways
+	ca   *tlsca.CA
+	box  *secretbox.Box // the installation key
+	keys *orgkey.Keys
 }
 
 func gwSetup(t *testing.T) gwEnv {
@@ -35,7 +37,10 @@ func gwSetup(t *testing.T) gwEnv {
 	require.NoError(t, err)
 	ca, err := tlsca.LoadOrCreate(context.Background(), tlsca.PostgresStore(e.pool), box)
 	require.NoError(t, err)
-	return gwEnv{e, inventory.NewGateways(e.pool, ca, box), ca, box}
+	keys, err := orgkey.New(t.Context(), e.pool, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
+	return gwEnv{e, inventory.NewGateways(e.pool, ca, keys, "https://web.example"), ca, box, keys}
 }
 
 // otherOrg returns an owner context of a new organization.
@@ -56,19 +61,20 @@ func (e gwEnv) newPool(t *testing.T, name string) inventory.Gateway {
 func (e gwEnv) count(t *testing.T, sql string, args ...any) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(), sql, args...).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(context.Background(), sql, args...).Scan(&n))
 	return n
 }
 
 // poolKey opens the stored host key of gatewayID.
 func (e gwEnv) poolKey(t *testing.T, gatewayID uuid.UUID) gossh.Signer {
 	t.Helper()
+	var org uuid.UUID
 	var ct []byte
 	var keyID string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
-		"SELECT host_key_ciphertext, host_key_key_id FROM gateway WHERE id = $1", gatewayID).Scan(&ct, &keyID))
-	assert.Equal(t, e.box.KeyID(), keyID)
-	plain, err := e.box.Open(ct, keyID)
+	require.NoError(t, e.sys.QueryRow(context.Background(),
+		"SELECT org_id, host_key_ciphertext, host_key_key_id FROM gateway WHERE id = $1", gatewayID).Scan(&org, &ct, &keyID))
+	assert.Regexp(t, "^org:", keyID)
+	plain, err := e.keys.Open(t.Context(), org, ct, keyID)
 	require.NoError(t, err)
 	s, err := gossh.ParsePrivateKey(plain)
 	require.NoError(t, err)
@@ -92,3 +98,6 @@ func parseCert(t *testing.T, certPEM []byte) *x509.Certificate {
 	require.NoError(t, err)
 	return c
 }
+
+// failure is the error of a removal, without the number of sessions.
+func failure(_ int, err error) error { return err }

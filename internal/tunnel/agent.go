@@ -48,7 +48,7 @@ func (h *Handler) RecordDenial(ctx context.Context, req *connect.Request[gateway
 		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agent denials are not recorded"))
 	}
 	m := req.Msg
-	d := AgentDenial{Resource: m.GetResource(), Command: m.GetCommand(), Classes: m.GetClasses(), Reasons: m.GetReasons()}
+	d := AgentDenial{Resource: storable(m.GetResource()), Command: storableCommand(m.GetCommand()), Classes: m.GetClasses(), Reasons: storableAll(m.GetReasons())}
 	if d.RunID, err = parseID(m.GetRunId(), "run_id"); err != nil {
 		return nil, err
 	}

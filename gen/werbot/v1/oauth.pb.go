@@ -79,7 +79,13 @@ type GetAuthRequestResponse struct {
 	// The agent consent creates for a metadata-document client; empty for the CLI.
 	AgentName string `protobuf:"bytes,7,opt,name=agent_name,json=agentName,proto3" json:"agent_name,omitempty"`
 	// Limits of that agent; unset for the CLI.
-	Limits        *AgentLimits `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
+	Limits *AgentLimits `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
+	// The organization (name or id) the client asked for (werbot_org); not
+	// verified, empty for none. Approval works only in that organization. For a
+	// metadata-document client the answer in any other organization has
+	// client_name, client_uri, agent_name and limits empty and the client's own
+	// name in client_hostname: read the request again after switching.
+	OrgHint       string `protobuf:"bytes,9,opt,name=org_hint,json=orgHint,proto3" json:"org_hint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -168,6 +174,13 @@ func (x *GetAuthRequestResponse) GetLimits() *AgentLimits {
 		return x.Limits
 	}
 	return nil
+}
+
+func (x *GetAuthRequestResponse) GetOrgHint() string {
+	if x != nil {
+		return x.OrgHint
+	}
+	return ""
 }
 
 type ApproveAuthRequestRequest struct {
@@ -346,6 +359,94 @@ func (x *DenyAuthRequestResponse) GetRedirectUrl() string {
 	return ""
 }
 
+type ApproveAppAuthRequestRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproveAppAuthRequestRequest) Reset() {
+	*x = ApproveAppAuthRequestRequest{}
+	mi := &file_werbot_v1_oauth_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproveAppAuthRequestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproveAppAuthRequestRequest) ProtoMessage() {}
+
+func (x *ApproveAppAuthRequestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_oauth_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproveAppAuthRequestRequest.ProtoReflect.Descriptor instead.
+func (*ApproveAppAuthRequestRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ApproveAppAuthRequestRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type ApproveAppAuthRequestResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RedirectUrl   string                 `protobuf:"bytes,1,opt,name=redirect_url,json=redirectUrl,proto3" json:"redirect_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproveAppAuthRequestResponse) Reset() {
+	*x = ApproveAppAuthRequestResponse{}
+	mi := &file_werbot_v1_oauth_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproveAppAuthRequestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproveAppAuthRequestResponse) ProtoMessage() {}
+
+func (x *ApproveAppAuthRequestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_oauth_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproveAppAuthRequestResponse.ProtoReflect.Descriptor instead.
+func (*ApproveAppAuthRequestResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ApproveAppAuthRequestResponse) GetRedirectUrl() string {
+	if x != nil {
+		return x.RedirectUrl
+	}
+	return ""
+}
+
 type LookupDeviceCodeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserCode      string                 `protobuf:"bytes,1,opt,name=user_code,json=userCode,proto3" json:"user_code,omitempty"`
@@ -355,7 +456,7 @@ type LookupDeviceCodeRequest struct {
 
 func (x *LookupDeviceCodeRequest) Reset() {
 	*x = LookupDeviceCodeRequest{}
-	mi := &file_werbot_v1_oauth_proto_msgTypes[6]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -367,7 +468,7 @@ func (x *LookupDeviceCodeRequest) String() string {
 func (*LookupDeviceCodeRequest) ProtoMessage() {}
 
 func (x *LookupDeviceCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_oauth_proto_msgTypes[6]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -380,7 +481,7 @@ func (x *LookupDeviceCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupDeviceCodeRequest.ProtoReflect.Descriptor instead.
 func (*LookupDeviceCodeRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{6}
+	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *LookupDeviceCodeRequest) GetUserCode() string {
@@ -396,13 +497,15 @@ type LookupDeviceCodeResponse struct {
 	ClientHostname string                 `protobuf:"bytes,2,opt,name=client_hostname,json=clientHostname,proto3" json:"client_hostname,omitempty"`
 	ClientIp       string                 `protobuf:"bytes,3,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	Scopes         []string               `protobuf:"bytes,4,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// As in GetAuthRequestResponse.
+	OrgHint       string `protobuf:"bytes,5,opt,name=org_hint,json=orgHint,proto3" json:"org_hint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LookupDeviceCodeResponse) Reset() {
 	*x = LookupDeviceCodeResponse{}
-	mi := &file_werbot_v1_oauth_proto_msgTypes[7]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -414,7 +517,7 @@ func (x *LookupDeviceCodeResponse) String() string {
 func (*LookupDeviceCodeResponse) ProtoMessage() {}
 
 func (x *LookupDeviceCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_oauth_proto_msgTypes[7]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -427,7 +530,7 @@ func (x *LookupDeviceCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupDeviceCodeResponse.ProtoReflect.Descriptor instead.
 func (*LookupDeviceCodeResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{7}
+	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *LookupDeviceCodeResponse) GetClientId() string {
@@ -458,6 +561,13 @@ func (x *LookupDeviceCodeResponse) GetScopes() []string {
 	return nil
 }
 
+func (x *LookupDeviceCodeResponse) GetOrgHint() string {
+	if x != nil {
+		return x.OrgHint
+	}
+	return ""
+}
+
 type ApproveDeviceCodeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserCode      string                 `protobuf:"bytes,1,opt,name=user_code,json=userCode,proto3" json:"user_code,omitempty"`
@@ -467,7 +577,7 @@ type ApproveDeviceCodeRequest struct {
 
 func (x *ApproveDeviceCodeRequest) Reset() {
 	*x = ApproveDeviceCodeRequest{}
-	mi := &file_werbot_v1_oauth_proto_msgTypes[8]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -479,7 +589,7 @@ func (x *ApproveDeviceCodeRequest) String() string {
 func (*ApproveDeviceCodeRequest) ProtoMessage() {}
 
 func (x *ApproveDeviceCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_oauth_proto_msgTypes[8]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -492,7 +602,7 @@ func (x *ApproveDeviceCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveDeviceCodeRequest.ProtoReflect.Descriptor instead.
 func (*ApproveDeviceCodeRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{8}
+	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ApproveDeviceCodeRequest) GetUserCode() string {
@@ -510,7 +620,7 @@ type ApproveDeviceCodeResponse struct {
 
 func (x *ApproveDeviceCodeResponse) Reset() {
 	*x = ApproveDeviceCodeResponse{}
-	mi := &file_werbot_v1_oauth_proto_msgTypes[9]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -522,7 +632,7 @@ func (x *ApproveDeviceCodeResponse) String() string {
 func (*ApproveDeviceCodeResponse) ProtoMessage() {}
 
 func (x *ApproveDeviceCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_oauth_proto_msgTypes[9]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -535,7 +645,7 @@ func (x *ApproveDeviceCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveDeviceCodeResponse.ProtoReflect.Descriptor instead.
 func (*ApproveDeviceCodeResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{9}
+	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{11}
 }
 
 type DenyDeviceCodeRequest struct {
@@ -547,7 +657,7 @@ type DenyDeviceCodeRequest struct {
 
 func (x *DenyDeviceCodeRequest) Reset() {
 	*x = DenyDeviceCodeRequest{}
-	mi := &file_werbot_v1_oauth_proto_msgTypes[10]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -559,7 +669,7 @@ func (x *DenyDeviceCodeRequest) String() string {
 func (*DenyDeviceCodeRequest) ProtoMessage() {}
 
 func (x *DenyDeviceCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_oauth_proto_msgTypes[10]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -572,7 +682,7 @@ func (x *DenyDeviceCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DenyDeviceCodeRequest.ProtoReflect.Descriptor instead.
 func (*DenyDeviceCodeRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{10}
+	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DenyDeviceCodeRequest) GetUserCode() string {
@@ -590,7 +700,7 @@ type DenyDeviceCodeResponse struct {
 
 func (x *DenyDeviceCodeResponse) Reset() {
 	*x = DenyDeviceCodeResponse{}
-	mi := &file_werbot_v1_oauth_proto_msgTypes[11]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -602,7 +712,7 @@ func (x *DenyDeviceCodeResponse) String() string {
 func (*DenyDeviceCodeResponse) ProtoMessage() {}
 
 func (x *DenyDeviceCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_oauth_proto_msgTypes[11]
+	mi := &file_werbot_v1_oauth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -615,7 +725,7 @@ func (x *DenyDeviceCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DenyDeviceCodeResponse.ProtoReflect.Descriptor instead.
 func (*DenyDeviceCodeResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{11}
+	return file_werbot_v1_oauth_proto_rawDescGZIP(), []int{13}
 }
 
 var File_werbot_v1_oauth_proto protoreflect.FileDescriptor
@@ -624,7 +734,7 @@ const file_werbot_v1_oauth_proto_rawDesc = "" +
 	"\n" +
 	"\x15werbot/v1/oauth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\"1\n" +
 	"\x15GetAuthRequestRequest\x12\x18\n" +
-	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\xa2\x02\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\xbd\x02\n" +
 	"\x16GetAuthRequestResponse\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12'\n" +
 	"\x0fclient_hostname\x18\x02 \x01(\tR\x0eclientHostname\x12\x1b\n" +
@@ -636,7 +746,8 @@ const file_werbot_v1_oauth_proto_rawDesc = "" +
 	"client_uri\x18\x06 \x01(\tR\tclientUri\x12\x1d\n" +
 	"\n" +
 	"agent_name\x18\a \x01(\tR\tagentName\x12.\n" +
-	"\x06limits\x18\b \x01(\v2\x16.werbot.v1.AgentLimitsR\x06limits\"5\n" +
+	"\x06limits\x18\b \x01(\v2\x16.werbot.v1.AgentLimitsR\x06limits\x12\x19\n" +
+	"\borg_hint\x18\t \x01(\tR\aorgHint\"5\n" +
 	"\x19ApproveAuthRequestRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"?\n" +
 	"\x1aApproveAuthRequestResponse\x12!\n" +
@@ -644,24 +755,30 @@ const file_werbot_v1_oauth_proto_rawDesc = "" +
 	"\x16DenyAuthRequestRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"<\n" +
 	"\x17DenyAuthRequestResponse\x12!\n" +
+	"\fredirect_url\x18\x01 \x01(\tR\vredirectUrl\"8\n" +
+	"\x1cApproveAppAuthRequestRequest\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"B\n" +
+	"\x1dApproveAppAuthRequestResponse\x12!\n" +
 	"\fredirect_url\x18\x01 \x01(\tR\vredirectUrl\"?\n" +
 	"\x17LookupDeviceCodeRequest\x12$\n" +
-	"\tuser_code\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18\x10R\buserCode\"\x95\x01\n" +
+	"\tuser_code\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18\x10R\buserCode\"\xb0\x01\n" +
 	"\x18LookupDeviceCodeResponse\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12'\n" +
 	"\x0fclient_hostname\x18\x02 \x01(\tR\x0eclientHostname\x12\x1b\n" +
 	"\tclient_ip\x18\x03 \x01(\tR\bclientIp\x12\x16\n" +
-	"\x06scopes\x18\x04 \x03(\tR\x06scopes\"@\n" +
+	"\x06scopes\x18\x04 \x03(\tR\x06scopes\x12\x19\n" +
+	"\borg_hint\x18\x05 \x01(\tR\aorgHint\"@\n" +
 	"\x18ApproveDeviceCodeRequest\x12$\n" +
 	"\tuser_code\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18\x10R\buserCode\"\x1b\n" +
 	"\x19ApproveDeviceCodeResponse\"=\n" +
 	"\x15DenyDeviceCodeRequest\x12$\n" +
 	"\tuser_code\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18\x10R\buserCode\"\x18\n" +
-	"\x16DenyDeviceCodeResponse2\xbd\x04\n" +
+	"\x16DenyDeviceCodeResponse2\xa9\x05\n" +
 	"\x13OAuthConsentService\x12U\n" +
 	"\x0eGetAuthRequest\x12 .werbot.v1.GetAuthRequestRequest\x1a!.werbot.v1.GetAuthRequestResponse\x12a\n" +
 	"\x12ApproveAuthRequest\x12$.werbot.v1.ApproveAuthRequestRequest\x1a%.werbot.v1.ApproveAuthRequestResponse\x12X\n" +
-	"\x0fDenyAuthRequest\x12!.werbot.v1.DenyAuthRequestRequest\x1a\".werbot.v1.DenyAuthRequestResponse\x12[\n" +
+	"\x0fDenyAuthRequest\x12!.werbot.v1.DenyAuthRequestRequest\x1a\".werbot.v1.DenyAuthRequestResponse\x12j\n" +
+	"\x15ApproveAppAuthRequest\x12'.werbot.v1.ApproveAppAuthRequestRequest\x1a(.werbot.v1.ApproveAppAuthRequestResponse\x12[\n" +
 	"\x10LookupDeviceCode\x12\".werbot.v1.LookupDeviceCodeRequest\x1a#.werbot.v1.LookupDeviceCodeResponse\x12^\n" +
 	"\x11ApproveDeviceCode\x12#.werbot.v1.ApproveDeviceCodeRequest\x1a$.werbot.v1.ApproveDeviceCodeResponse\x12U\n" +
 	"\x0eDenyDeviceCode\x12 .werbot.v1.DenyDeviceCodeRequest\x1a!.werbot.v1.DenyDeviceCodeResponseB\x91\x01\n" +
@@ -681,38 +798,42 @@ func file_werbot_v1_oauth_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_oauth_proto_rawDescData
 }
 
-var file_werbot_v1_oauth_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_werbot_v1_oauth_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_werbot_v1_oauth_proto_goTypes = []any{
-	(*GetAuthRequestRequest)(nil),      // 0: werbot.v1.GetAuthRequestRequest
-	(*GetAuthRequestResponse)(nil),     // 1: werbot.v1.GetAuthRequestResponse
-	(*ApproveAuthRequestRequest)(nil),  // 2: werbot.v1.ApproveAuthRequestRequest
-	(*ApproveAuthRequestResponse)(nil), // 3: werbot.v1.ApproveAuthRequestResponse
-	(*DenyAuthRequestRequest)(nil),     // 4: werbot.v1.DenyAuthRequestRequest
-	(*DenyAuthRequestResponse)(nil),    // 5: werbot.v1.DenyAuthRequestResponse
-	(*LookupDeviceCodeRequest)(nil),    // 6: werbot.v1.LookupDeviceCodeRequest
-	(*LookupDeviceCodeResponse)(nil),   // 7: werbot.v1.LookupDeviceCodeResponse
-	(*ApproveDeviceCodeRequest)(nil),   // 8: werbot.v1.ApproveDeviceCodeRequest
-	(*ApproveDeviceCodeResponse)(nil),  // 9: werbot.v1.ApproveDeviceCodeResponse
-	(*DenyDeviceCodeRequest)(nil),      // 10: werbot.v1.DenyDeviceCodeRequest
-	(*DenyDeviceCodeResponse)(nil),     // 11: werbot.v1.DenyDeviceCodeResponse
-	(*AgentLimits)(nil),                // 12: werbot.v1.AgentLimits
+	(*GetAuthRequestRequest)(nil),         // 0: werbot.v1.GetAuthRequestRequest
+	(*GetAuthRequestResponse)(nil),        // 1: werbot.v1.GetAuthRequestResponse
+	(*ApproveAuthRequestRequest)(nil),     // 2: werbot.v1.ApproveAuthRequestRequest
+	(*ApproveAuthRequestResponse)(nil),    // 3: werbot.v1.ApproveAuthRequestResponse
+	(*DenyAuthRequestRequest)(nil),        // 4: werbot.v1.DenyAuthRequestRequest
+	(*DenyAuthRequestResponse)(nil),       // 5: werbot.v1.DenyAuthRequestResponse
+	(*ApproveAppAuthRequestRequest)(nil),  // 6: werbot.v1.ApproveAppAuthRequestRequest
+	(*ApproveAppAuthRequestResponse)(nil), // 7: werbot.v1.ApproveAppAuthRequestResponse
+	(*LookupDeviceCodeRequest)(nil),       // 8: werbot.v1.LookupDeviceCodeRequest
+	(*LookupDeviceCodeResponse)(nil),      // 9: werbot.v1.LookupDeviceCodeResponse
+	(*ApproveDeviceCodeRequest)(nil),      // 10: werbot.v1.ApproveDeviceCodeRequest
+	(*ApproveDeviceCodeResponse)(nil),     // 11: werbot.v1.ApproveDeviceCodeResponse
+	(*DenyDeviceCodeRequest)(nil),         // 12: werbot.v1.DenyDeviceCodeRequest
+	(*DenyDeviceCodeResponse)(nil),        // 13: werbot.v1.DenyDeviceCodeResponse
+	(*AgentLimits)(nil),                   // 14: werbot.v1.AgentLimits
 }
 var file_werbot_v1_oauth_proto_depIdxs = []int32{
-	12, // 0: werbot.v1.GetAuthRequestResponse.limits:type_name -> werbot.v1.AgentLimits
+	14, // 0: werbot.v1.GetAuthRequestResponse.limits:type_name -> werbot.v1.AgentLimits
 	0,  // 1: werbot.v1.OAuthConsentService.GetAuthRequest:input_type -> werbot.v1.GetAuthRequestRequest
 	2,  // 2: werbot.v1.OAuthConsentService.ApproveAuthRequest:input_type -> werbot.v1.ApproveAuthRequestRequest
 	4,  // 3: werbot.v1.OAuthConsentService.DenyAuthRequest:input_type -> werbot.v1.DenyAuthRequestRequest
-	6,  // 4: werbot.v1.OAuthConsentService.LookupDeviceCode:input_type -> werbot.v1.LookupDeviceCodeRequest
-	8,  // 5: werbot.v1.OAuthConsentService.ApproveDeviceCode:input_type -> werbot.v1.ApproveDeviceCodeRequest
-	10, // 6: werbot.v1.OAuthConsentService.DenyDeviceCode:input_type -> werbot.v1.DenyDeviceCodeRequest
-	1,  // 7: werbot.v1.OAuthConsentService.GetAuthRequest:output_type -> werbot.v1.GetAuthRequestResponse
-	3,  // 8: werbot.v1.OAuthConsentService.ApproveAuthRequest:output_type -> werbot.v1.ApproveAuthRequestResponse
-	5,  // 9: werbot.v1.OAuthConsentService.DenyAuthRequest:output_type -> werbot.v1.DenyAuthRequestResponse
-	7,  // 10: werbot.v1.OAuthConsentService.LookupDeviceCode:output_type -> werbot.v1.LookupDeviceCodeResponse
-	9,  // 11: werbot.v1.OAuthConsentService.ApproveDeviceCode:output_type -> werbot.v1.ApproveDeviceCodeResponse
-	11, // 12: werbot.v1.OAuthConsentService.DenyDeviceCode:output_type -> werbot.v1.DenyDeviceCodeResponse
-	7,  // [7:13] is the sub-list for method output_type
-	1,  // [1:7] is the sub-list for method input_type
+	6,  // 4: werbot.v1.OAuthConsentService.ApproveAppAuthRequest:input_type -> werbot.v1.ApproveAppAuthRequestRequest
+	8,  // 5: werbot.v1.OAuthConsentService.LookupDeviceCode:input_type -> werbot.v1.LookupDeviceCodeRequest
+	10, // 6: werbot.v1.OAuthConsentService.ApproveDeviceCode:input_type -> werbot.v1.ApproveDeviceCodeRequest
+	12, // 7: werbot.v1.OAuthConsentService.DenyDeviceCode:input_type -> werbot.v1.DenyDeviceCodeRequest
+	1,  // 8: werbot.v1.OAuthConsentService.GetAuthRequest:output_type -> werbot.v1.GetAuthRequestResponse
+	3,  // 9: werbot.v1.OAuthConsentService.ApproveAuthRequest:output_type -> werbot.v1.ApproveAuthRequestResponse
+	5,  // 10: werbot.v1.OAuthConsentService.DenyAuthRequest:output_type -> werbot.v1.DenyAuthRequestResponse
+	7,  // 11: werbot.v1.OAuthConsentService.ApproveAppAuthRequest:output_type -> werbot.v1.ApproveAppAuthRequestResponse
+	9,  // 12: werbot.v1.OAuthConsentService.LookupDeviceCode:output_type -> werbot.v1.LookupDeviceCodeResponse
+	11, // 13: werbot.v1.OAuthConsentService.ApproveDeviceCode:output_type -> werbot.v1.ApproveDeviceCodeResponse
+	13, // 14: werbot.v1.OAuthConsentService.DenyDeviceCode:output_type -> werbot.v1.DenyDeviceCodeResponse
+	8,  // [8:15] is the sub-list for method output_type
+	1,  // [1:8] is the sub-list for method input_type
 	1,  // [1:1] is the sub-list for extension type_name
 	1,  // [1:1] is the sub-list for extension extendee
 	0,  // [0:1] is the sub-list for field type_name
@@ -730,7 +851,7 @@ func file_werbot_v1_oauth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_oauth_proto_rawDesc), len(file_werbot_v1_oauth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

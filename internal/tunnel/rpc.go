@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -15,10 +16,11 @@ import (
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
-// fail maps err to a Connect error and logs causes the client cannot see.
+// fail maps err to a Connect error and logs causes the client cannot see, but for a
+// build that was cut: it has its line.
 func (h *Handler) fail(ctx context.Context, op string, err error) error {
 	ce := apperr.ToConnect(err)
-	if code := connect.CodeOf(ce); code == connect.CodeInternal || code == connect.CodeUnavailable {
+	if code := connect.CodeOf(ce); (code == connect.CodeInternal || code == connect.CodeUnavailable) && !errors.Is(err, errBuildCut) {
 		h.log.ErrorContext(ctx, "tunnel: "+op, "error", err)
 	}
 	return ce
@@ -55,27 +57,48 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 	if err != nil {
 		return nil, err
 	}
+	var res *gatewayv1.AuthenticateUserResponse
+	who, key := h.reads.signIn(g.OrgID, req.Msg)
+	err = h.reading(ctx, g.OrgID, who, source(ip), func() (err error) {
+		res, err = h.authenticate(ctx, g, req.Msg, ip, key)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(res), nil
+}
+
+// authenticate is AuthenticateUser of m in its place; key is that of reads.signIn.
+func (h *Handler) authenticate(ctx context.Context, g Gateway, m *gatewayv1.AuthenticateUserRequest, ip netip.Addr, key uuid.UUID) (*gatewayv1.AuthenticateUserResponse, error) {
 	at, err := h.d.Sessions.Now(ctx) // read first: an authentication is never stamped later than its lookup
 	if err != nil {
-		return nil, h.fail(ctx, "authentication time", err)
+		return nil, h.failSignIn(ctx, "authentication time", err)
 	}
-	u, wt, err := h.userBy(ctx, g, req.Msg)
+	u, wt, err := h.userBy(ctx, g, m)
 	if err != nil {
-		return nil, h.fail(ctx, "authenticate user", err)
+		return nil, h.failSignIn(ctx, "authenticate user", err)
 	}
+	h.reads.remember(g.OrgID, key, u.ID)
 	if wt != nil {
 		ip = wt.ClientIP
 	}
+	res := userAnswer(u, h.d.Country(ip), at)
+	res.Web = webTicketOf(wt)
+	if err := h.setMFAAge(ctx, g, u, mfaBinding(m, wt), res); err != nil {
+		return nil, h.failSignIn(ctx, "mfa age", err)
+	}
+	return res, nil
+}
+
+// userAnswer is u as AuthenticateUser answers it, without its MFA age.
+func userAnswer(u User, country string, at time.Time) *gatewayv1.AuthenticateUserResponse {
 	teams := make([]string, len(u.TeamIDs))
 	for i, id := range u.TeamIDs {
 		teams[i] = id.String()
 	}
-	res := &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
-		Country: h.d.Country(ip), Agent: agentInfo(u), Web: webTicketOf(wt), AuthenticatedAt: timestamppb.New(at)}
-	if err := h.setMFAAge(ctx, g, req.Msg, u, wt, res); err != nil {
-		return nil, h.fail(ctx, "mfa age", err)
-	}
-	return connect.NewResponse(res), nil
+	return &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
+		Country: country, Agent: agentInfo(u), AuthenticatedAt: timestamppb.New(at)}
 }
 
 // userBy resolves the identity m names; the web ticket is set only for one.
@@ -118,6 +141,8 @@ func (h *Handler) byCert(ctx context.Context, orgID uuid.UUID, c *gatewayv1.Cert
 // then records the session with its kind and target; an
 // agent's session counts an action of its run (Sessions.Start refuses it).
 // A recording that cannot begin ends the session with "error": none runs unrecorded.
+// The answer has what is left of the user's support access, if that is what they have.
+// A session with a parent is a child (startChild).
 func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gatewayv1.StartSessionRequest]) (*connect.Response[gatewayv1.StartSessionResponse], error) {
 	g, err := caller(ctx)
 	if err != nil {
@@ -127,39 +152,27 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
-	typ, err := h.ownResource(ctx, g, s.ResourceID)
+	if s.ParentID != nil {
+		return h.startChild(ctx, g, s)
+	}
+	c, err := h.startCredentials(ctx, g, s)
 	if err != nil {
 		return nil, err
 	}
-	route, err := h.route(ctx, g, s)
+	res, err := h.record(ctx, g, s)
 	if err != nil {
 		return nil, err
 	}
-	secret, err := h.d.Credentials.Reveal(ctx, s, typ)
-	if err != nil {
-		return nil, h.fail(ctx, "reveal credential", err)
-	}
-	admin, err := h.adminCredential(ctx, g, s.ResourceID, route)
-	if err != nil {
-		return nil, err
-	}
-	id, err := h.d.Sessions.Start(ctx, s)
-	if err != nil {
-		if errors.Is(err, apperr.ErrFailedPrecondition) { // e.g. an old gateway on host_cert_required: its user sees only a denial
-			h.log.WarnContext(ctx, "tunnel: start session refused", "instance_id", g.InstanceID, "resource_id", s.ResourceID, "error", err)
-		}
-		return nil, h.fail(ctx, "start session", err)
-	}
-	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {
-		return nil, h.unrecorded(ctx, g, id, err)
-	}
-	return connect.NewResponse(&gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(secret),
-		AdminCredential: admin, RequiredModules: route.required}), nil
+	res.Credential, res.AdminCredential, res.RequiredModules = credentialOf(c.secret), c.admin, c.required
+	return connect.NewResponse(res), nil
 }
 
-// unrecorded ends session id, whose recording failed to begin with err, and answers Unavailable.
+// unrecorded ends session id, whose recording failed to begin with err, and answers
+// Unavailable. It ends it also when the gateway is gone: that one never learns id.
 func (h *Handler) unrecorded(ctx context.Context, g Gateway, id uuid.UUID, err error) error {
 	h.log.ErrorContext(ctx, "tunnel: begin recording", "session_id", id, "error", err)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
 	if err := h.d.Sessions.End(ctx, g.OrgID, g.InstanceID, id, "error", nil, nil); err != nil {
 		h.log.ErrorContext(ctx, "tunnel: end unrecorded session", "session_id", id, "error", err)
 	}
@@ -186,7 +199,13 @@ func sessionStartOf(g Gateway, m *gatewayv1.StartSessionRequest) (s SessionStart
 	if s.AgentRunID, err = optionalID(m.GetAgentRunId(), "agent_run_id"); err != nil {
 		return s, err
 	}
-	s.ToolCallID, err = optionalID(m.GetToolCallId(), "tool_call_id")
+	if s.ToolCallID, err = optionalID(m.GetToolCallId(), "tool_call_id"); err != nil {
+		return s, err
+	}
+	if s.ParentID, err = optionalID(m.GetParentSessionId(), "parent_session_id"); err != nil {
+		return s, err
+	}
+	s.AppSessionID, err = optionalID(m.GetAppSessionId(), "app_session_id")
 	return s, err
 }
 
@@ -257,7 +276,11 @@ func (h *Handler) PinHostKey(ctx context.Context, req *connect.Request[gatewayv1
 	if _, err := h.ownResource(ctx, g, resourceID); err != nil {
 		return nil, err
 	}
-	if err := h.d.Resources.PinHostKey(ctx, g.OrgID, resourceID, key); err != nil {
+	support, err := h.supportOf(ctx, g, resourceID, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := h.d.Resources.PinHostKey(ctx, g.OrgID, resourceID, key, support); err != nil {
 		return nil, h.fail(ctx, "pin host key", err)
 	}
 	return connect.NewResponse(&gatewayv1.PinHostKeyResponse{}), nil

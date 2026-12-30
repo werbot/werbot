@@ -3,7 +3,9 @@ package gateway
 import (
 	"cmp"
 	"context"
+	"errors"
 	"hash/fnv"
+	"log/slog"
 	"math/rand/v2"
 	"net"
 	"slices"
@@ -63,11 +65,16 @@ type prober struct {
 	policy func() *Policy
 	dial   func(ctx context.Context, addr string) error
 	// probeDial is the guarded dialer a type's Prober gets; the pipeline sets it.
-	probeDial func(ctx context.Context, network, address string) (net.Conn, error)
-	readonly  *readonlyChecks   // checks of agent_readonly credentials; the pipeline sets it
-	stores    *secrets.Resolver // the secret stores the resources use; the pipeline sets it
-	ok        *metrics.Counter
-	fail      *metrics.Counter
+	probeDial   func(ctx context.Context, network, address string) (net.Conn, error)
+	guard       localGuard        // the check of Open; the pipeline sets it
+	log         *slog.Logger      // names the resources guard refuses; the pipeline sets it
+	podIdentity bool              // Config.podIdentity; the pipeline sets it
+	readonly    *readonlyChecks   // checks of agent_readonly credentials; the pipeline sets it
+	checks      *resourceChecks   // checks of the types with a ResourceChecker; the pipeline sets it
+	stores      *secrets.Resolver // the secret stores the resources use; the pipeline sets it
+	ok          *metrics.Counter
+	fail        *metrics.Counter
+	panics      *metrics.Counter
 
 	mu      sync.Mutex
 	pending map[uuid.UUID]*gatewayv1.ResourceHealth
@@ -80,6 +87,7 @@ func newProber(policy func() *Policy, dial func(ctx context.Context, addr string
 		policy: policy, dial: dial,
 		ok:      reg.Counter("werbot_gateway_health_checks_total", help, "result", "ok"),
 		fail:    reg.Counter("werbot_gateway_health_checks_total", help, "result", "fail"),
+		panics:  panicCounter(reg),
 		pending: map[uuid.UUID]*gatewayv1.ResourceHealth{},
 	}
 }
@@ -155,6 +163,7 @@ func (h *prober) pass(ctx context.Context, self uuid.UUID, pool []uuid.UUID) boo
 		mine = append(mine, t)
 	}
 	h.readonly.keep(mine)
+	h.checks.keep(mine)
 	results := make([]healthResult, len(mine))
 	sem := make(chan struct{}, probeParallel)
 	var wg sync.WaitGroup
@@ -173,18 +182,39 @@ func (h *prober) pass(ctx context.Context, self uuid.UUID, pool []uuid.UUID) boo
 	return true
 }
 
-// check starts the agent_readonly check of the resource when one is due, then
-// runs the Prober of the type or else connects to the first port of
-// each range; the result is ok when all succeed, else the error of the first
-// that failed. The text is cut to the server's bound and holds only what the
-// probe reported: no credentials.
+// check starts the agent_readonly check of the resource when one is due, applies
+// the host guard as Open does, then probes the resource and, when it answers, starts
+// the resource check: a target that does not answer would hold a slot of the checks
+// for nothing.
 func (h *prober) check(ctx context.Context, t probeTarget) healthResult {
 	h.readonly.start(ctx, t.res)
+	gctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	err := h.guard.allowHost(gctx, t.host)
+	cancel()
+	if err != nil {
+		return failed(err)
+	}
+	res := h.probe(ctx, t)
+	if res.ok {
+		h.checks.start(ctx, t.res)
+	}
+	return res
+}
+
+// probe runs the Prober of the type or else connects to the first port of
+// each range; the result is ok when all succeed, else the error of the first
+// that failed. The text is cut to the server's bound and holds only what the
+// probe reported: no credentials. A panic of it fails this probe only.
+func (h *prober) probe(ctx context.Context, t probeTarget) (res healthResult) {
+	defer recoverCheck(h.panics, t.id, func() { res = healthResult{err: checkPanicked} })
 	if t.probe != nil {
 		cctx, cancel := context.WithTimeout(ctx, probeTimeout)
 		defer cancel()
+		if h.podIdentity {
+			cctx = WithPodIdentity(cctx)
+		}
 		if err := t.probe.Probe(cctx, t.res, h.probeDial); err != nil {
-			return healthResult{err: TruncateUTF8(err.Error(), maxHealthError)}
+			return failed(err)
 		}
 		return healthResult{ok: true}
 	}
@@ -193,19 +223,30 @@ func (h *prober) check(ctx context.Context, t probeTarget) healthResult {
 		err := h.dial(cctx, net.JoinHostPort(t.host, strconv.Itoa(int(port))))
 		cancel()
 		if err != nil {
-			return healthResult{err: TruncateUTF8(err.Error(), maxHealthError)}
+			return failed(err)
 		}
 	}
 	return healthResult{ok: true}
 }
 
+// failed is the result of a check that ended with err. A refusal of the host
+// guard names the setting, never the address.
+func failed(err error) healthResult {
+	if errors.Is(err, errLocalTarget) {
+		return healthResult{err: localTargetHealth}
+	}
+	return healthResult{err: TruncateUTF8(err.Error(), maxHealthError)}
+}
+
 // record counts the results and queues each, replacing an earlier one the heartbeat
 // has not taken: the server counts only results younger than 3 minutes, so every pass
-// reports every resource.
+// reports every resource. A resource the host guard refuses is logged when the pass
+// before did not refuse it.
 func (h *prober) record(mine []probeTarget, results []healthResult) {
 	now := timestamppb.Now()
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	last := h.latest
 	h.latest = make(map[uuid.UUID]*gatewayv1.ResourceHealth, len(mine))
 	for i, t := range mine {
 		r := results[i]
@@ -216,13 +257,17 @@ func (h *prober) record(mine []probeTarget, results []healthResult) {
 		}
 		h.pending[t.id] = &gatewayv1.ResourceHealth{ResourceId: t.id.String(), Ok: r.ok, Error: r.err, CheckedAt: now}
 		h.latest[t.id] = h.pending[t.id]
+		if r.err == localTargetHealth && last[t.id].GetError() != localTargetHealth {
+			h.log.Warn("gateway: resource does not open, its target is on the server's own host or its database host; WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true opens such targets",
+				"resource", t.res.Name, "resource_id", t.id, "type", t.res.Type)
+		}
 	}
 }
 
 // take returns up to maxHealth queued results, each with the agent_readonly
-// check of its resource that finished since, and drops them from the queue.
-// A check without a queued result goes with a copy of the latest result of
-// its resource.
+// check of its resource that finished since and its last resource check, and drops
+// them from the queue. A check that finished without a queued result goes with the
+// latest result of its resource.
 func (h *prober) take() []*gatewayv1.ResourceHealth {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -231,20 +276,26 @@ func (h *prober) take() []*gatewayv1.ResourceHealth {
 		if len(out) == maxHealth {
 			return out
 		}
-		h.readonly.attach(id, r)
-		out = append(out, r)
+		out = append(out, h.withChecks(id, r))
 		delete(h.pending, id)
 	}
-	for _, id := range h.readonly.waiting() {
-		r, ok := h.latest[id]
-		if len(out) == maxHealth || !ok {
-			continue
+	for _, waiting := range []func() []uuid.UUID{h.readonly.waiting, h.checks.waiting} {
+		for _, id := range waiting() {
+			if r, ok := h.latest[id]; ok && len(out) < maxHealth {
+				out = append(out, h.withChecks(id, r))
+			}
 		}
-		r = &gatewayv1.ResourceHealth{ResourceId: r.GetResourceId(), Ok: r.GetOk(), Error: r.GetError(), CheckedAt: r.GetCheckedAt()}
-		h.readonly.attach(id, r)
-		out = append(out, r)
 	}
 	return out
+}
+
+// withChecks is a copy of the probe result r with the checks of its resource: r
+// goes again with later ones.
+func (h *prober) withChecks(id uuid.UUID, r *gatewayv1.ResourceHealth) *gatewayv1.ResourceHealth {
+	r = &gatewayv1.ResourceHealth{ResourceId: r.GetResourceId(), Ok: r.GetOk(), Error: r.GetError(), CheckedAt: r.GetCheckedAt()}
+	h.readonly.attach(id, r)
+	h.checks.attach(id, r)
+	return r
 }
 
 // requeue gives back the agent_readonly checks of hs, which did not reach

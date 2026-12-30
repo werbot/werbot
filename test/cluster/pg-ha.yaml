@@ -1,0 +1,34 @@
+# TestScenarioPostgresFailover adds this file to the stand while it runs: PostgreSQL with a
+# streaming standby, and servers that have both hosts in their URL.
+# postgres and pg-standby are equal: with an empty data directory each of them copies the other
+# one and follows it, with data it starts as what it was.
+x-pg: &pg
+  extends: { file: docker-compose.yaml, service: postgres }
+  command:
+    - bash
+    - -ec
+    - |
+      if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+        mkdir -p "$$PGDATA"
+        until pg_basebackup -R -X stream -c fast -D "$$PGDATA" -d "host=$$PEER user=$$POSTGRES_USER password=$$POSTGRES_PASSWORD connect_timeout=3"; do sleep 1; done
+      fi
+      grep -q '^host replication all all' "$$PGDATA/pg_hba.conf" || echo 'host replication all all scram-sha-256' >> "$$PGDATA/pg_hba.conf"
+      exec docker-entrypoint.sh postgres -c log_min_duration_statement=250 -c max_connections=200
+
+x-server: &server
+  environment:
+    # Addresses, not names: the name of a container that is gone is gone at once, a machine that
+    # is gone does not answer. The parameters are those of an installation with Patroni.
+    WERBOT_DATABASE_URL: postgres://werbot:werbot@10.231.0.41:5432,10.231.0.42:5432/werbot?sslmode=disable&target_session_attrs=read-write&connect_timeout=3&pool_max_conns=50
+
+services:
+  postgres:
+    <<: *pg
+    environment: { PEER: 10.231.0.42 }
+    networks: { public: { ipv4_address: 10.231.0.41 } }
+  pg-standby:
+    <<: *pg
+    environment: { PEER: 10.231.0.41 }
+    networks: { public: { ipv4_address: 10.231.0.42 } }
+  server1: *server
+  server2: *server

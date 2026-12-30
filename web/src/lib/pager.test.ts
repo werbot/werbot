@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageHref, pageItems, pageParam } from './pager.js';
+import { lastPage, pageHref, pageItems, pageParam } from './pager.js';
 
 describe('pageItems', () => {
 	it('lists every page when they fit', () => {
@@ -27,5 +27,17 @@ describe('pageParam and pageHref', () => {
 		const u = new URL('http://x/audit?action=session&page=4');
 		expect(pageHref(u, 2)).toBe('/audit?action=session&page=2');
 		expect(pageHref(u, 1)).toBe('/audit?action=session');
+	});
+});
+
+describe('lastPage', () => {
+	it('counts the pages of a total', () => {
+		expect(lastPage({ total: 0 }, 1)).toBe(1);
+		expect(lastPage({ total: 101 }, 1)).toBe(3);
+		expect(lastPage({ total: 100, size: 10 }, 1)).toBe(10);
+	});
+	it('without a total, reaches the next page the server names', () => {
+		expect(lastPage({ next: 3 }, 2)).toBe(3);
+		expect(lastPage({ next: 0 }, 2)).toBe(2);
 	});
 });

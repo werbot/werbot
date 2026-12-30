@@ -33,6 +33,11 @@ type license struct{ enforce, configure atomic.Bool }
 
 func (l *license) grant() (enforce, configure bool) { return l.enforce.Load(), l.configure.Load() }
 
+// grants is l for every organization, as without a source of plans.
+func (l *license) grants() keystore.Grants {
+	return keystore.Grants{License: l.grant, Org: func(context.Context, uuid.UUID) (enforce, configure bool) { return l.grant() }}
+}
+
 // granted is a license with both grants set.
 func granted() *license {
 	l := &license{}
@@ -69,7 +74,7 @@ func newRegistry(t *testing.T, l *license) (*keystore.Registry, *keystoretest.St
 	m := metrics.NewRegistry()
 	r := keystore.NewRegistry(m)
 	st := keystoretest.New("test")
-	require.NoError(t, r.Add(st, l.grant))
+	require.NoError(t, r.Add(st, l.grants()))
 	return r, st, m
 }
 
@@ -89,12 +94,12 @@ func scrape(t *testing.T, m *metrics.Registry) string {
 
 func TestRegistryAdd(t *testing.T) {
 	r := keystore.NewRegistry(metrics.NewRegistry())
-	require.NoError(t, r.Add(keystoretest.New("test"), granted().grant))
-	require.NoError(t, r.Add(keystoretest.New("aws_kms"), granted().grant))
+	require.NoError(t, r.Add(keystoretest.New("test"), granted().grants()))
+	require.NoError(t, r.Add(keystoretest.New("aws_kms"), granted().grants()))
 	assert.Equal(t, []string{"aws_kms", "test"}, r.Kinds())
-	assert.EqualError(t, r.Add(keystoretest.New("test"), granted().grant), `sdk: key store "test" already registered`)
+	assert.EqualError(t, r.Add(keystoretest.New("test"), granted().grants()), `sdk: key store "test" already registered`)
 	for _, kind := range []string{"", "Bad", "1kms", "a-b", "a23456789012345678901234567890123"} {
-		assert.EqualError(t, r.Add(keystoretest.New(kind), granted().grant), `sdk: invalid key store kind "`+kind+`"`, kind)
+		assert.EqualError(t, r.Add(keystoretest.New(kind), granted().grants()), `sdk: invalid key store kind "`+kind+`"`, kind)
 	}
 	assert.Equal(t, []string{"aws_kms", "test"}, r.Kinds(), "refused kinds are not added")
 }
@@ -121,7 +126,7 @@ func TestRegistryCreateRejects(t *testing.T) {
 		l := granted()
 		r := keystore.NewRegistry(metrics.NewRegistry())
 		st := &countingStore{Store: keystoretest.New("test")}
-		require.NoError(t, r.Add(st, l.grant))
+		require.NoError(t, r.Add(st, l.grants()))
 		_, _, err := r.Create(t.Context(), "test", org, "k")
 		require.NoError(t, err, "positive control: licensed")
 		require.Equal(t, int64(1), st.creates.Load())
@@ -154,7 +159,7 @@ func TestRegistryCreateRejects(t *testing.T) {
 	for name, pub := range map[string]crypto.PublicKey{"rsa": &rsaKey.PublicKey, "p384": &p384.PublicKey, "ed25519": edPub} {
 		t.Run(name, func(t *testing.T) {
 			r := keystore.NewRegistry(metrics.NewRegistry())
-			require.NoError(t, r.Add(foreignKeyStore{Store: keystoretest.New("test"), pub: pub}, granted().grant))
+			require.NoError(t, r.Add(foreignKeyStore{Store: keystoretest.New("test"), pub: pub}, granted().grants()))
 			log := captureLog(t)
 			_, _, err := r.Create(t.Context(), "test", org, "k")
 			require.ErrorIs(t, err, apperr.ErrInvalidArgument)

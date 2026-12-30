@@ -47,14 +47,22 @@ var errDepsNotSet = errors.New("identity: deprovision dependencies not set")
 // its transaction: grants and approvals, the user's agent runs and the live
 // sessions of the gateways.
 type DeprovisionDeps struct {
-	RevokeAccess      func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
-	EndAgentRuns      func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
-	TerminateSessions func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error
+	RevokeAccess func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
+	EndAgentRuns func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
+	// TerminateSessions returns how many sessions it asked to end, and how many of
+	// them are on a gateway that is away.
+	TerminateSessions func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) (asked, away int, err error)
 	// EndSessionRuns ends the agent runs opened by the CLI sessions ids that
 	// the caller revoked in tx for revokeReason (agentic.EndSessionRuns).
 	// Every revoke of a CLI session calls it, not only a deprovisioning;
 	// nil (unit tests) ends none.
 	EndSessionRuns func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
+	// EndSupportAccess ends the support access of userID in every organization
+	// before the account is deleted (deleteAccount), and closes the requests
+	// that wait. tx runs as werbot_system and holds the user and the
+	// memberships of the user. nil (unit tests) ends none: the database then
+	// refuses to delete the account of an open request.
+	EndSupportAccess func(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error
 }
 
 func (d DeprovisionDeps) set() bool {
@@ -74,21 +82,34 @@ func (s *Service) endSessionRuns(ctx context.Context, tx pgx.Tx, ids []uuid.UUID
 }
 
 // lockedMember is a membership under lock; lastOwner: it is the only
-// enabled owner.
-type lockedMember struct{ disabled, lastOwner bool }
+// enabled owner, by the role read under that lock; support: a temporary member.
+type lockedMember struct{ disabled, support, lastOwner bool }
 
 // lockMember locks the enabled owners of orgID, then userID's membership:
-// the order of lockTarget, so concurrent owner changes cannot deadlock.
-func lockMember(ctx context.Context, st Store, orgID, userID uuid.UUID) (lockedMember, error) {
-	owners, err := st.LockOrgOwners(ctx, orgID)
+// the order of lockTarget, so concurrent owner changes cannot deadlock. Whoever writes
+// after it goes on with dbx.EndingSupport.
+func lockMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (lockedMember, error) {
+	owners, err := lockOwners(ctx, st, orgID, userID)
 	if err != nil {
 		return lockedMember{}, err
 	}
-	r, err := st.LockMemberRole(ctx, dbq.LockMemberRoleParams{OrgID: orgID, UserID: userID})
+	temporary, err := st.QueueForSupportEnd(ctx, dbq.QueueForSupportEndParams{OrgID: orgID, UserID: userID})
+	if err != nil {
+		return lockedMember{}, err
+	}
+	var r dbq.LockMemberRoleRow
+	if temporary > 0 {
+		var t dbq.LockTemporaryRoleRow
+		t, err = st.LockTemporaryRole(ctx, dbq.LockTemporaryRoleParams{OrgID: orgID, UserID: userID})
+		r = dbq.LockMemberRoleRow(t)
+	} else {
+		r, err = st.LockMemberRole(ctx, dbq.LockMemberRoleParams{OrgID: orgID, UserID: userID})
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return lockedMember{}, errNoMember
 	}
-	return lockedMember{disabled: r.Disabled, lastOwner: len(owners) == 1 && owners[0] == userID}, err
+	others := slices.ContainsFunc(owners, func(id uuid.UUID) bool { return id != userID })
+	return lockedMember{disabled: r.Disabled, support: r.Support, lastOwner: r.Role == principal.RoleOwner && !r.Disabled && !others}, err
 }
 
 func checkSource(source string) error {
@@ -113,40 +134,68 @@ func (s *Service) checkReason(reason string) error {
 // the caller, such as "scim:<id>") in the caller's tx: it ends the user's
 // sessions there (cookie, CLI, agent profiles, MCP clients), revokes grants
 // and approvals, ends the user's agent runs and the live gateway sessions,
-// and audits member.deprovision by the system. A disabled member is left as
-// is. The last enabled owner is refused with ErrLastOwner before any write,
-// so tx stays usable.
+// and audits member.deprovision by the system. For a member who is disabled already,
+// such as by CloseAccess, it ends what is left; where nothing is, nothing changes. The last
+// enabled owner is refused with ErrLastOwner before any write, so tx stays usable.
 func (s *Service) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {
-	if err := checkSource(source); err != nil {
+	tx, support, err := s.closeAccess(ctx, tx, orgID, userID, reason, source)
+	if err != nil || support {
 		return err
 	}
+	return s.endRest(ctx, tx, orgID, userID)
+}
+
+// CloseAccess is the short first part of Deprovision, for a transaction of its own before
+// that of the rest: it disables the membership and writes the event. From its commit on the
+// user is out, as every way in asks whether the membership is enabled, and the open sessions
+// end with the next policy snapshot. Deprovision then does the rest and writes no second event.
+func (s *Service) CloseAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {
+	_, _, err := s.closeAccess(ctx, tx, orgID, userID, reason, source)
+	return err
+}
+
+// closeAccess is CloseAccess that returns tx to go on with (dbx.EndingSupport), and whether
+// userID is a temporary member, of whom Deprovision ends nothing else.
+func (s *Service) closeAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) (_ pgx.Tx, support bool, err error) {
+	if err := checkSource(source); err != nil {
+		return nil, false, err
+	}
 	if err := s.checkReason(reason); err != nil {
-		return err
+		return nil, false, err
+	}
+	if tx, err = dbx.EndingSupport(ctx, tx, orgID, userID); err != nil {
+		return nil, false, err
 	}
 	m, err := lockMember(ctx, newStore(tx), orgID, userID)
 	if err != nil || m.disabled {
-		return err
+		return tx, m.support, err
 	}
 	if m.lastOwner {
-		return ErrLastOwner
+		return nil, false, ErrLastOwner
 	}
-	if err := s.disable(ctx, tx, orgID, userID, reason); err != nil {
-		return err
+	if m.support {
+		err = s.disableSupport(ctx, tx, orgID, userID, reason)
+	} else {
+		err = newStore(tx).DisableMembership(ctx, dbq.DisableMembershipParams{Reason: reason, OrgID: orgID, UserID: userID})
 	}
-	return systemMemberAudit(ctx, tx, "member.deprovision", orgID, userID, map[string]any{"reason": reason, "source": source})
+	if err != nil {
+		return nil, false, err
+	}
+	return tx, m.support, systemMemberAudit(ctx, tx, "member.deprovision", orgID, userID, map[string]any{"reason": reason, "source": source})
 }
 
-// disable runs the writes of Deprovision. The sponsor's runs end as
+// endRest ends what is left to a disabled member: the sign-ins, grants, requests, agent runs
+// and live sessions. Each part finds nothing the second time and then writes nothing. The
+// sponsor's runs end as
 // sponsor_disabled (EndAgentRuns) before the revoked CLI sessions end theirs,
 // so only a run of another sponsor's agent ends as cli_session_revoked; the
 // sessions are revoked first, keeping the cli_session-then-agent_run lock
 // order of every revoke.
-func (s *Service) disable(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
-	st := newStore(tx)
-	if err := st.DisableMembership(ctx, dbq.DisableMembershipParams{Reason: reason, OrgID: orgID, UserID: userID}); err != nil {
-		return err
+func (s *Service) endRest(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error {
+	if !s.deprov.set() {
+		return errDepsNotSet
 	}
-	_, cli, err := revokeSessions(ctx, st, orgID, userID, "deprovision")
+	_, cli, err := revokeSessions(ctx, newStore(tx), orgID, userID, "deprovision")
 	if err != nil {
 		return err
 	}
@@ -159,70 +208,36 @@ func (s *Service) disable(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUI
 	if err := s.endSessionRuns(ctx, tx, cli, "deprovision"); err != nil {
 		return err
 	}
-	return s.deprov.TerminateSessions(ctx, tx, orgID, userID, "deprovision")
+	_, _, err = s.deprov.TerminateSessions(ctx, tx, orgID, userID, "deprovision")
+	return err
 }
 
 // RevokeSessions ends userID's sessions in orgID for reason in the caller's
 // tx, as Deprovision does, but keeps the membership, grants and agent runs
 // (but those of the revoked MCP client sessions, as every revoke ends);
-// it audits member.sessions.revoke by the system.
+// it audits member.sessions.revoke by the system, with how many live sessions it asked to
+// end and how many of them are on a gateway that is away. The support access of the
+// user to other organizations ends too (signOutTx).
 func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
 	if err := s.checkReason(reason); err != nil {
+		return err
+	}
+	tx, err := dbx.EndingSupport(ctx, tx, orgID, userID)
+	if err != nil {
 		return err
 	}
 	if _, err := lockMember(ctx, newStore(tx), orgID, userID); err != nil {
 		return err
 	}
-	if _, err := s.revokeUserSessionsTx(ctx, tx, orgID, userID, reason); err != nil {
+	if _, err := s.signOutTx(ctx, tx, orgID, userID, reason); err != nil {
 		return err
 	}
-	if err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, reason); err != nil {
+	asked, away, err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, reason)
+	if err != nil {
 		return err
 	}
-	return systemMemberAudit(ctx, tx, "member.sessions.revoke", orgID, userID, map[string]any{"reason": reason})
-}
-
-// Reactivate enables userID's disabled membership in orgID in the caller's
-// tx and audits member.reactivate by the system. Role and teams stay as
-// they were; no session is restored. An enabled member is left as is.
-func (s *Service) Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error {
-	if err := checkSource(source); err != nil {
-		return err
-	}
-	st := newStore(tx)
-	if _, err := lockMember(ctx, st, orgID, userID); err != nil {
-		return err
-	}
-	return enableMember(ctx, st, orgID, userID, func() error {
-		return systemMemberAudit(ctx, tx, "member.reactivate", orgID, userID, map[string]any{"source": source})
-	})
-}
-
-// ReactivateMember is Reactivate by p, an owner or admin of the organization;
-// only an owner reactivates an owner.
-func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, userID uuid.UUID) error {
-	if !p.Manager() {
-		return fmt.Errorf("owner or admin only: %w", apperr.ErrPermissionDenied)
-	}
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		if _, err := lockTarget(ctx, st, p, userID); err != nil {
-			return err
-		}
-		return enableMember(ctx, st, p.OrgID, userID, func() error {
-			return writeMemberAudit(ctx, tx, "member.reactivate", p.OrgID, p.UserID, userID, map[string]any{"source": "ui"})
-		})
-	})
-}
-
-// enableMember enables userID's disabled membership in orgID and then runs
-// audit; an enabled member is left as is and not audited.
-func enableMember(ctx context.Context, st Store, orgID, userID uuid.UUID, audit func() error) error {
-	n, err := st.EnableMembership(ctx, dbq.EnableMembershipParams{OrgID: orgID, UserID: userID})
-	if err != nil || n == 0 {
-		return err
-	}
-	return audit()
+	return systemMemberAudit(ctx, tx, "member.sessions.revoke", orgID, userID,
+		map[string]any{"reason": reason, "sessions": asked, "gateway_away": away})
 }
 
 // systemMemberAudit records action by the system on the user target.

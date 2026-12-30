@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
@@ -41,6 +42,7 @@ var quietModule = sdk.Module{Name: "chat", Features: []sdk.Feature{sdk.FeatureCh
 type channelRig struct {
 	s     *services
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // raw test SQL runs as werbot_system
 	f     dbtest.Fixture
 	mails *dbtest.Mails
 }
@@ -48,14 +50,27 @@ type channelRig struct {
 func newChannelRig(t *testing.T, mods ...sdk.Module) channelRig {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	r := channelRig{s: &services{}, pool: pool, f: dbtest.Seed(t, pool), mails: &dbtest.Mails{}}
+	r := channelRig{s: &services{}, pool: pool, sys: dbtest.SystemPool(t, pool), f: dbtest.Seed(t, pool), mails: &dbtest.Mails{}}
 	r.s.Access = access.New(pool, r.mails, fixedSettings{}, access.Config{WebURL: "https://werbot.test", Channels: accessChannels{r.s}})
 	r.f.ApprovalPolicy(t, pool, "prod", access.ModeManual, `{"resource_ids": ["`+r.f.ResourceID.String()+`"]}`, `{"all_users": true}`, `{}`)
+	r.s.modules = channelHost(t, pool, r.s.Access, mods...)
+	return r
+}
+
+// channelHost is the module host of mods, every feature granted, started on River.
+func channelHost(t *testing.T, pool *pgxpool.Pool, acc *access.Service, mods ...sdk.Module) *hostmodules.Host {
+	t.Helper()
+	host, _ := channelServer(t, pool, acc, river.NewWorkers(), mods...)
+	return host
+}
+
+// channelServer is channelHost beside the workers of the core, with its River client.
+func channelServer(t *testing.T, pool *pgxpool.Pool, acc *access.Service, workers *river.Workers, mods ...sdk.Module) (*hostmodules.Host, *river.Client[pgx.Tx]) {
+	t.Helper()
 	logger := slog.New(slog.DiscardHandler)
-	host := hostmodules.New(hostmodules.Config{Pool: pool, Logger: logger, Mutating: map[string]bool{}, Access: r.s.Access,
+	host := hostmodules.New(hostmodules.Config{Pool: pool, Logger: logger, Mutating: map[string]bool{}, Access: acc,
 		Metrics: metrics.NewRegistry(), Grant: func(string) (bool, bool) { return true, true },
 		Subscribe: func(string, string, func(context.Context, string)) {}}, mods)
-	workers := river.NewWorkers()
 	require.NoError(t, host.Init(t.Context(), http.NewServeMux(), workers))
 	client, err := jobs.NewClient(pool, workers, nil, logger)
 	require.NoError(t, err)
@@ -65,8 +80,7 @@ func newChannelRig(t *testing.T, mods ...sdk.Module) channelRig {
 		t.Cleanup(func() { cancel(); _ = client.Stop(context.Background()) })
 	}
 	require.NoError(t, host.Start(t.Context(), client))
-	r.s.modules = host
-	return r
+	return host, client
 }
 
 // request creates a pending access request of the member with reason.
@@ -81,7 +95,7 @@ func (r channelRig) request(t *testing.T, reason string) access.Approval {
 
 func (r channelRig) jobs(t *testing.T) (n int) {
 	t.Helper()
-	require.NoError(t, r.pool.QueryRow(t.Context(), "SELECT count(*) FROM river_job WHERE kind = 'notify.channel'").Scan(&n))
+	require.NoError(t, r.sys.QueryRow(t.Context(), "SELECT count(*) FROM river_job WHERE kind = 'notify.channel'").Scan(&n))
 	return n
 }
 
@@ -105,7 +119,7 @@ func TestNotifyChannelArgsNoText(t *testing.T) {
 		ResourceID: r.f.ResourceID, InstanceID: r.f.InstanceID, Command: "echo command-marker-2"})
 	require.NoError(t, err)
 	require.Equal(t, 2, r.jobs(t), "positive control: one job per approval")
-	rows, err := r.pool.Query(t.Context(), "SELECT args::text, args->>'approval_id' FROM river_job WHERE kind = 'notify.channel'")
+	rows, err := r.sys.Query(t.Context(), "SELECT args::text, args->>'approval_id' FROM river_job WHERE kind = 'notify.channel'")
 	require.NoError(t, err)
 	var ids []string
 	for rows.Next() {
@@ -131,7 +145,7 @@ func TestAgentDangerousJob(t *testing.T) {
 	require.NoError(t, err)
 	var args, kind, title, url string
 	var approval *string
-	require.NoError(t, r.pool.QueryRow(t.Context(), `SELECT args::text, args->'n'->>'Kind', args->'n'->>'Title', args->'n'->>'URL',
+	require.NoError(t, r.sys.QueryRow(t.Context(), `SELECT args::text, args->'n'->>'Kind', args->'n'->>'Title', args->'n'->>'URL',
 		args->>'approval_id' FROM river_job WHERE kind = 'notify.channel'`).Scan(&args, &kind, &title, &url, &approval))
 	assert.Equal(t, []any{sdk.NotifyAgentDangerous, "Agent denied", "https://werbot.test/agents/runs/" + run.String()}, []any{kind, title, url})
 	assert.Contains(t, args, "claude was denied on web [destructive]")

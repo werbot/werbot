@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -27,6 +28,7 @@ import (
 // profile; acc is Host.Access over the real services.
 type accessWorld struct {
 	pool                             *pgxpool.Pool
+	sys                              *pgxpool.Pool // werbot_system: test SQL
 	f                                dbtest.Fixture
 	acc                              sdk.Access
 	binding, grant, team, agent, cli uuid.UUID
@@ -35,38 +37,39 @@ type accessWorld struct {
 func newAccessWorld(t *testing.T) accessWorld {
 	t.Helper()
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	cfg := Config{Pool: pool, Access: access.New(pool, &dbtest.Mails{}, nil, access.Config{}),
 		Identity: identity.New(pool, nil, identity.Config{Logger: slog.New(slog.DiscardHandler)}),
 		Agents:   agentic.New(pool, &dbtest.Mails{}, agentic.Config{RevokeProfiles: oauth.RevokeAgentProfiles})}
-	w := accessWorld{pool: pool, f: f, acc: keepHost(t, cfg, sdk.Module{Name: "t"}).Access()}
-	w.binding = insertRow(t, pool, `INSERT INTO access_binding (org_id, subject_type, subject_id, resource_id, created_by)
+	w := accessWorld{pool: pool, sys: dbtest.SystemPool(t, pool), f: f, acc: keepHost(t, cfg, sdk.Module{Name: "t"}).Access()}
+	w.binding = insertRow(t, sys, `INSERT INTO access_binding (org_id, subject_type, subject_id, resource_id, created_by)
 		VALUES ($1, 'user', $2, $3, $2) RETURNING id`, f.OrgID, f.MemberID, f.ResourceID)
 	w.grant = f.Grant(t, pool, f.MemberID, f.ResourceID, time.Hour)
 	w.team = dbtest.Team(t, pool, f.OrgID, f.MemberID)
 	w.agent = dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
-	w.cli = insertRow(t, pool, `INSERT INTO cli_session (org_id, user_id, client_id, refresh_hash, expires_at, absolute_expires_at, agent_id)
+	w.cli = insertRow(t, sys, `INSERT INTO cli_session (org_id, user_id, client_id, refresh_hash, expires_at, absolute_expires_at, agent_id)
 		VALUES ($1, $2, 'werbot-cli', uuid_send(gen_random_uuid()), now() + interval '1 hour', now() + interval '1 day', $3) RETURNING id`,
 		f.OrgID, f.MemberID, w.agent)
 	return w
 }
 
-func insertRow(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) (id uuid.UUID) {
+func insertRow(t *testing.T, sys *pgxpool.Pool, sql string, args ...any) (id uuid.UUID) {
 	t.Helper()
-	require.NoError(t, pool.QueryRow(context.Background(), sql, args...).Scan(&id))
+	require.NoError(t, sys.QueryRow(context.Background(), sql, args...).Scan(&id))
 	return id
 }
 
 func (w accessWorld) count(t *testing.T, sql string, args ...any) (n int) {
 	t.Helper()
-	require.NoError(t, w.pool.QueryRow(context.Background(), sql, args...).Scan(&n))
+	require.NoError(t, w.sys.QueryRow(context.Background(), sql, args...).Scan(&n))
 	return n
 }
 
 // revoke runs Host.Access.Revoke of the member's right in a module tx.
 func (w accessWorld) revoke(t *testing.T, kind string, target uuid.UUID, actor *uuid.UUID, reason string) error {
 	t.Helper()
-	return pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+	return dbx.InOrg(t.Context(), w.pool, w.f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 		return w.acc.Revoke(t.Context(), tx, w.f.OrgID, kind, w.f.MemberID, target, actor, reason)
 	})
 }
@@ -141,13 +144,16 @@ func TestRevokeItemInModuleTx(t *testing.T) {
 	w := newAccessWorld(t)
 	f := w.f
 	before := w.count(t, "SELECT count(*) FROM audit_event")
-	tx, err := w.pool.Begin(t.Context())
-	require.NoError(t, err)
-	for kind, target := range map[string]uuid.UUID{sdk.ItemBinding: w.binding, sdk.ItemGrant: w.grant,
-		sdk.ItemTeamMember: w.team, sdk.ItemAgentSponsorship: w.agent} {
-		require.NoError(t, w.acc.Revoke(t.Context(), tx, f.OrgID, kind, f.MemberID, target, &f.AdminID, "r"), kind)
-	}
-	require.NoError(t, tx.Rollback(context.WithoutCancel(t.Context())))
+	rollback := errors.New("rollback")
+	// A failed require inside fn still rolls the tx back (deferred in
+	// dbx.InOrg), so the pool closes and the test fails fast.
+	require.ErrorIs(t, dbx.InOrg(t.Context(), w.pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+		for kind, target := range map[string]uuid.UUID{sdk.ItemBinding: w.binding, sdk.ItemGrant: w.grant,
+			sdk.ItemTeamMember: w.team, sdk.ItemAgentSponsorship: w.agent} {
+			require.NoError(t, w.acc.Revoke(t.Context(), tx, f.OrgID, kind, f.MemberID, target, &f.AdminID, "r"), kind)
+		}
+		return rollback
+	}), rollback)
 
 	items, err := w.acc.Items(t.Context(), f.OrgID, sdk.AccessScope{})
 	require.NoError(t, err)

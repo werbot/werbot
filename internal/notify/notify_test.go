@@ -66,6 +66,14 @@ func TestRenderOtherTemplates(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Reset your Werbot password", subj)
 	assert.Contains(t, html, `href="https://w.example/x"`)
+	subj, html, err = Render("email_change", map[string]string{"url": "https://w.example/x"})
+	require.NoError(t, err, "the letter needs no name: a stranger may have asked for it")
+	assert.Equal(t, "Confirm your new Werbot email", subj)
+	assert.Contains(t, html, `href="https://w.example/x"`)
+	subj, html, err = Render("email_taken", nil)
+	require.NoError(t, err)
+	assert.Equal(t, "Somebody asked to use your address on Werbot", subj)
+	assert.NotContains(t, html, "href", "no link")
 	subj, html, err = Render("account_deletion", data)
 	require.NoError(t, err)
 	assert.Equal(t, "Confirm deletion of your Werbot account", subj)
@@ -82,6 +90,9 @@ func TestRenderAccessTemplates(t *testing.T) {
 			map[string]string{"url": "https://w.example/requests?id=1", "requester": "bob", "resource": "db <1>",
 				"duration": "2h", "reason": "fix <b>", "command": "rm -rf /tmp/<x>"},
 			[]string{`href="https://w.example/requests?id=1"`, "db &lt;1&gt;", "2h", "fix &lt;b&gt;", "rm -rf /tmp/&lt;x&gt;"}},
+		{"access_requests_waiting", "Requests of bob that wait for your decision: 295",
+			map[string]string{"url": "https://w.example/requests", "requester": "bob", "count": "295"},
+			[]string{`href="https://w.example/requests"`, "Requests of bob", "<strong>295</strong>"}},
 		{"access_decision", "Your request for env=prod was approved",
 			map[string]string{"url": "https://w.example/requests?id=2", "resource": "env=prod", "status": "approved", "comment": "ok <i>"},
 			[]string{`href="https://w.example/requests?id=2"`, "approved", "ok &lt;i&gt;"}},
@@ -168,6 +179,14 @@ func TestWorkerCancelsOnUnknownKey(t *testing.T) {
 	assert.Empty(t, m.sent)
 }
 
+// TestEmailPriority: what somebody waits for goes before all other emails, those of modules too.
+func TestEmailPriority(t *testing.T) {
+	for template, want := range map[string]int{"password_reset": 1, "invite": 1, "owner_invited": 1, "email_change": 1, "account_deletion": 1, "break_glass": 1, "support_access_emergency": 1, "msp_access_started": 1,
+		"access_request": 2, "access_requests_waiting": 2, "agent_alert": 2, "module_report": 2} {
+		assert.Equal(t, want, SendEmailArgs{Template: template}.InsertOpts().Priority, template)
+	}
+}
+
 func TestQueueEnqueueTx(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	box := newBox(t, 1)
@@ -199,10 +218,18 @@ func TestQueueEnqueueTx(t *testing.T) {
 		return nil
 	}))
 
-	err = dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error {
-		return q.EnqueueTx(ctx, tx, "a@example.com", "nope", nil)
-	})
-	assert.ErrorContains(t, err, "unknown template")
+	send := map[string]func(context.Context, pgx.Tx, string, string, map[string]string) error{"enqueue": q.EnqueueTx, "rehearse": q.RehearseTx}
+	for name, fn := range send {
+		err = dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error { return fn(ctx, tx, "a@example.com", "nope", nil) })
+		assert.ErrorContains(t, err, "unknown template", name)
+	}
+	queued := func() (n int) {
+		require.NoError(t, dbtest.SystemPool(t, pool).QueryRow(ctx, "SELECT count(*) FROM river_job WHERE kind = 'send_email'").Scan(&n))
+		return n
+	}
+	require.Equal(t, 1, queued(), "control")
+	require.NoError(t, dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error { return q.RehearseTx(ctx, tx, "a@example.com", "invite", data) }))
+	assert.Equal(t, 1, queued(), "a rehearsal queues nothing")
 }
 
 func TestLogMailer(t *testing.T) {

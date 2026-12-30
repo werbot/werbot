@@ -150,7 +150,7 @@ func TestDeleteSecretStoreInUseOrgScoped(t *testing.T) {
 	ctxB := principal.With(context.Background(), pB)
 	gwB := dbtest.Gateway(t, e.pool, orgB, "gw")
 	resB := dbtest.Resource(t, e.pool, orgB, "db", nil)
-	_, err = e.pool.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", gwB, resB)
+	_, err = e.sys.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", gwB, resB)
 	require.NoError(t, err)
 	inB := e.jwt("main")
 	inB.PoolIDs = []uuid.UUID{gwB}

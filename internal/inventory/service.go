@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,24 +24,35 @@ import (
 )
 
 // Service manages the resources of an organization.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct {
+	pool *pgxpool.Pool
+	// FreshFactor refuses a caller without a fresh second factor; a new
+	// console and a changed config of one need it (console_change.go). It is
+	// set before any request is served; nil refuses both. It runs in the
+	// transaction of the change, so it reads the context, never the database.
+	FreshFactor func(context.Context) error
+}
 
 // New creates a Service.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // tx runs fn in orgID as the caller (uuid.Nil without a principal).
-func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(Store, pgx.Tx) error) error {
+func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(*dbq.Queries, pgx.Tx) error) error {
 	p, _ := principal.From(ctx)
 	return dbx.InOrg(ctx, s.pool, orgID, p.UserID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
 
 func audit(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, action string, id uuid.UUID, data map[string]any) error {
+	return auditlog.Write(ctx, tx, eventOf(ctx, orgID, action, id, data))
+}
+
+func eventOf(ctx context.Context, orgID uuid.UUID, action string, id uuid.UUID, data map[string]any) auditlog.Event {
 	e := auditlog.Event{OrgID: &orgID, ActorKind: "system", Action: action,
 		TargetType: "resource", TargetID: id.String(), IP: clientip.From(ctx), Data: data}
 	if p, ok := principal.From(ctx); ok {
 		e.ActorUserID, e.ActorKind = &p.UserID, "user"
 	}
-	return auditlog.Write(ctx, tx, e)
+	return e
 }
 
 // notFound maps no rows and a foreign-key miss (resource of another org) to ErrNotFound,
@@ -53,33 +65,15 @@ func notFound(err error) error {
 		return invalid("preset not found")
 	case errors.Is(err, pgx.ErrNoRows), isForeignKeyViolation(err):
 		return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
+	case isConstraintViolation(err, "resource_subdomain"):
+		return fmt.Errorf("application slug already used in this pool: %w", apperr.ErrAlreadyExists)
 	case isUniqueViolation(err):
 		return fmt.Errorf("resource name already used: %w", apperr.ErrAlreadyExists)
 	}
 	return err
 }
 
-// pickGateway keeps an explicit pool; without one: no pools → NULL,
-// the only pool → it, several → ErrInvalidArgument. The shared lock makes a
-// concurrent first pool wait for this transaction, then take its resource.
-func pickGateway(ctx context.Context, st Store, orgID uuid.UUID, id *uuid.UUID) (*uuid.UUID, error) {
-	if id != nil {
-		return id, nil
-	}
-	if err := st.LockOrgPoolsShared(ctx, orgID); err != nil {
-		return nil, err
-	}
-	ids, err := st.OrgGatewayIDs(ctx, orgID)
-	switch {
-	case err != nil || len(ids) == 0:
-		return nil, err
-	case len(ids) == 1:
-		return &ids[0], nil
-	}
-	return nil, invalid("gateway_id is required")
-}
-
-func (s *Service) get(ctx context.Context, st Store, orgID, id uuid.UUID) (Resource, error) {
+func (s *Service) get(ctx context.Context, st *dbq.Queries, orgID, id uuid.UUID) (Resource, error) {
 	r, err := st.GetResource(ctx, dbq.GetResourceParams{ID: id, OrgID: orgID})
 	if err != nil {
 		return Resource{}, err
@@ -95,7 +89,7 @@ func labelsJSON(m map[string]string) ([]byte, error) {
 	return json.Marshal(m)
 }
 
-func setLabels(ctx context.Context, st Store, orgID, id uuid.UUID, labels map[string]string) error {
+func setLabels(ctx context.Context, st *dbq.Queries, orgID, id uuid.UUID, labels map[string]string) error {
 	if err := st.DeleteLabels(ctx, dbq.DeleteLabelsParams{ResourceID: id, OrgID: orgID}); err != nil {
 		return err
 	}
@@ -108,7 +102,7 @@ func setLabels(ctx context.Context, st Store, orgID, id uuid.UUID, labels map[st
 
 // Create adds a resource of a registered type; Config is validated by the type.
 func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (res Resource, err error) {
-	err = s.tx(ctx, orgID, func(st Store, tx pgx.Tx) (err error) {
+	err = s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) (err error) {
 		res, err = s.createResource(ctx, st, tx, orgID, in)
 		return err
 	})
@@ -116,7 +110,7 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 }
 
 // createResource is Create in tx; the caller maps the error with notFound.
-func (s *Service) createResource(ctx context.Context, st Store, tx pgx.Tx, orgID uuid.UUID, in CreateInput) (Resource, error) {
+func (s *Service) createResource(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID uuid.UUID, in CreateInput) (Resource, error) {
 	t, ok := connector.Lookup(in.Type)
 	if !ok {
 		return Resource{}, invalid("unknown resource type %q", in.Type)
@@ -125,6 +119,9 @@ func (s *Service) createResource(ctx context.Context, st Store, tx pgx.Tx, orgID
 		return Resource{}, err
 	}
 	cfg, err := validateConfig(t, in.Config)
+	if err == nil {
+		err = cmp.Or(checkSubdomain(t, in.Config, in.Name), s.checkConsoleChange(ctx, t))
+	}
 	if err != nil {
 		return Resource{}, err
 	}
@@ -132,7 +129,7 @@ func (s *Service) createResource(ctx context.Context, st Store, tx pgx.Tx, orgID
 	if err != nil {
 		return Resource{}, err
 	}
-	gw, err := pickGateway(ctx, st, orgID, in.GatewayID)
+	gw, err := pickGateway(ctx, st, orgID, t.Name, in.GatewayID)
 	if err != nil {
 		return Resource{}, err
 	}
@@ -162,16 +159,20 @@ func (s *Service) Update(ctx context.Context, orgID uuid.UUID, in UpdateInput) (
 		return Resource{}, err
 	}
 	var res Resource
-	err = s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		cur, err := s.get(ctx, st, orgID, in.ID)
 		if err != nil {
 			return err
 		}
-		cfg, err := updatedConfig(ctx, st, orgID, cur, in.Config)
+		cfg, err := s.updatedConfig(ctx, st, orgID, cur, in.Config)
 		if err != nil {
 			return err
 		}
-		gw, err := pickGateway(ctx, st, orgID, in.GatewayID)
+		t, _ := connector.Lookup(cur.Type) // unregistered: no kinds, no subdomain
+		if err := checkSubdomain(t, cmp.Or(in.Config, cur.Config), in.Name); err != nil {
+			return err
+		}
+		gw, err := pickGateway(ctx, st, orgID, cur.Type, in.GatewayID)
 		if err != nil {
 			return err
 		}
@@ -191,11 +192,12 @@ func (s *Service) Update(ctx context.Context, orgID uuid.UUID, in UpdateInput) (
 	return res, notFound(err)
 }
 
-// updatedConfig validates cfg for the type of cur; nil keeps the stored
-// config. An oauth mcp resource whose url, auth_mode or oauth_client_id
-// changes loses its members' upstream tokens: they belong to the old
-// authorization server and client.
-func updatedConfig(ctx context.Context, st Store, orgID uuid.UUID, cur Resource, cfg proto.Message) ([]byte, error) {
+// updatedConfig validates cfg for the type of cur; nil, or a config equal to
+// the stored one, keeps what is stored, also what a concurrent update stores
+// meanwhile. A changed console passes checkConsoleChange. An oauth mcp
+// resource whose url, auth_mode or oauth_client_id changes loses its members'
+// upstream tokens: they belong to the old authorization server and client.
+func (s *Service) updatedConfig(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, cur Resource, cfg proto.Message) ([]byte, error) {
 	if cfg == nil {
 		return nil, nil
 	}
@@ -204,7 +206,10 @@ func updatedConfig(ctx context.Context, st Store, orgID uuid.UUID, cur Resource,
 		return nil, invalid("resource type %q is no longer registered", cur.Type)
 	}
 	raw, err := validateConfig(t, cfg)
-	if err != nil || !upstreamChanged(cur.Config, cfg) {
+	if err != nil || proto.Equal(cur.Config, cfg) {
+		return nil, err
+	}
+	if err := s.checkConsoleChange(ctx, t); err != nil || !upstreamChanged(cur.Config, cfg) {
 		return raw, err
 	}
 	return raw, st.DeleteMCPUpstreamTokens(ctx, dbq.DeleteMCPUpstreamTokensParams{ResourceID: cur.ID, OrgID: orgID})
@@ -221,7 +226,7 @@ func upstreamChanged(old, next proto.Message) bool {
 
 // Delete removes a resource with everything that hangs on it.
 func (s *Service) Delete(ctx context.Context, orgID, id uuid.UUID) error {
-	return notFound(s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	return notFound(s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		n, err := st.DeleteResource(ctx, dbq.DeleteResourceParams{ID: id, OrgID: orgID})
 		if err != nil {
 			return err
@@ -236,7 +241,7 @@ func (s *Service) Delete(ctx context.Context, orgID, id uuid.UUID) error {
 // Get returns one resource of the organization.
 func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (Resource, error) {
 	var res Resource
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) (err error) {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) (err error) {
 		res, err = s.get(ctx, st, orgID, id)
 		return err
 	})
@@ -249,7 +254,7 @@ func (s *Service) list(ctx context.Context, orgID uuid.UUID, gatewayID *uuid.UUI
 		return nil, err
 	}
 	var out []Resource
-	err = s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err = s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListResources(ctx, dbq.ListResourcesParams{OrgID: orgID, GatewayID: gatewayID, LabelFilter: raw})
 		for _, r := range rows {
 			res, cerr := toResource(dbq.GetResourceRow(r))
@@ -266,23 +271,4 @@ func (s *Service) list(ctx context.Context, orgID uuid.UUID, gatewayID *uuid.UUI
 // List returns resources by name, only those carrying every label of labelFilter.
 func (s *Service) List(ctx context.Context, orgID uuid.UUID, labelFilter map[string]string) ([]Resource, error) {
 	return s.list(ctx, orgID, nil, labelFilter)
-}
-
-// ResourcesForGateway returns the resources served by gatewayID.
-func (s *Service) ResourcesForGateway(ctx context.Context, orgID, gatewayID uuid.UUID) ([]Resource, error) {
-	return s.list(ctx, orgID, &gatewayID, nil)
-}
-
-// OwnedBy reports whether resourceID is served by the pool gatewayID and, if
-// it is, the resource type from its row.
-func (s *Service) OwnedBy(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID) (typ string, ok bool, err error) {
-	p, _ := principal.From(ctx)
-	err = dbx.ReadInOrg(s.pool, orgID, p.UserID, func(r *dbx.Read) (err error) {
-		typ, err = newStore(r).ResourceTypeOwnedBy(ctx, dbq.ResourceTypeOwnedByParams{ID: resourceID, OrgID: orgID, GatewayID: &gatewayID})
-		return err
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	return typ, err == nil, err
 }

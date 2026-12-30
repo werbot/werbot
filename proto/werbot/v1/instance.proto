@@ -1,0 +1,157 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "werbot/v1/audit.proto";
+
+// The installation: its organizations, settings, audit events and user
+// accounts. Every method is for instance admins; the role in an organization
+// gives no access. The answers carry metadata of organizations, never their
+// data.
+service InstanceService {
+  // Lists the organizations, oldest first.
+  rpc ListOrganizations(ListOrganizationsRequest) returns (ListOrganizationsResponse);
+  // Creates an organization and invites its owner by email. The caller does
+  // not become a member.
+  rpc CreateOrganization(InstanceServiceCreateOrganizationRequest) returns (InstanceServiceCreateOrganizationResponse);
+  // Suspends an organization, which then only shows its data, or blocks it
+  // (close_reading), which closes reading too. Signs everybody out of it.
+  // FailedPrecondition when it is in that state already or marked for deletion.
+  // The three methods that change a state need a fresh second factor.
+  rpc SuspendOrganization(SuspendOrganizationRequest) returns (SuspendOrganizationResponse);
+  // Makes a suspended, blocked or deleted organization active again. FailedPrecondition
+  // once its data is being removed.
+  rpc ResumeOrganization(ResumeOrganizationRequest) returns (ResumeOrganizationResponse);
+  // Marks an active, suspended or blocked organization for deletion, as its owner does
+  // (OrganizationService.DeleteOrganization); its owner cannot restore it.
+  rpc DeleteOrganization(InstanceServiceDeleteOrganizationRequest) returns (InstanceServiceDeleteOrganizationResponse);
+  rpc GetInstanceSettings(GetInstanceSettingsRequest) returns (GetInstanceSettingsResponse);
+  rpc UpdateInstanceSettings(UpdateInstanceSettingsRequest) returns (UpdateInstanceSettingsResponse);
+  // Lists the audit events that belong to no organization, newest first.
+  rpc ListInstanceAudit(ListInstanceAuditRequest) returns (ListInstanceAuditResponse);
+  // Deletes a user account in every organization. FailedPrecondition for the
+  // sole owner of an organization and for the last instance admin.
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse);
+  // Lists the instance admins, the oldest account first. This method and the next
+  // one need a browser session.
+  rpc ListInstanceAdmins(ListInstanceAdminsRequest) returns (ListInstanceAdminsResponse);
+  // Takes the right of an instance admin away, also from the caller; no method gives
+  // it. It ends the support access of that person and the requests for one that wait.
+  // The memberships and sessions of that person stay. It needs a fresh second factor.
+  // NotFound: no instance admin has the id. FailedPrecondition: no other instance
+  // admin could manage the installation.
+  rpc RemoveInstanceAdmin(RemoveInstanceAdminRequest) returns (RemoveInstanceAdminResponse);
+}
+
+message InstanceOrganization {
+  string id = 1;
+  string name = 2;
+  string state = 3; // "active", "suspended", "blocked" or "pending_deletion"
+  google.protobuf.Timestamp created_at = 4;
+  string parent_id = 5; // as Organization.parent_id
+  int64 members = 6;
+  int64 active_30d = 7; // people active in the organization on the last 30 UTC days, today included
+}
+
+message InstanceSettings {
+  // Who may create an organization: "admins" (instance admins) or "users"
+  // (every signed-in user).
+  string org_creation = 1;
+}
+
+message ListOrganizationsRequest {
+  int32 page = 1 [(buf.validate.field).int32 = {gte: 0, lte: 10000000}];
+  int32 page_size = 2 [(buf.validate.field).int32.gte = 0]; // 0: 50; above 200 is clamped to 200
+}
+message ListOrganizationsResponse {
+  repeated InstanceOrganization organizations = 1;
+  int32 next_page = 2; // 0: no further pages
+}
+
+message InstanceServiceCreateOrganizationRequest {
+  string name = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
+  string owner_email = 2 [(buf.validate.field).string = {email: true, max_len: 254}];
+}
+message InstanceServiceCreateOrganizationResponse {
+  InstanceOrganization organization = 1;
+}
+
+message SuspendOrganizationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+  // Nobody reads or exports the data of the organization either: its state is
+  // "blocked", not "suspended". Without it a blocked organization becomes
+  // suspended and can be read again.
+  bool close_reading = 2;
+}
+message SuspendOrganizationResponse {}
+
+message ResumeOrganizationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message ResumeOrganizationResponse {}
+
+message InstanceServiceDeleteOrganizationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message InstanceServiceDeleteOrganizationResponse {
+  google.protobuf.Timestamp purge_after = 1; // as in OrganizationService.DeleteOrganization
+}
+
+message GetInstanceSettingsRequest {}
+message GetInstanceSettingsResponse {
+  InstanceSettings settings = 1;
+}
+
+message UpdateInstanceSettingsRequest {
+  InstanceSettings settings = 1 [(buf.validate.field).required = true];
+  // Field names of settings to write, e.g. "org_creation".
+  google.protobuf.FieldMask update_mask = 2 [(buf.validate.field).required = true];
+}
+message UpdateInstanceSettingsResponse {
+  InstanceSettings settings = 1;
+}
+
+message ListInstanceAuditRequest {
+  // A domain ("instance") matches every "instance.*"; a full action matches itself.
+  string action = 1 [(buf.validate.field).string.max_len = 64];
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+  int32 page = 4 [(buf.validate.field).int32 = {gte: 0, lte: 10000000}];
+  int32 page_size = 5 [(buf.validate.field).int32.gte = 0]; // 0: 50; above 200 is clamped to 200
+}
+message ListInstanceAuditResponse {
+  repeated AuditEvent events = 1;
+  int32 next_page = 2; // 0: no further pages
+}
+
+message DeleteUserRequest {
+  string email = 1 [(buf.validate.field).string = {email: true, max_len: 254}];
+}
+message DeleteUserResponse {}
+
+message InstanceAdmin {
+  string id = 1;
+  string name = 2;
+  string login = 3;
+  string email = 4;
+  // Whether this person could manage the installation alone. That takes an enabled
+  // membership in an organization that is not being deleted, and there a sign-in with a
+  // password or a verified email domain.
+  bool can_manage = 5;
+}
+
+message ListInstanceAdminsRequest {
+  int32 page = 1 [(buf.validate.field).int32 = {gte: 0, lte: 10000000}];
+  int32 page_size = 2 [(buf.validate.field).int32.gte = 0]; // 0: 50; above 200 is clamped to 200
+}
+message ListInstanceAdminsResponse {
+  repeated InstanceAdmin admins = 1;
+  int32 next_page = 2; // 0: no further pages
+}
+
+message RemoveInstanceAdminRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message RemoveInstanceAdminResponse {}

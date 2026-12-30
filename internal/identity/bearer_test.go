@@ -175,7 +175,7 @@ func TestBearerStoreFailureUnavailable(t *testing.T) {
 	mux.HandleFunc("/whoami", whoamiHandler)
 	srv := httptest.NewServer(Middleware(s.svc, s.prov)(mux)) // built after the logger is set
 	t.Cleanup(srv.Close)
-	s.pool.Close() // the cli_session lookup now fails with a store error, not "no session"
+	s.svc.pool.Close() // the cli_session lookup now fails with a store error, not "no session"
 
 	auth := werbotv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
 	_, err := auth.GetSession(context.Background(), bearer(&werbotv1.GetSessionRequest{}, tr.AccessToken))
@@ -184,6 +184,47 @@ func TestBearerStoreFailureUnavailable(t *testing.T) {
 	assert.False(t, ok, "other paths are served without a subject")
 	assert.Contains(t, logs.String(), "session lookup failed")
 	assert.NotContains(t, logs.String(), tr.AccessToken, "the token never reaches the log")
+}
+
+// TestRelayStoreFailureUnavailable: a failed lookup on the SSH relay answers
+// 503 and stops there, because an agent run takes 401 as final; a bad token
+// still reaches the handler without a subject.
+func TestRelayStoreFailureUnavailable(t *testing.T) {
+	s := newCLIStand(t)
+	org := seedOrg(t, s.pool, "Acme")
+	tr := s.cliLogin(t, org, seedUser(t, s.pool, org, "alice", principal.RoleOwner))
+	var logs bytes.Buffer
+	s.svc.cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	var reached, subject bool
+	h := Middleware(s.svc, s.prov)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, subject = principal.From(r.Context())
+		reached = true
+	}))
+	const relay = "/v1/ssh/0b2c8a52-6b0e-4a0e-9a3b-0d7f8a1f4c11"
+	get := func(path, token string) *httptest.ResponseRecorder {
+		reached, subject = false, false
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	get(relay, tr.AccessToken)
+	assert.True(t, reached && subject, "a valid token reaches the handler with its subject")
+	get(relay, "garbage")
+	assert.True(t, reached && !subject, "a bad token reaches the handler without a subject")
+
+	s.svc.pool.Close() // the cli_session lookup now fails with a store error, not "no session"
+	rec := get(relay, tr.AccessToken)
+	assert.False(t, reached, "the request stops in the middleware")
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Equal(t, "try again later\n", rec.Body.String())
+	assert.Contains(t, logs.String(), "session lookup failed")
+	for _, path := range []string{"/spa", "/v1/other", "/v1/sshx"} {
+		get(path, tr.AccessToken)
+		assert.True(t, reached && !subject, path+" is served without a subject")
+	}
 }
 
 func TestRemovedMemberBearerFails(t *testing.T) {

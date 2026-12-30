@@ -109,7 +109,12 @@ func (e *sshEnv) serve(t *testing.T, f *sshFront, ln net.Listener) string {
 }
 
 func (e *sshEnv) dial(user string, signers ...gossh.Signer) (*gossh.Client, error) {
-	return gossh.Dial("tcp", e.addr, &gossh.ClientConfig{User: user, Auth: []gossh.AuthMethod{gossh.PublicKeys(signers...)},
+	return e.dialAs("", user, signers...)
+}
+
+// dialAs is dial with version as the version string of the client, "" for the default.
+func (e *sshEnv) dialAs(version, user string, signers ...gossh.Signer) (*gossh.Client, error) {
+	return gossh.Dial("tcp", e.addr, &gossh.ClientConfig{ClientVersion: version, User: user, Auth: []gossh.AuthMethod{gossh.PublicKeys(signers...)},
 		HostKeyCallback: gossh.FixedHostKey(e.host.PublicKey()), Timeout: 5 * time.Second})
 }
 

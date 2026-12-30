@@ -1,0 +1,12 @@
+{{define "content"}}<p>Some gateways of <strong>{{.org}}</strong> run an old Werbot version.</p>
+{{if .refused}}<p><strong>Refused now.</strong> This server accepts only gateways of {{.minimum}} or newer. It refuses these when they connect, so the resources behind them cannot be reached through them. A gateway that is connected now works until it reconnects, for example after a restart.</p>
+<ul>{{range lines .refused}}
+<li>{{.}}</li>{{end}}
+</ul>
+{{end}}{{if .working}}<p><strong>Still working.</strong> These gateways connect today. The next minor release of this server will refuse them.</p>
+<ul>{{range lines .working}}
+<li>{{.}}</li>{{end}}
+</ul>
+{{end}}<p>Update each of them to Werbot {{.server}}. The version shown is the one a gateway last reported to the server.</p>
+<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Review gateways</a></p>
+{{end}}

@@ -36,7 +36,7 @@ func TestSnapshotExpirationsAndLockMode(t *testing.T) {
 	ctx := context.Background()
 	f.Grant(t, s.pool, f.MemberID, f.ResourceID, 2*time.Hour)
 	l := f.Lock(t, s.pool, "user", &f.OtherMemberID)
-	_, err := s.pool.Exec(ctx, "UPDATE lock SET expires_at = now() + interval '1 hour' WHERE id = $1", l)
+	_, err := s.sys.Exec(ctx, "UPDATE lock SET expires_at = now() + interval '1 hour' WHERE id = $1", l)
 	require.NoError(t, err)
 	f.Lock(t, s.pool, "resource", &f.ResourceID) // no expiry: no entry
 
@@ -49,7 +49,7 @@ func TestSnapshotExpirationsAndLockMode(t *testing.T) {
 	assert.Equal(t, pol.Expirations(), first.GetExpirations(), "ascending: the lock before the grant")
 	assert.Equal(t, "best_effort", first.GetLockMode())
 
-	_, err = s.pool.Exec(ctx, "UPDATE org_setting SET lock_mode = 'strict' WHERE org_id = $1", f.OrgID)
+	_, err = s.sys.Exec(ctx, "UPDATE org_setting SET lock_mode = 'strict' WHERE org_id = $1", f.OrgID)
 	require.NoError(t, err)
 	second, err := b.Org(ctx, f.OrgID)
 	require.NoError(t, err)
@@ -103,6 +103,7 @@ func (fixedSettings) AccessSettings(context.Context, uuid.UUID) (access.Settings
 // stream: Decide -> NOTIFY werbot_approval_decided -> listenNotify -> Hub.
 func TestApprovalNotifyReachesStream(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	httpAddr := freeAddr(t)
 	cfg := config.Config{HTTPAddr: httpAddr, GatewayAddr: freeAddr(t), Env: "development", PublicURL: "http://" + httpAddr, WebEmbedded: true}
 	startServe(t, cfg, pool, nil, fstest.MapFS{}, slog.New(slog.DiscardHandler))
@@ -124,7 +125,7 @@ func TestApprovalNotifyReachesStream(t *testing.T) {
 		Name: "web", Type: "echo", GatewayId: gwID, Config: cfgAny}))
 	require.NoError(t, err)
 	var org, owner uuid.UUID
-	require.NoError(t, pool.QueryRow(ctx, "SELECT org_id, user_id FROM membership WHERE role = 'owner'").Scan(&org, &owner))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT org_id, user_id FROM membership WHERE role = 'owner'").Scan(&org, &owner))
 	member := dbtest.User(t, pool, org, principal.RoleMember)
 
 	sctx, cancel := context.WithCancel(ctx)

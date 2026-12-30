@@ -21,6 +21,7 @@ type fakeApprovals struct {
 	statuses []string
 	requests []approvalRequest
 	gets     []time.Time // when GetApproval was called
+	answered func()      // called with each answer of RequestApproval, when set
 }
 
 func (f *fakeControl) RequestApproval(_ context.Context, r approvalRequest) (approvalTicket, error) {
@@ -39,6 +40,9 @@ func (f *fakeControl) SubscribeApproval(id string) (<-chan struct{}, func()) {
 }
 
 func (a *fakeApprovals) request(r approvalRequest) (approvalTicket, error) {
+	if a.answered != nil {
+		defer a.answered()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.requests = append(a.requests, r)

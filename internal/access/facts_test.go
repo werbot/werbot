@@ -15,7 +15,9 @@ import (
 // deny adds a session.deny audit row of user in the organization of f, ago before now.
 func deny(t *testing.T, e *ctxEnv, user uuid.UUID, ago string) {
 	t.Helper()
-	_, err := e.pool.Exec(bg, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, created_at)
+	_, err := e.pool.Exec(bg, "SELECT werbot_month_partitions('audit_event', now() - $1::interval, now())", ago)
+	require.NoError(t, err)
+	_, err = e.pool.Exec(bg, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, created_at)
 		VALUES ($1, $2, 'user', 'session.deny', now() - $3::interval)`, e.f.OrgID, user, ago)
 	require.NoError(t, err)
 }
@@ -73,8 +75,8 @@ func TestApprovalFacts(t *testing.T) {
 func TestApprovalFactsPlan(t *testing.T) {
 	pe := newPlanEnv(t)
 	pc := &testContext{name: "risk", attrs: map[string]any{}}
-	svc := access.New(pe.pool, pe.q, pe.set, access.Config{WebURL: "https://werbot.test", Plans: pe.plans, EvalCondition: fakeEval})
-	svc.AddPolicyContext(pc, func() bool { return true }, func() {})
+	svc := access.New(pe.app, pe.q, pe.set, access.Config{WebURL: "https://werbot.test", Plans: pe.plans, EvalCondition: fakeEval})
+	svc.AddPolicyContext(pc, always, func() {})
 	dbtest.Resource(t, pe.pool, pe.f.OrgID, "db", map[string]string{"team": "db"})
 	_, err := pe.pool.Exec(bg, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action) VALUES ($1, $2, 'user', 'session.deny')`,
 		pe.f.OrgID, pe.f.MemberID)

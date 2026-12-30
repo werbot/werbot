@@ -1,13 +1,14 @@
 -- name: ListMembers :many
 -- Every enabled member of the organization with role, email, login and
--- teams: a disabled member neither approves nor gets mail.
-SELECT m.user_id, m.role, u.email, u.login,
+-- teams: a disabled member neither approves nor gets mail, nor does one whose
+-- access has expired. support marks a temporary member of support.
+SELECT m.user_id, m.role, u.email, u.login, (m.support_request_id IS NOT NULL)::bool AS support,
     coalesce(array_agg(tm.team_id ORDER BY tm.team_id) FILTER (WHERE tm.team_id IS NOT NULL), '{}')::uuid[] AS team_ids
 FROM membership m
 JOIN users u ON u.id = m.user_id
 LEFT JOIN team_member tm ON tm.org_id = m.org_id AND tm.user_id = m.user_id
-WHERE m.org_id = @org_id AND m.disabled_at IS NULL
-GROUP BY m.user_id, m.role, u.email, u.login
+WHERE m.org_id = @org_id AND m.disabled_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+GROUP BY m.org_id, m.user_id, u.id
 ORDER BY m.user_id;
 
 -- name: ListTargets :many
@@ -61,6 +62,12 @@ WHERE id = @id AND org_id = @org_id AND requester_user_id = @requester_user_id A
   AND (sqlc.narg(agent_run_id)::uuid IS NULL OR agent_run_id = sqlc.narg(agent_run_id)::uuid)
 RETURNING id;
 
+-- name: LockRequester :exec
+-- The requester before the approval, which locks the membership: a break-glass
+-- grant refers to the user too (created_by), and the deletion of an account
+-- locks the user, then the membership.
+SELECT id FROM users WHERE id = @id FOR KEY SHARE;
+
 -- name: CreateGrants :many
 -- One grant per resource; a break-glass grant needs a review.
 INSERT INTO access_grant (org_id, approval_id, user_id, resource_id, expires_at, break_glass, needs_review, created_by)
@@ -93,6 +100,10 @@ WHERE org_id = @org_id AND kind = 'command' AND gateway_instance_id = @gateway_i
   AND status IN ('approved', 'denied') AND decided_at > @since::timestamptz
 ORDER BY decided_at, id;
 
+-- name: LockCommand :exec
+-- One call at a time looks for the approval of a command or opens it.
+SELECT pg_advisory_xact_lock(hashtextextended(@lock_key::text, 0));
+
 -- name: ReuseCommandApproval :one
 -- The latest approval of the same command on the same resource by the same
 -- requester and agent run (none: a person), pending within its deadline and
@@ -123,7 +134,8 @@ WITH expired AS (
     RETURNING id, org_id, kind, step, requester_user_id, resource_id, label_selector
 )
 SELECT e.id, e.org_id, e.kind, e.step, e.label_selector, e.requester_user_id, u.email AS requester_email,
-    coalesce(r.name, '')::text AS resource_name
+    coalesce(r.name, '')::text AS resource_name,
+    EXISTS (SELECT 1 FROM organization o WHERE o.id = e.org_id AND o.state = 'blocked') AS org_blocked
 FROM expired e
 JOIN users u ON u.id = e.requester_user_id
 LEFT JOIN resource r ON r.id = e.resource_id AND r.org_id = e.org_id

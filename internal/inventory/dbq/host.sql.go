@@ -379,6 +379,7 @@ func (q *Queries) ListSSHHosts(ctx context.Context, orgID uuid.UUID) ([]ListSSHH
 const lockExpiringSSHHosts = `-- name: LockExpiringSSHHosts :many
 SELECT id, org_id, hostname, cert_expires_at FROM ssh_host
 WHERE revoked_at IS NULL AND cert_expires_at > now()
+  AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = ssh_host.org_id AND o.state = 'blocked')
   AND cert_expires_at <= now() + make_interval(secs => $1::float8)
   AND expiry_notice_for IS DISTINCT FROM cert_expires_at
 ORDER BY org_id, cert_expires_at, hostname
@@ -394,7 +395,8 @@ type LockExpiringSSHHostsRow struct {
 
 // Live hosts whose certificate expires within the window and whose expiry
 // was not noticed yet, across all organizations (G6). The lock makes a
-// concurrent run wait and then skip the rows this one noticed.
+// concurrent run wait and then skip the rows this one noticed. A blocked
+// organization hears of its hosts when it is not blocked any more.
 func (q *Queries) LockExpiringSSHHosts(ctx context.Context, windowSeconds float64) ([]LockExpiringSSHHostsRow, error) {
 	rows, err := q.db.Query(ctx, lockExpiringSSHHosts, windowSeconds)
 	if err != nil {
@@ -570,10 +572,11 @@ const orgManagerEmails = `-- name: OrgManagerEmails :many
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = $1 AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
+WHERE m.org_id = $1 AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL AND m.support_request_id IS NULL
 ORDER BY u.email
 `
 
+// The enabled owners and admins, without support.
 func (q *Queries) OrgManagerEmails(ctx context.Context, orgID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, orgManagerEmails, orgID)
 	if err != nil {

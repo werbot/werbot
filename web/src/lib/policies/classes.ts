@@ -1,13 +1,14 @@
 import type { LabelColor } from '#lib/ui/index.js';
 import { m } from '#lib/paraglide/messages.js';
 
-export const CLASSES = ['read', 'write', 'destructive', 'privilege', 'secrets', 'egress', 'opaque'] as const;
+export const CLASSES = ['read', 'write', 'destructive', 'privilege', 'admin', 'secrets', 'egress', 'opaque'] as const;
 export type CommandClass = (typeof CLASSES)[number];
 const colors: Record<CommandClass, LabelColor> = {
 	read: 'coolgrey',
 	write: 'blue',
 	destructive: 'red',
 	privilege: 'red',
+	admin: 'red',
 	secrets: 'orange',
 	egress: 'orange',
 	opaque: 'orange'
@@ -18,6 +19,7 @@ const labels: Record<CommandClass, () => string> = {
 	write: m.class_write,
 	destructive: m.class_destructive,
 	privilege: m.class_privilege,
+	admin: m.class_admin,
 	secrets: m.class_secrets,
 	egress: m.class_egress,
 	opaque: m.class_opaque

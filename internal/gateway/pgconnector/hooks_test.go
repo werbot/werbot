@@ -29,8 +29,16 @@ func warm(t testing.TB) {
 // testPDP decides with rule and records the classes of every request.
 type testPDP struct {
 	mu      sync.Mutex
+	version string
 	rule    func(gateway.AccessRequest) gateway.Decision
 	classes [][]string
+}
+
+// set changes the snapshot: a new version with rule.
+func (p *testPDP) set(rule func(gateway.AccessRequest) gateway.Decision) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.version, p.rule = p.version+"+", rule
 }
 
 func (p *testPDP) Decide(r gateway.AccessRequest) gateway.Decision {
@@ -40,7 +48,11 @@ func (p *testPDP) Decide(r gateway.AccessRequest) gateway.Decision {
 	return p.rule(r)
 }
 
-func (*testPDP) Version() string { return "v1" }
+func (p *testPDP) Version() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.version
+}
 
 func (*testPDP) QueryProfile(gateway.AccessRequest) gateway.QueryProfile {
 	return gateway.QueryProfile{Rules: true}

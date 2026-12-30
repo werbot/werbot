@@ -146,6 +146,18 @@ func TestLoadLocalPoolAllowLoopback(t *testing.T) {
 	assert.ErrorContains(t, err, "WERBOT_LOCAL_POOL_ALLOW_LOOPBACK")
 }
 
+func TestLoadOutbound(t *testing.T) {
+	for v, off := range map[string]bool{"": false, "on": false, "off": true} {
+		c, err := config.Load(base(map[string]string{"WERBOT_OUTBOUND": v}))
+		require.NoError(t, err, v)
+		assert.Equal(t, off, c.OutboundOff, v)
+	}
+	for _, v := range []string{"false", "OFF", "0", " off"} {
+		_, err := config.Load(base(map[string]string{"WERBOT_OUTBOUND": v}))
+		assert.ErrorContains(t, err, "WERBOT_OUTBOUND", v)
+	}
+}
+
 func TestLoadMetricsAddr(t *testing.T) {
 	c, err := config.Load(base(map[string]string{"WERBOT_METRICS_ADDR": "127.0.0.1:9090"}))
 	require.NoError(t, err)

@@ -3,17 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { choose } from './support/select';
 import { BOB, loginAsOwner, loginWithNext } from './support/auth';
-import { rpc } from './support/rpc';
+import { removeFactors, rpc } from './support/rpc';
 import { totp } from './support/totp';
 import { addVirtualAuthenticator } from './support/webauthn';
-
-const FACTORS = 'werbot.v1.MFAService';
-
-// Removes every factor the signed-in user has, so later specs sign in with a password alone.
-async function removeFactors(page: Page) {
-	const { factors = [] } = await rpc(page, `${FACTORS}/ListFactors`, {});
-	for (const f of factors) await rpc(page, `${FACTORS}/DeleteFactor`, { id: f.id });
-}
 
 async function logout(page: Page) {
 	await rpc(page, 'werbot.v1.AuthService/Logout', {});
@@ -147,6 +139,9 @@ test.describe.serial('mfa', () => {
 		const login = await anon.newPage();
 		await login.goto('/login?error=oidc');
 		await expect(login.getByText(en.auth_oidc_failed)).toBeVisible();
+		// the only organization offers its provider for any email, after the email step
+		await login.getByLabel(en.field_email, { exact: true }).fill('someone@example.com');
+		await login.getByRole('button', { name: en.auth_email_continue, exact: true }).click();
 		await expect(login.getByRole('button', { name: en.auth_sso_with.replace('{name}', 'E2E IdP') })).toBeVisible();
 		await anon.close();
 

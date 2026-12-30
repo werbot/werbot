@@ -121,8 +121,8 @@ export type GetLicenseResponse = Message<"werbot.v1.GetLicenseResponse"> & {
   license?: License | undefined;
 
   /**
-   * The caller may set and delete the license: an owner of the
-   * installation's first organization.
+   * Always true: every caller GetLicense admits may set and delete the
+   * license.
    *
    * @generated from field: bool can_manage = 2;
    */
@@ -197,9 +197,8 @@ export const DeleteLicenseResponseSchema: GenMessage<DeleteLicenseResponse> = /*
   messageDesc(file_werbot_v1_license, 7);
 
 /**
- * The Werbot Enterprise license of the installation. GetLicense: any owner;
- * SetLicense and DeleteLicense: owners of the installation's first
- * organization, with a fresh second factor.
+ * The Werbot Enterprise license of the installation, for instance admins
+ * only; SetLicense and DeleteLicense need a fresh second factor.
  *
  * @generated from service werbot.v1.LicenseService
  */

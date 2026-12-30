@@ -33,7 +33,7 @@ func TestExportRescuesCrashedJob(t *testing.T) {
 	res, err := client.Insert(ctx, ExportArgs{Org: e.org, SinkID: sink}, nil)
 	require.NoError(t, err)
 	// the replica that took it died a moment past the rescue threshold
-	_, err = e.pool.Exec(ctx, `UPDATE river_job SET state = 'running', attempt = 1, attempted_by = '{dead-replica}',
+	_, err = e.sys.Exec(ctx, `UPDATE river_job SET state = 'running', attempt = 1, attempted_by = '{dead-replica}',
 		attempted_at = now() - $2::interval WHERE id = $1`, res.Job.ID, (jobs.RescueStuckJobsAfter + time.Minute).String())
 	require.NoError(t, err)
 

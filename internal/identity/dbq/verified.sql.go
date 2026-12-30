@@ -11,6 +11,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const getEmailProof = `-- name: GetEmailProof :one
+SELECT email, (email_verified_at IS NOT NULL)::bool AS proved FROM users WHERE id = $1
+`
+
+type GetEmailProofRow struct {
+	Email  string
+	Proved bool
+}
+
+// The user's email and whether the person proved it.
+func (q *Queries) GetEmailProof(ctx context.Context, id uuid.UUID) (GetEmailProofRow, error) {
+	row := q.db.QueryRow(ctx, getEmailProof, id)
+	var i GetEmailProofRow
+	err := row.Scan(&i.Email, &i.Proved)
+	return i, err
+}
+
 const markEmailVerified = `-- name: MarkEmailVerified :exec
 UPDATE users SET email_verified_at = now() WHERE id = $1 AND email = $2
 `
@@ -28,7 +45,8 @@ func (q *Queries) MarkEmailVerified(ctx context.Context, arg MarkEmailVerifiedPa
 
 const userByVerifiedEmail = `-- name: UserByVerifiedEmail :one
 SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = $1 AND m.disabled_at IS NULL AND lower(u.email) = $2 AND u.email_verified_at IS NOT NULL
+WHERE m.org_id = $1 AND m.disabled_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+    AND lower(u.email) = $2 AND u.email_verified_at IS NOT NULL
 `
 
 type UserByVerifiedEmailParams struct {

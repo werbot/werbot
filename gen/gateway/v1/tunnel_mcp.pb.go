@@ -25,9 +25,12 @@ const (
 // ReportMCPToolsRequest reports the tools an mcp resource of the caller's pool
 // lists: a new tool is pinned approved, a changed one is blocked.
 type ReportMCPToolsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	Tools         []*MCPTool             `protobuf:"bytes,2,rep,name=tools,proto3" json:"tools,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	Tools      []*MCPTool             `protobuf:"bytes,2,rep,name=tools,proto3" json:"tools,omitempty"`
+	// the session that listed the tools: one of the calling instance on
+	// resource_id; empty from an older gateway
+	SessionId     string `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -74,6 +77,13 @@ func (x *ReportMCPToolsRequest) GetTools() []*MCPTool {
 		return x.Tools
 	}
 	return nil
+}
+
+func (x *ReportMCPToolsRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
 }
 
 // MCPTool is one tool as the upstream server lists it.
@@ -277,11 +287,13 @@ var File_gateway_v1_tunnel_mcp_proto protoreflect.FileDescriptor
 const file_gateway_v1_tunnel_mcp_proto_rawDesc = "" +
 	"\n" +
 	"\x1bgateway/v1/tunnel_mcp.proto\x12\n" +
-	"gateway.v1\x1a\x1bbuf/validate/validate.proto\"x\n" +
+	"gateway.v1\x1a\x1bbuf/validate/validate.proto\"\xa4\x01\n" +
 	"\x15ReportMCPToolsRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x124\n" +
-	"\x05tools\x18\x02 \x03(\v2\x13.gateway.v1.MCPToolB\t\xbaH\x06\x92\x01\x03\x10\xe8\aR\x05tools\"\xe6\x01\n" +
+	"\x05tools\x18\x02 \x03(\v2\x13.gateway.v1.MCPToolB\t\xbaH\x06\x92\x01\x03\x10\xe8\aR\x05tools\x12*\n" +
+	"\n" +
+	"session_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\tsessionId\"\xe6\x01\n" +
 	"\aMCPTool\x122\n" +
 	"\x04name\x18\x01 \x01(\tB\x1e\xbaH\x1br\x192\x17^[A-Za-z0-9_.-]{1,128}$R\x04name\x12\x1b\n" +
 	"\x04hash\x18\x02 \x01(\fB\a\xbaH\x04z\x02h R\x04hash\x12+\n" +

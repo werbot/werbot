@@ -22,6 +22,22 @@ import (
 // terminateWithin bounds the end of a terminated session after the RPC.
 const terminateWithin = 2 * time.Second
 
+// terminateTime asks the server to end session sid with reason and returns the
+// time from that call until closed, which waits for the user's side to end,
+// returned. alice logs in before the clock starts: the password hash is no part
+// of the promise, and on a busy machine it alone takes longer than the end of
+// the session.
+func (s *stack) terminateTime(t *testing.T, sid uuid.UUID, reason string, closed func()) time.Duration {
+	t.Helper()
+	api := s.sessionsAPI(t)
+	start := time.Now()
+	_, err := api.TerminateSession(context.Background(), connect.NewRequest(&werbotv1.TerminateSessionRequest{
+		Id: sid.String(), Reason: reason}))
+	require.NoError(t, err)
+	closed()
+	return time.Since(start)
+}
+
 func TestE2EWebTerminal(t *testing.T) {
 	s := startStack(t)
 	srv := s.sshReady(t, "srv")
@@ -35,7 +51,7 @@ func TestE2EWebTerminal(t *testing.T) {
 	_, reason := sessionEnd(t, s.pool, uuid.MustParse(s.alice), srv)
 	assert.Equal(t, "closed", reason)
 	var front, kind, ip string
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT front, kind, host(client_ip) FROM session WHERE id = $1",
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT front, kind, host(client_ip) FROM session WHERE id = $1",
 		sid).Scan(&front, &kind, &ip))
 	assert.Equal(t, []string{"web", "terminal", "127.0.0.1"}, []string{front, kind, ip})
 	assert.Contains(t, s.recording(t, sid.String()), "echo hi", "the web session is recorded and verified")
@@ -152,10 +168,8 @@ func TestE2ETerminate(t *testing.T) {
 	sid := s.liveSession(t, "ssh", box)
 
 	const why = "maintenance window e2e"
-	start := time.Now()
-	require.NoError(t, s.terminate(t, sid, why))
-	assert.Equal(t, -1, c.close(), "a gateway cut has no exit status")
-	assert.Less(t, time.Since(start), terminateWithin)
+	took := s.terminateTime(t, sid, why, func() { assert.Equal(t, -1, c.close(), "a gateway cut has no exit status") })
+	assert.Less(t, took, terminateWithin)
 	assert.Contains(t, c.out.String(), "Session closed: terminated")
 	assert.NotContains(t, c.out.String(), why)
 
@@ -176,11 +190,11 @@ func TestE2ETerminateWebSession(t *testing.T) {
 	w.expect("echo ready")
 	sid := s.liveSession(t, "web", srv)
 
-	start := time.Now()
-	require.NoError(t, s.terminate(t, sid, "e2e"))
-	code, _ := w.closeStatus()
-	assert.Less(t, time.Since(start), terminateWithin)
-	assert.Equal(t, websocket.StatusNormalClosure, code)
+	took := s.terminateTime(t, sid, "e2e", func() {
+		code, _ := w.closeStatus()
+		assert.Equal(t, websocket.StatusNormalClosure, code)
+	})
+	assert.Less(t, took, terminateWithin)
 	assert.Contains(t, w.out.String(), "Session closed: terminated")
 	_, reason := sessionEnd(t, s.pool, uuid.MustParse(s.alice), srv)
 	assert.Equal(t, "terminated", reason)
@@ -222,10 +236,8 @@ func TestE2ELiveObserveConsole(t *testing.T) {
 	w.expect("\r\nhi\r\n")
 	w.expect("alice@srv:~$ ")
 
-	start := time.Now()
-	require.NoError(t, s.terminate(t, sid, "e2e"))
-	assert.Equal(t, -1, c.close())
-	assert.Less(t, time.Since(start), terminateWithin)
+	took := s.terminateTime(t, sid, "e2e", func() { assert.Equal(t, -1, c.close()) })
+	assert.Less(t, took, terminateWithin)
 	assert.Contains(t, c.out.String(), "Session closed: terminated")
 	_, reason := sessionEnd(t, s.pool, uuid.MustParse(s.alice), srv)
 	assert.Equal(t, "terminated", reason)

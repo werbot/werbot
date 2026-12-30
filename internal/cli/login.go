@@ -21,10 +21,10 @@ import (
 )
 
 func loginCommand(env Env) *cobra.Command {
-	var server string
+	var server, org string
 	var device bool
 	cmd := &cobra.Command{
-		Use: "login [--server URL] [--device]", Short: "Log in to a Werbot server", Args: cobra.NoArgs,
+		Use: "login [--server URL] [--device] [--org <name|id>]", Short: "Log in to a Werbot server", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			home, err := clientauth.Home(env.Getenv)
 			if err != nil {
@@ -58,7 +58,7 @@ func loginCommand(env Env) *cobra.Command {
 			if server == "" {
 				return errors.New("--server is required")
 			}
-			opts := clientauth.LoginOptions{Out: env.Stdout, OpenBrowser: env.OpenBrowser, Device: device}
+			opts := clientauth.LoginOptions{Out: env.Stdout, OpenBrowser: env.OpenBrowser, Device: device, Org: org}
 			p, err := clientauth.Login(cmd.Context(), home, server, opts)
 			if err != nil {
 				return err
@@ -75,6 +75,7 @@ func loginCommand(env Env) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&server, "server", "", "Werbot server URL (default WERBOT_SERVER, else the last login)")
 	cmd.Flags().BoolVar(&device, "device", false, "log in with a code entered in a browser on another device")
+	cmd.Flags().StringVar(&org, "org", "", "organization to log in to, by name or id (it must be one of yours)")
 	return cmd
 }
 
@@ -108,7 +109,7 @@ type statusJSON struct {
 }
 
 func newStatusJSON(home string, p *clientauth.Profile) statusJSON {
-	s := statusJSON{Server: p.Server, Login: p.Login, TokenExpires: p.AccessExpiry.UTC().Format(time.RFC3339), State: "ok", Agent: p.Agent}
+	s := statusJSON{Server: p.Server, Login: p.Login, TokenExpires: p.TokenExpiry().UTC().Format(time.RFC3339), State: "ok", Agent: p.Agent}
 	if until, ok := certExpiryAt(certPath(home, p)); ok {
 		s.CertificateExpires = until.Format(time.RFC3339)
 	}
@@ -151,7 +152,7 @@ func statusCommand(env Env) *cobra.Command {
 			}
 			_, err = fmt.Fprintf(env.Stdout, "Server: %s\nUser: %s\nOrganization: %s\nToken expires: %s\nCertificate: %s\n",
 				p.Server, sess.Msg.GetUser().GetLogin(), sess.Msg.GetOrganization().GetName(),
-				p.AccessExpiry.Format(time.RFC3339), certStatus(certPath(home, p)))
+				p.TokenExpiry().Format(time.RFC3339), certStatus(certPath(home, p)))
 			return errors.Join(renewErr, err)
 		},
 	}

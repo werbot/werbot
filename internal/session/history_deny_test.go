@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -44,7 +45,9 @@ func denialsByCommand(recs []Recorded) map[string]Recorded {
 
 // Policy denials: the user is the member or the agent run's sponsor, the
 // resource its id or its name in the organization; other reasons, unknown
-// resources and users and command denials inside a session are skipped.
+// resources, denials without a user and command denials inside a session
+// are skipped. A deleted account's denial stays: its id is not looked up
+// (Ruling T4a2-b).
 func TestHistoryDenies(t *testing.T) {
 	e := historySetup(t)
 	ip := netip.MustParseAddr("10.0.0.9")
@@ -70,6 +73,10 @@ func TestHistoryDenies(t *testing.T) {
 	late := dbtest.Resource(t, e.pool, e.org, "late", nil)
 
 	recs := e.history(t)
+	i := slices.IndexFunc(recs, func(r Recorded) bool { return r.UserID == gone })
+	require.GreaterOrEqual(t, i, 0, "the denial of the deleted account")
+	assert.Equal(t, [2]any{SourceSessionDeny, e.res}, [2]any{recs[i].Source, recs[i].ResourceID})
+	recs = slices.Delete(recs, i, i+1)
 	got := denialsByCommand(recs)
 	agent := e.agentOf(t, run)
 	want := func(op, kind, command string, res uuid.UUID, classes []string, ip netip.Addr, agentID, runID *uuid.UUID) Recorded {
@@ -84,7 +91,7 @@ func TestHistoryDenies(t *testing.T) {
 		want("exec", "exec", "uptime", e.res, []string{}, netip.Addr{}, agent, &run),
 		want("exec", "exec", "cat /etc/shadow", e.res, []string{"secrets"}, netip.Addr{}, agent, &run),
 	}
-	require.Len(t, bySource(recs, SourceSessionDeny), len(deny), "only the policy denials of known users and resources")
+	require.Len(t, bySource(recs, SourceSessionDeny), len(deny), "only the policy denials with a user and a known resource")
 	for _, w := range deny {
 		assert.NotEmpty(t, w.EventID, w.Command)
 		assert.Equal(t, w, got[w.Command+"@"+w.ResourceID.String()])
@@ -97,7 +104,7 @@ func TestHistoryOrgScoped(t *testing.T) {
 	e := historySetup(t)
 	other := dbtest.Org(t, e.pool)
 	gw := dbtest.Gateway(t, e.pool, other, "edge")
-	o := env{svc: e.svc, pool: e.pool, org: other, user: dbtest.User(t, e.pool, other, "member"),
+	o := env{svc: e.svc, pool: e.pool, sys: e.sys, org: other, user: dbtest.User(t, e.pool, other, "member"),
 		res: dbtest.Resource(t, e.pool, other, "web", nil), gw: gw, a: dbtest.Instance(t, e.pool, other, gw)}
 	o.exec(t, "UPDATE resource SET type = 'postgres' WHERE org_id = $1", other)
 	sess := o.begin(t, Start{DBName: "app"})

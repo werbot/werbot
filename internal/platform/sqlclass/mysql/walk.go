@@ -11,18 +11,23 @@ import (
 // systemSchema holds the accounts, grants and replication credentials.
 const systemSchema = "mysql"
 
+// maxName is the longest name of a database in bytes: 64 characters.
+const maxName = 64 * 4
+
 // refs walks whole statement trees (an ast.Visitor) for what the statement
 // type alone does not show: the tables read and written, and the classes of
 // function calls, row locks and file exports.
 type refs struct {
-	src            string // the text, for the checks of hints and internal function names
-	lower          string // src in lower case, filled on first use
+	src            string          // the text, for the checks of hints and internal function names
+	lower          string          // src in lower case, filled on first use
+	markers        map[string]bool // of spoofable: whether src holds them, filled on first use
 	tables, writes []string
 	classes        set
-	ctes           []string // CTE names in scope
-	scopes         []scope  // statements that opened a CTE scope
-	dry            bool     // inside EXPLAIN without ANALYZE: no table is written
-	db             string   // the database of a USE earlier in the text
+	ctes           []string       // CTE names in scope
+	inScope        map[string]int // how often a name stands in ctes
+	scopes         []scope        // statements that opened a CTE scope
+	dry            bool           // inside EXPLAIN without ANALYZE: no table is written
+	db             string         // the database of a USE earlier in the text
 }
 
 // scope remembers the CTE names in scope before node opened its WITH.
@@ -56,7 +61,7 @@ func (r *refs) Enter(n ast.Node) (ast.Node, bool) {
 // Leave implements ast.Visitor: it closes the CTE scope node opened.
 func (r *refs) Leave(n ast.Node) (ast.Node, bool) {
 	if k := len(r.scopes) - 1; k >= 0 && r.scopes[k].node == n {
-		r.ctes = r.ctes[:r.scopes[k].n]
+		r.forget(r.scopes[k].n)
 		r.scopes = r.scopes[:k]
 	}
 	return n, true
@@ -88,34 +93,40 @@ func (r *refs) open(n ast.Node, w *ast.WithClause) {
 // with walks the CTE queries: a CTE sees the CTEs before it, a recursive
 // WITH sees all of them; the statement body sees all of them.
 func (r *refs) with(w *ast.WithClause) {
-	base := len(r.ctes)
-	names := make([]string, len(w.CTEs))
-	for i, c := range w.CTEs {
-		names[i] = c.Name.O
+	if w.IsRecursive {
+		r.declare(w.CTEs...)
 	}
-	for i, c := range w.CTEs {
-		visible := names[:i]
-		if w.IsRecursive {
-			visible = names
-		}
-		r.ctes = append(r.ctes[:base], visible...)
+	for _, c := range w.CTEs {
 		if c.Query != nil {
 			c.Query.Accept(r)
 		}
+		if !w.IsRecursive {
+			r.declare(c)
+		}
 	}
-	r.ctes = append(r.ctes[:base], names...)
+}
+
+// declare brings the names of ctes into scope.
+func (r *refs) declare(ctes ...*ast.CommonTableExpression) {
+	if r.inScope == nil {
+		r.inScope = map[string]int{}
+	}
+	for _, c := range ctes {
+		r.ctes = append(r.ctes, c.Name.O)
+		r.inScope[c.Name.O]++
+	}
+}
+
+// forget takes the names after the first n out of scope.
+func (r *refs) forget(n int) {
+	for _, name := range r.ctes[n:] {
+		r.inScope[name]--
+	}
+	r.ctes = r.ctes[:n]
 }
 
 func (r *refs) isCTE(t *ast.TableName) bool {
-	if t.Schema.O != "" {
-		return false
-	}
-	for _, c := range r.ctes {
-		if c == t.Name.O {
-			return true
-		}
-	}
-	return false
+	return t.Schema.O == "" && r.inScope[t.Name.O] > 0
 }
 
 func (r *refs) table(t *ast.TableName) {
@@ -166,7 +177,7 @@ func (r *refs) selectStmt(s *ast.SelectStmt) {
 	if locks(s) {
 		r.classes = sqlclass.Merge(r.classes, cWrite)
 		if s.From != nil {
-			r.joinTargets(s.From.TableRefs, s.With)
+			r.joinTargets(s.From.TableRefs, namesOf(s.With))
 		}
 	}
 	if o := s.SelectIntoOpt; o != nil && o.Tp != ast.SelectIntoVars {
@@ -179,33 +190,33 @@ func locks(s *ast.SelectStmt) bool {
 }
 
 // joinTargets records the base tables of a join tree as write targets;
-// derived tables and names of w are not targets.
-func (r *refs) joinTargets(n ast.ResultSetNode, w *ast.WithClause) {
+// derived tables and those named in with are not targets.
+func (r *refs) joinTargets(n ast.ResultSetNode, with map[string]bool) {
 	switch n := n.(type) {
 	case *ast.Join:
-		r.joinTargets(n.Left, w)
+		r.joinTargets(n.Left, with)
 		if n.Right != nil {
-			r.joinTargets(n.Right, w)
+			r.joinTargets(n.Right, with)
 		}
 	case *ast.TableSource:
-		r.joinTargets(n.Source, w)
+		r.joinTargets(n.Source, with)
 	case *ast.TableName:
-		if !withNames(w, n) {
+		if n.Schema.O != "" || !with[n.Name.O] {
 			r.write(n)
 		}
 	}
 }
 
-func withNames(w *ast.WithClause, t *ast.TableName) bool {
-	if w == nil || t.Schema.O != "" {
-		return false
+// namesOf is the set of the names w declares.
+func namesOf(w *ast.WithClause) map[string]bool {
+	if w == nil {
+		return nil
 	}
+	names := make(map[string]bool, len(w.CTEs))
 	for _, c := range w.CTEs {
-		if c.Name.O == t.Name.O {
-			return true
-		}
+		names[c.Name.O] = true
 	}
-	return false
+	return names
 }
 
 // hinted reports an optimizer hint comment naming MAX_EXECUTION_TIME or

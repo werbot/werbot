@@ -324,7 +324,8 @@ WITH expired AS (
     RETURNING id, org_id, kind, step, requester_user_id, resource_id, label_selector
 )
 SELECT e.id, e.org_id, e.kind, e.step, e.label_selector, e.requester_user_id, u.email AS requester_email,
-    coalesce(r.name, '')::text AS resource_name
+    coalesce(r.name, '')::text AS resource_name,
+    EXISTS (SELECT 1 FROM organization o WHERE o.id = e.org_id AND o.state = 'blocked') AS org_blocked
 FROM expired e
 JOIN users u ON u.id = e.requester_user_id
 LEFT JOIN resource r ON r.id = e.resource_id AND r.org_id = e.org_id
@@ -340,6 +341,7 @@ type ExpireApprovalsRow struct {
 	RequesterUserID uuid.UUID
 	RequesterEmail  string
 	ResourceName    string
+	OrgBlocked      bool
 }
 
 // Every organization: a pending approval past its deadline or the deadline of its step expires; one of concurrent runs wins each row.
@@ -361,6 +363,7 @@ func (q *Queries) ExpireApprovals(ctx context.Context) ([]ExpireApprovalsRow, er
 			&i.RequesterUserID,
 			&i.RequesterEmail,
 			&i.ResourceName,
+			&i.OrgBlocked,
 		); err != nil {
 			return nil, err
 		}
@@ -529,13 +532,13 @@ func (q *Queries) ListApprovals(ctx context.Context, arg ListApprovalsParams) ([
 }
 
 const listMembers = `-- name: ListMembers :many
-SELECT m.user_id, m.role, u.email, u.login,
+SELECT m.user_id, m.role, u.email, u.login, (m.support_request_id IS NOT NULL)::bool AS support,
     coalesce(array_agg(tm.team_id ORDER BY tm.team_id) FILTER (WHERE tm.team_id IS NOT NULL), '{}')::uuid[] AS team_ids
 FROM membership m
 JOIN users u ON u.id = m.user_id
 LEFT JOIN team_member tm ON tm.org_id = m.org_id AND tm.user_id = m.user_id
-WHERE m.org_id = $1 AND m.disabled_at IS NULL
-GROUP BY m.user_id, m.role, u.email, u.login
+WHERE m.org_id = $1 AND m.disabled_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+GROUP BY m.org_id, m.user_id, u.id
 ORDER BY m.user_id
 `
 
@@ -544,11 +547,13 @@ type ListMembersRow struct {
 	Role    string
 	Email   string
 	Login   string
+	Support bool
 	TeamIds []uuid.UUID
 }
 
 // Every enabled member of the organization with role, email, login and
-// teams: a disabled member neither approves nor gets mail.
+// teams: a disabled member neither approves nor gets mail, nor does one whose
+// access has expired. support marks a temporary member of support.
 func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembersRow, error) {
 	rows, err := q.db.Query(ctx, listMembers, orgID)
 	if err != nil {
@@ -563,6 +568,7 @@ func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembe
 			&i.Role,
 			&i.Email,
 			&i.Login,
+			&i.Support,
 			&i.TeamIds,
 		); err != nil {
 			return nil, err
@@ -610,6 +616,28 @@ func (q *Queries) ListTargets(ctx context.Context, orgID uuid.UUID) ([]ListTarge
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCommand = `-- name: LockCommand :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// One call at a time looks for the approval of a command or opens it.
+func (q *Queries) LockCommand(ctx context.Context, lockKey string) error {
+	_, err := q.db.Exec(ctx, lockCommand, lockKey)
+	return err
+}
+
+const lockRequester = `-- name: LockRequester :exec
+SELECT id FROM users WHERE id = $1 FOR KEY SHARE
+`
+
+// The requester before the approval, which locks the membership: a break-glass
+// grant refers to the user too (created_by), and the deletion of an account
+// locks the user, then the membership.
+func (q *Queries) LockRequester(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockRequester, id)
+	return err
 }
 
 const notifyApprovalDecided = `-- name: NotifyApprovalDecided :exec

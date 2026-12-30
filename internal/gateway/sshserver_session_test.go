@@ -207,6 +207,48 @@ func TestMenuEndsOnOverlongInput(t *testing.T) {
 	require.Zero(t, e.startCalls())
 }
 
+// A line of maxLineInput bytes is a line like any other, also a pasted one; the menu ends at a
+// longer one, and the connection goes on.
+func TestMenuLineLimit(t *testing.T) {
+	e := newSSHEnv(t, Config{})
+	e.f.with(func(f *fakeControl) { f.policy = e.compile(t, res{"rdb", "db", "fake"}, res{"rweb", "web", "fake"}) })
+	c := e.client(t, "alice")
+	for _, in := range []string{strings.Repeat(" ", maxLineInput-2) + "2\r", "\x1b[200~ 2\x1b[201~\r"} {
+		out, code := menu(t, c, in)
+		require.Contains(t, out, "fake:web user=alice")
+		require.Equal(t, 0, code)
+	}
+
+	s, err := c.NewSession()
+	require.NoError(t, err)
+	defer s.Close() //nolint:errcheck // test session
+	require.NoError(t, s.RequestPty("xterm", 40, 120, gossh.TerminalModes{}))
+	in, err := s.StdinPipe() // stays open
+	require.NoError(t, err)
+	seen := &syncBuffer{}
+	s.Stdout = seen
+	require.NoError(t, s.Shell())
+	waitOut(t, seen, menuPrompt)
+	_, err = io.WriteString(in, strings.Repeat(" ", 2*maxLineInput))
+	require.NoError(t, err)
+	waitOut(t, seen, "Bye\r\n")
+	require.NoError(t, s.Wait())
+
+	out, _ := menu(t, c, "1\r")
+	require.Contains(t, out, "fake:db user=alice")
+}
+
+// byteReader reads maxLineInput bytes and not one more.
+func TestLineInputLimit(t *testing.T) {
+	src := strings.NewReader(strings.Repeat("x", 2*maxLineInput))
+	_, err := io.Copy(io.Discard, &byteReader{ReadWriter: struct {
+		io.Reader
+		io.Writer
+	}{src, io.Discard}, touch: func() {}})
+	require.ErrorIs(t, err, errMenuInputTooLong)
+	require.Equal(t, maxLineInput, src.Len())
+}
+
 // A connector error is shown as text: login and host key failures have their own.
 func TestRunText(t *testing.T) {
 	require.Equal(t, "Login to router failed", runText(fmt.Errorf("telnet: %w", ErrLoginFailed), "router"))

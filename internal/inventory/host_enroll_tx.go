@@ -17,14 +17,19 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
-// enroll is the locking transaction of Enroll. Lock order: token row, the
+// enroll is the locking transaction of Enroll. Lock order: the organization,
+// which must be active (the errors of orgstate), the token row, the
 // organization's host lock, its org_ca rows, then the host row. No CA or
 // other pool use happens here (Ruling T5-b); the CA state the certificate
 // was signed in is checked against the locked rows (Ruling T4-a).
-func (h *Hosts) enroll(ctx context.Context, st Store, tx pgx.Tx, e *enrollment) error {
+func (h *Hosts) enroll(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e *enrollment) error {
+	if err := orgstate.RequireActive(ctx, tx, e.tok.OrgID); err != nil {
+		return err
+	}
 	tok, err := st.LockHostJoinToken(ctx, hostTokenHash(e.in.Token))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrInvalidJoinToken
@@ -66,7 +71,7 @@ func clientIPText(ip netip.Addr) string {
 
 // relockHost locks the host of the key and refuses the enrollment when the
 // host was revoked, or appeared, vanished or changed its serial since read.
-func relockHost(ctx context.Context, st Store, e *enrollment) error {
+func relockHost(ctx context.Context, st *dbq.Queries, e *enrollment) error {
 	host, err := st.LockSSHHostByKey(ctx, dbq.LockSSHHostByKeyParams{OrgID: e.tok.OrgID, HostKeyFingerprint: e.fingerprint})
 	isNew := errors.Is(err, pgx.ErrNoRows)
 	switch {
@@ -83,7 +88,7 @@ func relockHost(ctx context.Context, st Store, e *enrollment) error {
 
 // principalsFree refuses a principal held by another non-revoked host of the
 // organization (O1); revoking that host frees it.
-func principalsFree(ctx context.Context, st Store, e *enrollment) error {
+func principalsFree(ctx context.Context, st *dbq.Queries, e *enrollment) error {
 	owner, err := st.HostPrincipalOwner(ctx, dbq.HostPrincipalOwnerParams{OrgID: e.tok.OrgID, HostKeyFingerprint: e.fingerprint,
 		Principals: e.in.Principals})
 	if err == nil {
@@ -101,7 +106,7 @@ func certExpiry(c *ssh.Certificate) time.Time {
 
 // saveHost stores the host with the certificate signed before the
 // transaction; a new host spends one use of the token.
-func (h *Hosts) saveHost(ctx context.Context, st Store, e *enrollment) error {
+func (h *Hosts) saveHost(ctx context.Context, st *dbq.Queries, e *enrollment) error {
 	org, in, c := e.tok.OrgID, e.in, e.cert
 	if !e.isNew {
 		e.out.HostID = e.host.ID
@@ -124,7 +129,7 @@ func (h *Hosts) saveHost(ctx context.Context, st Store, e *enrollment) error {
 // register adds the host's ssh resource when asked and the host has none:
 // the first principal, port 22, the host certificate required; the token's
 // labels override the requested ones.
-func (h *Hosts) register(ctx context.Context, st Store, tx pgx.Tx, e *enrollment) error {
+func (h *Hosts) register(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e *enrollment) error {
 	e.out.ResourceID = e.host.ResourceID
 	reg := e.in.Register
 	if reg == nil || e.out.ResourceID != nil {

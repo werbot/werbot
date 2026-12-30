@@ -42,6 +42,9 @@ const (
 	// OAuthConsentServiceDenyAuthRequestProcedure is the fully-qualified name of the
 	// OAuthConsentService's DenyAuthRequest RPC.
 	OAuthConsentServiceDenyAuthRequestProcedure = "/werbot.v1.OAuthConsentService/DenyAuthRequest"
+	// OAuthConsentServiceApproveAppAuthRequestProcedure is the fully-qualified name of the
+	// OAuthConsentService's ApproveAppAuthRequest RPC.
+	OAuthConsentServiceApproveAppAuthRequestProcedure = "/werbot.v1.OAuthConsentService/ApproveAppAuthRequest"
 	// OAuthConsentServiceLookupDeviceCodeProcedure is the fully-qualified name of the
 	// OAuthConsentService's LookupDeviceCode RPC.
 	OAuthConsentServiceLookupDeviceCodeProcedure = "/werbot.v1.OAuthConsentService/LookupDeviceCode"
@@ -60,6 +63,11 @@ type OAuthConsentServiceClient interface {
 	ApproveAuthRequest(context.Context, *connect.Request[v1.ApproveAuthRequestRequest]) (*connect.Response[v1.ApproveAuthRequestResponse], error)
 	// Ends the request; redirect_url hands the CLI interaction_required.
 	DenyAuthRequest(context.Context, *connect.Request[v1.DenyAuthRequestRequest]) (*connect.Response[v1.DenyAuthRequestResponse], error)
+	// Approves the sign-in to an application as the caller, without a consent
+	// screen; the three methods above do not find such a request, and this one
+	// finds no other. redirect_url hands the application its code or, when the
+	// caller may not open it, access_denied.
+	ApproveAppAuthRequest(context.Context, *connect.Request[v1.ApproveAppAuthRequestRequest]) (*connect.Response[v1.ApproveAppAuthRequestResponse], error)
 	LookupDeviceCode(context.Context, *connect.Request[v1.LookupDeviceCodeRequest]) (*connect.Response[v1.LookupDeviceCodeResponse], error)
 	ApproveDeviceCode(context.Context, *connect.Request[v1.ApproveDeviceCodeRequest]) (*connect.Response[v1.ApproveDeviceCodeResponse], error)
 	DenyDeviceCode(context.Context, *connect.Request[v1.DenyDeviceCodeRequest]) (*connect.Response[v1.DenyDeviceCodeResponse], error)
@@ -94,6 +102,12 @@ func NewOAuthConsentServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(oAuthConsentServiceMethods.ByName("DenyAuthRequest")),
 			connect.WithClientOptions(opts...),
 		),
+		approveAppAuthRequest: connect.NewClient[v1.ApproveAppAuthRequestRequest, v1.ApproveAppAuthRequestResponse](
+			httpClient,
+			baseURL+OAuthConsentServiceApproveAppAuthRequestProcedure,
+			connect.WithSchema(oAuthConsentServiceMethods.ByName("ApproveAppAuthRequest")),
+			connect.WithClientOptions(opts...),
+		),
 		lookupDeviceCode: connect.NewClient[v1.LookupDeviceCodeRequest, v1.LookupDeviceCodeResponse](
 			httpClient,
 			baseURL+OAuthConsentServiceLookupDeviceCodeProcedure,
@@ -117,12 +131,13 @@ func NewOAuthConsentServiceClient(httpClient connect.HTTPClient, baseURL string,
 
 // oAuthConsentServiceClient implements OAuthConsentServiceClient.
 type oAuthConsentServiceClient struct {
-	getAuthRequest     *connect.Client[v1.GetAuthRequestRequest, v1.GetAuthRequestResponse]
-	approveAuthRequest *connect.Client[v1.ApproveAuthRequestRequest, v1.ApproveAuthRequestResponse]
-	denyAuthRequest    *connect.Client[v1.DenyAuthRequestRequest, v1.DenyAuthRequestResponse]
-	lookupDeviceCode   *connect.Client[v1.LookupDeviceCodeRequest, v1.LookupDeviceCodeResponse]
-	approveDeviceCode  *connect.Client[v1.ApproveDeviceCodeRequest, v1.ApproveDeviceCodeResponse]
-	denyDeviceCode     *connect.Client[v1.DenyDeviceCodeRequest, v1.DenyDeviceCodeResponse]
+	getAuthRequest        *connect.Client[v1.GetAuthRequestRequest, v1.GetAuthRequestResponse]
+	approveAuthRequest    *connect.Client[v1.ApproveAuthRequestRequest, v1.ApproveAuthRequestResponse]
+	denyAuthRequest       *connect.Client[v1.DenyAuthRequestRequest, v1.DenyAuthRequestResponse]
+	approveAppAuthRequest *connect.Client[v1.ApproveAppAuthRequestRequest, v1.ApproveAppAuthRequestResponse]
+	lookupDeviceCode      *connect.Client[v1.LookupDeviceCodeRequest, v1.LookupDeviceCodeResponse]
+	approveDeviceCode     *connect.Client[v1.ApproveDeviceCodeRequest, v1.ApproveDeviceCodeResponse]
+	denyDeviceCode        *connect.Client[v1.DenyDeviceCodeRequest, v1.DenyDeviceCodeResponse]
 }
 
 // GetAuthRequest calls werbot.v1.OAuthConsentService.GetAuthRequest.
@@ -138,6 +153,11 @@ func (c *oAuthConsentServiceClient) ApproveAuthRequest(ctx context.Context, req 
 // DenyAuthRequest calls werbot.v1.OAuthConsentService.DenyAuthRequest.
 func (c *oAuthConsentServiceClient) DenyAuthRequest(ctx context.Context, req *connect.Request[v1.DenyAuthRequestRequest]) (*connect.Response[v1.DenyAuthRequestResponse], error) {
 	return c.denyAuthRequest.CallUnary(ctx, req)
+}
+
+// ApproveAppAuthRequest calls werbot.v1.OAuthConsentService.ApproveAppAuthRequest.
+func (c *oAuthConsentServiceClient) ApproveAppAuthRequest(ctx context.Context, req *connect.Request[v1.ApproveAppAuthRequestRequest]) (*connect.Response[v1.ApproveAppAuthRequestResponse], error) {
+	return c.approveAppAuthRequest.CallUnary(ctx, req)
 }
 
 // LookupDeviceCode calls werbot.v1.OAuthConsentService.LookupDeviceCode.
@@ -162,6 +182,11 @@ type OAuthConsentServiceHandler interface {
 	ApproveAuthRequest(context.Context, *connect.Request[v1.ApproveAuthRequestRequest]) (*connect.Response[v1.ApproveAuthRequestResponse], error)
 	// Ends the request; redirect_url hands the CLI interaction_required.
 	DenyAuthRequest(context.Context, *connect.Request[v1.DenyAuthRequestRequest]) (*connect.Response[v1.DenyAuthRequestResponse], error)
+	// Approves the sign-in to an application as the caller, without a consent
+	// screen; the three methods above do not find such a request, and this one
+	// finds no other. redirect_url hands the application its code or, when the
+	// caller may not open it, access_denied.
+	ApproveAppAuthRequest(context.Context, *connect.Request[v1.ApproveAppAuthRequestRequest]) (*connect.Response[v1.ApproveAppAuthRequestResponse], error)
 	LookupDeviceCode(context.Context, *connect.Request[v1.LookupDeviceCodeRequest]) (*connect.Response[v1.LookupDeviceCodeResponse], error)
 	ApproveDeviceCode(context.Context, *connect.Request[v1.ApproveDeviceCodeRequest]) (*connect.Response[v1.ApproveDeviceCodeResponse], error)
 	DenyDeviceCode(context.Context, *connect.Request[v1.DenyDeviceCodeRequest]) (*connect.Response[v1.DenyDeviceCodeResponse], error)
@@ -192,6 +217,12 @@ func NewOAuthConsentServiceHandler(svc OAuthConsentServiceHandler, opts ...conne
 		connect.WithSchema(oAuthConsentServiceMethods.ByName("DenyAuthRequest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	oAuthConsentServiceApproveAppAuthRequestHandler := connect.NewUnaryHandler(
+		OAuthConsentServiceApproveAppAuthRequestProcedure,
+		svc.ApproveAppAuthRequest,
+		connect.WithSchema(oAuthConsentServiceMethods.ByName("ApproveAppAuthRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	oAuthConsentServiceLookupDeviceCodeHandler := connect.NewUnaryHandler(
 		OAuthConsentServiceLookupDeviceCodeProcedure,
 		svc.LookupDeviceCode,
@@ -218,6 +249,8 @@ func NewOAuthConsentServiceHandler(svc OAuthConsentServiceHandler, opts ...conne
 			oAuthConsentServiceApproveAuthRequestHandler.ServeHTTP(w, r)
 		case OAuthConsentServiceDenyAuthRequestProcedure:
 			oAuthConsentServiceDenyAuthRequestHandler.ServeHTTP(w, r)
+		case OAuthConsentServiceApproveAppAuthRequestProcedure:
+			oAuthConsentServiceApproveAppAuthRequestHandler.ServeHTTP(w, r)
 		case OAuthConsentServiceLookupDeviceCodeProcedure:
 			oAuthConsentServiceLookupDeviceCodeHandler.ServeHTTP(w, r)
 		case OAuthConsentServiceApproveDeviceCodeProcedure:
@@ -243,6 +276,10 @@ func (UnimplementedOAuthConsentServiceHandler) ApproveAuthRequest(context.Contex
 
 func (UnimplementedOAuthConsentServiceHandler) DenyAuthRequest(context.Context, *connect.Request[v1.DenyAuthRequestRequest]) (*connect.Response[v1.DenyAuthRequestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OAuthConsentService.DenyAuthRequest is not implemented"))
+}
+
+func (UnimplementedOAuthConsentServiceHandler) ApproveAppAuthRequest(context.Context, *connect.Request[v1.ApproveAppAuthRequestRequest]) (*connect.Response[v1.ApproveAppAuthRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OAuthConsentService.ApproveAppAuthRequest is not implemented"))
 }
 
 func (UnimplementedOAuthConsentServiceHandler) LookupDeviceCode(context.Context, *connect.Request[v1.LookupDeviceCodeRequest]) (*connect.Response[v1.LookupDeviceCodeResponse], error) {

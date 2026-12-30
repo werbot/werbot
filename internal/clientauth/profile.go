@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 )
 
 // Profile is one logged-in server: <home>/<server-host>/profile.json (0600).
@@ -29,8 +30,9 @@ type Profile struct {
 	// Agent is set on an agent profile: its token only exchanges for this agent.
 	Agent string `json:"agent,omitempty"`
 
-	home string
-	mu   sync.Mutex // guards the token fields across goroutines of one process
+	home      string
+	mu        sync.Mutex // guards the token fields across goroutines of one process; never held during a request
+	refreshes singleflight.Group
 }
 
 // Home is WERBOT_HOME, else <user home>/.werbot.
@@ -132,13 +134,18 @@ func Profiles(home string) ([]*Profile, error) {
 	return ps, nil
 }
 
-// Save writes the profile and makes it the current one.
+// Save writes the profile and makes it the current one. The current mark goes
+// first: when a write fails, profile.json is either the previous profile or
+// the new one in full, never the new one beside a failed Save.
 func (p *Profile) Save(home string) error {
 	p.home = home
-	if err := p.write(); err != nil {
+	if err := os.MkdirAll(home, 0o700); err != nil {
 		return err
 	}
-	return WriteFile(filepath.Join(home, "current"), []byte(p.Server))
+	if err := WriteFile(filepath.Join(home, "current"), []byte(p.Server)); err != nil {
+		return err
+	}
+	return p.write()
 }
 
 // write stores profile.json under a 0700 directory.

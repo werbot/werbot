@@ -26,7 +26,7 @@ When several enabled rules cover a session, it gets the detectors of all of them
 
 **Test on sample** in the editor masks a text of at most 64 KiB with the rule as it stands, without saving anything; in Hash mode it uses a random key, so its labels differ from the sessions'.
 
-Creating, changing and deleting a rule ask for your second factor again and are audited as `pii_rule.create`, `pii_rule.update` and `pii_rule.delete` with the rule's name, mode, detectors and custom detector names (never their expressions). A change applies to sessions that start once the gateways have the new snapshot. A person's running session keeps the rules it started with; an agent's warm `mcp` or `db_query` session closes when the gateway gets the change, and the run's next call opens a new session under the new rules (the run itself goes on). An agent's `ssh_exec` already running finishes with the rules it started with. The API is `werbot.ee.v1.PIIService` (`ListRules`, `CreateRule`, `UpdateRule`, `DeleteRule`, `TestRule`).
+Creating, changing and deleting a rule ask for your second factor again and are audited as `pii_rule.create`, `pii_rule.update` and `pii_rule.delete` with the rule's name, mode, detectors and custom detector names (never their expressions). `pii_rule.update` also has `enabled`: whether the rule is on after the change. A change applies to sessions that start once the gateways have the new snapshot. A person's running session keeps the rules it started with. If no rule covered it at its start, it stays unmasked until it ends, even if a new rule, a changed label or a new team member brings it under a rule later, and it may run on a gateway without the module. To end such a session, use **Terminate** on its page. In contrast, an agent's warm `mcp`, `db_query` or `http_request` session, and the session its run token opened on a web application, closes when the gateway gets the change, and the run's next call or request opens a new session under the new rules (the run itself goes on). An agent's `ssh_exec` already running finishes with the rules it started with. The API is `werbot.ee.v1.PIIService` (`ListRules`, `CreateRule`, `UpdateRule`, `DeleteRule`, `TestRule`).
 
 ## Detectors
 
@@ -57,6 +57,7 @@ The key of Hash mode is made when the first Hash rule is saved and stored encryp
 - **Terminals and commands.** SSH, Telnet, console and exec output, line by line. A line is masked when it ends or when the output pauses for 25 ms; a line over 64 KiB is masked in parts.
 - **Databases.** The values of PostgreSQL, MySQL and MongoDB replies and the texts of database errors; JSON columns as documents. A changed value that is not text (a number, a date) comes back as NULL. The query log, and so moderators, gets the masked lines.
 - **Elasticsearch and MCP.** Response bodies and messages as JSON documents, read whole up to 64 MiB. In JSON only values are masked, never keys.
+- **Web applications.** The body of each answer of a `site`, JSON or UTF-8 text, read whole. Images and fonts pass unread: the filter does not see personal data inside a picture, such as a scan. Event streams and every other format are refused, and so are WebSocket and gRPC, so parts of a web interface such as Grafana do not work under a rule. Such a rule fits HTTP APIs best.
 
 Each protocol's details: [gateways](/gateway/#output-filters).
 
@@ -68,7 +69,7 @@ If masking fails during a session (an error, a reply the gateway cannot pass thr
 
 ## Gateways
 
-Once the organization has an enabled rule, its sessions open only on gateway instances that run the module. A pool without one refuses them with `Gateway pool is missing a required module, contact your administrator` ([mixed pools](/enterprise/#mixed-gateway-pools)). A gateway that cannot read the rules refuses the organization's sessions until a later snapshot succeeds; one that cannot get the Hash key refuses the sessions of Hash rules with `PII filter failed`.
+A session that an enabled rule covers opens only on gateway instances that run the module. A pool without one refuses it with `Gateway pool is missing a required module, contact your administrator` ([mixed pools](/enterprise/#mixed-gateway-pools)). PII masking does not limit where other sessions open. A gateway with the module that cannot read the rules refuses the organization's sessions until a later snapshot succeeds; one that cannot get the Hash key refuses the sessions of Hash rules with `PII filter failed`.
 
 Metrics of the gateways: `werbot_ee_pii_matches_total{detector}` (values masked) and `werbot_ee_pii_part_errors_total` (rule sets the gateway could not read). They count, and never hold a value.
 
@@ -84,6 +85,7 @@ When an approver asks for a [command explanation](/llm/#explain), the command te
 - Other values whose parts reach the gateway more than 25 ms apart, for example an IBAN or a phone number with brackets paced by the user, are not masked.
 - A value over 1 KiB, such as a long custom match, in a line over 64 KiB may not be masked.
 - MySQL: a row longer than one packet ends the reply with ERR 1317; the info text of an OK packet (server counters) is not masked; a client that asks for session tracking may misread replies. Binary strings (`VARBINARY`, `BLOB`) come back changed, as text does.
+- Web applications: response headers (redirects, cookies, file names) are not masked. The answers a session holds at one time share 64 MiB; one that does not fit is refused with `502`, and the session goes on. Several large answers that arrive together can all be refused. A charset named only inside a document is not looked at. JSON that is cut off or repeats a name, sent as a script or a style sheet, and JSON behind a prefix other than `)]}'` are read as text, so values written with JSON escapes in it are not recognised.
 - A NULL in place of a changed value can fail a client that expects a value, for example in a `NOT NULL` column.
 
 ## License

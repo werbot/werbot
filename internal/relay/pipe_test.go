@@ -66,7 +66,7 @@ func TestRunShutdownClosesStreams(t *testing.T) {
 	require.NoError(t, c.stops[0]())
 	assert.Equal(t, ReasonError, readClose(t, p))
 	assert.Equal(t, ReasonError, readClose(t, gw))
-	_, ok := lastSeen(t, c.pool, b.cfg.InstanceID)
+	_, ok := lastSeen(t, c.sys, b.cfg.InstanceID)
 	assert.False(t, ok, "row removed on exit")
 	_, err = b.Observe(context.Background(), principal.Principal{}, uuid.New())
 	assert.ErrorIs(t, err, apperr.ErrUnavailable)
@@ -83,7 +83,7 @@ func TestBridgeAfterCloseAllClosesWithError(t *testing.T) {
 		id, _, _ := c.tk.add(target.cfg.InstanceID)
 		waiter := make(chan *stream, 1)
 		target.mu.Lock()
-		target.waits[id] = waiter
+		target.waits[id] = clientWait{ch: waiter, kind: slotWeb}
 		target.mu.Unlock()
 		gw, p := memPair()
 		ctx := WithCaller(context.Background(), c.tk.org, c.tk.inst)

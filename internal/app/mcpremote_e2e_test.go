@@ -31,7 +31,7 @@ func remoteStack(t *testing.T) (*stack, uuid.UUID, *remoteReplica) {
 // mcpSessionOf is the MCP client session of alice's agent "claude-code".
 func (s *stack) mcpSessionOf(t *testing.T) (session, agent uuid.UUID, clientID string) {
 	t.Helper()
-	require.NoError(t, s.pool.QueryRow(context.Background(), `SELECT c.id, c.agent_id, c.client_id FROM cli_session c
+	require.NoError(t, s.sys.QueryRow(context.Background(), `SELECT c.id, c.agent_id, c.client_id FROM cli_session c
 		JOIN agent a ON a.id = c.agent_id WHERE a.name = 'claude-code' AND a.sponsor_user_id = $1`, s.alice).Scan(&session, &agent, &clientID))
 	return session, agent, clientID
 }
@@ -75,7 +75,7 @@ func TestE2ERemoteMCPFlow(t *testing.T) {
 	session, agent, clientID := s.mcpSessionOf(t)
 	assert.Equal(t, r.clientID, clientID)
 	var run uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT id FROM agent_run WHERE cli_session_id = $1", session).Scan(&run))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id FROM agent_run WHERE cli_session_id = $1", session).Scan(&run))
 	assert.Equal(t, 1, s.count(t, "SELECT count(*) FROM agent_run WHERE agent_id = $1", agent), "one run of the session")
 	assert.Equal(t, 3, s.count(t, "SELECT count(*) FROM agent_tool_call WHERE run_id = $1 AND source = 'server'", run))
 	assert.Equal(t, 0, s.count(t, "SELECT count(*) FROM agent_tool_call WHERE run_id = $1 AND source <> 'server'", run))
@@ -123,7 +123,8 @@ func TestE2EMCPTokenOnAPI(t *testing.T) {
 
 // TestE2ERemoteMCPRunGates: a paused run is not replaced and a frozen agent
 // runs nothing: the next tools/call is a tool error and no gateway session
-// starts; once resumed and unfrozen the same run goes on.
+// starts; once resumed and unfrozen, and the gateway has a snapshot of that,
+// the same run goes on.
 func TestE2ERemoteMCPRunGates(t *testing.T) {
 	s, _, r := remoteStack(t)
 	c := r.connect(t)
@@ -131,7 +132,7 @@ func TestE2ERemoteMCPRunGates(t *testing.T) {
 	_, agent, _ := s.mcpSessionOf(t)
 	ctx := context.Background()
 	exec := func(sql string) {
-		_, err := s.pool.Exec(ctx, sql, agent)
+		_, err := s.sys.Exec(ctx, sql, agent)
 		require.NoError(t, err)
 	}
 	before := s.gatewaySessions(t, agent)
@@ -145,6 +146,11 @@ func TestE2ERemoteMCPRunGates(t *testing.T) {
 	assert.NotEmpty(t, c.execError(t))
 	assert.Equal(t, before, s.gatewaySessions(t, agent), "no gateway call while paused or frozen")
 	exec("UPDATE agent SET status = 'active' WHERE id = $1")
+	// The server refuses at once, the gateway allows again with its next
+	// snapshot: until then it may hold the paused or frozen state. A snapshot
+	// reads the agents after the bindings, so one with a later binding has them.
+	s.addResource(t, "later", "ssh")
+	s.resourceReady(t, "later")
 	assertExec(t, "ok", c.exec(t, "uname"), "uname")
 	assert.Equal(t, 1, s.count(t, "SELECT count(*) FROM agent_run WHERE agent_id = $1", agent))
 }

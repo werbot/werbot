@@ -7,7 +7,7 @@ sidebar:
 
 Werbot Enterprise keeps CA keys in an external key store instead of the server's database: **AWS KMS** (`aws_kms`), **Google Cloud KMS** (`gcp_kms`), **Azure Key Vault** or Managed HSM (`azure_kv`), or an HSM through **PKCS #11** (`pkcs11`). It needs a [license](/enterprise/license/) with the feature `kms`.
 
-A store can hold an organization's user, target and host CA keys and, for the first organization of the installation, the OAuth signing key. The private key never leaves the store: Werbot keeps the key's reference and its public key, and the server asks the store for every signature. How keys move in and out, and what a store costs per connection, is in [SSH CA for targets](/ssh-ca/#ca-keys-in-a-key-store).
+A store can hold an organization's user, target and host CA keys and the OAuth signing key of the installation. The private key never leaves the store: Werbot keeps the key's reference and its public key, and the server asks the store for every signature. How keys move in and out, and what a store costs per connection, is in [SSH CA for targets](/ssh-ca/#ca-keys-in-a-key-store).
 
 ## Set up a store
 
@@ -20,7 +20,7 @@ Owners and admins manage the stores of their organization in **Organization → 
 | `azure_kv` | `vault_url`, `tenant_id`, `client_id`, `hsm` (a Managed HSM) | the client secret of the Entra application |
 | `pkcs11` | `module_path` (the PKCS #11 library on the server, see [PKCS #11](#pkcs-11)), `token_label` (1 to 32 bytes, no control characters) | the token user PIN |
 
-Only static credentials are supported for now; the federated logins of [secret stores](/enterprise/secrets/) do not apply to key stores yet. The secret is write-only: it is sealed with `WERBOT_SECRET_KEY` and never shown again. An empty secret on **Save** keeps the stored one.
+Only static credentials are supported for now; the federated logins of [secret stores](/enterprise/secrets/) do not apply to key stores yet. The secret is write-only: it is sealed with the [key of the organization](/organization-data/#keys) and never shown again. An empty secret on **Save** keeps the stored one.
 
 **Save** first calls the store with the new settings and the secret, and stores nothing if that call fails. **Test** calls the store with the stored settings and answers `<operation> <error code>` on failure (for example `ListKeys AccessDeniedException`), never a provider message. Creating, changing and deleting a store asks for your second factor again and is audited (`key_store.create`, `key_store.update` with `secret_changed`, `key_store.delete`). The API is `werbot.ee.v1.KeyStoreService` (`List`, `Create`, `Update`, `Delete`, `Test`).
 
@@ -47,7 +47,7 @@ Signatures of all organizations that share an account, project or vault count ag
 
 ## The OAuth signing key
 
-Only owners of the first organization rotate the installation's OAuth signing key, and only into the stores of that organization. `/oauth/keys` serves the current and the next key during the rotation, and the next key signs one minute after the start. Relying parties that pin this server's JWKS (for example an uploaded JWKS in GCP workload identity federation) must load the new key before then.
+Only [instance admins](/organizations/#instance-admins) who are owners or admins of the current organization rotate the installation's OAuth signing key, and only into the stores of that organization. `/oauth/keys` serves the current and the next key during the rotation, and the next key signs one minute after the start. Relying parties that pin this server's JWKS (for example an uploaded JWKS in GCP workload identity federation) must load the new key before then.
 
 ## Stores in use
 

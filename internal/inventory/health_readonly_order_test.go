@@ -18,7 +18,7 @@ func TestReportHealthAgentReadonlyNewestWins(t *testing.T) {
 	h := readonlySetup(t)
 	for _, q := range []string{"UPDATE credential SET updated_at = updated_at - interval '2 hours' WHERE resource_id = $1",
 		"UPDATE resource SET updated_at = updated_at - interval '2 hours' WHERE id = $1"} {
-		_, err := h.pool.Exec(context.Background(), q, h.res.ID)
+		_, err := h.sys.Exec(context.Background(), q, h.res.ID)
 		require.NoError(t, err)
 	}
 	v := h.version(t)
@@ -40,7 +40,7 @@ func TestReportHealthAgentReadonlyNewestWins(t *testing.T) {
 	assert.Equal(t, "ok", st, "a newer result wins")
 	assert.Len(t, h.checkAudits(t), 2, "only changes are audited")
 
-	_, err := h.pool.Exec(context.Background(), "UPDATE credential SET updated_at = now() + interval '1 second' WHERE resource_id = $1", h.res.ID)
+	_, err := h.sys.Exec(context.Background(), "UPDATE credential SET updated_at = now() + interval '1 second' WHERE resource_id = $1", h.res.ID)
 	require.NoError(t, err)
 	h.checkAt(t, "has_write", "UPDATE on db.public.t", h.version(t), base.Add(-time.Hour))
 	st, _ = h.readonly(t)

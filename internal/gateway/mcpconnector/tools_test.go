@@ -13,6 +13,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector/mcp/mcptest"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
 // toolNames are the names of tools.
@@ -82,6 +83,13 @@ forbid (principal, action, resource) when { context.tool == "echo" } unless { co
 		"a tool behind an approval is listed")
 	require.Empty(t, e.denied())
 	require.Empty(t, e.approver.requested())
+}
+
+// Past the limit of approval requests the text of a call does not say that it was denied.
+func TestRefusalOfTooManyApprovals(t *testing.T) {
+	text, meta := refusal(dbproxy.Verdict{Message: gateway.ErrTooManyApprovals.Error()})
+	require.Equal(t, "werbot: tool call not run: too many approval requests, try again in a minute", text)
+	require.Nil(t, meta)
 }
 
 func TestToolsListShowsArgDependent(t *testing.T) {

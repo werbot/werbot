@@ -7,21 +7,20 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"time"
 
 	"connectrpc.com/connect"
 	"connectrpc.com/validate"
 	"github.com/google/uuid"
-	gossh "golang.org/x/crypto/ssh"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/gen/gateway/v1/gatewayv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
-	"github.com/werbot/werbot/internal/platform/sshca"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 )
 
@@ -61,116 +60,10 @@ type ResourceHealth struct {
 	AgentReadonlyStatus, AgentReadonlyDetail string
 	AgentReadonlyVersion                     int64
 	AgentReadonlyCheckedAt                   time.Time
-}
-
-// Gateways authenticates instances by their verified client certificate.
-type Gateways interface {
-	Authenticate(ctx context.Context, gatewayID, instanceID uuid.UUID, certSerial string) (Gateway, error)
-	// Heartbeat marks the instance online with its version, connectors and initialized modules.
-	Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors, modules []string) error
-	Renew(ctx context.Context, instanceID uuid.UUID, csrDER []byte) ([]byte, error)
-}
-
-// Users resolves SSH clients to organization members.
-type Users interface {
-	ByFingerprint(ctx context.Context, orgID uuid.UUID, fingerprint string) (User, error)
-	ByLogin(ctx context.Context, orgID uuid.UUID, login string) (User, error)
-	ByCert(ctx context.Context, orgID uuid.UUID, id sshca.Identity) (User, error) // a live CLI session of the certificate
-	// ByWebTicket reads an unspent, unexpired stream ticket of the instance.
-	ByWebTicket(ctx context.Context, orgID, instanceID, ticketID uuid.UUID) (User, WebTicket, error)
-}
-
-// Resources checks pool ownership and pins host keys.
-type Resources interface {
-	// OwnedBy reports whether the pool gatewayID serves the resource, and its type.
-	OwnedBy(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID) (resourceType string, owned bool, err error)
-	PinHostKey(ctx context.Context, orgID, resourceID uuid.UUID, key gossh.PublicKey) error
-}
-
-// Credentials reveals resource secrets.
-type Credentials interface {
-	// Reveal is the credential of session s, which StartSession is about to
-	// record; resourceType comes from the server's own resource row. An
-	// agent's session (s.AgentRunID set) of a type with a query action gets
-	// the verified agent_readonly credential, an mcp session the upstream
-	// credential of its user, any other session the primary one.
-	Reveal(ctx context.Context, s SessionStart, resourceType string) (Secret, error)
-	// WriteCredential is the primary credential for one write of an open agent
-	// session of gw, approved for the statement whose SHA-256 is opSHA256.
-	WriteCredential(ctx context.Context, gw Gateway, sessionID, approvalID uuid.UUID, opSHA256 []byte) (Secret, error)
-	// ProbeCredential is the slot credential (agent_readonly, or primary for
-	// a type with connector.Type ReadonlyPrimary, else InvalidArgument) of a
-	// resource of gw's pool and its check version; configVersion is the
-	// resource's configuration in gw's snapshot, which must still be the
-	// current one.
-	ProbeCredential(ctx context.Context, gw Gateway, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
-}
-
-// Snapshots builds the policy snapshot of a pool in two steps, so a refresh
-// reads the organization-wide part once for all the pools it rebuilds.
-type Snapshots interface {
-	// Org returns the part every pool snapshot of the organization shares.
-	Org(ctx context.Context, orgID uuid.UUID) (*gatewayv1.Snapshot, error)
-	// Pool returns org completed with the pool's own part; org stays unchanged.
-	Pool(ctx context.Context, org *gatewayv1.Snapshot, orgID, gatewayID uuid.UUID) (*gatewayv1.Snapshot, error)
-}
-
-// Sessions records sessions per instance and the attempts gateways refused.
-type Sessions interface {
-	Start(ctx context.Context, s SessionStart) (uuid.UUID, error)
-	End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *Counters, r *SessionResult) error // nil c keeps the stored counters
-	EndMissing(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error)
-	UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUID, cs []Counters) error
-	Deny(ctx context.Context, orgID uuid.UUID, ds []Denial) error
-	// PendingTerminations lists the open sessions of the instance asked to end.
-	PendingTerminations(ctx context.Context, orgID, instanceID uuid.UUID) ([]uuid.UUID, error)
-	// Now is the clock of the members' sessions revokes, which stamps AuthenticateUser.
-	Now(ctx context.Context) (time.Time, error)
-}
-
-// Health stores the probe results of an instance.
-type Health interface {
-	ReportHealth(ctx context.Context, orgID, instanceID uuid.UUID, hs []ResourceHealth) error
-}
-
-// Pools lists the online instances of a pool.
-type Pools interface {
-	OnlineInstances(ctx context.Context, gatewayID uuid.UUID) ([]uuid.UUID, error)
-}
-
-// RecordingIngest begins, stores the chunks of and closes recordings of a
-// session served by instanceID; *session.Recordings implements it.
-type RecordingIngest interface {
-	// Begin opens the recording of a new session whose format is not asciicast.
-	Begin(ctx context.Context, orgID, sessionID uuid.UUID) error
-	IngestChunk(ctx context.Context, orgID, instanceID, sessionID uuid.UUID, seq int, hash, gz []byte) error
-	FinishRecording(ctx context.Context, orgID, instanceID, sessionID uuid.UUID, chunks int, bytes int64, finalHash []byte) error
-}
-
-// Deps are the domain adapters the handler calls.
-type Deps struct {
-	Gateways     Gateways
-	Users        Users
-	Resources    Resources
-	Credentials  Credentials
-	Snapshots    Snapshots
-	Sessions     Sessions
-	Recordings   RecordingIngest
-	Health       Health
-	Pools        Pools
-	Approvals    Approvals           // nil: no approval decisions are sent
-	Agents       Agents              // nil: RecordDenial is unimplemented
-	Relay        Bridger             // nil: Stream is unimplemented
-	MFA          MFA                 // nil: the MFA challenge RPCs are unimplemented, no MFA age is sent
-	MCPTools     MCPTools            // nil: ReportMCPTools is unimplemented
-	Refresh      CredentialRefresher // nil: RefreshCredential is unimplemented
-	TargetCerts  TargetCerts         // nil: SignTargetCert is unimplemented
-	SecretStores SecretStores        // nil: GetSecretStoreAuth and IssueWorkloadJWT are unimplemented
-	ModuleCalls  ModuleCalls         // nil: every ModuleCall is an unknown module call
-	Requirements Requirements        // nil: no module requirements
-	Country      func(netip.Addr) string
-	Metrics      *metrics.Registry // nil: a private registry
-	Logger       *slog.Logger      // nil: slog.Default()
+	// Warnings and Version are of the last resource check, as the gateway sent
+	// them: not bounded here.
+	Warnings []string
+	Version  string
 }
 
 // Handler implements gatewayv1connect.TunnelServiceHandler.
@@ -181,8 +74,10 @@ type Handler struct {
 	log     *slog.Logger
 	streams *metrics.Gauge
 	pushes  *metrics.Counter
-	gz      gzipCache // Connect messages, gzipped once for all streams
+	cuts    *metrics.Counter // builds that ran into refreshTimeout
+	gz      gzipCache        // Connect messages, gzipped once for all streams
 
+	reads     *reads    // the places of the reads before a session
 	newBuilds newBuilds // snapshot builds shared by new streams
 }
 
@@ -194,9 +89,13 @@ func New(d Deps, hub *Hub) *Handler {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
-	h := &Handler{d: d, hub: hub, log: d.Logger,
+	if d.Reads == nil {
+		d.Reads = dbx.ReadPlaces(nil)
+	}
+	h := &Handler{d: d, hub: hub, log: d.Logger, reads: newReads(d.Reads),
 		streams: d.Metrics.Gauge("werbot_tunnel_streams", "Open gateway tunnel streams on this replica."),
-		pushes:  d.Metrics.Counter("werbot_snapshot_pushes_total", "Policy snapshots sent to gateways.")}
+		pushes:  d.Metrics.Counter("werbot_snapshot_pushes_total", "Policy snapshots sent to gateways."),
+		cuts:    d.Metrics.Counter("werbot_snapshot_builds_cut_total", "Policy snapshot builds cut at their time limit.")}
 	hub.attach(h)
 	return h
 }
@@ -219,7 +118,9 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 }
 
 // readMaxBytes caps one tunnel message; a snapshot only travels server → gateway.
-// The worst valid heartbeat (console denials at their bounds) fits it.
+// The worst valid heartbeat (console denials at their bounds) fits it while a
+// gateway keeps the warnings and version of each probe result, which no rule
+// bounds, within 600 bytes.
 const readMaxBytes = 4 << 20
 
 type ctxKey int
@@ -258,9 +159,12 @@ func (h *Handler) mtls(next http.Handler) http.Handler {
 		if !ok {
 			if g, err = h.d.Gateways.Authenticate(r.Context(), gatewayID, instanceID, serial); err != nil {
 				h.log.Warn("tunnel: gateway rejected", "gateway_id", gatewayID, "instance_id", instanceID, "error", err)
-				if revoked(err) {
+				switch {
+				case errors.Is(err, ErrNoInstance): // with words that no proxy uses: the gateway ends its sessions
+					_ = connect.NewErrorWriter().Write(w, r, authError(err))
+				case revoked(err):
 					http.Error(w, "unknown gateway", http.StatusUnauthorized)
-				} else {
+				default:
 					http.Error(w, "try again later", http.StatusServiceUnavailable)
 				}
 				return
@@ -278,8 +182,16 @@ func revoked(err error) bool {
 	return errors.Is(err, apperr.ErrUnauthenticated) || errors.Is(err, apperr.ErrNotFound)
 }
 
-// authError is the stream error for a failed re-authentication.
+// ErrNoInstance is what Gateways.Authenticate returns when the database was read and has
+// no such instance.
+var ErrNoInstance = fmt.Errorf("gateway instance does not exist: %w", apperr.ErrUnauthenticated)
+
+// authError is the stream error for a failed re-authentication. The gateway knows the
+// text of ErrNoInstance (noInstance in internal/gateway).
 func authError(err error) error {
+	if errors.Is(err, ErrNoInstance) {
+		return connect.NewError(connect.CodeUnauthenticated, errors.New("gateway instance does not exist"))
+	}
 	if revoked(err) {
 		return connect.NewError(connect.CodeUnauthenticated, errors.New("gateway is not authenticated"))
 	}

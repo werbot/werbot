@@ -135,8 +135,15 @@ func startProxy(t *testing.T, g *fakeGuard, home string) *session {
 // run starts Proxy on target without a client; the test cleanup cancels it.
 func run(t *testing.T, g *fakeGuard, target io.ReadWriteCloser, home string) *session {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
 	cli, srv := net.Pipe()
+	return runOn(t, g, cli, srv, target, home)
+}
+
+// runOn is run with a client connection of the test's own: cli is its end, srv
+// the gateway's.
+func runOn(t *testing.T, g *fakeGuard, cli net.Conn, srv, target io.ReadWriteCloser, home string) *session {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
 	s := &session{cli: cli, home: home, g: g, cancel: cancel, done: make(chan error, 1)}
 	go func() { s.done <- Proxy(ctx, srv, target, g) }()
 	t.Cleanup(func() {
@@ -189,6 +196,8 @@ func write(t *testing.T, p string, data []byte) {
 type fakeTarget struct {
 	mu   sync.Mutex
 	reqs []string
+	side net.Conn    // its end of the stream
+	out  chan packet // what it sends
 }
 
 func (f *fakeTarget) requests() []string {
@@ -201,8 +210,8 @@ func startFake(t *testing.T, version uint32, answer func(packet, request) []pack
 	t.Helper()
 	proxySide, side := net.Pipe()
 	t.Cleanup(func() { _ = side.Close() })
-	f := &fakeTarget{}
 	out := make(chan packet, 4096)
+	f := &fakeTarget{side: side, out: out}
 	go func() {
 		for p := range out {
 			if writePacket(side, p) != nil {

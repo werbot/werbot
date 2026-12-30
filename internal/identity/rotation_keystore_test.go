@@ -17,6 +17,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
@@ -102,7 +103,7 @@ func TestRotateBackToBuiltin(t *testing.T) {
 	var ct []byte
 	var keyID string
 	require.NoError(t, pool.QueryRow(ctx, "SELECT ciphertext, key_id FROM org_ca WHERE org_id = $1 AND purpose = 'target'", f.OrgID).Scan(&ct, &keyID))
-	seed, err := svc.cfg.Box.Open(ct, keyID)
+	seed, err := svc.cfg.Keys.Open(ctx, f.OrgID, ct, keyID)
 	require.NoError(t, err)
 	require.Len(t, seed, ed25519.SeedSize)
 	sealed, err := ssh.NewPublicKey(ed25519.NewKeyFromSeed(seed).Public())
@@ -171,6 +172,8 @@ func TestOrphanedKeyStoreKey(t *testing.T) {
 	svc.cfg.Logger = slog.New(slog.NewTextHandler(&log, nil))
 	ctx := context.Background()
 	owner := f.Principal(f.OwnerID)
+	owner.InstanceAdmin = true // rotates the AS key too
+	setInstanceAdmin(t, pool, f.OwnerID, true)
 	_, host, err := svc.CAKeys(ctx, f.OrgID)
 	require.NoError(t, err)
 	_, err = svc.StartRotation(ctx, owner, CAPurposeTarget, "test")
@@ -199,14 +202,35 @@ func TestOrphanedKeyStoreKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{host[0], next}, keys, "the orphaned key is not used")
 
-	require.NoError(t, oauth.EnsureSigningKey(ctx, pool, svc.cfg.Box))
+	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box))
 	err = raced(CAPurposeOAuth, func() {
 		_, err := svc.StartRotation(ctx, owner, CAPurposeOAuth, "") // built in: no store call
 		require.NoError(t, err)
 	})
 	require.EqualError(t, err, "rotation already in progress: failed precondition")
 	assert.Equal(t, 2, strings.Count(log.String(), `msg="orphaned key store key" kind=test ref=`), "the AS key's orphan too")
-	as, err := oauth.ReadState(ctx, pool)
+	as, err := oauth.ReadState(ctx, svc.pool)
 	require.NoError(t, err)
 	assert.Empty(t, as.NextKeyStore, "the orphaned AS key is not used")
+}
+
+// TestSigningKeyNeedsActiveOrg: the key store of an organization that is deleted at the
+// same moment does not get the key that signs for the installation: the start of the
+// rotation waits for the deletion and is refused. A built-in key belongs to no
+// organization.
+func TestSigningKeyNeedsActiveOrg(t *testing.T) {
+	svc, pool, f := rotationStand(t)
+	svc.cfg.KeyStores = newStoreRig(t).reg
+	ctx := context.Background()
+	owner := f.Principal(f.OwnerID)
+	owner.InstanceAdmin = true
+	setInstanceAdmin(t, pool, f.OwnerID, true)
+	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box))
+	start := func(keyStore string) func() error {
+		return func() error { _, err := svc.StartRotation(ctx, owner, CAPurposeOAuth, keyStore); return err }
+	}
+	err := lockedDuring(t, pool, start("test"), "", lock(`UPDATE organization SET state = 'pending_deletion', purge_after = now() WHERE id = $1`, f.OrgID), nothing)
+	require.ErrorIs(t, err, orgstate.ErrPendingDeletion)
+	assert.Zero(t, count(t, pool, "SELECT count(*) FROM oauth_signing_key WHERE org_id IS NOT NULL OR rotation_state = 'rotating'"))
+	require.NoError(t, start("")())
 }

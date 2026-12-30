@@ -17,7 +17,8 @@ import (
 // own organization; deleting the agent deletes the row (never a session of a
 // person); 00164 goes down and up.
 func TestCLISessionAgentFK(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	other := dbtest.Seed(t, pool)
@@ -37,7 +38,7 @@ func TestCLISessionAgentFK(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM cli_session WHERE id = $1", id).Scan(&n))
 	require.Zero(t, n, "the profile goes with its agent")
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)

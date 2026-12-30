@@ -50,23 +50,26 @@ var root = func() string {
 	return filepath.Join(filepath.Dir(file), "..", "..")
 }()
 
-// stand drives the compose project. env holds WERBOT_VERSION, GATEWAY_VERSION
-// and JOIN_TOKEN; TestUpgradeFromBeta leaves its backup (dump, under tmp) and
-// seed for TestUpgradeRestoreBackupToBeta.
+// stand drives the compose project. env holds WERBOT_VERSION, GATEWAY_VERSION,
+// JOIN_TOKEN and, once setKeys ran, the installation keys (before: secretKey); files are compose files of this directory that a test adds;
+// TestUpgradeFromBeta leaves its backup (dump, under tmp) and seed for
+// TestUpgradeRestoreBackupToBeta.
 type stand struct {
-	env  map[string]string
-	tmp  string
-	dump string
-	seed *seed
+	env   map[string]string
+	files []string
+	tmp   string
+	dump  string
+	seed  *seed
 }
 
 // compose runs docker compose on the stand with stdin and stdout attached
 // (nil: none, output in the error); stderr goes into the error.
 func (s *stand) compose(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) error {
-	full := append([]string{"compose", "-p", project,
-		"-f", filepath.Join(root, "deploy", "docker-compose.yaml"),
-		"-f", filepath.Join(root, "test", "upgrade", "docker-compose.override.yaml")}, args...)
-	cmd := exec.CommandContext(ctx, "docker", full...) //nolint:gosec // fixed binary, arguments from the harness
+	full := []string{"compose", "-p", project, "-f", filepath.Join(root, "deploy", "docker-compose.yaml")}
+	for _, f := range append([]string{"docker-compose.override.yaml"}, s.files...) {
+		full = append(full, "-f", filepath.Join(root, "test", "upgrade", f))
+	}
+	cmd := exec.CommandContext(ctx, "docker", append(full, args...)...) //nolint:gosec // fixed binary, arguments from the harness
 	cmd.Env = append(os.Environ(), "POSTGRES_PASSWORD="+postgresPassword, "WERBOT_SECRET_KEY="+secretKey)
 	for k, v := range s.env {
 		cmd.Env = append(cmd.Env, k+"="+v)
@@ -122,6 +125,12 @@ type api struct {
 	Sessions  werbotv1connect.SessionServiceClient
 	Audit     werbotv1connect.AuditServiceClient
 	System    werbotv1connect.SystemServiceClient
+	MFA       werbotv1connect.MFAServiceClient
+	Settings  werbotv1connect.SettingsServiceClient
+	CAs       werbotv1connect.CAServiceClient
+	Stores    werbotv1connect.SecretStoreServiceClient
+	Sinks     werbotv1connect.AuditSinkServiceClient
+	MCP       werbotv1connect.MCPUpstreamServiceClient
 }
 
 // cookieTransport sends the session cookie: the production cookie is Secure,
@@ -136,11 +145,17 @@ func (c cookieTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// api builds the clients on the published server port with cookie ("" for none).
+// api is apiOn the server.
 func (s *stand) api(t testing.TB, cookie string) api {
 	t.Helper()
+	return s.apiOn(t, "werbot", cookie)
+}
+
+// apiOn builds the clients on the published API port of service with cookie ("" for none).
+func (s *stand) apiOn(t testing.TB, service, cookie string) api {
+	t.Helper()
 	hc := &http.Client{Transport: cookieTransport{cookie}, Timeout: 30 * time.Second}
-	base := "http://" + s.addr(t, "werbot", 8080)
+	base := "http://" + s.addr(t, service, 8080)
 	return api{
 		Auth: werbotv1connect.NewAuthServiceClient(hc, base), Members: werbotv1connect.NewMemberServiceClient(hc, base),
 		SSHKeys: werbotv1connect.NewSSHKeyServiceClient(hc, base), Gateways: werbotv1connect.NewGatewayServiceClient(hc, base),
@@ -149,18 +164,27 @@ func (s *stand) api(t testing.TB, cookie string) api {
 		Policy: werbotv1connect.NewPolicyServiceClient(hc, base), Locks: werbotv1connect.NewLockServiceClient(hc, base),
 		IDPs: werbotv1connect.NewIdentityProviderServiceClient(hc, base), Agents: werbotv1connect.NewAgentServiceClient(hc, base),
 		Sessions: werbotv1connect.NewSessionServiceClient(hc, base), Audit: werbotv1connect.NewAuditServiceClient(hc, base),
-		System: werbotv1connect.NewSystemServiceClient(hc, base),
+		System: werbotv1connect.NewSystemServiceClient(hc, base), MFA: werbotv1connect.NewMFAServiceClient(hc, base),
+		Settings: werbotv1connect.NewSettingsServiceClient(hc, base), CAs: werbotv1connect.NewCAServiceClient(hc, base),
+		Stores: werbotv1connect.NewSecretStoreServiceClient(hc, base),
+		Sinks:  werbotv1connect.NewAuditSinkServiceClient(hc, base), MCP: werbotv1connect.NewMCPUpstreamServiceClient(hc, base),
 	}
 }
 
 // login signs email in with password and returns the API on that session.
 func (s *stand) login(t testing.TB, email, password string) api {
 	t.Helper()
-	res, err := s.api(t, "").Auth.Login(context.Background(), connect.NewRequest(&werbotv1.LoginRequest{Email: email, Password: password}))
+	return s.api(t, s.session(t, "werbot", email, password))
+}
+
+// session signs email in with password on service and returns the session cookie.
+func (s *stand) session(t testing.TB, service, email, password string) string {
+	t.Helper()
+	res, err := s.apiOn(t, service, "").Auth.Login(context.Background(), connect.NewRequest(&werbotv1.LoginRequest{Email: email, Password: password}))
 	require.NoError(t, err, "login of %s", email)
 	cookie := cookieOf(res.Header())
 	require.NotEmpty(t, cookie, "login of %s set no session", email)
-	return s.api(t, cookie)
+	return cookie
 }
 
 // cookieOf returns the session cookie value set by a response, or "".
@@ -176,7 +200,7 @@ func cookieOf(h http.Header) (cookie string) {
 // waitInstance waits until pool has an online instance that reports version.
 func waitInstance(t testing.TB, a api, pool, version string) {
 	t.Helper()
-	require.NoError(t, poll(startMax, func(ctx context.Context) error {
+	require.NoError(t, Poll(startMax, func(ctx context.Context) error {
 		res, err := a.Gateways.ListGateways(ctx, connect.NewRequest(&werbotv1.ListGatewaysRequest{}))
 		if err != nil {
 			return err
@@ -190,25 +214,6 @@ func waitInstance(t testing.TB, a api, pool, version string) {
 		}
 		return fmt.Errorf("pool %s: no online instance of version %q", pool, version)
 	}))
-}
-
-// poll calls cond every 500 ms until it returns nil or timeout passes; then it returns cond's last error.
-func poll(timeout time.Duration, cond func(context.Context) error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	tick := time.NewTicker(500 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		err := cond(ctx)
-		if err == nil {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("after %s: %w", timeout, err)
-		case <-tick.C:
-		}
-	}
 }
 
 // dial opens an SSH connection to the pool at addr as user with alice's key.
@@ -228,24 +233,36 @@ func (sd *seed) dial(addr, user string) (*gossh.Client, error) {
 	})
 }
 
+// exec runs cmd as user (login+resource) through the gateway at addr with sd's key.
+func (sd *seed) exec(addr, user, cmd string) (string, error) {
+	c, err := sd.dial(addr, user)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close() //nolint:errcheck // the session result decides
+	sess, err := c.NewSession()
+	if err != nil {
+		return "", err
+	}
+	defer sess.Close() //nolint:errcheck // Output already closed it
+	out, err := sess.Output(cmd)
+	return string(out), err
+}
+
 // sshID runs `id` as alice on web through the standalone gateway and expects its output.
 func (s *stand) sshID(t testing.TB, sd *seed) {
 	t.Helper()
-	addr := s.addr(t, "gateway", 2222)
-	var out []byte
-	require.NoError(t, poll(startMax, func(context.Context) error {
-		c, err := sd.dial(addr, "alice+web")
-		if err != nil {
-			return err
-		}
-		defer c.Close() //nolint:errcheck // the session result decides
-		sess, err := c.NewSession()
-		if err != nil {
-			return err
-		}
-		defer sess.Close() //nolint:errcheck // Output already closed it
-		out, err = sess.Output("id")
+	s.sshIDOn(t, sd, "gateway", "alice+web")
+}
+
+// sshIDOn runs `id` as user (login+resource) through the gateway of service and expects its output.
+func (s *stand) sshIDOn(t testing.TB, sd *seed, service, user string) {
+	t.Helper()
+	addr := s.addr(t, service, 2222)
+	var out string
+	require.NoError(t, Poll(startMax, func(context.Context) (err error) {
+		out, err = sd.exec(addr, user, "id")
 		return err
-	}))
-	require.Contains(t, string(out), "uid=")
+	}), "%s through %s", user, service)
+	require.Contains(t, out, "uid=")
 }

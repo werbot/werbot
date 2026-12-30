@@ -120,7 +120,7 @@ func TestBridgeTargetOffline(t *testing.T) {
 	c := newCluster(t, 1, nil)
 	bridge := c.rs[0]
 	off := uuid.New()
-	_, err := c.pool.Exec(context.Background(),
+	_, err := c.sys.Exec(context.Background(),
 		"INSERT INTO server_instance (id, hostname, internal_url, last_seen_at) VALUES ($1, 'b', 'https://b:8444', now() - interval '1 minute')", off)
 	require.NoError(t, err)
 	id, _, _ := c.tk.add(off)
@@ -137,7 +137,7 @@ func TestBridgeRefusesWrongHost(t *testing.T) {
 	c := newCluster(t, 2, nil)
 	b, bridge := c.rs[0], c.rs[1]
 	alias := uuid.New() // b's listener under a name its certificate lacks
-	_, err := c.pool.Exec(context.Background(), "INSERT INTO server_instance (id, hostname, internal_url) VALUES ($1, 'b', $2)",
+	_, err := c.sys.Exec(context.Background(), "INSERT INTO server_instance (id, hostname, internal_url) VALUES ($1, 'b', $2)",
 		alias, strings.Replace(b.cfg.InternalURL, "127.0.0.1", "localhost", 1))
 	require.NoError(t, err)
 	id, _, _ := c.tk.add(alias)

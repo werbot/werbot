@@ -42,6 +42,9 @@ func callsHost(t *testing.T, g grants, reg *metrics.Registry, logs *bytes.Buffer
 	return h
 }
 
+// caller is a gateway of some organization.
+var caller = sdk.GatewayCaller{OrgID: uuid.New()}
+
 var licensed = grants{sdk.FeatureDynamicDBUsers: {Enforce: true, Configure: true}}
 
 // TestGatewayCallRoutes: a call reaches the module's fn with the caller and
@@ -68,12 +71,12 @@ func TestGatewayCallRoutes(t *testing.T) {
 func TestModuleCallUnknownMethod(t *testing.T) {
 	h := callsHost(t, licensed, metrics.NewRegistry(), &bytes.Buffer{}, callModule(map[string]callFn{
 		"dyncreds.ping": func(context.Context, sdk.GatewayCaller, []byte) ([]byte, error) { return nil, nil }}))
-	_, err := h.Call(t.Context(), sdk.GatewayCaller{}, "dyncreds.ping", nil)
+	_, err := h.Call(t.Context(), caller, "dyncreds.ping", nil)
 	require.NoError(t, err, "positive control")
-	_, err = h.Call(t.Context(), sdk.GatewayCaller{}, "dyncreds.nope", nil)
+	_, err = h.Call(t.Context(), caller, "dyncreds.nope", nil)
 	assert.Equal(t, connect.CodeUnimplemented, connect.CodeOf(err))
 	assert.ErrorContains(t, err, "unknown module call dyncreds.nope")
-	_, err = (*Host)(nil).Call(t.Context(), sdk.GatewayCaller{}, "dyncreds.ping", nil)
+	_, err = (*Host)(nil).Call(t.Context(), caller, "dyncreds.ping", nil)
 	assert.Equal(t, connect.CodeUnimplemented, connect.CodeOf(err), "a server without the module host knows no call")
 }
 
@@ -85,18 +88,18 @@ func TestModuleCallUnlicensed(t *testing.T) {
 		calls.Add(1)
 		return nil, nil
 	}})
-	_, err := callsHost(t, licensed, metrics.NewRegistry(), &bytes.Buffer{}, mod).Call(t.Context(), sdk.GatewayCaller{}, "dyncreds.ping", nil)
+	_, err := callsHost(t, licensed, metrics.NewRegistry(), &bytes.Buffer{}, mod).Call(t.Context(), caller, "dyncreds.ping", nil)
 	require.NoError(t, err, "positive control")
 	require.EqualValues(t, 1, calls.Load())
 
 	for name, g := range map[string]grants{"none": {}, "other feature": {sdk.FeatureRotation: {Enforce: true, Configure: true}}} {
-		_, err := callsHost(t, g, metrics.NewRegistry(), &bytes.Buffer{}, mod).Call(t.Context(), sdk.GatewayCaller{}, "dyncreds.ping", nil)
+		_, err := callsHost(t, g, metrics.NewRegistry(), &bytes.Buffer{}, mod).Call(t.Context(), caller, "dyncreds.ping", nil)
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), name)
 		assert.ErrorContains(t, err, "feature not licensed", name)
 	}
 	assert.EqualValues(t, 1, calls.Load(), "fn not called without a grant")
 	expired := grants{sdk.FeatureDynamicDBUsers: {Enforce: true}}
-	_, err = callsHost(t, expired, metrics.NewRegistry(), &bytes.Buffer{}, mod).Call(t.Context(), sdk.GatewayCaller{}, "dyncreds.ping", nil)
+	_, err = callsHost(t, expired, metrics.NewRegistry(), &bytes.Buffer{}, mod).Call(t.Context(), caller, "dyncreds.ping", nil)
 	require.NoError(t, err, "an expired grant keeps the calls working")
 }
 
@@ -122,7 +125,7 @@ func TestModuleCallErrors(t *testing.T) {
 		},
 	}))
 	call := func(method string) error {
-		_, err := h.Call(t.Context(), sdk.GatewayCaller{}, method, []byte(payload))
+		_, err := h.Call(t.Context(), caller, method, []byte(payload))
 		return err
 	}
 	require.NoError(t, call("dyncreds.max"), "1 MiB is allowed")

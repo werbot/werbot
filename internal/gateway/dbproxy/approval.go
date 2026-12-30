@@ -23,8 +23,11 @@ const maxApprovalText = 16384
 // parameters a line with them as the querylog shows them. An approval in one
 // database, or of one set of parameters, never covers another. A tool call's
 // is the tool and its canonical arguments (Params[0]): "<tool> <json>"; a
-// file op's is its text with the resolved paths.
+// file op's is its text with the resolved paths. An op with Approval has that.
 func ApprovalText(op Op) string {
+	if op.Approval != "" {
+		return op.Approval
+	}
 	switch op.Kind {
 	case "tool_call":
 		return toolApprovalText(op)
@@ -55,8 +58,8 @@ func toolApprovalText(op Op) string {
 // Approve asks for the approval v obliges op to and waits for it: notify
 // tells the client the ticket before a wait (an approval granted before is
 // not waited for). Once approved, op is decided again with the approval: a
-// rule that came meanwhile may still deny. A denied or expired approval, or
-// a text the approvers cannot be shown whole, denies with its message; a gateway
+// rule that came meanwhile may still deny. A denied or expired approval, a
+// request past the limit, or a text the approvers cannot be shown whole, denies with its message; a gateway
 // that drains or a client that leaves is the error. An approved statement
 // covers its executes with the same parameters for approvalReuse.
 func (g *Guard) Approve(ctx context.Context, op Op, v Verdict, notify func(id, url string, timeout time.Duration) error) (Verdict, error) {
@@ -77,6 +80,8 @@ func (g *Guard) Approve(ctx context.Context, op Op, v Verdict, notify func(id, u
 		return Refused(v, "approval denied"), nil
 	case errors.Is(err, gateway.ErrApprovalTimeout):
 		return Refused(v, "approval timed out"), nil
+	case errors.Is(err, gateway.ErrTooManyApprovals):
+		return Refused(v, err.Error()), nil
 	case err != nil:
 		return v, err
 	}
@@ -109,6 +114,8 @@ func (g *Guard) approvable(op Op) (*statement, bool) {
 	if op.Kind != "parse" && op.Kind != "execute" {
 		return nil, true
 	}
+	g.checkMu.Lock()
+	defer g.checkMu.Unlock()
 	st := g.stmts[op.Statement]
 	return st, st != nil && st.sha == g.sha(op) && (op.Text != "" || op.Kind == "parse")
 }
@@ -123,6 +130,8 @@ func (g *Guard) approved(op Op, st *statement, text string, v Verdict) Verdict {
 		return Refused(v, denyMessage(d.Message, v.Classes))
 	}
 	if st != nil {
+		g.checkMu.Lock()
+		defer g.checkMu.Unlock()
 		st.approved, st.approvedAt = sha256.Sum256([]byte(text)), time.Now()
 	}
 	v.Allow, v.Obligations, v.Message, v.PolicyIDs = true, nil, "", d.Reasons

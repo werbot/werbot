@@ -38,19 +38,27 @@
 {/if}
 
 <style>
+	/* a command, key or token in the monospace box of .line: it wraps inside the box, the button goes below it when the width is small */
 	.key {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--miso-sp-08);
+		justify-content: flex-end;
+		gap: 0 var(--miso-sp-08);
 		min-width: 0;
+		padding: 0 4px 0 12px;
+		border-radius: var(--miso-radius-08);
+		background: var(--miso-inp-filled);
 	}
 
 	code {
-		flex: 1;
+		flex: 1 1 280px;
 		min-width: 0;
+		padding: 10px 0;
 		overflow-wrap: anywhere;
 		user-select: all;
 		font: var(--miso-font-ui-12-reg);
+		font-family: var(--miso-font-mono, monospace);
 	}
 
 	.line {
@@ -65,9 +73,10 @@
 	}
 
 	.line code {
+		flex: 1;
+		padding: 0;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-family: var(--miso-font-mono, monospace);
 	}
 </style>

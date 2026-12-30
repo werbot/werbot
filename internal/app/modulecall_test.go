@@ -44,6 +44,7 @@ func init() {
 // refused and the handler never runs.
 func TestModuleCallEmbedded(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	callsGateway.Store(nil)
 	callsCaller.Store(nil)
 	r := startLicensed(t, dbURL, "--with-gateway")
@@ -67,7 +68,7 @@ func TestModuleCallEmbedded(t *testing.T) {
 	assert.Equal(t, "ping", string(out))
 
 	var org, instance uuid.UUID
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT org_id, id FROM gateway_instance WHERE gateway_id = $1",
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT org_id, id FROM gateway_instance WHERE gateway_id = $1",
 		local.GetId()).Scan(&org, &instance))
 	assert.Equal(t, sdk.GatewayCaller{OrgID: org, PoolID: uuid.MustParse(local.GetId()), InstanceID: instance}, *callsCaller.Load())
 }

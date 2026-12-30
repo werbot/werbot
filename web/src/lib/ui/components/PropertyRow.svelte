@@ -37,6 +37,7 @@
 		align-items: center;
 		gap: 6px;
 		min-width: 0;
+		overflow-wrap: anywhere;
 		font: var(--miso-font-ui-13-reg);
 		color: var(--miso-txt-primary);
 	}

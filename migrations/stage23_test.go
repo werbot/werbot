@@ -39,7 +39,8 @@ func insertHost(pool *pgxpool.Pool, org uuid.UUID, fp string, serial int64, prin
 // resource, token, creator and host, credential.kind accepts ssh_ca, and
 // 00380–00382 go down to 00379 and up again.
 func TestMigrations23(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	p := []string{"10.0.0.5"}
@@ -135,7 +136,7 @@ func TestMigrations23(t *testing.T) {
 		require.NoError(t, cred("ssh_ca"))
 		require.NoError(t, cred("password"))
 
-		pr := provider22(t, pool)
+		pr := provider22(t, owner)
 		_, err := pr.DownTo(ctx, 379)
 		require.NoError(t, err)
 		assert.Zero(t, count22(t, pool, `SELECT count(*) FROM pg_class WHERE relname IN ('org_ca', 'host_join_token', 'ssh_host', 'host_renew_nonce')`))
@@ -156,6 +157,7 @@ func TestMigrations23(t *testing.T) {
 // target CA, other host CA columns or a renewal.
 func TestStage23Triggers(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	host := f.SSHHost(t, pool, 5, time.Now(), time.Now().Add(time.Hour))
@@ -183,13 +185,13 @@ func TestStage23Triggers(t *testing.T) {
 	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
-		_, err := pool.Exec(ctx, sql, args...)
+		_, err := sys.Exec(ctx, sql, args...)
 		require.NoError(t, err)
 	}
 
-	require.NoError(t, insertCA(pool, f.OrgID, "host", "standby", ""))
+	require.NoError(t, insertCA(sys, f.OrgID, "host", "standby", ""))
 	expect("insert host CA", true)
-	require.NoError(t, insertCA(pool, f.OrgID, "target", "standby", ""))
+	require.NoError(t, insertCA(sys, f.OrgID, "target", "standby", ""))
 	expect("insert target CA", false)
 	exec(`UPDATE org_ca SET created_at = now() - interval '1 day' WHERE org_id = $1 AND purpose = 'host'`, f.OrgID)
 	expect("host CA created_at", false)

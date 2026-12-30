@@ -77,11 +77,20 @@ DELETE FROM command_rule WHERE org_id = @org_id AND id = @id RETURNING *;
 -- name: CountRuleRefs :one
 -- How many of the given ids exist in the organization, one count per kind.
 SELECT (SELECT count(*) FROM resource r WHERE r.org_id = @org_id AND r.id = ANY(@resource_ids::uuid[]))::int AS resources,
-       (SELECT count(*) FROM membership m WHERE m.org_id = @org_id AND m.user_id = ANY(@user_ids::uuid[]))::int AS users,
+       (SELECT count(*) FROM membership m WHERE m.org_id = @org_id AND m.user_id = ANY(@user_ids::uuid[])
+           AND (m.expires_at IS NULL OR m.expires_at > now()))::int AS users,
        (SELECT count(*) FROM team t WHERE t.org_id = @org_id AND t.id = ANY(@team_ids::uuid[]))::int AS teams;
 
 -- name: ListClassRules :many
 SELECT * FROM command_class_rule WHERE org_id = @org_id ORDER BY pattern;
+
+-- name: LockClassRules :exec
+-- Creations of one organization run one at a time, so the limit check and the
+-- insert see each other. Namespace WCLR of the two-key form.
+SELECT pg_advisory_xact_lock(1464028242, hashtext(CAST(@org_id::uuid AS text)));
+
+-- name: CountClassRules :one
+SELECT count(*) FROM command_class_rule WHERE org_id = @org_id;
 
 -- name: CreateClassRule :one
 INSERT INTO command_class_rule (org_id, pattern, classes, created_by) VALUES (@org_id, @pattern, @classes, @created_by)
@@ -105,8 +114,24 @@ RETURNING *;
 -- name: DeleteCustomPolicy :one
 DELETE FROM custom_policy WHERE org_id = @org_id AND id = @id RETURNING *;
 
+-- name: ListEnabledCustomPolicies :many
+-- The texts that every check compiles; disabled ones, which have no bound together, are not read.
+SELECT id, cedar FROM custom_policy WHERE org_id = @org_id AND enabled ORDER BY name;
+
+-- name: LockCustomPolicies :exec
+-- Writes that enable a text of one organization run one at a time, so the check of the
+-- sum and the write see each other. Namespace WCPL of the two-key form.
+SELECT pg_advisory_xact_lock(1464029260, hashtext(CAST(@org_id::uuid AS text)));
+
 -- name: IsMember :one
-SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = @org_id AND user_id = @user_id);
+SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = @org_id AND user_id = @user_id
+    AND (expires_at IS NULL OR expires_at > now()));
+
+-- name: SupportUsers :one
+-- The temporary members of support in ascending id order, also those whose access has
+-- expired.
+SELECT coalesce(array_agg(user_id ORDER BY user_id), '{}')::uuid[] FROM membership
+WHERE org_id = @org_id AND support_request_id IS NOT NULL;
 
 -- name: ListPathRules :many
 SELECT * FROM path_rule WHERE org_id = @org_id ORDER BY name;

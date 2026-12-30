@@ -14,8 +14,15 @@ import (
 func TestRetainedBytesLimit(t *testing.T) {
 	p := fakeProxy(t.Context(), t, func(b *pgproto3.Backend) {
 		fakeLoop(b, func(msg pgproto3.FrontendMessage) {
-			if _, ok := msg.(*pgproto3.Sync); ok {
+			switch msg.(type) {
+			case *pgproto3.Parse:
+				b.Send(&pgproto3.ParseComplete{})
+			case *pgproto3.Close:
+				b.Send(&pgproto3.CloseComplete{})
+			case *pgproto3.Sync:
 				b.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+				_ = b.Flush()
+			case *pgproto3.Flush: // the gateway's own: only so much may wait
 				_ = b.Flush()
 			}
 		})
@@ -42,15 +49,14 @@ func TestRetainedBytesLimit(t *testing.T) {
 	size := len("s500") + len(text)
 	parse(500, 500+(maxRetained-250*size)/size+1)
 	require.NoError(t, f.Flush())
-	e := fatalOf(t, f)
-	assert.Equal(t, "54000", e.Code)
-	assert.Equal(t, "werbot: prepared statements and portals exceed 16 MiB", e.Message)
-	require.ErrorIs(t, p.serveErr(t), errRetained, "the session ends")
+	require.Empty(t, requireLimit(t, p, f, errRetained))
+	assert.Equal(t, "prepared statements and portals exceed 16 MiB", errRetained.msg)
 }
 
 // Messages that wait for a reply are bounded per session: one past
-// maxPending ends it with a FATAL.
+// maxPending, for which no reply makes room, ends it with a FATAL.
 func TestPendingQueueLimit(t *testing.T) {
+	shortRoomTick(t, 100*time.Millisecond)
 	p := fakeProxy(t.Context(), t, func(b *pgproto3.Backend) { fakeLoop(b, func(pgproto3.FrontendMessage) {}) }) // never answers
 	conn, f := rawClient(t, p)
 	require.NoError(t, conn.SetReadDeadline(time.Now().Add(10*time.Second)))

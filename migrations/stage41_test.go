@@ -13,7 +13,7 @@ import (
 // TestMigration00740: membership gains a nullable sessions_revoked_at, NULL
 // for every existing member; down drops it and up adds it again.
 func TestMigration00740(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	dbtest.Seed(t, pool)
 	const col = `SELECT count(*) FROM information_schema.columns

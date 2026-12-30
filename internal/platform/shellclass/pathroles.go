@@ -196,13 +196,14 @@ func (r pathRole) eval(w *pathWalk, args []word, sc scope) {
 
 func (r pathRole) operands(w *pathWalk, opts []opt, ops []word, tree bool, sc scope) {
 	n := len(ops)
+	writes := hasOpt(opts, r.writes) // asked once, not again for every operand
 	dest := r.destination(opts, n)
 	if n == 0 && (r.bare || tree) {
-		w.cwdRef(r.access(opts, 0, 1), tree, sc)
+		w.cwdRef(r.access(opts, writes, 0, 1), tree, sc)
 	}
 	for i, o := range ops {
 		if o.text != "-" {
-			w.path(o, r.access(opts, i, n), tree || i == dest, sc)
+			w.path(o, r.access(opts, writes, i, n), tree || i == dest, sc)
 		}
 	}
 	if dest == n {
@@ -222,10 +223,11 @@ func (r pathRole) destination(opts []opt, n int) int {
 	return n - 1
 }
 
-// access returns the access of operand i of n.
-func (r pathRole) access(opts []opt, i, n int) Access {
+// access returns the access of operand i of n; writes tells that one of opts
+// makes every operand written.
+func (r pathRole) access(opts []opt, writes bool, i, n int) Access {
 	switch {
-	case r.mode == opWrite, r.mode == opMove, hasOpt(opts, r.writes),
+	case r.mode == opWrite, r.mode == opMove, writes,
 		r.mode == opTarget && n > 1 && i == n-1 && !hasOpt(opts, r.into),
 		r.mode == opInOut && i > 0:
 		return AccessWrite

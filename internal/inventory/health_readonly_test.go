@@ -17,10 +17,10 @@ import (
 func readonlySetup(t *testing.T) healthEnv {
 	t.Helper()
 	h := healthSetup(t, 1)
-	_, err := h.pool.Exec(context.Background(), `INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, slot)
+	_, err := h.sys.Exec(context.Background(), `INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, slot)
 		VALUES ($1, $2, 'password', '\x00', 'test', 'agent_readonly')`, h.org, h.res.ID)
 	require.NoError(t, err)
-	_, err = h.pool.Exec(context.Background(), "UPDATE resource SET agent_readonly_status = 'pending' WHERE id = $1", h.res.ID)
+	_, err = h.sys.Exec(context.Background(), "UPDATE resource SET agent_readonly_status = 'pending' WHERE id = $1", h.res.ID)
 	require.NoError(t, err)
 	return h
 }
@@ -30,7 +30,7 @@ func readonlySetup(t *testing.T) healthEnv {
 func (h healthEnv) version(t *testing.T) int64 {
 	t.Helper()
 	var cred, res time.Time
-	require.NoError(t, h.pool.QueryRow(context.Background(), `SELECT c.updated_at, r.updated_at FROM resource r
+	require.NoError(t, h.sys.QueryRow(context.Background(), `SELECT c.updated_at, r.updated_at FROM resource r
 		JOIN credential c ON c.resource_id = r.id AND c.slot = 'agent_readonly' WHERE r.id = $1`, h.res.ID).Scan(&cred, &res))
 	return max(cred.UnixMicro(), res.UnixMicro())
 }
@@ -58,7 +58,7 @@ func (h healthEnv) readonly(t *testing.T) (status, detail string) {
 // checkAudits are the data of the resource.agent_readonly.check events, oldest first.
 func (h healthEnv) checkAudits(t *testing.T) []map[string]any {
 	t.Helper()
-	rows, err := h.pool.Query(context.Background(), `SELECT actor_kind, target_id, data FROM audit_event
+	rows, err := h.sys.Query(context.Background(), `SELECT actor_kind, target_id, data FROM audit_event
 		WHERE org_id = $1 AND action = 'resource.agent_readonly.check' ORDER BY id`, h.org)
 	require.NoError(t, err)
 	defer rows.Close()
@@ -71,6 +71,8 @@ func (h healthEnv) checkAudits(t *testing.T) []map[string]any {
 		assert.Equal(t, h.res.ID.String(), target)
 		var data map[string]any
 		require.NoError(t, json.Unmarshal(raw, &data))
+		require.Contains(t, data, "at") // TestReportHealthAgentReadonlyLate
+		delete(data, "at")
 		out = append(out, data)
 	}
 	require.NoError(t, rows.Err())
@@ -106,6 +108,18 @@ func TestReportHealthAgentReadonly(t *testing.T) {
 	assert.Equal(t, map[string]any{"status": "has_write", "detail": "INSERT on db.public.t"}, h.checkAudits(t)[1])
 }
 
+// A gateway without a link reports a check later: its event has the time of the check, in
+// the format that the retention of audit events compares.
+func TestReportHealthAgentReadonlyLate(t *testing.T) {
+	h := readonlySetup(t)
+	at := time.Now().Add(-49 * time.Hour)
+	h.checkAt(t, "has_write", "", h.version(t), at)
+	var got string
+	require.NoError(t, h.sys.QueryRow(context.Background(), `SELECT data->>'at' FROM audit_event
+		WHERE org_id = $1 AND action = 'resource.agent_readonly.check'`, h.org).Scan(&got))
+	assert.Equal(t, at.UTC().Format(time.RFC3339), got)
+}
+
 // A result is ignored unless it is of the current version: after the
 // credential is set again or the resource changes, an older check never
 // counts; an instance of another pool, a resource without the credential and
@@ -115,7 +129,7 @@ func TestReportHealthIgnoresStaleCredentialVersion(t *testing.T) {
 	old := h.version(t)
 	ctx := context.Background()
 
-	_, err := h.pool.Exec(ctx, "UPDATE credential SET updated_at = now() + interval '1 second' WHERE resource_id = $1", h.res.ID)
+	_, err := h.sys.Exec(ctx, "UPDATE credential SET updated_at = now() + interval '1 second' WHERE resource_id = $1", h.res.ID)
 	require.NoError(t, err)
 	h.check(t, "ok", "", old)
 	st, _ := h.readonly(t)
@@ -136,7 +150,7 @@ func TestReportHealthIgnoresStaleCredentialVersion(t *testing.T) {
 	st, _ = h.readonly(t)
 	assert.Equal(t, "pending", st, "an instance of another pool")
 
-	_, err = h.pool.Exec(ctx, "DELETE FROM credential WHERE resource_id = $1", h.res.ID)
+	_, err = h.sys.Exec(ctx, "DELETE FROM credential WHERE resource_id = $1", h.res.ID)
 	require.NoError(t, err)
 	h.check(t, "ok", "", cur)
 	st, _ = h.readonly(t)

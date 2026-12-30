@@ -1,0 +1,278 @@
+package audit
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/werbot/werbot/internal/audit/dbq"
+	"github.com/werbot/werbot/internal/audit/export"
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
+	"github.com/werbot/werbot/sdk/recordings"
+)
+
+const (
+	// orgTurnSlice is how long an organization deletes before the others get
+	// their turn; it goes on after them.
+	orgTurnSlice = 10 * time.Second
+	// orgTurnLimit ends a turn that waits. It covers two statements of the
+	// pool's 30 s.
+	//
+	// ponytail: a day that needs longer than 30 s, about 7 million query
+	// events of one organization on the test machine, is rolled back in every
+	// run and stays; delete by the hour if an organization gets there.
+	orgTurnLimit = time.Minute
+	// orgLockTimeout bounds a wait for a locked row or table.
+	orgLockTimeout = "5s"
+
+	day = 24 * time.Hour
+)
+
+// PlanKeep asks for the plan of an organization, before a transaction starts
+// (Ruling T3-c). The function it returns gives, inside the transaction that
+// deletes, how long the organization keeps its events: the shorter of setting
+// and its plan, 0 for ever. After an error of either nothing is deleted.
+type PlanKeep func(ctx context.Context, orgID uuid.UUID) (func(ctx context.Context, tx pgx.Tx, setting time.Duration) (time.Duration, error), error)
+
+// OrgRetention deletes the audit and query events of the organizations whose
+// plan keeps them shorter than the installation (Ruling C13). The month
+// tables are shared, so it deletes rows, by UTC days, the oldest first.
+type OrgRetention struct {
+	pool    *pgxpool.Pool
+	setting time.Duration // WERBOT_AUDIT_RETENTION, 0: for ever
+	keep    PlanKeep      // nil: no plans
+	holds   *Holds
+	logger  *slog.Logger
+	slice   time.Duration // orgTurnSlice
+	limit   time.Duration // orgTurnLimit
+}
+
+// NewOrgRetention returns the retention of the organizations of pool: setting
+// is that of the installation (0 keeps everything), keep the plans (nil:
+// none), holds the legal holds of every organization (nil: none).
+func NewOrgRetention(pool *pgxpool.Pool, setting time.Duration, keep PlanKeep, holds *Holds, logger *slog.Logger) *OrgRetention {
+	return &OrgRetention{pool: pool, setting: setting, keep: keep, holds: holds, logger: logger, slice: orgTurnSlice, limit: orgTurnLimit}
+}
+
+// eventTable is audit_event or query_event.
+type eventTable struct {
+	name   string
+	stream export.Stream
+	held   string // when a row e, by the time of its event, is within a window w; created_at is when it was written
+}
+
+var eventTables = [...]eventTable{
+	{"audit_event", export.StreamAudit, heldAudit},
+	{"query_event", export.StreamQueries, heldQuery},
+}
+
+// orgPass is one organization in one run.
+type orgPass struct {
+	id      uuid.UUID
+	tables  [len(eventTables)]tablePass
+	deleted int64
+}
+
+type tablePass struct {
+	told  bool      // its sinks got export.gap
+	until time.Time // told of the events before it: the run deletes no later ones
+}
+
+// Run gives every organization its turns until none has a day left to delete
+// or ctx ends; the next run goes on (Ruling R6). The order is random and an
+// error, logged, takes only its organization out of the run, so none that
+// waits or fails keeps the others from their turn.
+func (r *OrgRetention) Run(ctx context.Context, now time.Time) error {
+	if r.keep == nil {
+		return nil
+	}
+	queue, err := r.organizations(ctx)
+	if err != nil {
+		return fmt.Errorf("audit retention: organizations: %w", err)
+	}
+	for len(queue) > 0 && ctx.Err() == nil {
+		o := queue[0]
+		queue = queue[1:]
+		more, err := r.turn(ctx, o, now)
+		if more && err == nil {
+			queue = append(queue, o)
+			continue
+		}
+		if err != nil {
+			r.logger.WarnContext(ctx, "audit retention: organization skipped", "org_id", o.id, "err", err)
+		}
+		if o.deleted > 0 {
+			r.logger.InfoContext(ctx, "audit retention: events of an organization deleted", "org_id", o.id, "count", o.deleted)
+		}
+	}
+	if len(queue) > 0 {
+		r.logger.InfoContext(ctx, "audit retention: out of time, the next run goes on", "organizations", len(queue))
+	}
+	return nil
+}
+
+// organizations returns every organization, in random order.
+func (r *OrgRetention) organizations(ctx context.Context) (orgs []*orgPass, err error) {
+	err = dbx.System(ctx, r.pool, dbx.ReasonRetention, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT id FROM organization ORDER BY random()")
+		if err != nil {
+			return err
+		}
+		orgs, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*orgPass, error) {
+			o := &orgPass{}
+			return o, row.Scan(&o.id)
+		})
+		return err
+	})
+	return orgs, err
+}
+
+// turn deletes days of o for r.slice; more means that some may be left. The
+// plan is that of the turn, the hold windows are read again for every day. An
+// organization that is blocked or to be deleted loses nothing: it can come back.
+func (r *OrgRetention) turn(ctx context.Context, o *orgPass, now time.Time) (more bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, r.limit)
+	defer cancel()
+	start := time.Now()
+	keep, err := r.keep(ctx, o.id)
+	if err != nil {
+		return false, err
+	}
+	cutoff := func(tx pgx.Tx) (time.Time, error) { return r.cutoff(ctx, tx, o.id, keep, now) }
+	var before time.Time
+	if err := dbx.System(ctx, r.pool, dbx.ReasonRetention, func(tx pgx.Tx) (err error) {
+		before, err = cutoff(tx)
+		return err
+	}); err != nil || before.IsZero() {
+		return false, err
+	}
+	for {
+		more, err = r.deleteDays(ctx, o, cutoff)
+		if err != nil || !more || time.Since(start) >= r.slice {
+			return more, err
+		}
+	}
+}
+
+// cutoff is the UTC day before which orgID loses its events by keep, the answer of
+// PlanKeep; zero: it loses none.
+func (r *OrgRetention) cutoff(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, keep func(context.Context, pgx.Tx, time.Duration) (time.Duration, error), now time.Time) (time.Time, error) {
+	d, err := keep(ctx, tx, r.setting)
+	if err != nil || !r.shorter(d) {
+		return time.Time{}, err
+	}
+	var keeps bool
+	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM organization WHERE id = $1 AND state NOT IN ($2, $3))", orgID, orgstate.Active, orgstate.Suspended).Scan(&keeps)
+	if err != nil || keeps {
+		return time.Time{}, err
+	}
+	return utcDay(now.Add(-d)), nil
+}
+
+// shorter reports whether an organization that keeps its events for d loses
+// some before the months of the installation do; 0 is for ever.
+func (r *OrgRetention) shorter(d time.Duration) bool {
+	return d > 0 && (r.setting == 0 || d < r.setting)
+}
+
+// deleteDays deletes the oldest day of both tables of o, a transaction each,
+// up to cutoff and the holds; deleted is false when none was left.
+func (r *OrgRetention) deleteDays(ctx context.Context, o *orgPass, cutoff func(pgx.Tx) (time.Time, error)) (deleted bool, err error) {
+	for i, table := range eventTables {
+		windows, err := r.holds.windows(ctx)
+		if err != nil {
+			return false, err
+		}
+		var n int64
+		pass := o.tables[i]
+		if err := dbx.System(ctx, r.pool, dbx.ReasonRetention, func(tx pgx.Tx) (err error) {
+			n, err = r.deleteChecked(ctx, tx, o.id, table, &pass, cutoff, windows)
+			return err
+		}); err != nil {
+			return false, fmt.Errorf("%s: %w", table.name, err)
+		}
+		o.tables[i] = pass
+		o.deleted += n
+		deleted = deleted || n > 0
+	}
+	return deleted, nil
+}
+
+// deleteDay deletes the rows of orgID in table of the UTC day of the oldest
+// one, if that is before the time given and none of windows, those of orgID, holds
+// one of them. The first
+// time in a run it tells the sinks of the organization what they lose, up to
+// the end of the run (Ruling G11). A sink that is reset or gets another
+// category later in the run is not told of the days deleted after that.
+func deleteDay(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, table eventTable, pass *tablePass, before time.Time, windows []recordings.Window) (int64, error) {
+	if pass.told && pass.until.Before(before) {
+		before = pass.until
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '"+orgLockTimeout+"'"); err != nil {
+		return 0, err
+	}
+	oldest, err := oldestRow(ctx, tx, orgID, table, before)
+	if err != nil {
+		return 0, err
+	}
+	before = beforeHolds(windows, oldest, before)
+	if !oldest.Before(before) {
+		return 0, nil
+	}
+	from := utcDay(oldest)
+	to := slices.MinFunc([]time.Time{from.Add(day), before}, time.Time.Compare)
+	if held, err := heldRow(ctx, tx, table, windows, " AND e.created_at >= $4 AND e.created_at < $5", from, to); held || err != nil {
+		return 0, err
+	}
+	if !pass.told {
+		if err := tellSinks(ctx, tx, orgID, table, before); err != nil {
+			return 0, err
+		}
+		pass.told, pass.until = true, before
+	}
+	tag, err := tx.Exec(ctx, "DELETE FROM "+table.name+" WHERE org_id = $1 AND created_at >= $2 AND created_at < $3", orgID, from, to)
+	return tag.RowsAffected(), err
+}
+
+// tellSinks writes export.gap for the sinks of orgID for what they lose before the time given.
+func tellSinks(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, table eventTable, before time.Time) error {
+	sinks, err := dbq.New(tx).ListSinkCursors(ctx)
+	if err != nil {
+		return err
+	}
+	sinks = slices.DeleteFunc(sinks, func(s dbq.ListSinkCursorsRow) bool { return s.OrgID != orgID })
+	return writeGaps(ctx, tx, table.name, table.stream, before, sinks)
+}
+
+// oldestRow returns when the oldest row of orgID in table was written; without one
+// before the time given it is that time.
+func oldestRow(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, table eventTable, before time.Time) (oldest time.Time, err error) {
+	err = tx.QueryRow(ctx, "SELECT created_at FROM "+table.name+" WHERE org_id = $1 AND created_at < $2 ORDER BY created_at LIMIT 1",
+		orgID, before).Scan(&oldest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return before, nil
+	}
+	return oldest, err
+}
+
+// beforeHolds moves before back to the start of the earliest window that ends
+// after oldest, when the oldest row left was written; an open start leaves
+// nothing to delete.
+func beforeHolds(windows []recordings.Window, oldest, before time.Time) time.Time {
+	for _, w := range windows {
+		if (w.To.IsZero() || !w.To.Before(oldest)) && w.From.Before(before) {
+			before = w.From
+		}
+	}
+	return before
+}
+
+func utcDay(t time.Time) time.Time { return t.UTC().Truncate(day) }

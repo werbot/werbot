@@ -21,4 +21,7 @@ message User {
 message Organization {
   string id = 1;
   string name = 2;
+  // The organization of the MSP that created this one; empty: a top level
+  // organization.
+  string parent_id = 3;
 }

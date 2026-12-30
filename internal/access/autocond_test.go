@@ -78,11 +78,11 @@ type ctxEnv struct {
 // newCtxEnv registers pcs, active, on a Service with fakeEval.
 func newCtxEnv(t *testing.T, pcs ...*testContext) *ctxEnv {
 	t.Helper()
-	_, pool, f, q, set := newTestService(t)
-	e := &ctxEnv{svc: access.New(pool, q, set, access.Config{WebURL: "https://werbot.test", EvalCondition: fakeEval}),
+	app, pool, f, q, set := newTestBase(t)
+	e := &ctxEnv{svc: access.New(app, q, set, access.Config{WebURL: "https://werbot.test", EvalCondition: fakeEval}),
 		pool: pool, f: f, q: q, failures: map[string]int{}}
 	for _, pc := range pcs {
-		e.svc.AddPolicyContext(pc, func() bool { return true }, func() { e.mu.Lock(); e.failures[pc.name]++; e.mu.Unlock() })
+		e.svc.AddPolicyContext(pc, always, func() { e.mu.Lock(); e.failures[pc.name]++; e.mu.Unlock() })
 	}
 	return e
 }
@@ -234,7 +234,7 @@ func TestAutoConditionScope(t *testing.T) {
 // keeps the request manual under its rule.
 func TestAutoConditionWithRulePolicy(t *testing.T) {
 	e := newCtxEnv(t, &testContext{name: "risk", attrs: map[string]any{"risk": 10}})
-	e.svc.AddRule(&testRule{name: "fake", notify: []uuid.UUID{e.f.AdminID}}, func() bool { return true })
+	e.svc.AddRule(&testRule{name: "fake", notify: []uuid.UUID{e.f.AdminID}}, always)
 	e.policy(t, "a", access.ModeManual, e.f.ResourceID, "true")
 	assert.Equal(t, access.StatusApproved, e.request(t, e.f.ResourceID).Status, "control: the condition alone approves")
 

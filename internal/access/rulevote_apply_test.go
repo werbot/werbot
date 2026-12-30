@@ -60,12 +60,12 @@ func TestRuleApprovedAppliesKind(t *testing.T) {
 
 	p := newPlanEnv(t)
 	r := &testRule{name: "fake", notify: []uuid.UUID{p.f.AdminID, p.f.OwnerID}}
-	p.svc.AddRule(r, (&atomic.Bool{}).Load)
+	p.svc.AddRule(r, whenSet(&atomic.Bool{}))
 	pol := p.f.ApprovalPolicy(t, p.pool, "plans", access.ModeManual, onResource(p.f.ResourceID), `{"all_agents": true}`, noOne)
 	setPolicy(t, p.pool, pol, "rule = 'fake'")
 	_, err = p.svc.ProposePlan(bg, p.p, access.PlanInput{Reason: "deploy", Steps: planSteps("web", "make deploy"), TTL: 10 * time.Minute})
 	assert.ErrorContains(t, err, "approval rule unavailable", "a plan under a policy with an unavailable rule")
-	p.svc.AddRule(&testRule{name: "plan", notify: r.notify}, func() bool { return true })
+	p.svc.AddRule(&testRule{name: "plan", notify: r.notify}, always)
 	setPolicy(t, p.pool, pol, "rule = 'plan'")
 	plan := p.propose(t, 10*time.Minute, "web", "make deploy")
 	assert.Equal(t, &pol, plan.PolicyID)

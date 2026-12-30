@@ -31,7 +31,7 @@ func TestPolicyParityJIT(t *testing.T) {
 	ids := map[string]uuid.UUID{}
 	for _, name := range []string{"srv", "jit"} {
 		ids[name] = dbtest.Resource(t, s.pool, org, name, nil)
-		_, err := s.pool.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = 'ssh' WHERE id = $1", ids[name], p.gw)
+		_, err := s.sys.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = 'ssh' WHERE id = $1", ids[name], p.gw)
 		require.NoError(t, err)
 	}
 	p.srv = ids["srv"]
@@ -53,7 +53,7 @@ func TestPolicyParityJIT(t *testing.T) {
 		if ttl == 0 {
 			return time.Time{}
 		}
-		_, err := s.pool.Exec(ctx, "UPDATE lock SET expires_at = now() + make_interval(secs => $2::float8) WHERE id = $1", id, ttl.Seconds())
+		_, err := s.sys.Exec(ctx, "UPDATE lock SET expires_at = now() + make_interval(secs => $2::float8) WHERE id = $1", id, ttl.Seconds())
 		require.NoError(t, err)
 		locks := snapshot().Locks
 		i := slices.IndexFunc(locks, func(l policy.SnapshotLock) bool { return l.ID == id })
@@ -100,7 +100,7 @@ func TestPolicyParityJIT(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := s.pool.Exec(ctx, "DELETE FROM lock WHERE org_id = $1", org)
+			_, err := s.sys.Exec(ctx, "DELETE FROM lock WHERE org_id = $1", org)
 			require.NoError(t, err)
 			var l time.Time
 			if tc.lock != nil {
@@ -117,7 +117,7 @@ func TestPolicyParityJIT(t *testing.T) {
 	// A cli_session lock and a grant lock with expiry together: 200 random
 	// requests (resource, time around both expiries, CLI session) decide alike.
 	t.Run("random", func(t *testing.T) {
-		_, err := s.pool.Exec(ctx, "DELETE FROM lock WHERE org_id = $1", org)
+		_, err := s.sys.Exec(ctx, "DELETE FROM lock WHERE org_id = $1", org)
 		require.NoError(t, err)
 		lock("cli_session", cli, 0)
 		l := lock("grant", grant, 30*time.Minute)

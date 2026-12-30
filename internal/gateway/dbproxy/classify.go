@@ -2,6 +2,7 @@ package dbproxy
 
 import (
 	"container/list"
+	"context"
 	"crypto/sha256"
 	"slices"
 	"strings"
@@ -25,7 +26,7 @@ func (d sqlDialect) Classify(text string, opt sqlclass.Options) sqlclass.Result 
 // SQLDialect is the Dialect of d through sqlclass.Classify.
 func SQLDialect(d sqlclass.Dialect) Dialect { return sqlDialect(d) }
 
-// classCacheSize is the number of texts the class cache of one type keeps.
+// classCacheSize is the number of texts one class cache keeps.
 const classCacheSize = 4096
 
 // classified is a classification with its Verdict and AccessRequest forms,
@@ -48,6 +49,10 @@ func newClassified(r sqlclass.Result) *classified {
 // opaque is the deterministic fail-closed classification.
 var opaque = newClassified(sqlclass.Opaque())
 
+// unclassified is of a line whose session ended before its text was
+// classified: opaque for whoever looks for that, and why it is.
+var unclassified = &classified{res: opaque.res, classes: append(slices.Clone(opaque.classes), "unclassified")}
+
 // toolClassified is the classification of a tool call: the classes the
 // connector gave the tool of its resource, never a shared cache's (one tool
 // name may be classified differently on two resources); none is [opaque].
@@ -59,7 +64,7 @@ func toolClassified(classes []string) *classified {
 }
 
 // classCache is an LRU of classifications by the SHA-256 of the text, shared
-// by the sessions of one type. Transient results never enter it.
+// by the sessions of one name (GuardConfig.Cache). Transient results never enter it.
 type classCache struct {
 	mu sync.Mutex
 	ll list.List // of *cacheEntry, most recent first
@@ -98,19 +103,19 @@ func (c *classCache) put(k [32]byte, v *classified) {
 	}
 }
 
-// classCaches holds the class cache of each type of this gateway.
+// classCaches holds the class caches of this gateway by name.
 var classCaches = struct {
 	sync.Mutex
 	m map[string]*classCache
 }{m: map[string]*classCache{}}
 
-func classCacheOf(typ string) *classCache {
+func classCacheOf(name string) *classCache {
 	classCaches.Lock()
 	defer classCaches.Unlock()
-	c := classCaches.m[typ]
+	c := classCaches.m[name]
 	if c == nil {
 		c = &classCache{m: map[[32]byte]*list.Element{}}
-		classCaches.m[typ] = c
+		classCaches.m[name] = c
 	}
 	return c
 }
@@ -118,10 +123,10 @@ func classCacheOf(typ string) *classCache {
 // classify is the classification of text (SHA-256 sha) run in database db
 // with the session's secret tables. Secret tables are marked after the
 // cache, which is shared.
-func (g *Guard) classify(text string, sha [32]byte, db string) *classified {
-	c := g.cached(text, sha)
+func (g *Guard) classify(ctx context.Context, text string, sha [32]byte, db string) *classified {
+	c := g.cached(ctx, text, sha)
 	if len(g.secretTables) == 0 || slices.Contains(c.res.Classes, shellclass.Secrets) ||
-		(!g.secret(c.tables, db) && !g.secret(c.writes, db)) {
+		!g.secret(c, db) {
 		return c
 	}
 	r := c.res
@@ -130,9 +135,10 @@ func (g *Guard) classify(text string, sha [32]byte, db string) *classified {
 }
 
 // cached is the classification of text (SHA-256 sha): from the shared
-// cache, else from the dialect, cached unless transient. A Guard without a
-// dialect (tool calls) has no texts to classify: opaque.
-func (g *Guard) cached(text string, sha [32]byte) *classified {
+// cache, else from the dialect, cached unless transient; once the session's
+// end has no time left for that (End), or when ctx ends first, unclassified. A
+// Guard without a dialect (tool calls) has no texts to classify: opaque.
+func (g *Guard) cached(ctx context.Context, text string, sha [32]byte) *classified {
 	if g.dialect == nil {
 		return opaque
 	}
@@ -140,26 +146,29 @@ func (g *Guard) cached(text string, sha [32]byte) *classified {
 		g.hits.Inc()
 		return c
 	}
-	c := newClassified(g.dialect.Classify(text, sqlclass.Options{}))
-	if !c.res.Transient {
-		g.classes.put(sha, c)
+	if g.isLate() {
+		return unclassified
 	}
+	c := newClassified(g.dialect.Classify(text, sqlclass.Options{Person: g.person, Context: ctx}))
 	g.noteBroken()
+	switch {
+	case !c.res.Transient:
+		g.classes.put(sha, c)
+	case ctx.Err() != nil:
+		return unclassified
+	}
 	return c
 }
 
-// secret reports whether one of tables matches a secret table glob. With
-// QualifyTables a table is matched both as reported and as "<db>.<table>":
-// a reported name joins schema and table with a dot, so a dotted name may
-// be a table of db whose name holds a dot.
-func (g *Guard) secret(tables []string, db string) bool {
-	for _, t := range tables {
-		if sqlclass.SecretTable(t, g.secretTables) ||
-			(g.qualify && db != "" && sqlclass.SecretTable(g.names.name(db, t), g.secretTables)) {
-			return true
-		}
+// secret reports whether c touches a secret table. With QualifyTables a table
+// is matched both as reported and as "<db>.<table>": a reported name joins
+// schema and table with a dot, so a dotted name may be a table of db whose
+// name holds a dot.
+func (g *Guard) secret(c *classified, db string) bool {
+	if !g.qualify {
+		db = ""
 	}
-	return false
+	return sqlclass.TouchesSecret(c.tables, c.writes, g.secretTables, db, g.names.name)
 }
 
 // maxQualifiedNames bounds the qualified names one Guard keeps.
@@ -210,9 +219,22 @@ func (g *Guard) logClasses(e *Entry) {
 	if e.Classes != nil || g.dialect == nil || text == "" || !slices.Contains(loggedKinds, e.Kind) {
 		return
 	}
-	c := g.classify(text, sha256.Sum256([]byte(text)), e.DB)
+	c, classify := unclassified, func() *classified { return g.classify(g.late, text, sha256.Sum256([]byte(text)), e.DB) }
+	if len(text) < longText || g.isLate() { // late: known, or unclassified
+		c = classify()
+	} else {
+		done := make(chan *classified, 1)
+		go func() { done <- classify() }()
+		select {
+		case c = <-done:
+		case <-g.late.Done(): // the parser cannot be stopped: it runs to its end alone
+		}
+	}
 	e.Classes, e.Tables = c.classes, c.tables
 }
+
+// isLate reports whether the session's end has no time left to classify.
+func (g *Guard) isLate() bool { return g.late.Err() != nil }
 
 // loggedKinds are the querylog kinds the writer classifies.
 var loggedKinds = []string{"query", "execute", "request", "command"}

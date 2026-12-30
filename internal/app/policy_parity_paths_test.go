@@ -36,7 +36,7 @@ func TestPolicyParityPaths(t *testing.T) {
 	require.NoError(t, err)
 	p.srv = srv.ID
 	tel := dbtest.Resource(t, s.pool, org, "tel", nil)
-	_, err = s.pool.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = 'telnet' WHERE id = $1", tel, p.gw)
+	_, err = s.sys.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = 'telnet' WHERE id = $1", tel, p.gw)
 	require.NoError(t, err)
 	for _, id := range []uuid.UUID{p.srv, tel} {
 		s.bind(ctx, t, &werbotv1.CreateBindingRequest{SubjectType: "team", SubjectId: team.String(), ResourceId: id.String()})
@@ -80,7 +80,7 @@ func TestPolicyParityPaths(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, table := range []string{"path_rule", "terminal_rule"} {
-				_, err := s.pool.Exec(ctx, "DELETE FROM "+table+" WHERE org_id = $1", org)
+				_, err := s.sys.Exec(ctx, "DELETE FROM "+table+" WHERE org_id = $1", org)
 				require.NoError(t, err)
 			}
 			tc.setup()

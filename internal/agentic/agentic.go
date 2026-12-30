@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/agentic/dbq"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
@@ -30,11 +31,16 @@ const (
 	DefaultStatementTimeout = 30 * time.Second
 	DefaultMaxQueries       = 1000
 	PauseAfterDenials       = 5 // consecutive denials that pause a run
+	// DenialWindow is the longest gap between two denials in a row: after a
+	// longer one the count starts again at 1.
+	DenialWindow = 10 * time.Minute
 )
 
-// Errors of a run that refuses an action; both map to FailedPrecondition.
+// Errors of a run that refuses an action; all map to FailedPrecondition.
+// ErrTooManyOpen is the ErrLimitExceeded that passes once a session of the run ends.
 var (
 	ErrLimitExceeded = fmt.Errorf("agent limit exceeded: %w", apperr.ErrFailedPrecondition)
+	ErrTooManyOpen   = fmt.Errorf("too many open sessions: %w", ErrLimitExceeded)
 	ErrRunNotActive  = fmt.Errorf("agent run is not active: %w", apperr.ErrFailedPrecondition)
 )
 
@@ -92,7 +98,8 @@ type Config struct {
 	// revoked (oauth.RevokeAgentProfiles): freezing an agent calls it, then
 	// ends the runs of those sessions; nil only in agentic's unit tests.
 	RevokeProfiles func(ctx context.Context, tx pgx.Tx, orgID, agentID, actor uuid.UUID, reason string) ([]uuid.UUID, error)
-	Channels       ChannelQueue // nil: no approval channels
+	Channels       ChannelQueue    // nil: no approval channels
+	PlanLimits     *limits.Service // nil: no limit of agents
 }
 
 // Service manages the agents and runs of organizations.
@@ -107,7 +114,7 @@ func New(pool *pgxpool.Pool, emails EmailQueue, cfg Config) *Service {
 	return &Service{pool: pool, emails: emails, cfg: cfg}
 }
 
-func (s *Service) tx(ctx context.Context, orgID, userID uuid.UUID, fn func(Store, pgx.Tx) error) error {
+func (s *Service) tx(ctx context.Context, orgID, userID uuid.UUID, fn func(*dbq.Queries, pgx.Tx) error) error {
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
 

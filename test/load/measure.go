@@ -27,9 +27,14 @@ import (
 const l6Warmup = 200
 
 // GatewayBudget is the RSS budget of a gateway instance (10 §10.1) in decimal
-// units: 2 500 sessions -> 840 000 000. It holds for every session kind; a UDP
+// units: 2 500 sessions -> 840 000 000. It holds for every session kind but SSH (SSHBudget); a UDP
 // session with 32 flows takes about 512 KiB (stage 6b), the L1 mix uses one flow per binding.
 func GatewayBudget(active int64) int64 { return 200_000_000 + 256_000*active }
+
+// SSHBudget is the RSS budget of a gateway instance with active SSH sessions,
+// direct or relayed, in decimal units: 500 sessions -> 400 000 000. It covers
+// what 500 of them with light traffic take; up to 166 sessions it is 200 MB.
+func SSHBudget(active int64) int64 { return max(200_000_000, 100_000_000+600_000*active) }
 
 // ServerBudget is the RSS budget of a server replica (10 §10.1); streams are
 // the tunnel streams plus the relay streams (browsers and bridges).
@@ -39,13 +44,13 @@ func ServerBudget(streams int64) int64 { return 300_000_000 + 64_000*streams }
 // (Linux: /proc of the docker host).
 func RSS(t testing.TB, st *cluster.Stand, service string) int64 {
 	t.Helper()
-	rss, err := procRSS(st.Container(t, service).PID)
+	rss, err := ProcRSS(st.Container(t, service).PID)
 	require.NoError(t, err)
 	return rss
 }
 
-// procRSS is the VmRSS of pid, the main process of a container (docker inspect).
-func procRSS(pid int) (int64, error) {
+// ProcRSS is the VmRSS of pid, the main process of a container (docker inspect).
+func ProcRSS(pid int) (int64, error) {
 	if pid <= 0 {
 		return 0, fmt.Errorf("pid %d: not running", pid)
 	}

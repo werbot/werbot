@@ -44,7 +44,7 @@ type gateRun struct {
 	term      io.Writer // the terminal the pause texts go to; nil: none yet
 	waitText  string    // the last Wait
 	started   bool      // every gate started
-	refused   error     // the first refusal before the start
+	refused   error     // the first refusal before the start; no *GateError when the client had left
 	endCause  endCause  // the end a gate gave the started session
 	closeLine string    // what its terminal reads for it
 	closed    bool      // decided is closed
@@ -103,6 +103,9 @@ func (g *gateRun) refuse(err error) {
 func (g *gateRun) refuseLocked(err error) {
 	if g.started || g.refused != nil {
 		return
+	}
+	if g.ctx.Err() != nil { // the client left first: no refusal of a gate, and no start either
+		err = context.Cause(g.ctx)
 	}
 	g.refused = err
 	g.decide()
@@ -211,7 +214,7 @@ func (g *gateRun) stop() {
 		g.unhold()
 		g.unhold = nil
 	}
-	if ch := g.pz.ch.Swap(nil); ch != nil { // the close text passes
+	if ch := g.pz.ch.Swap(nil); ch != nil { // what the pause holds goes on
 		close(*ch)
 	}
 }

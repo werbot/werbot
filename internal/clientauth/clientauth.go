@@ -25,9 +25,11 @@ const (
 
 // Errors the commands show as they are.
 var (
-	ErrNotLoggedIn   = errors.New("not logged in; run werbot login --server <url>")
-	ErrLoginRequired = errors.New("session expired or revoked; run werbot login")
-	ErrAgentProfile  = errors.New("this is an agent profile: only werbot mcp, werbot agent run, werbot status and werbot logout use it")
+	ErrNotLoggedIn    = errors.New("not logged in; run werbot login --server <url>")
+	ErrLoginRequired  = errors.New("session expired or revoked; run werbot login")
+	ErrServerBusy     = errors.New("the server is busy or cannot reach its database; you are still logged in, try again later")
+	ErrProfileChanged = errors.New("the saved profile now belongs to another organization or user (a login ran meanwhile); start the command again")
+	ErrAgentProfile   = errors.New("this is an agent profile: only werbot mcp, werbot agent run, werbot status and werbot logout use it")
 )
 
 // ConfigVars lists the client variables of werbot login and the commands after it.
@@ -65,6 +67,10 @@ func (e *oauthError) Error() string {
 	}
 	return "oauth: " + e.Code + ": " + e.Description
 }
+
+// codeBusy is the error of a server that could not look at the request now: nothing is wrong
+// with the token or code in it, and the same request may get through later.
+const codeBusy = "temporarily_unavailable"
 
 // oauthCode returns the RFC 6749 error code of err, or "".
 func oauthCode(err error) string {

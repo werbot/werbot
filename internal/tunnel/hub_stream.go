@@ -6,7 +6,6 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/netip"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -16,95 +15,27 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
-// stream is one open Connect stream: a one-snapshot and a one-pool-list
-// mailbox (a newer value replaces an unsent one) and a close signal from the hub.
-type stream struct {
-	gw     Gateway
-	serial string
-	wake   chan struct{} // capacity 1
-	done   chan struct{}
-	ctl    chan ctlMsg // control messages, capacity ControlQueueSize
-
-	mu      sync.Mutex
-	pending *gatewayv1.Snapshot
-	pool    *gatewayv1.PoolInstances
-	gen     uint64 // newest build generation offered
-	err     error  // why the hub closed the stream
-}
-
-// offer puts snap in the mailbox unless a newer build was already offered.
-func (s *stream) offer(snap *gatewayv1.Snapshot, gen uint64) {
-	s.mu.Lock()
-	if gen < s.gen {
-		s.mu.Unlock()
-		return
-	}
-	s.gen, s.pending = gen, snap
-	s.mu.Unlock()
-	s.signal()
-}
-
-// offerPool puts the pool list in the mailbox; the Connect loop sends it.
-func (s *stream) offerPool(p *gatewayv1.PoolInstances) {
-	s.mu.Lock()
-	s.pool = p
-	s.mu.Unlock()
-	s.signal()
-}
-
-func (s *stream) signal() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-}
-
-// take empties the mailbox.
-func (s *stream) take() (*gatewayv1.Snapshot, *gatewayv1.PoolInstances) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	snap, pool := s.pending, s.pool
-	s.pending, s.pool = nil, nil
-	return snap, pool
-}
-
-// close ends the stream with err; the first call wins.
-func (s *stream) close(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.err == nil {
-		s.err = err
-		close(s.done)
-	}
-}
-
-func (s *stream) closeErr() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.err
-}
-
-// Connect sends the pool snapshot at once and after every change, the pool's
-// online instances after the first snapshot and on every Run tick, and takes
-// heartbeats. It ends with CodeUnavailable on max age ("rebalance"), silence
-// ("heartbeat timeout") or hub shutdown ("shutdown").
+// Connect waits for the first heartbeat and refuses a gateway version the
+// server does not accept with CodeFailedPrecondition. Then it sends the pool
+// snapshot at once and after every change, the pool's online instances after
+// the first snapshot and on every Run tick, and takes heartbeats. It ends with
+// CodeUnavailable on max age ("rebalance"), silence ("heartbeat timeout") or
+// hub shutdown ("shutdown").
 func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1.ConnectRequest, gatewayv1.ConnectResponse]) error {
 	g, err := caller(ctx)
 	if err != nil {
 		return err
 	}
-	serial, _ := ctx.Value(serialKey).(string)
-	s, err := hd.hub.register(g, serial)
+	s, first, err := hd.admit(ctx, st, g)
 	if err != nil {
-		return err
+		return streamEnd(err)
 	}
 	defer hd.hub.unregister(s)
 	hd.streams.Add(1)
 	defer hd.streams.Add(-1)
 
 	// Registered first: a change during this build gets a newer generation.
-	gen := hd.hub.gen.Add(1)
-	snap, err := hd.newSnapshot(ctx, g.OrgID, g.ID)
+	snap, gen, err := hd.newSnapshot(ctx, g.OrgID, g.ID)
 	if err != nil {
 		return hd.fail(ctx, "build snapshot", err)
 	}
@@ -114,7 +45,7 @@ func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1
 	var lastBeat atomic.Int64
 	lastBeat.Store(time.Now().UnixNano())
 	received := make(chan error, 1)
-	go func() { received <- hd.receive(ctx, st, s, &lastBeat) }()
+	go func() { received <- hd.receive(ctx, st, s, first, &lastBeat) }()
 
 	maxAge := time.Duration(float64(hd.hub.maxAge) * (1 + StreamMaxAgeJitter*(2*rand.Float64()-1))) //nolint:gosec // jitter, not security
 	age := time.NewTimer(maxAge)
@@ -133,9 +64,12 @@ func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1
 				hd.pushes.Inc()
 				if ctl == nil {
 					ctl = s.ctl
-					if err := hd.resend(ctx, st, g); err != nil {
-						return err
-					}
+					s.missed.Store(true) // a new stream: what came before it
+				}
+			}
+			if s.missed.Swap(false) {
+				if err := hd.resend(ctx, st, s); err != nil {
+					return err
 				}
 			}
 			if pool != nil {
@@ -158,18 +92,26 @@ func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1
 			}
 			beat.Reset(hd.hub.hbTimeout - idle)
 		case err := <-received:
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			return err
+			return streamEnd(err)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
 }
 
-// receive handles heartbeats until the gateway closes its side.
-func (hd *Handler) receive(ctx context.Context, st *connect.BidiStream[gatewayv1.ConnectRequest, gatewayv1.ConnectResponse], s *stream, lastBeat *atomic.Int64) error {
+// streamEnd is the result of a stream whose Receive failed with err: a gateway
+// that closed its side ended it normally.
+func streamEnd(err error) error {
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
+// receive handles first, which admit received, and then heartbeats until the
+// gateway closes its side.
+func (hd *Handler) receive(ctx context.Context, st *connectStream, s *stream, first *gatewayv1.Heartbeat, lastBeat *atomic.Int64) error {
+	hd.heartbeat(ctx, s, first)
 	for {
 		msg, err := st.Receive()
 		if err != nil {
@@ -182,9 +124,10 @@ func (hd *Handler) receive(ctx context.Context, st *connect.BidiStream[gatewayv1
 	}
 }
 
-// heartbeat marks the instance alive, ends its sessions the gateway no
-// longer reports and stores the counters, denials and probe results it
-// carries; a deleted instance loses its stream, a failed store only logs.
+// heartbeat marks the instance alive, settles its sessions with those that the
+// gateway reports, asks again to end the ones that somebody asked to end, and
+// stores the counters, denials and probe results it carries; a deleted
+// instance loses its stream, a failed store only logs.
 func (hd *Handler) heartbeat(ctx context.Context, s *stream, hb *gatewayv1.Heartbeat) {
 	g := s.gw
 	if err := hd.d.Gateways.Heartbeat(ctx, g.InstanceID, hb.GetVersion(), hb.GetConnectors(), hb.GetModules()); err != nil {
@@ -194,18 +137,11 @@ func (hd *Handler) heartbeat(ctx context.Context, s *stream, hb *gatewayv1.Heart
 			return
 		}
 	}
-	active := make([]uuid.UUID, 0, len(hb.GetActiveSessionIds()))
-	for _, v := range hb.GetActiveSessionIds() {
-		id, err := uuid.Parse(v)
-		if err != nil {
-			hd.log.Warn("tunnel: heartbeat with a malformed session id", "instance_id", g.InstanceID)
-			continue
-		}
-		active = append(active, id)
+	asked, err := hd.d.Sessions.Settle(ctx, g.OrgID, g.InstanceID, hd.activeSessions(g, hb))
+	if err != nil {
+		hd.log.Warn("tunnel: settle sessions", "instance_id", g.InstanceID, "error", err)
 	}
-	if _, err := hd.d.Sessions.EndMissing(ctx, g.OrgID, g.InstanceID, active, "gateway_lost"); err != nil {
-		hd.log.Warn("tunnel: end missing sessions", "instance_id", g.InstanceID, "error", err)
-	}
+	s.terminate(asked)
 	if cs := heartbeatCounters(hb.GetCounters()); len(cs) > 0 {
 		if err := hd.d.Sessions.UpdateCounters(ctx, g.OrgID, g.InstanceID, cs); err != nil {
 			hd.log.Warn("tunnel: update session counters", "instance_id", g.InstanceID, "error", err)
@@ -231,6 +167,20 @@ func (hd *Handler) heartbeat(ctx context.Context, s *stream, hb *gatewayv1.Heart
 	}
 }
 
+// activeSessions are the sessions that g runs by its heartbeat hb.
+func (hd *Handler) activeSessions(g Gateway, hb *gatewayv1.Heartbeat) []uuid.UUID {
+	active := make([]uuid.UUID, 0, len(hb.GetActiveSessionIds()))
+	for _, v := range hb.GetActiveSessionIds() {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			hd.log.Warn("tunnel: heartbeat with a malformed session id", "instance_id", g.InstanceID)
+			continue
+		}
+		active = append(active, id)
+	}
+	return active
+}
+
 func heartbeatCounters(in []*gatewayv1.SessionCounters) []Counters {
 	out := make([]Counters, 0, len(in))
 	for _, c := range in {
@@ -249,8 +199,8 @@ func countersOf(id uuid.UUID, c *gatewayv1.SessionCounters) Counters {
 // denialOf converts d; an empty or invalid user id, session id, agent run id,
 // client IP or time stays unset.
 func denialOf(d *gatewayv1.Denial) Denial {
-	out := Denial{KeyFingerprint: d.GetKeyFingerprint(), Resource: d.GetResource(), Kind: d.GetKind(),
-		Target: d.GetTarget(), Reason: d.GetReason(), Classes: d.GetClasses(), Paths: d.GetPaths(), Reasons: d.GetReasons(),
+	out := Denial{KeyFingerprint: storable(d.GetKeyFingerprint()), Resource: storable(d.GetResource()), Kind: storable(d.GetKind()),
+		Target: storable(d.GetTarget()), Reason: d.GetReason(), Classes: d.GetClasses(), Paths: storableAll(d.GetPaths()), Reasons: storableAll(d.GetReasons()),
 		UserID: validID(d.GetUserId()), SessionID: validID(d.GetSessionId()), AgentRunID: validID(d.GetAgentRunId())}
 	if ip, err := netip.ParseAddr(d.GetClientIp()); err == nil {
 		out.ClientIP = ip.Unmap()
@@ -280,7 +230,8 @@ func heartbeatHealth(in []*gatewayv1.ResourceHealth) (out []ResourceHealth, drop
 			dropped++
 			continue
 		}
-		r := ResourceHealth{ResourceID: id, OK: h.GetOk(), Error: h.GetError(), CheckedAt: h.GetCheckedAt().AsTime()}
+		r := ResourceHealth{ResourceID: id, OK: h.GetOk(), Error: h.GetError(), CheckedAt: h.GetCheckedAt().AsTime(),
+			Warnings: h.GetWarnings(), Version: h.GetVersion()}
 		if h.GetAgentReadonlyCheckedAt().CheckValid() == nil {
 			r.AgentReadonlyStatus, r.AgentReadonlyDetail = h.GetAgentReadonlyStatus(), h.GetAgentReadonlyDetail()
 			r.AgentReadonlyVersion, r.AgentReadonlyCheckedAt = h.GetAgentReadonlyVersion(), h.GetAgentReadonlyCheckedAt().AsTime()

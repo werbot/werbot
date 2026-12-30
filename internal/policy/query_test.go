@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	_ "github.com/werbot/werbot/internal/connector/postgres" // a type with a query action
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/shellclass"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
@@ -37,6 +38,16 @@ var fakeQueries = map[string]sqlclass.Result{
 }
 
 var dbResID = uuid.MustParse("019a0000-0000-7000-8000-0000000000f1")
+
+// A text waits behind the other costly texts of who asks, not of the member
+// the check is about: the asker chooses that one. And no longer than the call.
+func TestTextIsOfTheCaller(t *testing.T) {
+	caller := uuid.New()
+	ctx := principal.With(t.Context(), principal.Principal{UserID: caller})
+	opt := check{req: Request{UserID: uuid.New()}}.sqlOptions(ctx)
+	assert.Equal(t, caller.String(), opt.Person)
+	assert.Equal(t, ctx, opt.Context)
+}
 
 // dbSnap is agentSnap(rules...) with the postgres resource "pg" (database
 // "app") bound to alice too; readonly is its agent_readonly.

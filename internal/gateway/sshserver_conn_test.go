@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net"
 	"runtime"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -28,6 +30,26 @@ func TestForwardRequiresResource(t *testing.T) {
 	e := newSSHEnv(t, Config{})
 	_, err := e.client(t, "alice").Dial("tcp", "10.0.0.1:80")
 	require.ErrorContains(t, err, "prohibited")
+}
+
+// The context of a forward ends with it, so a connection keeps nothing of its earlier forwards.
+func TestForwardContextEnds(t *testing.T) {
+	withConnector(t, funcConn{typ: "flood", kinds: []Kind{KindStream}, serve: func(context.Context, *Session) error { return nil }})
+	e := newSSHEnv(t, Config{})
+	e.m["rflood"] = uuid.New()
+	e.f.setPolicy(compileTest(t, e.m, sshPolicies, nil, res{"rflood", "flood", "flood"}))
+	started := make(chan context.Context, 1)
+	e.f.with(func(f *fakeControl) { f.onStart = func(ctx context.Context) { started <- ctx } })
+	c := e.client(t, "alice+flood")
+	_, err := c.Dial("tcp", "10.0.0.1:80")
+	require.NoError(t, err)
+	select {
+	case <-(<-started).Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the context of the forward goes on")
+	}
+	_, _, err = c.SendRequest("keepalive@openssh.com", true, nil)
+	require.NoError(t, err, "the connection stays")
 }
 
 func TestForwardDenied(t *testing.T) {

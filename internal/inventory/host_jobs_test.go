@@ -47,7 +47,7 @@ func (f *fakeEmails) take() []sentEmail {
 func userEmail(t *testing.T, e hostEnv, id uuid.UUID) string {
 	t.Helper()
 	var email string
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT email FROM users WHERE id = $1", id).Scan(&email))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT email FROM users WHERE id = $1", id).Scan(&email))
 	return email
 }
 
@@ -57,6 +57,11 @@ func TestNotifyExpiring(t *testing.T) {
 	hosts := inventory.NewHosts(e.pool, e.svc, e.ca, e.creds, emails, "https://werbot.test")
 	admin := dbtest.User(t, e.pool, e.org, "admin")
 	e.member(t)
+	_, request := dbtest.NewSupport(t, e.pool, dbtest.Tenant{ID: e.org, Name: "a"}) // an admin for a time, who gets no mail
+	dbtest.GrantSupport(t, e.pool, request)
+	b := dbtest.NewTenant(t, e.pool, "b")
+	e.exec(t, "UPDATE ssh_host SET cert_expires_at = now() + interval '30 days' WHERE org_id = $1", b.ID) // else it is noticed too
+	dbtest.Unchanged(t, e.pool, b.ID)
 	expiresIn := func(id uuid.UUID, d string) {
 		e.exec(t, "UPDATE ssh_host SET cert_expires_at = now() + $2::interval WHERE id = $1", id, d)
 	}
@@ -75,7 +80,7 @@ func TestNotifyExpiring(t *testing.T) {
 	assert.Equal(t, 1, n)
 	want := map[string]string{"url": "https://werbot.test/hosts", "hosts": "web-1.example", "expires_at": ""}
 	var exp time.Time
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT cert_expires_at FROM ssh_host WHERE id = $1", web1).Scan(&exp))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT cert_expires_at FROM ssh_host WHERE id = $1", web1).Scan(&exp))
 	want["expires_at"] = exp.UTC().Format(time.RFC3339)
 	assert.ElementsMatch(t, []sentEmail{
 		{userEmail(t, e, e.owner), "host_cert_expiring", want},
@@ -109,9 +114,16 @@ func TestNotifyExpiringPerOrg(t *testing.T) {
 	require.NoError(t, err)
 	e.exec(t, "UPDATE ssh_host SET hostname = 'c', cert_expires_at = now() + interval '1 day' WHERE id = $1", c.HostID)
 
+	e.exec(t, "UPDATE organization SET state = 'blocked'")
 	n, err := hosts.NotifyExpiring(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, 3, n)
+	assert.Zero(t, n, "no mail tells of a blocked organization")
+	assert.Empty(t, emails.take())
+	e.exec(t, "UPDATE organization SET state = CASE id WHEN $1 THEN 'suspended' ELSE 'active' END", e.org)
+
+	n, err = hosts.NotifyExpiring(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 3, n, "after the block, and suspended as before")
 	got := map[string]string{}
 	for _, m := range emails.take() {
 		got[m.to] = m.data["hosts"]

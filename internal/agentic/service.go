@@ -38,26 +38,36 @@ var (
 	errAgentNotFound   = fmt.Errorf("agent not found: %w", apperr.ErrNotFound)
 	errRunNotFound     = fmt.Errorf("agent run not found: %w", apperr.ErrNotFound)
 	errSponsorNotFound = fmt.Errorf("sponsor not found: %w", apperr.ErrNotFound)
+	// errSupportSponsor refuses an agent, a run and a client session (/mcp) of a
+	// temporary member: support works in person.
+	errSupportSponsor = fmt.Errorf("agents are not allowed for support access: %w", apperr.ErrPermissionDenied)
 )
 
 // EnsureAgent returns the sponsor's agent of that name, creating it on first
-// use (audit agent.create only then). The sponsor must be a member of orgID.
+// use (audit agent.create only then), when the plan has room for one more:
+// else sdk.ErrLimitReached. The sponsor must be a member of orgID. While a
+// lock would refuse the new agent's runs it is not created: errLocked, as
+// StartRun returns it.
 func (s *Service) EnsureAgent(ctx context.Context, orgID, sponsorID uuid.UUID, name string) (Agent, error) {
 	if err := checkName(name); err != nil {
 		return Agent{}, err
 	}
-	var out Agent
-	err := s.tx(ctx, orgID, sponsorID, func(st Store, tx pgx.Tx) error {
-		row, err := st.InsertAgent(ctx, dbq.InsertAgentParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name,
+	out, err := s.agentByName(ctx, orgID, sponsorID, name)
+	if !errors.Is(err, pgx.ErrNoRows) { // an agent that exists needs no plan
+		return out, err
+	}
+	org := s.cfg.PlanLimits.For(ctx, orgID)
+	err = s.tx(ctx, orgID, sponsorID, func(st *dbq.Queries, tx pgx.Tx) error {
+		row, created, err := insertOrGetAgent(ctx, st, tx, org, dbq.InsertAgentParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name,
 			Limits: []byte("{}"), CreatedBy: &sponsorID})
-		created := err == nil
-		if errors.Is(err, pgx.ErrNoRows) { // the name exists: another call created it
-			row, err = st.GetAgentByName(ctx, dbq.GetAgentByNameParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name})
-		}
 		if err != nil {
 			return err
 		}
 		if out, err = toAgent(row); err != nil || !created {
+			return err
+		}
+		// After the insert, which waits for the limit: a lock set meanwhile counts.
+		if _, err := openGate(ctx, st, orgID, out.ID); err != nil {
 			return err
 		}
 		return audit(ctx, tx, orgID, "user", &sponsorID, "agent.create", "agent", out.ID,
@@ -67,6 +77,20 @@ func (s *Service) EnsureAgent(ctx context.Context, orgID, sponsorID uuid.UUID, n
 		return Agent{}, errSponsorNotFound
 	}
 	return out, err
+}
+
+// agentByName reads the sponsor's agent of that name; none is pgx.ErrNoRows, one of
+// support is errSupportSponsor.
+func (s *Service) agentByName(ctx context.Context, orgID, sponsorID uuid.UUID, name string) (Agent, error) {
+	var row dbq.Agent
+	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) (err error) {
+		row, err = getAgent(ctx, newStore(rd), dbq.GetAgentByNameParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name})
+		return err
+	})
+	if err != nil {
+		return Agent{}, err
+	}
+	return toAgent(row)
 }
 
 // StartRun starts a run of agent a for its sponsor (audit agent.run.start).
@@ -80,7 +104,7 @@ func (s *Service) StartRun(ctx context.Context, a Agent, client, reason string, 
 		return Run{}, err
 	}
 	var out Run
-	err := s.tx(ctx, a.OrgID, a.SponsorID, func(st Store, tx pgx.Tx) (err error) {
+	err := s.tx(ctx, a.OrgID, a.SponsorID, func(st *dbq.Queries, tx pgx.Tx) (err error) {
 		out, err = startRun(ctx, st, tx, a.OrgID, a.ID, client, reason, cliSessionID)
 		return err
 	})
@@ -157,7 +181,7 @@ func (s *Service) EndRun(ctx context.Context, orgID, runID uuid.UUID, reason str
 	if p, ok := principal.From(ctx); ok {
 		kind, actor, user = "user", &p.UserID, p.UserID
 	}
-	return s.tx(ctx, orgID, user, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, orgID, user, func(st *dbq.Queries, tx pgx.Tx) error {
 		run, err := lockRun(ctx, st, orgID, runID)
 		if err != nil || run.Status == "ended" {
 			return err
@@ -176,7 +200,7 @@ func (s *Service) ResumeRun(ctx context.Context, p principal.Principal, runID uu
 	if err := person(p); err != nil {
 		return err
 	}
-	return s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		run, err := lockRun(ctx, st, p.OrgID, runID)
 		if err != nil {
 			return err
@@ -195,7 +219,7 @@ func (s *Service) ResumeRun(ctx context.Context, p principal.Principal, runID uu
 }
 
 // lockRun reads a run of orgID FOR UPDATE; a missing run is ErrNotFound.
-func lockRun(ctx context.Context, st Store, orgID, runID uuid.UUID) (dbq.AgentRun, error) {
+func lockRun(ctx context.Context, st *dbq.Queries, orgID, runID uuid.UUID) (dbq.AgentRun, error) {
 	run, err := st.LockRun(ctx, dbq.LockRunParams{OrgID: orgID, ID: runID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return run, errRunNotFound
@@ -208,7 +232,7 @@ func lockRun(ctx context.Context, st Store, orgID, runID uuid.UUID) (dbq.AgentRu
 func (s *Service) AgentsForSnapshot(ctx context.Context, orgID uuid.UUID) ([]SnapshotAgent, []uuid.UUID, error) {
 	var agents []SnapshotAgent
 	var blocked []uuid.UUID
-	err := s.tx(ctx, orgID, uuid.Nil, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.SnapshotAgents(ctx, orgID)
 		if err != nil {
 			return err

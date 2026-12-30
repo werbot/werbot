@@ -1,0 +1,28 @@
+syntax = "proto3";
+package werbot.connector.kubernetes.v1;
+
+// Config is a Kubernetes cluster behind the gateway, reached through the apps
+// domain of its pool.
+message Config {
+  // how the gateway reaches the cluster: "" → in_cluster (the service account
+  // of the gateway's pod); kubeconfig; eks, gke and aks are not available yet
+  string mode = 1;
+  // mode kubeconfig: https URL of the apiserver, host required, no userinfo,
+  // query or fragment, ≤ 2048 bytes; empty in in_cluster
+  string server = 2;
+  // mode kubeconfig: PEM CA certificates that verify the apiserver (≤ 16384
+  // bytes); empty: system roots
+  string ca_pem = 3;
+  // cluster groups by team, at most 64
+  repeated GroupMapping group_map = 4;
+  // allow groups that start with "system:"
+  bool allow_system_groups = 5;
+  // subdomain of the apps domain; empty: the resource name; one DNS label
+  string slug = 6;
+}
+
+// GroupMapping gives the members of a team cluster groups.
+message GroupMapping {
+  string team_id = 1; // UUID, lower case, 36 characters; "*": everyone
+  repeated string groups = 2; // 1–32 names of 1–253 printable characters, no space at an end
+}

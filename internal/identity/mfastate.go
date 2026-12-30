@@ -43,16 +43,21 @@ func EnrollmentRequired(ctx context.Context) bool {
 }
 
 // mfaGate answers 403 "mfa enrollment required" to /api/ paths (except the
-// IdP logins under /api/oidc/ and /api/sso/) while the caller must enroll a
-// factor, and reports whether the request may go on. Connect procedures are
-// gated by the interceptor; other paths serve the SPA, which leads to
-// enrollment.
+// IdP logins under /api/oidc/ and /api/sso/) and to the SSH relay under
+// /v1/ssh/ while the caller must enroll a factor, and reports whether the
+// request may go on. Connect procedures are gated by the interceptor; other
+// paths serve the SPA, which leads to enrollment.
 func mfaGate(w http.ResponseWriter, r *http.Request) bool {
-	path := r.URL.Path
-	if !strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/api/oidc/") || strings.HasPrefix(path, "/api/sso/") ||
-		!EnrollmentRequired(r.Context()) {
+	if !signedInPath(r.URL.Path) || !EnrollmentRequired(r.Context()) {
 		return true
 	}
 	http.Error(w, "mfa enrollment required", http.StatusForbidden)
 	return false
+}
+
+// signedInPath reports whether path is for a caller who is signed in: the SSH relay and
+// /api/, except the IdP logins, which open a new session whatever the old one is.
+func signedInPath(path string) bool {
+	return strings.HasPrefix(path, "/v1/ssh/") ||
+		strings.HasPrefix(path, "/api/") && !strings.HasPrefix(path, "/api/oidc/") && !strings.HasPrefix(path, "/api/sso/")
 }

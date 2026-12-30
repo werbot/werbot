@@ -1,0 +1,6 @@
+{{define "content"}}<p>{{.requester}} of <strong>{{.msp}}</strong>, the parent organization of <strong>{{.org}}</strong>, started access to it with the role {{.role}}. No owner had to approve it, because standing access is on in the settings of {{.org}}.</p>
+<p>Reason: {{.reason}}</p>
+<p>The access ends at {{.expires_at}}. An owner can revoke it before. After that, every entry from {{.msp}} needs an approval for 24 hours, also when standing access is on.</p>
+{{template "msp_scope"}}<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Review access</a></p>
+{{end}}
+{{define "footer"}}You get this email because you are an owner of {{.org}}.{{end}}

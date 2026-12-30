@@ -28,7 +28,7 @@ const (
 // The credential slots GetProbeCredential reveals for a check.
 const (
 	slotAgentReadonly = "agent_readonly"
-	slotPrimary       = "primary" // only for a type with connector.Type ReadonlyPrimary
+	slotPrimary       = "primary" // only for a type with connector.Type ReadonlyPrimary or PrimaryCheck
 )
 
 const (
@@ -37,6 +37,10 @@ const (
 	readonlyParallel  = 2                // concurrent checks, beside the probeParallel probes
 	maxReadonlyDetail = 512              // max_bytes of ResourceHealth.agent_readonly_detail
 )
+
+// primaryUnavailable is the error of a check that needs the primary credential and
+// cannot get it.
+const primaryUnavailable = "primary credential unavailable"
 
 // MaxReadonlyFindings is how many findings a has_write detail lists.
 const MaxReadonlyFindings = 5
@@ -82,6 +86,7 @@ type readonlyChecks struct {
 	resolve func(ctx context.Context, secs []Secret) ([]Secret, int, error)
 	dial    func(ctx context.Context, network, address string) (net.Conn, error)
 	counts  map[string]*metrics.Counter
+	panics  *metrics.Counter
 	sem     chan struct{}
 
 	mu      sync.Mutex
@@ -100,7 +105,7 @@ func newReadonlyChecks(cred func(context.Context, uuid.UUID, int64, string) (Sec
 	if resolve == nil {
 		resolve = func(_ context.Context, secs []Secret) ([]Secret, int, error) { return secs, -1, nil }
 	}
-	c := &readonlyChecks{cred: cred, resolve: resolve, dial: dial, counts: map[string]*metrics.Counter{}, sem: make(chan struct{}, readonlyParallel),
+	c := &readonlyChecks{cred: cred, resolve: resolve, dial: dial, counts: map[string]*metrics.Counter{}, panics: panicCounter(reg), sem: make(chan struct{}, readonlyParallel),
 		running: map[uuid.UUID]bool{}, last: map[uuid.UUID]readonlyCheck{}, results: map[uuid.UUID]readonlyCheck{}}
 	for _, s := range []string{ReadonlyOK, ReadonlyHasWrite, ReadonlyError} {
 		c.counts[s] = reg.Counter("werbot_gateway_agent_readonly_checks_total", help, "result", s)
@@ -178,14 +183,15 @@ func (c *readonlyChecks) run(ctx context.Context, r Resource, rc ReadonlyChecker
 // their references resolved in one ResolveAll; a primary the server does not
 // give or that does not resolve is error without a check, an agent
 // credential that does not resolve no check (ok false). detail holds neither
-// credential.
+// credential. A panic of rc is an error of this check only.
 func (c *readonlyChecks) check(ctx context.Context, r Resource, rc ReadonlyChecker, agent Secret) (status, detail string, ok bool) {
+	defer recoverCheck(c.panics, r.ID, func() { status, detail, ok = ReadonlyError, checkPanicked, true })
 	secs := []Secret{agent, {}}
 	if t, _ := connector.Lookup(r.Type); t.ReadonlyPrimary {
 		var err error
 		if secs[1], _, err = c.cred(ctx, r.ID, r.ConfigVersion, slotPrimary); err != nil {
 			slog.WarnContext(ctx, "gateway: agent_readonly check without primary credential", "resource_id", r.ID, "error", err)
-			return ReadonlyError, "primary credential unavailable", true
+			return ReadonlyError, primaryUnavailable, true
 		}
 	}
 	secs, failed, err := c.resolve(ctx, secs)
@@ -195,7 +201,7 @@ func (c *readonlyChecks) check(ctx context.Context, r Resource, rc ReadonlyCheck
 		return "", "", false
 	case err != nil:
 		slog.WarnContext(ctx, "gateway: agent_readonly check without primary credential", "resource_id", r.ID, "error", err)
-		return ReadonlyError, "primary credential unavailable", true
+		return ReadonlyError, primaryUnavailable, true
 	}
 	agent, primary := secs[0], secs[1]
 	status, detail = rc.CheckReadonly(ctx, r, primary, agent, c.dial)

@@ -80,7 +80,7 @@ func kindEnv(t *testing.T, kinds ...sdk.AuditSinkKind) *runEnv {
 	t.Helper()
 	e := newRunEnv(t)
 	e.deps.Kinds = NewRegistry(append(CoreKinds(), kinds...)...)
-	e.deps.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true, Configure: true} }
+	e.deps.License = grantAll
 	e.deps.Metrics = metrics.NewRegistry()
 	return e
 }
@@ -89,7 +89,7 @@ func kindEnv(t *testing.T, kinds ...sdk.AuditSinkKind) *runEnv {
 // object, secret the raw bytes sealed.
 func (e *runEnv) moduleSink(t *testing.T, kind, format string, secret []byte) uuid.UUID {
 	t.Helper()
-	ct, kid, err := e.box.Seal(secret)
+	ct, kid, err := e.deps.Keys.Seal(t.Context(), e.org, secret)
 	require.NoError(t, err)
 	return e.insertSink(t, kind, format, []string{"audit", "sessions"}, []byte(`{"endpoint":"https://siem.example.test"}`), ct, &kid)
 }
@@ -160,26 +160,37 @@ func TestRunValidateRefuses(t *testing.T) {
 	}
 }
 
+// jobCtx tells its reader a deadline and never ends, so a stall of the test
+// database cannot use up the time of the job.
+type jobCtx struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c *jobCtx) Deadline() (time.Time, bool) { return c.deadline, true }
+
 // TestRunLeavesBatchWithoutTime: a batch starts only while the job's
 // deadline leaves the kind's Timeout; the rest waits for the next run, with
 // no error and the cursor after the delivered batch.
 func TestRunLeavesBatchWithoutTime(t *testing.T) {
+	const timeout = 5 * time.Minute
+	job := &jobCtx{Context: t.Context(), deadline: time.Now().Add(timeout + time.Minute)}
 	f := &fakeSIEM{}
 	e := kindEnv(t, f.kind("slow_siem", func(k *sdk.AuditSinkKind) {
-		k.MaxBatch, k.Timeout = 1, 2*time.Second
+		k.MaxBatch, k.Timeout = 1, timeout
 		deliver := k.Deliver
 		k.Deliver = func(ctx context.Context, cfg sdkaudit.SinkConfig, recs []sdkaudit.Record) error {
-			time.Sleep(time.Second)
+			job.deadline = time.Now().Add(timeout - time.Minute) // as after a slow delivery
 			return deliver(ctx, cfg, recs)
 		}
 	}))
 	sink := e.moduleSink(t, "slow_siem", "native", nil)
 	ids := e.events(t, acts("member.invite", "team.create")...)
 	readWant(t, e.pool, e.org, StreamAudit, 2)
-	ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
-	defer cancel()
-	require.NoError(t, Run(ctx, e.deps, e.org, sink))
-	require.Equal(t, []int{1}, sizes(f.got()), "1.5 s left < Timeout 2 s: the second batch waits")
+	start := time.Now()
+	require.NoError(t, Run(job, e.deps, e.org, sink))
+	assert.Less(t, time.Since(start), runBudget, "the run ends, it does not ask again until its budget is spent")
+	require.Equal(t, []int{1}, sizes(f.got()), "4 min left < Timeout 5 min: the second batch waits")
 	s := e.state(t, sink)
 	assert.Nil(t, s.LastError)
 	assert.Nil(t, s.FailingSince)
@@ -193,7 +204,7 @@ func TestRunUnlicensedKind(t *testing.T) {
 	sink := e.moduleSink(t, "fake_siem", "native", []byte("k"))
 	e.event(t, "member.invite")
 	readWant(t, e.pool, e.org, StreamAudit, 1)
-	e.deps.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{} }
+	e.deps.License = func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant { return sdk.Grant{} }
 	before := e.state(t, sink)
 
 	require.EqualError(t, Run(t.Context(), e.deps, e.org, sink), "feature not licensed")
@@ -203,7 +214,7 @@ func TestRunUnlicensedKind(t *testing.T) {
 	assert.Equal(t, "feature not licensed", *s.LastError)
 	assert.Equal(t, before.CursorID, s.CursorID)
 
-	e.deps.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true, Configure: true} }
+	e.deps.License = grantAll
 	require.NoError(t, e.runUntil(t, sink, func(error) bool { return len(f.got()) > 0 }))
 	assert.Nil(t, e.state(t, sink).FailingSince)
 }
@@ -211,7 +222,7 @@ func TestRunUnlicensedKind(t *testing.T) {
 func TestRunExpiredLicenseDelivers(t *testing.T) {
 	f := &fakeSIEM{}
 	e := kindEnv(t, f.kind("fake_siem", nil))
-	e.deps.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true} }
+	e.deps.License = func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true} }
 	sink := e.moduleSink(t, "fake_siem", "native", []byte("k"))
 	e.event(t, "member.invite")
 	before := e.state(t, sink)

@@ -12,6 +12,7 @@
 	import { keepLast } from '#lib/keepLast.svelte.js';
 	import LabelChips from '#lib/resources/LabelChips.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { hiddenText } from '#lib/support-access.js';
 	import ClassChips from '#lib/policies/ClassChips.svelte';
 	import PlanSteps from './PlanSteps.svelte';
 	import StatusBadge from './StatusBadge.svelte';
@@ -102,7 +103,7 @@
 			</PropertyRow>
 		{/if}
 		{#if r.kind === 'command'}
-			<PropertyRow label={m.requests_command()}><code>{r.command}</code></PropertyRow>
+			<PropertyRow label={m.requests_command()}><code>{hiddenText(r.command, r.textHidden)}</code></PropertyRow>
 			<PropertyRow label={m.policies_commands_classes()}><ClassChips classes={r.classes} /></PropertyRow>
 		{:else}
 			<PropertyRow label={r.kind === 'plan' ? m.requests_plan_ttl() : m.requests_duration()}>{formatDuration(r.duration) || m.requests_duration_default()}</PropertyRow>
@@ -128,7 +129,7 @@
 		{#if r.kind === 'plan'}
 			<div class="steps">
 				<span class="steps__title">{m.requests_plan_title()}</span>
-				<PlanSteps steps={r.steps} />
+				<PlanSteps steps={r.steps} hidden={r.textHidden} />
 			</div>
 		{/if}
 		{#if r.votes.length > 0}
@@ -199,6 +200,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--miso-sp-08);
+	}
+
+	code {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 
 	.explain__text {

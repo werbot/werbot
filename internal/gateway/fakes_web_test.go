@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,11 +80,13 @@ type fakeStream struct {
 	ctx    context.Context
 	in     chan frame
 	closed chan struct{}
+	slow   atomic.Int64 // how long a Write or Close of the gateway takes, a time.Duration
 
 	mu     sync.Mutex
 	out    bytes.Buffer
 	sizes  []Window
 	cmds   []*gatewayv1.ModeratorCommand
+	taken  []int // reports of input the session took
 	reason string
 }
 
@@ -110,7 +113,21 @@ func (s *fakeStream) commands() []*gatewayv1.ModeratorCommand {
 	return append([]*gatewayv1.ModeratorCommand(nil), s.cmds...)
 }
 
+// lagged waits as long as slow says, at most until the stream ends.
+func (s *fakeStream) lagged() {
+	d := time.Duration(s.slow.Load())
+	if d == 0 {
+		return
+	}
+	select {
+	case <-time.After(d):
+	case <-s.closed:
+	case <-s.ctx.Done():
+	}
+}
+
 func (s *fakeStream) Write(p []byte) error {
+	s.lagged()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.out.Write(p)
@@ -125,6 +142,7 @@ func (s *fakeStream) Resize(cols, rows int) error {
 }
 
 func (s *fakeStream) Close(reason string) error {
+	s.lagged()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.reason == "" {
@@ -224,7 +242,7 @@ func serveWeb(t testing.TB, e *pipeEnv) *webEnv {
 	w := &webEnv{pipeEnv: e, ctl: ctl, wf: newWebFront(ctl, e.p.log)}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); _ = w.wf.Serve(ctx, nil, e.p) }()
+	go func() { defer close(done); _ = w.wf.Serve(ctx, e.p) }()
 	t.Cleanup(func() { cancel(); <-done })
 	return w
 }
@@ -248,7 +266,7 @@ func (w *webEnv) add(wt WebTicket) uuid.UUID {
 // stream enqueues ticket and returns the stream opened for it, within two seconds.
 func (w *webEnv) stream(t *testing.T, ticket uuid.UUID) *fakeStream {
 	t.Helper()
-	w.wf.enqueue(ticket)
+	w.wf.enqueue(streamOpen{Ticket: ticket})
 	select {
 	case s := <-w.ctl.opened:
 		return s

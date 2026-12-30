@@ -21,13 +21,13 @@ func wirePins(pins []inventory.ToolPin) []*gatewayv1.MCPToolPin {
 // tunnelMCPTools is the inventory as tunnel.MCPTools.
 type tunnelMCPTools struct{ inv *inventory.Service }
 
-func (m tunnelMCPTools) ReportMCPTools(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID, tools []*gatewayv1.MCPTool) ([]*gatewayv1.MCPToolPin, error) {
+func (m tunnelMCPTools) ReportMCPTools(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID, tools []*gatewayv1.MCPTool, support *uuid.UUID) ([]*gatewayv1.MCPToolPin, error) {
 	in := make([]inventory.ToolReport, len(tools))
 	for i, t := range tools {
 		in[i] = inventory.ToolReport{Name: t.GetName(), Hash: t.GetHash(), Description: t.GetDescription(),
 			InputSchema: json.RawMessage(t.GetInputSchemaJson()), ReadOnlyHint: t.GetReadOnlyHint()}
 	}
-	pins, err := m.inv.ReportMCPTools(ctx, orgID, gatewayID, resourceID, in)
+	pins, err := m.inv.ReportMCPTools(ctx, orgID, gatewayID, resourceID, in, support)
 	if err != nil {
 		return nil, err
 	}

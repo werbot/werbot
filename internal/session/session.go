@@ -24,13 +24,15 @@ type Start struct {
 	OrgID, UserID, ResourceID, GatewayID, InstanceID uuid.UUID
 	ClientIP                                         netip.Addr
 	Kind, Target                                     string     // Kind "" is "terminal"
-	Front                                            string     // "ssh" | "web"; "" is "ssh"
-	Transport                                        string     // "tcp" | "ws" | "internal"; "" is "tcp"
+	Front                                            string     // "ssh" | "web" | "https"; "" is "ssh"
+	Transport                                        string     // "tcp" | "ws" | "internal" | "relay"; "" is "tcp"
 	Command                                          string     // exec only; "" is NULL
 	Classes                                          []string   // exec only; nil is NULL
 	Paths                                            []string   // nil is NULL
 	AgentRunID                                       *uuid.UUID // an agent's session
 	ToolCallID                                       *uuid.UUID // stored only when it is a tool call of AgentRunID
+	AppSessionID                                     *uuid.UUID // an https session's live app session of the same user, resource, pool and run
+	ParentID                                         *uuid.UUID // a child's open parent session, whose front, transport, client address and run it takes
 	DBName                                           string     // the database a client asked for; "" adds no audit key
 	// AuthAt is when the server authenticated the session's user for the
 	// connection that asks for it (zero: unknown, an older gateway); a session
@@ -38,6 +40,12 @@ type Start struct {
 	AuthAt time.Time
 	// Guard runs in the start transaction before the insert; its error refuses the start.
 	Guard func(ctx context.Context, tx pgx.Tx) error
+	// AccessLeft, when set, receives what is left of the support access of the user
+	// by the database clock, more than zero; it is not touched for a regular member.
+	AccessLeft *time.Duration
+	// Support decides a session of support access before it is recorded; its error
+	// refuses the start. It is not called for a regular member. nil allows.
+	Support func(ctx context.Context) error
 }
 
 // Result is what a session ran: for a console, the last checked command, its

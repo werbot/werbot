@@ -12,14 +12,19 @@ type SessionStart struct {
 	OrgID, GatewayID, InstanceID, UserID, ResourceID uuid.UUID
 	ClientIP                                         netip.Addr
 	Kind, Target                                     string
-	Front                                            string     // "ssh", "web" or empty: ssh
-	Transport                                        string     // "tcp", "ws", "internal" or empty: tcp
+	Front                                            string     // "ssh", "web", "https" or empty: ssh
+	Transport                                        string     // "tcp", "ws", "internal", "relay" or empty: tcp
 	Command                                          string     // exec only
 	Classes                                          []string   // exec only; nil when none
 	Paths                                            []string   // the paths the command touches; nil when none
 	AgentRunID, ToolCallID                           *uuid.UUID // an agent's session; nil for a person
+	AppSessionID                                     *uuid.UUID // an https session's app session; nil otherwise
+	ParentID                                         *uuid.UUID // a child's parent session; nil otherwise
 	DBName                                           string     // the database a client asked for; "" when none
 	AuthAt                                           time.Time  // when AuthenticateUser authenticated the user; zero: unknown
+	// AccessLeft, when set, receives from Sessions.Start what is left of the user's
+	// support access, more than zero; it is not touched for a regular member.
+	AccessLeft *time.Duration
 }
 
 // SessionResult is what a session ran: for a console, the last checked

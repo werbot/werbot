@@ -94,12 +94,13 @@ func TestScenario21RemoteMCPAcrossReplicas(t *testing.T) {
 }
 
 // TestScenario24PlanApprovalAcrossReplicas (13 §14 multi-node 24): a plan
-// proposed through server1 and approved on server2 lets its steps run at
-// once through either replica, within ApprovalPropagation, without a
+// proposed through server1 and approved by bob on server2 lets its steps run
+// at once through either replica, within ApprovalPropagation, without a
 // command approval.
 func TestScenario24PlanApprovalAcrossReplicas(t *testing.T) {
 	st.Healthy(t)
 	p := st.SetupPhase3(t)
+	bob := approverOn(t, st.B) // the sponsor may not approve while bob may
 	ctx := context.Background()
 	tok := st.MCPToken(t) // one client session: one run on both replicas
 	a, b := remoteOn(t, st.A, tok), remoteOn(t, st.B, tok)
@@ -127,7 +128,7 @@ func TestScenario24PlanApprovalAcrossReplicas(t *testing.T) {
 	require.Equal(t, "plan", kind)
 
 	t0 := time.Now()
-	_, err := st.B.AccessRequests.Approve(ctx, connect.NewRequest(&werbotv1.ApproveRequest{Id: plan.ApprovalID}))
+	_, err := bob.AccessRequests.Approve(ctx, connect.NewRequest(&werbotv1.ApproveRequest{Id: plan.ApprovalID}))
 	require.NoError(t, err)
 	for _, step := range []struct {
 		r          *p3stand.RemoteMCP

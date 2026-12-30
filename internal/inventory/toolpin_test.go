@@ -51,7 +51,7 @@ func tool(name, v string, readOnly bool) inventory.ToolReport {
 
 func (e pinEnv) report(t *testing.T, tools ...inventory.ToolReport) []inventory.ToolPin {
 	t.Helper()
-	pins, err := e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID, tools)
+	pins, err := e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID, tools, nil)
 	require.NoError(t, err)
 	return pins
 }
@@ -109,7 +109,7 @@ func TestReportMCPToolsChanged(t *testing.T) {
 	assert.Nil(t, p.DecidedAt)
 
 	var kind, data string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT actor_kind, data::text FROM audit_event WHERE action = 'mcp.tool.changed' AND target_type = 'resource' AND target_id = $1",
 		e.res.ID.String()).Scan(&kind, &data))
 	assert.Equal(t, "gateway", kind)
@@ -133,10 +133,10 @@ func TestReportMCPToolsForeignPool(t *testing.T) {
 
 	bg := context.Background()
 	for name, call := range map[string]func() error{
-		"another pool": func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, foreign.ID, nil); return err },
-		"type ssh":     func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, sshRes.ID, nil); return err },
-		"another org":  func() error { _, err := e.svc.ReportMCPTools(bg, otherOrg, g.ID, e.res.ID, nil); return err },
-		"unknown":      func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, uuid.New(), nil); return err },
+		"another pool": func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, foreign.ID, nil, nil); return err },
+		"type ssh":     func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, sshRes.ID, nil, nil); return err },
+		"another org":  func() error { _, err := e.svc.ReportMCPTools(bg, otherOrg, g.ID, e.res.ID, nil, nil); return err },
+		"unknown":      func() error { _, err := e.svc.ReportMCPTools(bg, e.org, e.edge.ID, uuid.New(), nil, nil); return err },
 	} {
 		assert.ErrorIs(t, call(), apperr.ErrPermissionDenied, name)
 	}
@@ -149,7 +149,9 @@ func (e pinEnv) concurrently(t *testing.T, n int, tools ...inventory.ToolReport)
 	var wg sync.WaitGroup
 	errs := make([]error, n)
 	for i := range n {
-		wg.Go(func() { _, errs[i] = e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID, tools) })
+		wg.Go(func() {
+			_, errs[i] = e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID, tools, nil)
+		})
 	}
 	wg.Wait()
 	for _, err := range errs {
@@ -179,7 +181,7 @@ func TestReportMCPToolsConcurrentNew(t *testing.T) {
 
 func (e pinEnv) decide(ctx context.Context, tool, status string, hash []byte) (inventory.ToolPin, error) {
 	p, _ := principal.From(ctx)
-	return e.svc.DecideToolPin(ctx, p, e.res.ID, tool, status, hash)
+	return e.svc.DecideToolPin(ctx, p, e.res.ID, tool, status, hash, false)
 }
 
 func TestDecideToolPin(t *testing.T) {
@@ -196,7 +198,7 @@ func TestDecideToolPin(t *testing.T) {
 	assert.NotNil(t, p.DecidedAt)
 	assert.Equal(t, inventory.PinApproved, e.pin(t, "search").Status)
 	var data string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT data::text FROM audit_event WHERE action = 'mcp.tool.approve' AND target_id = $1 AND actor_user_id = $2",
 		e.res.ID.String(), e.owner).Scan(&data))
 	assert.JSONEq(t, `{"tool":"search","hash":"`+hex.EncodeToString(next.Hash)+`"}`, data)
@@ -212,7 +214,7 @@ func TestDecideToolPin(t *testing.T) {
 	_, err = e.decide(otherCtx, "search", inventory.PinBlocked, nil)
 	assert.ErrorIs(t, err, apperr.ErrNotFound, "a pin of another organization")
 	member := principal.Principal{UserID: e.owner, OrgID: e.org, Role: "member"}
-	_, err = e.svc.DecideToolPin(principal.With(context.Background(), member), member, e.res.ID, "search", inventory.PinApproved, next.Hash)
+	_, err = e.svc.DecideToolPin(principal.With(context.Background(), member), member, e.res.ID, "search", inventory.PinApproved, next.Hash, false)
 	assert.ErrorIs(t, err, apperr.ErrPermissionDenied)
 	_, err = e.decide(e.ctx, "search", "maybe", nil)
 	assert.ErrorIs(t, err, apperr.ErrInvalidArgument)
@@ -240,7 +242,7 @@ func TestSnapshotToolPins(t *testing.T) {
 	e := pinSetup(t)
 	other := e.newPool(t, "other")
 	foreign := e.mcpResource(t, "elsewhere", &other.ID)
-	_, err := e.svc.ReportMCPTools(context.Background(), e.org, other.ID, foreign.ID, []inventory.ToolReport{tool("x", "1", false)})
+	_, err := e.svc.ReportMCPTools(context.Background(), e.org, other.ID, foreign.ID, []inventory.ToolReport{tool("x", "1", false)}, nil)
 	require.NoError(t, err)
 	e.report(t, tool("b", "1", false), tool("a", "1", false))
 	e.report(t, tool("b", "2", false))
@@ -268,7 +270,7 @@ func TestSnapshotToolPins(t *testing.T) {
 func TestReportMCPToolsDuplicateName(t *testing.T) {
 	e := pinSetup(t)
 	_, err := e.svc.ReportMCPTools(context.Background(), e.org, e.edge.ID, e.res.ID,
-		[]inventory.ToolReport{tool("search", "1", false), tool("create", "1", false), tool("search", "2", false)})
+		[]inventory.ToolReport{tool("search", "1", false), tool("create", "1", false), tool("search", "2", false)}, nil)
 	require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 	assert.ErrorContains(t, err, "duplicate tool name")
 	assert.Zero(t, e.count(t, "SELECT count(*) FROM mcp_tool_pin"))

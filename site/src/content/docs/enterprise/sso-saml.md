@@ -24,7 +24,7 @@ Open **Organization, SAML** (owners change providers and are asked for their sec
 | **Metadata URL** or **Metadata file** | The IdP metadata: an https URL that Werbot reads now and again every day, or an XML file (at most 256 KiB) that you upload again when the IdP changes its keys. |
 | **Groups attribute** | The assertion attribute with the user's groups. Empty means `groups`. |
 | **Enabled** | Off hides the button and refuses sign-ins that are under way. |
-| **Create a member on first sign-in** | A user whose email matches no member becomes a new member. Off: only linked users and members with that email can sign in. |
+| **Create a member on first sign-in** | A user whose email matches no member becomes a new member. In a cloud only under a [verified domain](/sso/#verified-domains). Off: only linked users and members with that email can sign in. |
 | **Claim mapping** | Rules from attributes to teams and roles, as for [OpenID Connect](/sso/#claims-mapping). |
 
 The metadata must hold one `EntityDescriptor` with an `IDPSSODescriptor`, an https `SingleSignOnService` with the HTTP-Redirect binding and at least one signing certificate that is valid now. **Test connection** reads the metadata again and shows how many signing certificates it has and when the first one expires.
@@ -111,7 +111,7 @@ Whoever controls the metadata controls who can sign in:
 
 ## License
 
-- Without the feature `saml`, the provider has no button, the start address answers `403` and the settings page says the license does not include SAML. Settings and links stay in the database.
+- Without the feature `saml` in the license, the provider has no button, its start and metadata addresses answer `403` and the settings page says the license does not include SAML. When only the [plan of the organization](/enterprise/#organizations-and-plans) lacks it, both addresses answer `404`, as for an unknown provider. Settings and links stay in the database.
 - After the [grace period](/enterprise/license/#states), sign-in keeps working and the metadata is still refreshed. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. A provider can be turned off (**Turn off**) or deleted until a renewed license is uploaded.
 
 ## Limits

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Banner, Button, Drawer, EmptyState, Label, MenuItem, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
-	import { identityProviders, teams as teamsApi } from '#lib/api.js';
+	import { auth, identityProviders, teams as teamsApi } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import type { IdentityProvider } from '#lib/gen/werbot/v1/identity_provider_pb.js';
 	import CellLead from '#lib/CellLead.svelte';
@@ -10,11 +10,14 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { selectOpen } from '#lib/selectOpen.js';
+	import DomainNeeded from '#lib/orgdomains/DomainNeeded.svelte';
 	import ClaimsMappingEditor from '#lib/sso/ClaimsMappingEditor.svelte';
 	import IdpForm from '#lib/sso/IdpForm.svelte';
 	import { fromDraft, toDraft, type IdpDraft } from '#lib/sso/idpDraft.js';
+	import { lastProviderWarning } from '#lib/sso/lastProvider.js';
 	import MappingDrawer from '#lib/sso/MappingDrawer.svelte';
 	import RequireMfaCard from '#lib/sso/RequireMfaCard.svelte';
+	import SsoEnforcedCard from '#lib/sso/SsoEnforcedCard.svelte';
 	import { canChangeIdentityProviders } from '#lib/sso/access.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -30,16 +33,24 @@
 	let failed = $state(false);
 	let menuOpen = $state('');
 	let removing = $state<IdentityProvider | null>(null);
+	let switchingOff = $state(false);
+	// the enabled providers of every kind: this page lists the OIDC ones only
+	let signIn = $state<{ id: string }[]>([]);
+	let ssoRequired = $state<boolean>();
 	let mapping = $state<IdentityProvider | null>(null);
 	// the drawer edits `editing` ('new' for a new provider) through `draft`
 	let editing = $state('');
 	let draft = $state<IdpDraft>(toDraft());
 
 	const current = $derived(list.find((p) => p.id === editing));
+	const removeWarning = $derived(lastProviderWarning(removing, signIn, ssoRequired));
+	// shown if a save switches the edited provider off
+	const offWarning = $derived(lastProviderWarning(current, signIn, ssoRequired));
 
 	async function refresh() {
-		const [r, t] = await Promise.all([identityProviders.listIdentityProviders({}), teamsApi.listTeams({})]);
+		const [r, t, s] = await Promise.all([identityProviders.listIdentityProviders({}), teamsApi.listTeams({}), auth.listIdentityProviders({})]);
 		list = r.identityProviders;
+		signIn = s.providers;
 		teamOptions = t.teams.map((x) => ({ value: x.id, label: x.name }));
 		loaded = true;
 	}
@@ -52,7 +63,14 @@
 		editing = p?.id ?? 'new';
 	}
 
-	async function save() {
+	// switching off the last provider waits for a yes
+	function save() {
+		if (!draft.enabled && offWarning) switchingOff = true;
+		else store();
+	}
+
+	async function store() {
+		switchingOff = false;
 		const input = fromDraft(draft);
 		try {
 			if (editing === 'new') {
@@ -96,6 +114,7 @@
 </PageHeader>
 <PageBody flush>
 	{#if !owner}<Banner tone="info">{m.sso_owner_only()}</Banner>{/if}
+	<DomainNeeded />
 	{#if failed}
 		<LoadFailed onretry={load} />
 	{:else if !loaded}
@@ -140,11 +159,12 @@
 		</Table>
 	{/if}
 	<RequireMfaCard />
+	<SsoEnforcedCard bind:required={ssoRequired} />
 </PageBody>
 
-<!-- Escape reaches the drawer too: ignore it while a select popup, the delete confirm or a menu is open -->
+<!-- Escape reaches the drawer too: ignore it while a select popup, a confirm or a menu is open -->
 <Drawer
-	bind:open={() => editing !== '', (v) => !v && !selectOpen() && !removing && !menuOpen && (editing = '')}
+	bind:open={() => editing !== '', (v) => !v && !selectOpen() && !removing && !switchingOff && !menuOpen && (editing = '')}
 	resizable
 	snapPoints={[560, 720]}
 	width={560}
@@ -173,9 +193,18 @@
 
 <Modal open={removing !== null} onclose={() => (removing = null)} title={m.sso_delete()}>
 	<p>{m.sso_delete_confirm()}</p>
+	{#if removeWarning}<p>{removeWarning}</p>{/if}
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (removing = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={remove}>{m.sso_delete()}</Button>
+	{/snippet}
+</Modal>
+
+<Modal open={switchingOff} onclose={() => (switchingOff = false)} title={m.sso_switch_off()}>
+	<p>{offWarning}</p>
+	{#snippet footer()}
+		<Button size={40} scheme="g" variant="plain" onclick={() => (switchingOff = false)}>{m.common_cancel()}</Button>
+		<Button size={40} scheme="w" variant="solid" onclick={store}>{m.sso_switch_off()}</Button>
 	{/snippet}
 </Modal>
 

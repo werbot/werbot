@@ -125,7 +125,7 @@ func newEvent(n *export.Native, m mapping, version string) event {
 	if n.Query != nil {
 		ev.Time = n.Query.T.UnixMilli()
 	}
-	if m.uid != detectionFinding.uid && (export.DecisionOf(*n) == "deny" || n.Action == "auth.mfa.fail") {
+	if m.uid != detectionFinding.uid && (export.DecisionOf(*n) == "deny" || n.Action == "auth.mfa.fail" || n.Action == "member.create.deny") {
 		ev.StatusID = 2 // Failure; a finding's status_id is its own (1 New)
 	}
 	w := &ev.Unmapped.Werbot

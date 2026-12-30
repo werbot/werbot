@@ -38,8 +38,8 @@ func refuseSpecial(_, address string, _ syscall.RawConn) error {
 }
 
 // isLoopback reports whether host is localhost, 127.0.0.0/8 or ::1.
-// ponytail: twin of isLoopback in internal/audit/export (sdk may not
-// import internal); one shared helper if a third copy appears.
+// It twins isLoopback in internal/audit/export: sdk may not import internal
+// and deliberately does not export it (sdk v1 is frozen).
 func isLoopback(host string) bool {
 	if host == "localhost" {
 		return true
@@ -77,6 +77,8 @@ func HTTPClient(caPEM string, timeout time.Duration) (*http.Client, error) {
 			TLSClientConfig:     tc,
 			TLSHandshakeTimeout: timeout,
 			DisableKeepAlives:   true,
+			// The default, 10 MiB, takes up to 170 MiB of memory.
+			MaxResponseHeaderBytes: 64 << 10,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Timeout:       timeout,

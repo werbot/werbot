@@ -23,6 +23,9 @@ const maxReason = 1024
 func denied(msg string) error { return fmt.Errorf("%s: %w", msg, apperr.ErrPermissionDenied) }
 func failed(msg string) error { return fmt.Errorf("%s: %w", msg, apperr.ErrFailedPrecondition) }
 
+// errRequesterGone refuses a request of somebody who is no member any more.
+var errRequesterGone = denied("requester is no longer a member of the organization")
+
 // text trims s and refuses more than maxReason characters.
 func text(name, s string) (string, error) {
 	s = strings.TrimSpace(s)
@@ -74,7 +77,7 @@ func toApproval(r dbq.Approval) (Approval, error) {
 
 // insert stores a (stamped) with status, expiring ttl after its creation,
 // and returns the stored row.
-func insert(ctx context.Context, st Store, a Approval, status string, ttl time.Duration) (Approval, error) {
+func insert(ctx context.Context, st *dbq.Queries, a Approval, status string, ttl time.Duration) (Approval, error) {
 	arg := dbq.CreateApprovalParams{ID: a.ID, OrgID: a.OrgID, Kind: string(a.Kind), RequesterUserID: a.RequesterID, AgentRunID: a.AgentRunID,
 		ResourceID: a.ResourceID, CommandSha256: a.CommandSHA256, Classes: a.Classes, Reason: a.Reason, PolicyID: a.PolicyID,
 		BreakGlass: a.BreakGlass, Status: status, ExpiresSecs: ttl.Seconds(), GatewayInstanceID: a.InstanceID, CreatedAt: a.CreatedAt}
@@ -96,6 +99,9 @@ func insert(ctx context.Context, st Store, a Approval, status string, ttl time.D
 		}
 	}
 	row, err := st.CreateApproval(ctx, arg)
+	if pgConstraint(err) == "approval_org_id_requester_user_id_fkey" { // a support access that ended while the call waited
+		return Approval{}, errRequesterGone
+	}
 	if err != nil {
 		return Approval{}, err
 	}
@@ -112,7 +118,7 @@ func targetIDs(ts []target) []uuid.UUID {
 }
 
 // grant gives the requester of a every resource of ts for d and audits each grant.
-func grant(ctx context.Context, st Store, tx pgx.Tx, a Approval, ts []target, d time.Duration, actor *uuid.UUID) error {
+func grant(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a Approval, ts []target, d time.Duration, actor *uuid.UUID) error {
 	var createdBy *uuid.UUID
 	if a.BreakGlass {
 		createdBy = &a.RequesterID
@@ -150,6 +156,9 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	if err != nil {
 		return Approval{}, err
 	}
+	if err := s.limitRequest(ctx, p, in.BreakGlass); err != nil {
+		return Approval{}, err
+	}
 	set, err := s.settings.AccessSettings(ctx, p.OrgID)
 	if err != nil {
 		return Approval{}, err
@@ -161,8 +170,10 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	if err != nil {
 		return Approval{}, err
 	}
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
-		return s.createTx(ctx, st, tx, &a, in, set, attrs)
+	err = s.placed(ctx, p, in.BreakGlass, func() error {
+		return s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
+			return s.createTx(ctx, st, tx, &a, in, set, attrs)
+		})
 	})
 	if err != nil {
 		return Approval{}, err
@@ -173,7 +184,12 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 // createApproved stores an auto or break-glass request as approved, grants
 // it and then runs the hooks; byCondition are the policies whose auto
 // condition approved it.
-func (s *Service) createApproved(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, ts []target, byCondition []uuid.UUID) error {
+func (s *Service) createApproved(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a *Approval, ts []target, byCondition []uuid.UUID) error {
+	if a.BreakGlass {
+		if err := st.LockRequester(ctx, a.RequesterID); err != nil {
+			return err
+		}
+	}
 	stored, err := insert(ctx, st, *a, StatusApproved, a.Duration)
 	if err != nil {
 		return err
@@ -186,12 +202,12 @@ func (s *Service) createApproved(ctx context.Context, st Store, tx pgx.Tx, e eva
 	if err := s.grantApproved(ctx, st, tx, e, *a, ts); err != nil {
 		return err
 	}
-	return runHooks(ctx, tx, s.ActiveHooks(), *a)
+	return runHooks(ctx, tx, s.ActiveHooks(ctx, a.OrgID), *a)
 }
 
 // grantApproved grants a new auto or break-glass request a; break-glass
 // mails the owners and admins and tells the channels.
-func (s *Service) grantApproved(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a Approval, ts []target) error {
+func (s *Service) grantApproved(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a Approval, ts []target) error {
 	if !a.BreakGlass {
 		if err := auditAs(ctx, tx, a.OrgID, "system", nil, "access.request.approve", "approval", a.ID, map[string]any{"auto": true}); err != nil {
 			return err
@@ -236,7 +252,7 @@ func createData(a Approval, byCondition []uuid.UUID) map[string]any {
 // request of someone else (for a run token: of anything but its run) is not
 // found.
 func (s *Service) Cancel(ctx context.Context, p principal.Principal, id uuid.UUID) error {
-	return s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		_, err := st.CancelApproval(ctx, dbq.CancelApprovalParams{ID: id, OrgID: p.OrgID, RequesterUserID: p.UserID, AgentRunID: p.RunID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			row, gerr := st.GetApproval(ctx, dbq.GetApprovalParams{ID: id, OrgID: p.OrgID})

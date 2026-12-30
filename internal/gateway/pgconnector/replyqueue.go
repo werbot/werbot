@@ -1,6 +1,7 @@
 package pgconnector
 
 import (
+	"cmp"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgproto3"
@@ -65,9 +66,9 @@ func (d *dbSide) failed(it *item, body []byte) {
 			it.err = text
 		}
 	case 'S':
-		d.g.Log(dbproxy.Entry{T: time.Since(d.sess.t0), Kind: "execute", DB: d.sess.db, Error: text})
+		d.logSent(it, dbproxy.Entry{T: time.Since(d.sess.t0), Kind: "execute", DB: d.sess.db, Error: text})
 	default: // Parse, Bind, Execute, Describe, Close
-		d.skip = true
+		d.q.skip.Store(true)
 		it.err, it.log = text, it.kind != 'D' && it.kind != 'C'
 		it.answered(nameFailed)
 		d.finish(it)
@@ -93,19 +94,21 @@ func (d *dbSide) ready(body []byte) {
 		d.out.status = body[0]
 	}
 	for it := d.head(); it != nil; it = d.head() {
-		query := (it.kind == 'Q' || it.kind == 'F') && !d.skip
+		query := (it.kind == 'Q' || it.kind == 'F') && !d.q.skip.Load()
 		if query {
 			d.log(it) // before pop sends what waits behind it
 		}
 		end := query || it.kind == 'S'
-		d.skip = d.skip && !end
+		if end {
+			d.q.skip.Store(false)
+		}
 		it.answered(nameFailed)
 		d.pop()
 		if end {
 			return
 		}
 	}
-	d.skip = false
+	d.q.skip.Store(false)
 }
 
 func (d *dbSide) head() *item {
@@ -126,7 +129,7 @@ func (d *dbSide) pop() {
 		if it.log {
 			d.g.Log(it.entry)
 		}
-		if !d.skip {
+		if !d.q.skip.Load() {
 			_, _ = d.w.Write(it.reply(d.out.status)) // an error stays in w for the flush
 		}
 	}
@@ -140,7 +143,35 @@ func (d *dbSide) finish(it *item) {
 	d.pop()
 }
 
-func (d *dbSide) log(it *item) { d.g.Log(it.line()) }
+func (d *dbSide) log(it *item) { d.logSent(it, it.line()) }
+
+// logSent logs e, the line of it, unless the database did not take the message.
+func (d *dbSide) logSent(it *item, e dbproxy.Entry) {
+	if d.in.Took(it.end) {
+		d.g.Log(e)
+	}
+}
+
+// unanswered logs, once both directions are over, what still waits for its
+// reply: a denial as it is, an operation with dbproxy.NoReply unless the
+// database told an error before. What the database skips after a failed
+// extended message gets no line, as in ready; nor does what did not go out
+// whole, for nothing is on its way any more.
+func (d *dbSide) unanswered() {
+	sent := d.in.Sent()
+	for _, it := range d.q.items {
+		switch {
+		case it.kind == 'S':
+			d.q.skip.Store(false)
+		case !it.log:
+		case it.kind == 'x':
+			d.g.Log(it.entry)
+		case !d.q.skip.Load() && it.end <= sent:
+			it.err = cmp.Or(it.err, dbproxy.NoReply)
+			d.log(it)
+		}
+	}
+}
 
 // errorText is the logged text of an ErrorResponse without the session credential.
 func (d *dbSide) errorText(body []byte) string {

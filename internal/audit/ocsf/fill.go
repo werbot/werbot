@@ -2,6 +2,7 @@ package ocsf
 
 import (
 	"cmp"
+	"maps"
 	"path"
 	"strconv"
 	"strings"
@@ -79,7 +80,9 @@ func fillFile(ev *event, n *export.Native) {
 	ev.File = &file{Name: path.Base(from), Path: from}
 	if to, ok := strings.CutPrefix(rest, " -> "); ok {
 		to, _ = firstPath(to)
-		ev.Unmapped.Werbot.Data = map[string]any{"new_path": to}
+		data := map[string]any{"new_path": to}
+		maps.Copy(data, n.Data)
+		ev.Unmapped.Werbot.Data = data
 	}
 	ev.DstEndpoint, ev.ConnInfo = resourceEndpoint(n), connInfoOf(n)
 }

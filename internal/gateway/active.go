@@ -23,22 +23,26 @@ const maxSessionIDs = 10000
 // earlyTTL and earlyMax bound the end causes kept for sessions not added yet.
 const earlyTTL, earlyMax = time.Minute, 1024
 
-// closedCh is returned by idle when no slot is taken.
-var closedCh = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
-
 // activeSessions holds the MaxSessions slots and the state of every opened session.
 type activeSessions struct {
 	mu          sync.Mutex
 	gauge       *metrics.Gauge
 	log         *slog.Logger
 	draining    bool
-	drained     chan struct{} // closed by startDrain: approval waits end
-	slots       int
-	idleCh      chan struct{}          // closed when slots drops to 0; nil while 0
+	drained     chan struct{}          // closed by startDrain: approval waits end
+	slots       tally                  // sessions between reserve and release
+	people      map[uuid.UUID]*person  // who holds slots (takeFor)
+	fronts      tally                  // fronts between front and its done
 	sessions    map[uuid.UUID]*tracked // opened sessions
 	early       map[uuid.UUID]*tracked // sessions ended before add (a terminate): only cause and when (started)
 	shutdown    error                  // set by cancelAll: a later bind cancels at once
 	lastOmitted int                    // ids left out of the last heartbeat; the cap warning fires when it changes
+}
+
+// person is somebody with slots: how many, and when a refusal of one more was last logged.
+type person struct {
+	slots  int
+	logged time.Time
 }
 
 // tracked is an opened session as the sweeper and the heartbeat see it.
@@ -52,15 +56,20 @@ type tracked struct {
 	parts     [32]byte // Runtime.partsSum when the session opened
 	started   time.Time
 	idle, max time.Duration // 0: no limit
-	held      int           // console checks running (hold): the idle limit waits
-	rec       RecordingSink // the recording Open made; an *observedSink for a terminal
-	gate      *gateRun      // the session's gates (moderate.go); nil: none
-	c         *counters
-	sent      [4]int64 // the counters in the last heartbeat
+	// accessEnds is when the support access of the user ends (zero: a regular
+	// member); access then ends the session, set by add. Neither the policy nor
+	// the tunnel moves it.
+	accessEnds time.Time
+	access     *time.Timer
+	held       int           // console checks running and children open (hold): the idle limit waits
+	rec        RecordingSink // the recording Open made; an *observedSink for a terminal
+	gate       *gateRun      // the session's gates (moderate.go); nil: none
+	c          *counters
+	sent       [4]int64 // the counters in the last heartbeat
 }
 
 func newActiveSessions(gauge *metrics.Gauge, logger *slog.Logger) *activeSessions {
-	return &activeSessions{gauge: gauge, log: logger, sessions: map[uuid.UUID]*tracked{}, early: map[uuid.UUID]*tracked{}, drained: make(chan struct{})}
+	return &activeSessions{gauge: gauge, log: logger, people: map[uuid.UUID]*person{}, sessions: map[uuid.UUID]*tracked{}, early: map[uuid.UUID]*tracked{}, drained: make(chan struct{})}
 }
 
 // reserve takes a slot: ErrNotReady while draining, ErrBusy when limit are taken.
@@ -70,30 +79,51 @@ func (a *activeSessions) reserve(limit int) error {
 	if a.draining {
 		return ErrNotReady
 	}
-	if a.slots >= limit {
+	if a.slots.n >= limit {
 		return ErrBusy
 	}
-	if a.slots == 0 {
-		a.idleCh = make(chan struct{})
-	}
-	a.slots++
-	a.gauge.Set(int64(a.slots))
+	a.slots.add()
+	a.gauge.Set(int64(a.slots.n))
 	return nil
 }
 
-func (a *activeSessions) release() {
+// takeFor counts a reserved slot for u until release: ErrTooManySessions when u has limit
+// of them, 0 is no limit. A slot is held until the end of its session is on the disk, so
+// ends that wait for it count too. The log names u once a minute.
+func (a *activeSessions) takeFor(u User, limit int) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.slots == 0 {
+	p := a.people[u.ID]
+	if p == nil {
+		p = &person{}
+		a.people[u.ID] = p
+	}
+	if limit > 0 && p.slots >= limit {
+		if now := time.Now(); now.Sub(p.logged) >= time.Minute {
+			p.logged = now
+			a.log.Warn("session: refused, the user has too many open", "user_id", u.ID, "user", u.Login, "limit", limit)
+		}
+		return ErrTooManySessions
+	}
+	p.slots++
+	return nil
+}
+
+// release gives a slot back; user is whom takeFor counted it for, uuid.Nil: nobody yet.
+func (a *activeSessions) release(user uuid.UUID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if p := a.people[user]; p != nil {
+		if p.slots--; p.slots == 0 {
+			delete(a.people, user)
+		}
+	}
+	if a.slots.n == 0 {
 		a.log.Error("session: slot released twice")
 		return
 	}
-	a.slots--
-	a.gauge.Set(int64(a.slots))
-	if a.slots == 0 {
-		close(a.idleCh)
-		a.idleCh = nil
-	}
+	a.slots.done()
+	a.gauge.Set(int64(a.slots.n))
 }
 
 // startDrain makes every later reserve fail with ErrNotReady and closes drained.
@@ -115,20 +145,18 @@ func (a *activeSessions) isDraining() bool {
 func (a *activeSessions) used() int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.slots
+	return a.slots.n
 }
 
 // idle is closed once every slot is free.
 func (a *activeSessions) idle() <-chan struct{} {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.idleCh == nil {
-		return closedCh
-	}
-	return a.idleCh
+	return a.slots.idle()
 }
 
 // add tracks an opened session; t.c is set when nil, t.cause to a cause keepEarly kept.
+// It ends with support_access at t.accessEnds, unless another limit comes first.
 func (a *activeSessions) add(id uuid.UUID, t *tracked) {
 	if t.c == nil {
 		t.c = newCounters(t.started)
@@ -140,6 +168,9 @@ func (a *activeSessions) add(id uuid.UUID, t *tracked) {
 	}
 	delete(a.early, id)
 	a.sessions[id] = t
+	if !t.accessEnds.IsZero() {
+		t.access = time.AfterFunc(time.Until(t.accessEnds), func() { a.cancel(id, causeSupport) })
+	}
 }
 
 // bind stores the cancel of a running session and returns its counters. A cancel
@@ -214,7 +245,7 @@ func (a *activeSessions) countersOf(id uuid.UUID) *counters {
 	return nil
 }
 
-// hold marks a console check of session id running until release: expire
+// hold marks a console check or a child of session id running until release: expire
 // skips its idle limit (not its max duration) meanwhile, and the release
 // counts as activity. An unknown session is left alone.
 func (a *activeSessions) hold(id uuid.UUID) (release func()) {
@@ -237,6 +268,9 @@ func (a *activeSessions) hold(id uuid.UUID) (release func()) {
 func (a *activeSessions) done(id uuid.UUID) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if t := a.sessions[id]; t != nil && t.access != nil {
+		t.access.Stop()
+	}
 	delete(a.sessions, id)
 }
 
@@ -265,35 +299,4 @@ func unreachable(err error) bool {
 	var ne net.Error
 	code := connect.CodeOf(err)
 	return code == connect.CodeUnavailable || code == connect.CodeDeadlineExceeded || errors.As(err, &ne)
-}
-
-// drain refuses new sessions, waits up to timeout for the running ones, cancels the
-// rest with gateway_shutdown and waits up to flushTimeout for their Run; then it
-// stops the pipeline. Their ends are in the spool by then; serve waits for delivery.
-func (p *Pipeline) drain(timeout time.Duration) {
-	p.active.startDrain()
-	if !waitFor(p.active.idle(), timeout) {
-		p.active.cancelAll(causeShutdown)
-		if !waitFor(p.active.idle(), p.flushTimeout) {
-			p.log.Error("drain: sessions did not end after cancel", "session_ids", p.active.ids())
-		}
-	}
-	p.stopNow()
-}
-
-// waitFor reports whether ch closed within d.
-func waitFor(ch <-chan struct{}, d time.Duration) bool {
-	select { // an already closed ch wins over a zero d
-	case <-ch:
-		return true
-	default:
-	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ch:
-		return true
-	case <-t.C:
-		return false
-	}
 }

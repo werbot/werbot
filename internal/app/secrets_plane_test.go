@@ -193,7 +193,7 @@ func TestSecretFetchThroughTunnelSessions(t *testing.T) {
 	require.NoError(t, s.d.Sessions.End(ctx, s.f.OrgID, s.f.InstanceID, id, "closed", nil,
 		&tunnel.SessionResult{SecretFetches: []tunnel.SecretFetch{{Store: "main", Mount: "secret", Path: "app/db", Version: 2}}}))
 	var n int
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'secret.fetch'
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'secret.fetch'
 		AND data = jsonb_build_object('store', 'main', 'mount', 'secret', 'path', 'app/db', 'version', 2, 'session_id', $1::text)`,
 		id.String()).Scan(&n))
 	assert.Equal(t, 1, n)
@@ -202,6 +202,7 @@ func TestSecretFetchThroughTunnelSessions(t *testing.T) {
 // A new or changed store of the pool reaches its open stream within 2 s.
 func TestSnapshotSecretStoresPushed(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	httpAddr := freeAddr(t)
 	cfg := config.Config{HTTPAddr: httpAddr, MetricsAddr: freeAddr(t), GatewayAddr: freeAddr(t), Env: "development",
 		PublicURL: "http://" + httpAddr, WebEmbedded: true}
@@ -218,7 +219,7 @@ func TestSnapshotSecretStoresPushed(t *testing.T) {
 	gw := enroll(t, werbotv1connect.NewGatewayEnrollServiceClient(http.DefaultClient, api), tok.Msg.GetToken())
 	poolID := uuid.MustParse(created.Msg.GetGateway().GetId())
 	var org uuid.UUID
-	require.NoError(t, pool.QueryRow(ctx, "SELECT org_id FROM gateway WHERE id = $1", poolID).Scan(&org))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT org_id FROM gateway WHERE id = $1", poolID).Scan(&org))
 
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -255,7 +256,7 @@ func TestSnapshotSecretStoresPushed(t *testing.T) {
 	<-snaps // the first snapshot, before the store exists
 	id := dbtest.SecretStore(t, pool, org, "main", poolID)
 	waitStore("https://vault.example")
-	_, err = pool.Exec(ctx, "UPDATE secret_store SET address = 'https://vault2.example' WHERE id = $1", id)
+	_, err = sys.Exec(ctx, "UPDATE secret_store SET address = 'https://vault2.example' WHERE id = $1", id)
 	require.NoError(t, err)
 	waitStore("https://vault2.example")
 }

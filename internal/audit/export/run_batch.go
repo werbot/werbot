@@ -7,8 +7,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/werbot/werbot/internal/audit/dbq"
-	"github.com/werbot/werbot/internal/platform/secretbox"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/sdk"
 	sdkaudit "github.com/werbot/werbot/sdk/audit"
 )
@@ -39,15 +41,15 @@ func (s kindSink) Deliver(ctx context.Context, recs []Record) error {
 	return s.kind.Deliver(ctx, s.cfg, recs)
 }
 
-// sinkOf binds row to its kind. An unknown kind, a module kind whose feature
+// sinkOf binds row of org to its kind. An unknown kind, a module kind whose feature
 // is not granted, a secret that cannot be opened or a config the kind
 // refuses is an error: the sink delivers nothing (fail closed).
-func sinkOf(d Deps, row dbq.GetSinkForExportRow) (kindSink, error) {
+func sinkOf(ctx context.Context, d Deps, org uuid.UUID, row dbq.GetSinkForExportRow) (kindSink, error) {
 	k, err := d.kind(row.Kind)
 	if err != nil {
 		return kindSink{}, err
 	}
-	secret, err := OpenSecret(d.Box, row)
+	secret, err := OpenSecret(ctx, d.Keys, org, row)
 	if err != nil {
 		return kindSink{}, err
 	}
@@ -98,38 +100,23 @@ func takes(row dbq.GetSinkForExportRow, n Native) bool {
 	return slices.Contains(row.Categories, n.Category)
 }
 
-// OpenRow binds the stored sink row to its kind and format as Run does
-// (sinkOf), for one delivery outside a run.
-func OpenRow(d Deps, row dbq.GetSinkForExportRow) (Sink, Format, error) {
-	s, err := sinkOf(d, row)
+// OpenRow binds the stored sink row of org to its kind and format as Run does
+// (sinkOf), by the grants of the organization, for one delivery outside a run.
+func OpenRow(ctx context.Context, d Deps, grants map[sdk.Feature]sdk.Grant, org uuid.UUID, row dbq.GetSinkForExportRow) (Sink, Format, error) {
+	d.grants = grants
+	s, err := sinkOf(ctx, d, org, row)
 	return s, s.format, err
 }
 
-// StoredConfig opens the stored config and sealed secret of row for Open;
+// StoredConfig opens the stored config and sealed secret of row of org for Open;
 // a failure is ErrConfig or ErrSecret, never the input.
-func StoredConfig(box *secretbox.Box, row dbq.GetSinkForExportRow) (SinkConfig, error) {
-	secret, secretErr := OpenSecret(box, row)
+func StoredConfig(ctx context.Context, keys *orgkey.Keys, org uuid.UUID, row dbq.GetSinkForExportRow) (SinkConfig, error) {
+	secret, secretErr := OpenSecret(ctx, keys, org, row)
 	cfg, err := coreConfig(row.Kind, row.Config, secret)
 	if err = cmp.Or(err, secretErr); err != nil {
 		return SinkConfig{}, err
 	}
 	return cfg, nil
-}
-
-// OpenSecret is the opened sealed secret of row, nil for none; a failure is
-// ErrSecret.
-func OpenSecret(box *secretbox.Box, row dbq.GetSinkForExportRow) ([]byte, error) {
-	if row.SecretCiphertext == nil {
-		return nil, nil
-	}
-	if row.KeyID == nil {
-		return nil, ErrSecret
-	}
-	plain, err := box.Open(row.SecretCiphertext, *row.KeyID)
-	if err != nil {
-		return nil, ErrSecret
-	}
-	return plain, nil
 }
 
 // ChainOf is the stored OCSF chain of row, where its next event continues.

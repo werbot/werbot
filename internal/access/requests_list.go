@@ -44,7 +44,7 @@ type RequestFilter struct {
 // views converts rows, with the steps of plans, votes and added approvers,
 // and keeps those keep accepts. Only a pending request before its deadlines
 // can be decided, once per user.
-func views(ctx context.Context, st Store, e evaluator, orgID uuid.UUID, rows []dbq.ListApprovalsRow, user uuid.UUID,
+func views(ctx context.Context, st *dbq.Queries, e evaluator, orgID uuid.UUID, rows []dbq.ListApprovalsRow, user uuid.UUID,
 	keep func(RequestView) bool) ([]RequestView, error) {
 	as := make([]Approval, len(rows))
 	ptrs := make([]*Approval, len(rows))
@@ -84,7 +84,7 @@ func decidable(a Approval, now time.Time) bool {
 // A run token (p.RunID set) sees only the requests of its run.
 func (s *Service) GetRequest(ctx context.Context, p principal.Principal, id uuid.UUID) (RequestView, error) {
 	var out []RequestView
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		e, err := s.evaluator(ctx, st, p.OrgID)
 		if err != nil {
 			return err
@@ -134,7 +134,7 @@ func (s *Service) ListRequests(ctx context.Context, p principal.Principal, f Req
 		return nil, 0, invalid("scope must be %s, %s or %s", ScopeMine, ScopeToApprove, ScopeAll)
 	}
 	var out []RequestView
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		e, err := s.evaluator(ctx, st, p.OrgID)
 		if err != nil {
 			return err
@@ -163,7 +163,7 @@ func (s *Service) ListRequests(ctx context.Context, p principal.Principal, f Req
 // access to it; an agent token (p.RunID set) only through policies of all agents.
 func (s *Service) Requestable(ctx context.Context, p principal.Principal, resourceIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
 	out := make(map[uuid.UUID]bool, len(resourceIDs))
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		e, err := loadEvaluator(ctx, st, p.OrgID)
 		if err != nil {
 			return err

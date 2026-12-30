@@ -76,7 +76,7 @@ func NewHosts(pool *pgxpool.Pool, inv *Service, ca HostCA, creds Credentials, em
 }
 
 // admin runs fn in p's organization; only owners and admins pass.
-func (h *Hosts) admin(ctx context.Context, p principal.Principal, fn func(Store, pgx.Tx) error) error {
+func (h *Hosts) admin(ctx context.Context, p principal.Principal, fn func(*dbq.Queries, pgx.Tx) error) error {
 	if !p.Manager() {
 		return apperr.ErrPermissionDenied
 	}
@@ -137,7 +137,7 @@ func (h *Hosts) CreateJoinToken(ctx context.Context, p principal.Principal, name
 	_, _ = rand.Read(b) // crypto/rand.Read never returns an error
 	token := HostJoinTokenPrefix + base64.RawURLEncoding.EncodeToString(b)
 	var out HostJoinToken
-	err = h.admin(ctx, p, func(st Store, tx pgx.Tx) error {
+	err = h.admin(ctx, p, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := st.CreateHostJoinToken(ctx, dbq.CreateHostJoinTokenParams{OrgID: p.OrgID, Name: name,
 			TokenHash: hostTokenHash(token), Labels: raw, MaxUses: limit, TtlSeconds: ttl.Seconds(), CreatedBy: &p.UserID})
 		if err != nil {
@@ -158,7 +158,7 @@ func (h *Hosts) CreateJoinToken(ctx context.Context, p principal.Principal, name
 // ListJoinTokens returns the host join tokens of p's organization, oldest first.
 func (h *Hosts) ListJoinTokens(ctx context.Context, p principal.Principal) ([]HostJoinToken, error) {
 	var out []HostJoinToken
-	err := h.admin(ctx, p, func(st Store, _ pgx.Tx) error {
+	err := h.admin(ctx, p, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListHostJoinTokens(ctx, p.OrgID)
 		if err != nil {
 			return err
@@ -178,7 +178,7 @@ func (h *Hosts) ListJoinTokens(ctx context.Context, p principal.Principal) ([]Ho
 // RevokeJoinToken stops a token from enrolling hosts; revoking twice keeps
 // the first time and audits only the first.
 func (h *Hosts) RevokeJoinToken(ctx context.Context, p principal.Principal, id uuid.UUID) error {
-	return h.admin(ctx, p, func(st Store, tx pgx.Tx) error {
+	return h.admin(ctx, p, func(st *dbq.Queries, tx pgx.Tx) error {
 		now, err := st.RevokeHostJoinToken(ctx, dbq.RevokeHostJoinTokenParams{ID: id, OrgID: p.OrgID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("join token not found: %w", apperr.ErrNotFound)

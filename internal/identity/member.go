@@ -19,25 +19,16 @@ import (
 )
 
 // Member is a user's membership in the caller's organization; DisabledAt
-// and DisabledReason are set for a disabled membership only.
+// and DisabledReason are set for a disabled membership only, ExpiresAt and
+// SupportRequestID for the temporary one of support access.
 type Member struct {
-	User           User
-	Role           string
-	JoinedAt       time.Time
-	DisabledAt     *time.Time
-	DisabledReason string
-}
-
-// Invite is a pending invitation: not accepted and not expired.
-type Invite struct {
-	Email, Role string
-	ExpiresAt   time.Time
-}
-
-// AcceptInput accepts an invite; Login and Name are needed only for a new
-// user, Password for anyone without a session.
-type AcceptInput struct {
-	Token, Login, Name, Password string
+	User             User
+	Role             string
+	JoinedAt         time.Time
+	DisabledAt       *time.Time
+	DisabledReason   string
+	ExpiresAt        *time.Time
+	SupportRequestID *uuid.UUID
 }
 
 var roles = []string{principal.RoleOwner, principal.RoleAdmin, principal.RoleMember}
@@ -53,17 +44,36 @@ func checkRole(p principal.Principal, role string) error {
 	return nil
 }
 
+// ChangingMembers runs fn, whose transaction changes a member or an account of who, an
+// organization or a person. Such a change waits for the locks of others with a connection
+// of the pool, so only a few run at once and the next ones wait here, before fn takes a
+// connection: whoever ends an access finds one. A transaction that fn opens with the ctx
+// that it gets gives up a wait for a lock after changeLockWait, so that the place is soon
+// free for others. Never call it in a transaction. What ends a support access does not need it.
+func (s *Service) ChangingMembers(ctx context.Context, who uuid.UUID, fn func(ctx context.Context) error) error {
+	return s.changes.Do(ctx, []uuid.UUID{who}, func() error { return dbx.WithLockWait(ctx, changeLockWait, fn) })
+}
+
+// ChangingGroups is ChangingMembers for a transaction that changes a group of the directory of
+// orgID with the teams and roles of its people: it has places of its own (dbx.GroupPlaces).
+func (s *Service) ChangingGroups(ctx context.Context, orgID uuid.UUID, fn func(ctx context.Context) error) error {
+	return s.groups.Do(ctx, []uuid.UUID{orgID}, func() error { return dbx.WithLockWait(ctx, changeLockWait, fn) })
+}
+
+// changeMembers is dbx.InOrg for a transaction that changes a member (ChangingMembers).
+func (s *Service) changeMembers(ctx context.Context, orgID, userID uuid.UUID, fn func(pgx.Tx) error) error {
+	return s.ChangingMembers(ctx, orgID, func(ctx context.Context) error { return dbx.InOrg(ctx, s.pool, orgID, userID, fn) })
+}
+
 // lockTarget returns userID's role in p's organization; only an owner may
 // change an owner. Owner rows are locked first, as ensureNotLastOwner does,
-// so concurrent role changes take their locks in one order. Under that lock
-// an owner principal must still be an owner: the session role may be stale.
-func lockTarget(ctx context.Context, st Store, p principal.Principal, userID uuid.UUID) (string, error) {
-	owners, err := st.LockOrgOwners(ctx, p.OrgID)
+// so concurrent role changes take their locks in one order. After the last
+// wait p must still have its right (stillManages).
+// Nobody changes a temporary member (errSupportMember).
+func lockTarget(ctx context.Context, st *dbq.Queries, p principal.Principal, userID uuid.UUID) (string, error) {
+	owners, err := lockOwners(ctx, st, p.OrgID, userID)
 	if err != nil {
 		return "", err
-	}
-	if p.Role == principal.RoleOwner && !slices.Contains(owners, p.UserID) {
-		return "", fmt.Errorf("no longer an owner: %w", apperr.ErrPermissionDenied)
 	}
 	r, err := st.LockMemberRole(ctx, dbq.LockMemberRoleParams{OrgID: p.OrgID, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -72,11 +82,35 @@ func lockTarget(ctx context.Context, st Store, p principal.Principal, userID uui
 	if err != nil {
 		return "", err
 	}
+	if err := stillManages(ctx, st, p, owners); err != nil {
+		return "", err
+	}
+	if r.Support {
+		return "", errSupportMember
+	}
 	role := r.Role
 	if role == principal.RoleOwner && p.Role != principal.RoleOwner {
 		return "", fmt.Errorf("only an owner changes an owner: %w", apperr.ErrPermissionDenied)
 	}
 	return role, nil
+}
+
+// stillManages refuses p, whose role is that of the sign-in, when it is no enabled owner or
+// admin any more. owners are locked, as by everybody who removes or disables an admin or changes
+// the role on the Members page (lockOwners). A role mapping only has the queue and the row of the
+// admin: only after the last wait of the caller is it seen here in any case.
+func stillManages(ctx context.Context, st *dbq.Queries, p principal.Principal, owners []uuid.UUID) error {
+	if p.Role == principal.RoleOwner {
+		if !slices.Contains(owners, p.UserID) {
+			return fmt.Errorf("no longer an owner: %w", apperr.ErrPermissionDenied)
+		}
+		return nil
+	}
+	m, err := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: p.OrgID, UserID: p.UserID})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (m.Disabled || m.Role == principal.RoleMember) {
+		return fmt.Errorf("no longer an admin: %w", apperr.ErrPermissionDenied)
+	}
+	return err
 }
 
 // writeMemberAudit records action on the user target; uuid.Nil means no target.
@@ -108,6 +142,7 @@ func (s *Service) ListMembers(ctx context.Context) ([]Member, []Invite, error) {
 			members = append(members, Member{
 				User: User{ID: r.ID, Email: r.Email, Login: r.Login, Name: r.Name, CreatedAt: r.CreatedAt},
 				Role: r.Role, JoinedAt: r.JoinedAt, DisabledAt: r.DisabledAt, DisabledReason: r.DisabledReason,
+				ExpiresAt: r.ExpiresAt, SupportRequestID: r.SupportRequestID,
 			})
 		}
 		inv, err := st.ListInvites(ctx, p.OrgID)
@@ -122,41 +157,8 @@ func (s *Service) ListMembers(ctx context.Context) ([]Member, []Invite, error) {
 	return members, invites, err
 }
 
-// InviteMember emails an invitation to join the caller's organization with role.
-func (s *Service) InviteMember(ctx context.Context, email, role string) error {
-	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
-	if err != nil {
-		return err
-	}
-	if err := checkRole(p, role); err != nil {
-		return err
-	}
-	email = normalizeEmail(email)
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		switch member, err := st.IsMemberEmail(ctx, dbq.IsMemberEmailParams{OrgID: p.OrgID, Email: email}); {
-		case err != nil:
-			return err
-		case member:
-			return fmt.Errorf("already a member: %w", apperr.ErrAlreadyExists)
-		}
-		inviter, err := st.GetSessionInfo(ctx, dbq.GetSessionInfoParams{OrgID: p.OrgID, UserID: p.UserID})
-		if err != nil {
-			return err
-		}
-		raw, err := issueToken(ctx, st, tokenInvite, tokenClaims{OrgID: &p.OrgID, Email: email, Role: role})
-		if err != nil {
-			return err
-		}
-		data := map[string]string{"url": s.cfg.WebURL + "/invite/" + raw, "org": inviter.OrgName, "inviter": inviter.Name}
-		if err := s.emails.EnqueueTx(ctx, tx, email, "invite", data); err != nil {
-			return err
-		}
-		return writeMemberAudit(ctx, tx, "member.invite", p.OrgID, p.UserID, uuid.Nil, map[string]any{"email": email, "role": role})
-	})
-}
-
-// UpdateMemberRole sets the role of userID in the caller's organization.
+// UpdateMemberRole sets the role of userID in the caller's organization. While
+// sso_enforced is on, a former owner's cookie sessions there end.
 func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role string) error {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
 	if err != nil {
@@ -165,132 +167,26 @@ func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role s
 	if err := checkRole(p, role); err != nil {
 		return err
 	}
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	if err := s.learnPlans(ctx, p.OrgID, userID); err != nil {
+		return err
+	}
+	return s.changeMembers(ctx, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		from, err := lockTarget(ctx, st, p, userID)
 		if err != nil {
 			return err
 		}
-		if role != principal.RoleOwner {
-			if err := ensureNotLastOwner(ctx, st, p.OrgID, userID); err != nil {
+		if from == principal.RoleOwner && role != principal.RoleOwner {
+			if err := s.ensureOwnerMayGo(ctx, tx, p.OrgID, userID); err != nil {
 				return err
 			}
 		}
 		if err := st.UpdateMemberRole(ctx, dbq.UpdateMemberRoleParams{OrgID: p.OrgID, UserID: userID, Role: role}); err != nil {
 			return err
 		}
+		if err := endFormerOwnerSessions(ctx, st, p.OrgID, userID, from, role); err != nil {
+			return err
+		}
 		return writeMemberAudit(ctx, tx, "member.role_update", p.OrgID, p.UserID, userID, map[string]any{"from": from, "to": role})
 	})
-}
-
-// RemoveMember removes userID from the caller's organization; the user's
-// sessions and team memberships there go with it.
-func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
-	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
-	if err != nil {
-		return err
-	}
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		if _, err := lockTarget(ctx, st, p, userID); err != nil {
-			return err
-		}
-		if err := ensureNotLastOwner(ctx, st, p.OrgID, userID); err != nil {
-			return err
-		}
-		if err := st.LockMemberAgents(ctx, dbq.LockMemberAgentsParams{OrgID: p.OrgID, UserID: userID}); err != nil {
-			return err
-		}
-		if err := st.DeleteMembership(ctx, dbq.DeleteMembershipParams{OrgID: p.OrgID, UserID: userID}); err != nil {
-			return err
-		}
-		return writeMemberAudit(ctx, tx, "member.remove", p.OrgID, p.UserID, userID, nil)
-	})
-}
-
-// AcceptInvite joins the invited organization. A signed-in user must own the
-// invited email and keeps the session (token ""); an existing user confirms
-// with the password, a new one is created from Login, Name and Password;
-// each way verifies the invited email. Both get a session in the organization,
-// unless the user has a second factor: then token is "" and the user signs in
-// through the login page. Any failure leaves the token unspent.
-func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent string) (string, error) {
-	p, signedIn := principal.From(ctx)
-	var token string
-	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		c, err := consumeToken(ctx, st, tokenInvite, in.Token)
-		if err != nil {
-			return err
-		}
-		if c.OrgID == nil {
-			return fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)
-		}
-		userID := p.UserID
-		if signedIn {
-			u, err := st.GetProfile(ctx, p.UserID)
-			if err != nil {
-				return err
-			}
-			if u.Email != c.Email {
-				return fmt.Errorf("invite is for another email: %w", apperr.ErrPermissionDenied)
-			}
-		} else if userID, err = s.inviteeUser(ctx, st, c.Email, in); err != nil {
-			return err
-		}
-		if err := joinInvited(ctx, tx, st, userID, c); err != nil {
-			return err
-		}
-		if !signedIn {
-			if token, err = s.inviteSession(ctx, st, userID, *c.OrgID, userAgent); err != nil {
-				return err
-			}
-		}
-		return writeMemberAudit(ctx, tx, "member.accept", *c.OrgID, userID, userID, nil)
-	})
-	return token, err
-}
-
-// inviteSession opens the session of an invitee who is not signed in; a user
-// with a second factor gets none ("").
-func (s *Service) inviteSession(ctx context.Context, st Store, userID, orgID uuid.UUID, userAgent string) (string, error) {
-	has, err := st.HasFactor(ctx, userID)
-	if err != nil || has {
-		return "", err
-	}
-	return s.createSession(ctx, st, userID, orgID, userAgent)
-}
-
-// inviteeUser returns the user with email after checking in.Password (a user
-// without a password never passes), or creates one from in when no user has
-// that email.
-func (s *Service) inviteeUser(ctx context.Context, st Store, email string, in AcceptInput) (uuid.UUID, error) {
-	u, err := st.GetLoginUser(ctx, email)
-	if err == nil {
-		if err := inviteePassword(ctx, u.PasswordHash, in.Password); err != nil {
-			return uuid.Nil, err
-		}
-		return u.ID, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, err
-	}
-	if in.Name == "" {
-		return uuid.Nil, fmt.Errorf("name is required: %w", apperr.ErrInvalidArgument)
-	}
-	if err := validateLogin(in.Login); err != nil {
-		return uuid.Nil, err
-	}
-	if err := validatePassword(in.Password); err != nil {
-		return uuid.Nil, err
-	}
-	hash, err := hashPassword(ctx, in.Password)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	id, err := st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: in.Login, Name: in.Name, PasswordHash: hash})
-	if isUniqueViolation(err) {
-		return uuid.Nil, fmt.Errorf("login already taken: %w", apperr.ErrAlreadyExists)
-	}
-	return id, err
 }

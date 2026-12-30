@@ -103,6 +103,18 @@ const (
 	// TunnelServiceModuleCallProcedure is the fully-qualified name of the TunnelService's ModuleCall
 	// RPC.
 	TunnelServiceModuleCallProcedure = "/gateway.v1.TunnelService/ModuleCall"
+	// TunnelServiceRedeemAppCodeProcedure is the fully-qualified name of the TunnelService's
+	// RedeemAppCode RPC.
+	TunnelServiceRedeemAppCodeProcedure = "/gateway.v1.TunnelService/RedeemAppCode"
+	// TunnelServiceCheckAppSessionProcedure is the fully-qualified name of the TunnelService's
+	// CheckAppSession RPC.
+	TunnelServiceCheckAppSessionProcedure = "/gateway.v1.TunnelService/CheckAppSession"
+	// TunnelServiceGetGatewayTLSCertProcedure is the fully-qualified name of the TunnelService's
+	// GetGatewayTLSCert RPC.
+	TunnelServiceGetGatewayTLSCertProcedure = "/gateway.v1.TunnelService/GetGatewayTLSCert"
+	// TunnelServiceRevokeAppSessionProcedure is the fully-qualified name of the TunnelService's
+	// RevokeAppSession RPC.
+	TunnelServiceRevokeAppSessionProcedure = "/gateway.v1.TunnelService/RevokeAppSession"
 )
 
 // TunnelServiceClient is a client for the gateway.v1.TunnelService service.
@@ -147,6 +159,18 @@ type TunnelServiceClient interface {
 	IssueWorkloadCert(context.Context, *connect.Request[v1.IssueWorkloadCertRequest]) (*connect.Response[v1.IssueWorkloadCertResponse], error)
 	// ModuleCall calls a handler of a server module for a module on the gateway.
 	ModuleCall(context.Context, *connect.Request[v1.ModuleCallRequest]) (*connect.Response[v1.ModuleCallResponse], error)
+	// RedeemAppCode opens an app session of a resource of the caller's pool
+	// from a login code with its state, or from a Werbot-Token.
+	RedeemAppCode(context.Context, *connect.Request[v1.RedeemAppCodeRequest]) (*connect.Response[v1.RedeemAppCodeResponse], error)
+	// CheckAppSession resolves a live app session of the caller's pool by the
+	// SHA-256 of its token.
+	CheckAppSession(context.Context, *connect.Request[v1.CheckAppSessionRequest]) (*connect.Response[v1.CheckAppSessionResponse], error)
+	// GetGatewayTLSCert returns the apps domain and wildcard certificate of the
+	// caller's pool.
+	GetGatewayTLSCert(context.Context, *connect.Request[v1.GetGatewayTLSCertRequest]) (*connect.Response[v1.GetGatewayTLSCertResponse], error)
+	// RevokeAppSession revokes the app session of the SHA-256 of a token in the
+	// caller's pool (logout of the https front); idempotent.
+	RevokeAppSession(context.Context, *connect.Request[v1.RevokeAppSessionRequest]) (*connect.Response[v1.RevokeAppSessionResponse], error)
 }
 
 // NewTunnelServiceClient constructs a client for the gateway.v1.TunnelService service. By default,
@@ -304,6 +328,30 @@ func NewTunnelServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(tunnelServiceMethods.ByName("ModuleCall")),
 			connect.WithClientOptions(opts...),
 		),
+		redeemAppCode: connect.NewClient[v1.RedeemAppCodeRequest, v1.RedeemAppCodeResponse](
+			httpClient,
+			baseURL+TunnelServiceRedeemAppCodeProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("RedeemAppCode")),
+			connect.WithClientOptions(opts...),
+		),
+		checkAppSession: connect.NewClient[v1.CheckAppSessionRequest, v1.CheckAppSessionResponse](
+			httpClient,
+			baseURL+TunnelServiceCheckAppSessionProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("CheckAppSession")),
+			connect.WithClientOptions(opts...),
+		),
+		getGatewayTLSCert: connect.NewClient[v1.GetGatewayTLSCertRequest, v1.GetGatewayTLSCertResponse](
+			httpClient,
+			baseURL+TunnelServiceGetGatewayTLSCertProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("GetGatewayTLSCert")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeAppSession: connect.NewClient[v1.RevokeAppSessionRequest, v1.RevokeAppSessionResponse](
+			httpClient,
+			baseURL+TunnelServiceRevokeAppSessionProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("RevokeAppSession")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -333,6 +381,10 @@ type tunnelServiceClient struct {
 	issueWorkloadJWT     *connect.Client[v1.IssueWorkloadJWTRequest, v1.IssueWorkloadJWTResponse]
 	issueWorkloadCert    *connect.Client[v1.IssueWorkloadCertRequest, v1.IssueWorkloadCertResponse]
 	moduleCall           *connect.Client[v1.ModuleCallRequest, v1.ModuleCallResponse]
+	redeemAppCode        *connect.Client[v1.RedeemAppCodeRequest, v1.RedeemAppCodeResponse]
+	checkAppSession      *connect.Client[v1.CheckAppSessionRequest, v1.CheckAppSessionResponse]
+	getGatewayTLSCert    *connect.Client[v1.GetGatewayTLSCertRequest, v1.GetGatewayTLSCertResponse]
+	revokeAppSession     *connect.Client[v1.RevokeAppSessionRequest, v1.RevokeAppSessionResponse]
 }
 
 // Connect calls gateway.v1.TunnelService.Connect.
@@ -455,6 +507,26 @@ func (c *tunnelServiceClient) ModuleCall(ctx context.Context, req *connect.Reque
 	return c.moduleCall.CallUnary(ctx, req)
 }
 
+// RedeemAppCode calls gateway.v1.TunnelService.RedeemAppCode.
+func (c *tunnelServiceClient) RedeemAppCode(ctx context.Context, req *connect.Request[v1.RedeemAppCodeRequest]) (*connect.Response[v1.RedeemAppCodeResponse], error) {
+	return c.redeemAppCode.CallUnary(ctx, req)
+}
+
+// CheckAppSession calls gateway.v1.TunnelService.CheckAppSession.
+func (c *tunnelServiceClient) CheckAppSession(ctx context.Context, req *connect.Request[v1.CheckAppSessionRequest]) (*connect.Response[v1.CheckAppSessionResponse], error) {
+	return c.checkAppSession.CallUnary(ctx, req)
+}
+
+// GetGatewayTLSCert calls gateway.v1.TunnelService.GetGatewayTLSCert.
+func (c *tunnelServiceClient) GetGatewayTLSCert(ctx context.Context, req *connect.Request[v1.GetGatewayTLSCertRequest]) (*connect.Response[v1.GetGatewayTLSCertResponse], error) {
+	return c.getGatewayTLSCert.CallUnary(ctx, req)
+}
+
+// RevokeAppSession calls gateway.v1.TunnelService.RevokeAppSession.
+func (c *tunnelServiceClient) RevokeAppSession(ctx context.Context, req *connect.Request[v1.RevokeAppSessionRequest]) (*connect.Response[v1.RevokeAppSessionResponse], error) {
+	return c.revokeAppSession.CallUnary(ctx, req)
+}
+
 // TunnelServiceHandler is an implementation of the gateway.v1.TunnelService service.
 type TunnelServiceHandler interface {
 	// Connect carries heartbeats up and policy snapshots down.
@@ -497,6 +569,18 @@ type TunnelServiceHandler interface {
 	IssueWorkloadCert(context.Context, *connect.Request[v1.IssueWorkloadCertRequest]) (*connect.Response[v1.IssueWorkloadCertResponse], error)
 	// ModuleCall calls a handler of a server module for a module on the gateway.
 	ModuleCall(context.Context, *connect.Request[v1.ModuleCallRequest]) (*connect.Response[v1.ModuleCallResponse], error)
+	// RedeemAppCode opens an app session of a resource of the caller's pool
+	// from a login code with its state, or from a Werbot-Token.
+	RedeemAppCode(context.Context, *connect.Request[v1.RedeemAppCodeRequest]) (*connect.Response[v1.RedeemAppCodeResponse], error)
+	// CheckAppSession resolves a live app session of the caller's pool by the
+	// SHA-256 of its token.
+	CheckAppSession(context.Context, *connect.Request[v1.CheckAppSessionRequest]) (*connect.Response[v1.CheckAppSessionResponse], error)
+	// GetGatewayTLSCert returns the apps domain and wildcard certificate of the
+	// caller's pool.
+	GetGatewayTLSCert(context.Context, *connect.Request[v1.GetGatewayTLSCertRequest]) (*connect.Response[v1.GetGatewayTLSCertResponse], error)
+	// RevokeAppSession revokes the app session of the SHA-256 of a token in the
+	// caller's pool (logout of the https front); idempotent.
+	RevokeAppSession(context.Context, *connect.Request[v1.RevokeAppSessionRequest]) (*connect.Response[v1.RevokeAppSessionResponse], error)
 }
 
 // NewTunnelServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -650,6 +734,30 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(tunnelServiceMethods.ByName("ModuleCall")),
 		connect.WithHandlerOptions(opts...),
 	)
+	tunnelServiceRedeemAppCodeHandler := connect.NewUnaryHandler(
+		TunnelServiceRedeemAppCodeProcedure,
+		svc.RedeemAppCode,
+		connect.WithSchema(tunnelServiceMethods.ByName("RedeemAppCode")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceCheckAppSessionHandler := connect.NewUnaryHandler(
+		TunnelServiceCheckAppSessionProcedure,
+		svc.CheckAppSession,
+		connect.WithSchema(tunnelServiceMethods.ByName("CheckAppSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceGetGatewayTLSCertHandler := connect.NewUnaryHandler(
+		TunnelServiceGetGatewayTLSCertProcedure,
+		svc.GetGatewayTLSCert,
+		connect.WithSchema(tunnelServiceMethods.ByName("GetGatewayTLSCert")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceRevokeAppSessionHandler := connect.NewUnaryHandler(
+		TunnelServiceRevokeAppSessionProcedure,
+		svc.RevokeAppSession,
+		connect.WithSchema(tunnelServiceMethods.ByName("RevokeAppSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gateway.v1.TunnelService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TunnelServiceConnectProcedure:
@@ -700,6 +808,14 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 			tunnelServiceIssueWorkloadCertHandler.ServeHTTP(w, r)
 		case TunnelServiceModuleCallProcedure:
 			tunnelServiceModuleCallHandler.ServeHTTP(w, r)
+		case TunnelServiceRedeemAppCodeProcedure:
+			tunnelServiceRedeemAppCodeHandler.ServeHTTP(w, r)
+		case TunnelServiceCheckAppSessionProcedure:
+			tunnelServiceCheckAppSessionHandler.ServeHTTP(w, r)
+		case TunnelServiceGetGatewayTLSCertProcedure:
+			tunnelServiceGetGatewayTLSCertHandler.ServeHTTP(w, r)
+		case TunnelServiceRevokeAppSessionProcedure:
+			tunnelServiceRevokeAppSessionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -803,4 +919,20 @@ func (UnimplementedTunnelServiceHandler) IssueWorkloadCert(context.Context, *con
 
 func (UnimplementedTunnelServiceHandler) ModuleCall(context.Context, *connect.Request[v1.ModuleCallRequest]) (*connect.Response[v1.ModuleCallResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.ModuleCall is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) RedeemAppCode(context.Context, *connect.Request[v1.RedeemAppCodeRequest]) (*connect.Response[v1.RedeemAppCodeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.RedeemAppCode is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) CheckAppSession(context.Context, *connect.Request[v1.CheckAppSessionRequest]) (*connect.Response[v1.CheckAppSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.CheckAppSession is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) GetGatewayTLSCert(context.Context, *connect.Request[v1.GetGatewayTLSCertRequest]) (*connect.Response[v1.GetGatewayTLSCertResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.GetGatewayTLSCert is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) RevokeAppSession(context.Context, *connect.Request[v1.RevokeAppSessionRequest]) (*connect.Response[v1.RevokeAppSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.RevokeAppSession is not implemented"))
 }

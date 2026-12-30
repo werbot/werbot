@@ -128,8 +128,8 @@ func (q *Queries) ConsumeStreamTicket(ctx context.Context, id uuid.UUID) (Stream
 }
 
 const createRecording = `-- name: CreateRecording :exec
-INSERT INTO recording (session_id, org_id, store, format)
-VALUES ($1, $2, $3, $4)
+INSERT INTO recording (session_id, org_id, store, format, enc_version, enc_key)
+VALUES ($1, $2, $3, $4, 1, $5)
 ON CONFLICT DO NOTHING
 `
 
@@ -138,15 +138,18 @@ type CreateRecordingParams struct {
 	OrgID     uuid.UUID
 	Store     string
 	Format    string
+	EncKey    *string
 }
 
-// The first call fixes the format; a later one keeps it.
+// The first call fixes the format, the store, that the chunks are sealed
+// (enc_version 1) and with which key; a later one keeps them.
 func (q *Queries) CreateRecording(ctx context.Context, arg CreateRecordingParams) error {
 	_, err := q.db.Exec(ctx, createRecording,
 		arg.SessionID,
 		arg.OrgID,
 		arg.Store,
 		arg.Format,
+		arg.EncKey,
 	)
 	return err
 }
@@ -164,25 +167,36 @@ func (q *Queries) DeleteExpiredStreamTickets(ctx context.Context, afterSecs floa
 }
 
 const endLostSessions = `-- name: EndLostSessions :many
-UPDATE session s
-SET ended_at = now(), end_reason = 'gateway_lost'
-WHERE s.ended_at IS NULL
-  AND (s.gateway_instance_id IS NULL OR EXISTS (
-        SELECT 1 FROM gateway_instance i
-        WHERE i.id = s.gateway_instance_id
-          AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => $1::float8)))
-RETURNING s.id, s.org_id, s.resource_id
+UPDATE session u
+SET ended_at = now(), end_reason = CASE WHEN gateway_instance_id IS NULL THEN 'gateway_removed' ELSE 'gateway_lost' END, lost_at = now()
+WHERE u.org_id = $1 AND u.ended_at IS NULL AND u.id IN (
+    SELECT s.id FROM session s
+    WHERE s.org_id = $1 AND s.ended_at IS NULL
+      AND (s.gateway_instance_id IS NULL OR EXISTS (
+            SELECT 1 FROM gateway_instance i
+            WHERE i.id = s.gateway_instance_id
+              AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => $2::float8)))
+    ORDER BY s.started_at
+    LIMIT $3)
+RETURNING u.id, u.resource_id, u.end_reason::text AS end_reason
 `
+
+type EndLostSessionsParams struct {
+	OrgID         uuid.UUID
+	LostAfterSecs float64
+	Batch         int32
+}
 
 type EndLostSessionsRow struct {
 	ID         uuid.UUID
-	OrgID      uuid.UUID
 	ResourceID *uuid.UUID
+	EndReason  string
 }
 
-// Sessions of a deleted instance, or of an instance silent for lost_after_secs.
-func (q *Queries) EndLostSessions(ctx context.Context, lostAfterSecs float64) ([]EndLostSessionsRow, error) {
-	rows, err := q.db.Query(ctx, endLostSessions, lostAfterSecs)
+// The oldest sessions of a deleted instance, or of an instance silent for lost_after_secs.
+// The instance may still run them (lost_at), unless it is deleted.
+func (q *Queries) EndLostSessions(ctx context.Context, arg EndLostSessionsParams) ([]EndLostSessionsRow, error) {
+	rows, err := q.db.Query(ctx, endLostSessions, arg.OrgID, arg.LostAfterSecs, arg.Batch)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +204,7 @@ func (q *Queries) EndLostSessions(ctx context.Context, lostAfterSecs float64) ([
 	var items []EndLostSessionsRow
 	for rows.Next() {
 		var i EndLostSessionsRow
-		if err := rows.Scan(&i.ID, &i.OrgID, &i.ResourceID); err != nil {
+		if err := rows.Scan(&i.ID, &i.ResourceID, &i.EndReason); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -205,17 +219,18 @@ const endMissingSessions = `-- name: EndMissingSessions :many
 UPDATE session
 SET ended_at = now(), end_reason = $1::text
 WHERE org_id = $2 AND gateway_instance_id = $3::uuid AND ended_at IS NULL
-  AND started_at < now() - interval '1 minute'
+  AND started_at < now() - make_interval(secs => $4::float8) -- listDelay
   -- a hashed subplan, O(rows + ids) under a generic plan too. NULL closes all.
-  AND id NOT IN (SELECT unnest($4::uuid[]))
+  AND id NOT IN (SELECT unnest($5::uuid[]))
 RETURNING id, resource_id
 `
 
 type EndMissingSessionsParams struct {
-	Reason     string
-	OrgID      uuid.UUID
-	InstanceID uuid.UUID
-	Active     []uuid.UUID
+	Reason        string
+	OrgID         uuid.UUID
+	InstanceID    uuid.UUID
+	ListDelaySecs float64
+	Active        []uuid.UUID
 }
 
 type EndMissingSessionsRow struct {
@@ -228,6 +243,7 @@ func (q *Queries) EndMissingSessions(ctx context.Context, arg EndMissingSessions
 		arg.Reason,
 		arg.OrgID,
 		arg.InstanceID,
+		arg.ListDelaySecs,
 		arg.Active,
 	)
 	if err != nil {
@@ -250,13 +266,13 @@ func (q *Queries) EndMissingSessions(ctx context.Context, arg EndMissingSessions
 
 const endSession = `-- name: EndSession :one
 UPDATE session
-SET ended_at = now(), end_reason = $1::text,
+SET ended_at = now(), end_reason = $1::text, lost_at = NULL,
     command = coalesce(nullif($2::text, ''), command), classes = coalesce($3::text[], classes), paths = coalesce($4::text[], paths),
     exit_code = $5::int, output_sha256 = $6::bytea,
     bytes_up = GREATEST(bytes_up, $7::bigint), bytes_down = GREATEST(bytes_down, $8::bigint),
     datagrams_up = GREATEST(datagrams_up, $9::bigint), datagrams_down = GREATEST(datagrams_down, $10::bigint),
     queries = GREATEST(queries, $11::bigint)
-WHERE id = $12 AND org_id = $13 AND gateway_instance_id = $14::uuid AND ended_at IS NULL
+WHERE id = $12 AND org_id = $13 AND gateway_instance_id = $14::uuid AND (ended_at IS NULL OR end_reason = 'gateway_lost')
 RETURNING resource_id
 `
 
@@ -277,6 +293,8 @@ type EndSessionParams struct {
 	InstanceID    uuid.UUID
 }
 
+// The end that a gateway reports. It also replaces gateway_lost, which is only what the
+// server took for the end; no gateway reports that reason, so a repeat changes nothing.
 // Final counters never lower the stored ones; zeros leave them as they are.
 func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (*uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, endSession,
@@ -298,6 +316,47 @@ func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (*uuid.U
 	var resource_id *uuid.UUID
 	err := row.Scan(&resource_id)
 	return resource_id, err
+}
+
+const findLostSessions = `-- name: FindLostSessions :many
+UPDATE session s SET ended_at = NULL, end_reason = NULL, lost_at = NULL
+WHERE s.org_id = $1 AND s.id IN (
+    SELECT l.id FROM session l
+    WHERE l.org_id = $1 AND l.gateway_instance_id = $2::uuid AND l.id = ANY($3::uuid[])
+      AND (l.lost_at IS NOT NULL OR l.end_reason = 'gateway_lost' AND l.ended_at > now() - interval '1 hour')
+    FOR NO KEY UPDATE SKIP LOCKED)
+RETURNING s.id
+`
+
+type FindLostSessionsParams struct {
+	OrgID      uuid.UUID
+	InstanceID uuid.UUID
+	Active     []uuid.UUID
+}
+
+// The sessions without a real end that their instance still runs are open again: lost ones,
+// and those that count as over because an older list left them out. The next list comes
+// after 15 seconds, so an hour is enough for these, and no recording is deleted that early.
+// One that somebody else is changing, as a sign-out that asks to end it, is left to the
+// next heartbeat: a wait for it could be a deadlock.
+func (q *Queries) FindLostSessions(ctx context.Context, arg FindLostSessionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, findLostSessions, arg.OrgID, arg.InstanceID, arg.Active)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const finishRecording = `-- name: FinishRecording :exec
@@ -325,8 +384,36 @@ func (q *Queries) FinishRecording(ctx context.Context, arg FinishRecordingParams
 	return err
 }
 
+const forgetLostSessions = `-- name: ForgetLostSessions :exec
+UPDATE session s SET lost_at = NULL
+WHERE s.org_id = $1 AND s.id IN (
+    SELECT l.id FROM session l
+    WHERE l.org_id = $1 AND l.gateway_instance_id = $2::uuid AND l.lost_at IS NOT NULL
+      AND l.started_at < now() - make_interval(secs => $3::float8) AND l.id NOT IN (SELECT unnest($4::uuid[]))
+    FOR NO KEY UPDATE SKIP LOCKED)
+`
+
+type ForgetLostSessionsParams struct {
+	OrgID         uuid.UUID
+	InstanceID    uuid.UUID
+	ListDelaySecs float64
+	Active        []uuid.UUID
+}
+
+// The instance does not run its other lost sessions any more, but those that started after
+// it wrote the list, as in EndMissingSessions.
+func (q *Queries) ForgetLostSessions(ctx context.Context, arg ForgetLostSessionsParams) error {
+	_, err := q.db.Exec(ctx, forgetLostSessions,
+		arg.OrgID,
+		arg.InstanceID,
+		arg.ListDelaySecs,
+		arg.Active,
+	)
+	return err
+}
+
 const getRecording = `-- name: GetRecording :one
-SELECT store, chunks, bytes, final_hash, manifest_signature, chunk_versions
+SELECT store, chunks, bytes, final_hash, manifest_signature, chunk_versions, enc_version, enc_key
 FROM recording
 WHERE session_id = $1 AND org_id = $2
 `
@@ -343,6 +430,8 @@ type GetRecordingRow struct {
 	FinalHash         []byte
 	ManifestSignature []byte
 	ChunkVersions     []string
+	EncVersion        int16
+	EncKey            *string
 }
 
 func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (GetRecordingRow, error) {
@@ -355,6 +444,8 @@ func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (Get
 		&i.FinalHash,
 		&i.ManifestSignature,
 		&i.ChunkVersions,
+		&i.EncVersion,
+		&i.EncKey,
 	)
 	return i, err
 }
@@ -376,19 +467,28 @@ func (q *Queries) GetSigningKey(ctx context.Context) (GetSigningKeyRow, error) {
 	return i, err
 }
 
+const insertQueryEvents = `-- name: InsertQueryEvents :execrows
+INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, tables, decision, rows, duration_us, error)
+SELECT $1::uuid, $2::uuid, e.t, e.kind, e.text, e.db, e.classes, e.tables, e.decision, e.rows, e.duration_us, e.error
+FROM jsonb_to_recordset($3::jsonb) AS e(t timestamptz, kind text, text text, db text, classes text[], tables text[],
+    decision text, rows bigint, duration_us bigint, error text)
+`
+
 type InsertQueryEventsParams struct {
-	OrgID      uuid.UUID
-	SessionID  uuid.UUID
-	T          time.Time
-	Kind       string
-	Text       string
-	Db         string
-	Classes    []string
-	Tables     []string
-	Decision   string
-	Rows       int64
-	DurationUs int64
-	Error      string
+	OrgID     uuid.UUID
+	SessionID uuid.UUID
+	Events    []byte
+}
+
+// The rows of one querylog chunk of a session, events a JSON array of
+// queryEvent objects; a JSON array becomes a text[] column. Not COPY, which
+// row-level security refuses (Ruling C7).
+func (q *Queries) InsertQueryEvents(ctx context.Context, arg InsertQueryEventsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertQueryEvents, arg.OrgID, arg.SessionID, arg.Events)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertSigningKey = `-- name: InsertSigningKey :exec
@@ -482,19 +582,86 @@ func (q *Queries) InsertStreamTicket(ctx context.Context, arg InsertStreamTicket
 	return i, err
 }
 
+const instanceReports = `-- name: InstanceReports :one
+SELECT EXISTS (SELECT 1 FROM gateway_instance WHERE id = $1 AND org_id = $2 AND $3::text = ANY (connectors))
+`
+
+type InstanceReportsParams struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	Capability string
+}
+
+// Whether the last heartbeat of the instance had capability; false for a missing one.
+func (q *Queries) InstanceReports(ctx context.Context, arg InstanceReportsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, instanceReports, arg.ID, arg.OrgID, arg.Capability)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const instanceSessions = `-- name: InstanceSessions :one
+SELECT EXISTS (SELECT 1 FROM session o
+        WHERE o.org_id = $1 AND o.gateway_instance_id = $2::uuid AND o.ended_at IS NULL
+          AND o.started_at < now() - make_interval(secs => $3::float8) AND o.id NOT IN (SELECT unnest($4::uuid[])))::bool AS missing,
+    (EXISTS (SELECT 1 FROM session l
+        WHERE l.org_id = $1 AND l.gateway_instance_id = $2::uuid AND l.lost_at IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM session f
+        WHERE f.org_id = $1 AND f.gateway_instance_id = $2::uuid AND f.end_reason = 'gateway_lost'
+          AND f.ended_at > now() - interval '1 hour'
+          AND (f.id IN (SELECT unnest($4::uuid[]))) IS TRUE))::bool AS lost, -- IS TRUE: a hashed subplan, no join
+    ARRAY(SELECT t.id FROM session t
+        WHERE t.org_id = $1 AND t.gateway_instance_id = $2::uuid
+          AND t.terminate_requested_at IS NOT NULL AND (t.ended_at IS NULL OR t.lost_at IS NOT NULL))::uuid[] AS asked
+`
+
+type InstanceSessionsParams struct {
+	OrgID         uuid.UUID
+	InstanceID    uuid.UUID
+	ListDelaySecs float64
+	Active        []uuid.UUID
+}
+
+type InstanceSessionsRow struct {
+	Missing bool
+	Lost    bool
+	Asked   []uuid.UUID
+}
+
+// What a heartbeat of an instance has to settle: whether it leaves out an open session
+// (EndMissingSessions), whether the instance has lost ones or names one that counts as
+// over (FindLostSessions), and which of its sessions somebody asked to end.
+func (q *Queries) InstanceSessions(ctx context.Context, arg InstanceSessionsParams) (InstanceSessionsRow, error) {
+	row := q.db.QueryRow(ctx, instanceSessions,
+		arg.OrgID,
+		arg.InstanceID,
+		arg.ListDelaySecs,
+		arg.Active,
+	)
+	var i InstanceSessionsRow
+	err := row.Scan(&i.Missing, &i.Lost, &i.Asked)
+	return i, err
+}
+
 const listSessions = `-- name: ListSessions :many
-SELECT s.id, s.user_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
-       s.kind, s.target, s.front,
+SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
+       s.kind, s.target, s.front, s.parent_id,
        (s.ended_at IS NULL AND s.kind = 'terminal' AND s.gateway_instance_id IS NOT NULL)::bool AS live, coalesce(s.command, '')::text AS command, s.classes, s.paths, s.bytes_up, s.bytes_down, s.datagrams_up, s.datagrams_down,
-       coalesce(u.login, '')::text AS user_login,
+       coalesce((
+           SELECT sr.requester_name FROM support_access_request sr WHERE sr.id = s.support_request_id AND sr.org_id = s.org_id
+       ), u.login, '')::text AS user_login,
        coalesce(r.name, '')::text AS resource_name,
        coalesce(s.end_reason, '')::text AS end_reason,
        coalesce(rec.chunks, 0)::int AS chunks,
        coalesce(rec.bytes, 0)::bigint AS bytes,
        (rec.manifest_signature IS NOT NULL)::bool AS finished,
-       s.queries, coalesce(rec.format, '')::text AS record_format,
+       (rec.incomplete_at IS NOT NULL)::bool AS incomplete,
+       s.queries, coalesce(rec.format, '')::text AS record_format, coalesce(rec.store, '')::text AS record_store,
        -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
-       (count(*) OVER ())::int AS total
+       (count(*) OVER ())::int AS total,
+       (s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL)::bool AS gateway_away,
+       (s.terminate_requested_at IS NOT NULL AND (s.ended_at IS NULL OR s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL))::bool AS end_requested,
+       (count(*) FILTER (WHERE s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL) OVER ())::int AS gateway_away_total
 FROM session s
 LEFT JOIN users u ON u.id = s.user_id
 LEFT JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
@@ -504,10 +671,12 @@ WHERE s.org_id = $1
   AND ($3::uuid IS NULL OR s.resource_id = $3)
   AND ($4::timestamptz IS NULL OR s.started_at >= $4)
   AND ($5::timestamptz IS NULL OR s.started_at < $5)
-  AND ($6::text = '' OR ($6::text = 'active') = (s.ended_at IS NULL))
+  -- a lost session counts as active: nobody knows that it is over
+  AND ($6::text = '' OR ($6::text = 'active') = (s.ended_at IS NULL OR s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL))
   AND ($7::uuid IS NULL OR s.id = $7)
+  AND ($8::uuid IS NULL OR s.parent_id = $8)
 ORDER BY s.started_at DESC, s.id DESC
-LIMIT $9::int OFFSET $8::int
+LIMIT $10::int OFFSET $9::int
 `
 
 type ListSessionsParams struct {
@@ -518,41 +687,51 @@ type ListSessionsParams struct {
 	ToTs       *time.Time
 	Status     string
 	ID         *uuid.UUID
+	ParentID   *uuid.UUID
 	RowOffset  int32
 	RowLimit   int32
 }
 
 type ListSessionsRow struct {
-	ID            uuid.UUID
-	UserID        *uuid.UUID
-	ResourceID    *uuid.UUID
-	GatewayID     *uuid.UUID
-	ClientIp      netip.Addr
-	StartedAt     time.Time
-	EndedAt       *time.Time
-	Kind          string
-	Target        string
-	Front         string
-	Live          bool
-	Command       string
-	Classes       []string
-	Paths         []string
-	BytesUp       int64
-	BytesDown     int64
-	DatagramsUp   int64
-	DatagramsDown int64
-	UserLogin     string
-	ResourceName  string
-	EndReason     string
-	Chunks        int32
-	Bytes         int64
-	Finished      bool
-	Queries       int64
-	RecordFormat  string
-	Total         int32
+	ID               uuid.UUID
+	UserID           *uuid.UUID
+	SupportRequestID *uuid.UUID
+	ResourceID       *uuid.UUID
+	GatewayID        *uuid.UUID
+	ClientIp         netip.Addr
+	StartedAt        time.Time
+	EndedAt          *time.Time
+	Kind             string
+	Target           string
+	Front            string
+	ParentID         *uuid.UUID
+	Live             bool
+	Command          string
+	Classes          []string
+	Paths            []string
+	BytesUp          int64
+	BytesDown        int64
+	DatagramsUp      int64
+	DatagramsDown    int64
+	UserLogin        string
+	ResourceName     string
+	EndReason        string
+	Chunks           int32
+	Bytes            int64
+	Finished         bool
+	Incomplete       bool
+	Queries          int64
+	RecordFormat     string
+	RecordStore      string
+	Total            int32
+	GatewayAway      bool
+	EndRequested     bool
+	GatewayAwayTotal int32
 }
 
-// LEFT JOINs keep the history of deleted users and resources.
+// LEFT JOINs keep the history of deleted users and resources. A person of support has
+// the name of the request, also after the access and without the account. They chose
+// it themselves: support_request_id tells them from everybody else.
 func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]ListSessionsRow, error) {
 	rows, err := q.db.Query(ctx, listSessions,
 		arg.OrgID,
@@ -562,6 +741,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 		arg.ToTs,
 		arg.Status,
 		arg.ID,
+		arg.ParentID,
 		arg.RowOffset,
 		arg.RowLimit,
 	)
@@ -575,6 +755,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.SupportRequestID,
 			&i.ResourceID,
 			&i.GatewayID,
 			&i.ClientIp,
@@ -583,6 +764,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.Kind,
 			&i.Target,
 			&i.Front,
+			&i.ParentID,
 			&i.Live,
 			&i.Command,
 			&i.Classes,
@@ -597,9 +779,14 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.Chunks,
 			&i.Bytes,
 			&i.Finished,
+			&i.Incomplete,
 			&i.Queries,
 			&i.RecordFormat,
+			&i.RecordStore,
 			&i.Total,
+			&i.GatewayAway,
+			&i.EndRequested,
+			&i.GatewayAwayTotal,
 		); err != nil {
 			return nil, err
 		}
@@ -638,7 +825,7 @@ func (q *Queries) LiveAgentRun(ctx context.Context, arg LiveAgentRunParams) (boo
 }
 
 const lockRecording = `-- name: LockRecording :one
-SELECT chunks, bytes, last_hash, final_hash, format
+SELECT chunks, bytes, last_hash, final_hash, format, store, enc_version, enc_key, (deleting_at IS NOT NULL)::bool AS deleting
 FROM recording
 WHERE session_id = $1 AND org_id = $2
 FOR UPDATE
@@ -650,11 +837,15 @@ type LockRecordingParams struct {
 }
 
 type LockRecordingRow struct {
-	Chunks    int32
-	Bytes     int64
-	LastHash  []byte
-	FinalHash []byte
-	Format    string
+	Chunks     int32
+	Bytes      int64
+	LastHash   []byte
+	FinalHash  []byte
+	Format     string
+	Store      string
+	EncVersion int16
+	EncKey     *string
+	Deleting   bool
 }
 
 // The row lock orders concurrent ingest of one session across server replicas.
@@ -667,12 +858,17 @@ func (q *Queries) LockRecording(ctx context.Context, arg LockRecordingParams) (L
 		&i.LastHash,
 		&i.FinalHash,
 		&i.Format,
+		&i.Store,
+		&i.EncVersion,
+		&i.EncKey,
+		&i.Deleting,
 	)
 	return i, err
 }
 
 const lockSessionToTerminate = `-- name: LockSessionToTerminate :one
-SELECT gateway_instance_id, ended_at, terminate_requested_at
+SELECT gateway_instance_id, terminate_requested_at,
+       (ended_at IS NULL OR lost_at IS NOT NULL AND gateway_instance_id IS NOT NULL)::bool AS may_run
 FROM session
 WHERE id = $1 AND org_id = $2 AND ($3::uuid IS NULL OR user_id = $3)
 FOR UPDATE
@@ -686,15 +882,15 @@ type LockSessionToTerminateParams struct {
 
 type LockSessionToTerminateRow struct {
 	GatewayInstanceID    *uuid.UUID
-	EndedAt              *time.Time
 	TerminateRequestedAt *time.Time
+	MayRun               bool
 }
 
 // A set user_id narrows to that user's session; the lock orders terminate against End.
 func (q *Queries) LockSessionToTerminate(ctx context.Context, arg LockSessionToTerminateParams) (LockSessionToTerminateRow, error) {
 	row := q.db.QueryRow(ctx, lockSessionToTerminate, arg.ID, arg.OrgID, arg.UserID)
 	var i LockSessionToTerminateRow
-	err := row.Scan(&i.GatewayInstanceID, &i.EndedAt, &i.TerminateRequestedAt)
+	err := row.Scan(&i.GatewayInstanceID, &i.TerminateRequestedAt, &i.MayRun)
 	return i, err
 }
 
@@ -747,8 +943,44 @@ func (q *Queries) LookupStreamTicket(ctx context.Context, arg LookupStreamTicket
 	return i, err
 }
 
+const lostSessionOrgs = `-- name: LostSessionOrgs :many
+SELECT s.org_id FROM session s
+WHERE s.ended_at IS NULL
+  AND (s.gateway_instance_id IS NULL OR EXISTS (
+        SELECT 1 FROM gateway_instance i
+        WHERE i.id = s.gateway_instance_id
+          AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => $1::float8)))
+GROUP BY s.org_id
+ORDER BY random()
+`
+
+// The organizations with sessions EndLostSessions would end, in random order.
+func (q *Queries) LostSessionOrgs(ctx context.Context, lostAfterSecs float64) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lostSessionOrgs, lostAfterSecs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var org_id uuid.UUID
+		if err := rows.Scan(&org_id); err != nil {
+			return nil, err
+		}
+		items = append(items, org_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const membersAmong = `-- name: MembersAmong :many
-SELECT user_id FROM membership WHERE org_id = $1 AND user_id = ANY($2::uuid[])
+SELECT m.user_id FROM membership m WHERE m.org_id = $1 AND m.user_id = ANY($2::uuid[])
+UNION
+SELECT r.requested_by::uuid FROM support_access_request r
+WHERE r.org_id = $1 AND r.requested_by = ANY($2::uuid[]) AND r.started_at IS NOT NULL
+  AND r.expires_at > now() - interval '1 day'
 `
 
 type MembersAmongParams struct {
@@ -756,6 +988,8 @@ type MembersAmongParams struct {
 	UserIds []uuid.UUID
 }
 
+// Who had support access until a day ago counts, as in auditlog: a refusal can
+// arrive after the access ended.
 func (q *Queries) MembersAmong(ctx context.Context, arg MembersAmongParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, membersAmong, arg.OrgID, arg.UserIds)
 	if err != nil {
@@ -806,6 +1040,15 @@ func (q *Queries) NotifySessionTerminate(ctx context.Context, payload string) er
 	return err
 }
 
+const notifySessionsTerminate = `-- name: NotifySessionsTerminate :exec
+SELECT pg_notify('werbot_session_terminate', payload) FROM unnest($1::text[]) AS payload
+`
+
+func (q *Queries) NotifySessionsTerminate(ctx context.Context, payloads []string) error {
+	_, err := q.db.Exec(ctx, notifySessionsTerminate, payloads)
+	return err
+}
+
 const observableSession = `-- name: ObservableSession :one
 SELECT gateway_instance_id::uuid AS instance_id
 FROM session
@@ -830,7 +1073,7 @@ func (q *Queries) ObservableSession(ctx context.Context, arg ObservableSessionPa
 const openAgentSession = `-- name: OpenAgentSession :one
 SELECT agent_run_id::uuid AS agent_run_id, resource_id::uuid AS resource_id FROM session
 WHERE id = $1 AND org_id = $2 AND gateway_instance_id = $3::uuid AND ended_at IS NULL
-  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL
+  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL
 `
 
 type OpenAgentSessionParams struct {
@@ -844,7 +1087,8 @@ type OpenAgentSessionRow struct {
 	ResourceID uuid.UUID
 }
 
-// An open session of an agent run served by the instance.
+// An open session of an agent run served by the instance; a child has no
+// credential (its parent has it).
 func (q *Queries) OpenAgentSession(ctx context.Context, arg OpenAgentSessionParams) (OpenAgentSessionRow, error) {
 	row := q.db.QueryRow(ctx, openAgentSession, arg.ID, arg.OrgID, arg.InstanceID)
 	var i OpenAgentSessionRow
@@ -853,10 +1097,10 @@ func (q *Queries) OpenAgentSession(ctx context.Context, arg OpenAgentSessionPara
 }
 
 const openSession = `-- name: OpenSession :one
-SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip,
+SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip, app_session_id,
        coalesce(gateway_instance_id = $1::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
 FROM session
-WHERE id = $2 AND org_id = $3 AND user_id IS NOT NULL AND resource_id IS NOT NULL
+WHERE id = $2 AND org_id = $3 AND user_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL
 `
 
 type OpenSessionParams struct {
@@ -866,15 +1110,17 @@ type OpenSessionParams struct {
 }
 
 type OpenSessionRow struct {
-	UserID      uuid.UUID
-	ResourceID  uuid.UUID
-	AgentRunID  *uuid.UUID
-	ClientIp    netip.Addr
-	OwnInstance bool
-	Ended       bool
+	UserID       uuid.UUID
+	ResourceID   uuid.UUID
+	AgentRunID   *uuid.UUID
+	ClientIp     netip.Addr
+	AppSessionID *uuid.UUID
+	OwnInstance  bool
+	Ended        bool
 }
 
-// A session of the organization with whether instance_id serves it and has ended.
+// A session of the organization with whether instance_id serves it and has
+// ended; a child has no credential (its parent has it).
 func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenSessionRow, error) {
 	row := q.db.QueryRow(ctx, openSession, arg.InstanceID, arg.ID, arg.OrgID)
 	var i OpenSessionRow
@@ -883,6 +1129,7 @@ func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenS
 		&i.ResourceID,
 		&i.AgentRunID,
 		&i.ClientIp,
+		&i.AppSessionID,
 		&i.OwnInstance,
 		&i.Ended,
 	)
@@ -893,7 +1140,7 @@ const pendingTerminations = `-- name: PendingTerminations :one
 SELECT coalesce(array_agg(id ORDER BY id), '{}')::uuid[] AS ids
 FROM session
 WHERE org_id = $1 AND gateway_instance_id = $2::uuid
-  AND terminate_requested_at IS NOT NULL AND ended_at IS NULL
+  AND terminate_requested_at IS NOT NULL AND (ended_at IS NULL OR lost_at IS NOT NULL)
 `
 
 type PendingTerminationsParams struct {
@@ -910,7 +1157,7 @@ func (q *Queries) PendingTerminations(ctx context.Context, arg PendingTerminatio
 }
 
 const querylogRecording = `-- name: QuerylogRecording :one
-SELECT r.chunks, r.chunk_versions, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
+SELECT r.chunks, r.chunk_versions, r.final_hash, r.store, r.enc_version, r.enc_key, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.session_id = $1 AND r.org_id = $2
@@ -925,12 +1172,15 @@ type QuerylogRecordingRow struct {
 	Chunks        int32
 	ChunkVersions []string
 	FinalHash     []byte
+	Store         string
+	EncVersion    int16
+	EncKey        *string
 	StartedAt     time.Time
 	Abandoned     bool
 }
 
 // The chunks of a querylog.ingest job's recording and its session's start.
-// abandoned: the session ended 24 h ago, so a chunk still missing never comes.
+// abandoned: the session ended 24 h ago.
 func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingParams) (QuerylogRecordingRow, error) {
 	row := q.db.QueryRow(ctx, querylogRecording, arg.SessionID, arg.OrgID)
 	var i QuerylogRecordingRow
@@ -938,28 +1188,37 @@ func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingPa
 		&i.Chunks,
 		&i.ChunkVersions,
 		&i.FinalHash,
+		&i.Store,
+		&i.EncVersion,
+		&i.EncKey,
 		&i.StartedAt,
 		&i.Abandoned,
 	)
 	return i, err
 }
 
-const recordSessionsRevoked = `-- name: RecordSessionsRevoked :exec
-UPDATE membership SET sessions_revoked_at = clock_timestamp()
-WHERE org_id = $1 AND user_id = $2
+const relayInstance = `-- name: RelayInstance :one
+SELECT gi.id
+FROM gateway g
+JOIN gateway_instance gi ON gi.gateway_id = g.id AND gi.org_id = g.org_id
+WHERE g.id = $1 AND g.org_id = $2 AND g.relay
+  AND gi.last_seen_at > now() - interval '45 seconds' AND $3::text = ANY (gi.connectors)
+  AND coalesce(gi.removing_at < now() - interval '30 seconds', true)
+ORDER BY random() LIMIT 1
 `
 
-type RecordSessionsRevokedParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+type RelayInstanceParams struct {
+	GatewayID  uuid.UUID
+	OrgID      uuid.UUID
+	Capability string
 }
 
-// Records when the member's sessions were revoked, by the database clock
-// (the clock of Service.Now, which stamps authentications); Start refuses a
-// session authenticated at or before it.
-func (q *Queries) RecordSessionsRevoked(ctx context.Context, arg RecordSessionsRevokedParams) error {
-	_, err := q.db.Exec(ctx, recordSessionsRevoked, arg.OrgID, arg.UserID)
-	return err
+// A random online instance of a relayed pool that accepts relayed SSH streams.
+func (q *Queries) RelayInstance(ctx context.Context, arg RelayInstanceParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, relayInstance, arg.GatewayID, arg.OrgID, arg.Capability)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const requestTerminate = `-- name: RequestTerminate :exec
@@ -1013,6 +1272,45 @@ func (q *Queries) ResourceIDsByName(ctx context.Context, arg ResourceIDsByNamePa
 	return items, nil
 }
 
+const sealedRecordingExists = `-- name: SealedRecordingExists :one
+SELECT EXISTS (SELECT 1 FROM recording WHERE org_id = $1 AND enc_version = 1)
+`
+
+// Whether the organization has a recording sealed with its data key.
+func (q *Queries) SealedRecordingExists(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, sealedRecordingExists, orgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const sessionEnd = `-- name: SessionEnd :one
+SELECT (s.ended_at IS NOT NULL AND s.lost_at IS NULL)::bool AS ended,
+       (s.lost_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM gateway_instance i
+            WHERE i.id = s.gateway_instance_id AND i.last_seen_at > now() - interval '45 seconds'))::bool AS gateway_away
+FROM session s
+WHERE s.id = $1 AND s.org_id = $2
+`
+
+type SessionEndParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+type SessionEndRow struct {
+	Ended       bool
+	GatewayAway bool
+}
+
+// Whether the gateway has confirmed the end of the session, or has not been heard for so
+// long that nobody has to wait for that.
+func (q *Queries) SessionEnd(ctx context.Context, arg SessionEndParams) (SessionEndRow, error) {
+	row := q.db.QueryRow(ctx, sessionEnd, arg.ID, arg.OrgID)
+	var i SessionEndRow
+	err := row.Scan(&i.Ended, &i.GatewayAway)
+	return i, err
+}
+
 const sessionInOrg = `-- name: SessionInOrg :one
 SELECT EXISTS (SELECT 1 FROM session WHERE id = $1 AND org_id = $2)
 `
@@ -1047,7 +1345,7 @@ func (q *Queries) SessionOfInstanceExists(ctx context.Context, arg SessionOfInst
 }
 
 const sessionResourceType = `-- name: SessionResourceType :one
-SELECT s.kind, s.command, r.type
+SELECT s.kind, s.command, s.parent_id, r.type
 FROM session s
 JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 WHERE s.id = $1 AND s.org_id = $2
@@ -1059,16 +1357,68 @@ type SessionResourceTypeParams struct {
 }
 
 type SessionResourceTypeRow struct {
-	Kind    string
-	Command *string
-	Type    string
+	Kind     string
+	Command  *string
+	ParentID *uuid.UUID
+	Type     string
 }
 
 func (q *Queries) SessionResourceType(ctx context.Context, arg SessionResourceTypeParams) (SessionResourceTypeRow, error) {
 	row := q.db.QueryRow(ctx, sessionResourceType, arg.ID, arg.OrgID)
 	var i SessionResourceTypeRow
-	err := row.Scan(&i.Kind, &i.Command, &i.Type)
+	err := row.Scan(
+		&i.Kind,
+		&i.Command,
+		&i.ParentID,
+		&i.Type,
+	)
 	return i, err
+}
+
+const sessionSupportRequest = `-- name: SessionSupportRequest :one
+SELECT support_request_id FROM session
+WHERE id = $1 AND org_id = $2 AND gateway_instance_id = $3::uuid AND resource_id = $4::uuid
+`
+
+type SessionSupportRequestParams struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	InstanceID uuid.UUID
+	ResourceID uuid.UUID
+}
+
+// The support access request of a session of the instance on the resource, NULL for
+// a session of a regular member.
+func (q *Queries) SessionSupportRequest(ctx context.Context, arg SessionSupportRequestParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, sessionSupportRequest,
+		arg.ID,
+		arg.OrgID,
+		arg.InstanceID,
+		arg.ResourceID,
+	)
+	var support_request_id *uuid.UUID
+	err := row.Scan(&support_request_id)
+	return support_request_id, err
+}
+
+const supportAccessLeft = `-- name: SupportAccessLeft :one
+SELECT greatest(extract(epoch FROM expires_at - clock_timestamp()), 0)::float8 AS seconds_left FROM membership
+WHERE org_id = $1 AND user_id = $2 AND support_request_id = $3::uuid AND disabled_at IS NULL
+`
+
+type SupportAccessLeftParams struct {
+	OrgID            uuid.UUID
+	UserID           uuid.UUID
+	SupportRequestID uuid.UUID
+}
+
+// What is left of a support access in seconds, by the database clock; 0 once it has
+// ended but the membership is not removed yet.
+func (q *Queries) SupportAccessLeft(ctx context.Context, arg SupportAccessLeftParams) (float64, error) {
+	row := q.db.QueryRow(ctx, supportAccessLeft, arg.OrgID, arg.UserID, arg.SupportRequestID)
+	var seconds_left float64
+	err := row.Scan(&seconds_left)
+	return seconds_left, err
 }
 
 const terminalTarget = `-- name: TerminalTarget :one
@@ -1076,6 +1426,7 @@ SELECT r.id AS resource_id,
        (SELECT i.id FROM gateway_instance i
         WHERE r.gateway_id IS NOT NULL AND i.gateway_id = r.gateway_id AND i.org_id = r.org_id
           AND i.last_seen_at > now() - interval '45 seconds' AND r.type = ANY(i.connectors)
+          AND coalesce(i.removing_at < now() - interval '30 seconds', true)
         ORDER BY random() LIMIT 1) AS instance_id
 FROM resource r
 WHERE r.org_id = $1 AND r.name = $2
@@ -1100,12 +1451,114 @@ func (q *Queries) TerminalTarget(ctx context.Context, arg TerminalTargetParams) 
 	return i, err
 }
 
+const terminateInstanceSessions = `-- name: TerminateInstanceSessions :many
+WITH asked AS (
+    SELECT o.id FROM session o
+    WHERE o.org_id = $2 AND o.gateway_instance_id = ANY($3::uuid[]) AND o.terminate_requested_at IS NULL
+      AND (o.ended_at IS NULL OR o.lost_at IS NOT NULL)
+    LIMIT $4::int FOR NO KEY UPDATE SKIP LOCKED)
+UPDATE session s SET terminate_requested_at = now(), terminate_reason = $1::text
+FROM asked WHERE s.id = asked.id
+RETURNING s.id, s.gateway_instance_id
+`
+
+type TerminateInstanceSessionsParams struct {
+	Reason      string
+	OrgID       uuid.UUID
+	InstanceIds []uuid.UUID
+	Portion     int32
+}
+
+type TerminateInstanceSessionsRow struct {
+	ID                uuid.UUID
+	GatewayInstanceID *uuid.UUID
+}
+
+// TerminateSupportSessions for the sessions that the instances may still run.
+func (q *Queries) TerminateInstanceSessions(ctx context.Context, arg TerminateInstanceSessionsParams) ([]TerminateInstanceSessionsRow, error) {
+	rows, err := q.db.Query(ctx, terminateInstanceSessions,
+		arg.Reason,
+		arg.OrgID,
+		arg.InstanceIds,
+		arg.Portion,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TerminateInstanceSessionsRow
+	for rows.Next() {
+		var i TerminateInstanceSessionsRow
+		if err := rows.Scan(&i.ID, &i.GatewayInstanceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const terminateSupportSessions = `-- name: TerminateSupportSessions :many
+WITH asked AS (
+    SELECT o.id FROM session o
+    WHERE o.org_id = $2 AND o.support_request_id = $3::uuid AND o.terminate_requested_at IS NULL
+      AND (o.ended_at IS NULL OR o.lost_at IS NOT NULL AND o.gateway_instance_id IS NOT NULL)
+    LIMIT $4::int FOR NO KEY UPDATE SKIP LOCKED)
+UPDATE session s SET terminate_requested_at = now(), terminate_reason = $1::text
+FROM asked WHERE s.id = asked.id
+RETURNING s.id, s.gateway_instance_id
+`
+
+type TerminateSupportSessionsParams struct {
+	Reason           string
+	OrgID            uuid.UUID
+	SupportRequestID uuid.UUID
+	Portion          int32
+}
+
+type TerminateSupportSessionsRow struct {
+	ID                uuid.UUID
+	GatewayInstanceID *uuid.UUID
+}
+
+// TerminateUserSessions of at most portion sessions that a support access started. One
+// that somebody else is changing, as another server that asks it to end, is passed over.
+func (q *Queries) TerminateSupportSessions(ctx context.Context, arg TerminateSupportSessionsParams) ([]TerminateSupportSessionsRow, error) {
+	rows, err := q.db.Query(ctx, terminateSupportSessions,
+		arg.Reason,
+		arg.OrgID,
+		arg.SupportRequestID,
+		arg.Portion,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TerminateSupportSessionsRow
+	for rows.Next() {
+		var i TerminateSupportSessionsRow
+		if err := rows.Scan(&i.ID, &i.GatewayInstanceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const terminateUserSessions = `-- name: TerminateUserSessions :many
 UPDATE session s SET terminate_requested_at = now(), terminate_reason = $1::text
-WHERE s.org_id = $2 AND s.ended_at IS NULL AND s.terminate_requested_at IS NULL
+WHERE s.org_id = $2 AND s.terminate_requested_at IS NULL
+  AND (s.ended_at IS NULL OR s.lost_at IS NOT NULL AND s.gateway_instance_id IS NOT NULL)
   AND (s.user_id = $3::uuid OR s.agent_run_id IN (
       SELECT r.id FROM agent_run r WHERE r.org_id = $2 AND r.sponsor_user_id = $3::uuid))
-RETURNING s.id, s.gateway_instance_id
+RETURNING s.id, s.gateway_instance_id,
+    (s.lost_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM gateway_instance i
+        WHERE i.id = s.gateway_instance_id AND i.last_seen_at > now() - interval '45 seconds'))::bool AS gateway_away
 `
 
 type TerminateUserSessionsParams struct {
@@ -1117,10 +1570,12 @@ type TerminateUserSessionsParams struct {
 type TerminateUserSessionsRow struct {
 	ID                uuid.UUID
 	GatewayInstanceID *uuid.UUID
+	GatewayAway       bool
 }
 
-// Asks to end every open session of a user and of the agent runs the user
-// sponsors that has no terminate request yet; the instance gets the NOTIFY.
+// Asks to end every session of a user and of the agent runs the user sponsors that is
+// open, or lost while its instance may still run it, and has no terminate request yet; the
+// instance gets the NOTIFY. gateway_away: it has not been heard for 45 s.
 func (q *Queries) TerminateUserSessions(ctx context.Context, arg TerminateUserSessionsParams) ([]TerminateUserSessionsRow, error) {
 	rows, err := q.db.Query(ctx, terminateUserSessions, arg.Reason, arg.OrgID, arg.UserID)
 	if err != nil {
@@ -1130,7 +1585,73 @@ func (q *Queries) TerminateUserSessions(ctx context.Context, arg TerminateUserSe
 	var items []TerminateUserSessionsRow
 	for rows.Next() {
 		var i TerminateUserSessionsRow
-		if err := rows.Scan(&i.ID, &i.GatewayInstanceID); err != nil {
+		if err := rows.Scan(&i.ID, &i.GatewayInstanceID, &i.GatewayAway); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unfinishedSessions = `-- name: UnfinishedSessions :many
+SELECT u.id, EXISTS (SELECT 1 FROM gateway_instance i
+    WHERE i.id = u.gateway_instance_id AND i.last_seen_at > now() - interval '45 seconds')::bool AS connected
+FROM (
+    SELECT o.id, o.gateway_instance_id FROM session o
+    WHERE o.org_id = $1 AND o.gateway_instance_id = ANY($2::uuid[]) AND o.ended_at IS NULL
+    UNION ALL
+    SELECT l.id, l.gateway_instance_id FROM session l
+    WHERE l.org_id = $1 AND l.gateway_instance_id = ANY($2::uuid[]) AND l.lost_at IS NOT NULL
+    UNION ALL
+    SELECT e.id, e.gateway_instance_id FROM session e
+    LEFT JOIN recording r ON r.session_id = e.id AND r.org_id = e.org_id
+    LEFT JOIN resource t ON t.id = e.resource_id AND t.org_id = e.org_id
+    WHERE e.org_id = $1 AND e.gateway_instance_id = ANY($2::uuid[]) AND e.ended_at IS NOT NULL AND e.lost_at IS NULL
+      AND e.id IN (SELECT unnest($3::uuid[])
+        UNION ALL SELECT j.id FROM session j WHERE $4::bool
+          AND j.org_id = $1 AND j.gateway_instance_id = ANY($2::uuid[]) AND j.ended_at > now() - interval '1 day')
+      AND CASE WHEN r.session_id IS NULL THEN e.end_reason NOT IN ('gateway_lost', 'module_unavailable') AND (e.parent_id IS NOT NULL OR t.type || '/' || e.kind = ANY($5::text[]))
+        ELSE r.verified_at IS NULL AND r.incomplete_at IS NULL END) u
+`
+
+type UnfinishedSessionsParams struct {
+	OrgID       uuid.UUID
+	InstanceIds []uuid.UUID
+	Known       []uuid.UUID
+	First       bool
+	Recorded    []string
+}
+
+type UnfinishedSessionsRow struct {
+	ID        uuid.UUID
+	Connected bool
+}
+
+// The sessions that the instances may still run, and those whose recording has not arrived
+// yet: of known, or at the first call (no known) of all that ended in the last day. A
+// recording has no row until its first part arrives; recorded are the "<type>/<kind>" that
+// always send one, as every child does. No row and gateway_lost: the session may never have run; it never has
+// with module_unavailable.
+// connected: the instance was heard within 45 s.
+func (q *Queries) UnfinishedSessions(ctx context.Context, arg UnfinishedSessionsParams) ([]UnfinishedSessionsRow, error) {
+	rows, err := q.db.Query(ctx, unfinishedSessions,
+		arg.OrgID,
+		arg.InstanceIds,
+		arg.Known,
+		arg.First,
+		arg.Recorded,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnfinishedSessionsRow
+	for rows.Next() {
+		var i UnfinishedSessionsRow
+		if err := rows.Scan(&i.ID, &i.Connected); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

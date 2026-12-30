@@ -32,13 +32,20 @@ func WithName(ctx context.Context, name string) context.Context {
 	return context.WithValue(ctx, nameKey{}, name)
 }
 
+// Name is the binary name ctx carries (WithName); "" in a command that another
+// process runs, such as a test.
+func Name(ctx context.Context) string {
+	name, _ := ctx.Value(nameKey{}).(string)
+	return name
+}
+
 // Execute runs root with args (nil: none), named after the binary when ctx
 // carries its name (WithName). A -help flag is not an error.
 func Execute(ctx context.Context, root *cobra.Command, args []string) error {
 	if args == nil {
 		args = []string{}
 	}
-	if name, ok := ctx.Value(nameKey{}).(string); ok {
+	if name := Name(ctx); name != "" {
 		root.Use = name
 	}
 	root.SetArgs(args)

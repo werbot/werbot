@@ -28,12 +28,17 @@ type Member struct {
 	User     *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
 	Role     Role                   `protobuf:"varint,2,opt,name=role,proto3,enum=werbot.v1.Role" json:"role,omitempty"`
 	JoinedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=joined_at,json=joinedAt,proto3" json:"joined_at,omitempty"`
-	// Set only for a disabled membership (SCIM, SSF or an IdP recheck).
+	// Set only for a disabled membership.
 	DisabledAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=disabled_at,json=disabledAt,proto3" json:"disabled_at,omitempty"`
-	// The source that disabled the membership ("scim", "ssf", "idp"); "" when enabled.
+	// The source that disabled the membership ("scim", "ssf", "idp", "inactive"),
+	// or "removed" while its removal is not finished; "" when enabled.
 	DisabledReason string `protobuf:"bytes,5,opt,name=disabled_reason,json=disabledReason,proto3" json:"disabled_reason,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Until when the membership lasts, and the support access request that gives it;
+	// both are empty for a regular member.
+	ExpiresAt        *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	SupportRequestId string                 `protobuf:"bytes,7,opt,name=support_request_id,json=supportRequestId,proto3" json:"support_request_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Member) Reset() {
@@ -97,6 +102,20 @@ func (x *Member) GetDisabledAt() *timestamppb.Timestamp {
 func (x *Member) GetDisabledReason() string {
 	if x != nil {
 		return x.DisabledReason
+	}
+	return ""
+}
+
+func (x *Member) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *Member) GetSupportRequestId() string {
+	if x != nil {
+		return x.SupportRequestId
 	}
 	return ""
 }
@@ -693,14 +712,17 @@ var File_werbot_v1_member_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_member_proto_rawDesc = "" +
 	"\n" +
-	"\x16werbot/v1/member.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14werbot/v1/user.proto\"\xf1\x01\n" +
+	"\x16werbot/v1/member.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14werbot/v1/user.proto\"\xda\x02\n" +
 	"\x06Member\x12#\n" +
 	"\x04user\x18\x01 \x01(\v2\x0f.werbot.v1.UserR\x04user\x12#\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x0f.werbot.v1.RoleR\x04role\x127\n" +
 	"\tjoined_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bjoinedAt\x12;\n" +
 	"\vdisabled_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"disabledAt\x12'\n" +
-	"\x0fdisabled_reason\x18\x05 \x01(\tR\x0edisabledReason\"~\n" +
+	"\x0fdisabled_reason\x18\x05 \x01(\tR\x0edisabledReason\x129\n" +
+	"\n" +
+	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12,\n" +
+	"\x12support_request_id\x18\a \x01(\tR\x10supportRequestId\"~\n" +
 	"\x06Invite\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12#\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x0f.werbot.v1.RoleR\x04role\x129\n" +
@@ -783,29 +805,30 @@ var file_werbot_v1_member_proto_depIdxs = []int32{
 	15, // 1: werbot.v1.Member.role:type_name -> werbot.v1.Role
 	16, // 2: werbot.v1.Member.joined_at:type_name -> google.protobuf.Timestamp
 	16, // 3: werbot.v1.Member.disabled_at:type_name -> google.protobuf.Timestamp
-	15, // 4: werbot.v1.Invite.role:type_name -> werbot.v1.Role
-	16, // 5: werbot.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
-	0,  // 6: werbot.v1.ListMembersResponse.members:type_name -> werbot.v1.Member
-	1,  // 7: werbot.v1.ListMembersResponse.invites:type_name -> werbot.v1.Invite
-	15, // 8: werbot.v1.InviteMemberRequest.role:type_name -> werbot.v1.Role
-	15, // 9: werbot.v1.UpdateMemberRoleRequest.role:type_name -> werbot.v1.Role
-	2,  // 10: werbot.v1.MemberService.ListMembers:input_type -> werbot.v1.ListMembersRequest
-	4,  // 11: werbot.v1.MemberService.InviteMember:input_type -> werbot.v1.InviteMemberRequest
-	6,  // 12: werbot.v1.MemberService.AcceptInvite:input_type -> werbot.v1.AcceptInviteRequest
-	8,  // 13: werbot.v1.MemberService.UpdateMemberRole:input_type -> werbot.v1.UpdateMemberRoleRequest
-	10, // 14: werbot.v1.MemberService.RemoveMember:input_type -> werbot.v1.RemoveMemberRequest
-	12, // 15: werbot.v1.MemberService.ReactivateMember:input_type -> werbot.v1.ReactivateMemberRequest
-	3,  // 16: werbot.v1.MemberService.ListMembers:output_type -> werbot.v1.ListMembersResponse
-	5,  // 17: werbot.v1.MemberService.InviteMember:output_type -> werbot.v1.InviteMemberResponse
-	7,  // 18: werbot.v1.MemberService.AcceptInvite:output_type -> werbot.v1.AcceptInviteResponse
-	9,  // 19: werbot.v1.MemberService.UpdateMemberRole:output_type -> werbot.v1.UpdateMemberRoleResponse
-	11, // 20: werbot.v1.MemberService.RemoveMember:output_type -> werbot.v1.RemoveMemberResponse
-	13, // 21: werbot.v1.MemberService.ReactivateMember:output_type -> werbot.v1.ReactivateMemberResponse
-	16, // [16:22] is the sub-list for method output_type
-	10, // [10:16] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	16, // 4: werbot.v1.Member.expires_at:type_name -> google.protobuf.Timestamp
+	15, // 5: werbot.v1.Invite.role:type_name -> werbot.v1.Role
+	16, // 6: werbot.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 7: werbot.v1.ListMembersResponse.members:type_name -> werbot.v1.Member
+	1,  // 8: werbot.v1.ListMembersResponse.invites:type_name -> werbot.v1.Invite
+	15, // 9: werbot.v1.InviteMemberRequest.role:type_name -> werbot.v1.Role
+	15, // 10: werbot.v1.UpdateMemberRoleRequest.role:type_name -> werbot.v1.Role
+	2,  // 11: werbot.v1.MemberService.ListMembers:input_type -> werbot.v1.ListMembersRequest
+	4,  // 12: werbot.v1.MemberService.InviteMember:input_type -> werbot.v1.InviteMemberRequest
+	6,  // 13: werbot.v1.MemberService.AcceptInvite:input_type -> werbot.v1.AcceptInviteRequest
+	8,  // 14: werbot.v1.MemberService.UpdateMemberRole:input_type -> werbot.v1.UpdateMemberRoleRequest
+	10, // 15: werbot.v1.MemberService.RemoveMember:input_type -> werbot.v1.RemoveMemberRequest
+	12, // 16: werbot.v1.MemberService.ReactivateMember:input_type -> werbot.v1.ReactivateMemberRequest
+	3,  // 17: werbot.v1.MemberService.ListMembers:output_type -> werbot.v1.ListMembersResponse
+	5,  // 18: werbot.v1.MemberService.InviteMember:output_type -> werbot.v1.InviteMemberResponse
+	7,  // 19: werbot.v1.MemberService.AcceptInvite:output_type -> werbot.v1.AcceptInviteResponse
+	9,  // 20: werbot.v1.MemberService.UpdateMemberRole:output_type -> werbot.v1.UpdateMemberRoleResponse
+	11, // 21: werbot.v1.MemberService.RemoveMember:output_type -> werbot.v1.RemoveMemberResponse
+	13, // 22: werbot.v1.MemberService.ReactivateMember:output_type -> werbot.v1.ReactivateMemberResponse
+	17, // [17:23] is the sub-list for method output_type
+	11, // [11:17] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_member_proto_init() }

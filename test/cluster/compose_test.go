@@ -46,8 +46,8 @@ func TestComposeArgs(t *testing.T) {
 
 	s.env["SERVER_IMAGE"] = "werbot-ee:e2e"
 	cmd = s.command(t.Context(), nil, []string{"down", "-v"})
-	want = append(append(append([]string{"docker", "compose", "-p", "p"}, core...), "-f", files[0], "-f", files[1]), "--profile", "p3", "down", "-v")
-	assert.Equal(t, want, cmd.Args, "down covers the profile p3")
+	want = append(append(append([]string{"docker", "compose", "-p", "p"}, core...), "-f", files[0], "-f", files[1]), "--profile", "p3", "--profile", "copy", "down", "-v")
+	assert.Equal(t, want, cmd.Args, "down covers the profiles p3 and copy")
 	assert.Equal(t, "werbot-ee:e2e", envValue(cmd.Env, "SERVER_IMAGE"), "Options.Env over the environment of the process")
 
 	// the compose files take the server image and every bin mount from the variables
@@ -86,7 +86,7 @@ func TestStandDirReadOnly(t *testing.T) {
 	env := []string{"CGO_ENABLED=0", "GOOS=linux", "GOARCH=" + runtime.GOARCH}
 	require.NoError(t, buildTargets(t.Context(), env))
 	require.NoError(t, buildWerbot(t.Context()))
-	for _, name := range []string{"echotarget", "sshtarget", "werbot", "certs/ca.pem"} {
+	for _, name := range []string{"echotarget", "sshtarget", "httpecho", "cloudapi", "werbot", "certs/ca.pem", "certs/cloudapi.pem"} {
 		assert.FileExists(t, filepath.Join(bin, name))
 	}
 	assert.NoDirExists(t, filepath.Join(ro, "test", "cluster", ".bin"))

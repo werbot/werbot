@@ -3,8 +3,10 @@ package gateway
 import (
 	"context"
 	"net"
+	"net/http"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,16 +22,18 @@ import (
 // masks (tag "x") while the module's snapshot part is not empty, as its
 // OnSnapshot callback read it. apply applies a snapshot with that part;
 // duringAsk makes the next filter ask apply one after it read the rule, as
-// a snapshot that lands while a session opens.
+// a snapshot that lands while a session opens. The user can also open the site
+// "app" (siteSessions).
 func rulesEnv(t *testing.T, agent bool) (e *pipeEnv, apply, duringAsk func(part string)) {
 	t.Helper()
 	spy := &filterSpy{}
 	e = newFilterEnv(t, spy)
-	e.m["a1"], e.m["run1"], e.m["rx"] = uuid.New(), uuid.New(), uuid.New()
-	s := testSnapshot(t, e.m, execTestPolicies+agentBaseline(nil, "execy")+`
+	e.m["a1"], e.m["run1"], e.m["rx"], e.m["rapp"] = uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	s := testSnapshot(t, e.m, execTestPolicies+agentBaseline(nil, "execy")+siteBaseline+`
 @id("agent:stream")
 permit (principal is Werbot::Agent, action == Werbot::Action::"filterq.connect", resource);`, nil,
-		res{"rx", "x", "execy"}, res{"rfq", "fq", "filterq"})
+		res{"rx", "x", "execy"}, res{"rfq", "fq", "filterq"}, res{"rapp", "app", "site"})
+	s.Resources[2].ConfigJson = []byte(`{"upstream":"http://192.0.2.10:80"}`)
 	withAgents(t, s, e.m, testAgent{"a1", "u1", "active"})
 	pol, err := CompilePolicy(s)
 	require.NoError(t, err)
@@ -149,6 +153,71 @@ func TestRulesChangeKeepsPersonSession(t *testing.T) {
 	apply("mask")
 	require.Equal(t, "b\n", lineTrip(t, client, "b\n"), "the session lives on, unfiltered")
 	require.Empty(t, e.f.endsOf(s.ID))
+}
+
+// siteSessions is e as the https front sees it, for openHTTP.
+func (e *pipeEnv) siteSessions() *httpEnv {
+	h := &httpEnv{pipeEnv: e, ctl: &appCtl{fakeControl: e.f}, appID: uuid.New()}
+	e.p.ctl = h.ctl
+	return h
+}
+
+// TestRulesChangeClosesAgentHTTP: all requests of a run token to a site share
+// one http session, so an agent's ends with access_revoked once a module rule
+// is added, changed or removed, and the next one opens on the new rules. A
+// person's keeps the rules it started with, as an agent's does under a snapshot
+// with the same ones.
+func TestRulesChangeClosesAgentHTTP(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		agent         bool
+		before, after string // the module part
+		ends          bool
+	}{
+		{"rule added", true, "", "mask", true},
+		{"rule changed", true, "mask", "mask more", true},
+		{"rule removed", true, "mask", "", true},
+		{"same rules", true, "mask", "mask", false},
+		{"person, rule added", false, "", "mask", false},
+		{"person, rule removed", false, "mask", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				env, apply, _ := rulesEnv(t, tc.agent)
+				e := env.siteSessions()
+				apply(tc.before)
+				s := e.openHTTP(t, "app")
+				require.Equal(t, tc.before != "", s.filter != nil, "the rules at the start")
+
+				apply(tc.after)
+				if !tc.ends {
+					require.Empty(t, e.endedWith(s.ID))
+					require.Equal(t, http.StatusOK, getPath(s.HTTP.Handler, "/").Code, "the session lives on")
+					return
+				}
+				require.Equal(t, []string{"access_revoked"}, e.endedWith(s.ID))
+				require.Equal(t, http.StatusServiceUnavailable, getPath(s.HTTP.Handler, "/").Code, "it serves no request")
+				next := e.openHTTP(t, "app")
+				require.Equal(t, tc.after != "", next.filter != nil, "the next session runs on the new rules")
+				require.Empty(t, e.endedWith(next.ID))
+			})
+		})
+	}
+}
+
+// TestRulesChangeWhileAgentHTTPOpens: as TestRulesChangeWhileAgentStreamOpens,
+// for an http session.
+func TestRulesChangeWhileAgentHTTPOpens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env, _, duringAsk := rulesEnv(t, true)
+		e := env.siteSessions()
+		e.openHTTP(t, "app") // sets the app session; positive control
+		duringAsk("mask")
+		s, err := e.p.Open(t.Context(), e.req("app"))
+		require.NoError(t, err)
+		e.run(t, s)
+		require.Equal(t, []string{"access_revoked"}, e.endedWith(s.ID))
+	})
 }
 
 // TestDigestParts: the digest tells parts apart by every byte of a name or

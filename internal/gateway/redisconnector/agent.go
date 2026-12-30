@@ -1,6 +1,7 @@
 package redisconnector
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"log/slog"
@@ -40,22 +41,23 @@ func (c *session) agentWrite(ctx context.Context, args [][]byte, op dbproxy.Op, 
 	}
 	defer side.close()
 	defer context.AfterFunc(ctx, side.close)()
-	e.Bytes, e.Error, err = c.sideReply(side, args, secret)
+	if err := side.send(connredis.AppendCommand(nil, args)); err != nil {
+		return err // it did not go out whole: no line
+	}
+	e.Bytes, e.Error, err = c.sideReply(side, secret)
 	e.DurationUS = time.Since(start).Microseconds()
 	c.g.Log(e)
 	return err
 }
 
-// sideReply sends args on side and copies its reply to the client through
+// sideReply copies the reply of side to the client through
 // a limit of its own with the session's bounds; errText is the database's
-// error, without the credentials.
-func (c *session) sideReply(side *dbConn, args [][]byte, secret gateway.Secret) (n int64, errText string, err error) {
-	if err := side.send(connredis.AppendCommand(nil, args)); err != nil {
-		return 0, "", err
-	}
+// error, without the credentials, or dbproxy.NoReply when the reply did not
+// come whole.
+func (c *session) sideReply(side *dbConn, secret gateway.Secret) (n int64, errText string, err error) {
 	b, err := side.r.Peek(1)
 	if err != nil {
-		return 0, "", err
+		return 0, dbproxy.NoReply, err
 	}
 	if b[0] == '-' {
 		errText = errorText(side.r, secret, c.s.Secret)
@@ -64,9 +66,8 @@ func (c *session) sideReply(side *dbConn, args [][]byte, secret gateway.Secret) 
 	lim.resp3 = c.resp3.Load()
 	c.q.wmu.Lock()
 	defer c.q.wmu.Unlock()
-	_, n, err = copyReply(c.q.cw, side.r, lim)
-	if err == nil {
-		err = c.q.cw.Flush()
+	if _, n, err = copyReply(c.q.cw, side.r, lim); err != nil {
+		return n, cmp.Or(errText, dbproxy.NoReply), err
 	}
-	return n, errText, err
+	return n, errText, c.q.cw.Flush()
 }

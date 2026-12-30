@@ -2,11 +2,16 @@ syntax = "proto3";
 package werbot.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
 import "werbot/v1/user.proto";
 
 service AuthService {
   rpc GetSetupState(GetSetupStateRequest) returns (GetSetupStateResponse);
   rpc Setup(SetupRequest) returns (SetupResponse);
+  // Public: the ways to sign in with an email, asked before the password. The
+  // answer depends on the domain of the email and is the same whether or not an
+  // account exists.
+  rpc StartLogin(StartLoginRequest) returns (StartLoginResponse);
   // Checks the password. A user with a second factor gets no session yet:
   // mfa_token and the methods to finish the login with CompleteMFA.
   rpc Login(LoginRequest) returns (LoginResponse);
@@ -17,25 +22,45 @@ service AuthService {
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
   rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
   rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
+  // Sets the new email of a profile change (ProfileService.UpdateProfile);
+  // public: the token from the email sent to the new address is the credential.
+  rpc ConfirmEmailChange(ConfirmEmailChangeRequest) returns (ConfirmEmailChangeResponse);
   // Starts a step-up: a fresh second factor for admin actions. A browser
   // session gets the methods and the passkey options; a CLI token gets the
   // TOTP method and, with a passkey, a challenge URL to confirm in the browser.
   rpc BeginStepUp(BeginStepUpRequest) returns (BeginStepUpResponse);
   // Finishes a step-up of the caller's credential (session or CLI token).
   rpc CompleteStepUp(CompleteStepUpRequest) returns (CompleteStepUpResponse);
-  // Public: the enabled identity providers of the installation, for the
-  // login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+  // Public: the enabled identity providers of the caller's organization, or,
+  // without a session, of the only organization of the installation (none when
+  // it has several): OIDC (start at /api/oidc/{id}/start), redirect connectors
   // (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
   rpc ListIdentityProviders(AuthServiceListIdentityProvidersRequest) returns (AuthServiceListIdentityProvidersResponse);
   // Public: checks login and password at a form identity provider (password
-  // true in ListIdentityProviders). Answers like Login: the session cookie,
-  // or, for a user with a second factor, the mfa_token for CompleteMFA.
+  // true in StartLogin and ListIdentityProviders). Answers like Login: the
+  // session cookie, or, for a user with a second factor, the mfa_token for
+  // CompleteMFA.
   rpc LoginExternal(LoginExternalRequest) returns (LoginExternalResponse);
+  // The organizations the caller may open. A session or CLI token that is
+  // limited to one organization gets only that one, with restricted.
+  rpc ListMyOrganizations(ListMyOrganizationsRequest) returns (ListMyOrganizationsResponse);
+  // Opens another organization of the caller: sets the cookie of a new session
+  // there and ends the current one. Browser sessions only. FailedPrecondition:
+  // "organization requires sso" (sign in with one of the organization's
+  // sso_methods), "mfa required" (CompleteStepUp first) or "sign in again to
+  // open another organization" (restricted).
+  rpc SwitchOrganization(SwitchOrganizationRequest) returns (SwitchOrganizationResponse);
 }
 
 message GetSetupStateRequest {}
 message GetSetupStateResponse {
   bool needs_setup = 1;
+  // The installation was set up and nobody has an account any more: an operator
+  // runs `werbot-server setup` on the server.
+  bool no_accounts = 2;
+  // The installation is a cloud, where people may sign up themselves. The login
+  // page asks only there whether the sign-up is open.
+  bool cloud = 3;
 }
 
 message SetupRequest {
@@ -46,6 +71,25 @@ message SetupRequest {
   string organization_name = 5 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
 }
 message SetupResponse {}
+
+message StartLoginRequest {
+  string email = 1 [(buf.validate.field).string = {email: true, max_len: 254}];
+}
+message StartLoginResponse {
+  // The providers by name, then the password.
+  repeated LoginMethod methods = 1;
+}
+// LoginMethod is one way to sign in.
+message LoginMethod {
+  // "sso": the identity provider below; "password": the Werbot password (Login).
+  string kind = 1;
+  string idp_id = 2;
+  string name = 3;
+  // "oidc", or the kind of a module connector ("saml", "ldap").
+  string idp_kind = 4;
+  // The provider signs in with a login and password form (LoginExternal), not a redirect.
+  bool password = 5;
+}
 
 message LoginRequest {
   string email = 1 [(buf.validate.field).string = {email: true, max_len: 254}];
@@ -85,6 +129,27 @@ message GetSessionResponse {
   // The organization requires a second factor the user has not enrolled:
   // only enrollment works until then.
   bool mfa_enrollment_required = 4;
+  // The user manages the installation: its license and the OAuth signing key.
+  bool instance_admin = 5;
+  // Support accesses to the organization that go on now, the next one to end
+  // first. Every member sees them.
+  repeated SupportAccessInfo support_access = 6;
+  // "active", "suspended", "blocked" or "pending_deletion".
+  string organization_state = 7;
+  // When the data of an organization that is pending deletion goes at the
+  // earliest; else unset.
+  google.protobuf.Timestamp organization_purge_after = 8;
+}
+message SupportAccessInfo {
+  // SupportAccessRequest.id.
+  string request_id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  // Name and login of the person, as SupportAccessRequest.requester_name.
+  string user = 3;
+  // Started without an owner's approval.
+  bool emergency = 4;
+  // As SupportAccessRequest.msp_name.
+  string msp_name = 5;
 }
 
 message RequestPasswordResetRequest {
@@ -97,6 +162,11 @@ message ResetPasswordRequest {
   string new_password = 2 [(buf.validate.field).string = {min_len: 12, max_len: 256}];
 }
 message ResetPasswordResponse {}
+
+message ConfirmEmailChangeRequest {
+  string token = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
+}
+message ConfirmEmailChangeResponse {}
 
 message BeginStepUpRequest {}
 message BeginStepUpResponse {
@@ -124,7 +194,7 @@ message AuthServiceListIdentityProvidersRequest {}
 message AuthServiceListIdentityProvidersResponse {
   repeated IdentityProviderRef providers = 1;
 }
-// IdentityProviderRef names an enabled identity provider on the login page.
+// IdentityProviderRef names an enabled identity provider.
 message IdentityProviderRef {
   string id = 1;
   string name = 2;
@@ -149,3 +219,31 @@ message LoginExternalResponse {
   // JSON of the WebAuthn assertion options when methods has "webauthn".
   bytes webauthn_options = 4;
 }
+
+message ListMyOrganizationsRequest {}
+message ListMyOrganizationsResponse {
+  // By name.
+  repeated MyOrganization organizations = 1;
+  // OrganizationService/CreateOrganization is open to the caller.
+  bool can_create_organization = 2;
+  // The identity provider that opened the session does not speak for the
+  // caller's email domain: the session stays in its organization.
+  bool restricted = 3;
+}
+message MyOrganization {
+  string id = 1;
+  string name = 2;
+  Role role = 3;
+  // "active", "suspended", "blocked" or "pending_deletion".
+  string state = 4;
+  // As Organization.parent_id.
+  string parent_id = 5;
+  // Set when the caller may open the organization only through its identity
+  // providers: SwitchOrganization refuses it.
+  repeated LoginMethod sso_methods = 6;
+}
+
+message SwitchOrganizationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message SwitchOrganizationResponse {}

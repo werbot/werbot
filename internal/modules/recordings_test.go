@@ -37,8 +37,8 @@ func lockModule(h *sdk.Host, hook recordings.LockHook) sdk.Module {
 }
 
 func TestHostRecordingLock(t *testing.T) {
-	r := recordings.Recording{SessionID: uuid.New()}
-	store := session.NewRecordings(nil, recstore.NewFS(t.TempDir()), "fs", nil, nil, nil).ModuleStore()
+	r := recordings.Recording{OrgID: uuid.New(), SessionID: uuid.New()}
+	store := session.NewRecordings(nil, session.StaticStores(recstore.NewFS(t.TempDir()), "fs"), nil, nil, nil, nil).ModuleStore()
 
 	t.Run("grant", func(t *testing.T) {
 		locks, hook, g := session.NewLocks(), &lockHook{}, grants{sdk.FeatureWORM: {Enforce: true, Configure: true}}

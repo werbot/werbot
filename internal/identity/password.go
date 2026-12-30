@@ -13,8 +13,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/argon2"
 
+	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
@@ -96,8 +99,10 @@ func verifyPassword(ctx context.Context, encoded, pw string) (bool, error) {
 	return subtle.ConstantTimeCompare(got, key) == 1, nil
 }
 
+var errWrongPassword = fmt.Errorf("current password is wrong: %w", apperr.ErrInvalidArgument)
+
 // checkCurrentPassword verifies a password the user re-enters to confirm a
-// change: a mismatch is ErrInvalidArgument, a user without a password
+// change: a mismatch is errWrongPassword, a user without a password
 // (created by an IdP) is ErrFailedPrecondition.
 func checkCurrentPassword(ctx context.Context, hash, pw string) error {
 	if hash == "" {
@@ -108,9 +113,34 @@ func checkCurrentPassword(ctx context.Context, hash, pw string) error {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("current password is wrong: %w", apperr.ErrInvalidArgument)
+		return errWrongPassword
 	}
 	return nil
+}
+
+// credentials are the email and password hash of a user as an operation read
+// them when it checked the password.
+type credentials = dbq.GetCredentialsRow
+
+// lockPassword locks the user for a change of the account (LockUser) that the
+// password of was allows, then calls recheckPassword.
+func lockPassword(ctx context.Context, st *dbq.Queries, userID uuid.UUID, was credentials, wrong error) error {
+	if err := st.LockUser(ctx, userID); err != nil {
+		return err
+	}
+	return recheckPassword(ctx, st, userID, was, wrong)
+}
+
+// recheckPassword returns wrong unless userID still has the email and password
+// hash of was: a reset or a change may have committed since the caller checked
+// the password. The caller's transaction holds the user's row, at least FOR
+// SHARE, so a new password or email that comes later waits and ends what it opens.
+func recheckPassword(ctx context.Context, st *dbq.Queries, userID uuid.UUID, was credentials, wrong error) error {
+	now, err := st.GetCredentials(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && now != was {
+		return wrong
+	}
+	return err
 }
 
 // inviteePassword checks password against hash: a user without a password
@@ -126,10 +156,20 @@ func inviteePassword(ctx context.Context, hash, password string) error {
 // loginPattern is the users.login CHECK (migrations/00003_users.sql).
 var loginPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,31}$`)
 
-// validateLogin checks login against the users.login CHECK.
+// reservedLogin reports whether no new user may take login: applications receive
+// the login, and these names are their local superusers. Users who already have
+// one keep it.
+func reservedLogin(login string) bool {
+	return login == "admin" || login == "administrator" || login == "root"
+}
+
+// validateLogin checks login against the users.login CHECK and reservedLogin.
 func validateLogin(login string) error {
 	if !loginPattern.MatchString(login) {
 		return fmt.Errorf("login must match %s: %w", loginPattern, apperr.ErrInvalidArgument)
+	}
+	if reservedLogin(login) {
+		return fmt.Errorf("login %q is reserved, choose another: %w", login, apperr.ErrInvalidArgument)
 	}
 	return nil
 }

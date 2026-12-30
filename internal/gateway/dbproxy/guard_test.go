@@ -3,6 +3,7 @@ package dbproxy_test
 import (
 	"context"
 	"net/http/httptest"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -141,6 +142,29 @@ func TestCheckNoAlloc(t *testing.T) {
 	assert.Zero(t, testing.AllocsPerRun(1000, func() { _, _ = g.Check(ctx, op) }))
 }
 
+// An idle Guard holds little heap: its querylog queue costs per queued
+// line, not per slot of its depth. Every http and database session has
+// one, so a value queue of logBuffer entries (about 384 kB) would exceed
+// the per-session memory budget (256 kB) by itself.
+func TestGuardIdleHeap(t *testing.T) {
+	const guards, bound = 64, 32 << 10
+	reg := metrics.NewRegistry()
+	gs := make([]*dbproxy.Guard, guards)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := range gs {
+		gs[i] = dbproxy.NewGuard(&gateway.Session{Recording: &spySink{}}, gateway.SessionHooks{}, dbproxy.GuardConfig{Type: "postgres", Metrics: reg})
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	per := (after.HeapAlloc - min(before.HeapAlloc, after.HeapAlloc)) / guards
+	for _, g := range gs {
+		g.Close()
+	}
+	assert.Less(t, per, uint64(bound), "heap per idle Guard")
+}
+
 // BenchmarkGuardCheck: ≤ 200 ns/op, 0 allocs (values table, Ruling C8).
 func BenchmarkGuardCheck(b *testing.B) {
 	g := newGuard(&spySink{}, metrics.NewRegistry())
@@ -162,4 +186,40 @@ func BenchmarkGuardLog(b *testing.B) {
 		g.Log(e)
 	}
 	g.Close()
+}
+
+// A Guard without a dialect (an http session, a tool-call session) allows
+// and writes its lines without classes, even for a text a dialect would classify.
+func TestGuardLogNilDialect(t *testing.T) {
+	sink := &spySink{}
+	g := dbproxy.NewGuard(&gateway.Session{Recording: sink}, gateway.SessionHooks{}, dbproxy.GuardConfig{Type: "site"})
+	v, err := g.Check(context.Background(), dbproxy.Op{Kind: "request", Text: "GET /"})
+	require.NoError(t, err)
+	assert.True(t, v.Allow)
+	assert.Empty(t, v.Classes)
+	g.Log(dbproxy.Entry{Kind: "request", Text: "DELETE FROM t", Decision: "allow"})
+	g.Close()
+	require.Len(t, sink.entries, 1)
+	assert.Nil(t, sink.entries[0].Classes)
+	assert.Nil(t, sink.entries[0].Tables)
+}
+
+// Concurrent requests of one http session log in parallel: every line is
+// written once.
+func TestGuardConcurrentRequests(t *testing.T) {
+	sink := &spySink{}
+	g := dbproxy.NewGuard(&gateway.Session{Recording: sink}, gateway.SessionHooks{}, dbproxy.GuardConfig{Type: "site"})
+	var wg sync.WaitGroup
+	for i := range 64 {
+		wg.Go(func() { g.Log(dbproxy.Entry{Kind: "request", Text: "GET /r/" + strconv.Itoa(i), Decision: "allow"}) })
+	}
+	wg.Wait()
+	g.Close()
+	got := sink.texts()
+	require.Len(t, got, 64)
+	want := make([]string, 64)
+	for i := range want {
+		want[i] = "GET /r/" + strconv.Itoa(i)
+	}
+	assert.ElementsMatch(t, want, got, "no line lost or repeated")
 }

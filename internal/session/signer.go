@@ -42,7 +42,28 @@ func LoadSigner(ctx context.Context, pool *pgxpool.Pool, box *secretbox.Box) (*S
 	return s, nil
 }
 
-func createSigningKey(ctx context.Context, st Store, box *secretbox.Box) (dbq.GetSigningKeyRow, error) {
+// ReadSigner is LoadSigner for a command that only reads: a database without a
+// key is an error.
+func ReadSigner(ctx context.Context, pool *pgxpool.Pool, box *secretbox.Box) (*Signer, error) {
+	var s *Signer
+	err := dbx.System(ctx, pool, dbx.ReasonBootstrap, func(tx pgx.Tx) error {
+		row, err := newStore(tx).GetSigningKey(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errors.New("the database has none, the first start of the server creates it")
+		}
+		if err != nil {
+			return err
+		}
+		s, err = openSigner(box, row)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read signing key: %w", err)
+	}
+	return s, nil
+}
+
+func createSigningKey(ctx context.Context, st *dbq.Queries, box *secretbox.Box) (dbq.GetSigningKeyRow, error) {
 	pub, priv, err := ed25519.GenerateKey(crand.Reader)
 	if err != nil {
 		return dbq.GetSigningKeyRow{}, err

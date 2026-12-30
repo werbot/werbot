@@ -2,7 +2,7 @@
 # Setup: docs/scaling.md#cluster-example. Run it and the test/cluster stand one at a time.
 name: werbot-cluster
 
-x-image: &image ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.2.0}
+x-image: &image ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.3.0}
 
 x-logging: &logging
   driver: json-file
@@ -14,7 +14,7 @@ x-gateway: &gateway
   command: ["gateway", "--insecure-enroll"]
   profiles: ["gateways"]
   restart: unless-stopped
-  stop_grace_period: 40s # gateway drain (30s) + 10s
+  stop_grace_period: 60s # gateway drain (30s) + 20s for the sessions + 10s margin
   ulimits: { nofile: 65536 } # >= 4 x WERBOT_GATEWAY_MAX_SESSIONS
   logging: *logging
   networks: [edge]
@@ -23,6 +23,8 @@ x-gateway: &gateway
     WERBOT_GATEWAY_SERVER_URL: http://lb:8080
     WERBOT_GATEWAY_JOIN_TOKEN: ${WERBOT_GATEWAY_JOIN_TOKEN:-}
     WERBOT_GATEWAY_PROXY_PROTOCOL: "true"
+    # limits of the gateway go here too, e.g. for a container of 1 GiB GOMEMLIMIT: 920MiB and
+    # WERBOT_GATEWAY_MAX_SESSIONS_PER_USER: "100" (default 500, "0": no limit); other sizes: docs/scaling.md#resources
 
 networks:
   default: # change the subnet if it is taken on this host
@@ -44,7 +46,8 @@ services:
 
   seaweedfs:
     image: chrislusf/seaweedfs:4.48
-    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json"]
+    # SeaweedFS sends anonymous cluster statistics to its makers by default; this turns it off.
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-master.telemetry=false"]
     restart: unless-stopped
     logging: *logging
     configs: [{ source: s3, target: /etc/seaweedfs/s3.json }]
@@ -57,12 +60,12 @@ services:
     command: ["server"] # no --with-gateway: the gateways are a separate pool
     deploy: { replicas: 2 }
     restart: unless-stopped
-    stop_grace_period: 30s
+    stop_grace_period: 40s # relay 13s + HTTP 10s + River 10s: 33s worst case + margin
     logging: *logging
     depends_on: { postgres: { condition: service_healthy }, seaweedfs: { condition: service_healthy } }
     env_file: .env
     environment:
-      # replicas x (pool_max_conns + 2) <= max_connections: 2 x 22 = 44 <= 100, docs/scaling.md
+      # replicas x (pool_max_conns + 6) <= max_connections: 2 x 26 = 52 <= 100, docs/scaling.md
       WERBOT_DATABASE_URL: postgres://werbot:${POSTGRES_PASSWORD}@postgres:5432/werbot?sslmode=disable&pool_max_conns=20
       WERBOT_SECRET_KEY: ${WERBOT_SECRET_KEY:?set WERBOT_SECRET_KEY in .env (openssl rand -base64 32)}
       # dynamic replica range (web); the network gateway (SNAT source) and lb are outside it

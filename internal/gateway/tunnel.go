@@ -41,6 +41,7 @@ type tunnelConn struct {
 type tunnelClient struct {
 	heartbeatEvery, backoffMin, backoffMax, callTimeout time.Duration
 	reconnectGrace                                      time.Duration // readiness kept across a planned reconnect
+	removedAfter                                        time.Duration // how long the server has to say that the instance does not exist before onRemoved
 
 	st        state
 	roots     *x509.CertPool
@@ -52,16 +53,19 @@ type tunnelClient struct {
 	pool      atomic.Pointer[[]uuid.UUID] // online instances of the pool; nil until the server sent them
 	changed   chan struct{}               // capacity 1: a new Policy was stored
 	connected atomic.Bool
+	announced bool                      // "tunnel: connected" was logged for this stream; stream goroutine only
 	graceEnd  atomic.Int64              // unix nanoseconds: Connected stays true until then after a planned close
 	downAt    atomic.Pointer[time.Time] // connected last became false; the start time before that
+	held      atomic.Bool               // the server refused the last stream for its installation (Held)
 	approvals approvals                 // the waits for approval decisions
 	mfaWaits  approvals                 // the waits for MFA confirmations, by challenge id
 	// the stream's commands, set before Run; they run on the stream goroutine and
 	// must not block. nil: the command is ignored
-	onOpenStream func(ticketID uuid.UUID)
+	onOpenStream func(streamOpen)
 	onTerminate  func(sessionID uuid.UUID)
 	onSnapshot   func(s *gatewayv1.Snapshot) // a snapshot that compiled, before its Policy is stored
 	onModules    func(s *gatewayv1.Snapshot) // the same snapshot once its Policy is stored: the module callbacks
+	onRemoved    func()                      // the server has said for removedAfter that the instance does not exist
 
 	mu           sync.Mutex
 	cancelStream context.CancelCauseFunc // the current stream
@@ -70,8 +74,8 @@ type tunnelClient struct {
 func newTunnelClient(st state, roots *x509.CertPool, certs *certStore, reg *metrics.Registry, logger *slog.Logger) *tunnelClient {
 	c := &tunnelClient{
 		heartbeatEvery: 15 * time.Second, backoffMin: time.Second, backoffMax: 30 * time.Second, callTimeout: 10 * time.Second,
-		reconnectGrace: 5 * time.Second,
-		st:             st, roots: roots, certs: certs, log: logger, changed: make(chan struct{}, 1),
+		reconnectGrace: 5 * time.Second, removedAfter: time.Minute,
+		st: st, roots: roots, certs: certs, log: logger, changed: make(chan struct{}, 1),
 		gauge: reg.Gauge("werbot_gateway_tunnel_connected", "1 while the tunnel stream is open and its latest snapshot compiled."),
 	}
 	now := time.Now()
@@ -79,6 +83,11 @@ func newTunnelClient(st state, roots *x509.CertPool, certs *certStore, reg *metr
 	c.dial()
 	return c
 }
+
+// tunnelStreamBuffer is what a stream of the tunnel holds at most when the gateway does not
+// read it. Go's default is 4 MiB. The connection has no bound of its own, or one stream that
+// waits would hold back the others.
+const tunnelStreamBuffer = 1 << 20
 
 // newTransport is the HTTP/2-only mTLS transport of the tunnel: TLS 1.3, the pinned CA
 // only, the live client certificate and HTTP/2 pings that detect a dead connection.
@@ -94,7 +103,7 @@ func newTransport(roots *x509.CertPool, certs *certStore, serverName string) *ht
 			NextProtos:           []string{"h2"},
 			GetClientCertificate: certs.GetClientCertificate,
 		},
-		HTTP2:           &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second},
+		HTTP2:           &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second, MaxReceiveBufferPerStream: tunnelStreamBuffer},
 		IdleConnTimeout: 90 * time.Second, // closes the connection left behind by a renewal
 	}
 }
@@ -141,15 +150,20 @@ func (c *tunnelClient) setConnected(v bool) {
 		c.downAt.Store(&now)
 	}
 	c.connected.Store(v)
-	if v {
-		c.gauge.Set(1)
-	} else {
+	if !v {
 		c.gauge.Set(0)
+		return
+	}
+	c.gauge.Set(1)
+	if !c.announced { // deploy/install.sh waits for this line
+		c.announced = true
+		c.log.Info("tunnel: connected")
 	}
 }
 
 // Run keeps the stream open and the certificate fresh until ctx ends, then returns nil.
-// A broken stream leaves active sessions and the last snapshot alone. Once the client
+// A broken stream leaves active sessions and the last snapshot alone, unless the server
+// has said for removedAfter that the instance does not exist (onRemoved). Once the client
 // certificate has expired, the next stream end returns ErrCertExpired. A
 // heartbeat whose send fails goes to undelivered.
 func (c *tunnelClient) Run(ctx context.Context, heartbeat func() *gatewayv1.Heartbeat, undelivered func(*gatewayv1.Heartbeat)) error {
@@ -160,10 +174,15 @@ func (c *tunnelClient) Run(ctx context.Context, heartbeat func() *gatewayv1.Hear
 	defer cancel() // before wg.Wait: renewLoop exits
 	defer func() { c.conn.Load().tr.CloseIdleConnections() }()
 	failures := 0
+	var removed removedSince
 	for {
 		got, err := c.stream(ctx, heartbeat, undelivered)
 		if ctx.Err() != nil {
 			return nil
+		}
+		c.held.Store(isHeld(err))
+		if removed.ended(err, got, time.Now(), c.removedAfter) && c.onRemoved != nil {
+			c.onRemoved()
 		}
 		if exp := c.certs.Leaf().NotAfter; !time.Now().Before(exp) {
 			c.log.ErrorContext(ctx, "tunnel: client certificate expired", "expired_at", exp, "error", err)
@@ -177,7 +196,7 @@ func (c *tunnelClient) Run(ctx context.Context, heartbeat func() *gatewayv1.Hear
 			continue
 		}
 		c.graceEnd.Store(0) // unplanned break or failed reconnect: not ready at once
-		d := backoff(failures, c.backoffMin, c.backoffMax)
+		d := backoff(failures, c.backoffMin, c.longestPause())
 		failures++
 		lvl := slog.LevelWarn
 		if connect.CodeOf(err) == connect.CodeUnauthenticated { // revoked instance or unknown serial

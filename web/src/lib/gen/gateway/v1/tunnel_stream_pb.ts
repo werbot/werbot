@@ -2,8 +2,8 @@
 // @generated from file gateway/v1/tunnel_stream.proto (package gateway.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file gateway/v1/tunnel_stream.proto.
  */
 export const file_gateway_v1_tunnel_stream: GenFile = /*@__PURE__*/
-  fileDesc("Ch5nYXRld2F5L3YxL3R1bm5lbF9zdHJlYW0ucHJvdG8SCmdhdGV3YXkudjEiNwoNU3RyZWFtUmVxdWVzdBImCgVmcmFtZRgBIAEoCzIXLmdhdGV3YXkudjEuU3RyZWFtRnJhbWUiOAoOU3RyZWFtUmVzcG9uc2USJgoFZnJhbWUYASABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUZyYW1lItEBCgtTdHJlYW1GcmFtZRImCgRvcGVuGAEgASgLMhYuZ2F0ZXdheS52MS5TdHJlYW1PcGVuSAASDgoEZGF0YRgCIAEoDEgAEiQKBnJlc2l6ZRgDIAEoCzISLmdhdGV3YXkudjEuUmVzaXplSAASKAoFY2xvc2UYBCABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUNsb3NlSAASMQoJbW9kZXJhdG9yGAUgASgLMhwuZ2F0ZXdheS52MS5Nb2RlcmF0b3JDb21tYW5kSABCBwoFZnJhbWUiawoQTW9kZXJhdG9yQ29tbWFuZBIMCgR0eXBlGAEgASgJEhgKBnJlYXNvbhgCIAEoCUIIukgFcgMYgAISDAoEdXNlchgDIAEoCRISCgptb2RlcmF0b3JzGAQgASgFEg0KBXN0YXRlGAUgASgJIikKClN0cmVhbU9wZW4SGwoJdGlja2V0X2lkGAEgASgJQgi6SAVyA7ABASIkCgZSZXNpemUSDAoEY29scxgBIAEoBRIMCgRyb3dzGAIgASgFIiYKC1N0cmVhbUNsb3NlEhcKBnJlYXNvbhgBIAEoCUIHukgEcgIYICIrCgpPcGVuU3RyZWFtEhEKCXRpY2tldF9pZBgBIAEoCUoECAIQA1IEbW9kZSIvCglUZXJtaW5hdGUSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiyQEKCVdlYlRpY2tldBIMCgRtb2RlGAEgASgJEhAKCHJlc291cmNlGAIgASgJEhIKCnNlc3Npb25faWQYAyABKAkSDAoEY29scxgEIAEoBRIMCgRyb3dzGAUgASgFEhEKCWNsaWVudF9pcBgGIAEoCRIMCgRraW5kGAcgASgJEhQKDGFnZW50X3J1bl9pZBgIIAEoCRIPCgdjb21tYW5kGAkgASgJEg4KBnRhcmdldBgKIAEoCRIUCgx0b29sX2NhbGxfaWQYCyABKAkiTQoJRXhlY0ZyYW1lEhAKBnN0ZG91dBgBIAEoDEgAEhAKBnN0ZGVychgCIAEoDEgAEhMKCWV4aXRfY29kZRgDIAEoBUgAQgcKBWZyYW1lQp8BCg5jb20uZ2F0ZXdheS52MUIRVHVubmVsU3RyZWFtUHJvdG9QAVoxZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi9nYXRld2F5L3YxO2dhdGV3YXl2MaICA0dYWKoCCkdhdGV3YXkuVjHKAgpHYXRld2F5XFYx4gIWR2F0ZXdheVxWMVxHUEJNZXRhZGF0YeoCC0dhdGV3YXk6OlYxYgZwcm90bzM", [file_buf_validate_validate]);
+  fileDesc("Ch5nYXRld2F5L3YxL3R1bm5lbF9zdHJlYW0ucHJvdG8SCmdhdGV3YXkudjEiNwoNU3RyZWFtUmVxdWVzdBImCgVmcmFtZRgBIAEoCzIXLmdhdGV3YXkudjEuU3RyZWFtRnJhbWUiOAoOU3RyZWFtUmVzcG9uc2USJgoFZnJhbWUYASABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUZyYW1lIugBCgtTdHJlYW1GcmFtZRImCgRvcGVuGAEgASgLMhYuZ2F0ZXdheS52MS5TdHJlYW1PcGVuSAASDgoEZGF0YRgCIAEoDEgAEiQKBnJlc2l6ZRgDIAEoCzISLmdhdGV3YXkudjEuUmVzaXplSAASKAoFY2xvc2UYBCABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUNsb3NlSAASMQoJbW9kZXJhdG9yGAUgASgLMhwuZ2F0ZXdheS52MS5Nb2RlcmF0b3JDb21tYW5kSAASFQoLaW5wdXRfdGFrZW4YBiABKA1IAEIHCgVmcmFtZSJrChBNb2RlcmF0b3JDb21tYW5kEgwKBHR5cGUYASABKAkSGAoGcmVhc29uGAIgASgJQgi6SAVyAxiAAhIMCgR1c2VyGAMgASgJEhIKCm1vZGVyYXRvcnMYBCABKAUSDQoFc3RhdGUYBSABKAkiKQoKU3RyZWFtT3BlbhIbCgl0aWNrZXRfaWQYASABKAlCCLpIBXIDsAEBIiQKBlJlc2l6ZRIMCgRjb2xzGAEgASgFEgwKBHJvd3MYAiABKAUiJgoLU3RyZWFtQ2xvc2USFwoGcmVhc29uGAEgASgJQge6SARyAhggImgKCk9wZW5TdHJlYW0SEQoJdGlja2V0X2lkGAEgASgJEigKBGtpbmQYAyABKA4yGi5nYXRld2F5LnYxLk9wZW5TdHJlYW1LaW5kEhEKCWNsaWVudF9pcBgEIAEoCUoECAIQA1IEbW9kZSIvCglUZXJtaW5hdGUSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiyQEKCVdlYlRpY2tldBIMCgRtb2RlGAEgASgJEhAKCHJlc291cmNlGAIgASgJEhIKCnNlc3Npb25faWQYAyABKAkSDAoEY29scxgEIAEoBRIMCgRyb3dzGAUgASgFEhEKCWNsaWVudF9pcBgGIAEoCRIMCgRraW5kGAcgASgJEhQKDGFnZW50X3J1bl9pZBgIIAEoCRIPCgdjb21tYW5kGAkgASgJEg4KBnRhcmdldBgKIAEoCRIUCgx0b29sX2NhbGxfaWQYCyABKAkiTQoJRXhlY0ZyYW1lEhAKBnN0ZG91dBgBIAEoDEgAEhAKBnN0ZGVychgCIAEoDEgAEhMKCWV4aXRfY29kZRgDIAEoBUgAQgcKBWZyYW1lKk4KDk9wZW5TdHJlYW1LaW5kEiAKHE9QRU5fU1RSRUFNX0tJTkRfVU5TUEVDSUZJRUQQABIaChZPUEVOX1NUUkVBTV9LSU5EX1JFTEFZEAFCnwEKDmNvbS5nYXRld2F5LnYxQhFUdW5uZWxTdHJlYW1Qcm90b1ABWjFnaXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL2dhdGV3YXkvdjE7Z2F0ZXdheXYxogIDR1hYqgIKR2F0ZXdheS5WMcoCCkdhdGV3YXlcVjHiAhZHYXRld2F5XFYxXEdQQk1ldGFkYXRh6gILR2F0ZXdheTo6VjFiBnByb3RvMw", [file_buf_validate_validate]);
 
 /**
  * StreamRequest is a frame from the gateway on TunnelService.Stream; the
@@ -92,6 +92,15 @@ export type StreamFrame = Message<"gateway.v1.StreamFrame"> & {
      */
     value: ModeratorCommand;
     case: "moderator";
+  } | {
+    /**
+     * From the gateway of a web terminal only: how many more bytes of its input
+     * the session took. A first one of 0 says that the gateway reports them.
+     *
+     * @generated from field: uint32 input_taken = 6;
+     */
+    value: number;
+    case: "inputTaken";
   } | { case: undefined; value?: undefined };
 };
 
@@ -187,7 +196,8 @@ export const ResizeSchema: GenMessage<Resize> = /*@__PURE__*/
   messageDesc(file_gateway_v1_tunnel_stream, 5);
 
 /**
- * StreamClose ends a stream: "closed", "denied", "not_found", "limit" or "error".
+ * StreamClose ends a stream: "closed", "denied", "not_found", "limit",
+ * "input_blocked" or "error".
  *
  * @generated from message gateway.v1.StreamClose
  */
@@ -207,7 +217,7 @@ export const StreamCloseSchema: GenMessage<StreamClose> = /*@__PURE__*/
 
 /**
  * OpenStream asks the receiving instance to open TunnelService.Stream for a
- * ticket; the stream kind comes from AuthenticateUserResponse.web.mode.
+ * ticket.
  *
  * @generated from message gateway.v1.OpenStream
  */
@@ -216,6 +226,18 @@ export type OpenStream = Message<"gateway.v1.OpenStream"> & {
    * @generated from field: string ticket_id = 1;
    */
   ticketId: string;
+
+  /**
+   * @generated from field: gateway.v1.OpenStreamKind kind = 3;
+   */
+  kind: OpenStreamKind;
+
+  /**
+   * relay only: the address of the SSH client
+   *
+   * @generated from field: string client_ip = 4;
+   */
+  clientIp: string;
 };
 
 /**
@@ -361,4 +383,32 @@ export type ExecFrame = Message<"gateway.v1.ExecFrame"> & {
  */
 export const ExecFrameSchema: GenMessage<ExecFrame> = /*@__PURE__*/
   messageDesc(file_gateway_v1_tunnel_stream, 10);
+
+/**
+ * OpenStreamKind is the input of the gateway an OpenStream is for.
+ * 2 is taken by OPEN_STREAM_KIND_APPS (connectors track).
+ *
+ * @generated from enum gateway.v1.OpenStreamKind
+ */
+export enum OpenStreamKind {
+  /**
+   * The browser input; the mode comes from AuthenticateUserResponse.web.mode.
+   *
+   * @generated from enum value: OPEN_STREAM_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * An SSH connection relayed by the server.
+   *
+   * @generated from enum value: OPEN_STREAM_KIND_RELAY = 1;
+   */
+  RELAY = 1,
+}
+
+/**
+ * Describes the enum gateway.v1.OpenStreamKind.
+ */
+export const OpenStreamKindSchema: GenEnum<OpenStreamKind> = /*@__PURE__*/
+  enumDesc(file_gateway_v1_tunnel_stream, 0);
 

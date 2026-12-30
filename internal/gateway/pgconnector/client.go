@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgproto3"
 
+	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
@@ -21,8 +22,11 @@ import (
 // to the previous one.
 type clientSide struct {
 	ctx     context.Context
-	r       *bufio.Reader // the client stream
-	w       *bufio.Writer // to the database
+	end     context.CancelFunc // ends the session, with ctx
+	gone    <-chan struct{}    // closed once the client closed its stream; nil: it does not tell
+	r       *bufio.Reader      // the client stream
+	in      *gateway.Input     // to the database
+	w       *bufio.Writer      // to in
 	lr      io.LimitedReader
 	out     *clientWriter
 	q       *queue
@@ -38,6 +42,8 @@ type clientSide struct {
 	last    *item         // the last query or execute: client COPY data counts to it
 	made    *atomic.Int32 // the answer to the Parse or Bind that stored a name last
 	cycles  uint64        // Syncs passed
+	// unflushed are the bytes queued since the database was last told to send its replies.
+	unflushed int
 	// copyFail (NoBulkCopy) follows each query and execute to the database.
 	copyFail []byte
 
@@ -78,6 +84,7 @@ func (c *clientSide) next() error {
 	}
 	if err != nil {
 		if le, ok := errors.AsType[*limitErr](err); ok {
+			defer time.AfterFunc(roomTick, c.end).Stop() // a client that does not read cannot get it
 			sendLimit(c.out, le)
 		}
 		return err
@@ -109,7 +116,7 @@ func (c *clientSide) message(typ byte, body []byte) error {
 
 // send queues it and forwards its message.
 func (c *clientSide) send(it *item, typ byte, body []byte) error {
-	if err := c.q.push(it); err != nil {
+	if err := c.push(it, len(body)); err != nil {
 		return err
 	}
 	if err := c.header(typ, len(body)); err != nil {
@@ -131,7 +138,7 @@ func (c *clientSide) stream(typ byte, n int, src io.Reader) error {
 	case 'B':
 		return c.bigBind(n)
 	case 'D', 'S', 'c', 'f': // Describe, Sync, CopyDone, CopyFail
-		if err := c.q.push(&item{kind: typ}); err != nil {
+		if err := c.push(&item{kind: typ}, n); err != nil {
 			return err
 		}
 	case 'd': // CopyData
@@ -218,10 +225,11 @@ func (c *clientSide) bigBind(n int) error {
 	if err != nil {
 		return err
 	}
-	if err := c.q.push(it); err != nil {
+	size := n + len(names[0]) + len(names[1]) + 2
+	if err := c.push(it, size); err != nil {
 		return err
 	}
-	if err := c.header('B', n+len(names[0])+len(names[1])+2); err != nil {
+	if err := c.header('B', size); err != nil {
 		return err
 	}
 	for _, s := range names {
@@ -272,6 +280,6 @@ func (c *clientSide) allowed(kind byte, op dbproxy.Op, v dbproxy.Verdict) *item 
 func (c *clientSide) newItem(kind byte, op dbproxy.Op) *item {
 	now := time.Now()
 	return &item{kind: kind, start: now, entry: dbproxy.Entry{
-		T: now.Sub(c.log.t0), Kind: op.Kind, Text: dbproxy.LogText(op.Text), Statement: op.Statement, DB: c.log.db,
+		T: now.Sub(c.log.t0), Kind: op.Kind, Text: dbproxy.LogText(op.Text), Statement: dbproxy.LogText(op.Statement), DB: c.log.db,
 	}}
 }

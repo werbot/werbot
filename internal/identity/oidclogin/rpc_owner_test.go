@@ -82,3 +82,45 @@ func TestIdentityProviderOwnerOnly(t *testing.T) {
 	_, err = s.store.Get(context.Background(), uuid.MustParse(id))
 	require.NoError(t, err, "the refused delete left the provider")
 }
+
+// TestLastSignInOfOwnersStays: an owner neither switches off nor deletes the provider
+// without which no owner could sign in; every other change passes.
+func TestLastSignInOfOwnersStays(t *testing.T) {
+	s := newStand(t)
+	h := NewIdentityProviderHandler(s.store, s.cfg)
+	id := dbtest.User(t, s.pool, s.org, principal.RoleOwner)
+	owner := principal.With(t.Context(), principal.Principal{OrgID: s.org, UserID: id, Role: principal.RoleOwner})
+	password := func(hash string) {
+		t.Helper()
+		_, err := s.pool.Exec(t.Context(), "UPDATE users SET password_hash = $2 WHERE id = $1", id, hash)
+		require.NoError(t, err)
+	}
+	update := func(name string, enabled bool) error {
+		_, err := h.UpdateIdentityProvider(owner, connect.NewRequest(&werbotv1.UpdateIdentityProviderRequest{Id: s.idp.ID.String(), Name: name,
+			Issuer: s.idp.Issuer, ClientId: s.idp.ClientID, Enabled: enabled}))
+		return err
+	}
+	remove := func() error {
+		_, err := h.DeleteIdentityProvider(owner, connect.NewRequest(&werbotv1.DeleteIdentityProviderRequest{Id: s.idp.ID.String()}))
+		return err
+	}
+	state := func() (out string) {
+		t.Helper()
+		require.NoError(t, s.pool.QueryRow(t.Context(), `SELECT (SELECT string_agg(name || enabled, ',') FROM idp_oidc) || (SELECT count(*) FROM audit_event)`).Scan(&out))
+		return out
+	}
+
+	password("")
+	require.NoError(t, update("renamed", true), "a change that leaves it on")
+	before := state()
+	for name, call := range map[string]func() error{"off": func() error { return update("off", false) }, "delete": remove} {
+		err := call()
+		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), name)
+		assert.Contains(t, err.Error(), "no active owner could sign in after this", name)
+		assert.Equal(t, before, state(), "%s changes nothing", name)
+	}
+	password("x")
+	require.NoError(t, update("off", false), "control: the owner has a password")
+	require.NoError(t, update("on", true))
+	require.NoError(t, remove())
+}

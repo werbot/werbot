@@ -33,10 +33,10 @@ func writeEvent(t *testing.T, tx pgx.Tx, org *uuid.UUID, e auditlog.Event) (uuid
 }
 
 // commitEvent writes e in its own committed transaction.
-func commitEvent(t *testing.T, pool *pgxpool.Pool, org *uuid.UUID, e auditlog.Event) uuid.UUID {
+func commitEvent(t *testing.T, sys *pgxpool.Pool, org *uuid.UUID, e auditlog.Event) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+	require.NoError(t, pgx.BeginFunc(t.Context(), sys, func(tx pgx.Tx) error {
 		id, _ = writeEvent(t, tx, org, e)
 		return nil
 	}))
@@ -103,10 +103,11 @@ func ids(es []Native) []uuid.UUID {
 
 func TestReadOrderAndCursor(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	org := dbtest.Org(t, pool)
 	var want []uuid.UUID
 	for range 5 {
-		want = append(want, commitEvent(t, pool, &org, auditlog.Event{Action: "member.invite"}))
+		want = append(want, commitEvent(t, sys, &org, auditlog.Event{Action: "member.invite"}))
 	}
 	assert.Equal(t, want, ids(readWant(t, pool, org, StreamAudit, 5).Events))
 
@@ -154,10 +155,11 @@ func TestReadReverseCommitOrder(t *testing.T) {
 		t.Run(string(s), func(t *testing.T) {
 			pool, _ := dbtest.New(t)
 			org := dbtest.Org(t, pool)
+			sys := dbtest.SystemPool(t, pool)
 			ctx := t.Context()
 			write := writer(t, s, org)
 
-			txA, err := pool.Begin(ctx)
+			txA, err := sys.Begin(ctx)
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = txA.Rollback(context.Background()) })
 			_, err = txA.Exec(ctx, "SELECT pg_current_xact_id()")
@@ -165,7 +167,7 @@ func TestReadReverseCommitOrder(t *testing.T) {
 
 			var e2 uuid.UUID
 			var xid2 uint64
-			require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			require.NoError(t, pgx.BeginFunc(ctx, sys, func(tx pgx.Tx) error {
 				e2, xid2 = write(tx)
 				return nil
 			}))
@@ -193,9 +195,10 @@ func TestReadSameXIDPages(t *testing.T) {
 		t.Run(string(s), func(t *testing.T) {
 			pool, _ := dbtest.New(t)
 			org := dbtest.Org(t, pool)
+			sys := dbtest.SystemPool(t, pool)
 			write := writer(t, s, org)
 			var want []uuid.UUID
-			require.NoError(t, pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+			require.NoError(t, pgx.BeginFunc(t.Context(), sys, func(tx pgx.Tx) error {
 				for range 3 {
 					id, _ := write(tx)
 					want = append(want, id)
@@ -212,16 +215,17 @@ func TestReadSameXIDPages(t *testing.T) {
 // and enrichment rows of another organization never reach the reader.
 func TestReadOrgIsolation(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
 	bAgent := dbtest.Agent(t, pool, b.OrgID, b.OwnerID, "claude")
 	bRun := dbtest.AgentRun(t, pool, b.OrgID, bAgent, 10, 1)
 	bSession := b.StartSession(t, pool, b.MemberID)
 
-	commitEvent(t, pool, &b.OrgID, auditlog.Event{Action: "member.invite"})
-	commitEvent(t, pool, nil, auditlog.Event{Action: "setup.done"})
-	mine := commitEvent(t, pool, &a.OrgID, auditlog.Event{Action: "session.deny", TargetType: "resource",
+	commitEvent(t, sys, &b.OrgID, auditlog.Event{Action: "member.invite"})
+	commitEvent(t, sys, nil, auditlog.Event{Action: "setup.done"})
+	mine := commitEvent(t, sys, &a.OrgID, auditlog.Event{Action: "session.deny", TargetType: "resource",
 		TargetID: b.ResourceID.String(), Data: map[string]any{"session_id": bSession, "agent_run_id": bRun}})
-	terminate := commitEvent(t, pool, &a.OrgID, auditlog.Event{Action: "session.terminate", TargetType: "session", TargetID: bSession.String()})
+	terminate := commitEvent(t, sys, &a.OrgID, auditlog.Event{Action: "session.terminate", TargetType: "session", TargetID: bSession.String()})
 
 	got := readWant(t, pool, a.OrgID, StreamAudit, 2)
 	require.Equal(t, []uuid.UUID{mine, terminate}, ids(got.Events))
@@ -238,8 +242,9 @@ func TestReadOrgIsolation(t *testing.T) {
 // transaction, so a running export never holds back the xmin bound.
 func TestReadAssignsNoXID(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	org := dbtest.Org(t, pool)
-	commitEvent(t, pool, &org, auditlog.Event{Action: "member.invite"})
+	commitEvent(t, sys, &org, auditlog.Event{Action: "member.invite"})
 	require.NoError(t, dbx.InOrg(t.Context(), pool, org, uuid.Nil, func(tx pgx.Tx) error {
 		for _, s := range []Stream{StreamAudit, StreamQueries} {
 			if _, err := Read(t.Context(), tx, org, s, Cursor{}, 10); err != nil {

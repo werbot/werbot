@@ -25,11 +25,11 @@ func TestE2EExecPathRules(t *testing.T) {
 
 	ctx := context.Background()
 	var paths []string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT paths FROM session WHERE command = 'cat app/a.txt'").Scan(&paths))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT paths FROM session WHERE command = 'cat app/a.txt'").Scan(&paths))
 	assert.Equal(t, []string{"~/app/a.txt"}, paths, "exec keeps the home symbol: it does not know the home directory")
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var n int
-		require.NoError(c, s.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'session.deny'
+		require.NoError(c, s.sys.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'session.deny'
 			AND target_id = $1 AND data->>'reason' = 'denied' AND data->>'target' = 'cat /etc/hosts'`, srv.String()).Scan(&n))
 		assert.Positive(c, n)
 	}, 20*time.Second, 200*time.Millisecond)
@@ -64,7 +64,7 @@ func TestE2EConsoleSession(t *testing.T) {
 	var sid, command string
 	var classes, paths []string
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		require.NoError(c, s.pool.QueryRow(ctx, `SELECT id::text, coalesce(command, ''), classes, paths FROM session
+		require.NoError(c, s.sys.QueryRow(ctx, `SELECT id::text, coalesce(command, ''), classes, paths FROM session
 			WHERE resource_id = $1 ORDER BY started_at DESC LIMIT 1`, srv).Scan(&sid, &command, &classes, &paths))
 		assert.Equal(c, "cat a.txt", command, "the session keeps the last line that ran")
 	}, 10*time.Second, 100*time.Millisecond)
@@ -73,7 +73,7 @@ func TestE2EConsoleSession(t *testing.T) {
 
 	var raw []byte
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		require.NoError(c, s.pool.QueryRow(ctx, `SELECT data FROM audit_event WHERE action = 'session.command_denied'
+		require.NoError(c, s.sys.QueryRow(ctx, `SELECT data FROM audit_event WHERE action = 'session.command_denied'
 			AND target_type = 'session' AND target_id = $1 AND data->>'command' = 'cat /etc/hosts'`, sid).Scan(&raw))
 	}, 20*time.Second, 200*time.Millisecond)
 	var data struct {

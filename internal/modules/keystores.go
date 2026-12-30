@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -16,7 +17,8 @@ import (
 var errKeyStoreUseNotServed = errors.New("sdk: key store use not served")
 
 // AddKeyStore adds ks, of a feature of the module, to the key store
-// registry behind the grant of that feature.
+// registry behind the grants of that feature: of an organization for its keys,
+// of the installation for the key of the authorization server.
 func (m *module) AddKeyStore(ks sdk.KeyStore) {
 	m.mustInit("AddKeyStore")
 	if ks == nil {
@@ -26,11 +28,13 @@ func (m *module) AddKeyStore(ks sdk.KeyStore) {
 	if !slices.Contains(m.m.Features, f) {
 		panic(fmt.Sprintf("sdk: key store feature %q not in module %q", f, m.m.Name))
 	}
-	grant := func() (enforce, configure bool) {
-		g := m.License(f)
-		return g.Enforce, g.Configure
-	}
-	if err := m.host.cfg.KeyStores.Add(ks, grant); err != nil {
+	pair := func(g sdk.Grant) (enforce, configure bool) { return g.Enforce, g.Configure }
+	if err := m.host.cfg.KeyStores.Add(ks, keystore.Grants{
+		Org: func(ctx context.Context, orgID uuid.UUID) (enforce, configure bool) {
+			return pair(m.Grant(ctx, orgID, f))
+		},
+		License: func() (enforce, configure bool) { return pair(m.License(f)) },
+	}); err != nil {
 		panic(err.Error())
 	}
 }

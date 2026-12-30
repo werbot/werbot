@@ -30,9 +30,10 @@ func TestNormalizeUserCode(t *testing.T) {
 // TestDeviceConsumeOnce: two polls that both saw the code approved (two
 // replicas, no lock between poll and token step) open one cli_session.
 func TestDeviceConsumeOnce(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	fx := dbtest.Seed(t, pool)
-	s := &storage{pool: pool}
+	s := &storage{pool: app}
 	newCtx := func() context.Context { return context.WithValue(context.Background(), reqInfoKey{}, &reqInfo{}) }
 	require.NoError(t, s.StoreDeviceAuthorization(newCtx(), ClientCLI, "device-1", "BCDF-GHJK", time.Now().Add(time.Minute), []string{oidc.ScopeOfflineAccess}))
 	_, err := pool.Exec(context.Background(), "UPDATE oauth_device_code SET status = 'approved', user_id = $1, org_id = $2", fx.MemberID, fx.OrgID)

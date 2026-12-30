@@ -17,7 +17,7 @@ type fetchAudit struct {
 // fetchAudits are the secret.fetch events of the organization by id.
 func (e env) fetchAudits(t *testing.T) []fetchAudit {
 	t.Helper()
-	rows, err := e.pool.Query(bg, `SELECT actor_kind, target_type, target_id, data FROM audit_event
+	rows, err := e.sys.Query(bg, `SELECT actor_kind, target_type, target_id, data FROM audit_event
 		WHERE org_id = $1 AND action = 'secret.fetch' ORDER BY id`, e.org)
 	require.NoError(t, err)
 	defer rows.Close()

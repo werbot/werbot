@@ -18,7 +18,7 @@ import (
 
 func TestRuleSelection(t *testing.T) {
 	e := newRuleEnv(t)
-	e.svc.AddRule(&testRule{name: "other"}, func() bool { return true })
+	e.svc.AddRule(&testRule{name: "other"}, always)
 	plain := e.f.ApprovalPolicy(t, e.pool, "a-plain", access.ModeManual, onResource(e.f.ResourceID), allUsers,
 		`{"users": ["`+e.f.OtherMemberID.String()+`"]}`)
 	a := e.pending(t)

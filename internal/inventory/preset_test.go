@@ -54,7 +54,7 @@ func (e presetEnv) create(t *testing.T, req *werbotv1.CreateResourcePresetReques
 
 func (e presetEnv) auditCount(t *testing.T, action string) (n int) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM audit_event WHERE action = $1 AND target_type = 'resource_preset' AND actor_user_id = $2", action, e.owner).Scan(&n))
 	return n
 }
@@ -176,7 +176,9 @@ func TestListResourceTypesIncludesPresets(t *testing.T) {
 	res, err = e.rh.ListResourceTypes(otherOrg, connect.NewRequest(&werbotv1.ListResourceTypesRequest{}))
 	require.NoError(t, err)
 	for _, ty := range res.Msg.GetTypes() {
-		assert.Empty(t, ty.GetPresetId(), "a preset of another organization is invisible")
+		if ty.GetSitePreset() == nil { // built-in presets are every organization's
+			assert.Empty(t, ty.GetPresetId(), "a preset of another organization is invisible")
+		}
 	}
 }
 

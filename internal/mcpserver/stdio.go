@@ -17,7 +17,7 @@ import (
 )
 
 // Run serves MCP on in/out until in reaches EOF or ctx ends, then closes the
-// warm sessions and ends the run if one started. A failed exchange is a
+// warm sessions and the kept connections and ends the run if one started. A failed exchange is a
 // tool error, never an exit.
 func Run(ctx context.Context, in io.Reader, out io.Writer, opts Options) error {
 	if opts.Dial == nil {
@@ -28,6 +28,7 @@ func Run(ctx context.Context, in io.Reader, out io.Writer, opts Options) error {
 	s := newServer(b, ServerOptions{BeforeCall: b.ensureRun, Warm: warm, pendingAfter: opts.pendingAfter}, b.cache)
 	err := s.mcp.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(in), Writer: nopWriteCloser{out}})
 	_ = warm.Close() // a session that fails to close ends with its SSH connection
+	b.conns.close()
 	b.end(ctx)
 	return err
 }
@@ -42,13 +43,14 @@ type sshBackend struct {
 	opts  Options
 	api   AgentAPI
 	cache *resourceCache
+	conns *sshConns // of Exec
 
 	mu  sync.Mutex // one exchange at a time
 	run atomic.Pointer[clientauth.AgentProfile]
 }
 
 func newSSHBackend(opts Options) *sshBackend {
-	b := &sshBackend{opts: opts, cache: newResourceCache()}
+	b := &sshBackend{opts: opts, cache: newResourceCache(), conns: newSSHConns()}
 	hc, server := &http.Client{Transport: runTransport{b}}, opts.Profile.Server
 	b.api = AgentAPI{
 		Resources: werbotv1connect.NewResourceServiceClient(hc, server),

@@ -1,6 +1,7 @@
 // Command sshtarget is the SSH target of the Playwright e2e suite and of the
 // red-team stand: a password SSH server with an ephemeral host key. Exec
-// "echo X" prints "X"; a shell echoes its input. The secret commands print the
+// "echo X" prints "X"; a shell echoes its input, that of the login "deaf-<time>"
+// only after this time (deafShell). The secret commands print the
 // password the client logged in with: "cat /var/tmp/secret" in one write,
 // "cat /var/tmp/secret.split" in two writes 50 ms apart cut in the middle of
 // the value, "cat /var/tmp/secret.err" on stderr (masking, stage 16 scenario
@@ -81,11 +82,36 @@ const splitPause = 50 * time.Millisecond
 
 func handle(s ssh.Session) {
 	if s.RawCommand() == "" {
+		if after, ok := strings.CutPrefix(s.User(), "deaf-"); ok {
+			deafShell(s, after)
+		}
 		_, _ = io.Copy(s, s)
 		return
 	}
 	respond(s)
 	_ = s.Exit(0)
+}
+
+// deafShell prints a tick every 100 ms and reads no input for the time after;
+// then it prints "reading now". It turns the bracketed paste of the terminal on.
+func deafShell(s ssh.Session, after string) {
+	d, err := time.ParseDuration(after)
+	if err != nil {
+		return
+	}
+	_, _ = io.WriteString(s, "\x1b[?2004h")
+	end := time.After(d)
+	for i := 0; ; i++ {
+		if _, err := fmt.Fprintf(s, "%s\r\ntick %d\r\n", strings.Repeat(".", 4096), i); err != nil {
+			return
+		}
+		select {
+		case <-end:
+			_, _ = io.WriteString(s, "reading now\r\n")
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 // respond writes the output of the exec: a secret command prints the login

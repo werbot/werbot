@@ -15,7 +15,7 @@ import (
 // identity returns the login and the email of user id.
 func (e env) identity(t *testing.T, id uuid.UUID) (login, email string) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT login, email FROM users WHERE id = $1", id).Scan(&login, &email))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT login, email FROM users WHERE id = $1", id).Scan(&login, &email))
 	return login, email
 }
 

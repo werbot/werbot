@@ -41,6 +41,7 @@ func (noTeams) UserTeams(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UUID, er
 type env struct {
 	svc   *Service
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // werbot_system: test SQL
 	ctx   context.Context
 	org   uuid.UUID
 	owner uuid.UUID
@@ -54,7 +55,7 @@ func setup(t *testing.T) env {
 	org := dbtest.Org(t, pool)
 	owner := dbtest.User(t, pool, org, "owner")
 	ctx := principal.With(context.Background(), principal.Principal{UserID: owner, OrgID: org, Role: "owner"})
-	e := env{pool: pool, ctx: ctx, org: org, owner: owner, res: fakeResources{}, binds: fakeBindings{}}
+	e := env{pool: pool, sys: dbtest.SystemPool(t, pool), ctx: ctx, org: org, owner: owner, res: fakeResources{}, binds: fakeBindings{}}
 	e.svc = New(Deps{Pool: pool, Resources: e.res, Bindings: e.binds, Teams: noTeams{}, Logger: slog.New(slog.DiscardHandler)})
 	return e
 }
@@ -91,7 +92,7 @@ func TestSetGetRules(t *testing.T) {
 	}, got)
 
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM audit_event WHERE org_id = $1 AND action = 'policy.rules.set' AND target_id = $2", e.org, r.String()).Scan(&n))
 	assert.Equal(t, 1, n)
 
@@ -152,7 +153,7 @@ func TestCheckAccessFailsClosedWithoutGeoIP(t *testing.T) {
 	assert.False(t, d.Allow)
 	assert.Contains(t, d.Reasons, "rule:country:"+r.String())
 
-	_, err = e.pool.Exec(context.Background(), "INSERT INTO geoip_db (id, month, data) VALUES (1, '2026-11-01', $1)",
+	_, err = e.sys.Exec(context.Background(), "INSERT INTO geoip_db (id, month, data) VALUES (1, '2026-11-01', $1)",
 		geoiptest.MMDB(netip.MustParsePrefix("10.0.0.0/8"), "DE"))
 	require.NoError(t, err)
 	require.NoError(t, e.svc.ReloadGeoIP(e.ctx))
@@ -165,7 +166,7 @@ func TestCheckAccessBlocklisted(t *testing.T) {
 	e := setup(t)
 	r := e.resource(t, e.org)
 	e.bind(e.org, e.owner, r)
-	_, err := e.pool.Exec(context.Background(), "INSERT INTO ip_blocklist (cidr, source) VALUES ('203.0.113.0/24', 'test')")
+	_, err := e.sys.Exec(context.Background(), "INSERT INTO ip_blocklist (cidr, source) VALUES ('203.0.113.0/24', 'test')")
 	require.NoError(t, err)
 
 	for _, ip := range []string{"203.0.113.7", "::ffff:203.0.113.7"} {

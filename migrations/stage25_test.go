@@ -34,10 +34,11 @@ func upsertCredential(pool *pgxpool.Pool, f dbtest.Fixture, resource uuid.UUID, 
 // organization; 00421 goes down only without refs or value-less rows; 00420–00421
 // go down to 00402 and up again.
 func TestMigrations25(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
-	_, err := provider22(t, pool).DownTo(ctx, 580) // the phase 3 checks; 00600 opens them (stage34_test.go)
+	_, err := provider22(t, owner).DownTo(ctx, 580) // the phase 3 checks; 00600 opens them (stage34_test.go)
 	require.NoError(t, err)
 
 	t.Run("secret_store checks", func(t *testing.T) {
@@ -59,7 +60,7 @@ func TestMigrations25(t *testing.T) {
 	})
 
 	t.Run("00421 down refuses while refs exist", func(t *testing.T) {
-		pr := provider22(t, pool)
+		pr := provider22(t, owner)
 		ref := dbtest.Resource(t, pool, f.OrgID, "ref", nil)
 		require.NoError(t, upsertCredential(pool, f, ref, "password", nil, nil, "vault://main/kv/app#password"))
 		_, err := pr.DownTo(ctx, 420)
@@ -90,7 +91,7 @@ func TestMigrations25(t *testing.T) {
 // and a vault:// ref (ssh_ca may hold neither); rows from before 00421 keep
 // their value.
 func TestCredentialValueXorRef(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -128,6 +129,7 @@ func insertLegacyCredential(pool *pgxpool.Pool, f dbtest.Fixture) error {
 // notify the organization.
 func TestSecretStoreAndCredentialNotify(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	conn, err := pool.Acquire(ctx)
@@ -136,15 +138,15 @@ func TestSecretStoreAndCredentialNotify(t *testing.T) {
 	_, err = conn.Exec(ctx, "LISTEN werbot_org_changed")
 	require.NoError(t, err)
 
-	require.NoError(t, insertStore(pool, f.OrgID, "main", "vault", "jwt", nil, nil))
-	require.NoError(t, upsertCredential(pool, f, f.ResourceID, "password", []byte{1}, "k", nil))
+	require.NoError(t, insertStore(sys, f.OrgID, "main", "vault", "jwt", nil, nil))
+	require.NoError(t, upsertCredential(sys, f, f.ResourceID, "password", []byte{1}, "k", nil))
 	for _, q := range []string{
 		`UPDATE secret_store SET pool_ids = ARRAY[gen_random_uuid()] WHERE org_id = $1`,
 		`UPDATE credential SET ciphertext = NULL, key_id = NULL, ref = 'vault://main/kv/app#password' WHERE org_id = $1`,
 		`DELETE FROM credential WHERE org_id = $1`,
 		`DELETE FROM secret_store WHERE org_id = $1`,
 	} {
-		_, err = pool.Exec(ctx, q, f.OrgID)
+		_, err = sys.Exec(ctx, q, f.OrgID)
 		require.NoError(t, err)
 	}
 

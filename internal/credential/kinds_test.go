@@ -92,8 +92,10 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func grant(enforce, configure bool) func(sdk.Feature) sdk.Grant {
-	return func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: enforce, Configure: configure} }
+func grant(enforce, configure bool) func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant {
+	return func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant {
+		return sdk.Grant{Enforce: enforce, Configure: configure}
+	}
 }
 
 // fake is a fake_sm store named name with method; key and password bring a secret.
@@ -110,7 +112,7 @@ func (e storeEnv) fake(name, method string) credential.SecretStoreInput {
 func (e storeEnv) count(t *testing.T, query string, args ...any) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(), query, args...).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(context.Background(), query, args...).Scan(&n))
 	return n
 }
 
@@ -162,7 +164,7 @@ func TestSecretStoreLicenseGate(t *testing.T) {
 	e := storeSetup(t)
 	gates := []struct {
 		name  string
-		grant func(sdk.Feature) sdk.Grant
+		grant func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant
 		want  error
 	}{
 		{"no license", nil, credential.ErrNotLicensed},
@@ -201,7 +203,7 @@ func TestUnknownKindStoreCleanup(t *testing.T) {
 	e := storeSetup(t)
 	s, err := e.svc.CreateSecretStore(e.ctx, e.p, e.jwt("main"))
 	require.NoError(t, err)
-	_, err = e.pool.Exec(context.Background(), "UPDATE secret_store SET kind = 'gone' WHERE id = $1", s.ID)
+	_, err = e.sys.Exec(context.Background(), "UPDATE secret_store SET kind = 'gone' WHERE id = $1", s.ID)
 	require.NoError(t, err)
 
 	list, err := e.svc.ListSecretStores(e.ctx, e.p)

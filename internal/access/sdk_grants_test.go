@@ -28,7 +28,7 @@ func TestApprovalsGetStatusAndGrantsUntil(t *testing.T) {
 		access.CreateRequestInput{ResourceID: &f.ResourceID, Duration: 2 * time.Hour, Reason: "deploy", Ticket: "OPS-12"})
 	require.NoError(t, err)
 
-	got, err := ap.Get(bg, a.ID)
+	got, err := ap.Get(orgOf(f), a.ID)
 	require.NoError(t, err)
 	assert.Equal(t, sdk.ApprovalPending, got.Status)
 	assert.Equal(t, "OPS-12", got.Ticket)
@@ -40,7 +40,7 @@ func TestApprovalsGetStatusAndGrantsUntil(t *testing.T) {
 
 	_, err = svc.Decide(bg, f.Principal(f.OwnerID), a.ID, true, "")
 	require.NoError(t, err)
-	got, err = ap.Get(bg, a.ID)
+	got, err = ap.Get(orgOf(f), a.ID)
 	require.NoError(t, err)
 	assert.Equal(t, sdk.ApprovalApproved, got.Status)
 	require.NotNil(t, got.GrantsUntil)
@@ -49,7 +49,7 @@ func TestApprovalsGetStatusAndGrantsUntil(t *testing.T) {
 	var grant uuid.UUID
 	require.NoError(t, pool.QueryRow(bg, "SELECT id FROM access_grant WHERE approval_id = $1", a.ID).Scan(&grant))
 	require.NoError(t, svc.RevokeGrant(bg, f.Principal(f.OwnerID), grant, "done"))
-	got, err = ap.Get(bg, a.ID)
+	got, err = ap.Get(orgOf(f), a.ID)
 	require.NoError(t, err)
 	assert.Nil(t, got.GrantsUntil, "a revoked grant is not live")
 
@@ -58,14 +58,14 @@ func TestApprovalsGetStatusAndGrantsUntil(t *testing.T) {
 		dbtest.Resource(t, pool, f.OrgID, "db", map[string]string{"env": "prod"})
 		sel, err := svc.CreateRequest(bg, f.Principal(f.MemberID), access.CreateRequestInput{Selector: map[string]string{"env": "prod"}, Reason: "x"})
 		require.NoError(t, err)
-		got, err := ap.Get(bg, sel.ID)
+		got, err := ap.Get(orgOf(f), sel.ID)
 		require.NoError(t, err)
 		assert.Equal(t, "alice requests access to env=prod", got.Title)
 		assert.Empty(t, got.Ticket)
 
 		cmd, err := svc.RequestCommandApproval(bg, commandInput(f))
 		require.NoError(t, err)
-		got, err = ap.Get(bg, cmd.ID)
+		got, err = ap.Get(orgOf(f), cmd.ID)
 		require.NoError(t, err)
 		assert.Equal(t, "command", got.Kind)
 		assert.Empty(t, got.Title, "a title only for access requests")
@@ -109,13 +109,13 @@ func TestRevokeGrantsByApproval(t *testing.T) {
 		"long source":   {"x", strings.Repeat("s", 17)},
 		"source digits": {"x", "itsm2"},
 	} {
-		_, err := ap.RevokeGrants(bg, a.ID, in[0], in[1])
+		_, err := ap.RevokeGrants(orgOf(f), a.ID, in[0], in[1])
 		require.ErrorIs(t, err, sdk.ErrInvalidArgument, name)
 		assert.Equal(t, 2, liveGrants(t, a.ID, svc, f), "%s: nothing revoked", name)
 	}
 
 	changed := listenOnce(t, pool, "werbot_org_changed")
-	n, err := ap.RevokeGrants(bg, a.ID, "ticket OPS-12 closed", "itsm")
+	n, err := ap.RevokeGrants(orgOf(f), a.ID, "ticket OPS-12 closed", "itsm")
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
 	assert.Zero(t, liveGrants(t, a.ID, svc, f))
@@ -128,7 +128,7 @@ func TestRevokeGrantsByApproval(t *testing.T) {
 	assert.Equal(t, 2, events)
 	assert.Equal(t, 2, matching)
 
-	n, err = ap.RevokeGrants(bg, a.ID, "again", "itsm")
+	n, err = ap.RevokeGrants(orgOf(f), a.ID, "again", "itsm")
 	require.NoError(t, err)
 	assert.Zero(t, n, "a repeat revokes nothing")
 	assert.Equal(t, []string{"access.request.create", "access.request.approve", "access.grant.create", "access.grant.create",
@@ -137,7 +137,7 @@ func TestRevokeGrantsByApproval(t *testing.T) {
 	require.NoError(t, pool.QueryRow(bg, "SELECT revoked_at IS NOT NULL FROM access_grant WHERE id = $1", other).Scan(&revoked))
 	assert.False(t, revoked, "a grant of another approval stays")
 
-	_, err = ap.RevokeGrants(bg, uuid.New(), "x", "itsm")
+	_, err = ap.RevokeGrants(orgOf(f), uuid.New(), "x", "itsm")
 	assert.ErrorIs(t, err, sdk.ErrNotFound)
 }
 
@@ -188,12 +188,12 @@ func TestRevokeGrantsSkipsExpired(t *testing.T) {
 	require.NoError(t, rows.Err())
 	require.Len(t, ids, 2)
 	ap := svc.Approvals()
-	got, err := ap.Get(bg, a.ID)
+	got, err := ap.Get(orgOf(f), a.ID)
 	require.NoError(t, err)
 	require.NotNil(t, got.GrantsUntil, "positive control: live grants have an end")
 
 	expire(t, pool, ids[0])
-	n, err := ap.RevokeGrants(bg, a.ID, "ticket closed", "itsm")
+	n, err := ap.RevokeGrants(orgOf(f), a.ID, "ticket closed", "itsm")
 	require.NoError(t, err)
 	assert.Equal(t, 1, n, "only the live grant counts")
 	var revoked [2]bool
@@ -208,12 +208,12 @@ func TestRevokeGrantsSkipsExpired(t *testing.T) {
 
 	b, err := svc.CreateRequest(bg, f.Principal(f.MemberID), access.CreateRequestInput{Selector: map[string]string{"env": "prod"}, Reason: "x"})
 	require.NoError(t, err)
-	got, err = ap.Get(bg, b.ID)
+	got, err = ap.Get(orgOf(f), b.ID)
 	require.NoError(t, err)
 	require.NotNil(t, got.GrantsUntil, "positive control: live grants have an end")
 	_, err = pool.Exec(bg, "UPDATE access_grant SET expires_at = now() - interval '1 second' WHERE approval_id = $1", b.ID)
 	require.NoError(t, err)
-	got, err = ap.Get(bg, b.ID)
+	got, err = ap.Get(orgOf(f), b.ID)
 	require.NoError(t, err)
 	assert.Nil(t, got.GrantsUntil, "expired grants only: no end")
 }

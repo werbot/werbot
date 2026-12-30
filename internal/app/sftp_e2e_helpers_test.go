@@ -202,7 +202,7 @@ func (e sftpEnv) sftpSessions(t *testing.T, n int) []uuid.UUID {
 	t.Helper()
 	var ids []uuid.UUID
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		rows, err := e.pool.Query(context.Background(), `SELECT id FROM session WHERE resource_id = $1
+		rows, err := e.sys.Query(context.Background(), `SELECT id FROM session WHERE resource_id = $1
 			AND command = 'internal:sftp' AND ended_at IS NOT NULL ORDER BY started_at`, e.srv)
 		require.NoError(c, err)
 		ids, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])

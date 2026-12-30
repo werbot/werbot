@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/werbot/werbot/sdk/sdktest/testca"
 )
 
 // resolveTo makes every DNS name resolve to the IPv4 address ip (and no
@@ -101,8 +103,8 @@ func TestSinkDialRefusesSpecial(t *testing.T) {
 }
 
 func TestSinkIgnoresProxyEnv(t *testing.T) {
-	ca := newCA(t)
-	leaf, _ := ca.issue(t, x509.ExtKeyUsageServerAuth)
+	ca := testca.New(t)
+	leaf, _ := ca.Issue(t, x509.ExtKeyUsageServerAuth)
 	var hits atomic.Int32
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
@@ -133,7 +135,7 @@ func TestSinkIgnoresProxyEnv(t *testing.T) {
 	t.Setenv("NO_PROXY", "")
 	resolveTo(t, netip.MustParseAddr("127.0.0.1"))
 
-	if err := post(t, ca.pem, strings.Replace(srv.URL, "127.0.0.1", "sink.werbot.test", 1)); err != nil {
+	if err := post(t, ca.PEM, strings.Replace(srv.URL, "127.0.0.1", "sink.werbot.test", 1)); err != nil {
 		t.Fatalf("Deliver: %v", err)
 	}
 	if hits.Load() != 1 || proxied.Load() != 0 {
@@ -144,8 +146,8 @@ func TestSinkIgnoresProxyEnv(t *testing.T) {
 // TestHTTPClientPolicy: a redirect is the 3xx answer, a foreign CA fails,
 // each request uses a new connection.
 func TestHTTPClientPolicy(t *testing.T) {
-	ca := newCA(t)
-	leaf, _ := ca.issue(t, x509.ExtKeyUsageServerAuth)
+	ca := testca.New(t)
+	leaf, _ := ca.Issue(t, x509.ExtKeyUsageServerAuth)
 	var mu sync.Mutex
 	hits, conns := 0, map[string]bool{}
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -157,7 +159,7 @@ func TestHTTPClientPolicy(t *testing.T) {
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{leaf}}
 	srv.StartTLS()
 	defer srv.Close()
-	c, err := HTTPClient(ca.pem, 15*time.Second)
+	c, err := HTTPClient(ca.PEM, 15*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,10 +175,31 @@ func TestHTTPClientPolicy(t *testing.T) {
 	if hits != 2 || len(conns) != 2 {
 		t.Fatalf("hits %d over %d connections, want 2 over 2", hits, len(conns))
 	}
-	if err := post(t, newCA(t).pem, srv.URL); err == nil {
+	if err := post(t, testca.New(t).PEM, srv.URL); err == nil {
 		t.Fatal("a foreign CA was accepted")
 	}
 	if _, err := HTTPClient("junk", time.Second); err == nil || err.Error() != "ca_pem holds no certificate" {
 		t.Fatalf("HTTPClient(junk) = %v", err)
+	}
+}
+
+// TestHTTPClientHeaderLimit: a sink that answers with headers without an end costs
+// 64 KiB, not the 10 MiB that net/http reads by default.
+func TestHTTPClientHeaderLimit(t *testing.T) {
+	ca := testca.New(t)
+	leaf, _ := ca.Issue(t, x509.ExtKeyUsageServerAuth)
+	size := 60 << 10
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Filler", strings.Repeat("a", size))
+	}))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{leaf}}
+	srv.StartTLS()
+	defer srv.Close()
+	if err := post(t, ca.PEM, srv.URL); err != nil {
+		t.Fatalf("60 KiB: %v", err)
+	}
+	size = 65 << 10
+	if err := post(t, ca.PEM, srv.URL); err == nil || !strings.Contains(err.Error(), "exceeded 65536 bytes") {
+		t.Fatalf("65 KiB: %v, want the limit", err)
 	}
 }

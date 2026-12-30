@@ -46,14 +46,14 @@ func (e chatEnv) refused(t *testing.T, err error, name string) {
 func TestHostDecideChannelRequiresChatApprove(t *testing.T) {
 	e := newChatEnv(t)
 	ap := e.svc.Approvals()
-	e.refused(t, ap.Decide(bg, e.a.ID, e.f.AdminID, sdk.VoteApprove, "ok", "slack"), "chat_approve off")
+	e.refused(t, ap.Decide(orgOf(e.f), e.a.ID, e.f.AdminID, sdk.VoteApprove, "ok", "slack"), "chat_approve off")
 
 	setPolicy(t, e.pool, e.policy, "chat_approve = true")
 	other := e.f.ApprovalPolicy(t, e.pool, "prod-2", access.ModeManual, onResource(e.f.ResourceID), allUsers, noOne)
-	e.refused(t, ap.Decide(bg, e.a.ID, e.f.AdminID, sdk.VoteApprove, "ok", "slack"), "one matching manual policy without it")
+	e.refused(t, ap.Decide(orgOf(e.f), e.a.ID, e.f.AdminID, sdk.VoteApprove, "ok", "slack"), "one matching manual policy without it")
 
 	setPolicy(t, e.pool, other, "chat_approve = true")
-	require.NoError(t, ap.Decide(bg, e.a.ID, e.f.AdminID, sdk.VoteApprove, "ok", "slack"), "every matching manual policy allows it")
+	require.NoError(t, ap.Decide(orgOf(e.f), e.a.ID, e.f.AdminID, sdk.VoteApprove, "ok", "slack"), "every matching manual policy allows it")
 	assert.Equal(t, access.StatusApproved, status(t, e.pool, e.a.ID))
 	assert.Equal(t, []voteRow{{e.f.AdminID, 0, sdk.VoteApprove, "slack", "ok"}}, votes(t, e.pool, e.a.ID))
 	var via string
@@ -67,8 +67,8 @@ func TestHostDecideChannelRequiresChatApprove(t *testing.T) {
 func TestHostDecideChannelManagerDeny(t *testing.T) {
 	e := newChatEnv(t)
 	ap := e.svc.Approvals()
-	e.refused(t, ap.Decide(bg, e.a.ID, e.f.OwnerID, sdk.VoteDeny, "", "slack"), "owner deny through slack")
-	require.NoError(t, ap.Decide(bg, e.a.ID, e.f.OwnerID, sdk.VoteDeny, "", "jira"), "positive control: the same deny from no channel")
+	e.refused(t, ap.Decide(orgOf(e.f), e.a.ID, e.f.OwnerID, sdk.VoteDeny, "", "slack"), "owner deny through slack")
+	require.NoError(t, ap.Decide(orgOf(e.f), e.a.ID, e.f.OwnerID, sdk.VoteDeny, "", "jira"), "positive control: the same deny from no channel")
 	assert.Equal(t, access.StatusDenied, status(t, e.pool, e.a.ID))
 }
 
@@ -77,12 +77,12 @@ func TestHostDecideRejectsUIVia(t *testing.T) {
 	setPolicy(t, e.pool, e.policy, "chat_approve = true")
 	ap := e.svc.Approvals()
 	for _, via := range []string{sdk.ViaUI, sdk.ViaOnCall} {
-		err := ap.Decide(bg, e.a.ID, e.f.AdminID, sdk.VoteApprove, "", via)
+		err := ap.Decide(orgOf(e.f), e.a.ID, e.f.AdminID, sdk.VoteApprove, "", via)
 		require.ErrorIs(t, err, sdk.ErrInvalidArgument, via)
 		assert.ErrorContains(t, err, `via "`+via+`" is reserved`)
 	}
 	assert.Empty(t, votes(t, e.pool, e.a.ID))
-	require.NoError(t, ap.Decide(bg, e.a.ID, e.f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: a channel via")
+	require.NoError(t, ap.Decide(orgOf(e.f), e.a.ID, e.f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: a channel via")
 }
 
 // A via that is no registered channel keeps the stage-30 behaviour: chat
@@ -90,8 +90,8 @@ func TestHostDecideRejectsUIVia(t *testing.T) {
 func TestHostDecideOtherVia(t *testing.T) {
 	e := newChatEnv(t)
 	ap := e.svc.Approvals()
-	e.refused(t, ap.Decide(bg, e.a.ID, e.f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: slack is gated")
-	require.NoError(t, ap.Decide(bg, e.a.ID, e.f.AdminID, sdk.VoteApprove, "ok", "jira"))
+	e.refused(t, ap.Decide(orgOf(e.f), e.a.ID, e.f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: slack is gated")
+	require.NoError(t, ap.Decide(orgOf(e.f), e.a.ID, e.f.AdminID, sdk.VoteApprove, "ok", "jira"))
 	assert.Equal(t, []voteRow{{e.f.AdminID, 0, sdk.VoteApprove, "jira", "ok"}}, votes(t, e.pool, e.a.ID))
 }
 
@@ -103,12 +103,12 @@ func TestChatApproveNotEligible(t *testing.T) {
 	admin2 := dbtest.User(t, e.pool, e.f.OrgID, principal.RoleAdmin)
 	disable(t, e.pool, e.f.OrgID, admin2)
 	for name, user := range map[string]uuid.UUID{"not an approver": e.f.OtherMemberID, "requester": e.f.MemberID, "disabled": admin2} {
-		err := ap.Decide(bg, e.a.ID, user, sdk.VoteApprove, "", "slack")
+		err := ap.Decide(orgOf(e.f), e.a.ID, user, sdk.VoteApprove, "", "slack")
 		require.ErrorIs(t, err, sdk.ErrNotEligible, name)
 		assert.ErrorContains(t, err, "you cannot decide this request", name)
 	}
 	assert.Empty(t, votes(t, e.pool, e.a.ID))
-	require.NoError(t, ap.Decide(bg, e.a.ID, e.f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: an approver")
+	require.NoError(t, ap.Decide(orgOf(e.f), e.a.ID, e.f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: an approver")
 }
 
 // A module's vote in tx through a channel kind is gated the same way.

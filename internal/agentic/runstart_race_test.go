@@ -5,42 +5,44 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
 // A token exchange that starts a run while a revoke of its subject session
 // is in flight (the session revoked and its runs ended, not yet committed)
 // waits for the revoke and then refuses: no run stays running on a revoked
-// session.
+// session. The revoke runs in the member's organization transaction, as
+// RevokeCLISession does.
 func TestStartRunWaitsForSubjectRevoke(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	a, err := svc.EnsureAgent(bg, f.OrgID, f.MemberID, "claude")
 	require.NoError(t, err)
 	session := f.MCPSession(t, pool, f.MemberID, a.ID)
 
-	revoke, err := pool.Begin(bg)
-	require.NoError(t, err)
-	defer revoke.Rollback(bg) //nolint:errcheck // a no-op after Commit
-	_, err = revoke.Exec(bg, "UPDATE cli_session SET revoked_at = now() WHERE id = $1", session)
-	require.NoError(t, err)
-	require.NoError(t, svc.EndSessionRuns(bg, revoke, []uuid.UUID{session}, "revoked"))
-
 	done := make(chan error, 1)
-	go func() {
-		_, err := svc.StartRun(bg, a, "werbot-agent", "", &session)
-		done <- err
-	}()
-	require.Eventually(t, func() bool { return len(done) > 0 || lockWaits(t, pool) > 0 },
-		10*time.Second, 10*time.Millisecond, "the exchange ends or waits on a row lock")
-	require.NoError(t, revoke.Commit(bg))
+	require.NoError(t, dbx.InOrg(bg, pool, f.OrgID, f.MemberID, func(revoke pgx.Tx) error {
+		_, err := revoke.Exec(bg, "UPDATE cli_session SET revoked_at = now() WHERE id = $1", session)
+		require.NoError(t, err)
+		require.NoError(t, svc.EndSessionRuns(bg, revoke, []uuid.UUID{session}, "revoked"))
+		go func() {
+			_, err := svc.StartRun(bg, a, "werbot-agent", "", &session)
+			done <- err
+		}()
+		waitStart(t, pool, done, "the exchange ends or waits on a row lock")
+		return nil
+	}))
 
 	assert.ErrorIs(t, <-done, apperr.ErrUnauthenticated, "the exchange sees the revoked session")
-	assert.Zero(t, running(t, pool, session), "no run stays running on a revoked session")
+	assert.Zero(t, running(t, sys, session), "no run stays running on a revoked session")
 }
 
 // A freeze in flight (the agent locked FOR UPDATE, then its sessions
@@ -50,15 +52,16 @@ func TestStartRunWaitsForSubjectRevoke(t *testing.T) {
 // frozen.
 func TestStartRunWaitsForAgentFreeze(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	a, err := svc.EnsureAgent(bg, f.OrgID, f.MemberID, "claude")
 	require.NoError(t, err)
 	session := f.MCPSession(t, pool, f.MemberID, a.ID)
-	err = freezeDuring(t, svc, pool, a.ID, session, func() error {
+	err = freezeDuring(t, svc, pool, f.OrgID, a.ID, session, func() error {
 		_, err := svc.StartRun(bg, a, "werbot-agent", "", &session)
 		return err
 	})
 	assert.ErrorIs(t, err, apperr.ErrPermissionDenied, "the exchange sees the agent frozen")
-	assert.Zero(t, running(t, pool, session), "no run stays running on a revoked session")
+	assert.Zero(t, running(t, sys, session), "no run stays running on a revoked session")
 }
 
 // The same freeze while an MCP client's first call opens the run of its
@@ -67,49 +70,55 @@ func TestStartRunWaitsForAgentFreeze(t *testing.T) {
 // session revoked.
 func TestRunForSessionWaitsForAgentFreeze(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent, session := mcpSession(t, pool, f)
-	err := freezeDuring(t, svc, pool, agent, session, func() error {
+	err := freezeDuring(t, svc, pool, f.OrgID, agent, session, func() error {
 		_, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 		return err
 	})
 	assert.ErrorIs(t, err, apperr.ErrUnauthenticated, "the call sees the session revoked")
-	assert.Zero(t, running(t, pool, session), "no run stays running on a revoked session")
+	assert.Zero(t, running(t, sys, session), "no run stays running on a revoked session")
 }
 
-// freezeDuring runs start while a freeze of agent is in flight: the agent
-// locked FOR UPDATE first, then session revoked, its runs ended and the
-// agent frozen, as FreezeAgentTx orders them. The freeze must not deadlock;
-// it returns start's error.
-func freezeDuring(t *testing.T, svc *agentic.Service, pool *pgxpool.Pool, agent, session uuid.UUID, start func() error) error {
+// freezeDuring runs start while a freeze of agent is in flight in the
+// organization's transaction, as FreezeAgentTx runs in its caller's: the
+// agent locked FOR UPDATE first, then session revoked, its runs ended and
+// the agent frozen, as FreezeAgentTx orders them. The freeze must not
+// deadlock; it returns start's error.
+func freezeDuring(t *testing.T, svc *agentic.Service, pool *pgxpool.Pool, org, agent, session uuid.UUID, start func() error) error {
 	t.Helper()
-	freeze, err := pool.Begin(bg)
-	require.NoError(t, err)
-	defer freeze.Rollback(bg) //nolint:errcheck // a no-op after Commit
-	_, err = freeze.Exec(bg, "SELECT 1 FROM agent WHERE id = $1 FOR UPDATE", agent)
-	require.NoError(t, err)
-
 	done := make(chan error, 1)
-	go func() { done <- start() }()
-	require.Eventually(t, func() bool { return len(done) > 0 || lockWaits(t, pool) > 0 },
-		10*time.Second, 10*time.Millisecond, "the start ends or waits on a row lock")
-	_, err = freeze.Exec(bg, "UPDATE cli_session SET revoked_at = now() WHERE id = $1", session)
-	require.NoError(t, err, "the freeze revokes the session without a deadlock")
-	require.NoError(t, svc.EndSessionRuns(bg, freeze, []uuid.UUID{session}, "agent_frozen"))
-	_, err = freeze.Exec(bg, "UPDATE agent SET status = 'frozen' WHERE id = $1", agent)
-	require.NoError(t, err)
-	require.NoError(t, freeze.Commit(bg))
+	require.NoError(t, dbx.InOrg(bg, pool, org, uuid.Nil, func(freeze pgx.Tx) error {
+		_, err := freeze.Exec(bg, "SELECT 1 FROM agent WHERE id = $1 FOR UPDATE", agent)
+		require.NoError(t, err)
+		go func() { done <- start() }()
+		waitStart(t, pool, done, "the start ends or waits on a row lock")
+		_, err = freeze.Exec(bg, "UPDATE cli_session SET revoked_at = now() WHERE id = $1", session)
+		require.NoError(t, err, "the freeze revokes the session without a deadlock")
+		require.NoError(t, svc.EndSessionRuns(bg, freeze, []uuid.UUID{session}, "agent_frozen"))
+		_, err = freeze.Exec(bg, "UPDATE agent SET status = 'frozen' WHERE id = $1", agent)
+		return err
+	}))
 	return <-done
 }
 
-// running counts the running runs opened by session.
-func running(t *testing.T, pool *pgxpool.Pool, session uuid.UUID) (n int) {
+// waitStart waits until the start ends (done) or waits on a row lock.
+func waitStart(t *testing.T, pool *pgxpool.Pool, done chan error, msg string) {
 	t.Helper()
-	require.NoError(t, pool.QueryRow(bg, "SELECT count(*) FROM agent_run WHERE cli_session_id = $1 AND status = 'running'",
+	login := dbtest.LoginPool(t, pool)
+	require.Eventually(t, func() bool { return len(done) > 0 || lockWaits(t, login) > 0 }, 10*time.Second, 10*time.Millisecond, msg)
+}
+
+// running counts the running runs opened by session.
+func running(t *testing.T, sys *pgxpool.Pool, session uuid.UUID) (n int) {
+	t.Helper()
+	require.NoError(t, sys.QueryRow(bg, "SELECT count(*) FROM agent_run WHERE cli_session_id = $1 AND status = 'running'",
 		session).Scan(&n))
 	return n
 }
 
-// lockWaits counts the backends of the test database waiting on a lock.
+// lockWaits counts the backends of the test database waiting on a lock; pool
+// is a dbtest.LoginPool, which sees the wait events of the app connections.
 func lockWaits(t *testing.T, pool *pgxpool.Pool) (n int) {
 	t.Helper()
 	require.NoError(t, pool.QueryRow(bg, `SELECT count(*) FROM pg_stat_activity

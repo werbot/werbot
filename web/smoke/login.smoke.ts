@@ -10,8 +10,10 @@ test('login page renders on a fresh install', async ({ page, request }) => {
 		});
 		expect(setup.ok()).toBe(true);
 	}
+	// the email first; the password field comes with the second step
 	await page.goto('/login');
-	await expect(page.locator('input[type="email"]')).toBeVisible();
+	await page.locator('input[type="email"]').fill('smoke@example.com');
+	await page.locator('button[type="submit"]').click();
 	await expect(page.locator('input[type="password"]')).toBeVisible();
 	await expect(page.locator('button[type="submit"]')).toBeVisible();
 });

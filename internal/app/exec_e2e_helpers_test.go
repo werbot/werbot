@@ -57,9 +57,9 @@ func (s *stack) addAdmin(t *testing.T, login string) jitClients {
 	t.Helper()
 	ctx := context.Background()
 	var org uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT org_id FROM membership WHERE user_id = $1", s.alice).Scan(&org))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT org_id FROM membership WHERE user_id = $1", s.alice).Scan(&org))
 	id := dbtest.User(t, s.pool, org, principal.RoleAdmin)
-	_, err := s.pool.Exec(ctx, `UPDATE users SET login = $2, email = $2 || '@example.com',
+	_, err := s.sys.Exec(ctx, `UPDATE users SET login = $2, email = $2 || '@example.com',
 		password_hash = (SELECT password_hash FROM users WHERE login = 'alice') WHERE id = $1`, id, login)
 	require.NoError(t, err)
 	return signIn(t, s.url, login+"@example.com")
@@ -123,7 +123,7 @@ func (s *stack) pendingCommand(t *testing.T) string {
 	t.Helper()
 	var id string
 	require.Eventually(t, func() bool {
-		err := s.pool.QueryRow(context.Background(),
+		err := s.sys.QueryRow(context.Background(),
 			"SELECT id::text FROM approval WHERE kind = 'command' AND status = 'pending'").Scan(&id)
 		return err == nil
 	}, 5*time.Second, 50*time.Millisecond)

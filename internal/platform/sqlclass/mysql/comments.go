@@ -32,22 +32,19 @@ func next(sql string, i int) int {
 // literal holding /*M! changes too; such a text is opaque (conditional).
 func mariaComments(sql string) string {
 	var b strings.Builder
-	for {
-		i := strings.Index(sql, "/*M!")
-		if j := strings.Index(sql, "/*m!"); j >= 0 && (i < 0 || j < i) {
-			i = j
+	done := 0 // sql[:done] is in b
+	for i := strings.Index(sql, "/*"); i >= 0; i = next(sql, i) {
+		if rest := sql[i+2:]; strings.HasPrefix(rest, "M!") || strings.HasPrefix(rest, "m!") {
+			b.WriteString(sql[done:i])
+			b.WriteString("/*!")
+			done = len(sql) - len(trimVersion(rest[2:]))
 		}
-		if i < 0 {
-			if b.Len() == 0 {
-				return sql
-			}
-			b.WriteString(sql)
-			return b.String()
-		}
-		b.WriteString(sql[:i])
-		b.WriteString("/*!")
-		sql = trimVersion(sql[i+4:])
 	}
+	if done == 0 {
+		return sql
+	}
+	b.WriteString(sql[done:])
+	return b.String()
 }
 
 // trimVersion drops the version of a MariaDB comment: at most 6 digits.

@@ -71,8 +71,8 @@ func TestL1(t *testing.T) {
 		fmt.Sprintf("%s, %d ended, %d finished", s.Took.Round(time.Second), s.Ended, s.Finished), s.OK)
 	v := verifyAll(t, st, s.Sessions)
 	Report(t, "L1", "recordings verified", fmt.Sprintf("all %d", *sessions), fmt.Sprint(v), v == *sessions)
-	reportRSS(t, "L1", all, "gw1", GatewayBudget)
-	reportRSS(t, "L1", all, "gw2", GatewayBudget)
+	reportRSS(t, "L1", all, "gw1", SSHBudget)
+	reportRSS(t, "L1", all, "gw2", SSHBudget)
 	reportRSS(t, "L1", all, "server1", ServerBudget)
 	reportRSS(t, "L1", all, "server2", ServerBudget)
 	reportPG(t, "L1", all)
@@ -133,8 +133,8 @@ func killServer1(ctx context.Context, st *cluster.Stand, server2 string, delay t
 }
 
 // TestL4: *sessions idle sessions, half on gw1 and half on gw2 (2 500 each by
-// default), held for *idle: gateway RSS within budget in every sample (10 §10.1,
-// 2 500 -> 840 MB), and the gateways listen only on SSH and HTTP.
+// default), held for *idle: gateway RSS within budget in every sample (SSHBudget,
+// 2 500 -> 1.6 GB), and the gateways listen only on SSH and HTTP.
 func TestL4(t *testing.T) {
 	needStand(t)
 	_, setOutput := useTarget(t)
@@ -154,8 +154,8 @@ func TestL4(t *testing.T) {
 		result, pass := activeRow(all, gw, want)
 		Report(t, "L4", gw+" peak sessions_active", fmt.Sprint(want), result, pass)
 	}
-	reportRSS(t, "L4", all, "gw1", GatewayBudget)
-	reportRSS(t, "L4", all, "gw2", GatewayBudget)
+	reportRSS(t, "L4", all, "gw1", SSHBudget)
+	reportRSS(t, "L4", all, "gw2", SSHBudget)
 	Report(t, "L4", "errors", "reference", fmt.Sprint(failed(t, res)), true)
 	want := []uint16{2222, 9090} // an unused entrance does not listen (10 §10.1)
 	for _, gw := range []string{"gw1", "gw2"} {

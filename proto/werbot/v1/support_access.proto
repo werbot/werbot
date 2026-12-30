@@ -1,0 +1,159 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "werbot/v1/user.proto";
+
+// Support access: an instance admin works in an organization of somebody else
+// for a short time. An owner of the organization approves each request; only an
+// emergency access starts at once, and the owners are told by email. The access
+// ends by itself.
+service SupportAccessService {
+  // Asks for access to an organization; for instance admins with a second
+  // factor that is fresh. The owners get an email and have 12 hours to decide.
+  // NotFound when there is no such organization, AlreadyExists while another
+  // request of the caller to it is open. FailedPrecondition when the caller is
+  // a member of it, has no second factor, belongs to no organization of their
+  // own except ones that are being deleted, or is disabled in an organization,
+  // and when the organization is about to be deleted. ResourceExhausted after
+  // 5 tries of the caller to one organization within an hour; a try that is
+  // refused can count too.
+  //
+  // With emergency the access starts now, for an hour at most. It is
+  // FailedPrecondition when the organization has turned it off
+  // (OrgSettings.support_emergency_access), when no owner can get an email, and
+  // for 24 hours after the start of the last emergency access and after a
+  // denial by an owner. In the last two cases the message starts with "possible
+  // again at <time>: ", the time in the form 2026-01-02T15:04:05Z.
+  rpc RequestAccess(RequestAccessRequest) returns (RequestAccessResponse);
+  // Lists 200 requests, the open ones first and then the newest: those to the
+  // caller's organization, for owners and admins, or with mine those of the
+  // caller to every organization.
+  rpc ListRequests(SupportAccessServiceListRequestsRequest) returns (SupportAccessServiceListRequestsResponse);
+  // Returns a request to the caller's organization, for owners and admins, or
+  // one that the caller made.
+  rpc GetRequest(SupportAccessServiceGetRequestRequest) returns (SupportAccessServiceGetRequestResponse);
+  // Starts the access that a pending request asks for. This method, DenyRequest
+  // and RevokeAccess are for owners. They need a fresh second factor when the
+  // caller has one or the organization requires one.
+  rpc ApproveRequest(ApproveRequestRequest) returns (ApproveRequestResponse);
+  // Refuses a pending request. No emergency access to the organization can
+  // start in the next 24 hours.
+  rpc DenyRequest(DenyRequestRequest) returns (DenyRequestResponse);
+  // Ends an active access and its sessions at once.
+  rpc RevokeAccess(RevokeAccessRequest) returns (RevokeAccessResponse);
+  // Ends the caller's own access and its sessions at once, or takes back the
+  // caller's own pending request. It works in every state of both organizations,
+  // without a second factor and also when the caller is no instance admin any
+  // more. FailedPrecondition when the access or the request is over already,
+  // NotFound for the request of somebody else.
+  rpc EndAccess(EndAccessRequest) returns (EndAccessResponse);
+}
+
+message SupportAccessRequest {
+  string id = 1;
+  string org_id = 2;
+  // Empty in the answers to ApproveRequest, DenyRequest, RevokeAccess and EndAccess.
+  string org_name = 3;
+  // The person who asks; empty once the account is deleted.
+  string requested_by = 4;
+  // Name and login, "Sam Smith (sam)". It stays when the account is deleted.
+  string requester_name = 5;
+  // Only for instance admins; else empty.
+  string requester_email = 6;
+  string reason = 7;
+  string ticket = 8;
+  Role role = 9;
+  google.protobuf.Duration duration = 10;
+  // Started without an owner's approval.
+  bool emergency = 11;
+  // "pending", "active", "denied", "expired" (nobody decided in time, or taken
+  // back), "revoked" (by an owner) or "ended" (by the person, by its time, or
+  // because the person may not support any more).
+  string status = 12;
+  // The owner who approved or denied; only in the organization itself, else empty.
+  string decided_by = 13;
+  google.protobuf.Timestamp decided_at = 14;
+  google.protobuf.Timestamp started_at = 15;
+  // Until when an owner can decide; once the access has started, when it ends
+  // or has ended.
+  google.protobuf.Timestamp expires_at = 16;
+  google.protobuf.Timestamp created_at = 17;
+  // At least one owner did not get the email about the request.
+  bool mail_failed = 18;
+  // Name of the parent organization at the time of the request, when an admin
+  // of that MSP asks; empty: support of the installation.
+  string msp_name = 19;
+}
+
+message RequestAccessRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+  // The owners read it.
+  string reason = 2 [(buf.validate.field).string = {min_len: 10, max_len: 1000}];
+  // A reference such as a ticket number; may be empty.
+  string ticket = 3 [(buf.validate.field).string.max_len = 256];
+  // ROLE_ADMIN or ROLE_MEMBER.
+  Role role = 4 [(buf.validate.field).enum = {in: [2, 3]}];
+  // 15m to 4h; at most 1h for an emergency access.
+  google.protobuf.Duration duration = 5 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).duration = {
+      gte: {seconds: 900}
+      lte: {seconds: 14400}
+    }
+  ];
+  bool emergency = 6;
+}
+message RequestAccessResponse {
+  SupportAccessRequest request = 1;
+}
+
+message SupportAccessServiceListRequestsRequest {
+  // The caller's own requests to every organization.
+  bool mine = 1;
+  // A status of SupportAccessRequest; empty: all.
+  string status = 2 [(buf.validate.field).string = {
+    in: ["", "pending", "active", "denied", "expired", "revoked", "ended"]
+  }];
+}
+message SupportAccessServiceListRequestsResponse {
+  // The pending and active ones first, each part with the newest first.
+  repeated SupportAccessRequest requests = 1;
+}
+
+message SupportAccessServiceGetRequestRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message SupportAccessServiceGetRequestResponse {
+  SupportAccessRequest request = 1;
+}
+
+message ApproveRequestRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message ApproveRequestResponse {
+  SupportAccessRequest request = 1;
+}
+
+message DenyRequestRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message DenyRequestResponse {
+  SupportAccessRequest request = 1;
+}
+
+message RevokeAccessRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message RevokeAccessResponse {
+  SupportAccessRequest request = 1;
+}
+
+message EndAccessRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message EndAccessResponse {
+  SupportAccessRequest request = 1;
+}

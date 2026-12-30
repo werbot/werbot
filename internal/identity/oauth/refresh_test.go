@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity/oauth"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // newSession logs the member in over the loopback flow: the first tokens.
@@ -155,9 +156,10 @@ func TestRefreshParallelLoser(t *testing.T) {
 	for i := range results {
 		wg.Go(func() { results[i] = refresh(t, s, r1.RefreshToken) })
 	}
+	login := dbtest.LoginPool(t, s.pool) // sees the wait events of the app connections
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+		require.NoError(t, login.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n))
 		return n == 2
 	}, 10*time.Second, 10*time.Millisecond)

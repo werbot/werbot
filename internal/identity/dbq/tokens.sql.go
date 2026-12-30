@@ -75,6 +75,42 @@ func (q *Queries) CreateOneTimeToken(ctx context.Context, arg CreateOneTimeToken
 	return err
 }
 
+const getTokenOrg = `-- name: GetTokenOrg :one
+SELECT org_id FROM one_time_token
+WHERE token_hash = $1 AND kind = $2 AND used_at IS NULL AND expires_at > now()
+`
+
+type GetTokenOrgParams struct {
+	TokenHash []byte
+	Kind      string
+}
+
+// The organization of a live token, without spending it.
+func (q *Queries) GetTokenOrg(ctx context.Context, arg GetTokenOrgParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getTokenOrg, arg.TokenHash, arg.Kind)
+	var org_id *uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
+const getTokenUser = `-- name: GetTokenUser :one
+SELECT user_id FROM one_time_token
+WHERE token_hash = $1 AND kind = $2 AND used_at IS NULL AND expires_at > now()
+`
+
+type GetTokenUserParams struct {
+	TokenHash []byte
+	Kind      string
+}
+
+// The user of a live token (NULL for an invitation), without spending it.
+func (q *Queries) GetTokenUser(ctx context.Context, arg GetTokenUserParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getTokenUser, arg.TokenHash, arg.Kind)
+	var user_id *uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const listInvites = `-- name: ListInvites :many
 SELECT email::text, role::text, expires_at FROM one_time_token
 WHERE org_id = $1::uuid AND kind = 'invite' AND used_at IS NULL AND expires_at > now()
@@ -107,12 +143,19 @@ func (q *Queries) ListInvites(ctx context.Context, orgID uuid.UUID) ([]ListInvit
 	return items, nil
 }
 
-const voidPasswordResetTokens = `-- name: VoidPasswordResetTokens :exec
+const voidUserTokens = `-- name: VoidUserTokens :exec
 UPDATE one_time_token SET used_at = now()
-WHERE user_id = $1::uuid AND kind = 'password_reset' AND used_at IS NULL
+WHERE user_id = $1::uuid AND kind = $2 AND used_at IS NULL AND ($3::uuid IS NULL OR org_id = $3)
 `
 
-func (q *Queries) VoidPasswordResetTokens(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, voidPasswordResetTokens, userID)
+type VoidUserTokensParams struct {
+	UserID uuid.UUID
+	Kind   string
+	OrgID  *uuid.UUID
+}
+
+// With org_id only those of that organization.
+func (q *Queries) VoidUserTokens(ctx context.Context, arg VoidUserTokensParams) error {
+	_, err := q.db.Exec(ctx, voidUserTokens, arg.UserID, arg.Kind, arg.OrgID)
 	return err
 }

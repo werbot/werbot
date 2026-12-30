@@ -21,9 +21,10 @@ const insertApproval = `INSERT INTO approval (org_id, kind, requester_user_id, r
 	VALUES ($1, 'access', $2, $3, %s, now() + interval '1 hour')`
 
 func TestMigrations10(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)
@@ -83,46 +84,49 @@ func TestMigrations10(t *testing.T) {
 
 func TestAccessGrantCrossOrgRejected(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
 
-	_, err := pool.Exec(ctx, "INSERT INTO access_grant (org_id, user_id, resource_id, expires_at) VALUES ($1, $2, $3, now())",
+	_, err := sys.Exec(ctx, "INSERT INTO access_grant (org_id, user_id, resource_id, expires_at) VALUES ($1, $2, $3, now())",
 		a.OrgID, a.MemberID, b.ResourceID)
 	pgCode(t, err, "23503")
-	_, err = pool.Exec(ctx, "INSERT INTO access_grant (org_id, user_id, resource_id, expires_at) VALUES ($1, $2, $3, now())",
+	_, err = sys.Exec(ctx, "INSERT INTO access_grant (org_id, user_id, resource_id, expires_at) VALUES ($1, $2, $3, now())",
 		a.OrgID, b.MemberID, a.ResourceID)
 	pgCode(t, err, "23503")
 
 	a.Grant(t, pool, a.MemberID, a.ResourceID, time.Hour)
-	_, err = pool.Exec(ctx, fmtApproval("'pending'"), a.OrgID, a.MemberID, a.ResourceID)
+	_, err = sys.Exec(ctx, fmtApproval("'pending'"), a.OrgID, a.MemberID, a.ResourceID)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", a.OrgID, a.MemberID)
+	_, err = sys.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", a.OrgID, a.MemberID)
 	require.NoError(t, err)
-	assertCount(t, pool, "access_grant", a.OrgID, 0)
-	assertCount(t, pool, "approval", a.OrgID, 0)
+	assertCount(t, sys, "access_grant", a.OrgID, 0)
+	assertCount(t, sys, "approval", a.OrgID, 0)
 }
 
 func TestApprovalKeepsHistoryOnResourceDelete(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	f.Grant(t, pool, f.MemberID, f.ResourceID, time.Hour)
-	_, err := pool.Exec(ctx, fmtApproval("'approved'"), f.OrgID, f.MemberID, f.ResourceID)
+	_, err := sys.Exec(ctx, fmtApproval("'approved'"), f.OrgID, f.MemberID, f.ResourceID)
 	require.NoError(t, err)
 
-	_, err = pool.Exec(ctx, "DELETE FROM resource WHERE id = $1", f.ResourceID)
+	_, err = sys.Exec(ctx, "DELETE FROM resource WHERE id = $1", f.ResourceID)
 	require.NoError(t, err)
 
 	var resourceID *uuid.UUID
 	var org uuid.UUID
-	require.NoError(t, pool.QueryRow(ctx, "SELECT resource_id, org_id FROM approval WHERE org_id = $1", f.OrgID).Scan(&resourceID, &org))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT resource_id, org_id FROM approval WHERE org_id = $1", f.OrgID).Scan(&resourceID, &org))
 	assert.Nil(t, resourceID)
 	assert.Equal(t, f.OrgID, org)
-	assertCount(t, pool, "access_grant", f.OrgID, 0)
+	assertCount(t, sys, "access_grant", f.OrgID, 0)
 }
 
 func TestJITTablesNotifyOrgChanged(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	conn, err := pool.Acquire(ctx)
@@ -133,16 +137,16 @@ func TestJITTablesNotifyOrgChanged(t *testing.T) {
 
 	// no notification: approval_policy and approval are not part of the snapshot
 	f.ApprovalPolicy(t, pool, "p", "manual", `{}`, `{}`, `{}`)
-	_, err = pool.Exec(ctx, fmtApproval("'pending'"), f.OrgID, f.MemberID, f.ResourceID)
+	_, err = sys.Exec(ctx, fmtApproval("'pending'"), f.OrgID, f.MemberID, f.ResourceID)
 	require.NoError(t, err)
 
 	grant := f.Grant(t, pool, f.MemberID, f.ResourceID, time.Hour)
-	_, err = pool.Exec(ctx, "UPDATE access_grant SET revoked_at = now() WHERE id = $1", grant)
+	_, err = sys.Exec(ctx, "UPDATE access_grant SET revoked_at = now() WHERE id = $1", grant)
 	require.NoError(t, err)
 	lock := f.Lock(t, pool, "all_agents", nil)
-	_, err = pool.Exec(ctx, "DELETE FROM lock WHERE id = $1", lock)
+	_, err = sys.Exec(ctx, "DELETE FROM lock WHERE id = $1", lock)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, "UPDATE org_setting SET lock_mode = 'strict' WHERE org_id = $1", f.OrgID)
+	_, err = sys.Exec(ctx, "UPDATE org_setting SET lock_mode = 'strict' WHERE org_id = $1", f.OrgID)
 	require.NoError(t, err)
 
 	// a second organization marks the end: notifications arrive in commit order

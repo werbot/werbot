@@ -96,8 +96,10 @@ func runExec(ctx context.Context, p *Pipeline, s *Session, c Connector, out *exe
 }
 
 // openWeb opens r and finds the connector of its session; a type without
-// one aborts the session as ErrUnsupportedType.
+// one aborts the session as ErrUnsupportedType. A drain waits until ctx ends:
+// the caller cancels it after it closed its stream, or the client is gone.
 func openWeb(ctx context.Context, p *Pipeline, r OpenRequest) (*Session, Connector, error) {
+	context.AfterFunc(ctx, p.active.front())
 	s, err := p.Open(ctx, r)
 	if err != nil {
 		return nil, nil, err

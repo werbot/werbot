@@ -12,7 +12,7 @@ import (
 )
 
 // Command approval limits: how far back Connect resends decisions, and how
-// many decisions one stream queues before the hub closes it.
+// many control messages one stream queues before it reads them from the database.
 const (
 	ApprovalResendWindow = 10 * time.Minute
 	ControlQueueSize     = 64
@@ -88,8 +88,8 @@ func (h *Handler) GetApproval(ctx context.Context, req *connect.Request[gatewayv
 
 // ApprovalDecided queues the approval of payload "<instance_id>:<approval_id>"
 // on that instance's streams on this replica; malformed payloads are logged
-// and dropped. It never blocks the listener: a full queue closes the stream
-// with "overflow", and the reconnected gateway gets the decision resent.
+// and dropped. It never blocks the listener: a stream with a full queue sends
+// all decisions again (resend).
 func (h *Hub) ApprovalDecided(payload string) {
 	inst, id, ok := h.parsePayload("approval_decided", payload)
 	h.mu.Lock()

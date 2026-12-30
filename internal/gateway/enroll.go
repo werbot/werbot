@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -30,6 +31,7 @@ type state struct {
 	GatewayID  uuid.UUID `json:"gateway_id"`
 	InstanceID uuid.UUID `json:"instance_id"`
 	TunnelURL  string    `json:"tunnel_url"`
+	OrgID      uuid.UUID `json:"org_id,omitzero"` // Config.OrgID at the enrollment
 }
 
 // ensureEnrolled returns the persisted identity, enrolling through the join token on first start.
@@ -115,6 +117,16 @@ func loadIdentity(dir string) (state, *certStore, error) {
 	return st, cs, err
 }
 
+// StoredIdentity is the instance of the identity in dataDir and the organization stored
+// with it; uuid.Nil without a readable one.
+func StoredIdentity(dataDir string) (instance, org uuid.UUID) {
+	st, _, _ := loadIdentity(dataDir) // zero when the file cannot be read
+	return st.InstanceID, st.OrgID
+}
+
+// Forget drops the identity in dataDir, so the instance enrolls again.
+func Forget(dataDir string) error { return os.Remove(filepath.Join(dataDir, stateFile)) }
+
 func enroll(ctx context.Context, cfg Config, hc *http.Client, connectors []string) (state, *certStore, error) {
 	if err := checkServerURL(cfg.ServerURL, cfg.InsecureEnroll); err != nil {
 		return state{}, nil, err
@@ -151,7 +163,7 @@ func enroll(ctx context.Context, cfg Config, hc *http.Client, connectors []strin
 	if err := verifyClientCert([]byte(m.GetCertPem()), caPool); err != nil {
 		return state{}, nil, fmt.Errorf("enroll: %w", err)
 	}
-	st := state{TunnelURL: m.GetTunnelUrl()}
+	st := state{TunnelURL: m.GetTunnelUrl(), OrgID: cfg.OrgID}
 	if st.GatewayID, err = uuid.Parse(m.GetGatewayId()); err != nil {
 		return state{}, nil, errors.New("enroll: invalid gateway_id in response")
 	}
@@ -191,3 +203,31 @@ func enroll(ctx context.Context, cfg Config, hc *http.Client, connectors []strin
 	}
 	return st, cs, nil
 }
+
+// errNoIdentity means dataDir has never held a complete identity.
+var errNoIdentity = errors.New("no instance identity")
+
+// identityError reports why dataDir holds no usable instance identity: none was saved,
+// its gateway.json is corrupt, or its client certificate does not load or has expired.
+// nil means enrolled.
+func identityError(dataDir string) error {
+	if _, err := os.Stat(filepath.Join(dataDir, stateFile)); err != nil {
+		return errNoIdentity
+	}
+	st, cs, err := loadIdentity(dataDir)
+	if err != nil {
+		return err
+	}
+	if st.GatewayID == uuid.Nil || st.InstanceID == uuid.Nil {
+		return fmt.Errorf("%s has no gateway_id or instance_id", stateFile)
+	}
+	if exp := cs.Leaf().NotAfter; !time.Now().Before(exp) {
+		return fmt.Errorf("gateway certificate expired at %s", exp.UTC().Format(time.RFC3339))
+	}
+	return nil
+}
+
+// Enrolled reports whether dataDir holds a usable instance identity: a corrupt
+// gateway.json or an expired or unloadable certificate counts as not enrolled, so the
+// instance enrolls again.
+func Enrolled(dataDir string) bool { return identityError(dataDir) == nil }

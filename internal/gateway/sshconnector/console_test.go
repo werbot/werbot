@@ -65,12 +65,14 @@ func TestConsoleExecNoPTYStdinClosed(t *testing.T) {
 	}
 }
 
-// Ctrl-C during a line sends INT to it; the prompt shows 128 + 2.
+// Ctrl-C during a line sends INT to it; the prompt shows 128 + 2. The program of
+// the line itself writes what the test waits for: a shell that is about to start
+// a program catches INT and forgets it.
 func TestConsoleInterruptSignals(t *testing.T) {
 	tg, _ := consoleTarget(t)
 	user, out, _, _ := startConsole(t.Context(), t, consoleSession(t, tg))
 	waitPrompt(t, out)
-	typeLine(t, user, out, "echo started; sleep 30", "started\r\n")
+	typeLine(t, user, out, "tail -f app/a.txt", "file text\r\n")
 	_, err := user.Write([]byte{0x03})
 	require.NoError(t, err)
 	waitEvent(t, tg, "signal:INT")

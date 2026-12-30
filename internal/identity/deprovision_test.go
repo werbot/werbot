@@ -44,8 +44,8 @@ func (f *fakeDeps) deps() DeprovisionDeps {
 	return DeprovisionDeps{
 		RevokeAccess: func(_ context.Context, tx pgx.Tx, o, u uuid.UUID) error { return call("access", tx, o, u, "") },
 		EndAgentRuns: func(_ context.Context, tx pgx.Tx, o, u uuid.UUID) error { return call("runs", tx, o, u, "") },
-		TerminateSessions: func(_ context.Context, tx pgx.Tx, o, u uuid.UUID, r string) error {
-			return call("terminate", tx, o, u, r)
+		TerminateSessions: func(_ context.Context, tx pgx.Tx, o, u uuid.UUID, r string) (int, int, error) {
+			return 3, 1, call("terminate", tx, o, u, r)
 		},
 	}
 }
@@ -154,13 +154,18 @@ func TestDeprovisionAtomic(t *testing.T) {
 	}
 }
 
-// TestDeprovisionIdempotent: a disabled member is deprovisioned once.
+// TestDeprovisionIdempotent: a disabled member is asked for what is left, and as nothing is,
+// not a row of acme or of other changes. TestDeprovisionTwice (internal/app) has the same
+// with the real services.
 func TestDeprovisionIdempotent(t *testing.T) {
 	s := newDeprovStand(t)
 	require.NoError(t, s.deprovision(s.bob, ReasonSCIM, "scim:idp-1"))
 	require.Len(t, s.deps.calls, 3, "positive control")
+	b := busyStand{sys: dbtest.SystemPool(t, s.pool)}
+	before := [2]string{b.rows(t, s.org), b.rows(t, s.other)}
 	require.NoError(t, s.deprovision(s.bob, ReasonSSF, "ssf:stream-1"))
-	assert.Len(t, s.deps.calls, 3, "no dependency called again")
+	assert.Len(t, s.deps.calls, 6, "every dependency looks for something left")
+	assert.Equal(t, before, [2]string{b.rows(t, s.org), b.rows(t, s.other)})
 	assert.Len(t, s.events("member.deprovision"), 1)
 	disabled, _, _, _ := s.state("deprovision")
 	assert.Equal(t, "scim", disabled, "the first reason stays")
@@ -272,6 +277,6 @@ func TestRevokeSessions(t *testing.T) {
 	assert.Equal(t, []any{"", 0, 1, 2}, []any{disabled, cookies, other, cli})
 	require.Len(t, s.deps.calls, 1, "neither access nor runs")
 	assert.Equal(t, depCall{name: "terminate", tx: s.deps.calls[0].tx, org: s.org, user: s.bob, reason: "idp"}, s.deps.calls[0])
-	assert.Equal(t, []map[string]any{{"reason": "idp"}}, s.events("member.sessions.revoke"))
+	assert.Equal(t, []map[string]any{{"reason": "idp", "sessions": 3.0, "gateway_away": 1.0}}, s.events("member.sessions.revoke"))
 	require.ErrorIs(t, revoke(uuid.New()), apperr.ErrNotFound)
 }

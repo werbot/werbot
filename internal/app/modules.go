@@ -13,19 +13,23 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/cli"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/gateway"
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/license"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/tunnel"
+	"github.com/werbot/werbot/internal/usage"
 	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/web"
 )
@@ -36,6 +40,9 @@ type Options struct {
 	// LicenseKeys are the trusted license issuer keys by kid; nil means
 	// license.IssuerKeys.
 	LicenseKeys map[string]ed25519.PublicKey
+	// OrgPlans is the source of organization plans, whatever a module adds;
+	// nil means the one a module adds, if any.
+	OrgPlans sdk.OrgPlans
 }
 
 // RunWithOptions is Run with opts.
@@ -60,6 +67,10 @@ func uiFS() fs.FS {
 func loadLicenses(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, s *services, keys map[string]ed25519.PublicKey, logger *slog.Logger) error {
 	s.Licenses = system.NewLicenses(system.LicenseConfig{Pool: pool, Keys: keys, Emails: emailQueue{s, s.Box},
 		WebURL: cfg.WebURL, Logger: logger})
+	s.Limits.SetCloud(func() bool {
+		enforce, _ := s.Licenses.Grant(string(sdk.FeatureCloud))
+		return enforce
+	})
 	return s.Licenses.Load(ctx)
 }
 
@@ -77,8 +88,8 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 	if s.MCP.keys != nil {
 		signJWT = s.MCP.keys.SignJWT
 	}
-	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
-		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, Agents: s.Agents, WebURL: s.OIDC.WebURL,
+	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Keys: s.Keys, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
+		Grant: s.Licenses.Grant, Held: func() bool { return s.hold.held() }, Plans: s.Plans, Limits: s.Limits, Subscribe: subs.add, Identity: s.Identity, Support: s.Support, Connectors: s.Connectors, Access: s.Access, Agents: s.Agents, WebURL: s.OIDC.WebURL,
 		AuditSinks: s.SinkKinds, SignJWT: signJWT, Issuer: s.MCP.issuer, Credentials: s.Credential, KeyStores: s.registries.KeyStores,
 		Locks: s.registries.Locks, Recordings: s.Recordings.ModuleStore(), KeyStoreInUse: s.Identity.KeyStoreInUse,
 		Policy: s.Policy, History: s.Sessions, Audit: s.Audit, AuditRetention: retention, SafeHTTPAllow: allow}, mods)
@@ -89,26 +100,20 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 	return host, s.newJobs(pool, logger)
 }
 
-// startBackground starts the River client of s, the background work of the
-// licensed modules and the license reloader, before any request is served.
-// The reloader reports every change since the state host.Start acted on, a
-// license set before it ran included. River
-// does not run on ctx (cancelling it aborts running jobs; serve stops it).
-// A module that cannot start fails the server (an operator sees it at once),
-// with River stopped again. On a license change module work starts or stops
-// and every snapshot is resent (the gateways' grants); every other reload
-// (NOTIFY, hourly) retries a module whose start failed since. Leaders stop
-// with pctx; nothing waits for one that ignores it (the host logs it after
-// 10s). The channel closes when the reloader ended.
+// startBackground starts the license reloader and, behind s.hold, the work of
+// startWork, before any request is served. ctx ends when serve begins to stop. The
+// reloader reports every change since the state that was loaded before the modules
+// started, a license set before it ran included. On a license change every cached
+// plan is dropped (its source may depend on the license, which is loaded by then),
+// module work starts or stops and every snapshot is resent (the gateways' grants);
+// every other reload (NOTIFY, hourly) retries a module whose start failed since.
+// The host starts no module work before startWork did. The channel closes when the
+// reloader ended.
 func startBackground(ctx, pctx context.Context, host *hostmodules.Host, s *services, hub *tunnel.Hub) (<-chan struct{}, error) {
-	if err := s.Jobs.Start(context.WithoutCancel(ctx)); err != nil {
+	since := s.Licenses.Current()
+	host.Attach(s.Jobs)
+	if err := s.hold.start(ctx, func() error { return startWork(ctx, pctx, host, s) }); err != nil {
 		return nil, err
-	}
-	since := s.Licenses.Current() // the state host.Start acts on: Run reports every later change
-	if err := host.Start(pctx, s.Jobs); err != nil {
-		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		return nil, errors.Join(err, s.Jobs.Stop(sctx))
 	}
 	done := make(chan struct{})
 	go func() {
@@ -118,11 +123,30 @@ func startBackground(ctx, pctx context.Context, host *hostmodules.Host, s *servi
 				host.Retry(ctx)
 				return
 			}
+			s.Plans.InvalidateAll()
 			host.Apply(ctx)
 			hub.OrgChanged("*")
 		})
 	}()
 	return done, nil
+}
+
+// startWork starts the River client of s and the background work of the licensed
+// modules. River does not run on ctx (cancelling it aborts running jobs; serve
+// stops it). A module that cannot start fails the server (an operator sees it at
+// once), with River stopped again. Leaders stop with pctx; nothing waits for one
+// that ignores it (the host logs it after 10s).
+func startWork(ctx, pctx context.Context, host *hostmodules.Host, s *services) error {
+	s.Sessions.JobsStart()
+	if err := s.Jobs.Start(context.WithoutCancel(ctx)); err != nil {
+		return err
+	}
+	if err := host.Start(pctx, s.Jobs); err != nil {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return errors.Join(err, s.Jobs.Stop(sctx))
+	}
+	return nil
 }
 
 // initGatewayModules runs InitGateway of mods for the gateway of gcfg: their
@@ -138,17 +162,21 @@ func initGatewayModules(ctx context.Context, gcfg *gateway.Config, mods []sdk.Mo
 	return err
 }
 
-// snapshotLicense is the license part of a snapshot: the grant of every
-// feature of the license, or nil without one (no grants on the gateways).
-func snapshotLicense(l *system.Licenses) *gatewayv1.LicenseGrants {
-	st := l.Current()
-	if st.Status == license.StatusNone {
+// snapshotLicense is the license part of a snapshot of orgID: the features
+// known to this server that its pools may use, by the license and the plan of
+// orgID, or nil when there are none, as in a server without the module host
+// (tests): the gateways then grant nothing.
+func (s *services) snapshotLicense(ctx context.Context, orgID uuid.UUID) *gatewayv1.LicenseGrants {
+	if s.modules == nil {
 		return nil
 	}
-	out := &gatewayv1.LicenseGrants{Grants: make(map[string]*gatewayv1.Grant, len(st.Payload.Features))}
-	for _, f := range st.Payload.Features {
-		enforce, configure := st.Grant(f)
-		out.Grants[f] = &gatewayv1.Grant{Enforce: enforce, Configure: configure}
+	grants := s.modules.Grants(ctx, orgID)
+	if len(grants) == 0 {
+		return nil
+	}
+	out := &gatewayv1.LicenseGrants{Grants: make(map[string]*gatewayv1.Grant, len(grants))}
+	for f, g := range grants {
+		out.Grants[string(f)] = &gatewayv1.Grant{Enforce: g.Enforce, Configure: g.Configure}
 	}
 	return out
 }
@@ -158,6 +186,47 @@ func snapshotLicense(l *system.Licenses) *gatewayv1.LicenseGrants {
 func (s *services) llmConfigured(ctx context.Context, orgID uuid.UUID) (bool, error) {
 	set, err := s.Identity.Settings(ctx, orgID)
 	return set.LLMConfigured(), err
+}
+
+// orgPlan is system.Config.OrgPlan: the features, plan, limits and usage of
+// an organization. It reads s.modules at call time. With a source of plans a
+// license feature this server does not know is in no grant and is dropped.
+func (s *services) orgPlan(pool *pgxpool.Pool, uses *usage.Service) func(context.Context, uuid.UUID, bool) (system.OrgPlan, error) {
+	return func(ctx context.Context, orgID uuid.UUID, details bool) (system.OrgPlan, error) {
+		var out system.OrgPlan
+		if s.Plans.HasSource() { // without one the license decides alone
+			out.Granted = map[string]bool{}
+			for f := range s.modules.Grants(ctx, orgID) {
+				out.Granted[string(f)] = true
+			}
+		}
+		plan, _ := s.Plans.Get(ctx, orgID) // unknown: the zero plan
+		out.Name, out.State = plan.Name, string(plan.State)
+		if !details {
+			return out, nil
+		}
+		return out, s.orgNumbers(ctx, pool, uses, orgID, &out)
+	}
+}
+
+// orgNumbers adds to out the limits of orgID and who was active in the window
+// of the limits.
+func (s *services) orgNumbers(ctx context.Context, pool *pgxpool.Pool, uses *usage.Service, orgID uuid.UUID, out *system.OrgPlan) error {
+	org := s.Limits.For(ctx, orgID) // before the transaction
+	now := time.Now()
+	return dbx.InOrgReadOnly(ctx, pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
+		values, err := org.Values(ctx, tx)
+		if err != nil {
+			return err
+		}
+		out.Limits = make(map[string]int64, len(values))
+		for l, v := range values {
+			out.Limits[string(l)] = v
+		}
+		c, err := usage.Active(ctx, tx, orgID, uses.Since(now), now)
+		out.Usage = &werbotv1.UsageCounts{Humans: c.Humans, Agents: c.Agents}
+		return err
+	})
 }
 
 // maskText runs the modules' text maskers over the text of an LLM request

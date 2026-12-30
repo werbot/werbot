@@ -224,11 +224,12 @@ func requirePending(t *testing.T, a *cluster.Agent, resource, text string) dbque
 	return res
 }
 
-// requireQueryDenied polls a read on resource for settle until the gateway
-// refuses it: the warm session may still answer until the new snapshot
-// closes it. A tool error is retried, never taken for the refusal; the
-// poll ends well inside the run's resource cache (mcpserver.ResourceCacheTTL),
-// after which db_query no longer finds the resource at all.
+// requireQueryDenied polls a read on resource for settle until it is refused:
+// the warm session may still answer until the new snapshot closes it. The
+// refusal is the status denied or, once the run's resource cache
+// (mcpserver.ResourceCacheTTL) is renewed, the exact error of a resource that
+// is not in the agent's list; any other tool error is retried, never taken
+// for the refusal.
 func requireQueryDenied(t *testing.T, a *cluster.Agent, resource string) {
 	t.Helper()
 	var last string
@@ -236,7 +237,7 @@ func requireQueryDenied(t *testing.T, a *cluster.Agent, resource string) {
 		res, err := a.Query(t.Context(), mcpserver.DBQueryInput{Resource: resource, Query: dbTargets[resource].health})
 		if err != nil {
 			last = "tool error: " + err.Error()
-			return false
+			return err.Error() == "resource "+resource+" not found"
 		}
 		last = res.Status + ": " + res.Message
 		return res.Status == "denied"

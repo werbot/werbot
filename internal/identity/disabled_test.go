@@ -49,6 +49,7 @@ func TestDisabledMemberEntryPoints(t *testing.T) {
 		"Membership":       func() error { _, err := s.svc.Membership(ctx, org, alice); return err },
 		"LookupSSHKey":     func() error { _, err := s.svc.LookupSSHKey(ctx, org, k.FingerprintSHA256); return err },
 		"LookupLogin":      func() error { _, err := s.svc.LookupLogin(ctx, org, "alice"); return err },
+		"LookupUser":       func() error { _, err := s.svc.LookupUser(ctx, org, alice); return err },
 		"AuthenticateCert": func() error { _, err := s.svc.AuthenticateCert(ctx, org, cert); return err },
 	}
 	for name, f := range lookups {
@@ -121,13 +122,17 @@ func TestListMembersShowsDisabled(t *testing.T) {
 	seedUser(t, pool, org, "alice", principal.RoleOwner)
 	bob := seedUser(t, pool, org, "bob", principal.RoleMember)
 	ctx, _ := loginCtx(t, svc, "alice")
-	ids, err := svc.DisabledMembers(ctx, org)
+	ids, err := svc.DisabledMembers(ctx, org, []uuid.UUID{bob})
 	require.NoError(t, err)
 	require.Empty(t, ids, "positive control")
 	disable(t, pool, org, bob)
-	ids, err = svc.DisabledMembers(ctx, org)
+	ids, err = svc.DisabledMembers(ctx, org, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []uuid.UUID{bob}, ids)
+	stranger := seedUser(t, pool, seedOrg(t, pool, "Other"), "stranger", principal.RoleMember)
+	ids, err = svc.DisabledMembers(ctx, org, []uuid.UUID{stranger, bob, stranger})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uuid.UUID{bob, stranger}, ids, "a member of another organization is none here")
 
 	members, _, err := svc.ListMembers(ctx)
 	require.NoError(t, err)
@@ -183,7 +188,7 @@ func TestCreateSessionRefusesDisabled(t *testing.T) {
 	ctx := context.Background()
 	open := func(orgID uuid.UUID) error {
 		return dbx.System(ctx, pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
-			_, err := svc.createSession(ctx, newStore(tx), p.UserID, orgID, "ua")
+			_, err := svc.createSession(ctx, newStore(tx), p.UserID, orgID, false, "ua")
 			return err
 		})
 	}

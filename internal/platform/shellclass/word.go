@@ -1,6 +1,7 @@
 package shellclass
 
 import (
+	"bytes"
 	"path"
 	"slices"
 	"strings"
@@ -138,33 +139,30 @@ func dquoteUnescape(s string) string {
 	return out.String()
 }
 
-// isGlob reports an active *, ?, a [ closed later, or a brace pattern.
+// isGlob reports an active *, ?, a [ closed later, or a brace pattern. It looks at every
+// byte a fixed number of times, as a word may be as long as the command.
 func isGlob(text, active []byte) bool {
-	for i, c := range active {
-		switch c {
-		case '*', '?':
-			return true
-		case '[':
-			if slices.Contains(text[i+1:], ']') {
-				return true
-			}
-		case '{':
-			if brace(text[i+1:], active[i+1:]) {
-				return true
-			}
-		}
-	}
-	return false
+	open := bytes.IndexByte(active, '[')
+	return bytes.ContainsAny(active, "*?") || open >= 0 && bytes.IndexByte(text[open:], ']') > 0 || brace(text, active)
 }
 
-// brace reports an active "}" with "," or ".." before it.
+// brace reports an active "{" and the next active "}" with "," or ".." between them. Of
+// several "{" before one "}" the first decides: it has all between them that the others have.
 func brace(text, active []byte) bool {
-	end := slices.Index(active, '}')
-	if end < 0 {
-		return false
+	for {
+		from := bytes.IndexByte(active, '{')
+		if from < 0 {
+			return false
+		}
+		n := bytes.IndexByte(active[from:], '}')
+		if n < 0 {
+			return false
+		}
+		if inner := text[from : from+n]; bytes.IndexByte(inner, ',') >= 0 || bytes.Contains(inner, []byte("..")) {
+			return true
+		}
+		text, active = text[from+n:], active[from+n:]
 	}
-	inner := string(text[:end])
-	return strings.Contains(inner, ",") || strings.Contains(inner, "..")
 }
 
 // systemDirs hold binaries that are named by their base name.
@@ -182,7 +180,7 @@ func normalizeName(s string) string {
 // and a binary in a system directory reduced to its base name. Other paths
 // are returned as they are; "" means the name is not literal.
 func Normalize(argv0 string) string {
-	f, ok := parse(argv0, 0)
+	f, _, ok := parse(argv0, 0)
 	if !ok {
 		return ""
 	}

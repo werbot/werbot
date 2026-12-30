@@ -52,7 +52,8 @@ type Link struct {
 
 // IdPStore is what the login routes and idp.recheck need of the store.
 type IdPStore interface { //nolint:revive // name fixed by contract
-	// Get returns the IdP id of any organization with its secret opened.
+	// Get returns the IdP id of any organization with its secret opened; without
+	// the secret, beside the error, when that fails.
 	Get(ctx context.Context, id uuid.UUID) (IdP, error)
 	// Lookup returns the user linked to subject at idpID of orgID; ok false without a link.
 	Lookup(ctx context.Context, orgID, idpID uuid.UUID, subject string) (userID uuid.UUID, ok bool, err error)
@@ -60,8 +61,10 @@ type IdPStore interface { //nolint:revive // name fixed by contract
 	Link(ctx context.Context, tx pgx.Tx, l Link) error
 	// StaleLinks claims links with a refresh token not checked for olderThan,
 	// oldest first: each is returned to one caller, then waits olderThan again.
+	// The links returned beside an error are claimed too and to be checked.
 	StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]Link, error)
-	// UserStaleLinks claims the links of userID in orgID with a refresh token not checked for olderThan.
+	// UserStaleLinks claims the links of userID in orgID with a refresh token not checked for olderThan,
+	// as StaleLinks does.
 	UserStaleLinks(ctx context.Context, orgID, userID uuid.UUID, olderThan time.Duration) ([]Link, error)
 	// UpdateLink records a check at checkedAt; refresh nil keeps the token, "" drops it.
 	UpdateLink(ctx context.Context, l Link, refresh *string, checkedAt time.Time) error

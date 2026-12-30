@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // The gateway side of MFA challenges: TOTP codes, status, resend and age.
@@ -51,6 +52,7 @@ func TestVerifyChallengeTOTP(t *testing.T) {
 // attempt is refused, even with a valid code, and the challenge is denied.
 func TestVerifyChallengeTOTPLimit(t *testing.T) {
 	e := newChallengeEnv(t)
+	dbtest.OneRateWindow(t, e.pool)
 	ctx := context.Background()
 	secret := e.f.TOTP(t, e.pool, e.svc.cfg.Box, e.p.UserID)
 	step := currentStep()

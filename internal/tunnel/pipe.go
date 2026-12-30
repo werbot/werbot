@@ -13,6 +13,7 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/gen/gateway/v1/gatewayv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/httpserver"
 )
 
 // Stream limits: one received message, one sent data frame and the window
@@ -31,11 +32,14 @@ func inWindow(cols, rows int) bool {
 // Pipe is one browser stream: Read returns data, a window size when cols
 // > 0 or a moderator command or event when cmd != nil; a close by the other
 // side is an error with a CloseReason() string method. Close is idempotent.
+// Read calls f of OnTaken, which is set before the first Read, for each report
+// of the gateway that the session took n more bytes of the input.
 type Pipe interface {
 	Read() (data []byte, cols, rows int, cmd *gatewayv1.ModeratorCommand, err error)
 	Write(p []byte) error
 	Resize(cols, rows int) error
 	Command(c *gatewayv1.ModeratorCommand) error
+	OnTaken(f func(n uint32))
 	Close(reason string) error
 }
 
@@ -61,7 +65,7 @@ func (h *Handler) mountStream(mux *http.ServeMux) {
 	stream := connect.NewBidiStreamHandler(gatewayv1connect.TunnelServiceStreamProcedure, h.Stream,
 		connect.WithReadMaxBytes(streamReadMaxBytes), connect.WithInterceptors(validate.NewInterceptor()),
 		connect.WithSchema(gatewayv1.File_gateway_v1_tunnel_proto.Services().ByName("TunnelService").Methods().ByName("Stream")))
-	mux.Handle(gatewayv1connect.TunnelServiceStreamProcedure, h.mtls(stream))
+	mux.Handle(gatewayv1connect.TunnelServiceStreamProcedure, h.mtls(httpserver.KeepWriter(stream)))
 }
 
 // Stream bridges a browser stream: the first frame opens it with a ticket,
@@ -82,7 +86,8 @@ func (h *Handler) Stream(ctx context.Context, st *tunnelStream) error {
 	if err != nil {
 		return err
 	}
-	return apperr.ToConnect(h.d.Relay.Bridge(ctx, g, id, &streamPipe{recv: st.Receive, send: st.Send}))
+	p := &streamPipe{recv: st.Receive, send: st.Send, limit: httpserver.CloseLimiter(ctx)}
+	return apperr.ToConnect(h.d.Relay.Bridge(ctx, g, id, p))
 }
 
 // streamPipe is the Pipe of a Stream; sends are serialized, a close frame
@@ -90,6 +95,8 @@ func (h *Handler) Stream(ctx context.Context, st *tunnelStream) error {
 type streamPipe struct {
 	recv   func() (*gatewayv1.StreamRequest, error)
 	send   func(*gatewayv1.StreamResponse) error
+	limit  func() // called by Close: the stream ends within httpserver.CloseLimit; nil: no limit
+	taken  func(n uint32)
 	mu     sync.Mutex
 	closed bool
 }
@@ -113,6 +120,10 @@ func (p *streamPipe) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, erro
 			}
 		case *gatewayv1.StreamFrame_Moderator:
 			return nil, 0, 0, f.Moderator, nil
+		case *gatewayv1.StreamFrame_InputTaken:
+			if p.taken != nil {
+				p.taken(f.InputTaken)
+			}
 		case *gatewayv1.StreamFrame_Close:
 			return nil, 0, 0, nil, CloseError{Reason: f.Close.GetReason()}
 		}
@@ -140,7 +151,12 @@ func (p *streamPipe) Command(c *gatewayv1.ModeratorCommand) error {
 	return p.sendFrame(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Moderator{Moderator: c}}, false)
 }
 
+func (p *streamPipe) OnTaken(f func(n uint32)) { p.taken = f }
+
 func (p *streamPipe) Close(reason string) error {
+	if p.limit != nil {
+		p.limit() // before sendFrame, which waits for a blocked send
+	}
 	err := p.sendFrame(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Close{Close: &gatewayv1.StreamClose{Reason: reason}}}, true)
 	if errors.Is(err, errPipeClosed) {
 		return nil

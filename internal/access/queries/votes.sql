@@ -1,10 +1,16 @@
 -- name: LockApproval :one
 -- The approval locked for a vote, whether it is past its deadline or the
--- deadline of its step, and the time, all in database time.
+-- deadline of its step, and the time, all in database time. The membership of the
+-- requester comes before the approval: the grant of the vote refers to it, and the end
+-- of a membership takes the approvals along. Without it there is no row.
+WITH requester AS MATERIALIZED (
+    SELECT m.user_id FROM membership m JOIN approval a ON a.org_id = m.org_id AND a.requester_user_id = m.user_id
+    WHERE a.id = @id AND a.org_id = @org_id FOR KEY SHARE OF m)
 SELECT sqlc.embed(approval), approval.expires_at <= now() AS overdue,
     coalesce(approval.step_deadline <= now(), false)::bool AS step_overdue, now()::timestamptz AS now
-FROM approval WHERE id = @id AND org_id = @org_id
-FOR UPDATE;
+FROM requester JOIN approval ON approval.requester_user_id = requester.user_id
+WHERE approval.id = @id AND approval.org_id = @org_id
+FOR UPDATE OF approval;
 
 -- name: InsertVote :execrows
 -- One vote per user and approval: a second one inserts nothing.
@@ -21,10 +27,12 @@ WHERE v.org_id = @org_id AND v.approval_id = ANY(@approval_ids::uuid[])
 ORDER BY v.approval_id, v.created_at, v.user_id;
 
 -- name: ListApproversOf :many
--- The approvers modules added to approval_ids who are enabled members.
+-- The approvers modules added to approval_ids who are enabled members, never
+-- support.
 SELECT a.approval_id, a.step, a.user_id
 FROM approval_approver a
 JOIN membership m ON m.org_id = a.org_id AND m.user_id = a.user_id AND m.disabled_at IS NULL
+    AND m.support_request_id IS NULL
 WHERE a.org_id = @org_id AND a.approval_id = ANY(@approval_ids::uuid[])
 ORDER BY a.approval_id, a.step, a.user_id;
 
@@ -64,17 +72,23 @@ WHERE a.id = @id;
 
 -- name: SetApprovalDuration :execrows
 -- A module limits the grant of the approval to end at until, which must be
--- in the future; the vote that follows checks the status.
+-- in the future; the vote that follows checks the status. The membership of the
+-- requester comes first, as in LockApproval.
+WITH requester AS MATERIALIZED (
+    SELECT m.user_id FROM membership m JOIN approval a ON a.org_id = m.org_id AND a.requester_user_id = m.user_id
+    WHERE a.id = @id AND a.org_id = @org_id FOR KEY SHARE OF m)
 UPDATE approval SET duration = least(duration, sqlc.arg(until)::timestamptz - now())
-WHERE id = @id AND org_id = @org_id AND sqlc.arg(until)::timestamptz > now();
+FROM requester
+WHERE approval.id = @id AND approval.org_id = @org_id AND approval.requester_user_id = requester.user_id
+    AND sqlc.arg(until)::timestamptz > now();
 
 -- name: InsertApprovers :many
--- Adds the enabled members among user_ids, but the requester, to the current
--- step of the approval; returns those it added.
+-- Adds the enabled members among user_ids, but the requester and support, to
+-- the current step of the approval; returns those it added.
 INSERT INTO approval_approver (approval_id, org_id, step, user_id, source)
 SELECT a.id, a.org_id, a.step, m.user_id, @source
 FROM approval a
-JOIN membership m ON m.org_id = a.org_id AND m.disabled_at IS NULL
+JOIN membership m ON m.org_id = a.org_id AND m.disabled_at IS NULL AND m.support_request_id IS NULL
     AND m.user_id = ANY(@user_ids::uuid[]) AND m.user_id <> a.requester_user_id
 WHERE a.id = @id AND a.org_id = @org_id
 ON CONFLICT DO NOTHING

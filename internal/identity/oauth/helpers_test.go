@@ -25,6 +25,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
@@ -100,7 +101,8 @@ type stand struct {
 	p    *oauth.Provider
 	keys *oauth.Keys
 	key  *oauth.SigningKey
-	pool *pgxpool.Pool
+	app  *pgxpool.Pool // werbot_app: for a provider of the test
+	pool *pgxpool.Pool // werbot_system: raw SQL
 	srv  *httptest.Server
 	fx   dbtest.Fixture
 }
@@ -113,10 +115,11 @@ func newStand(t *testing.T) stand {
 // newAgentStand is a stand whose provider exchanges tokens through agents.
 func newAgentStand(t *testing.T, agents oauth.Agents) stand {
 	t.Helper()
-	pool, _ := dbtest.New(t)
-	keys := loadKeys(t, pool)
-	p, srv := serveProvider(t, pool, keys, agents, "")
-	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
+	keys := loadKeys(t, app)
+	p, srv := serveProvider(t, app, keys, agents, "")
+	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: seedFixture(t, pool)}
 }
 
 // loadKeys creates the built-in signing key of pool (testBox) once and loads it.
@@ -128,22 +131,36 @@ func loadKeys(t *testing.T, pool *pgxpool.Pool) *oauth.Keys {
 	return keys
 }
 
-// dbUsers is oauth.Users over the membership table (*identity.Service in the server).
+// dbUsers is oauth.Users over the membership table (*identity.Service in the
+// server), read in the organization as Service.Membership does.
 type dbUsers struct{ pool *pgxpool.Pool }
 
 func (u dbUsers) Membership(ctx context.Context, orgID, userID uuid.UUID) (string, error) {
 	var role string
-	err := u.pool.QueryRow(ctx, "SELECT role FROM membership WHERE org_id = $1 AND user_id = $2", orgID, userID).Scan(&role)
+	err := dbx.ReadInOrg(u.pool, orgID, userID, func(rd *dbx.Read) error {
+		return rd.QueryRow(ctx, "SELECT role FROM membership WHERE org_id = $1 AND user_id = $2", orgID, userID).Scan(&role)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", apperr.ErrNotFound
 	}
 	return role, err
 }
 
-// cookieAs is a browser (cookie) principal of userID.
+// seedFixture is dbtest.Seed whose users are signed in: the id of a user is
+// also the id of the browser session (cookieAs).
+func seedFixture(t *testing.T, pool *pgxpool.Pool) dbtest.Fixture {
+	t.Helper()
+	fx := dbtest.Seed(t, pool)
+	_, err := pool.Exec(context.Background(), `INSERT INTO user_session (id, token_hash, user_id, org_id, expires_at)
+		SELECT user_id, uuid_send(user_id), user_id, org_id, now() + interval '1 day' FROM membership`)
+	require.NoError(t, err)
+	return fx
+}
+
+// cookieAs is the browser (cookie) principal of userID, a user of fx.
 func cookieAs(fx dbtest.Fixture, userID uuid.UUID) principal.Principal {
 	p := fx.Principal(userID)
-	p.AuthMethod = principal.AuthMethodCookie
+	p.AuthMethod, p.SessionID = principal.AuthMethodCookie, userID
 	return p
 }
 

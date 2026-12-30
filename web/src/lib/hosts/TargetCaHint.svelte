@@ -39,6 +39,8 @@
 	}
 
 	.link {
+		display: inline-block;
+		margin-top: var(--miso-sp-08);
 		font-weight: 600;
 		color: var(--miso-txt-link);
 		text-decoration: none;

@@ -34,6 +34,24 @@ func (p *proxy) newID() uint32 {
 	}
 }
 
+// awaitRoom waits while MaxInFlight client requests await their answers; false
+// once the session is closed.
+func (p *proxy) awaitRoom() bool {
+	for {
+		p.mu.Lock()
+		full := p.inflight == MaxInFlight
+		p.mu.Unlock()
+		if !full {
+			return true
+		}
+		select {
+		case <-p.room:
+		case <-p.closed:
+			return false
+		}
+	}
+}
+
 // drain waits until every forwarded client request is answered.
 func (p *proxy) drain() error {
 	p.mu.Lock()
@@ -48,9 +66,9 @@ func (p *proxy) drain() error {
 }
 
 // checkDrained marks the session drained after the client's end once no
-// client request awaits its reply; mu is held.
+// client request awaits its reply and none is being written; mu is held.
 func (p *proxy) checkDrained() {
-	if p.clientEOF && p.inflight == 0 {
+	if p.clientEOF && p.inflight == 0 && !p.answering {
 		p.drainOne.Do(func() { close(p.drained) })
 	}
 }
@@ -78,17 +96,23 @@ func (p *proxy) fromTarget() error {
 	}
 }
 
-// answer handles the reply pk (r parsed, frame its bytes): a reply to no
-// request in flight is ErrMalformed.
-func (p *proxy) answer(pk packet, frame []byte, r response) error {
+// take takes the request that pk (r parsed) answers out of those in flight; e is
+// its line when it has one.
+func (p *proxy) take(pk packet, r response) (c *call, ok bool, e *dbproxy.Entry) {
 	p.mu.Lock()
-	c, ok := p.pending[pk.id]
+	defer p.mu.Unlock()
+	c, ok = p.pending[pk.id]
 	delete(p.pending, pk.id)
-	var e *dbproxy.Entry
 	if ok && !c.own {
 		e = p.account(c, pk.typ, r)
 	}
-	p.mu.Unlock()
+	return c, ok, e
+}
+
+// answer handles the reply pk (r parsed, frame its bytes): a reply to no
+// request in flight is ErrMalformed.
+func (p *proxy) answer(pk packet, frame []byte, r response) error {
+	c, ok, e := p.take(pk, r)
 	switch {
 	case !ok:
 		return ErrMalformed
@@ -99,6 +123,14 @@ func (p *proxy) answer(pk packet, frame []byte, r response) error {
 		p.g.Log(*e)
 	}
 	setID(frame, c.clientID)
+	p.mu.Lock()
+	p.inflight-- // before the write: a client that has the answer may send its next request
+	p.answering = true
+	p.mu.Unlock()
+	select {
+	case p.room <- struct{}{}:
+	default: // the client reader has not taken the last one yet
+	}
 	p.wmu.Lock()
 	_, err := p.client.Write(frame)
 	p.wmu.Unlock()
@@ -106,7 +138,7 @@ func (p *proxy) answer(pk packet, frame []byte, r response) error {
 		return err
 	}
 	p.mu.Lock()
-	p.inflight-- // after the write: a client that stops reading fills MaxInFlight
+	p.answering = false
 	p.checkDrained()
 	p.mu.Unlock()
 	return nil

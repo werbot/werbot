@@ -30,11 +30,11 @@ func TestHostKeyChangeNotifies(t *testing.T) {
 	}
 
 	k := newKey(t)
-	require.NoError(t, e.svc.PinHostKey(e.ctx, e.org, r.ID, k))
+	require.NoError(t, e.svc.PinHostKey(e.ctx, e.org, r.ID, k, nil))
 	assert.Equal(t, e.org.String(), next(), "first pin")
-	require.NoError(t, e.svc.PinHostKey(e.ctx, e.org, r.ID, k))
+	require.NoError(t, e.svc.PinHostKey(e.ctx, e.org, r.ID, k, nil))
 	// Postgres delivers in commit order: a notify of the repeated pin would come before the sentinel.
-	_, err = e.pool.Exec(bg, "SELECT pg_notify('werbot_org_changed', 'sentinel')")
+	_, err = e.sys.Exec(bg, "SELECT pg_notify('werbot_org_changed', 'sentinel')")
 	require.NoError(t, err)
 	assert.Equal(t, "sentinel", next(), "the same key again changes nothing")
 	require.NoError(t, e.svc.ClearHostKey(e.ctx, e.org, r.ID))

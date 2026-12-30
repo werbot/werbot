@@ -55,7 +55,7 @@ func (h *Hosts) NotifyExpiring(ctx context.Context) (int, error) {
 
 // noticeOrg queues one host_cert_expiring email to each owner and admin of
 // the organization of rows, earliest expiry first.
-func (h *Hosts) noticeOrg(ctx context.Context, st Store, tx pgx.Tx, rows []dbq.LockExpiringSSHHostsRow) error {
+func (h *Hosts) noticeOrg(ctx context.Context, st *dbq.Queries, tx pgx.Tx, rows []dbq.LockExpiringSSHHostsRow) error {
 	emails, err := st.OrgManagerEmails(ctx, rows[0].OrgID)
 	if err != nil {
 		return err

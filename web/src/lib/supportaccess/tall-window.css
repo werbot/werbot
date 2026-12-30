@@ -1,0 +1,19 @@
+/* A window that has to show all of its content at once, also with the wide fonts of some systems, takes more of the
+   height than others. `div` outweighs the rules of the Modal, whatever the order of the style sheets. */
+div.miso-modal-overlay:has(.tall-window) {
+	padding: 4vh 16px;
+}
+
+div.miso-modal:has(.tall-window) {
+	max-height: 92vh;
+}
+
+@media (max-width: 640px) {
+	div.miso-modal-overlay:has(.tall-window) {
+		padding: 8px;
+	}
+
+	div.miso-modal:has(.tall-window) {
+		max-height: 100%;
+	}
+}

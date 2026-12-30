@@ -31,14 +31,15 @@ func (s *Sinks) Test(ctx context.Context, p principal.Principal, id uuid.UUID) (
 	if err != nil {
 		return "", sinkErr(err)
 	}
-	k, err := s.kindFor(row.Kind, probe)
+	grants := s.grants(ctx, p.OrgID, row.Kind)
+	k, err := s.kindFor(grants, row.Kind, probe)
 	switch {
 	case errors.Is(err, export.ErrUnknownKind):
 		return export.ErrUnknownKind.Error(), nil
 	case err != nil:
 		return "", err
 	}
-	if err := s.deliverTest(ctx, p, k, row); err != nil {
+	if err := s.deliverTest(ctx, p, k, grants, row); err != nil {
 		return err.Error(), nil
 	}
 	return "", nil
@@ -47,8 +48,8 @@ func (s *Sinks) Test(ctx context.Context, p principal.Principal, id uuid.UUID) (
 // deliverTest binds the stored sink row to its kind k outside any
 // transaction, as a run does, and delivers one audit.test event of p in the
 // sink's format within min(k.Timeout, 60 s).
-func (s *Sinks) deliverTest(ctx context.Context, p principal.Principal, k sdk.AuditSinkKind, row dbq.GetSinkForExportRow) error {
-	sink, format, err := export.OpenRow(export.Deps{Box: s.box, Formats: s.formats, Kinds: s.kinds, License: s.license}, row)
+func (s *Sinks) deliverTest(ctx context.Context, p principal.Principal, k sdk.AuditSinkKind, grants map[sdk.Feature]sdk.Grant, row dbq.GetSinkForExportRow) error {
+	sink, format, err := export.OpenRow(ctx, export.Deps{Keys: s.keys, Formats: s.formats, Kinds: s.kinds}, grants, p.OrgID, row)
 	if err != nil {
 		return err
 	}

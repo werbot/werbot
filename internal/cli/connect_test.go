@@ -7,11 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/clientauth"
 	"github.com/werbot/werbot/internal/connectcli"
 	"github.com/werbot/werbot/internal/vnet"
 )
@@ -54,6 +57,16 @@ func TestConnectKeepsGivenFlags(t *testing.T) {
 	assert.Equal(t, "kh", got.KnownHosts)
 }
 
+// --exec and --once reach connect; --exec takes exactly one resource.
+func TestConnectExecFlags(t *testing.T) {
+	h := newHarness(t)
+	got := captureConnect(t)
+	require.NoError(t, h.run("connect", "--exec", "make test", "--once", "db"))
+	assert.Equal(t, "make test", got.Exec)
+	assert.True(t, got.Once)
+	assert.EqualError(t, h.run("connect", "--exec", "make", "db", "db"), "--exec needs exactly one http resource")
+}
+
 func TestConnectWithoutProfile(t *testing.T) {
 	h := newHarness(t)
 	h.logout(t)
@@ -82,7 +95,7 @@ func TestConnectUsesPoolWSURL(t *testing.T) {
 	assert.Equal(t, "wss://gw.example.com/v1/ssh", got.WSURL)
 	raw, err := os.ReadFile(got.KnownHosts)
 	require.NoError(t, err)
-	assert.Contains(t, string(raw), "[gw.example.com]:443 ssh-ed25519 ")
+	assert.Contains(t, string(raw), "[gw.example.com]:443,"+hostKeyName(h.srv.URL, "db")+" ssh-ed25519 ")
 }
 
 // captureVNet replaces runVNet and returns the options it was given.
@@ -127,4 +140,23 @@ func TestConnectVNetFlags(t *testing.T) {
 	assert.Equal(t, "vnet", conn.Specs[0].Resource)
 	assert.ErrorContains(t, h.run("connect", "--vnet=true"), "flag provided but not defined: -vnet")
 	assert.Nil(t, got.Profile, "connect --vnet never ran")
+}
+
+// A profile replaced by a login to another organization ends the connect link instead of a retry loop.
+func TestProfileSignerFinalWhenProfileChanged(t *testing.T) {
+	h := newHarness(t)
+	running, err := clientauth.Current(h.home, h.env.Getenv)
+	require.NoError(t, err)
+	sign := profileSigner(running, h.home)
+	_, err = sign(t.Context()) // positive control: its own certificate
+	require.NoError(t, err)
+
+	other := &clientauth.Profile{Server: running.Server, Login: "alice", UserID: running.UserID, OrgID: uuid.New(), AccessToken: "a", RefreshToken: "r", AccessExpiry: time.Now().Add(time.Hour)}
+	require.NoError(t, other.Save(h.home))
+	require.NoError(t, removeCert(h))
+	running.AccessExpiry = time.Now().Add(-time.Minute)
+	_, err = sign(t.Context())
+	require.ErrorIs(t, err, clientauth.ErrProfileChanged)
+	assert.ErrorIs(t, err, connectcli.ErrSignerFinal)
+	assert.ErrorContains(t, err, "start the command again")
 }

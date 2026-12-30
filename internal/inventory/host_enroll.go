@@ -16,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
@@ -143,10 +144,11 @@ func (h *Hosts) Enroll(ctx context.Context, in EnrollInput) (HostEnrollment, err
 	return e.out, nil
 }
 
-// prepare reads the token and the host without locks, then asks the CA for
-// its keys and the certificate while no lock is held.
+// prepare reads the token and the host in a short transaction of its own, which
+// shares the lock of the organization, then asks the CA for its keys and the
+// certificate while no lock is held.
 func (h *Hosts) prepare(ctx context.Context, e *enrollment) error {
-	err := dbx.System(ctx, h.pool, dbx.ReasonEnroll, func(tx pgx.Tx) error { return h.read(ctx, newStore(tx), e) })
+	err := dbx.System(ctx, h.pool, dbx.ReasonEnroll, func(tx pgx.Tx) error { return h.read(ctx, tx, e) })
 	if err != nil {
 		return err
 	}
@@ -158,13 +160,18 @@ func (h *Hosts) prepare(ctx context.Context, e *enrollment) error {
 }
 
 // read finds the token, its organization and the host of the key; a known
-// host keeps its serial, a new one draws one.
-func (h *Hosts) read(ctx context.Context, st Store, e *enrollment) error {
+// host keeps its serial, a new one draws one. An organization that is not active
+// is refused here too: the CA makes its keys and the data key on first use.
+func (h *Hosts) read(ctx context.Context, tx pgx.Tx, e *enrollment) error {
+	st := newStore(tx)
 	tok, err := st.FindHostJoinToken(ctx, hostTokenHash(e.in.Token))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrInvalidJoinToken
 	}
 	if err != nil {
+		return err
+	}
+	if err := orgstate.RequireActive(ctx, tx, tok.OrgID); err != nil {
 		return err
 	}
 	e.tok = dbq.LockHostJoinTokenRow(tok)
@@ -183,7 +190,7 @@ func (h *Hosts) read(ctx context.Context, st Store, e *enrollment) error {
 
 // drawSerial picks a serial no host of the organization holds, drawing
 // again once on a collision (G5).
-func (h *Hosts) drawSerial(ctx context.Context, st Store, e *enrollment) error {
+func (h *Hosts) drawSerial(ctx context.Context, st *dbq.Queries, e *enrollment) error {
 	for range 2 {
 		e.serial = h.serial()
 		taken, err := st.SSHHostSerialTaken(ctx, dbq.SSHHostSerialTakenParams{OrgID: e.tok.OrgID, CertSerial: int64(e.serial)}) //nolint:gosec // 63-bit serial

@@ -1,0 +1,6 @@
+{{define "content"}}<p>Werbot has deleted <strong>{{.org}}</strong>, because nobody used it and nobody signed in after our last letter.</p>
+<p><strong>You can restore it before {{.before}} (UTC).</strong> Sign in, open the organization and choose <strong>Restore</strong>. An owner who has three other organizations on the Free plan must first delete one of them or move it to a paid plan.</p>
+<p>After that its data is removed for good.</p>
+<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Sign in and restore</a></p>
+{{end}}
+{{define "footer"}}You get this email because you are an owner of {{.org}}.{{end}}

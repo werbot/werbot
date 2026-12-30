@@ -145,7 +145,7 @@ func TestMiddlewareStoreFailureIsUnavailable(t *testing.T) {
 	t.Cleanup(srv.Close)
 	client := werbotv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
 	c := login(t, client)
-	pool.Close() // the session lookup now fails with a store error, not "no session"
+	svc.pool.Close() // the session lookup now fails with a store error, not "no session"
 
 	_, err := client.GetSession(context.Background(), withCookie(&werbotv1.GetSessionRequest{}, c.Name, c.Value))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
@@ -182,7 +182,7 @@ func TestMiddlewareStoreFailureIsUnavailable(t *testing.T) {
 var publicMethods = map[string]bool{
 	"GetSetupState": true, "Setup": true, "Login": true, "CompleteMFA": true,
 	"RequestPasswordReset": true, "ResetPassword": true, "AcceptInvite": true, "ListIdentityProviders": true,
-	"LoginExternal": true,
+	"LoginExternal": true, "StartLogin": true, "ConfirmEmailChange": true,
 }
 
 func TestRPCRequiresSession(t *testing.T) {
@@ -218,5 +218,5 @@ func TestRPCRequiresSession(t *testing.T) {
 			checked++
 		}
 	}
-	assert.Equal(t, 26, checked)
+	assert.Equal(t, 29, checked)
 }

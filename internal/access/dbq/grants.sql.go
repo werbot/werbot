@@ -92,6 +92,24 @@ func (q *Queries) GrantForUpdate(ctx context.Context, arg GrantForUpdateParams) 
 	return i, err
 }
 
+const isPermanentMember = `-- name: IsPermanentMember :one
+SELECT EXISTS (SELECT 1 FROM membership WHERE org_id = $1 AND user_id = $2 AND disabled_at IS NULL
+    AND support_request_id IS NULL)
+`
+
+type IsPermanentMemberParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// Whether the user is an enabled member now, and not one for a time as support is.
+func (q *Queries) IsPermanentMember(ctx context.Context, arg IsPermanentMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isPermanentMember, arg.OrgID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listGrants = `-- name: ListGrants :many
 SELECT g.id, g.org_id, g.user_id, g.resource_id, g.approval_id, g.expires_at, g.break_glass, g.needs_review,
     g.revoked_at, g.created_by, g.created_at, u.login AS user_login, r.name AS resource_name

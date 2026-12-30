@@ -38,12 +38,12 @@ type cliStand struct {
 func newCLIStand(t *testing.T) cliStand {
 	t.Helper()
 	svc, pool, q := newTestService(t)
-	require.NoError(t, oauth.EnsureSigningKey(context.Background(), pool, svc.cfg.Box))
-	keys, err := oauth.LoadKeys(context.Background(), pool, svc.cfg.Box, nil)
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), svc.pool, svc.cfg.Box))
+	keys, err := oauth.LoadKeys(context.Background(), svc.pool, svc.cfg.Box, nil)
 	require.NoError(t, err)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	prov, err := oauth.New(pool, keys, svc, nil, oauth.Config{Issuer: "http://" + ln.Addr().String(), WebURL: svc.cfg.WebURL})
+	prov, err := oauth.New(svc.pool, keys, svc, nil, oauth.Config{Issuer: "http://" + ln.Addr().String(), WebURL: svc.cfg.WebURL})
 	require.NoError(t, err)
 	h := NewHandler(svc)
 	mux := http.NewServeMux()
@@ -96,8 +96,19 @@ func (s cliStand) postForm(t *testing.T, path string, form url.Values, out any) 
 	return res.StatusCode
 }
 
-// cliLogin signs userID of orgID in over the device flow: one cli_session.
+// cliLogin signs userID of orgID in over the device flow, approved in a
+// browser session that ends then: one cli_session.
 func (s cliStand) cliLogin(t *testing.T, orgID, userID uuid.UUID) cliTokens {
+	t.Helper()
+	browser := sessionOf(t, s.svc, sessionIn(t, s.svc, s.pool, userID, orgID))
+	tr := s.cliLoginAs(t, browser)
+	_, err := s.pool.Exec(context.Background(), "DELETE FROM user_session WHERE id = $1", browser.SessionID)
+	require.NoError(t, err)
+	return tr
+}
+
+// cliLoginAs is cliLogin approved in the session of browser.
+func (s cliStand) cliLoginAs(t *testing.T, browser principal.Principal) cliTokens {
 	t.Helper()
 	var dr struct {
 		DeviceCode string `json:"device_code"`
@@ -106,7 +117,6 @@ func (s cliStand) cliLogin(t *testing.T, orgID, userID uuid.UUID) cliTokens {
 	require.Equal(t, http.StatusOK, s.postForm(t, "/oauth/device_authorization", url.Values{
 		"client_id": {oauth.ClientCLI}, "scope": {"openid offline_access"}, "werbot_hostname": {"laptop"},
 	}, &dr))
-	browser := principal.Principal{UserID: userID, OrgID: orgID, AuthMethod: principal.AuthMethodCookie}
 	require.NoError(t, s.prov.ApproveDeviceCode(context.Background(), browser, dr.UserCode))
 	var tr cliTokens
 	require.Equal(t, http.StatusOK, s.postForm(t, "/oauth/token", url.Values{
@@ -120,7 +130,7 @@ func (s cliStand) asBearer(t *testing.T, token, role string) principal.Principal
 	t.Helper()
 	c, err := s.prov.VerifyAccessToken(context.Background(), token)
 	require.NoError(t, err)
-	return principal.Principal{UserID: c.UserID, OrgID: c.OrgID, Role: role, AuthMethod: principal.AuthMethodOAuth, CLISessionID: c.CLISessionID}
+	return principal.Principal{UserID: c.UserID, OrgID: c.OrgID, Role: role, AuthMethod: principal.AuthMethodOAuth, CLISessionID: c.CLISessionID, OrgState: "active"}
 }
 
 func (s cliStand) refresh(t *testing.T, token string) cliTokens {

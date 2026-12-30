@@ -178,7 +178,7 @@ func (*ListCAsRequest) Descriptor() ([]byte, []int) {
 
 type ListCAsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// user, target, host, then oauth (owners of the first organization only)
+	// user, target, host, then oauth (instance admins only)
 	Cas           []*OrgCA `protobuf:"bytes,1,rep,name=cas,proto3" json:"cas,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

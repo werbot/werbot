@@ -4,6 +4,8 @@ services:
   testdb:
     container_name: werbot-testdb
     image: postgres:18-alpine
+    # tests run side by side, in a package and across packages: 100 is too few
+    command: ["-c", "max_connections=200"]
     ports:
       - "27432:5432"
     environment:

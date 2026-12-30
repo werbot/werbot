@@ -1,0 +1,69 @@
+{{- if (.Values.kubernetes).inCluster }}
+{{- $constrained := include "werbot-gateway.constrainedRBAC" . }}
+{{- /* a ClusterRole has no namespace: its name carries the one of the release */}}
+{{- $name := printf "%s:%s" .Release.Namespace (include "werbot-gateway.fullname" .) }}
+{{- /* the resource check of the gateway reads these API groups, resources and verbs as text: keep them literal */}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name | quote }}
+  labels:
+    {{- include "werbot-gateway.labels" . | nindent 4 }}
+rules:
+{{- if $constrained }}
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["users", "uids", "userextras/werbot.io/session", "userextras/werbot.io/approval"]
+    verbs: ["impersonate:user-info"]
+  {{- with .Values.kubernetes.groups }}
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["groups"]
+    resourceNames:
+    {{- range . }}
+      - {{ . | toString | quote }}
+    {{- end }}
+    verbs: ["impersonate:user-info"]
+  {{- end }}
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs:
+    {{- range .Values.kubernetes.impersonateVerbs }}
+      - {{ printf "impersonate-on:user-info:%s" . | quote }}
+    {{- end }}
+  - nonResourceURLs: ["*"]
+    verbs: ["impersonate-on:user-info:get"]
+{{- else }}
+  - apiGroups: [""]
+    resources: ["users"]
+    verbs: ["impersonate"]
+  {{- with .Values.kubernetes.groups }}
+  - apiGroups: [""]
+    resources: ["groups"]
+    resourceNames:
+    {{- range . }}
+      - {{ . | toString | quote }}
+    {{- end }}
+    verbs: ["impersonate"]
+  {{- end }}
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["uids", "userextras/werbot.io/session", "userextras/werbot.io/approval"]
+    verbs: ["impersonate"]
+{{- end }}
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["selfsubjectaccessreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name | quote }}
+  labels:
+    {{- include "werbot-gateway.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name | quote }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "werbot-gateway.fullname" . | quote }}
+    namespace: {{ .Release.Namespace | quote }}
+{{- end }}

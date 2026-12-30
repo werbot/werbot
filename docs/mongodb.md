@@ -11,7 +11,7 @@ A resource of type `mongodb` lets a user open a normal MongoDB connection (`mong
 | `tls_mode`, `ca_pem` | `verify-full` (default), `verify-ca` or `disable`; `ca_pem` as for [PostgreSQL](databases.md#tls-to-the-database), required for `verify-ca`. |
 | `auth_db` | Database the password is checked in. Empty means `admin`. |
 | `allowed_databases` | Up to 64 globs (`path.Match` syntax, each 1 to 256 bytes) that limit the databases a client may use. Empty allows any. See [Databases](#databases). |
-| `secret_tables` | Up to 64 globs over `db.collection` (each must hold a dot, up to 255 characters). A command that reads a matching collection gets the class `secrets`. |
+| `secret_tables` | Up to 64 globs over `db.collection` (each must hold a dot, up to 255 characters). A command that reads a matching collection gets the class `secrets`. So does a command with very many or very long names, as for [databases](databases.md#requests-with-very-many-names). |
 | `username` | Database user the gateway logs in as, up to 256 bytes. Required for a `password`; empty is allowed with a `client_cert`. |
 | `agent_username` | Database user AI agents log in as, with the [agent credential](#agent-credential). Empty: agents get no access. |
 
@@ -26,7 +26,7 @@ mongosh "mongodb://127.0.0.1:27017/?directConnection=true"
 
 `werbot connect` ([connect.md](connect.md)) opens a local port for the resource. Use `directConnection=true` and no user name or password in the connection string: `saslStart`, `saslContinue` and `authenticate` are refused with code 18 (`authentication is handled by werbot; remove credentials from the connection string`) and `speculativeAuthenticate` is dropped.
 
-A driver opens several connections (monitoring, round-trip time and its pool). Each is a Werbot session with its own database login, so one MongoDB client takes several sessions (they count against `WERBOT_GATEWAY_MAX_SESSIONS`).
+A driver opens several connections (monitoring, round-trip time and its pool). Each is a Werbot session with its own database login, so one MongoDB client takes several sessions (they count against `WERBOT_GATEWAY_MAX_SESSIONS` and, for their user, against `WERBOT_GATEWAY_MAX_SESSIONS_PER_USER`, 500 by default). Past the limit the client only sees a closed connection: [where the reason stands](databases.md#too-many-connections).
 
 If the database cannot be reached or the login fails, the client's first command gets error 6 `HostUnreachable`: `werbot: connection to <resource> failed`.
 
@@ -95,4 +95,4 @@ An agent session logs in as `agent_username`. The agent baseline allows `read`; 
 
 ## Query log
 
-A `mongodb` session is recorded as a query log as in [databases.md](databases.md#query-log). A line has `kind` `command`, `db` (`$db`) and the command text, cut to 4096 bytes with `…`; `bytes` is the size of the first reply frame.
+A `mongodb` session is recorded as a query log as in [databases.md](databases.md#query-log). A line has `kind` `command`, `db` (`$db`) and the command text, cut to 4096 bytes with `…`; `bytes` is the size of the first reply frame. A command that was sent and whose reply never came has the error `no reply`; one that the gateway did not send whole has no line.

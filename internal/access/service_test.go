@@ -18,7 +18,8 @@ import (
 
 type env struct {
 	svc   *access.Service
-	pool  *pgxpool.Pool
+	app   *pgxpool.Pool // werbot_app: for a Service of the test
+	pool  *pgxpool.Pool // werbot_system: raw SQL
 	ctx   context.Context
 	org   uuid.UUID
 	owner uuid.UUID
@@ -26,11 +27,12 @@ type env struct {
 
 func setup(t *testing.T) env {
 	t.Helper()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	org := dbtest.Org(t, pool)
 	owner := dbtest.User(t, pool, org, "owner")
 	ctx := principal.With(context.Background(), principal.Principal{UserID: owner, OrgID: org, Role: "owner"})
-	return env{access.New(pool, nil, nil, access.Config{}), pool, ctx, org, owner}
+	return env{access.New(app, nil, nil, access.Config{}), app, pool, ctx, org, owner}
 }
 
 func ptr[T any](v T) *T { return &v }

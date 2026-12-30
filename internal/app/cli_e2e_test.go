@@ -5,9 +5,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"net"
+	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,6 +26,19 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
+
+// init makes the test binary werbot proxy: ssh runs it as the ProxyCommand of
+// werbot ssh (this binary's path) and of werbot ssh-config (werbot in PATH).
+func init() {
+	if len(os.Args) < 3 || os.Args[1] != "proxy" {
+		return
+	}
+	if err := cli.Run(context.Background(), os.Args[1:], os.Getenv, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "werbot:", err)
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
 
 // cliStack is a stack whose pool has an SSH address and a resource "srv"
 // bound to alice.
@@ -63,7 +75,7 @@ func TestE2ECLIDeviceLoginAndSSH(t *testing.T) {
 	s.certReady(t, home, p)
 
 	var all, alice int
-	require.NoError(t, s.pool.QueryRow(context.Background(),
+	require.NoError(t, s.sys.QueryRow(context.Background(),
 		"SELECT count(*), count(*) FILTER (WHERE user_id = $2) FROM session WHERE resource_id = $1", srv, s.alice).Scan(&all, &alice))
 	assert.Positive(t, all)
 	assert.Equal(t, all, alice, "the certificate session belongs to alice")
@@ -123,9 +135,9 @@ func TestE2EOtherOrgCertRejected(t *testing.T) {
 	_, _ = rand.Read(hash)
 	var sid uuid.UUID
 	var loginB string
-	require.NoError(t, s.pool.QueryRow(ctx, `INSERT INTO cli_session (org_id, user_id, client_id, refresh_hash, expires_at, absolute_expires_at)
+	require.NoError(t, s.sys.QueryRow(ctx, `INSERT INTO cli_session (org_id, user_id, client_id, refresh_hash, expires_at, absolute_expires_at)
 		VALUES ($1, $2, 'werbot-cli', $3, now() + interval '1 hour', now() + interval '1 day') RETURNING id`, orgB, userB, hash).Scan(&sid))
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", userB).Scan(&loginB))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", userB).Scan(&loginB))
 
 	key := newSigner(t)
 	own, err := ids.IssueUserCert(ctx, principal.Principal{OrgID: orgB, UserID: userB, CLISessionID: sid,
@@ -183,32 +195,15 @@ func TestE2ERefreshReuseRevokes(t *testing.T) {
 	require.ErrorIs(t, tokenAfter(), clientauth.ErrLoginRequired, "the old refresh token again")
 
 	var reason string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT revoke_reason FROM cli_session").Scan(&reason))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT revoke_reason FROM cli_session").Scan(&reason))
 	assert.Equal(t, "refresh_reuse", reason)
 	_, _, err = s.dial(s.gwSSH, "alice+srv", signer)
 	require.ErrorContains(t, err, "unable to authenticate")
 }
 
 func TestE2EOpenSSHConfig(t *testing.T) {
-	if _, err := exec.LookPath("ssh"); err != nil {
-		t.Skip("ssh is not in PATH")
-	}
 	s, _ := cliStack(t)
 	home, p := s.cliLogin(t, false)
 	s.certReady(t, home, p)
-	ctx, getenv := context.Background(), env(map[string]string{"WERBOT_HOME": home})
-
-	var cfg bytes.Buffer
-	require.NoError(t, cli.Run(ctx, []string{"ssh-config"}, getenv, &cfg))
-	path := filepath.Join(t.TempDir(), "ssh_config")
-	require.NoError(t, os.WriteFile(path, cfg.Bytes(), 0o600))
-	host, _, err := net.SplitHostPort(strings.TrimPrefix(s.url, "http://"))
-	require.NoError(t, err)
-	out, err := exec.CommandContext(ctx, "ssh", "-F", path, "-o", "BatchMode=yes", "srv."+host, "echo", "hi").CombinedOutput() //nolint:gosec // test temp config and loopback host
-	require.NoError(t, err, "%s\nconfig:\n%s", out, cfg.String())
-	assert.Equal(t, "hi\n", string(out))
-
-	var stdout bytes.Buffer
-	require.NoError(t, cli.Run(ctx, []string{"ssh", "srv", "--", "echo", "hi"}, getenv, &stdout))
-	assert.Equal(t, "hi\n", stdout.String())
+	s.openSSHWorks(t, home)
 }

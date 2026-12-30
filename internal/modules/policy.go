@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -142,6 +143,9 @@ func (h hostPolicy) CreateCustom(ctx context.Context, tx pgx.Tx, in sdk.CustomPo
 		return uuid.Nil, err
 	}
 	id, err := h.policy.CreateCustomTx(ctx, tx, p, in)
+	if errors.Is(err, apperr.ErrFailedPrecondition) { // no room beside the enabled ones: the sdk has no word for it
+		return uuid.Nil, apperr.ToConnect(err)
+	}
 	return id, authErr(err)
 }
 

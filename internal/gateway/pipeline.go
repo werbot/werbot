@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -26,6 +27,7 @@ import (
 var (
 	ErrNotReady        = errors.New("gateway is not ready")
 	ErrBusy            = errors.New("gateway is busy")
+	ErrTooManySessions = errors.New("you have too many open sessions on this gateway, close some and try again") // Config.MaxSessionsPerUser
 	ErrDenied          = errors.New("access denied")
 	ErrUnsupportedType = errors.New("resource type is not supported by this gateway")
 	ErrUnsupportedKind = errors.New("session kind is not supported by the resource type")
@@ -46,13 +48,14 @@ type Identity struct {
 // control is the control plane of the pipeline; *tunnelClient implements it.
 type control interface {
 	AuthenticateUser(ctx context.Context, id Identity, ip netip.Addr) (User, error)
+	CheckAppSession(ctx context.Context, tokenHash [32]byte, ip netip.Addr) (AppSession, error)
 	StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (started, error)
 	RecordDenial(ctx context.Context, runID uuid.UUID, resource, command string, classes, reasons []string) (paused bool, err error)
-	PinHostKey(ctx context.Context, resourceID uuid.UUID, alg string, key []byte) error
+	PinHostKey(ctx context.Context, sessionID, resourceID uuid.UUID, alg string, key []byte) error
 	RequestApproval(ctx context.Context, r approvalRequest) (approvalTicket, error)
 	GetWriteCredential(ctx context.Context, sessionID uuid.UUID, approvalID string, opSHA [32]byte) (Secret, error)
 	GetProbeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
-	ReportMCPTools(ctx context.Context, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error)
+	ReportMCPTools(ctx context.Context, sessionID, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error)
 	RefreshCredential(ctx context.Context, sessionID uuid.UUID) (Secret, error)
 	secrets.Control // login material of the secret stores
 	SignTargetCert(ctx context.Context, sessionID uuid.UUID, login string, publicKey []byte) ([]byte, error)
@@ -62,6 +65,7 @@ type control interface {
 	PolicyChanged() <-chan struct{} // receives after a new Policy is stored
 	Connected() bool
 	DisconnectedSince() time.Time // zero while Connected; else when the tunnel was lost
+	Held() bool                   // the tunnel is lost because the server is held
 }
 
 // endCause cancels a session context; its text is the end reason.
@@ -88,6 +92,7 @@ type Pipeline struct {
 
 	busy, notReady, spoolFull, panics *metrics.Counter
 	meters                            meters
+	tooMany                           *metrics.Counter
 	denials                           *denials
 	queryDenials                      queryDenials  // agent operation denials on their way to RecordDenial
 	beats                             atomic.Uint64 // heartbeats built
@@ -123,9 +128,10 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 		ctl: ctl, cfg: cfg, log: logger, stop: stop, stopNow: stopNow,
 		active:       newActiveSessions(reg.Gauge("werbot_gateway_sessions_active", "Sessions holding a MaxSessions slot."), logger),
 		busy:         reg.Counter("werbot_gateway_sessions_rejected_total", rejectedHelp, "reason", "busy"),
+		tooMany:      reg.Counter("werbot_gateway_sessions_rejected_total", rejectedHelp, "reason", "user_limit"),
 		notReady:     reg.Counter("werbot_gateway_sessions_rejected_total", rejectedHelp, "reason", "not_ready"),
 		spoolFull:    reg.Counter("werbot_gateway_sessions_rejected_total", rejectedHelp, "reason", "spool_full"),
-		panics:       reg.Counter("werbot_gateway_panics_total", "Connector panics recovered by the pipeline."),
+		panics:       panicCounter(reg),
 		meters:       newMeters(reg),
 		denials:      newDenials(reg),
 		guard:        localGuard{deny: cfg.DenyLocalTargets, hosts: cfg.DenyHosts},
@@ -137,81 +143,113 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 	p.resolver = secrets.New(ctl, p.dial, !cfg.DenyLocalTargets, reg, cfg.Licenses.Grant, logger) // embedded: no pod token (hostAuth)
 	p.health = newProber(ctl.Policy, tcpProbe(p.dial), reg)
 	p.health.probeDial, p.health.stores = p.dial, p.resolver
+	p.health.podIdentity = cfg.podIdentity()
+	p.health.guard, p.health.log = p.guard, logger
 	p.health.readonly = newReadonlyChecks(p.probeCredential, p.resolveAll, p.dial, reg)
+	p.health.checks = newResourceChecks(p.probeCredential, p.resolveAll, p.dial, cfg.podIdentity())
+	p.health.checks.panics = p.panics
 	return p
 }
 
-// open returns the request it decided, also with an error, for the denial. After
+// open fills s and returns the request it decided, also with an error, for the denial. After
 // an approval wait that is the recheck's: the session runs on its user and resource.
-func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessRequest, error) {
-	pol, req, host, err := p.decide(ctx, r)
+func (p *Pipeline) open(ctx context.Context, r OpenRequest, s *Session) (AccessRequest, error) {
+	count := func(u User) error {
+		if s.holder != uuid.Nil {
+			return nil
+		}
+		if err := p.active.takeFor(u, p.cfg.MaxSessionsPerUser); err != nil {
+			return err
+		}
+		s.holder = u.ID // whatever ends the open from here on gives the slot back
+		return nil
+	}
+	if h := r.Handshake; h != nil { // before the server is asked again who it is
+		if err := count(h.User); err != nil {
+			return AccessRequest{User: h.User}, err
+		}
+	}
+	pol, req, host, err := p.decide(ctx, r, count)
 	if err == nil {
 		err = webTicketMatches(req.User, r, req.Resource)
 	}
 	if err != nil {
-		return nil, req, err
+		return req, err
 	}
 	typ, _ := connector.Lookup(req.Resource.Type)
 	if err := p.sftpCheck(pol, r, typ); err != nil {
-		return nil, req, err
+		return req, err
 	}
-	recorded := typ.Records(r.Kind)
-	if err := p.servable(ctx, r.Kind, req.Resource, host, recorded); err != nil {
-		return nil, req, err
+	recorded, format := r.recording(typ)
+	if err := p.servable(ctx, r, req.Resource, host, recorded); err != nil {
+		return req, err
 	}
 	if err := p.shellBeforeCommand(pol, req, r, typ); err != nil {
-		return nil, req, err
+		return req, err
 	}
-	if pol, req, err = p.authorizeCommand(ctx, pol, withExecAction(req, r, typ), commandInput{Text: r.Command, Cwd: "~"}, r.Notice); err != nil {
-		return nil, req, err
+	if pol, req, err = p.authorizeCommand(ctx, pol, withExecAction(req, r, typ), commandInput{Text: r.Command, Cwd: "~", Shown: r.approval()}, r.Notice); err != nil {
+		return req, err
 	}
 	var gates []Gate
 	var filter *Filter
-	parts := p.cfg.Runtime.partsSum() // before the filters are asked: a newer one closes an agent's stream (closeOnNewParts)
+	parts := p.cfg.Runtime.partsSum() // before the filters are asked: a newer one closes an agent's warm session (closeOnNewParts)
 	if req, gates, filter, err = p.authorizeSession(ctx, pol, req, r, typ); err != nil {
-		return nil, req, err
+		return req, err
 	}
 	u, res := req.User, req.Resource
 	args, stream, err := p.preSession(ctx, r, res, startOf(u, r))
 	if err != nil {
-		return nil, req, err
+		return req, err
 	}
 	st, err := p.start(ctx, r, req, args)
 	if err != nil {
-		return nil, req, err
+		return req, err
 	}
 	id, secret := st.ID, st.Secret
-	rec := p.recording(id, r, recorded, recordFormat(r, typ))
-	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), parts: parts, started: time.Now(), rec: rec}
-	t.idle, t.max = limits(res, p.cfg)
+	s.ID, s.Recording = id, NopRecording(id, 0, 0, "") // for Open, when a panic passes from here on
+	rec := p.recording(id, r, recorded, format)
+	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), parts: parts, started: time.Now(), accessEnds: st.AccessEnds, rec: rec}
+	t.idle, t.max = limits(res, r.Kind, p.cfg)
 	p.track(id, t) // reported in heartbeats from now on, so the server keeps the session
-	s := &Session{
+	*s = Session{
 		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target, Stream: stream,
 		PreSession: args.preState, Command: r.Command, Classes: req.Classes, Paths: req.Paths, Console: req.Console,
 		SignCert: p.signCert(id), CheckHostCert: p.checkHostCert, admin: st.Admin,
-		PinKey:       func(alg string, key []byte) error { return p.pinKey(res, alg, key) },
+		PinKey:       func(alg string, key []byte) error { return p.pinKey(id, res, alg, key) },
 		Dial:         p.dial,
 		Recording:    rec,
 		Metrics:      p.cfg.Metrics,
+		Log:          p.log,
 		gates:        gates,
 		filter:       filter,
 		Restrictions: filter.restrictions(),
+		holder:       s.holder,
 	}
 	s.CheckCommand = p.commandChecker(req, r, s)
-	return s, req, nil
+	return req, nil
 }
 
 // Run serves s on c until it ends, then spools the session end with its counters,
 // closes the recording and frees the slot. A connector panic ends only this
-// session. A terminal ended by the sweeper is told why.
+// session. A terminal ended by the sweeper is told why, once the session has ended: a
+// client that does not read holds only the text.
 func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	sctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	meter{p.active.bind(s.ID, cancel), p.meters}.wrap(s)
+	var term io.Writer // for the close text: the output of the session itself ends with sctx
+	if s.Terminal != nil {
+		term = s.Terminal.ReadWriter
+	}
+	meter{sctx, p.active.bind(s.ID, s.tellHeld(sctx, cancel)), p.meters}.wrap(s)
+	s.Dial = dialWithin(sctx, s.Dial)
+	c = p.withHTTP(sctx, s, c)
 	p.bindFilter(s, cancel)
 	s.trackOutcome()
+	endChildren := p.withChildren(sctx, s)
 	panicked, err := p.serve(sctx, s, c, cancel)
+	s.HTTP.markReady() // a session that never reached Serve (handler panic, gate refusal)
 	cancel(errServed)
+	endChildren()
 	reason := s.ended(sctx, err)
 	if panicked { // also after a client cancel or drain
 		reason = string(causeInternal)
@@ -219,11 +257,14 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	if reason == "error" && err != nil && s.gate.closeText(reason) == "" { // a lost web stream is "error" without a connector error; a failed gate logs itself
 		p.log.Warn("session: connector failed", "session_id", s.ID, "type", c.Type(), "error", s.redact(err.Error()))
 	}
-	s.gate.stop() // a pause no longer holds the close text
-	if text := cmp.Or(s.gate.closeText(reason), closeText[reason]); text != "" && s.Terminal != nil {
-		say(s.Terminal, text) // after Serve: never concurrent with the connector's writes
+	if reason == string(causeOverflow) {
+		p.log.Warn("session: ended, its unread input was over the memory limit of the gateway", "session_id", s.ID)
 	}
+	dropInput(ctx)
 	p.finish(ctx, s, reason)
+	if text := cmp.Or(s.gate.closeText(reason), closedText(sctx, reason)); text != "" && term != nil {
+		say(term, text) // after Serve: never concurrent with the connector's writes
+	}
 	return err
 }
 
@@ -243,7 +284,7 @@ func (p *Pipeline) serve(ctx context.Context, s *Session, c Connector, cancel co
 	if !p.startGated(ctx, s, c, cancel) {
 		return false, nil
 	}
-	defer filterOutput(s)()             // after the mask: closes the filter streams after its flush
+	defer filterOutput(ctx, s)()        // after the mask: closes the filter streams after its flush
 	defer maskExec(s, p.ctl.Policy())() // flushes right after Serve, before Run returns
 	ctx = WithHooks(ctx, p.hooks(s))
 	if s.Console {
@@ -258,7 +299,15 @@ func (p *Pipeline) abort(s *Session) { p.finish(context.Background(), s, "error"
 // finish releases the issued credentials, then spools EndSession before Recording.Close (contract §3.3): end.json comes
 // before the recording is closed, so FinishRecording never overtakes the end, and the
 // id stays in the heartbeat (active or a pending end) throughout. Then it frees the slot.
+// Only the first call does it.
 func (p *Pipeline) finish(ctx context.Context, s *Session, reason string) {
+	if s.finished.Swap(true) {
+		return
+	}
+	defer func() {
+		p.active.done(s.ID)
+		p.active.release(s.holder)
+	}()
 	s.gate.stop()
 	p.release(ctx, s) // before the end: a module drops what it issued first
 	var final *gatewayv1.SessionCounters
@@ -273,8 +322,6 @@ func (p *Pipeline) finish(ctx context.Context, s *Session, reason string) {
 	if err := s.Recording.Close(cctx); err != nil {
 		p.log.Warn("session: recording close failed", "session_id", s.ID, "error", err)
 	}
-	p.active.done(s.ID)
-	p.active.release()
 }
 
 // endReason is the cause the session context was canceled with; a normal end or

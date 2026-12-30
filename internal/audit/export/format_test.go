@@ -88,6 +88,8 @@ func TestSeverityOf(t *testing.T) {
 		{"deny", Native{Action: "session.deny"}, 3},
 		{"mfa fail", Native{Action: "auth.mfa.fail"}, 3},
 		{"request deny", Native{Action: "access.request.deny"}, 3},
+		{"request limit", Native{Action: "access.request.limit"}, 3},
+		{"new person refused", Native{Action: "member.create.deny"}, 3},
 		{"query deny", Native{Action: "query.query", Query: &NativeQuery{Kind: "query", Decision: "deny"}}, 3},
 		{"query allow", Native{Action: "query.query", Query: &NativeQuery{Kind: "query", Decision: "allow"}}, 1},
 		{"agent deny secrets", Native{Action: "session.deny", Actor: NativeActor{AgentRunID: &run},
@@ -183,4 +185,24 @@ func TestFormatCEFMsgIsData(t *testing.T) {
 	require.NoError(t, err)
 	_, msg, _ := strings.Cut(string(r.Body), " msg=")
 	assert.JSONEq(t, `{"email":"bob@example.com","n":12345678901234567890}`, unescapeCEF(msg))
+}
+
+// TestSupportRequestOutlivesCut: in CEF and LEEF the request of support access has a
+// field of its own, so a long command does not push it out, and a query event, whose
+// msg is the query, has it too.
+func TestSupportRequestOutlivesCut(t *testing.T) {
+	const request = "01900000-0000-7000-8000-0000000000ab"
+	denied, query := testNative("session.command_denied"), testNative("query.query")
+	denied.Data = map[string]any{"command": strings.Repeat("x", 1200), "support_request_id": request}
+	query.Data = map[string]any{"support_request_id": request}
+	query.Query = &NativeQuery{Kind: "query", Text: "DROP TABLE x"}
+	for _, n := range []Native{denied, query} {
+		s := string(must(FormatCEF("1.0.0")(n, nil)).Body)
+		assert.Contains(t, s, " cs4Label=supportRequest cs4="+request+" ", n.Action)
+		assert.Equal(t, request, leefAttrs(t, string(must(FormatLEEF("1.0.0", stubClassify)(n, nil)).Body))["supportRequestId"], n.Action)
+
+		delete(n.Data, "support_request_id")
+		assert.NotContains(t, string(must(FormatCEF("1.0.0")(n, nil)).Body), "cs4", n.Action)
+		assert.NotContains(t, leefAttrs(t, string(must(FormatLEEF("1.0.0", stubClassify)(n, nil)).Body)), "supportRequestId", n.Action)
+	}
 }

@@ -54,14 +54,18 @@ type fake struct {
 	pinned     []gossh.PublicKey
 	pinErr     error
 
-	secret    Secret
-	revealErr error
-	reveals   int
-	starts    []SessionStart
-	sessionID uuid.UUID
-	ends      []endCall
-	endErr    error
-	missing   []endCall
+	secret     Secret
+	revealErr  error
+	reveals    int
+	starts     []SessionStart
+	accessLeft time.Duration               // what Start tells of the support access; 0: a regular member
+	support    map[[4]uuid.UUID]*uuid.UUID // org, instance, resource, session -> its request, nil: a member's
+	pinSupport []*uuid.UUID                // the mark of each pinned key
+	sessionID  uuid.UUID
+	ends       []endCall
+	endErr     error
+	settled    []endCall
+	asked      []uuid.UUID // what Settle returns
 
 	orgBuilds map[uuid.UUID]int    // org -> Org calls
 	builds    map[[2]uuid.UUID]int // (org, pool) -> Pool calls
@@ -183,16 +187,6 @@ func (f *fake) OwnedBy(_ context.Context, orgID, gatewayID, resourceID uuid.UUID
 	return f.ownedType, true, nil
 }
 
-func (f *fake) PinHostKey(_ context.Context, _, _ uuid.UUID, key gossh.PublicKey) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.pinErr != nil {
-		return f.pinErr
-	}
-	f.pinned = append(f.pinned, key)
-	return nil
-}
-
 func (f *fake) Reveal(_ context.Context, _ SessionStart, resourceType string) (Secret, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -201,9 +195,15 @@ func (f *fake) Reveal(_ context.Context, _ SessionStart, resourceType string) (S
 	return f.secret, f.revealErr
 }
 
+func (*fake) AsksOutside(resourceType string) bool { return resourceType == "mcp" }
+
 func (f *fake) Start(_ context.Context, s SessionStart) (uuid.UUID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if s.AccessLeft != nil && f.accessLeft > 0 {
+		*s.AccessLeft = f.accessLeft
+	}
+	s.AccessLeft = nil // where the answer goes, not what is asked for
 	f.starts = append(f.starts, s)
 	return f.sessionID, nil
 }
@@ -215,11 +215,11 @@ func (f *fake) End(_ context.Context, orgID, instanceID, id uuid.UUID, reason st
 	return f.endErr
 }
 
-func (f *fake) EndMissing(_ context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error) {
+func (f *fake) Settle(_ context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID) ([]uuid.UUID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.missing = append(f.missing, endCall{orgID: orgID, instanceID: instanceID, active: active, reason: reason})
-	return 0, nil
+	f.settled = append(f.settled, endCall{orgID: orgID, instanceID: instanceID, active: active})
+	return f.asked, nil
 }
 
 func (f *fake) Org(_ context.Context, orgID uuid.UUID) (*gatewayv1.Snapshot, error) {

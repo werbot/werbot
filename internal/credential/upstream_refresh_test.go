@@ -36,7 +36,7 @@ func TestAccessTokenOneConnectionPool(t *testing.T) {
 	one, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	require.NoError(t, err)
 	t.Cleanup(one.Close)
-	up := credential.NewUpstream(credential.New(one, e.box), e.res, fakeAccessible(keys(e.res)),
+	up := credential.NewUpstream(newService(t, one, e.box), e.res, fakeAccessible(keys(e.res)),
 		credential.UpstreamConfig{PublicURL: publicURL, WebURL: webURL, HTTPClient: e.as.Client()})
 
 	e.expire(t, 30*time.Second)
@@ -56,7 +56,7 @@ func TestAccessTokenFreshTakesNoLock(t *testing.T) {
 	e := upSetup(t)
 	e.as.Set(func(c *mcptest.AuthConfig) { c.CIMD = true })
 	e.connect(t)
-	tx, err := e.pool.Begin(context.Background())
+	tx, err := e.sys.Begin(context.Background())
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	_, err = tx.Exec(context.Background(), "SELECT 1 FROM mcp_upstream_token WHERE user_id = $1 FOR UPDATE", e.user.UserID)
@@ -106,7 +106,7 @@ func TestAccessTokenRefreshFailsSoft(t *testing.T) {
 	_, exp, err := e.up.AccessToken(ctx, e.org, e.user.UserID, e.jira, true)
 	require.NoError(t, err)
 	var stored time.Time
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT expires_at FROM mcp_upstream_token WHERE user_id = $1", e.user.UserID).Scan(&stored))
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT expires_at FROM mcp_upstream_token WHERE user_id = $1", e.user.UserID).Scan(&stored))
 	assert.True(t, stored.Equal(exp), "the expiry is the database's: %v vs %v", stored, exp)
 }
 
@@ -156,7 +156,7 @@ func TestCallbackRefusesChangedResource(t *testing.T) {
 			_, _, err = e.up.AccessToken(context.Background(), e.org, e.user.UserID, e.jira, false)
 			require.ErrorIs(t, err, credential.ErrUpstreamNotConnected)
 			var n int
-			require.NoError(t, e.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event WHERE action = 'mcp_upstream.connect'
+			require.NoError(t, e.sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_event WHERE action = 'mcp_upstream.connect'
 				AND data->>'resource_id' = $1`, e.jira.String()).Scan(&n))
 			assert.Zero(t, n)
 		})

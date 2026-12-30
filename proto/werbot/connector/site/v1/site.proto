@@ -1,0 +1,55 @@
+syntax = "proto3";
+package werbot.connector.site.v1;
+
+// Config is a web application behind the gateway, reached through the apps
+// domain of its pool.
+message Config {
+  // https://… | http://… | h2c://…: host required, no userinfo, query or fragment, ≤ 2048 bytes
+  string upstream = 1;
+  // PEM CA certificates that verify the upstream (≤ 16384 bytes); empty: system roots
+  string ca_pem = 2;
+  // https only; not with ca_pem
+  bool tls_skip_verify = 3;
+  // subdomain of the apps domain; empty: the resource name; one DNS label
+  string slug = 4;
+  // send X-Werbot-Jwt-Assertion upstream
+  bool jwt = 5;
+  // claims added to the assertion, a subset of {email, groups}; needs jwt or a
+  // preset of mode "jwt"
+  repeated string jwt_claims = 6;
+  // pass the client's Authorization header upstream
+  bool pass_authorization = 7;
+  // log request bodies in the query log
+  bool log_bodies = 8;
+  // allow WebSocket upgrades
+  bool allow_websocket = 9;
+  // built-in application preset; empty: none
+  string preset = 10;
+  // the admin accepts that the application trusts an identity header; required
+  // by a preset of mode "header"
+  bool header_sso_ack = 11;
+  // the application accepts the identity header from the gateway's addresses
+  // only; a preset of header_check "allowlist"
+  bool header_sso_allowlist = 12;
+  // application roles by team, the first match wins; at most 32
+  repeated RoleRule role_rules = 13;
+}
+
+// RoleRule gives the members of a team a role in the application.
+message RoleRule {
+  string team_id = 1; // UUID, lower case, 36 characters
+  string role = 2; // 1–64 printable characters
+}
+
+// PresetInfo describes a built-in preset to a client.
+message PresetInfo {
+  string sso_mode = 1; // jwt | header | oidc | token
+  string min_version = 2; // of the application
+  string paid_edition = 3; // edition the sign-on needs
+  repeated string roles = 4; // of role_rules; empty: any
+  reserved 5;
+  string upstream = 6; // fixed origin of the API, or empty
+  string credential_kind = 7;
+  string header_check = 8; // secret | allowlist | none, in mode "header"
+  repeated string credential_headers = 9; // of a "headers" credential
+}

@@ -26,7 +26,7 @@ func TestNotifyChannelsModeration(t *testing.T) {
 	}
 	jobs := func() int {
 		var c int
-		require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'notify.channel'`).Scan(&c))
+		require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'notify.channel'`).Scan(&c))
 		return c
 	}
 

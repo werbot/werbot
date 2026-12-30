@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
@@ -35,11 +36,11 @@ func tsPtr(t *time.Time) *timestamppb.Timestamp {
 
 func gatewayToProto(g Gateway) *werbotv1.Gateway {
 	out := &werbotv1.Gateway{Id: g.ID.String(), Name: g.Name, Online: g.Online, Connectors: g.Connectors,
-		CreatedAt: timestamppb.New(g.CreatedAt), SshAddress: g.SSHAddress, WsUrl: g.WSURL, HostKey: g.HostKey, Degraded: g.Degraded, Instances: make([]*werbotv1.GatewayInstance, len(g.Instances))}
+		CreatedAt: timestamppb.New(g.CreatedAt), SshAddress: g.SSHAddress, WsUrl: g.WSURL, HostKey: g.HostKey, Relay: g.Relay, RelayUrl: g.RelayURL, Degraded: g.Degraded, AppsDomain: g.AppsDomain, AppsCertNotAfter: tsPtr(g.AppsCertNotAfter), Instances: make([]*werbotv1.GatewayInstance, len(g.Instances))}
 	for i, in := range g.Instances {
 		pi := &werbotv1.GatewayInstance{Id: in.ID.String(), Hostname: in.Hostname, Version: in.Version, Connectors: in.Connectors,
 			Modules: in.Modules, Online: in.Online, LastSeenAt: tsPtr(in.LastSeenAt), CertExpiresAt: timestamppb.New(in.CertExpiresAt),
-			CreatedAt: timestamppb.New(in.CreatedAt)}
+			CreatedAt: timestamppb.New(in.CreatedAt), VersionStatus: string(in.VersionStatus), ActiveSessions: int32(in.Sessions)} //nolint:gosec // an int32 of the database
 		if in.ClientIP.IsValid() {
 			pi.ClientIp = in.ClientIP.String()
 		}
@@ -79,13 +80,13 @@ func (h *GatewayRPC) ListGateways(ctx context.Context, _ *connect.Request[werbot
 	return connect.NewResponse(res), nil
 }
 
-// UpdateGateway sets both addresses clients dial for a pool.
+// UpdateGateway sets both addresses clients dial for a pool and, when given, the relay switch.
 func (h *GatewayRPC) UpdateGateway(ctx context.Context, req *connect.Request[werbotv1.UpdateGatewayRequest]) (*connect.Response[werbotv1.UpdateGatewayResponse], error) {
 	id, err := parseID(req.Msg.GetId())
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	g, err := h.g.Update(ctx, id, req.Msg.GetSshAddress(), req.Msg.GetWsUrl())
+	g, err := h.g.Update(ctx, id, req.Msg.GetSshAddress(), req.Msg.GetWsUrl(), req.Msg.Relay)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
@@ -94,14 +95,24 @@ func (h *GatewayRPC) UpdateGateway(ctx context.Context, req *connect.Request[wer
 
 // DeleteGateway removes a pool that serves no resources.
 func (h *GatewayRPC) DeleteGateway(ctx context.Context, req *connect.Request[werbotv1.DeleteGatewayRequest]) (*connect.Response[werbotv1.DeleteGatewayResponse], error) {
-	id, err := parseID(req.Msg.GetId())
-	if err == nil {
-		err = h.g.Delete(ctx, id)
-	}
+	n, err := deleted(ctx, req.Msg.GetId(), h.g.Delete)
 	if err != nil {
-		return nil, apperr.ToConnect(err)
+		return nil, err
 	}
-	return connect.NewResponse(&werbotv1.DeleteGatewayResponse{}), nil
+	return connect.NewResponse(&werbotv1.DeleteGatewayResponse{SessionsUnconfirmed: n}), nil
+}
+
+// deleted runs remove for id and returns how many sessions had not finished.
+func deleted(ctx context.Context, id string, remove func(context.Context, uuid.UUID) (int, error)) (unconfirmed int32, err error) {
+	parsed, err := parseID(id)
+	if err != nil {
+		return 0, apperr.ToConnect(err)
+	}
+	n, err := remove(ctx, parsed)
+	if err != nil {
+		return 0, apperr.ToConnect(err)
+	}
+	return int32(n), nil //nolint:gosec // sessions of one pool
 }
 
 // CreateJoinToken issues a join token; unset expires_in and zero max_uses take the defaults.
@@ -148,14 +159,37 @@ func (h *GatewayRPC) RevokeJoinToken(ctx context.Context, req *connect.Request[w
 
 // DeleteGatewayInstance removes one instance.
 func (h *GatewayRPC) DeleteGatewayInstance(ctx context.Context, req *connect.Request[werbotv1.DeleteGatewayInstanceRequest]) (*connect.Response[werbotv1.DeleteGatewayInstanceResponse], error) {
-	id, err := parseID(req.Msg.GetId())
+	n, err := deleted(ctx, req.Msg.GetId(), h.g.DeleteInstance)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&werbotv1.DeleteGatewayInstanceResponse{SessionsUnconfirmed: n}), nil
+}
+
+// SetAppsDomain sets the apps domain of a pool with its wildcard certificate.
+func (h *GatewayRPC) SetAppsDomain(ctx context.Context, req *connect.Request[werbotv1.SetAppsDomainRequest]) (*connect.Response[werbotv1.SetAppsDomainResponse], error) {
+	m := req.Msg
+	id, err := parseID(m.GetGatewayId())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	g, err := h.g.SetAppsDomain(ctx, SetAppsDomainInput{GatewayID: id, Domain: m.GetDomain(), CertPEM: []byte(m.GetCertPem()), KeyPEM: []byte(m.GetKeyPem())})
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.SetAppsDomainResponse{Gateway: gatewayToProto(g)}), nil
+}
+
+// DeleteAppsCert removes the certificate of a pool and clears its apps domain.
+func (h *GatewayRPC) DeleteAppsCert(ctx context.Context, req *connect.Request[werbotv1.DeleteAppsCertRequest]) (*connect.Response[werbotv1.DeleteAppsCertResponse], error) {
+	id, err := parseID(req.Msg.GetGatewayId())
 	if err == nil {
-		err = h.g.DeleteInstance(ctx, id)
+		err = h.g.DeleteAppsCert(ctx, id)
 	}
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.DeleteGatewayInstanceResponse{}), nil
+	return connect.NewResponse(&werbotv1.DeleteAppsCertResponse{}), nil
 }
 
 // Enroll registers a gateway instance; the join token is the only credential.

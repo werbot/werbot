@@ -72,7 +72,7 @@ func sampleEvery(ctx context.Context, t testing.TB, st *cluster.Stand) <-chan []
 func takeSample(ctx context.Context, st *cluster.Stand, pids map[string]int, addrs map[string]string) sample {
 	s := sample{At: time.Now(), RSS: map[string]int64{}, Active: map[string]int64{}, PGConns: map[string]int64{}}
 	for _, svc := range sampled {
-		rss, err := procRSS(pids[svc.service])
+		rss, err := ProcRSS(pids[svc.service])
 		if err != nil {
 			continue
 		}

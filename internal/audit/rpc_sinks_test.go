@@ -195,7 +195,7 @@ func TestSinkSecretNeverReturned(t *testing.T) {
 	}
 	// The sink API enqueues no job; export job args (ids only) are T8's.
 	var data string
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT coalesce(string_agg(data::text, ' '), '') FROM audit_event").Scan(&data))
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT coalesce(string_agg(data::text, ' '), '') FROM audit_event").Scan(&data))
 	texts = append(texts, "audit "+data, "log "+e.logs.String(), "error "+err.Error())
 	for _, text := range texts {
 		for _, secret := range []string{whsec, whsec[6:], pemKey, "PRIVATE KEY", "h-s3cret"} {
@@ -231,7 +231,7 @@ func TestModuleSinkSecretNeverReturned(t *testing.T) {
 	e.fake.fail = errors.New("siem refused")
 	e.event(t, "member.invite")
 	lastError := func() (s string) {
-		require.NoError(t, e.pool.QueryRow(ctx, "SELECT coalesce(last_error, '') FROM audit_sink WHERE id = $1", sink.GetId()).Scan(&s))
+		require.NoError(t, e.sys.QueryRow(ctx, "SELECT coalesce(last_error, '') FROM audit_sink WHERE id = $1", sink.GetId()).Scan(&s))
 		return s
 	}
 	require.Eventually(t, func() bool {
@@ -253,7 +253,7 @@ func TestModuleSinkSecretNeverReturned(t *testing.T) {
 	for _, sql := range map[string]string{"audit": "SELECT coalesce(string_agg(data::text, ' '), '') FROM audit_event",
 		"jobs": "SELECT coalesce(string_agg(args::text, ' '), '') FROM river_job"} {
 		var s string
-		require.NoError(t, e.pool.QueryRow(ctx, sql).Scan(&s))
+		require.NoError(t, e.sys.QueryRow(ctx, sql).Scan(&s))
 		texts = append(texts, "table "+s)
 	}
 	for _, text := range texts {

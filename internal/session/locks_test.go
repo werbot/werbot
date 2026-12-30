@@ -1,6 +1,7 @@
 package session_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -13,8 +14,8 @@ import (
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
-func on() bool  { return true }
-func off() bool { return false }
+func on(context.Context, uuid.UUID) bool  { return true }
+func off(context.Context, uuid.UUID) bool { return false }
 
 func TestLocks(t *testing.T) {
 	ctx, r := t.Context(), recordings.Recording{SessionID: uuid.New()}
@@ -67,7 +68,7 @@ func TestLocks(t *testing.T) {
 func (e *lockEnv) retainUntil(t *testing.T) *time.Time {
 	t.Helper()
 	var until *time.Time
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT retain_until FROM recording WHERE session_id = $1", e.sid).Scan(&until))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT retain_until FROM recording WHERE session_id = $1", e.sid).Scan(&until))
 	return until
 }
 
@@ -92,7 +93,7 @@ func TestRecordingLockJob(t *testing.T) {
 		e := newLockEnv(t)
 		e.locks.Add(&fakeHook{until: t0}, on)
 		e.finished(t)
-		_, err := e.pool.Exec(t.Context(), "UPDATE recording SET retain_until = $2 WHERE session_id = $1", e.sid, t0.Add(72*time.Hour))
+		_, err := e.sys.Exec(t.Context(), "UPDATE recording SET retain_until = $2 WHERE session_id = $1", e.sid, t0.Add(72*time.Hour))
 		require.NoError(t, err)
 		e.runLockJob(t, "completed")
 		assert.True(t, t0.Add(72*time.Hour).Equal(*e.retainUntil(t)))
@@ -112,4 +113,32 @@ func TestRecordingLockJob(t *testing.T) {
 		e.runLockJob(t, "retryable")
 		assert.Nil(t, e.retainUntil(t))
 	})
+}
+
+// TestLocksFollowOrgGrant: a hook locks the recordings of the organizations
+// that have its function; the holds of every organization are asked.
+func TestLocksFollowOrgGrant(t *testing.T) {
+	ctx, a, b := t.Context(), uuid.New(), uuid.New()
+	until := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	h := &fakeHook{until: until, held: true, windows: []recordings.Window{{OrgID: b}}}
+	l := session.NewLocks()
+	l.Add(h, func(_ context.Context, orgID uuid.UUID) bool { return orgID == a })
+
+	got, err := l.OnFinish(ctx, recordings.Recording{OrgID: a, SessionID: uuid.New()})
+	require.NoError(t, err)
+	assert.Equal(t, until, got, "positive control: A has the function")
+	inB := recordings.Recording{OrgID: b, SessionID: uuid.New()}
+	got, err = l.OnFinish(ctx, inB)
+	require.NoError(t, err)
+	assert.Zero(t, got)
+	require.Len(t, h.finishes(), 1, "OnFinish is not called for B")
+	assert.Equal(t, a, h.finishes()[0].OrgID)
+
+	held, err := l.Held(ctx, inB)
+	require.NoError(t, err)
+	assert.True(t, held, "a hold of B outlives its plan")
+	assert.Equal(t, 1, h.helds)
+	w, err := l.HoldWindows(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, h.windows, w)
 }

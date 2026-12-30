@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,10 +21,25 @@ import (
 // fakePlans evaluates plan steps by text: "ls" is allowed (read), "rm -rf /"
 // denied (destructive), anything else needs an approval (write). A step on a
 // query resource gets the canonical text "-- database: app\n<text>"; one in
-// hidden is out of the principal's reach.
-type fakePlans struct{ query, hidden map[uuid.UUID]bool }
+// hidden is out of the principal's reach. begun counts the plans and evaluated
+// the steps with a text, gone is an agent that is no more.
+type fakePlans struct {
+	query, hidden map[uuid.UUID]bool
+	begun         int
+	evaluated     int
+	gone          bool
+}
 
-func (f *fakePlans) EvaluateStep(_ context.Context, _ principal.Principal, resourceID uuid.UUID, text string) (access.StepEval, error) {
+func (f *fakePlans) BeginPlan(context.Context, principal.Principal) (access.StepEvaluator, error) {
+	if f.gone {
+		return nil, fmt.Errorf("agent not found: %w", apperr.ErrNotFound)
+	}
+	f.begun++
+	return f, nil
+}
+
+func (f *fakePlans) EvaluateStep(_ context.Context, resourceID uuid.UUID, text string) (access.StepEval, error) {
+	f.evaluated++
 	if f.hidden[resourceID] {
 		return access.StepEval{}, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 	}
@@ -41,13 +57,28 @@ func (f *fakePlans) EvaluateStep(_ context.Context, _ principal.Principal, resou
 	return access.StepEval{Text: text, Classes: []string{"write"}, Decision: access.DecisionApproval}, nil
 }
 
+// EvaluateRequest gives a request step the gateway's approval text of a site
+// request with a body, spaces escaped, and asks for an approval; the path
+// "/refused" is refused.
+func (f *fakePlans) EvaluateRequest(_ context.Context, resourceID uuid.UUID, r access.PlanRequest) (access.StepEval, error) {
+	switch {
+	case f.hidden[resourceID]:
+		return access.StepEval{}, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
+	case r.Path == "/refused":
+		return access.StepEval{}, fmt.Errorf("request step: ambiguous path: %w", apperr.ErrInvalidArgument)
+	}
+	return access.StepEval{Text: r.Method + " " + strings.ReplaceAll(r.Path, " ", "%20") + "\nbody sha256: " + r.BodySHA256, Classes: []string{"write"},
+		Decision: access.DecisionApproval}, nil
+}
+
 // canonical is the approval text the fake gives a query step.
 func canonical(query string) string { return "-- database: app\n" + query }
 
 // planEnv is a Service with plans and a running run of an agent of MemberID.
 type planEnv struct {
 	svc   *access.Service
-	pool  *pgxpool.Pool
+	app   *pgxpool.Pool // werbot_app: for a Service of the test
+	pool  *pgxpool.Pool // werbot_system: raw SQL
 	f     dbtest.Fixture
 	q     *dbtest.Mails
 	set   *fakeSettings
@@ -58,10 +89,10 @@ type planEnv struct {
 
 func newPlanEnv(t *testing.T) planEnv {
 	t.Helper()
-	_, pool, f, q, set := newTestService(t)
+	app, pool, f, q, set := newTestBase(t)
 	plans := &fakePlans{query: map[uuid.UUID]bool{}, hidden: map[uuid.UUID]bool{}}
-	e := planEnv{svc: access.New(pool, q, set, access.Config{WebURL: "https://werbot.test", Plans: plans}),
-		pool: pool, f: f, q: q, set: set, plans: plans}
+	e := planEnv{svc: access.New(app, q, set, access.Config{WebURL: "https://werbot.test", Plans: plans}),
+		app: app, pool: pool, f: f, q: q, set: set, plans: plans}
 	e.run, e.p = e.agentRun(t, f.MemberID, "claude")
 	return e
 }

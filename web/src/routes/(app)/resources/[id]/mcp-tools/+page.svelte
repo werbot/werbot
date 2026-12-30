@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { Badge, Button, EmptyState, Skeleton, Table, Tabs, toast } from '#lib/ui/index.js';
+	import { Badge, Button, EmptyState, Modal, Skeleton, Table, Tabs, toast } from '#lib/ui/index.js';
 	import { mcpTools, members, resources } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import type { MCPToolPin } from '#lib/gen/werbot/v1/mcp_pb.js';
@@ -11,6 +11,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Ago from '#lib/Ago.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import FrozenNote from '#lib/orgdata/FrozenNote.svelte';
+	import { frozenNote } from '#lib/orgdata/lifecycle.js';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import ToolRules from '#lib/mcp/ToolRules.svelte';
@@ -21,6 +23,8 @@
 	let users = $state<SelectOption[]>([]);
 	let failed = $state(false);
 	let busy = $state('');
+	// the tool whose block is asked about first, as a frozen plan lets no blocked tool be approved again
+	let blocking = $state<MCPToolPin>();
 	// tools whose row shows the description and the input schema
 	let open = $state<string[]>([]);
 
@@ -51,6 +55,17 @@
 		}
 		busy = '';
 		pins = (await mcpTools.listPins({ resourceId: id }).catch(() => ({ pins }))).pins;
+	}
+
+	function block(pin: MCPToolPin) {
+		if (frozenNote(page.data.features?.planState)) blocking = pin;
+		else decide(pin, false);
+	}
+
+	function confirmBlock() {
+		const pin = blocking;
+		blocking = undefined;
+		if (pin) decide(pin, false);
 	}
 
 	// the stored schema is compact JSON; anything that does not parse shows as stored
@@ -106,7 +121,7 @@
 							<td class="muted">{p.decidedBy ? who(p.decidedBy) : '—'}</td>
 							<td class="actions">
 								{#if p.status === 'approved'}
-									<Button size={40} scheme="w" variant="plain" disabled={busy === p.tool} onclick={() => decide(p, false)}>{m.mcp_tools_block()}</Button>
+									<Button size={40} scheme="w" variant="plain" disabled={busy === p.tool} onclick={() => block(p)}>{m.mcp_tools_block()}</Button>
 								{:else}
 									<Button size={40} variant="solid" disabled={busy === p.tool} onclick={() => decide(p, true)}>{m.mcp_tools_approve()}</Button>
 								{/if}
@@ -127,6 +142,15 @@
 		<ToolRules {resource} {users} />
 	{/if}
 </PageBody>
+
+<Modal open={!!blocking} onclose={() => (blocking = undefined)} title={m.mcp_tools_block()}>
+	<p>{m.mcp_tools_block_confirm({ tool: blocking?.tool ?? '' })}</p>
+	<FrozenNote />
+	{#snippet footer()}
+		<Button size={40} scheme="g" variant="plain" onclick={() => (blocking = undefined)}>{m.common_cancel()}</Button>
+		<Button size={40} scheme="w" variant="solid" onclick={confirmBlock}>{m.mcp_tools_block()}</Button>
+	{/snippet}
+</Modal>
 
 <style>
 	.card {

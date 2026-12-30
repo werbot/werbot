@@ -10,6 +10,10 @@ message SSHKey {
   string public_key = 3;
   string fingerprint_sha256 = 4;
   google.protobuf.Timestamp created_at = 5;
+  // The only organization the key signs in to: it was added in a session whose
+  // identity provider does not speak for the user's email domain. Empty: every
+  // organization of the user.
+  string bound_org_id = 6;
 }
 
 service SSHKeyService {

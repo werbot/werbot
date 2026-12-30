@@ -17,14 +17,17 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
 // waitLock waits until a statement of this database LIKE query waits for a lock.
+// It reads pg_stat_activity as the login (dbtest.LoginPool).
 func (e retEnv) waitLock(t *testing.T, query, msg string) {
 	t.Helper()
+	login := dbtest.LoginPool(t, e.pool)
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, e.pool.QueryRow(t.Context(),
+		require.NoError(t, login.QueryRow(t.Context(),
 			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
 			 AND query LIKE $1 AND wait_event_type = 'Lock'`, query).Scan(&n))
 		return n > 0
@@ -60,7 +63,7 @@ func (e retEnv) holdParent(t *testing.T) pgx.Tx {
 // hold opens a transaction that runs sql and keeps its locks until it ends.
 func (e retEnv) hold(t *testing.T, sql string, args ...any) pgx.Tx {
 	t.Helper()
-	tx, err := e.pool.Begin(context.Background())
+	tx, err := e.sys.Begin(context.Background())
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	_, err = tx.Exec(t.Context(), sql, args...)
@@ -72,7 +75,7 @@ func (e retEnv) runAsync(t *testing.T) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		done <- audit.NewRetention(e.pool, 720*time.Hour, nil, slog.New(slog.DiscardHandler)).Run(context.Background(), time.Now())
+		done <- audit.NewRetention(e.pool, 720*time.Hour, nil, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Run(context.Background(), time.Now())
 	}()
 	return done
 }
@@ -140,16 +143,19 @@ func TestRetentionResumesDetach(t *testing.T) {
 	conn, err := pgx.ConnectConfig(t.Context(), cfg)
 	require.NoError(t, err)
 	defer conn.Close(context.Background())
+	_, err = conn.Exec(t.Context(), "SET ROLE werbot_owner")
+	require.NoError(t, err)
 	_, err = conn.Exec(t.Context(), "ALTER TABLE audit_event DETACH PARTITION audit_event_202001 CONCURRENTLY")
 	pe, ok := errors.AsType[*pgconn.PgError](err)
 	require.True(t, ok, "the detach waits for the reader and times out: %v", err)
 	require.Equal(t, "55P03", pe.Code)
 	require.NoError(t, reader.Rollback(t.Context()))
 	var pending bool
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT inhdetachpending FROM pg_inherits WHERE inhrelid = 'audit_event_202001'::regclass").Scan(&pending))
 	require.True(t, pending)
-	e.exec(t, "ALTER TABLE query_event DETACH PARTITION query_event_202001")
+	_, err = e.owner.Exec(t.Context(), "ALTER TABLE query_event DETACH PARTITION query_event_202001")
+	require.NoError(t, err)
 
 	// FINALIZE, unlike a DROP of the pending partition, lets writers go on.
 	reader = e.holdParent(t)

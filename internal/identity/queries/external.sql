@@ -1,17 +1,32 @@
--- name: GetMemberByEmail :one
+-- name: FindMemberByEmail :one
+-- GetMemberByEmail without the lock: whose sign-in it is, before it begins.
 SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = @org_id AND lower(u.email) = @email;
+WHERE m.org_id = @org_id AND m.support_request_id IS NULL AND lower(u.email) = @email;
+
+-- name: GetMemberByEmail :one
+-- The user stays locked as by LockUser, so the email cannot move away after the
+-- match; one whose email changed meanwhile is no row, nor is a temporary member: the
+-- identity provider of the organization does not speak for that account.
+SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
+WHERE m.org_id = @org_id AND m.support_request_id IS NULL AND lower(u.email) = @email FOR NO KEY UPDATE OF u;
 
 -- name: LoginTaken :one
 SELECT EXISTS (SELECT 1 FROM users WHERE login = @login);
 
 -- name: SetExternalRole :one
--- An IdP mapping never changes an owner; the old role, or no row when nothing changed.
+-- An IdP mapping never changes an owner nor a temporary member; the old role, or no row
+-- when nothing changed.
 UPDATE membership m SET role = @role
 FROM membership old
-WHERE m.org_id = @org_id AND m.user_id = @user_id AND m.role NOT IN ('owner', @role)
+WHERE m.org_id = @org_id AND m.user_id = @user_id AND m.role NOT IN ('owner', @role) AND m.support_request_id IS NULL
     AND old.org_id = m.org_id AND old.user_id = m.user_id
 RETURNING old.role;
+
+-- name: LockExternalRoles :many
+-- Those of users whose role SetExternalRole would change, locked by user_id, with the old one.
+SELECT user_id, role FROM membership WHERE org_id = @org_id AND user_id = ANY(@users::uuid[])
+    AND role NOT IN ('owner', @role) AND support_request_id IS NULL
+ORDER BY user_id FOR NO KEY UPDATE;
 
 -- name: AddExternalTeams :many
 -- Teams deleted since the mapping was written are skipped; the teams joined.
@@ -25,10 +40,6 @@ RETURNING team_id;
 -- The teams left.
 DELETE FROM team_member WHERE org_id = @org_id AND user_id = @user_id AND team_id = ANY(@team_ids::uuid[])
 RETURNING team_id;
-
--- name: ListEnabledIdPs :many
--- Every enabled IdP of the installation (Community has one organization).
-SELECT id, name FROM idp_oidc WHERE enabled ORDER BY name, id;
 
 -- name: DeleteOrgUserSessions :execrows
 DELETE FROM user_session WHERE org_id = @org_id AND user_id = @user_id;

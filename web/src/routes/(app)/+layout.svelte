@@ -1,12 +1,19 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { onDestroy } from 'svelte';
+	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
-	import { auth } from '#lib/api.js';
+	import { auth, system } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
-	import { itemFor, navSections, sectionFor } from '#lib/shell/nav.js';
+	import { blockedSections, itemFor, navSections, pageSection } from '#lib/shell/nav.js';
+	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft } from '#lib/shell/leftovers.svelte.js';
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
+	import { limitBanners } from '#lib/limits.js';
+	import { heldLines, liveOutbound } from '#lib/instance/held.svelte.js';
+	import OrgBanner from '#lib/orgdata/OrgBanner.svelte';
+	import { liveBanners } from '#lib/supportaccess/banners.svelte.js';
+	import SupportBanners from '#lib/supportaccess/SupportBanners.svelte';
 	import PrimaryMenu from '#lib/shell/PrimaryMenu.svelte';
 	import ContextColumn from '#lib/shell/ContextColumn.svelte';
 	import StepUpDialog from '#lib/StepUpDialog.svelte';
@@ -17,11 +24,39 @@
 	let { data, children }: LayoutProps = $props();
 
 	let manager = $derived(data.session.role === Role.OWNER || data.session.role === Role.ADMIN);
+	const blocked = $derived(data.session.organizationState === 'blocked');
 	// owner, admin or member: the role names of #lib/features
 	let role = $derived(roleName(data.session.role));
-	let sections = $derived(navSections(manager, data.features, role));
-	let notices = $derived(banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null));
-	let section = $derived(sectionFor(sections, page.url.pathname));
+	let viewer = $derived({ user: data.session.user?.id ?? '', org: data.session.organization?.id ?? '', role });
+	// after the first paint: the entries of lacking functions show once something of theirs turns out to be left
+	$effect(() => {
+		void page.url.pathname; // what got no answer is asked again at the next page
+		if (blocked) return; // nothing is answered there
+		askLeftovers(viewer, data.features);
+	});
+	// leaving the app, by signing out for one
+	onDestroy(forgetLeftovers);
+	// a session of support has no console of the installation
+	const menu = (left: string[]) => {
+		const all = navSections(manager, { features: data.features.features, left }, role, data.session.instanceAdmin && !data.support);
+		return blocked ? blockedSections(all) : all;
+	};
+	const support = liveBanners(
+		() => data.session,
+		() => auth.getSession({})
+	);
+	const outbound = liveOutbound(
+		() => data.features.outbound,
+		async () => (await system.getFeatures({})).outbound,
+		() => invalidate('app:features')
+	);
+	let held = $derived(heldLines(outbound.current, new Date()));
+	let sections = $derived(menu(leftHrefs(viewer, data.features)));
+	let notices = $derived([
+		...limitBanners(data.features, role),
+		...banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null)
+	]);
+	let section = $derived(pageSection(sections, menu(mayBeLeft(data.features, role)), page.url.pathname));
 	let user = $derived({ name: data.session.user?.name ?? '', email: data.session.user?.email ?? '' });
 
 	async function logout() {
@@ -50,8 +85,15 @@
 		/>
 	{/if}
 	<main class="miso-scroll">
-		{#if notices.length > 0}
+		{#if held.length > 0 || notices.length > 0 || support.list.length > 0 || data.session.organizationState !== 'active'}
 			<div class="banners">
+				{#if held.length > 0}
+					<!-- the time in a line changes each minute: a screen reader does not read that out -->
+					<Banner tone="warning">{#each held as line, i (i)}<span class="held" aria-live="off">{line}</span>{/each}</Banner>
+				{/if}
+				<!-- the page of a blocked organization says it itself -->
+				{#if page.url.pathname !== '/blocked'}<OrgBanner session={data.session} />{/if}
+				<SupportBanners list={support.list} own={data.ownAccesses} />
 				{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
 			</div>
 		{/if}
@@ -92,6 +134,14 @@
 		flex-direction: column;
 		gap: var(--miso-sp-08);
 		padding: var(--miso-sp-16) var(--miso-sp-24) 0;
+	}
+
+	.held {
+		display: block;
+	}
+
+	.held + .held {
+		margin-top: var(--miso-sp-04);
 	}
 
 	/* desktop from 1024px: the context column shows; below it only the rail stays */

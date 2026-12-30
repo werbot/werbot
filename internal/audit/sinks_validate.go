@@ -2,14 +2,20 @@ package audit
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/werbot/werbot/internal/audit/dbq"
 	"github.com/werbot/werbot/internal/audit/export"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/sdk"
 )
@@ -125,13 +131,31 @@ func (s *Sinks) formatErr(kind, format string) error {
 	return invalid("format " + format + " is not supported by sink kind " + kind)
 }
 
+// checkUpdate checks in, with its stored config, against its kind k and returns
+// its new secret raw sealed, nil when the stored sink cur of org keeps its own. A
+// sink that is or goes off and changes nothing its kind checks opens no secret.
+func (s *Sinks) checkUpdate(ctx context.Context, org uuid.UUID, k sdk.AuditSinkKind, cur dbq.GetSinkForExportRow, in Sink,
+	config []byte, raw string) ([]byte, *string, error) {
+	if raw == "" && !in.Enabled && in.Format == cur.Format && sameJSON(cur.Config, config) {
+		return nil, nil, nil
+	}
+	sec, err := s.updatedSecret(ctx, org, cur, in, config, raw)
+	if err == nil {
+		err = s.validate(k, in.Format, config, sec)
+	}
+	if err != nil || raw == "" {
+		return nil, nil, err
+	}
+	return s.seal(ctx, org, in.ID.String(), sec)
+}
+
 // updatedSecret is the secret Update validates in with over the stored sink
-// cur of the same kind; raw is the request's secret, config in's stored
+// cur of org, of the same kind; raw is the request's secret, config in's stored
 // config. A module sink keeps its secret only while its config means the
 // same: a bearer secret never follows a new endpoint (Ruling G3).
-func (s *Sinks) updatedSecret(cur dbq.GetSinkForExportRow, in Sink, config []byte, raw string) ([]byte, error) {
+func (s *Sinks) updatedSecret(ctx context.Context, org uuid.UUID, cur dbq.GetSinkForExportRow, in Sink, config []byte, raw string) ([]byte, error) {
 	if coreKind(cur.Kind) {
-		sec, err := s.coreSecret(cur, in, raw)
+		sec, err := s.coreSecret(ctx, org, cur, in, raw)
 		if err != nil || sec == nil {
 			return nil, err
 		}
@@ -140,43 +164,74 @@ func (s *Sinks) updatedSecret(cur dbq.GetSinkForExportRow, in Sink, config []byt
 	if raw != "" {
 		return []byte(raw), nil
 	}
-	stored, err := export.OpenSecret(s.box, cur)
+	stored, err := export.OpenSecret(ctx, s.keys, org, cur)
 	switch {
 	case err != nil:
-		return nil, fmt.Errorf("%w: %w", err, apperr.ErrFailedPrecondition)
+		return nil, s.storedErr(ctx, org, err)
 	case stored != nil && !sameJSON(cur.Config, config):
 		return nil, invalid("changing the config needs the secret again")
 	}
 	return stored, nil
 }
 
-// coreSecret is the secret of a core sink: a fresh one replaces the stored
-// one; a new webhook secret keeps the stored one valid for 24 h. A new url
-// of an OTLP sink with headers needs fresh headers: they are bearer secrets
-// sent to that url (Ruling G4).
-func (s *Sinks) coreSecret(cur dbq.GetSinkForExportRow, in Sink, raw string) (*export.Secret, error) {
+// coreSecret is the secret of a core sink of org: a fresh one replaces the stored
+// one, which a webhook keeps valid for 24 h unless it is lost. A new url of an OTLP sink with headers needs fresh headers:
+// they are bearer secrets sent to that url (Ruling G4).
+func (s *Sinks) coreSecret(ctx context.Context, org uuid.UUID, cur dbq.GetSinkForExportRow, in Sink, raw string) (*export.Secret, error) {
 	fresh, err := secretOf(in.Kind, raw)
 	if err != nil {
 		return nil, err
 	}
-	old, err := export.StoredConfig(s.box, cur)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", err, apperr.ErrFailedPrecondition)
-	}
-	var stored *export.Secret
-	if cur.SecretCiphertext != nil {
-		stored = &old.Secret
-	}
+	old, err := export.StoredConfig(ctx, s.keys, org, cur)
 	switch {
+	case err != nil && (fresh == nil || !lost(err)):
+		return nil, s.storedErr(ctx, org, err)
 	case fresh != nil:
-		if stored != nil && stored.Current != "" { // webhook rotation
-			fresh.Previous, fresh.PreviousUntil = stored.Current, time.Now().Add(24*time.Hour)
+		if old.Secret.Current != "" { // only a webhook has it
+			fresh.Previous, fresh.PreviousUntil = old.Secret.Current, time.Now().Add(24*time.Hour)
 		}
 		return fresh, nil
-	case stored != nil && in.Kind == "otlp" && old.Config.URL != in.Config.URL:
+	case cur.SecretCiphertext == nil:
+		return nil, nil //nolint:nilnil // no secret
+	case in.Kind == "otlp" && old.Config.URL != in.Config.URL:
 		return nil, invalid("changing the url needs the headers again")
 	}
-	return stored, nil
+	return &old.Secret, nil
+}
+
+// lost reports whether err means that the stored secret can never be opened
+// again, not that only its key was not read.
+func lost(err error) bool {
+	return errors.Is(err, export.ErrSecret) && !errors.Is(err, export.ErrKeyUnavailable)
+}
+
+// What a caller learns when the data key of the organization cannot be used: the
+// database did not give it, or it is wrong or wrapped with an installation key
+// this server does not have. A new secret does not help with the second one.
+var (
+	errKeyUnread = fmt.Errorf("the data key of the organization could not be read: %w", apperr.ErrUnavailable)
+	errKeyBroken = fmt.Errorf("the encryption key of the organization cannot be read; ask the operator: %w", apperr.ErrFailedPrecondition)
+)
+
+// storedErr is err of the stored config or secret of a sink of org for the caller
+// of Update: Unavailable when only the key was not read, a retry may work, else
+// FailedPrecondition. A lost secret has to be given again, unless the data key of
+// org cannot be used: then no secret can be sealed either.
+func (s *Sinks) storedErr(ctx context.Context, org uuid.UUID, err error) error {
+	switch {
+	case errors.Is(err, export.ErrKeyUnavailable):
+		return fmt.Errorf("%w: %w", err, apperr.ErrUnavailable)
+	case !lost(err):
+		return fmt.Errorf("%w: %w", err, apperr.ErrFailedPrecondition)
+	}
+	keyErr := s.keys.Check(ctx, org)
+	switch {
+	case keyErr == nil, errors.Is(keyErr, orgkey.ErrNoKey):
+		return fmt.Errorf("%w; enter the whole secret again: %w", err, apperr.ErrFailedPrecondition)
+	case orgkey.Unavailable(keyErr):
+		return errKeyUnread
+	}
+	return errKeyBroken
 }
 
 // sameJSON reports whether a and b are the same JSON value.
@@ -185,14 +240,25 @@ func sameJSON(a, b []byte) bool {
 	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
-// seal is the sealed secret, nil for none.
-func (s *Sinks) seal(secret []byte) ([]byte, *string, error) {
+// seal is the secret of sink (its id, or the name of a new one) sealed with the
+// key of org, nil for none. Update calls it inside its transaction. That is safe:
+// the keys have connections of their own, and the transaction neither inserts the
+// organization nor holds its row, which is all a new key waits for (package
+// orgkey).
+func (s *Sinks) seal(ctx context.Context, org uuid.UUID, sink string, secret []byte) ([]byte, *string, error) {
 	if len(secret) == 0 {
 		return nil, nil, nil
 	}
-	ct, keyID, err := s.box.Seal(secret)
-	if err != nil {
+	ct, keyID, err := s.keys.Seal(ctx, org, secret)
+	switch {
+	case err == nil:
+		return ct, &keyID, nil
+	case errors.Is(err, context.Canceled):
 		return nil, nil, err
 	}
-	return ct, &keyID, nil
+	slog.WarnContext(ctx, "audit sink secret not sealed", "org_id", org, "sink", sink, "err", err)
+	if orgkey.Unavailable(err) {
+		return nil, nil, errKeyUnread
+	}
+	return nil, nil, errKeyBroken
 }

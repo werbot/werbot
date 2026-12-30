@@ -20,8 +20,9 @@ import (
 
 func TestBootstrapConcurrentRiverMigrate(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+	_, err := dbtest.LoginPool(t, pool).Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
 	require.NoError(t, err)
 
 	getenv := env(map[string]string{"WERBOT_DATABASE_URL": url, "WERBOT_PUBLIC_URL": testPublicURL, "WERBOT_SECRET_KEY": testSecretKey})
@@ -38,14 +39,15 @@ func TestBootstrapConcurrentRiverMigrate(t *testing.T) {
 	}
 
 	var v int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT max(version) FROM river_migration").Scan(&v))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT max(version) FROM river_migration").Scan(&v))
 	assert.Equal(t, jobs.SchemaVersion(), v)
 }
 
 func TestBootstrapConcurrent(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+	_, err := dbtest.LoginPool(t, pool).Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
 	require.NoError(t, err)
 
 	bctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -61,9 +63,9 @@ func TestBootstrapConcurrent(t *testing.T) {
 	}
 
 	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM goose_db_version WHERE version_id = 1").Scan(&n))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM goose_db_version WHERE version_id = 1").Scan(&n))
 	assert.Equal(t, 1, n)
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM organization").Scan(&n))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM organization").Scan(&n))
 	assert.Equal(t, 0, n)
 }
 
@@ -73,7 +75,7 @@ func emptySchemaLocked(t *testing.T) (pool *pgxpool.Pool, url string, unlock fun
 	t.Helper()
 	pool, url = dbtest.New(t)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+	_, err := dbtest.LoginPool(t, pool).Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
 	require.NoError(t, err)
 	conn, err := pool.Acquire(ctx)
 	require.NoError(t, err)
@@ -88,13 +90,15 @@ func emptySchemaLocked(t *testing.T) (pool *pgxpool.Pool, url string, unlock fun
 
 func gooseTableExists(t *testing.T, pool *pgxpool.Pool) bool {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	var ok bool
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT to_regclass('goose_db_version') IS NOT NULL").Scan(&ok))
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT to_regclass('goose_db_version') IS NOT NULL").Scan(&ok))
 	return ok
 }
 
 func TestBootstrapWaitsForLock(t *testing.T) {
 	pool, url, unlock := emptySchemaLocked(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
@@ -115,11 +119,11 @@ func TestBootstrapWaitsForLock(t *testing.T) {
 	select {
 	case err := <-done:
 		require.NoError(t, err)
-	case <-time.After(10 * time.Second):
+	case <-ctx.Done(): // all migrations run now, on a machine that may be busy
 		t.Fatal("bootstrap did not finish after the lock was released")
 	}
 	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM goose_db_version WHERE version_id = 1").Scan(&n))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM goose_db_version WHERE version_id = 1").Scan(&n))
 	assert.Equal(t, 1, n)
 }
 
@@ -136,13 +140,14 @@ func TestBootstrapLockWaitCanceled(t *testing.T) {
 
 func TestBootstrapLoadsSignerOnce(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	getenv := env(map[string]string{"WERBOT_DATABASE_URL": url, "WERBOT_PUBLIC_URL": testPublicURL, "WERBOT_SECRET_KEY": testSecretKey})
 	require.NoError(t, Run(ctx, []string{"migrate"}, getenv, io.Discard))
 	countKeys := func() int {
 		var n int
-		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM signing_key").Scan(&n))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM signing_key").Scan(&n))
 		return n
 	}
 	assert.Equal(t, 0, countKeys(), "werbot migrate must not create the signing key")

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { BOB, loginAsOwner, loginWithNext } from './support/auth';
+import { removeNamed, rpc } from './support/rpc';
 
 // durations are text ("12h", "30d") since stage 10 (owner ruling O2): one style for all six fields
 test('owner changes the CLI session idle timeout; a bad ceiling is refused', async ({ page }) => {
@@ -45,35 +46,39 @@ test('a member has no Settings in the sidebar', async ({ page }) => {
 	await expect(page.getByRole('link', { name: en.nav_settings })).toHaveCount(0);
 });
 
-test('pool SSH address persists; the host key is shown', async ({ page }) => {
-	await loginAsOwner(page);
-	await page.goto('/gateways');
-	await page.getByRole('button', { name: en.gateways_create }).click();
-	const modal = page.getByRole('dialog', { name: en.gateways_create });
-	await modal.getByLabel(en.gateways_name_label).fill('e2e-addr-pool');
-	await modal.getByRole('button', { name: en.gateways_create }).click();
-	await expect(modal).toHaveCount(0);
+// a failed step leaves its pool behind, and the resource specs count on a single pool
+test.describe('pool address', () => {
+	test.afterEach(async ({ page }) => {
+		await removeNamed(page, 'GatewayService', 'Gateway', 'gateways', 'e2e-addr-pool');
+	});
 
-	const open = async () => {
-		await page.getByRole('button', { name: 'e2e-addr-pool', exact: true }).click();
-		return page.getByRole('dialog', { name: 'e2e-addr-pool', exact: true });
-	};
-	let drawer = await open();
-	await expect(drawer.locator('code.host-key')).toHaveText(/^ssh-ed25519 /);
-	await drawer.getByLabel(en.gateways_ssh_address_label).fill('127.0.0.1:2222');
-	// the "Saved" toast of the new pool may still show: wait for the update call itself
-	const updated = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.GatewayService/UpdateGateway'));
-	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
-	expect((await updated).ok()).toBe(true);
+	test('pool SSH address persists; the host key is shown', async ({ page }) => {
+		await loginAsOwner(page);
+		await rpc(page, 'werbot.v1.GatewayService/CreateGateway', { name: 'e2e-addr-pool' });
+		await page.goto('/gateways');
 
-	await page.reload();
-	drawer = await open();
-	await expect(drawer.getByLabel(en.gateways_ssh_address_label)).toHaveValue('127.0.0.1:2222');
+		const open = async () => {
+			await page.getByRole('button', { name: 'e2e-addr-pool', exact: true }).click();
+			return page.getByRole('dialog', { name: 'e2e-addr-pool', exact: true });
+		};
+		let drawer = await open();
+		await expect(drawer.locator('code.host-key')).toHaveText(/^ssh-ed25519 /);
+		await drawer.getByLabel(en.gateways_ssh_address_label).fill('127.0.0.1:2222');
+		// wait for the update call itself, not for a toast
+		const updated = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.GatewayService/UpdateGateway'));
+		// the apps domain card of the drawer has a Save of its own
+		await drawer.locator('form', { has: page.getByLabel(en.gateways_ssh_address_label) }).getByRole('button', { name: en.gateways_ssh_address_save }).click();
+		expect((await updated).ok()).toBe(true);
 
-	await drawer.getByRole('button', { name: en.common_more }).click();
-	await page.getByRole('menuitem', { name: en.gateways_delete }).click();
-	await page.getByRole('dialog', { name: en.gateways_delete, exact: true }).getByRole('button', { name: en.gateways_delete }).click();
-	await expect(drawer).toHaveCount(0);
+		await page.reload();
+		drawer = await open();
+		await expect(drawer.getByLabel(en.gateways_ssh_address_label)).toHaveValue('127.0.0.1:2222');
+
+		await drawer.getByRole('button', { name: en.common_more }).click();
+		await page.getByRole('menuitem', { name: en.gateways_delete }).click();
+		await page.getByRole('dialog', { name: en.gateways_delete, exact: true }).getByRole('button', { name: en.gateways_delete }).click();
+		await expect(drawer).toHaveCount(0);
+	});
 });
 
 test('recording retention setting', async ({ page }) => {

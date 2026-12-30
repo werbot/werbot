@@ -107,7 +107,7 @@ export const ListCAsRequestSchema: GenMessage<ListCAsRequest> = /*@__PURE__*/
  */
 export type ListCAsResponse = Message<"werbot.v1.ListCAsResponse"> & {
   /**
-   * user, target, host, then oauth (owners of the first organization only)
+   * user, target, host, then oauth (instance admins only)
    *
    * @generated from field: repeated werbot.v1.OrgCA cas = 1;
    */
@@ -206,9 +206,9 @@ export const FinishRotationResponseSchema: GenMessage<FinishRotationResponse> = 
 
 /**
  * CAService shows and rotates the organization's user, target and host SSH
- * CAs, owners and admins only, and the installation's OAuth AS key, owners of
- * the first organization only. A new key is built in or made in a key store
- * of the organization. Private keys never leave the server.
+ * CAs, owners and admins only, and the installation's OAuth AS key, only for
+ * owners and admins who are instance admins. A new key is built in or made in
+ * a key store of the organization. Private keys never leave the server.
  *
  * @generated from service werbot.v1.CAService
  */

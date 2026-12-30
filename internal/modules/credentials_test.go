@@ -5,13 +5,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/credential"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/sdk"
 )
@@ -23,7 +26,11 @@ func TestCredentialsInfoReplace(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	f := dbtest.Seed(t, pool)
 	ctx := t.Context()
-	svc := credential.New(pool, newTestBox(t))
+	box := newTestBox(t)
+	keys, err := orgkey.New(ctx, pool, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
+	svc := credential.New(pool, box, keys)
 	require.NoError(t, svc.Set(ctx, f.OrgID, f.ResourceID, credential.SlotPrimary, connector.CredentialPassword, []byte("old-pw")))
 	got := make(chan string, 4)
 	ready := make(chan struct{}, 1)
@@ -49,7 +56,7 @@ func TestCredentialsInfoReplace(t *testing.T) {
 	require.ErrorIs(t, err, sdk.ErrNotFound, "no credential in the slot")
 
 	run := func(gw sdk.GatewayCaller, version int64) error {
-		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return dbx.InOrg(ctx, pool, gw.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			return creds.Replace(ctx, tx, gw, f.ResourceID, credential.SlotPrimary, []byte("new-pw"), version)
 		})
 	}

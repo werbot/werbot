@@ -111,7 +111,7 @@ func (s *stack) enrollHost(t *testing.T, name, agentLogin string) *caHost {
 	cert, cas := h.files(t)
 	h.target = sshtest.StartCATarget(t, h.key, cert, cas)
 
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT id FROM resource WHERE name = $1", name).Scan(&h.resource))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id FROM resource WHERE name = $1", name).Scan(&h.resource))
 	host, port := hostPort(t, h.target.Addr)
 	cfg, err := anypb.New(&sshv1.Config{Host: host, Port: port, Login: "alice", HostCertRequired: true, AgentLogin: agentLogin})
 	require.NoError(t, err)

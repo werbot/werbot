@@ -46,7 +46,7 @@ func TestListProxyTools(t *testing.T) {
 		s.bind(ctx, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: owner.String(), ResourceId: r.ID.String()})
 	}
 	report := func(r inventory.Resource, tools ...inventory.ToolReport) {
-		_, err := s.d.Inventory.ReportMCPTools(ctx, org, gw, r.ID, tools)
+		_, err := s.d.Inventory.ReportMCPTools(ctx, org, gw, r.ID, tools, nil)
 		require.NoError(t, err)
 	}
 	report(jira, toolReport("get_issue", "v1", true), toolReport("delete_issue", "v1", false), toolReport("export", "v1", true))
@@ -84,7 +84,7 @@ func TestListProxyTools(t *testing.T) {
 	require.Len(t, got, 2, "a resource the agent may not connect to lists no tools")
 	assert.Equal(t, "jira", got[0].Resource)
 
-	_, err = s.pool.Exec(ctx, "INSERT INTO lock (org_id, target_type, target_id, reason) VALUES ($1, 'agent', $2, 'test')", org, agent)
+	_, err = s.sys.Exec(ctx, "INSERT INTO lock (org_id, target_type, target_id, reason) VALUES ($1, 'agent', $2, 'test')", org, agent)
 	require.NoError(t, err)
 	assert.Empty(t, list(), "a locked agent lists nothing")
 }

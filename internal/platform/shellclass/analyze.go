@@ -12,13 +12,24 @@ import (
 // paths unresolved). A path that cannot be computed sets Unresolved and adds
 // opaque to the classes. The class pass and the path pass walk the same parse.
 func (c *Classifier) Analyze(command, resourceHost, cwd string) Analysis {
-	f, ok := parse(command, 0)
+	return c.counted().analyze(command, resourceHost, cwd, pathWalk{})
+}
+
+// analyze is Analyze with the path walk w, on a counted c.
+func (c *Classifier) analyze(command, resourceHost, cwd string, w pathWalk) Analysis {
+	f, exact, ok := parse(command, 0)
 	if !ok {
 		return Analysis{Classes: opaque.list(), Unresolved: true}
 	}
 	s := c.classes(f, resourceHost, 0)
-	var w pathWalk
+	w.unresolved = !exact
 	w.file(f, scope{cwd: startCwd(cwd)})
+	if c.left < 0 { // nobody knows which overrides match the rest: any may
+		w.unresolved = true
+		for _, o := range c.overrides {
+			s |= o.classes
+		}
+	}
 	if w.unresolved {
 		s |= opaque
 	}
@@ -31,6 +42,7 @@ func (c *Classifier) Analyze(command, resourceHost, cwd string) Analysis {
 type pathWalk struct {
 	refs       refSet
 	unresolved bool
+	hidden     func(name string, args []word) bool // reports a command that may use a file the walk does not see; nil: nobody asks
 }
 
 func (w *pathWalk) file(f *syntax.File, sc scope) {
@@ -103,11 +115,17 @@ func (w *pathWalk) binary(b *syntax.BinaryCmd, sc scope) string {
 	return sc.cwd
 }
 
+// maxClauses is the depth of clauses inside each other down to which the cwd is
+// followed; below it is unknown.
+const maxClauses = 16
+
 // clause walks if, while, for and case; a cwd change in any of its lists
 // makes the cwd unknown for the whole clause, which is then walked again with
-// it unknown. A first walk with a known cwd goes to a separate pathWalk and is
-// kept only when no list changes the cwd, so each clause is walked at most
-// twice and only once with a known cwd. Any other command is unresolved.
+// it unknown. The clauses inside it start with an unknown cwd then. A first
+// walk with a known cwd goes to a separate pathWalk and is kept only when no
+// list changes the cwd. So a clause is walked once with a known cwd and once
+// more for every clause around it that changes the cwd; maxClauses bounds that.
+// Any other command is unresolved.
 func (w *pathWalk) clause(cmd syntax.Command, sc scope) string {
 	lists, words, ok := clauseParts(cmd)
 	if !ok {
@@ -117,13 +135,16 @@ func (w *pathWalk) clause(cmd syntax.Command, sc scope) string {
 	for _, x := range words {
 		w.substs(x, sc)
 	}
+	if sc.clauses++; sc.clauses > maxClauses {
+		sc.cwd = ""
+	}
 	if sc.cwd != "" {
-		var probe pathWalk
+		probe := pathWalk{hidden: w.hidden}
 		if probe.lists(lists, sc) {
 			w.merge(&probe)
 			return sc.cwd
 		}
-		sc.cwd = ""
+		sc.cwd, sc.clauses = "", maxClauses
 	}
 	w.lists(lists, sc)
 	return ""
@@ -228,8 +249,8 @@ func (w *pathWalk) redirect(r *syntax.Redirect, sc scope) {
 var homeVars = []string{"HOME", "CDPATH"}
 
 // setsHome reports a possible assignment of HOME or CDPATH anywhere in f: a
-// prefix or bare assignment, a declaration, ${HOME:=…}, a NAME=VALUE
-// argument, or the bare name as an argument (read, printf -v, unset).
+// node that gives it a value (given), a NAME=VALUE argument, or the bare name
+// as an argument (read, printf -v, unset).
 func setsHome(f *syntax.File) bool {
 	found := false
 	syntax.Walk(f, func(n syntax.Node) bool {
@@ -240,18 +261,11 @@ func setsHome(f *syntax.File) bool {
 }
 
 func homeNode(n syntax.Node) bool {
-	switch n := n.(type) {
-	case *syntax.Assign:
-		return n.Name != nil && slices.Contains(homeVars, n.Name.Value)
-	case *syntax.ParamExp:
-		return n.Param != nil && slices.Contains(homeVars, n.Param.Value) && paramSets(n)
-	case *syntax.Word:
-		lit, ok := n.Parts[0].(*syntax.Lit)
-		return ok && slices.ContainsFunc(homeVars, func(v string) bool {
-			return lit.Value == v || strings.HasPrefix(lit.Value, v+"=")
-		})
+	name := given(n)
+	if w, ok := n.(*syntax.Word); ok {
+		name, _, _ = strings.Cut(newWord(w).text, "=")
 	}
-	return false
+	return slices.Contains(homeVars, name)
 }
 
 // paramSets reports ${NAME=value} or ${NAME:=value}.

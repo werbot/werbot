@@ -20,7 +20,9 @@ import (
 // "<gateway_instance_id>:<session_id>" of a session to terminate, MFAConfirmed
 // "<gateway_instance_id>:<challenge_id>" of a confirmed MFA challenge,
 // LicenseChanged has no payload (the installation license was set, deleted or
-// changed state) and OAuthKeyChanged has none (the AS signing keys changed).
+// changed state), OAuthKeyChanged has none (the AS signing keys changed),
+// OrgPlanChanged carries an org id or "*" (the plans of all orgs changed) and
+// OrgStateChanged an org id (the state of the org changed or its key is gone).
 const (
 	OrgChanged       = "werbot_org_changed"
 	GeoIPChanged     = "werbot_geoip_changed"
@@ -30,11 +32,14 @@ const (
 	MFAConfirmed     = "werbot_mfa_confirmed"
 	LicenseChanged   = "werbot_license_changed"
 	OAuthKeyChanged  = "werbot_oauth_key_changed"
+	OrgPlanChanged   = "werbot_org_plan_changed"
+	OrgStateChanged  = "werbot_org_state_changed"
 )
 
+// maxBackoff bounds how long after a failover the changes made meanwhile wait for the next try.
 const (
 	minBackoff = time.Second
-	maxBackoff = 30 * time.Second
+	maxBackoff = 5 * time.Second
 )
 
 // closeTimeout bounds the connection close: a stalled socket must not hang session.

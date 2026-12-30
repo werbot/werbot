@@ -12,10 +12,14 @@ import (
 )
 
 func sshKeyToProto(k SSHKey) *werbotv1.SSHKey {
-	return &werbotv1.SSHKey{
+	out := &werbotv1.SSHKey{
 		Id: k.ID.String(), Name: k.Name, PublicKey: k.PublicKey,
 		FingerprintSha256: k.FingerprintSHA256, CreatedAt: timestamppb.New(k.CreatedAt),
 	}
+	if k.BoundOrgID != nil {
+		out.BoundOrgId = k.BoundOrgID.String()
+	}
+	return out
 }
 
 // ListSSHKeys returns the caller's SSH keys.

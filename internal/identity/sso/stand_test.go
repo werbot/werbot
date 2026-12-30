@@ -63,7 +63,8 @@ func (c *connector) StaleLinks(context.Context, time.Duration, int) ([]sdk.Exter
 // member of org, the IdP is idp.
 type stand struct {
 	t    *testing.T
-	pool *pgxpool.Pool
+	app  *pgxpool.Pool // werbot_app: for a Service or a limiter of the test
+	pool *pgxpool.Pool // werbot_system: raw SQL
 	svc  *identity.Service
 	box  *secretbox.Box
 	conn *connector
@@ -77,16 +78,17 @@ type stand struct {
 // vouches for email (verified) when the form value SAMLResponse starts with "ok".
 func newStand(t *testing.T, secure bool, email string) *stand {
 	t.Helper()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
-	s := &stand{t: t, pool: pool, box: box, conn: &connector{}, org: dbtest.Org(t, pool), idp: uuid.New()}
+	s := &stand{t: t, app: app, pool: pool, box: box, conn: &connector{}, org: dbtest.Org(t, pool), idp: uuid.New()}
 	s.bob = dbtest.User(t, pool, s.org, principal.RoleMember)
 	_, err = pool.Exec(context.Background(), "UPDATE users SET email = 'bob@example.com' WHERE id = $1", s.bob)
 	require.NoError(t, err)
 	conns := identity.NewConnectors()
 	require.NoError(t, conns.Add(s.conn))
-	s.svc = identity.New(pool, &dbtest.Mails{}, identity.Config{WebURL: "https://werbot.test", Box: box, Connectors: conns})
+	s.svc = identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: "https://werbot.test", Box: box, Connectors: conns})
 	s.conn.finish = func(r *http.Request) (identity.IdPRef, identity.ExternalIdentity, error) {
 		if !strings.HasPrefix(r.FormValue("SAMLResponse"), "ok") {
 			return identity.IdPRef{}, identity.ExternalIdentity{}, sdk.ErrInvalidCredentials
@@ -99,7 +101,7 @@ func newStand(t *testing.T, secure bool, email string) *stand {
 	}
 	cfg := oidclogin.Config{WebURL: webURL,
 		HashKey: bytes.Repeat([]byte{1}, 32), BlockKey: bytes.Repeat([]byte{2}, 32)}
-	s.srv = httptest.NewServer(Handler(s.svc, pool, cfg))
+	s.srv = httptest.NewServer(Handler(s.svc, app, cfg))
 	t.Cleanup(s.srv.Close)
 	return s
 }

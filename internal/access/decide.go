@@ -29,7 +29,7 @@ func (s *Service) Decide(ctx context.Context, p principal.Principal, id uuid.UUI
 		return Approval{}, err
 	}
 	var out Approval
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) (err error) {
+	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) (err error) {
 		out, err = s.vote(ctx, st, tx, p.OrgID, p.UserID, id, voteInput{Approve: approve, Comment: comment, Via: sdk.ViaUI}, set)
 		return err
 	})
@@ -67,10 +67,15 @@ func mayDecide(e evaluator, a Approval, uid uuid.UUID, approve bool) error {
 	return err
 }
 
-// mayVote refuses user who may not cast in on a: a vote through a channel
-// first unless the policies allow chat approval of a, then a module's vote
-// for the requester only as onCallSelf allows, any other vote as mayDecide.
+// mayVote refuses user who may not cast in on a: who has no vote (hasVote) always,
+// a module's vote, whoever it names, unless the requester is a permanent member (support
+// is not, nor is it a member once its access has expired), a vote through
+// a channel unless the policies allow chat approval of a, then a module's vote for the
+// requester only as onCallSelf allows, any other vote as mayDecide.
 func mayVote(e evaluator, a Approval, user uuid.UUID, in voteInput) error {
+	if !e.hasVote(user) || (in.Auto && !e.hasVote(a.RequesterID)) {
+		return errCannotDecide
+	}
 	if in.Chat && !chatApprove(e, a) {
 		return errChatDisabled
 	}
@@ -120,7 +125,7 @@ func approvedDuration(a Approval, e evaluator, set Settings) (time.Duration, err
 
 // announce tells the outcome of a decision: NOTIFY for a command, grants and
 // mail for an access request; a plan needs neither (step match reads it).
-func (s *Service) announce(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a, out Approval, ts []target, approve bool, comment string) error {
+func (s *Service) announce(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a, out Approval, ts []target, approve bool, comment string) error {
 	switch a.Kind {
 	case KindPlan:
 		return nil
@@ -135,12 +140,16 @@ func (s *Service) announce(ctx context.Context, st Store, tx pgx.Tx, e evaluator
 			return err
 		}
 	}
-	return s.mail(ctx, tx, []member{e.members[a.RequesterID]}, "access_decision", map[string]string{
+	requester, ok := e.members[a.RequesterID]
+	if !ok { // disabled or expired meanwhile
+		return nil
+	}
+	return s.mail(ctx, tx, []member{requester}, "access_decision", map[string]string{
 		"url": s.RequestURL(out.ID), "resource": e.resourceText(a), "status": out.Status, "comment": comment})
 }
 
 // decide runs the guarded update; with no row it tells an expired request from a decided one.
-func decide(ctx context.Context, st Store, arg dbq.DecideApprovalParams) (Approval, error) {
+func decide(ctx context.Context, st *dbq.Queries, arg dbq.DecideApprovalParams) (Approval, error) {
 	row, err := st.DecideApproval(ctx, arg)
 	if errors.Is(err, pgx.ErrNoRows) {
 		state, serr := st.GetApprovalState(ctx, dbq.GetApprovalStateParams{ID: arg.ID, OrgID: arg.OrgID})

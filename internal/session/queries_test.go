@@ -16,7 +16,7 @@ func TestStartDBName(t *testing.T) {
 		id, err := e.svc.Start(bg, Start{OrgID: e.org, UserID: e.user, ResourceID: e.res, GatewayID: e.gw, InstanceID: e.a,
 			ClientIP: netip.MustParseAddr("10.0.0.1"), Kind: "stream", DBName: name})
 		require.NoError(t, err)
-		require.NoError(t, e.pool.QueryRow(bg, `SELECT data->>'db_name', data ? 'db_name' FROM audit_event
+		require.NoError(t, e.sys.QueryRow(bg, `SELECT data->>'db_name', data ? 'db_name' FROM audit_event
 			WHERE action = 'session.start' AND data->>'session_id' = $1`, id.String()).Scan(&value, &present))
 		return value, present
 	}
@@ -31,7 +31,7 @@ func TestStartDBName(t *testing.T) {
 func TestEndQueries(t *testing.T) {
 	e := setup(t)
 	queries := func(id uuid.UUID) (n int64) {
-		require.NoError(t, e.pool.QueryRow(bg, "SELECT queries FROM session WHERE id = $1", id).Scan(&n))
+		require.NoError(t, e.sys.QueryRow(bg, "SELECT queries FROM session WHERE id = $1", id).Scan(&n))
 		return n
 	}
 	id := e.open(t, &e.a, 0)

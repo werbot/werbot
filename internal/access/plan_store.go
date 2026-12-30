@@ -20,7 +20,7 @@ const planMailMax = 4 << 10
 // createPlan stores a as a pending plan with its steps, waiting at most
 // pendingTTL, audits it, runs the hooks, tells the channels and mails those
 // who may approve every step.
-func (s *Service) createPlan(ctx context.Context, st Store, tx pgx.Tx, a *Approval, pendingTTL time.Duration) error {
+func (s *Service) createPlan(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a *Approval, pendingTTL time.Duration) error {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
 		return err
@@ -49,7 +49,7 @@ func (s *Service) createPlan(ctx context.Context, st Store, tx pgx.Tx, a *Approv
 	if err := s.pendingEvent(ctx, tx, *a, to); err != nil {
 		return err
 	}
-	return s.mail(ctx, tx, to, "access_request", s.planMail(e, *a))
+	return s.mailRequest(ctx, tx, e, *a, to)
 }
 
 // stepApproval is the command approval a step of plan a stands for.
@@ -91,7 +91,7 @@ func (s *Service) planMail(e evaluator, a Approval) map[string]string {
 }
 
 // attachSteps loads the steps of the plans among as.
-func attachSteps(ctx context.Context, st Store, orgID uuid.UUID, as []*Approval) error {
+func attachSteps(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, as []*Approval) error {
 	byID := map[uuid.UUID]*Approval{}
 	for _, a := range as {
 		if a.Kind == KindPlan {
@@ -116,7 +116,7 @@ func attachSteps(ctx context.Context, st Store, orgID uuid.UUID, as []*Approval)
 
 // matchPlan finds the approved plan of a's run with a step that needed an
 // approval for a's resource and text; ok is false for a person or none.
-func matchPlan(ctx context.Context, st Store, a Approval) (_ Approval, ok bool, err error) {
+func matchPlan(ctx context.Context, st *dbq.Queries, a Approval) (_ Approval, ok bool, err error) {
 	if a.AgentRunID == nil {
 		return a, false, nil
 	}

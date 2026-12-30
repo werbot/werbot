@@ -1,0 +1,15 @@
+# A clean Debian 13 (BASE debian:13) or Ubuntu 24.04 (BASE ubuntu:24.04) machine with systemd for the install tests (test/install). curl and ca-certificates
+# are what install.sh needs, openssh-server what --with-host needs, openssh-client the session test, socat the way to the stand and gnupg
+# the key of the wrongly signed repository. werbot is not here: the script installs it. A machine of its own
+# has host keys of its own (Werbot knows a host by its key): they are made when sshd starts, not baked into
+# the image, which would give every machine of the tests the same ones.
+ARG BASE=debian:13
+FROM ${BASE}
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      systemd systemd-sysv ca-certificates curl openssh-server openssh-client socat gnupg \
+ && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_*
+RUN mkdir /etc/systemd/system/ssh.service.d \
+ && printf '[Service]\nExecStartPre=\nExecStartPre=/usr/bin/ssh-keygen -A\nExecStartPre=/usr/sbin/sshd -t\n' > /etc/systemd/system/ssh.service.d/hostkeys.conf
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

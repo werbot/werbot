@@ -23,13 +23,14 @@ import (
 // maxRunCalls is agentic.MaxToolCallsPerRun, the tool calls of one run (list_resources included).
 const maxRunCalls = 1000
 
-// TestL5 is the agent load of stage 16 (10 §8.3 L5): AgentExec, then Relays on the same stand.
+// TestL5 is the agent load of stage 16 (10 §8.3 L5): AgentExec, then Relays and RelaysSSH on the same stand.
 // The classifier and PDP latency has no stand test: TestExecDecisionP99 and
 // BenchmarkExecDecisionAtL2Scale of internal/gateway measure it (see README).
 func TestL5(t *testing.T) {
 	needStand(t)
 	t.Run("AgentExec", l5AgentExec)
 	t.Run("Relays", l5Relays)
+	t.Run("RelaysSSH", l5SSH)
 }
 
 // agentPlan spreads rate ssh_exec calls a minute over runs runs for d: the

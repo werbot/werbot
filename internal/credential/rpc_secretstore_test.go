@@ -134,3 +134,28 @@ func TestSecretStoreRPCNeverReturnsSecret(t *testing.T) {
 		}
 	}
 }
+
+// TestSupportHidesAddresses: of the address of a store, and of one in its auth config,
+// support reads the scheme, host and port, and of the PEM text the certificates. An owner of the customer reads all of it.
+func TestSupportHidesAddresses(t *testing.T) {
+	e := storeSetup(t)
+	stored, err := e.svc.CreateSecretStore(e.ctx, e.p, e.approle())
+	require.NoError(t, err)
+	const address, ca = "https://u:p@vault.example:8200/token?x=y#z", "-----BEGIN PRIVATE KEY-----\neA==\n-----END PRIVATE KEY-----\n" //nolint:gosec // invented values
+	_, err = e.sys.Exec(e.ctx, "UPDATE secret_store SET address = $2, ca_pem = $3, auth_config = auth_config || jsonb_build_object('platform_url', $2::text, 'audience', 'team/app') WHERE id = $1",
+		stored.ID, address, ca)
+	require.NoError(t, err)
+	support := e.p
+	support.SupportRequestID = new(uuid.New())
+	for name, c := range map[string]struct {
+		p    principal.Principal
+		want []string
+	}{"owner": {e.p, []string{address, ca}}, "support": {support, []string{"https://vault.example:8200", ""}}} {
+		res, err := credential.NewSecretStoreHandler(e.svc).ListSecretStores(principal.With(e.ctx, c.p), connect.NewRequest(&werbotv1.ListSecretStoresRequest{}))
+		require.NoError(t, err)
+		require.Len(t, res.Msg.GetStores(), 1)
+		got := res.Msg.GetStores()[0]
+		assert.Equal(t, c.want, []string{got.GetAddress(), got.GetCaPem()}, name)
+		assert.Equal(t, map[string]string{"role_id": "r1", "audience": "team/app", "platform_url": c.want[0]}, got.GetAuthConfig(), name)
+	}
+}

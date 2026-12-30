@@ -113,7 +113,7 @@ func hasDup[T any, K comparable](items []T, key func(T) K) bool {
 	return false
 }
 
-func replaceRules(ctx context.Context, st Store, orgID uuid.UUID, r ResourceRules) error {
+func replaceRules(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, r ResourceRules) error {
 	id := r.ResourceID
 	if err := st.DeleteNetworkRules(ctx, dbq.DeleteNetworkRulesParams{OrgID: orgID, ResourceID: id}); err != nil {
 		return err
@@ -144,7 +144,7 @@ func replaceRules(ctx context.Context, st Store, orgID uuid.UUID, r ResourceRule
 }
 
 // listRules returns the rules of orgID by resource, narrowed to resourceID when set.
-func listRules(ctx context.Context, st Store, orgID uuid.UUID, resourceID *uuid.UUID) ([]ResourceRules, error) {
+func listRules(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, resourceID *uuid.UUID) ([]ResourceRules, error) {
 	byID := map[uuid.UUID]*ResourceRules{}
 	of := func(id uuid.UUID) *ResourceRules {
 		if byID[id] == nil {

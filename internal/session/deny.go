@@ -16,7 +16,8 @@ import (
 
 // Deny audits refused attempts as "session.deny", or as "session.command_denied"
 // for a command refused inside a session. The gateway is not trusted
-// with identities: a user id that is no member of orgID is stored as nil. The
+// with identities: a user id that is no member of orgID and had no support
+// access to it within the last day is stored as nil. The
 // target is the resource id when the name matches a resource, else the name;
 // a set At is stored as "at" (RFC 3339, UTC), a set AgentRunID as "agent_run_id".
 func (s *Service) Deny(ctx context.Context, orgID uuid.UUID, ds []Denial) error {
@@ -57,7 +58,7 @@ func (s *Service) Deny(ctx context.Context, orgID uuid.UUID, ds []Denial) error 
 // writeDenial audits one denial: "session.command_denied" for a command refused
 // inside a session of orgID (skipped when the session is not one of orgID),
 // else "session.deny".
-func writeDenial(ctx context.Context, tx pgx.Tx, st Store, orgID uuid.UUID, d Denial, ids map[string]string, members []uuid.UUID) error {
+func writeDenial(ctx context.Context, tx pgx.Tx, st *dbq.Queries, orgID uuid.UUID, d Denial, ids map[string]string, members []uuid.UUID) error {
 	target, ok := ids[d.Resource]
 	if !ok {
 		target = d.Resource
@@ -87,7 +88,7 @@ func writeDenial(ctx context.Context, tx pgx.Tx, st Store, orgID uuid.UUID, d De
 // withDenialContext adds to data when the gateway refused d and the agent run of d, when set.
 func withDenialContext(data map[string]any, d Denial) map[string]any {
 	if !d.At.IsZero() {
-		data["at"] = d.At.UTC().Format(time.RFC3339) // when the gateway refused; created_at is when it arrived
+		data["at"] = d.At.UTC().Format(time.RFC3339) // when the gateway refused; created_at is when it arrived. audit compares it as text
 	}
 	if d.AgentRunID != nil {
 		data["agent_run_id"] = d.AgentRunID.String()

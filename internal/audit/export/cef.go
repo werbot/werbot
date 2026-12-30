@@ -73,6 +73,7 @@ func writeCEFExtension(b *strings.Builder, n Native, msg string) {
 		labeled("cs2", "target", n.Target.Type+":"+n.Target.ID)
 	}
 	labeled("cs3", "agent", n.Actor.Agent)
+	labeled("cs4", "supportRequest", supportRequest(n)) // msg may be cut before it
 	field("act", DecisionOf(n))
 	field("msg", msg)
 }

@@ -97,7 +97,7 @@ func (p *ApprovalPolicy) validate() error {
 }
 
 // checkRefs refuses users, teams and resources of another organization.
-func (p ApprovalPolicy) checkRefs(ctx context.Context, st Store, orgID uuid.UUID) error {
+func (p ApprovalPolicy) checkRefs(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) error {
 	users := append(append([]uuid.UUID(nil), p.Requesters.Users...), p.Approvers.Users...)
 	teams := append(append([]uuid.UUID(nil), p.Requesters.Teams...), p.Approvers.Teams...)
 	n, err := st.CountPolicyRefs(ctx, dbq.CountPolicyRefsParams{OrgID: orgID, ResourceIds: p.Selector.ResourceIDs, UserIds: users, TeamIds: teams})
@@ -138,7 +138,7 @@ func toPolicy(r dbq.ListApprovalPoliciesRow) (ApprovalPolicy, error) {
 func (s *Service) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]ApprovalPolicy, error) {
 	p, _ := principal.From(ctx)
 	var out []ApprovalPolicy
-	err := s.tx(ctx, orgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListApprovalPolicies(ctx, orgID)
 		if err != nil {
 			return err
@@ -157,7 +157,7 @@ func (s *Service) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]
 
 // CreateApprovalPolicy adds a policy to the organization of p.
 func (s *Service) CreateApprovalPolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy) (ApprovalPolicy, error) {
-	return s.writePolicy(ctx, p, in, &in.AutoCondition, "approval_policy.create", func(st Store, arg dbq.UpdateApprovalPolicyParams, _ map[string]any) (dbq.ListApprovalPoliciesRow, error) {
+	return s.writePolicy(ctx, p, in, &in.AutoCondition, "approval_policy.create", func(st *dbq.Queries, arg dbq.UpdateApprovalPolicyParams, _ map[string]any) (dbq.ListApprovalPoliciesRow, error) {
 		row, err := st.CreateApprovalPolicy(ctx, dbq.CreateApprovalPolicyParams{OrgID: p.OrgID, Name: arg.Name, ResourceSelector: arg.ResourceSelector,
 			Requesters: arg.Requesters, Approvers: arg.Approvers, Mode: arg.Mode, MaxDurationSecs: arg.MaxDurationSecs,
 			RequireReason: arg.RequireReason, FourEyes: arg.FourEyes, BreakGlass: arg.BreakGlass, CreatedBy: &p.UserID,
@@ -169,7 +169,7 @@ func (s *Service) CreateApprovalPolicy(ctx context.Context, p principal.Principa
 // UpdateApprovalPolicy replaces the policy in.ID as a whole; in.SetRule ""
 // removes its module rule first, so the same update may make it auto.
 func (s *Service) UpdateApprovalPolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy) (ApprovalPolicy, error) {
-	return s.writePolicy(ctx, p, in, in.SetAutoCondition, "approval_policy.update", func(st Store, arg dbq.UpdateApprovalPolicyParams, data map[string]any) (dbq.ListApprovalPoliciesRow, error) {
+	return s.writePolicy(ctx, p, in, in.SetAutoCondition, "approval_policy.update", func(st *dbq.Queries, arg dbq.UpdateApprovalPolicyParams, data map[string]any) (dbq.ListApprovalPoliciesRow, error) {
 		removed, err := removeRule(ctx, st, p.OrgID, in)
 		if err != nil {
 			return dbq.ListApprovalPoliciesRow{}, err
@@ -186,7 +186,7 @@ func (s *Service) UpdateApprovalPolicy(ctx context.Context, p principal.Principa
 // removeRule applies in.SetRule to the policy in.ID of orgID and reports
 // whether it removed a module rule: nil and the current rule keep it, ""
 // removes it, any other value is errRuleManaged.
-func removeRule(ctx context.Context, st Store, orgID uuid.UUID, in ApprovalPolicy) (bool, error) {
+func removeRule(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, in ApprovalPolicy) (bool, error) {
 	if in.SetRule == nil {
 		return false, nil
 	}
@@ -216,7 +216,7 @@ func removeRule(ctx context.Context, st Store, orgID uuid.UUID, in ApprovalPolic
 // removes it), runs write and audits it in one transaction; write may add to
 // the audit data.
 func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy, cond *string, action string,
-	write func(Store, dbq.UpdateApprovalPolicyParams, map[string]any) (dbq.ListApprovalPoliciesRow, error)) (ApprovalPolicy, error) {
+	write func(*dbq.Queries, dbq.UpdateApprovalPolicyParams, map[string]any) (dbq.ListApprovalPoliciesRow, error)) (ApprovalPolicy, error) {
 	if err := s.checkPolicy(&in, cond); err != nil {
 		return ApprovalPolicy{}, err
 	}
@@ -232,7 +232,7 @@ func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in App
 		}
 	}
 	var out ApprovalPolicy
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		if err := in.checkRefs(ctx, st, p.OrgID); err != nil {
 			return err
 		}
@@ -284,7 +284,7 @@ func (s *Service) checkPolicy(in *ApprovalPolicy, cond *string) error {
 
 // DeleteApprovalPolicy removes a policy; approvals made under it keep their history.
 func (s *Service) DeleteApprovalPolicy(ctx context.Context, p principal.Principal, id uuid.UUID) error {
-	return s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := st.DeleteApprovalPolicy(ctx, dbq.DeleteApprovalPolicyParams{ID: id, OrgID: p.OrgID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("approval policy not found: %w", apperr.ErrNotFound)

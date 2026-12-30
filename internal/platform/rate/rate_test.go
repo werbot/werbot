@@ -23,6 +23,7 @@ import (
 
 func TestRateAllow(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
 	ctx := context.Background()
 	for i := range 3 {
 		ok, err := rate.Allow(ctx, pool, "login:ip:10.0.0.1", 3, time.Minute)
@@ -39,6 +40,7 @@ func TestRateAllow(t *testing.T) {
 
 func TestRateWindowRollover(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	ok, err := rate.Allow(ctx, pool, "k", 1, time.Minute)
 	require.NoError(t, err)
@@ -47,7 +49,10 @@ func TestRateWindowRollover(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, ok)
 
-	_, err = pool.Exec(ctx, "UPDATE rate_limit SET window_start = window_start - interval '1 minute'")
+	var recent bool
+	require.NoError(t, sys.QueryRow(ctx, "SELECT window_start > now() - interval '2 minutes' FROM rate_limit").Scan(&recent))
+	assert.True(t, recent, "the window is the one of now")
+	_, err = sys.Exec(ctx, "UPDATE rate_limit SET window_start = window_start - interval '1 minute'")
 	require.NoError(t, err)
 	ok, err = rate.Allow(ctx, pool, "k", 1, time.Minute)
 	require.NoError(t, err)
@@ -56,6 +61,7 @@ func TestRateWindowRollover(t *testing.T) {
 
 func TestRateConcurrent(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
 	var allowed atomic.Int32
 	var wg sync.WaitGroup
 	for range 50 {
@@ -75,6 +81,7 @@ func TestRateConcurrent(t *testing.T) {
 // one counter row per key and window.
 func TestRateSharedAcrossReplicas(t *testing.T) {
 	poolA, url := dbtest.New(t)
+	dbtest.OneRateWindow(t, poolA)
 	ctx := context.Background()
 	poolB, err := db.Open(ctx, url)
 	require.NoError(t, err)
@@ -108,9 +115,11 @@ func TestRateAllowStoreErrorDenies(t *testing.T) {
 // a call stays counted when the caller's effect transaction rolls back.
 func TestRateCountSurvivesCallerRollback(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }() // else a failure waits for this connection
 	ok, err := rate.Allow(ctx, pool, "mfa:u", 1, 5*time.Minute)
 	require.NoError(t, err)
 	require.True(t, ok)
@@ -123,15 +132,16 @@ func TestRateCountSurvivesCallerRollback(t *testing.T) {
 
 func TestRateGC(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, `INSERT INTO rate_limit (key, window_start, count) VALUES
+	_, err := sys.Exec(ctx, `INSERT INTO rate_limit (key, window_start, count) VALUES
 		('old', now() - interval '2 hours 1 minute', 1), ('fresh', now() - interval '1 hour 59 minutes', 1)`)
 	require.NoError(t, err)
 	n, err := rate.GC(ctx, pool, rate.GCOlderThan)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n)
 	var key string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT key FROM rate_limit").Scan(&key))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT key FROM rate_limit").Scan(&key))
 	assert.Equal(t, "fresh", key)
 
 	assert.Equal(t, 2*time.Hour, rate.GCOlderThan)
@@ -145,6 +155,8 @@ func TestRateGC(t *testing.T) {
 // synchronous commits (SET LOCAL ends with the transaction).
 func TestRateAllowAsync(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	ok, err := rate.Allow(ctx, pool, "mcp:k", 12, time.Minute)
 	require.NoError(t, err)
@@ -167,7 +179,7 @@ func TestRateAllowAsync(t *testing.T) {
 	wg.Wait()
 	assert.Equal(t, int32(10), allowed.Load(), "the two earlier calls count")
 	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count FROM rate_limit WHERE key = 'mcp:k'").Scan(&n))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count FROM rate_limit WHERE key = 'mcp:k'").Scan(&n))
 	assert.Equal(t, 52, n)
 
 	canceled, cancel := context.WithCancel(ctx)
@@ -182,4 +194,24 @@ func TestRateAllowAsync(t *testing.T) {
 		require.NoError(t, pool.QueryRow(ctx, "SHOW synchronous_commit").Scan(&mode))
 		assert.Equal(t, "on", mode)
 	}
+}
+
+// TestUndo: Undo gives back one call of the last window of its key and nothing below zero.
+func TestUndo(t *testing.T) {
+	ctx := context.Background()
+	pool, _ := dbtest.New(t)
+	dbtest.OneRateWindow(t, pool)
+	allowed := func(key string) bool {
+		ok, err := rate.Allow(ctx, pool, key, 1, time.Minute)
+		require.NoError(t, err)
+		return ok
+	}
+	require.True(t, allowed("a"))
+	require.True(t, allowed("b"))
+	for _, key := range []string{"a", "a", "unknown"} {
+		require.NoError(t, rate.Undo(ctx, pool, key))
+	}
+	assert.True(t, allowed("a"))
+	assert.False(t, allowed("a"))
+	assert.False(t, allowed("b"), "another key")
 }

@@ -52,87 +52,96 @@ type connIdle struct {
 	d       time.Duration
 	timer   *time.Timer // nil: no limit
 	running int
+	opening int // sessions that Open decides about
 	closed  bool
+
+	leftCalls // what sessions that are over left behind (sshleft.go)
 }
 
-func newConnIdle(conn net.Conn, d time.Duration) *connIdle {
-	c := &connIdle{d: d}
+func newConnIdle(d time.Duration, left leftCalls) *connIdle {
+	left.held = map[*sshClient]int{}
+	c := &connIdle{d: d, leftCalls: left}
 	if d > 0 {
-		c.timer = time.AfterFunc(d, func() { _ = conn.Close() })
+		c.timer = time.AfterFunc(d, func() { _ = left.conn.Close() })
 	}
 	return c
 }
 
-// session marks a session running on the connection of ctx until the returned
-// func is called.
-func session(ctx ssh.Context) (done func()) {
-	c, _ := ctx.Value(connIdleKey{}).(*connIdle)
-	if c == nil || c.timer == nil {
-		return func() {}
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.running++
-	c.timer.Stop()
-	return func() {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		if c.running--; c.running == 0 && !c.closed {
-			c.timer.Reset(c.d)
-		}
+// rest starts the idle limit anew when nothing keeps the connection: no session,
+// also none that Open decides about, and no wait for calls left behind. A channel left
+// behind without a call does not keep it. c.mu is held.
+func (c *connIdle) rest() {
+	switch {
+	case c.timer == nil:
+	case c.running+c.opening > 0 || c.closed || c.wait != nil && c.left > 0:
+		c.timer.Stop()
+	default:
+		c.timer.Reset(c.d)
 	}
 }
 
-// keepalive sends keepalive@openssh.com on the connection of ctx every d until
-// stop is called or the channel ends: a connection that waits for an approval
-// carries no data, and NATs or load balancers may drop it.
-func keepalive(ctx ssh.Context, d time.Duration) (stop func()) {
-	conn, _ := ctx.Value(ssh.ContextKeyConn).(gossh.Conn)
-	if conn == nil {
-		return func() {}
+// begin counts a session that Open decides about, until decided is called. One that
+// opened runs and ends the wait for calls left behind, a refused one changes nothing.
+func (c *connIdle) begin() (decided func(opened bool)) {
+	if c == nil {
+		return func(bool) {}
 	}
-	done := make(chan struct{})
-	go func() {
-		t := time.NewTicker(d)
-		defer t.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if _, _, err := conn.SendRequest("keepalive@openssh.com", true, nil); err != nil {
-					return
-				}
-			}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	holds := c.over == ""
+	c.opening++
+	if holds {
+		c.holding++
+	}
+	c.rest()
+	return func(opened bool) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.opening--
+		if holds {
+			c.holding--
 		}
-	}()
-	return func() { close(done) }
+		if opened {
+			c.running++
+			c.stopWait()
+		}
+		c.cutOver()
+		c.rest()
+	}
+}
+
+// end counts the session of cl out.
+func (c *connIdle) end(cl *sshClient) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.running--
+	c.endHeld(cl)
+	c.waitLeft(cl)
+	c.rest()
 }
 
 // touch restarts the idle limit of the connection of ctx while it runs no
 // session: input in the resource menu is activity.
 func touch(ctx ssh.Context) {
 	c, _ := ctx.Value(connIdleKey{}).(*connIdle)
-	if c == nil || c.timer == nil {
+	if c == nil {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running == 0 && !c.closed {
-		c.timer.Reset(c.d)
-	}
+	c.rest()
 }
 
-// stop releases the timer once the connection is closed.
+// stop releases the timers once the connection is closed.
 func (c *connIdle) stop() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.closed = true
-	if c.timer != nil {
-		c.timer.Stop()
-	}
+	c.stopWait()
+	c.rest()
 }
 
 // channelContext is the context of one session channel: the connection's values
@@ -142,14 +151,20 @@ type channelContext struct {
 	done   context.Context
 	cancel context.CancelFunc
 	window atomic.Pointer[Window] // the last window change before shell or exec
+	client *sshClient
 
 	ptyTaken     chan struct{} // closed once the handler has read the session's PTY
 	ptyTakenOnce sync.Once
+
+	served chan struct{} // closed once gliderlabs reads no more requests of the channel
+
+	wc *windowChannel // the session's window channel, flagged slotted once a session opens (holdSlot)
 }
 
 func newChannelContext(ctx ssh.Context) *channelContext {
-	c := &channelContext{Context: ctx, ptyTaken: make(chan struct{})}
-	c.done, c.cancel = context.WithCancel(ctx)
+	c := &channelContext{Context: ctx, ptyTaken: make(chan struct{}), served: make(chan struct{}), client: newSSHClient()}
+	c.done, c.client.end = context.WithCancelCause(ctx)
+	c.cancel = func() { c.client.end(nil) }
 	return c
 }
 
@@ -178,6 +193,14 @@ func ptyRead(ctx ssh.Context) {
 	}
 }
 
+// clientOf is the client of the session channel of ctx.
+func clientOf(ctx ssh.Context) *sshClient {
+	if c, ok := ctx.(*channelContext); ok {
+		return c.client
+	}
+	return newSSHClient()
+}
+
 // sessionChannel serves a session channel with gliderlabs, minus window changes
 // sent before shell or exec. gliderlabs buffers one window (the pty-req one) and
 // blocks its request loop on the next until our handler drains them; the handler
@@ -186,6 +209,7 @@ func ptyRead(ctx ssh.Context) {
 // when its channel closes, with or without a PTY.
 func sessionChannel(srv *ssh.Server, conn *gossh.ServerConn, nc gossh.NewChannel, ctx ssh.Context) {
 	cctx := newChannelContext(ctx)
+	defer close(cctx.served)
 	ssh.DefaultSessionHandler(srv, conn, earlyWindowFilter{nc, cctx}, cctx)
 }
 
@@ -201,17 +225,30 @@ type earlyWindowFilter struct {
 // writes the window into the PTY the handler copies. The relay ends, and cancels the
 // channel context, when the channel closes.
 func (f earlyWindowFilter) Accept() (gossh.Channel, <-chan *gossh.Request, error) {
-	ch, in, err := f.NewChannel.Accept()
+	wc, in, err := acceptWindow(f.ctx, f.NewChannel, f.ctx.client)
 	if err != nil {
 		f.ctx.cancel()
-		return ch, in, err
+		return nil, in, err
 	}
+	f.ctx.wc = wc
+	f.ctx.client.ch = f.ctx.client.channel(wc)
 	out := make(chan *gossh.Request)
 	go func() {
+		defer gossh.DiscardRequests(in) // after a panic: x/crypto waits until they are taken
 		defer close(out)
 		defer f.ctx.cancel() // x/crypto closes in on channel close and connection end
-		started, sawPty := false, false
+		started, sawPty, handled := false, false, false
+		defer func() { wc.over(!handled) }()
+		defer recoverConn(f.ctx.Context, nil)
+		var guard requestGuard
 		for req := range in {
+			if guard.refuses(req) {
+				if req.WantReply {
+					_ = req.Reply(false, nil)
+				}
+				continue
+			}
+			handled = handled || startsHandler(req)
 			switch {
 			case started:
 				if req.Type == "window-change" {
@@ -228,10 +265,19 @@ func (f earlyWindowFilter) Accept() (gossh.Channel, <-chan *gossh.Request, error
 			case req.Type == "shell" || req.Type == "exec":
 				started = true
 			}
-			out <- req
+			f.pass(out, req)
 		}
 	}()
-	return ch, out, nil
+	return f.ctx.client.ch, out, nil
+}
+
+// pass hands req to gliderlabs, or drops it when that reads no more: the relay goes on until
+// x/crypto, which waits for it, ends the channel.
+func (f earlyWindowFilter) pass(out chan<- *gossh.Request, req *gossh.Request) {
+	select {
+	case out <- req:
+	case <-f.ctx.served:
+	}
 }
 
 // earlyWindowChange keeps the size of a window change sent before shell or exec
@@ -249,7 +295,7 @@ func (f earlyWindowFilter) earlyWindowChange(req *gossh.Request, sawPty bool, ou
 		f.ctx.window.Store(&Window{Cols: int(cols), Rows: int(rows)})
 	}
 	if req.WantReply {
-		out <- &gossh.Request{Type: "werbot-sync"}
+		f.pass(out, &gossh.Request{Type: "werbot-sync"})
 		_ = req.Reply(ok, nil)
 	}
 }

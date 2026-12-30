@@ -140,6 +140,7 @@ type gwServer struct {
 	addr string
 	rec  *connectortest.MemRecording
 	errs chan error // what each Serve returned
+	stop context.CancelFunc
 }
 
 func listenGW(t *testing.T, cfg *mysqlv1.Config, secret gateway.Secret, hooks gateway.SessionHooks) *gwServer {
@@ -150,6 +151,7 @@ func listenGW(t *testing.T, cfg *mysqlv1.Config, secret gateway.Secret, hooks ga
 	res := gateway.Resource{ID: uuid.New(), Name: "mysql-stand", Type: "mysql", Config: marshal(t, cfg)}
 	user := gateway.User{ID: uuid.New()}
 	ctx, cancel := context.WithCancel(gateway.WithHooks(context.Background(), hooks))
+	g.stop = cancel
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for {

@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -12,19 +13,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk"
 )
 
 // fakeConnector is a connector whose StaleLinks claims links in order (a
-// claimed link is not handed out again) and whose Recheck answers recheck.
+// claimed link is not handed out again) and whose Recheck answers recheck, or
+// recheckOf for the subject.
 type fakeConnector struct {
 	sdk.AuthConnector // the calls a recheck makes are overridden
 	kind              string
 	links             []sdk.ExternalLink
 	staleErr          error
 	recheck           func(ctx context.Context) (sdk.RecheckResult, error)
+	recheckOf         func(ctx context.Context, subject string) (sdk.RecheckResult, error)
+	mu                sync.Mutex // of asked, and of links when several are given back
 	asked             []string
+	link              sdk.ExternalLink // what releasingConnector gives back
 }
 
 func (c *fakeConnector) Kind() string { return c.kind }
@@ -37,7 +43,12 @@ func (c *fakeConnector) StaleLinks(_ context.Context, _ time.Duration, limit int
 }
 
 func (c *fakeConnector) Recheck(ctx context.Context, _ uuid.UUID, subject string) (sdk.RecheckResult, error) {
+	c.mu.Lock()
 	c.asked = append(c.asked, subject)
+	c.mu.Unlock()
+	if c.recheckOf != nil {
+		return c.recheckOf(ctx, subject)
+	}
 	return c.recheck(ctx)
 }
 
@@ -202,6 +213,8 @@ func TestRecheckConnectorsErrorKeeps(t *testing.T) {
 	for name, fail := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := newRecheckStand(t, nil)
+			s.soleOwner()
+			support := dbtest.SupportBy(t, s.pool, s.bob)
 			fail(s)
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
@@ -216,12 +229,14 @@ func TestRecheckConnectorsErrorKeeps(t *testing.T) {
 			assert.Empty(t, s.audits("idp.recheck.revoke", s.bob))
 			assert.Empty(t, s.audits("idp.recheck.sync", s.bob))
 			assert.Empty(t, s.disabledReason(), "membership enabled")
+			assert.Equal(t, "open", dbtest.SupportState(t, s.pool, support))
 
 			s.conn.recheck = answer(sdk.RecheckResult{Active: false}, nil)
 			s.stale()
 			require.NoError(t, s.run())
 			cookies, _ = s.sessions()
 			assert.Zero(t, cookies, "control: the same link is revoked once the connector says inactive")
+			assert.Equal(t, "requester_signed_out", dbtest.SupportState(t, s.pool, support), "control")
 		})
 	}
 }
@@ -235,7 +250,9 @@ func TestRecheckConnectorsSyncsGroups(t *testing.T) {
 		{Claim: "groups", Regex: "admins", Role: principal.RoleAdmin}}
 	s.conn.links = []sdk.ExternalLink{{Ref: s.ref, UserID: s.bob, Subject: "sub-bob"}, {Ref: s.ref, UserID: owner, Subject: "sub-olga"}}
 
+	support := dbtest.SupportBy(t, s.pool, s.bob)
 	require.NoError(t, s.run())
+	assert.Equal(t, "open", dbtest.SupportState(t, s.pool, support), "an active user keeps the access")
 	teams, err := s.svc.UserTeams(context.Background(), s.org, s.bob)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []uuid.UUID{dev, other}, teams, "ops left, dev joined, the unmapped team kept")

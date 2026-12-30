@@ -23,6 +23,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -119,17 +120,19 @@ func TestServeFailsWhenEmbeddedGatewayStops(t *testing.T) {
 
 func TestFirstOrganizationRetriesDBErrors(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	var org uuid.UUID
-	require.NoError(t, pool.QueryRow(ctx, "INSERT INTO organization (name) VALUES ('Acme') RETURNING id").Scan(&org))
-	_, err := pool.Exec(ctx, "ALTER TABLE organization RENAME TO organization_away")
+	require.NoError(t, sys.QueryRow(ctx, "INSERT INTO organization (name) VALUES ('Acme') RETURNING id").Scan(&org))
+	owner := dbtest.OwnerPool(t, pool)
+	_, err := owner.Exec(ctx, "ALTER TABLE organization RENAME TO organization_away")
 	require.NoError(t, err)
 	logs := &syncBuffer{}
 	got := make(chan uuid.UUID, 1)
 	go func() { got <- firstOrganization(ctx, pool, slog.New(slog.NewTextHandler(logs, nil))) }()
 	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "organization lookup failed") },
 		5*time.Second, 20*time.Millisecond)
-	_, err = pool.Exec(ctx, "ALTER TABLE organization_away RENAME TO organization")
+	_, err = owner.Exec(ctx, "ALTER TABLE organization_away RENAME TO organization")
 	require.NoError(t, err)
 	select {
 	case id := <-got:
@@ -144,17 +147,22 @@ func TestFirstOrganizationRetriesDBErrors(t *testing.T) {
 func embeddedSetup(t *testing.T) (*pgxpool.Pool, config.Config, *inventory.Gateways) {
 	t.Helper()
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	httpAddr := freeAddr(t)
 	cfg := config.Config{HTTPAddr: httpAddr, PublicURL: "http://" + httpAddr, DataDir: t.TempDir(), WebEmbedded: true}
 	withTestDefaults(t, &cfg)
 	o := testServeOpts(t, cfg, pool)
-	_, err := pool.Exec(context.Background(), "INSERT INTO organization (name) VALUES ('Acme')")
+	_, err := sys.Exec(context.Background(), "INSERT INTO organization (name) VALUES ('Acme')")
 	require.NoError(t, err)
-	return pool, cfg, inventory.NewGateways(pool, o.CA, o.Box)
+	keys, err := orgkey.New(t.Context(), pool, o.Box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
+	return pool, cfg, inventory.NewGateways(pool, o.CA, keys, cfg.WebURL)
 }
 
 func TestEmbeddedGatewayRetriesEnrollment(t *testing.T) {
 	pool, cfg, gws := embeddedSetup(t)
+	sys := dbtest.SystemPool(t, pool)
 	logs := &syncBuffer{}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -170,7 +178,7 @@ func TestEmbeddedGatewayRetriesEnrollment(t *testing.T) {
 	require.Eventually(t, func() bool { return gateway.Enrolled(filepath.Join(cfg.DataDir, "gateway")) },
 		10*time.Second, 20*time.Millisecond)
 	var tokens int
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT count(*) FROM gateway_join_token").Scan(&tokens))
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT count(*) FROM gateway_join_token").Scan(&tokens))
 	assert.Equal(t, 1, tokens, "failed attempts reused one token")
 	cancel()
 	select {
@@ -209,15 +217,17 @@ func runEmbeddedWithoutServer(t *testing.T, cfg config.Config, pool *pgxpool.Poo
 
 func countTokens(t *testing.T, pool *pgxpool.Pool) (n int) {
 	t.Helper()
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT count(*) FROM gateway_join_token").Scan(&n))
+	sys := dbtest.SystemPool(t, pool)
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT count(*) FROM gateway_join_token").Scan(&n))
 	return n
 }
 
 func TestEmbeddedGatewayRemintsRejectedToken(t *testing.T) {
 	pool, cfg, gws := embeddedSetup(t)
+	sys := dbtest.SystemPool(t, pool)
 	runEmbeddedWithoutServer(t, cfg, pool, gws)
 	require.Equal(t, 1, countTokens(t, pool))
-	_, err := pool.Exec(context.Background(), "UPDATE gateway_join_token SET expires_at = now() - interval '1 second'")
+	_, err := sys.Exec(context.Background(), "UPDATE gateway_join_token SET expires_at = now() - interval '1 second'")
 	require.NoError(t, err)
 
 	startServe(t, cfg, pool, nil, fstest.MapFS{}, slog.New(slog.DiscardHandler))

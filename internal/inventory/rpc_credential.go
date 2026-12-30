@@ -35,7 +35,8 @@ type Credentials interface {
 }
 
 // credentialSlot maps "" to the primary slot; agent_readonly exists only for
-// types with a query action; admin exists for every type.
+// types with a query action that agents do not reach with the primary one
+// (AgentPrimary); admin exists for every type.
 func credentialSlot(slot string, t connector.Type) (string, error) {
 	switch slot {
 	case "", slotPrimary:
@@ -43,7 +44,7 @@ func credentialSlot(slot string, t connector.Type) (string, error) {
 	case slotAdmin:
 		return slot, nil
 	case slotAgentReadonly:
-		if _, ok := t.QueryAction(); !ok {
+		if _, ok := t.QueryAction(); !ok || t.AgentPrimary {
 			return "", invalid("resource type has no agent credential slot")
 		}
 		return slot, nil

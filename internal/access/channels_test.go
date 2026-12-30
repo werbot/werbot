@@ -75,9 +75,9 @@ type channelEnv struct {
 
 func newChannelEnv(t *testing.T) channelEnv {
 	t.Helper()
-	_, pool, f, q, set := newTestService(t)
+	app, pool, f, q, set := newTestBase(t)
 	ch := &fakeChannels{}
-	svc := access.New(pool, q, set, access.Config{WebURL: "https://werbot.test", Channels: ch,
+	svc := access.New(app, q, set, access.Config{WebURL: "https://werbot.test", Channels: ch,
 		Plans: &fakePlans{query: map[uuid.UUID]bool{}, hidden: map[uuid.UUID]bool{}}})
 	pol := f.ApprovalPolicy(t, pool, "prod", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)
 	return channelEnv{svc, pool, f, ch, pol}
@@ -139,7 +139,7 @@ func TestChannelEventOnVote(t *testing.T) {
 		}
 		return sdk.Evaluation{Status: sdk.ApprovalPending, Step: 1, Notify: []uuid.UUID{e.f.OtherMemberID}}, nil
 	}}
-	e.svc.AddRule(rule, func() bool { return true })
+	e.svc.AddRule(rule, always)
 	setPolicy(t, e.pool, e.policy, "rule = 'steps'")
 	r := pending(t, e.svc, e.f, e.f.MemberID)
 	assert.Equal(t, []access.ChannelEvent{event(sdk.NotifyApproval, r, 0, e.f.AdminID)}, e.ch.take(), "the rule's first step")
@@ -237,7 +237,7 @@ func TestChannelViewText(t *testing.T) {
 	require.NoError(t, err)
 	v, err = e.svc.ChannelView(bg, e.f.OrgID, a.ID, sdk.NotifyApproval)
 	require.NoError(t, err)
-	assert.True(t, strings.HasSuffix(v.Text, "Reason: "+strings.Repeat("é", 500)), "the reason is cut to 500 characters")
+	assert.True(t, strings.HasSuffix(v.Text, "Reason: "+strings.Repeat("é", 500)+"… (cut, open the request)"), "the reason is cut to 500 characters and says so")
 
 	setPolicy(t, e.pool, e.policy, "break_glass = true")
 	a, err = e.svc.CreateRequest(bg, e.f.Principal(e.f.MemberID), access.CreateRequestInput{ResourceID: &e.f.ResourceID,
@@ -254,7 +254,7 @@ func TestChannelViewText(t *testing.T) {
 }
 
 // The command reaches a channel masked with the resource's secrets and the
-// known patterns, then cut to 500 characters.
+// known patterns, then cut to 500 characters, which the text says.
 func TestChannelViewCommandMasked(t *testing.T) {
 	x := newExplainEnv(t)
 	x.secrets[x.f.ResourceID] = [][]byte{[]byte("hunter2")}
@@ -268,5 +268,5 @@ func TestChannelViewCommandMasked(t *testing.T) {
 	var res string
 	require.NoError(t, x.pool.QueryRow(bg, "SELECT name FROM resource WHERE id = $1", x.f.ResourceID).Scan(&res))
 	masked := []rune("echo [masked] [masked] " + strings.Repeat("x", 2000))
-	assert.True(t, strings.HasSuffix(v.Text, " wants to run on "+res+": "+string(masked[:500])), v.Text)
+	assert.True(t, strings.HasSuffix(v.Text, " wants to run on "+res+": "+string(masked[:500])+"… (cut, open the request)"), v.Text)
 }

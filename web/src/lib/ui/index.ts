@@ -72,6 +72,7 @@ export { default as Toast } from './components/Toast.svelte';
 export { default as Toaster, type ToasterPosition } from './components/Toaster.svelte';
 export {
 	toast,
+	toastInstead,
 	dismissToast,
 	toasts,
 	type ToastTone,

@@ -26,12 +26,8 @@ import (
 	"github.com/werbot/werbot/test/cluster"
 )
 
-const (
-	// terminateMax bounds how soon a terminate from the server ends a shell (12 §12, cluster scenario 16).
-	terminateMax = 2 * time.Second
-	// candidateVersion is what the server built from this tree reports (Ruling C12).
-	candidateVersion = "dev"
-)
+// terminateMax bounds how soon a terminate from the server ends a shell (12 §12, cluster scenario 16).
+const terminateMax = 2 * time.Second
 
 // waitingLine is the first stderr line of a person's command that waits for an approval.
 var waitingLine = regexp.MustCompile(`^Waiting for approval ([0-9a-f-]{36}), timeout `)
@@ -45,14 +41,19 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	release = strings.TrimPrefix(from, "v")
-	keep := fmt.Sprintf("stand left for inspection; remove it with: docker compose -p %s -f test/cluster/docker-compose.yaml down -v\n", cluster.Project())
 	var err error
+	if rank, err = parseRank(os.Getenv("COMPAT_RANK")); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	gwImage = gatewayImage(from)
+	keep := fmt.Sprintf("stand left for inspection; remove it with: docker compose -p %s -f test/cluster/docker-compose.yaml down -v\n", cluster.Project())
 	if home, err = os.MkdirTemp("", "werbot-compat-"); err != nil {
 		fmt.Fprintf(os.Stderr, "compat home: %v\n", err)
 		os.Exit(1)
 	}
 	// a missing release image fails the pull of gw1 and gw2 in Up: the run fails, it never skips
-	if st, err = cluster.Up(ctx, cluster.Options{Env: map[string]string{"GATEWAY_IMAGE": gatewayImage(from)}}); err != nil {
+	if st, err = cluster.Up(ctx, cluster.Options{Env: map[string]string{"GATEWAY_IMAGE": gwImage}}); err != nil {
 		fmt.Fprintf(os.Stderr, "compat stand: %v\n%s", err, keep)
 		_ = os.RemoveAll(home)
 		os.Exit(1)
@@ -69,8 +70,8 @@ func TestMain(m *testing.M) {
 	}
 }
 
-// TestCompatGatewayEnrollsAndReceivesSnapshot: the N-1 gateways enroll with
-// the candidate server, report the release version and stay online; they
+// TestCompatGatewayEnrollsAndReceivesSnapshot: the gateways under test enroll
+// with the candidate server, report the release version and stay online; they
 // apply a snapshot that carries the post-release fields (host CA keys,
 // revoked host serials, secret stores): a new binding opens target2 on both
 // and target still runs commands. MCP tool pins stay empty: pins come only
@@ -80,8 +81,8 @@ func TestCompatGatewayEnrollsAndReceivesSnapshot(t *testing.T) {
 	ctx := t.Context()
 	v, err := st.Edge.System.GetVersion(ctx, connect.NewRequest(&werbotv1.GetVersionRequest{}))
 	require.NoError(t, err)
-	// make compat builds werbot:cluster from deploy/Dockerfile without VERSION: ARG VERSION=dev
-	require.Equal(t, candidateVersion, v.Msg.GetVersion(), "the server is the candidate built from this tree")
+	// make compat builds werbot:cluster with VERSION=COMPAT_SERVER_VERSION; without it (compat-ee) the server reports dev
+	require.Equal(t, serverVersion(), v.Msg.GetVersion(), "the server is the candidate built from this tree")
 
 	gws, err := st.Edge.Gateways.ListGateways(ctx, connect.NewRequest(&werbotv1.ListGatewaysRequest{}))
 	require.NoError(t, err)

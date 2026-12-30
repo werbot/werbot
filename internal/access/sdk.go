@@ -15,6 +15,9 @@ import (
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/orgstate"
+	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/tenancy"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -35,6 +38,10 @@ var sdkErrs = []struct{ core, sdk error }{
 	{errCannotDecide, sdk.ErrNotEligible},
 	{errChatDisabled, sdk.ErrNotEligible},
 	{errAlreadyVoted, sdk.ErrNotEligible},
+	{orgstate.ErrSuspended, sdk.ErrNotEligible},
+	{orgstate.ErrBlocked, sdk.ErrNotEligible},
+	{orgstate.ErrPendingDeletion, sdk.ErrNotEligible},
+	{orgstate.ErrPurging, sdk.ErrNotEligible},
 	{errNotPending, sdk.ErrNotPending},
 	{errExpired, sdk.ErrNotPending},
 	{apperr.ErrNotFound, sdk.ErrNotFound},
@@ -81,7 +88,7 @@ func (x sdkApprovals) Decide(ctx context.Context, approvalID, actorUserID uuid.U
 	if err != nil {
 		return err
 	}
-	return sdkErr(x.s.tx(ctx, a.OrgID, actorUserID, func(st Store, tx pgx.Tx) error {
+	return sdkErr(x.s.tx(ctx, a.OrgID, actorUserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		_, err := x.s.voteOn(ctx, st, tx, a.OrgID, actorUserID, approvalID, in, set)
 		return err
 	}))
@@ -89,7 +96,7 @@ func (x sdkApprovals) Decide(ctx context.Context, approvalID, actorUserID uuid.U
 
 // voteOn is vote on approval id of orgID, which exists: a user who does
 // not see it may not vote on it.
-func (s *Service) voteOn(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id uuid.UUID, in voteInput, set Settings) (Approval, error) {
+func (s *Service) voteOn(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, user, id uuid.UUID, in voteInput, set Settings) (Approval, error) {
 	out, err := s.vote(ctx, st, tx, orgID, user, id, in, set)
 	if errors.Is(err, errNotFound) {
 		return Approval{}, errCannotDecide
@@ -100,7 +107,9 @@ func (s *Service) voteOn(ctx context.Context, st Store, tx pgx.Tx, orgID, user, 
 // AddVote votes v as the system in tx, on an approval of the organization
 // of tx, after limiting its grant to v.GrantUntil, which only a deciding
 // vote may carry; a refusal changes nothing. It uses no connection but
-// tx's.
+// tx's while the plan of the organization is cached, as it is in a hook, in a
+// handler and in a job of an organization. Elsewhere, as in a periodic job,
+// ask Host.Grant for the organization before tx opens.
 func (x sdkApprovals) AddVote(ctx context.Context, tx pgx.Tx, approvalID uuid.UUID, v sdk.Vote) error {
 	in, err := x.s.voteOf(v.Decision, v.Comment, v.Via)
 	if err != nil {
@@ -115,7 +124,7 @@ func (x sdkApprovals) AddVote(ctx context.Context, tx pgx.Tx, approvalID uuid.UU
 	if err != nil {
 		return err
 	}
-	return sdkErr(pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { // a savepoint
+	return sdkErr(pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { //nolint:forbidigo // savepoint on the caller's tx, not a pool
 		return x.s.autoVote(ctx, sp, org, approvalID, v, in, set)
 	}))
 }
@@ -139,23 +148,31 @@ func (s *Service) autoVote(ctx context.Context, tx pgx.Tx, org, id uuid.UUID, v 
 
 // grantSettings are the grant limits of orgID, read with st: the settings
 // source would take a second connection while the caller's tx holds one.
-func grantSettings(ctx context.Context, st Store, orgID uuid.UUID) (Settings, error) {
+func grantSettings(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) (Settings, error) {
 	r, err := st.GrantSettings(ctx, orgID)
 	return Settings{GrantDefaultTTL: time.Duration(r.GrantDefaultTtlSecs) * time.Second,
 		GrantMaxTTL: time.Duration(r.GrantMaxTtlSecs) * time.Second}, err
 }
 
-// Get returns approval id of any organization with its title, URL, policy,
-// the end of its live grants, its risk and, while a policy context provider
-// is active, its facts.
+// Get returns approval id of the caller's organization (callerOrg) with its
+// title, URL, policy, the end of its live grants, its risk and, while a
+// policy context provider is active, its facts.
 func (x sdkApprovals) Get(ctx context.Context, approvalID uuid.UUID) (sdk.Approval, error) {
+	org, user, err := callerOrg(ctx)
+	if err != nil {
+		return sdk.Approval{}, err
+	}
+	facts := len(x.s.activeContexts(ctx, org)) > 0
 	var out sdk.Approval
-	err := dbx.System(ctx, x.s.pool, dbx.ReasonModule, func(tx pgx.Tx) error {
+	err = dbx.InOrg(ctx, x.s.pool, org, user, func(tx pgx.Tx) error {
 		row, err := newStore(tx).GetApprovalAnyOrg(ctx, approvalID)
+		if err == nil && row.Approval.OrgID != org {
+			err = pgx.ErrNoRows
+		}
 		if err != nil {
 			return err
 		}
-		if out, err = x.s.sdkOf(row); err != nil || len(x.s.activeContexts()) == 0 {
+		if out, err = x.s.sdkOf(row); err != nil || !facts {
 			return err
 		}
 		return storedFacts(ctx, tx, row.Approval, &out)
@@ -164,6 +181,19 @@ func (x sdkApprovals) Get(ctx context.Context, approvalID uuid.UUID) (sdk.Approv
 		return sdk.Approval{}, sdkErr(errApprovalNotFound)
 	}
 	return out, err
+}
+
+// callerOrg is the organization and user of a module call that takes no tx
+// and no organization: the principal's, else the organization of ctx (a
+// job's org_id or Host.WithOrg) without a user; none is dbx.ErrNoOrg.
+func callerOrg(ctx context.Context) (org, user uuid.UUID, err error) {
+	if p, ok := principal.From(ctx); ok {
+		return p.OrgID, p.UserID, nil
+	}
+	if org, ok := tenancy.OrgFrom(ctx); ok {
+		return org, uuid.Nil, nil
+	}
+	return uuid.Nil, uuid.Nil, dbx.ErrNoOrg
 }
 
 // AddApprovers adds the enabled members among userIDs, but the requester,
@@ -201,7 +231,7 @@ func (s *Service) addApprovers(ctx context.Context, tx pgx.Tx, id uuid.UUID, use
 	if err != nil {
 		return err
 	}
-	return s.mail(ctx, tx, e.membersWhere(func(m member) bool { return slices.Contains(added, m.UserID) }), "access_request", s.pendingMail(e, a))
+	return s.mailRequest(ctx, tx, e, a, e.membersWhere(func(m member) bool { return slices.Contains(added, m.UserID) }))
 }
 
 // ResolveSubjects returns the enabled members of orgID that subj names,
@@ -217,7 +247,7 @@ func (sdkApprovals) SetPolicyRule(ctx context.Context, tx pgx.Tx, orgID, policyI
 		return sdkErr(invalid("invalid approval rule name %q", rule))
 	}
 	var n int64
-	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) (err error) {
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) (err error) { //nolint:forbidigo // savepoint on the caller's tx, not a pool
 		n, err = newStore(sp).SetPolicyRule(ctx, dbq.SetPolicyRuleParams{Rule: rule, ID: policyID, OrgID: orgID})
 		return err
 	})
@@ -249,7 +279,7 @@ func (s *Service) voteOf(decision, comment, via string) (voteInput, error) {
 
 // txOrg is the organization of approval id when it is the organization of
 // the transaction of st.
-func txOrg(ctx context.Context, st Store, id uuid.UUID) (uuid.UUID, error) {
+func txOrg(ctx context.Context, st *dbq.Queries, id uuid.UUID) (uuid.UUID, error) {
 	org, err := st.ApprovalOrg(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, errApprovalNotFound

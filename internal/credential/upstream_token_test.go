@@ -15,6 +15,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector/mcp/mcptest"
 	"github.com/werbot/werbot/internal/credential"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
@@ -34,11 +35,11 @@ func TestCallbackStoresTokens(t *testing.T) {
 		scopes                []string
 		ttl                   float64
 	)
-	require.NoError(t, e.pool.QueryRow(context.Background(), `SELECT access_ciphertext, refresh_ciphertext, key_id, client_id, issuer, scopes,
+	require.NoError(t, e.sys.QueryRow(context.Background(), `SELECT access_ciphertext, refresh_ciphertext, key_id, client_id, issuer, scopes,
 		extract(epoch FROM expires_at - now()) FROM mcp_upstream_token WHERE user_id = $1 AND resource_id = $2 AND org_id = $3`,
 		e.user.UserID, e.jira, e.org).Scan(&access, &refresh, &keyID, &client, &issuer, &scopes, &ttl))
 	noTokens(t, string(access)+string(refresh), "the stored ciphertext")
-	assert.Equal(t, e.box.KeyID(), keyID)
+	assert.True(t, strings.HasPrefix(keyID, orgkey.KeyIDPrefix), "sealed with the key of the organization, not %q", keyID)
 	assert.Equal(t, publicURL+"/oauth/mcp-client", client)
 	assert.Equal(t, e.as.URL, issuer)
 	assert.Equal(t, []string{"read", "write"}, scopes)
@@ -168,7 +169,7 @@ func TestAccessTokenRevoked(t *testing.T) {
 	require.ErrorIs(t, err, credential.ErrUpstreamNotConnected)
 	assert.Zero(t, e.rows(t))
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event WHERE action = 'mcp_upstream.disconnect'
+	require.NoError(t, e.sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_event WHERE action = 'mcp_upstream.disconnect'
 		AND actor_kind = 'system' AND actor_user_id IS NULL AND data->>'reason' = 'invalid_grant' AND data->>'resource_id' = $1`,
 		e.jira.String()).Scan(&n))
 	assert.Equal(t, 1, n)

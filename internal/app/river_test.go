@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -40,10 +41,23 @@ func (h blockingHandler) Handle(ctx context.Context, r slog.Record) error {
 	return h.Handler.Handle(ctx, r)
 }
 
+// enqueueMail queues an email without a server; box is the server's.
+func enqueueMail(t *testing.T, pool *pgxpool.Pool, box *secretbox.Box) {
+	t.Helper()
+	workers := river.NewWorkers()
+	river.AddWorker(workers, notify.NewWorker(nil, box))                             // only registers the kind for InsertTx
+	client, err := jobs.NewClient(pool, workers, nil, slog.New(slog.DiscardHandler)) // insert only, never started
+	require.NoError(t, err)
+	require.NoError(t, dbx.InOrg(t.Context(), pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error {
+		return notify.NewQueue(client, box).EnqueueTx(t.Context(), tx, "a@example.com", "password_reset", map[string]string{"url": "https://w.example/r", "name": "Ann"})
+	}))
+}
+
 // A job running when serve's ctx is cancelled must finish: River is started
 // without ctx and stopped (10s) only after HTTP Shutdown.
 func TestServeRunningJobSurvivesCancel(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	cfg := config.Config{HTTPAddr: freeAddr(t), WebEmbedded: true}
 	withTestDefaults(t, &cfg)
 	o := testServeOpts(t, cfg, pool)
@@ -63,15 +77,7 @@ func TestServeRunningJobSurvivesCancel(t *testing.T) {
 		return res.StatusCode == http.StatusOK
 	}, 5*time.Second, 20*time.Millisecond)
 
-	box, err := secretbox.New(cfg.SecretKey, nil)
-	require.NoError(t, err)
-	workers := river.NewWorkers()
-	river.AddWorker(workers, notify.NewWorker(nil, box))                             // only registers the kind for InsertTx
-	client, err := jobs.NewClient(pool, workers, nil, slog.New(slog.DiscardHandler)) // insert only, never started
-	require.NoError(t, err)
-	require.NoError(t, dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error {
-		return notify.NewQueue(client, box).EnqueueTx(ctx, tx, "a@example.com", "password_reset", map[string]string{"url": "https://w.example/r", "name": "Ann"})
-	}))
+	enqueueMail(t, pool, o.Box)
 	select {
 	case <-h.started:
 	case <-time.After(10 * time.Second):
@@ -94,6 +100,6 @@ func TestServeRunningJobSurvivesCancel(t *testing.T) {
 
 	assert.NoError(t, ctxErr, "running job context must not be cancelled with serve's ctx")
 	var state string
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT state::text FROM river_job WHERE kind = 'send_email'").Scan(&state))
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT state::text FROM river_job WHERE kind = 'send_email'").Scan(&state))
 	assert.Equal(t, "completed", state)
 }

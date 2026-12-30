@@ -21,14 +21,23 @@ func (f *fakeSettings) AccessSettings(context.Context, uuid.UUID) (access.Settin
 	return f.S, nil
 }
 
-// newTestService seeds a fixture and returns a Service with fake emails and settings.
+// newTestService seeds a fixture and returns a Service with fake emails and
+// settings; pool is the werbot_system pool for the raw SQL of the test.
 func newTestService(t *testing.T) (*access.Service, *pgxpool.Pool, dbtest.Fixture, *dbtest.Mails, *fakeSettings) {
 	t.Helper()
-	pool, _ := dbtest.New(t)
-	q := &dbtest.Mails{}
-	set := &fakeSettings{access.Settings{GrantDefaultTTL: 8 * time.Hour, GrantMaxTTL: 14 * 24 * time.Hour,
+	app, pool, f, q, set := newTestBase(t)
+	return access.New(app, q, set, access.Config{WebURL: "https://werbot.test"}), pool, f, q, set
+}
+
+// newTestBase is newTestService without the Service: app is the werbot_app
+// pool a test builds its own Service on, pool the werbot_system one.
+func newTestBase(t *testing.T) (app, pool *pgxpool.Pool, f dbtest.Fixture, q *dbtest.Mails, set *fakeSettings) {
+	t.Helper()
+	app, _ = dbtest.New(t)
+	pool = dbtest.SystemPool(t, app)
+	set = &fakeSettings{access.Settings{GrantDefaultTTL: 8 * time.Hour, GrantMaxTTL: 14 * 24 * time.Hour,
 		RequestPendingTTL: time.Hour, CommandApprovalTTL: 5 * time.Minute}}
-	return access.New(pool, q, set, access.Config{WebURL: "https://werbot.test"}), pool, dbtest.Seed(t, pool), q, set
+	return app, pool, dbtest.Seed(t, pool), &dbtest.Mails{}, set
 }
 
 // listenOnce returns the payload of the first NOTIFY on channel.

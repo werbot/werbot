@@ -15,7 +15,7 @@ How to move between Community and Enterprise, what a license change does and in 
 
 1. Make a [backup](/upgrading/#backup).
 2. Stop every server replica and `werbot-server web`.
-3. Start, in their place, a `werbot-ee` release built on the running core version or a newer one (its release notes name it): `werbot-ee server` and `werbot-ee web` ([Install](/enterprise/install/)). With Docker Compose, add `docker-compose.ee.yaml` and run `docker compose -f docker-compose.yaml -f docker-compose.ee.yaml up -d --wait`.
+3. Start, in their place, a `werbot-ee` release built on the running core version or a newer one (its release notes name it): `werbot-ee server` and `werbot-ee web` ([Install](/enterprise/install/)). With Docker Compose, add `docker-compose.ee.yaml` and run `docker compose -f docker-compose.yaml -f docker-compose.ee.yaml pull`, which also renews PostgreSQL, then the same with `up -d --wait`.
 4. Upload the license ([License](/enterprise/license/#upload)).
 5. Move the gateway pools whose sessions will use Enterprise modules to `werbot-ee gateway`, one instance at a time ([Gateways](/enterprise/install/#gateways)).
 
@@ -40,7 +40,7 @@ What changes while Community runs:
 - **Dynamic database users and password rotation.** Sessions use the resource's own credential, and rotation stops. The admin credential of a resource is kept. Users left from sessions before the move keep their `wb-` names; drop them by hand ([Dynamic database users](/enterprise/dynamic-db-users/)).
 - **Key stores.** Rotate CA keys and the OAuth signing key back to built-in keys before the move: Community has no key store kind, so every signature of a key in a store is refused with `key store unavailable`.
 - **SIEM sinks.** A sink of a module kind stays listed and fails with `unknown sink kind`; it keeps its cursor, so no event is lost. Delete it if you stay on Community.
-- **WORM.** S3 retentions and legal holds stay on the objects; the rules and holds in the database are not seen ([Back to Community](/enterprise/worm/#back-to-community)).
+- **WORM.** S3 retentions and legal holds stay on the objects. Retention in Community does not see the rules and holds in the database, but an active hold still refuses the deletion of its organization ([Back to Community](/enterprise/worm/#back-to-community)).
 - **Access reviews.** Rights that a review revoked stay revoked.
 
 ## License changes
@@ -49,12 +49,12 @@ A new license takes effect on every replica and gateway within seconds, without 
 
 | Change | Effect |
 | --- | --- |
-| `valid` to `warning` or `grace` | Nothing changes for modules or settings. Owners get an email, and owners and admins see a banner. |
+| `valid` to `warning` or `grace` | Nothing changes for modules or settings. The instance admins get an email (without one, the owners of every organization), and owners and admins see a banner. |
 | `grace` to `expired` | Modules keep enforcing what is configured; module settings are frozen ([Frozen settings](/enterprise/license/#frozen-settings)). A change answers `license expired`. |
 | Any state to `none` (deleted, or a token that no longer verifies) | Every module stops: its rules no longer apply, its calls answer `feature not licensed`, and its background work stops. |
 | Upload of a renewed license | Settings can change again, and stopped modules start within seconds. |
 
-Each state change writes the audit event `license.state` in every organization; owners get an email on `warning`, `grace` and `expired`.
+Each state change writes the audit event `license.state` in every organization; the instance admins get an email on `warning`, `grace` and `expired`.
 
 ## Upgrade order
 
@@ -62,7 +62,7 @@ Each state change writes the audit event `license.state` in every organization; 
 2. Stop every server replica and `werbot-ee web`. Replicas of different versions do not run together.
 3. Start the new `werbot-ee server`. One replica applies the core and module migrations under an advisory lock; the others wait.
 4. Start `werbot-ee web` of the same version.
-5. Upgrade the gateways one instance at a time, each online under Gateways before the next one. A gateway of the previous minor release keeps working until then.
+5. Upgrade the gateways one instance at a time, each online under Gateways before the next one. The server accepts gateways of the two previous minor releases until then ([Gateway versions](/gateway/#versions)).
 
 With Docker Compose this is the core procedure with both files ([Upgrade a cluster](/upgrading/#upgrade-a-cluster)): set the new `WERBOT_VERSION` in `.env`, then `docker compose -f docker-compose.yaml -f docker-compose.ee.yaml pull` and `up -d --wait`.
 

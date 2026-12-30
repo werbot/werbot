@@ -13,6 +13,6 @@ import (
 func TestGateConstants(t *testing.T) {
 	assert.Equal(t, []string{"joined", "left", "pause", "resume", "terminate"},
 		[]string{gateway.GateJoined, gateway.GateLeft, gateway.GatePause, gateway.GateResume, gateway.GateTerminate})
-	assert.Equal(t, []string{"terminal", "exec", "stream", "datagram"},
-		[]string{gateway.KindTerminal, gateway.KindExec, gateway.KindStream, gateway.KindDatagram})
+	assert.Equal(t, []string{"terminal", "exec", "stream", "datagram", "http"},
+		[]string{gateway.KindTerminal, gateway.KindExec, gateway.KindStream, gateway.KindDatagram, gateway.KindHTTP})
 }

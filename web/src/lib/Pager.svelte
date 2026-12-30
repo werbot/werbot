@@ -1,22 +1,25 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { Icon } from '#lib/ui/index.js';
-	import { PAGE_SIZE, pageHref, pageItems, pageParam } from '#lib/pager.js';
+	import { PAGE_SIZE, lastPage, pageHref, pageItems, pageParam } from '#lib/pager.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// total: rows matching the filter (the server's total); the page lives in ?page=
-	let { total, size = PAGE_SIZE }: { total: number; size?: number } = $props();
+	// total: rows matching the filter (the server's total); the page lives in ?page=.
+	// A list whose server counts no total passes next instead (the next page, 0 after the last): no range, only the pages
+	// keepScroll: the list scrolls by itself, or other content shares its page
+	let { total, next, size = PAGE_SIZE, keepScroll = false }: { total?: number; next?: number; size?: number; keepScroll?: boolean } = $props();
 
 	const current = $derived(pageParam(page.url));
-	const last = $derived(Math.max(1, Math.ceil(total / size)));
+	const last = $derived(lastPage({ total, next, size }, current));
 	const from = $derived((current - 1) * size + 1);
-	const to = $derived(Math.min(current * size, total));
+	const to = $derived(Math.min(current * size, total ?? 0));
+	const shown = $derived(total === undefined ? last > 1 : total > 0 && from <= total);
 
 	// the work area scrolls, not the window: a new page starts at its top
 	let nav = $state<HTMLElement>();
 	$effect(() => {
 		void current;
-		nav?.closest('.miso-scroll')?.scrollTo({ top: 0 });
+		if (!keepScroll) nav?.closest('.miso-scroll')?.scrollTo({ top: 0 });
 	});
 </script>
 
@@ -28,9 +31,9 @@
 	{/if}
 {/snippet}
 
-{#if total > 0 && from <= total}
+{#if shown}
 	<nav class="pager" aria-label={m.pagination_label()} bind:this={nav}>
-		<span class="pager__range">{m.pagination_range({ from, to, total })}</span>
+		{#if total !== undefined}<span class="pager__range">{m.pagination_range({ from, to, total })}</span>{/if}
 		{#if last > 1}
 			<div class="pager__pages">
 				{@render step(current - 1, 'arrows/chevron_lg-left', m.pagination_prev())}

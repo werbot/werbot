@@ -24,6 +24,7 @@ const authMarker = "sid-marker"
 
 type storeEnv struct {
 	pool *pgxpool.Pool
+	sys  *pgxpool.Pool // werbot_system: test SQL
 	f    dbtest.Fixture
 	p    principal.Principal
 	ctx  context.Context
@@ -37,7 +38,7 @@ func storeSetup(t *testing.T) storeEnv {
 	f := dbtest.Seed(t, pool)
 	p := f.Principal(f.OwnerID)
 	b := box(t, key(1))
-	return storeEnv{pool, f, p, principal.With(context.Background(), p), b, credential.New(pool, b)}
+	return storeEnv{pool, dbtest.SystemPool(t, pool), f, p, principal.With(context.Background(), p), b, newService(t, pool, b)}
 }
 
 // approle is a valid approle store "main" offered to the pool of f.ResourceID.
@@ -55,7 +56,7 @@ func (e storeEnv) jwt(name string) credential.SecretStoreInput {
 // sealed is the stored auth secret of store id.
 func (e storeEnv) sealed(t *testing.T, id uuid.UUID) (ciphertext []byte, keyID *string) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT auth_secret_ciphertext, key_id FROM secret_store WHERE id = $1", id).Scan(&ciphertext, &keyID))
 	return ciphertext, keyID
 }
@@ -65,7 +66,7 @@ func (e storeEnv) auditData(t *testing.T, action string, id uuid.UUID) map[strin
 	t.Helper()
 	var data map[string]any
 	var targetType string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT target_type, data FROM audit_event WHERE action = $1 AND target_id = $2", action, id.String()).Scan(&targetType, &data))
 	assert.Equal(t, "secret_store", targetType)
 	return data
@@ -95,20 +96,20 @@ func TestCreateSecretStore(t *testing.T) {
 		t.Fatal("auth secret stored in plain text")
 	}
 	require.NotNil(t, keyID)
-	assert.Equal(t, e.box.KeyID(), *keyID)
-	plain, err := e.box.Open(ct, *keyID)
+	assert.NotEqual(t, e.box.KeyID(), *keyID)
+	plain, err := orgKeys(t, e.pool, e.box).Open(t.Context(), e.f.OrgID, ct, *keyID)
 	require.NoError(t, err)
 	if string(plain) != authMarker {
 		t.Fatal("sealed auth secret does not open to the given one")
 	}
 	var createdBy uuid.UUID
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT created_by FROM secret_store WHERE id = $1", got.ID).Scan(&createdBy))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT created_by FROM secret_store WHERE id = $1", got.ID).Scan(&createdBy))
 	assert.Equal(t, e.f.OwnerID, createdBy)
 
 	data := e.auditData(t, "secret_store.create", got.ID)
 	assert.Equal(t, map[string]any{"name": "main", "kind": "vault", "address": "https://vault.example:8200", "auth_method": "approle"}, data)
 	var raw string
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT string_agg(data::text, ' ') FROM audit_event").Scan(&raw))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT string_agg(data::text, ' ') FROM audit_event").Scan(&raw))
 	if strings.Contains(raw, authMarker) {
 		t.Fatal("auth secret in audit data")
 	}

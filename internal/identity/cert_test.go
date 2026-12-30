@@ -40,7 +40,7 @@ func TestUserCALazyOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range keys {
 		wg.Go(func() { // a fresh Service each: replicas with empty caches
-			ca, err := New(pool, nil, svc.cfg).UserCA(ctx, org)
+			ca, err := New(svc.pool, nil, svc.cfg).UserCA(ctx, org)
 			if assert.NoError(t, err) {
 				keys[i] = authorizedLine(ca.PublicKey())
 			}
@@ -57,7 +57,7 @@ func TestUserCALazyOnce(t *testing.T) {
 	var ct []byte
 	var keyID, pubLine string
 	require.NoError(t, pool.QueryRow(ctx, "SELECT ciphertext, key_id, public_key FROM org_ca WHERE org_id = $1 AND purpose = 'user'", org).Scan(&ct, &keyID, &pubLine))
-	seed, err := svc.cfg.Box.Open(ct, keyID)
+	seed, err := svc.cfg.Keys.Open(ctx, org, ct, keyID)
 	require.NoError(t, err)
 	require.Len(t, seed, ed25519.SeedSize)
 	assert.False(t, bytes.Contains(ct, seed), "ciphertext holds the seed in clear")

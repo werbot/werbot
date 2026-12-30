@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
@@ -17,18 +19,51 @@ import (
 	"github.com/werbot/werbot/migrations"
 )
 
+// ownerDB is a fresh database whose pool runs as werbot_owner: tests that
+// migrate down and up change the schema, and below 00760 only the owner has
+// rights on the tables (dbtest fixtures then write as the owner too).
+func ownerDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, _ := dbtest.New(t)
+	return dbtest.OwnerPool(t, pool)
+}
+
+// rowsPool is a pool on the database of owner (ownerDB) for the rows of a
+// test that migrates down and up; goose and DDL stay on owner. Each
+// connection runs as the role that holds the rows at the schema version of
+// the moment, as dbtest fixtures do: werbot_owner before 00760, werbot_system
+// from 00760 on (00761 forces row-level security on the owner too).
+func rowsPool(t *testing.T, owner *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	cfg := owner.Config()
+	cfg.AfterConnect = nil
+	cfg.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
+		_, err := conn.Exec(ctx, rowsRoleSQL)
+		return err == nil, err
+	}
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+const rowsRoleSQL = `SELECT set_config('role', CASE WHEN has_table_privilege('werbot_system', to_regclass('organization'), 'INSERT')
+	THEN 'werbot_system' ELSE 'werbot_owner' END, false)`
+
 func TestOrganizationIDIsUUIDv7(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	var version int
-	require.NoError(t, pool.QueryRow(context.Background(),
+	require.NoError(t, sys.QueryRow(context.Background(),
 		"INSERT INTO organization (name) VALUES ('acme') RETURNING uuid_extract_version(id)").Scan(&version))
 	assert.Equal(t, 7, version)
 }
 
 func TestUUIDKeysDefaultToUUIDv7(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
-	rows, err := pool.Query(ctx, `SELECT table_name, column_default FROM information_schema.columns
+	rows, err := sys.Query(ctx, `SELECT table_name, column_default FROM information_schema.columns
 		WHERE table_schema = 'public' AND column_name = 'id' AND data_type = 'uuid'`)
 	require.NoError(t, err)
 	defaults := map[string]string{}
@@ -45,13 +80,13 @@ func TestUUIDKeysDefaultToUUIDv7(t *testing.T) {
 	}
 
 	var version int
-	require.NoError(t, pool.QueryRow(ctx,
+	require.NoError(t, sys.QueryRow(ctx,
 		"INSERT INTO audit_event (actor_kind, action) VALUES ('system', 'test') RETURNING uuid_extract_version(id)").Scan(&version))
 	assert.Equal(t, 7, version)
 }
 
 func TestRecordingMigrationsDownUp(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()
@@ -73,9 +108,10 @@ func TestRecordingMigrationsDownUp(t *testing.T) {
 }
 
 func TestMigrations6b(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)
@@ -125,6 +161,7 @@ func TestMigrations6b(t *testing.T) {
 
 func TestBindingPortsCheck(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	org := dbtest.Org(t, pool)
 	res := dbtest.Resource(t, pool, org, "db", nil)
@@ -134,11 +171,11 @@ func TestBindingPortsCheck(t *testing.T) {
 		seventeen[i] = fmt.Sprintf(`"[%d,%d]"`, i+1, i+1)
 	}
 	for _, ok := range []string{`{}`, `{"[5432,5432]"}`, `{"[1,65535]"}`, "{" + strings.Join(seventeen[:16], ",") + "}"} {
-		_, err := pool.Exec(ctx, q, org, uuid.New(), res, ok)
+		_, err := sys.Exec(ctx, q, org, uuid.New(), res, ok)
 		require.NoError(t, err, ok)
 	}
 	for _, bad := range []string{`{empty}`, `{NULL}`, `{"[0,5)"}`, `{"[65535,65537)"}`, `{"(,5)"}`, "{" + strings.Join(seventeen, ",") + "}"} {
-		_, err := pool.Exec(ctx, q, org, uuid.New(), res, bad)
+		_, err := sys.Exec(ctx, q, org, uuid.New(), res, bad)
 		var pgErr *pgconn.PgError
 		require.ErrorAs(t, err, &pgErr, bad)
 		assert.Equal(t, "23514", pgErr.Code, bad)

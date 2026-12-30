@@ -46,6 +46,7 @@ func (s *chanStream) Write(p []byte) error {
 
 func (*chanStream) Resize(int, int) error                     { return nil }
 func (*chanStream) Command(*gatewayv1.ModeratorCommand) error { return nil }
+func (*chanStream) Taken(int) error                           { return nil }
 
 func (s *chanStream) Close(string) error {
 	s.once.Do(func() { close(s.done) })
@@ -76,7 +77,7 @@ func webEchoPair(tb testing.TB) (via, bare *chanStream) {
 	wf := newWebFront(benchWebControl{user: e.f.user, wt: streamTicket("pg", ""), st: via}, e.p.log)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); _ = wf.Serve(ctx, nil, e.p) }()
+	go func() { defer close(done); _ = wf.Serve(ctx, e.p) }()
 	go func() {
 		for {
 			select {
@@ -88,7 +89,7 @@ func webEchoPair(tb testing.TB) (via, bare *chanStream) {
 		}
 	}()
 	tb.Cleanup(func() { _ = via.Close(""); _ = bare.Close(""); cancel(); <-done })
-	wf.enqueue(uuid.New())
+	wf.enqueue(streamOpen{Ticket: uuid.New()})
 	for deadline := time.Now().Add(2 * time.Second); len(e.p.active.ids()) == 0; time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			tb.Fatal("no stream session")

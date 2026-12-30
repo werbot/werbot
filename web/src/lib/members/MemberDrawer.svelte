@@ -26,6 +26,7 @@
 	// freeze member and its derived props while the close animation plays
 	const shown = keepLast(() => member && { member, locked, joined });
 	const user = $derived(shown.value?.member.user);
+	const status = $derived(shown.value && memberStatus(shown.value.member));
 	const teamNames = $derived(teams.filter((t) => user && t.memberUserIds.includes(user.id)).map((t) => t.name));
 </script>
 
@@ -51,7 +52,7 @@
 		</PropertyRow>
 	{/if}
 	{#snippet footer()}
-		{#if shown.value && memberStatus(shown.value.member).disabled}
+		{#if shown.value && status?.disabled && !status.removing}
 			<Button variant="solid" size={40} disabled={shown.value.locked} onclick={onreactivate}>{m.members_reactivate()}</Button>
 		{/if}
 		<Button scheme="w" variant="solid" size={40} iconLeft="trash" disabled={shown.value?.locked ?? locked} onclick={onremove}>{m.members_remove()}</Button>

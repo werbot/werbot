@@ -112,7 +112,11 @@ func (c *console) readLine(ctx context.Context) (line string, ok bool) {
 	c.t.SetPrompt(prompt(c.s.User.Login, c.s.Resource.Name, fold(c.cwd, c.home), c.last))
 	c.in.arm()
 	line, err := c.t.ReadLine()
-	c.in.disarm(nil)
+	if c.in.disarm(nil) { // whatever term returned: it may end a line it refused before it reads again
+		c.write("\r\n")
+		c.refuse()
+		return "", true
+	}
 	switch {
 	case ctx.Err() != nil:
 		return "", false
@@ -134,7 +138,7 @@ func (c *console) readLine(ctx context.Context) (line string, ok bool) {
 // handle runs one line; it reports whether the console ends.
 func (c *console) handle(ctx context.Context, line string) (exit bool) {
 	if !validLine(line) {
-		c.fail("Command denied: control characters or line too long")
+		c.refuse()
 		return false
 	}
 	words := strings.Fields(line)
@@ -151,6 +155,16 @@ func (c *console) handle(ctx context.Context, line string) (exit bool) {
 	}
 	c.run(ctx, line)
 	return false
+}
+
+// refuse tells that the line is refused and drops the input, which may be the rest of a paste,
+// until the user asks for a new prompt.
+func (c *console) refuse() {
+	c.fail("Command denied: line is too long, not UTF-8 or has control characters")
+	c.say("Input is dropped, press Ctrl-C for a new prompt")
+	c.in.skip()
+	c.in.disarm(nil)
+	c.newTerminal(c.t.History) // term keeps the dropped line and what it read behind it
 }
 
 // builtin runs exit, pwd or help: a builtin is one exact word (Ruling G32).
@@ -178,6 +192,14 @@ func (c *console) newTerminal(history term.History) {
 	}{c.in, c.out}, "")
 	if history != nil {
 		t.History = history
+	}
+	// Runs before a key goes on the line.
+	t.AutoCompleteCallback = func(line string, _ int, _ rune) (string, int, bool) {
+		if len(line) >= maxLineBytes { // a full one drops it
+			c.in.refuse()
+			return "", 0, true
+		}
+		return "", 0, false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

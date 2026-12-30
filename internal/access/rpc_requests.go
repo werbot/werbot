@@ -11,6 +11,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/supportview"
 )
 
 // RequestHandler serves AccessRequestService; approver and owner checks are in the service.
@@ -42,6 +43,9 @@ func (h *RequestHandler) CreateRequest(ctx context.Context, req *connect.Request
 		return nil, err
 	}
 	m := req.Msg
+	if m.GetBreakGlass() && p.SupportRequestID != nil {
+		return nil, apperr.ToConnect(errSupportBreakGlass)
+	}
 	in := CreateRequestInput{Selector: m.GetLabelSelector(), Duration: m.GetDuration().AsDuration(), Reason: m.GetReason(), BreakGlass: m.GetBreakGlass(),
 		Ticket: m.GetTicket()}
 	if in.ResourceID, err = optionalID(m.GetResourceId()); err != nil {
@@ -51,7 +55,7 @@ func (h *RequestHandler) CreateRequest(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.CreateRequestResponse{Request: h.requestToProto(RequestView{Approval: a})}), nil
+	return connect.NewResponse(&werbotv1.CreateRequestResponse{Request: h.requestToProto(p, RequestView{Approval: a})}), nil
 }
 
 // ListRequests returns one page of requests of the asked scope.
@@ -68,7 +72,7 @@ func (h *RequestHandler) ListRequests(ctx context.Context, req *connect.Request[
 	}
 	res := &werbotv1.ListRequestsResponse{NextPage: int32(next)} //nolint:gosec // next <= maxPage+1
 	for _, v := range vs {
-		res.Requests = append(res.Requests, h.requestToProto(v))
+		res.Requests = append(res.Requests, h.requestToProto(p, v))
 	}
 	return connect.NewResponse(res), nil
 }
@@ -87,7 +91,7 @@ func (h *RequestHandler) GetRequest(ctx context.Context, req *connect.Request[we
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.GetRequestResponse{Request: h.requestToProto(v)}), nil
+	return connect.NewResponse(&werbotv1.GetRequestResponse{Request: h.requestToProto(p, v)}), nil
 }
 
 // decide approves or denies request id as the caller.
@@ -104,7 +108,7 @@ func (h *RequestHandler) decide(ctx context.Context, rawID, comment string, appr
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return h.requestToProto(RequestView{Approval: a}), nil
+	return h.requestToProto(p, RequestView{Approval: a}), nil
 }
 
 // Approve approves a pending request the caller may decide.
@@ -223,7 +227,9 @@ func optionalID(s string) (*uuid.UUID, error) {
 	return &id, err
 }
 
-func (h *RequestHandler) requestToProto(v RequestView) *werbotv1.AccessRequest {
+// requestToProto is v as p reads it: support gets the text of a command only of its own
+// requests. They go with the membership, so those of an earlier access are gone.
+func (h *RequestHandler) requestToProto(p principal.Principal, v RequestView) *werbotv1.AccessRequest {
 	out := &werbotv1.AccessRequest{Id: v.ID.String(), Kind: string(v.Kind), RequesterUserId: v.RequesterID.String(),
 		RequesterLogin: v.RequesterLogin, ResourceId: idString(v.ResourceID), ResourceName: v.ResourceName, LabelSelector: v.Selector,
 		Command: v.Command, Classes: v.Classes, Reason: v.Reason, PolicyId: idString(v.PolicyID), BreakGlass: v.BreakGlass,
@@ -239,6 +245,9 @@ func (h *RequestHandler) requestToProto(v RequestView) *werbotv1.AccessRequest {
 	}
 	if v.Risk != nil {
 		out.Risk = new(int32(*v.Risk)) //nolint:gosec // a risk is 0–100
+	}
+	if supportview.Hides(p, &v.RequesterID, p.SupportRequestID) {
+		hideText(out)
 	}
 	return out
 }

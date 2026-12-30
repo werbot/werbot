@@ -91,9 +91,9 @@ func TestWorkloadCALazy(t *testing.T) {
 	assert.Zero(t, e.count(t, "SELECT count(*) FROM audit_event WHERE action = 'workload_ca.create' AND data::text LIKE '%PRIVATE%'"))
 	var ct []byte
 	var keyID string
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT ciphertext, key_id FROM workload_ca WHERE org_id = $1", e.f.OrgID).Scan(&ct, &keyID))
-	der, err := e.box.Open(ct, keyID)
-	require.NoError(t, err, "the key opens only with the box")
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT ciphertext, key_id FROM workload_ca WHERE org_id = $1", e.f.OrgID).Scan(&ct, &keyID))
+	der, err := orgKeys(t, e.pool, e.box).Open(t.Context(), e.f.OrgID, ct, keyID)
+	require.NoError(t, err, "the key opens only with the key of the organization")
 	key, err := x509.ParsePKCS8PrivateKey(der)
 	require.NoError(t, err)
 	assert.True(t, key.(*ecdsa.PrivateKey).PublicKey.Equal(pub), "the sealed key is the CA key")
@@ -191,7 +191,7 @@ func TestWorkloadCANeverOpensKey(t *testing.T) {
 	caPEM, err := e.svc.WorkloadCA(e.ctx, e.p)
 	require.NoError(t, err)
 
-	_, err = e.pool.Exec(context.Background(), "UPDATE workload_ca SET ciphertext = 'broken' WHERE org_id = $1", e.f.OrgID)
+	_, err = e.sys.Exec(context.Background(), "UPDATE workload_ca SET ciphertext = 'broken' WHERE org_id = $1", e.f.OrgID)
 	require.NoError(t, err)
 	again, err := e.svc.WorkloadCA(e.ctx, e.p)
 	require.NoError(t, err, "the public CA reads without the key")

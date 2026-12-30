@@ -2,11 +2,12 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
+	"net/textproto"
 	"slices"
 	"strings"
 	"sync"
@@ -28,6 +29,7 @@ const (
 	KindExec     = connector.KindExec
 	KindStream   = connector.KindStream
 	KindDatagram = connector.KindDatagram
+	KindHTTP     = connector.KindHTTP
 )
 
 // Datagrams are the datagrams of one session. flow numbers a client flow (its
@@ -48,7 +50,7 @@ type Connector interface {
 }
 
 // TargetDialer marks a connector that reaches its target through Session.Dial
-// (telnet, tcp, udp). Open checks the host it dials against Config.DenyLocalTargets
+// (every built-in one). Open checks the host it dials against Config.DenyLocalTargets
 // before StartSession, so a refusal is a target_not_allowed denial, not a failed session.
 type TargetDialer interface{ DialsTarget() }
 
@@ -114,16 +116,21 @@ func LookupConnector(typ string) (Connector, bool) {
 	return c, ok
 }
 
-// connectors lists the registered types and HostCertCapability in ascending
-// order, for Enroll and heartbeats.
+// RecheckCapability is reported with the connector types: this gateway decides
+// a session again after the server recorded it (stillAllowed), so the server
+// may let the start wait.
+const RecheckCapability = "session-recheck"
+
+// connectors lists the registered types, HostCertCapability, RelayCapability and
+// RecheckCapability in ascending order, for Enroll and heartbeats.
 func connectors() []string {
 	connMu.RLock()
 	defer connMu.RUnlock()
-	out := make([]string, 0, len(connRegs)+1)
+	out := make([]string, 0, len(connRegs)+3)
 	for t := range connRegs {
 		out = append(out, t)
 	}
-	out = append(out, HostCertCapability)
+	out = append(out, HostCertCapability, RelayCapability, RecheckCapability)
 	slices.Sort(out)
 	return out
 }
@@ -140,6 +147,7 @@ type Session struct {
 	Terminal *Terminal                          // KindTerminal
 	Exec     *Exec                              // KindExec
 	Stream   io.ReadWriteCloser                 // KindStream; half-close through CloseWrite when the stream has it
+	Gone     <-chan struct{}                    // closed once the client closed Stream, unread input or not; nil: the front does not tell
 	Datagram Datagrams                          // KindDatagram
 	Target   string                             // KindStream, KindDatagram: the requested host:port
 	PinKey   func(alg string, key []byte) error // pins the target host key through the server unless the snapshot pins it; mismatch is ErrHostKeyMismatch
@@ -166,13 +174,22 @@ type Session struct {
 	// from tcpip-forward; Stream is nil.
 	RemoteForward *RemoteForward
 	// Dial connects to the target; on the embedded gateway it refuses local
-	// addresses with ErrTargetNotAllowed.
+	// addresses with ErrTargetNotAllowed. Its connections close when the session ends.
 	Dial      func(ctx context.Context, network, address string) (net.Conn, error)
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
+	Log       *slog.Logger      // of the gateway, for what is about more than this session; nil: none
+	// HTTP is the http side of a KindHTTP session; nil for any other.
+	HTTP *HTTPSession
+	// Child opens a child of a KindHTTP or KindStream session (child.go);
+	// nil for any other, a child too.
+	Child ChildOpener
 	// Restrictions are what a gated or filtered session may not do
 	// (RestrictAll).
 	Restrictions Restrictions
+	// PodIdentity: the connector may use the identity of the pod the gateway
+	// runs in. False on the server's embedded gateway, whose pod is the server's.
+	PodIdentity bool
 	// PreSession is the State of the stream's PreSession, for the
 	// connector's GateWait, GateRefuse and Serve; nil without one.
 	PreSession any
@@ -180,6 +197,9 @@ type Session struct {
 	// gate; the connector sets it, Serve then skips what GateWait sent.
 	GateHeld bool
 
+	start     startArgs      // what StartSession recorded of its sign-in, for its children
+	finished  atomic.Bool    // finish ran
+	holder    uuid.UUID      // whose slot it holds (activeSessions.takeFor); uuid.Nil: not decided yet
 	outcome   *execOutcome   // an exec's exit status and output hash, kept by Run
 	fetches   sessionFetches // the credential references Open and the write credential resolved
 	cut       bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run
@@ -192,6 +212,8 @@ type Session struct {
 	gates     []Gate         // the gates that apply to it; nil: none
 	gate      *gateRun       // its gates once admitted; nil: none
 	filter    *Filter        // its output filter; nil: no rule applies
+
+	farewell atomic.Pointer[func(text string)] // how its connector says Farewell; nil: it cannot
 }
 
 // Redact removes the credential values from text bound for the log, the
@@ -210,25 +232,27 @@ func redact(text, kind string, values [][]byte) string {
 	return text
 }
 
-// Values are the values of the credential that must never be shown,
-// longest first: each header value of a headers credential (a JSON object
-// of strings), else the whole value; none when it is empty.
+// headerKinds are the credentials an HTTP upstream gets in a header, or could
+// send back in one: a value in a header loses the white space at its ends.
+var headerKinds = []string{"headers", "basic", "cookie", "api_key", "bearer", "assertion"}
+
+// Values are the values of the credential that must never be shown, longest
+// first; one of headerKinds has each value with and without the white space at
+// its ends.
 func (s Secret) Values() [][]byte {
-	var pairs map[string]string
-	if s.Kind == "headers" && json.Unmarshal(s.Value, &pairs) == nil {
-		out := make([][]byte, 0, len(pairs))
-		for _, v := range pairs {
-			if v != "" {
-				out = append(out, []byte(v))
-			}
-		}
-		slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
+	out := s.values()
+	if !slices.Contains(headerKinds, s.Kind) {
 		return out
 	}
-	if len(s.Value) == 0 {
-		return nil
+	for _, v := range out {
+		t := textproto.TrimBytes(v)
+		if len(t) == len(v) || len(t) == 0 || s.Kind == "cookie" && len(t) < mask.MinSecretLen {
+			continue
+		}
+		out = append(out, t)
 	}
-	return [][]byte{s.Value}
+	slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
+	return out
 }
 
 // Window is a terminal size.
@@ -250,10 +274,4 @@ type Exec struct {
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 	SetExitStatus  func(code int)
-}
-
-// Front accepts users on a listener and hands their sessions to the pipeline.
-type Front interface {
-	Name() string
-	Serve(ctx context.Context, ln net.Listener, p *Pipeline) error
 }

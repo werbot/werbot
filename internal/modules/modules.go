@@ -26,13 +26,17 @@ import (
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/notify"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/internal/supportaccess"
 	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/sdk/recordings"
 )
@@ -44,20 +48,35 @@ type EmailQueue interface {
 
 // Config is what the server hands the module host.
 type Config struct {
-	Pool    *pgxpool.Pool
-	Box     *secretbox.Box
+	Pool *pgxpool.Pool
+	Box  *secretbox.Box
+	// Keys serve Host.SealOrg and Host.OpenOrg; nil: both answer an error.
+	Keys    *orgkey.Keys
 	Metrics *metrics.Registry
 	Logger  *slog.Logger // nil: slog.Default()
 	Emails  EmailQueue
 	// Grant answers the installation's grant of a feature.
 	Grant func(feature string) (enforce, configure bool)
+	// Held serves Host.Held; nil: never held.
+	Held func() bool
+	// Plans narrows Grant to the plan of an organization and takes the source
+	// of Host.AddOrgPlans; nil: a private cache.
+	Plans *limits.Plans
+	// Limits serves Host.Limits; nil: no limits.
+	Limits *limits.Service
 	// Subscribe registers fn of module for NOTIFY on channel.
 	Subscribe func(module, channel string, fn func(context.Context, string))
 	// Mutating is the set of frozen procedures "/<service>/<method>"; nil:
 	// MutatingProcedures of the global registries.
 	Mutating map[string]bool
+	// WithoutFeature is the set of procedures also served to an organization
+	// whose plan lacks the feature, unless they are in Mutating; nil:
+	// WithoutFeatureProcedures of the global registries.
+	WithoutFeature map[string]bool
 	// Identity is the identity service behind Host.Identity.
 	Identity *identity.Service
+	// Support serves Enter of Host.Orgs.
+	Support *supportaccess.Service
 	// Connectors receive the modules' auth connectors; nil: a private registry.
 	Connectors *identity.Connectors
 	// Access receives the modules' approval rules and hooks and serves
@@ -110,6 +129,7 @@ type Host struct {
 	http     *http.Client           // Host.SafeHTTP of every module
 	channels map[string]channel     // the approval channels by kind
 	calls    map[string]gatewayCall // the gateway calls by method
+	beside   beside
 }
 
 // New returns the host of mods, ordered by Name.
@@ -125,7 +145,14 @@ func New(cfg Config, mods []sdk.Module) *Host {
 	if cfg.Mutating == nil {
 		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
 	}
-	h := &Host{cfg: cfg, http: safehttp.NewAllowClient(safeHTTPTimeout, cfg.SafeHTTPAllow), channels: map[string]channel{}}
+	if cfg.WithoutFeature == nil {
+		cfg.WithoutFeature = WithoutFeatureProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
+	}
+	if cfg.Plans == nil {
+		cfg.Plans = limits.NewPlans(cfg.Logger)
+	}
+	h := &Host{cfg: cfg, http: safehttp.NewAllowClient(safeHTTPTimeout, cfg.SafeHTTPAllow), channels: map[string]channel{},
+		beside: beside{places: dbx.NewPlaces(besideConns, 1)}}
 	for _, m := range byName(mods) {
 		h.mods = append(h.mods, &module{host: h, m: m, logger: cfg.Logger.With("module", m.Name)})
 	}

@@ -63,3 +63,44 @@ test('an admin sees identity providers without their actions', async ({ page, br
 		await rpc(page, `${IDPS}/DeleteIdentityProvider`, { id: identityProvider.id });
 	}
 });
+
+test('switching the only provider off asks first', async ({ page }) => {
+	await loginAsOwner(page);
+	// one that a failed spec left behind would not leave this one the last
+	const stored = (await rpc(page, `${IDPS}/ListIdentityProviders`, {})).identityProviders ?? [];
+	for (const p of stored) await rpc(page, `${IDPS}/DeleteIdentityProvider`, { id: p.id });
+	const name = 'Last IdP';
+	const { identityProvider } = await rpc(page, `${IDPS}/CreateIdentityProvider`, {
+		name,
+		issuer: 'http://127.0.0.1:9/realms/e2e',
+		clientId: 'werbot',
+		clientSecret: 'very-secret-value',
+		enabled: true
+	});
+	// proto3 JSON leaves a false out
+	const enabled = async () => (await rpc(page, `${IDPS}/GetIdentityProvider`, { id: identityProvider.id })).identityProvider.enabled ?? false;
+	try {
+		await page.goto('/settings/sso');
+		await page.getByRole('button', { name, exact: true }).click();
+		const drawer = page.getByRole('dialog', { name });
+		// the checkbox input is visually hidden: its label takes the click
+		await drawer.getByText(en.sso_enabled, { exact: true }).click();
+		const save = drawer.getByRole('button', { name: en.settings_save });
+		await save.click();
+
+		const ask = page.getByRole('dialog', { name: en.sso_switch_off, exact: true });
+		await expect(ask.getByText(en.sso_last_provider)).toBeVisible();
+		// single sign-on is not required here, and the page knows it
+		await expect(ask.getByText(en.sso_lockout_required)).toHaveCount(0);
+		await ask.getByRole('button', { name: en.common_cancel }).click();
+		await expect(ask).toHaveCount(0);
+		expect(await enabled()).toBe(true);
+
+		await save.click();
+		await ask.getByRole('button', { name: en.sso_switch_off }).click();
+		await expect(page.getByText(en.common_saved)).toBeVisible();
+		expect(await enabled()).toBe(false);
+	} finally {
+		await rpc(page, `${IDPS}/DeleteIdentityProvider`, { id: identityProvider.id });
+	}
+});

@@ -2,6 +2,23 @@
 
 Werbot reaches databases through connectors of the `stream` kind. This page covers the `postgres` and `mysql` types. The `redis`, `mongodb` and `elasticsearch` types have pages of their own ([redis.md](redis.md), [mongodb.md](mongodb.md), [elasticsearch.md](elasticsearch.md)); they share the query log, the approvals by rerun, the [agent credential](#agent-credential) statuses and the metrics described here.
 
+## Too many connections
+
+Every connection of a client is a session, and one user can have 500 of them on a gateway at the same time ([gateway.md](gateway.md#readiness-shutdown-and-limits)). A connection pool reaches that sooner than a person. The gateway refuses one more before the database protocol starts, so the client itself does not get the reason:
+
+| Where | What it says |
+| --- | --- |
+| `psql` | `server closed the connection unexpectedly` |
+| `mysql` | `ERROR 2013 (HY000): Lost connection to MySQL server at 'reading initial communication packet'` |
+| `mongosh` | `MongoServerSelectionError: read ECONNRESET` |
+| `redis-cli` | `Error: Connection reset by peer` |
+| Window of `werbot connect` | `You have too many open sessions on this gateway, close some and try again` |
+| Window of `ssh -L` | `open failed: administratively prohibited: You have too many open sessions on this gateway, close some and try again` |
+| Log of the gateway | `session: refused, the user has too many open` with `user_id`, `user` and `limit`, at most once a minute for each user |
+| Metric | `werbot_gateway_sessions_rejected_total{reason="user_limit"}` |
+
+Make the pool of the client smaller, or raise `WERBOT_GATEWAY_MAX_SESSIONS_PER_USER`. `Access denied` and `Gateway is busy, try again later` reach a database client the same way.
+
 ## PostgreSQL
 
 A resource of type `postgres` lets a user open a normal PostgreSQL connection through a gateway. The gateway holds the database credential: the client never sees it and sends no password. Every operation that reaches the database is written to a query log that is stored with the session recording and shown in the web UI.
@@ -18,7 +35,7 @@ A resource of type `postgres` lets a user open a normal PostgreSQL connection th
 | `ca_pem` | PEM CA certificates that verify the database, up to 65 536 bytes. Required for `verify-ca`; for `verify-full` empty uses the system roots. |
 | `record_params` | Records the values of bind parameters in the query log. On when unset. |
 | `username` | Database role the gateway logs in as, 1 to 63 bytes. |
-| `secret_tables` | Up to 64 globs over `schema.table` (`path.Match` syntax, each up to 255 bytes). A query that reads a matching table gets the class `secrets`. |
+| `secret_tables` | Up to 64 globs over `schema.table` (`path.Match` syntax, each up to 255 bytes). A query that reads a matching table gets the class `secrets`. A query with very many or very long table names gets it too: see [Requests with very many names](#requests-with-very-many-names). |
 | `agent_username` | Database role AI agents log in as, up to 63 bytes, with the [agent credential](#agent-credential). Empty: agents get no access. |
 
 ### TLS to the database
@@ -72,10 +89,18 @@ A client cancels a query with a new connection that sends a `CancelRequest`. The
 - `COPY` data passes through; the log holds the command and the byte count. A [moderated session](#moderated-sessions) refuses `COPY`.
 - `DataRow` and `CopyData` are copied through, never buffered whole.
 - `Query`, `Parse`, `Function call`, `Execute` and `Close` messages may be up to 16 MiB; a larger one ends the connection with `FATAL 54000 werbot: message exceeds 16 MiB`. A larger `Bind` is streamed and its parameters are logged as one `…[truncated]` value.
+- In a session of a person whose output is masked, a row of a reply may be up to 16 MiB; a larger one ends the connection without an error message. Under an [output filter](gateway.md#output-filters) without masking a row over 64 MiB does the same.
 - At most 10 000 prepared statements and portals per connection (`FATAL 54000 werbot: too many prepared statements`).
 - At most 65 536 client messages per connection wait for a reply from the database (`FATAL 54000 werbot: too many pending messages`).
+- The query log lines of the operations that wait for a reply (text, parameters, names and 200 bytes for the rest of each line) are at most 8 MiB long per connection (`FATAL 54000 werbot: operations waiting for a reply exceed 8 MiB`).
+- `Parse` and `Bind` messages that wait for a reply keep at most 16 MiB per connection: text, parameters and names (`FATAL 54000 werbot: Parse and Bind messages waiting for a reply exceed 16 MiB`).
 - Prepared statements and portals keep at most 16 MiB per connection: their names, logged text and parameters (`FATAL 54000 werbot: prepared statements and portals exceed 16 MiB`). A `Close` gives the bytes back.
+- The three limits on what waits for a reply do not end a session at once. The gateway stops reading from the client until replies make room, so a client that sends a batch faster than the database runs it is slowed down. The session ends when for 60 seconds no reply made room and the client took no data, or for 10 to 15 seconds when that cannot change: after an error in a batch the database skips everything up to the next `Sync`, or the client does not read its replies. The operation past the limit is not sent to the database and has no line; every one before it has its line. During a large batch the gateway adds a `Flush` of its own after each 64 KiB, or the database would keep its replies until the `Sync`.
+  - After an error in a batch of more than 8 MiB the client gets the error of the database first and the `FATAL` after it. Send large batches in smaller parts, each with its `Sync`.
+  - A client that sends everything before it reads anything can stop for ever when the results are large. This is so without the gateway too: the database waits for the client to read, the client waits to write. Through the gateway such a session ends 15 to 20 seconds after it reaches one of the limits, and the client gets no message; before a limit it waits as without the gateway. The end reason is `error`, and the log of the gateway names the limit.
+- When the gateway ends the session because the [installation waits for its confirmation](failure-modes.md#gateways-and-sessions-while-the-installation-waits), the client gets `FATAL 57P01 werbot: Session closed: Werbot is waiting for its operator to confirm this installation, contact your administrator`, never inside another message. `psql` shows it at the next command. After the confirmation start `psql` again: `\c` does not connect it.
 - A malformed protocol message closes the connection without an answer.
+- A server that closes the connection while the client still sends, for example after `pg_terminate_backend`, can cut the end of its last answer: its operating system discards what it has not sent yet. A direct connection has the same limit. The gateway delivers everything that it has received.
 - Logged text is cut at 64 KiB on a UTF-8 boundary and ends with `…[truncated]`. Bind parameters are logged up to 64 KiB in total: the values past that bound are replaced by one `…[truncated]` value. Binary values are logged as `\x<hex>`, NULL as `\N`, and a text value that starts with a backslash gets one more in front, so no two values look the same.
 
 ### Query checks
@@ -98,15 +123,20 @@ A person whose policy has no rule for queries on the resource takes the fast pat
 
 ### Limits of the classifier
 
-The classifier parses with libpg_query (the PostgreSQL 17 grammar, compiled to WebAssembly). It never guesses: the result is `opaque` for a parse error, syntax that only PostgreSQL 18 knows, `DO`, `CALL`, SQL `EXECUTE`, an unknown function, a text over 1 MiB, more than 2000 operators in one text, a parser that is busy for more than 100 ms or not warmed up yet, and a parser that failed (`werbot_gateway_sql_parser_broken{type}` is 1 until the gateway restarts).
+The classifier parses with libpg_query (the PostgreSQL 17 grammar, compiled to WebAssembly). It never guesses: the result is `opaque` for a parse error, syntax that only PostgreSQL 18 knows, `DO`, `CALL`, SQL `EXECUTE`, an unknown function, a text over 1 MiB, more than 2000 operators in one text, a text the parser needs more than 8 seconds or 128 MiB of memory for, a text the parser has no time for (within 100 ms, for a text over about 500 bytes within 10 seconds), a parser that is not warmed up yet, and a parser that failed (`werbot_gateway_sql_parser_broken{type}` is 1 until the gateway restarts).
 
-- `opaque` is a class of its own: a rule on `destructive` or `write` does not match a text that does not parse. List `opaque` in the rule to cover it.
+- `opaque` is a class of its own: a rule on `destructive` or `write` does not match a text that does not parse, or not in time. List `opaque` in the rule to cover it.
+- A text over about 500 bytes waits for its turn, so that the texts of one person do not hold up others: while others wait, each person has one turn. A large `INSERT` with a list of `VALUES` is checked in parts, between its rows; 1 MiB of ordinary rows takes about a second. Any other large text, or an `INSERT` with a function the classifier does not know, is checked as a whole. 1 MiB of that takes several seconds, a person has one such text checked at a time, and a gateway one to four ([scaling.md](scaling.md#database-connections)): when all are taken, the text waits and may become `opaque`.
 - Unqualified function names are judged as the `pg_catalog` functions of that name: the classifier assumes `pg_catalog` comes first in `search_path`. A role or database default `search_path` (or the default `"$user"` schema) can change that.
 - Custom operators and casts are not checked: an operator or a cast can run a function.
 - Attribute notation is not checked for `t.name`: PostgreSQL runs it as `name(t)` when the row of `t` has no column `name` (a computed field). Without the catalog the classifier cannot tell that from a column, so `t.name` is a column read; `(expr).name` is `opaque`.
 - While the session's `standard_conforming_strings` is not `on`, or its `client_encoding` is `SJIS`, `SHIFT_JIS_2004`, `BIG5`, `GBK`, `UHC`, `GB18030` or `JOHAB`, every operation is `opaque`: the database could split such text unlike the classifier. The gateway drops the client's start parameters `standard_conforming_strings` and `backslash_quote` and sends `standard_conforming_strings=on`.
 
 For people, classes are what policy rules work with. For agents, the guarantee is the rights of the [agent credential](#agent-credential): the classifier only decides what is tried.
+
+### Requests with very many names
+
+The names in a request are matched with the globs of `secret_tables` up to a bound: the bytes of all its table names times the bytes of all globs is at most 32 million. A request above it is not matched and gets the class `secrets`. The bound is the same for MySQL, Elasticsearch and MongoDB. An ordinary request is far below it: with 64 globs of 30 bytes it may hold 16 KB of names. A name that is matched a second time as `<session database>.<name>` counts with both. PostgreSQL has built-in globs for its password tables, so a query with more than about 340 KB of table names is `secrets` without any `secret_tables`.
 
 ### Denials
 
@@ -156,7 +186,7 @@ A health probe connects and sends a startup message without a password. Any answ
 
 ### Query log
 
-A `postgres` session is recorded as a query log (`recording.format` `querylog`) instead of a terminal recording. Each line is one operation that reached the database, written in order. A full log buffer (1024 entries) slows the session down; lines are never dropped. The hash chain and the integrity check are the same as for terminal recordings.
+A `postgres` session is recorded as a query log (`recording.format` `querylog`) instead of a terminal recording. Each line is one operation the gateway passed on or refused, written in order. An operation that the gateway did not send whole, because the connection to the database broke or the session ended first, has no line: the database did not run it. A full log buffer (1024 entries of the session, or 1 MiB of long texts in all sessions of the person, see below) slows the session down; lines are never dropped. The hash chain and the integrity check are the same as for terminal recordings.
 
 Replay: `GET /api/recordings/<session_id>.querylog` (`application/x-ndjson`; the header `X-Werbot-Recording-Verified` is `true` or `false`). The `.cast` extension on a query log answers 404, and the other way round. The same access rules as for `.cast` apply.
 
@@ -165,18 +195,25 @@ A line is a JSON object; empty fields are left out except `t` and `kind`:
 | Key | Meaning |
 | --- | --- |
 | `t` | Seconds since the gateway logged in to the database for the session, to the microsecond. |
-| `kind` | `query`, `parse`, `execute`, `cancel`, `command`, `request`, `tool_call`, or `file` for an SFTP session ([sftp.md](sftp.md#query-log)). |
-| `sql`, `command` | The text. `command` holds it for the kinds `command`, `request`, `tool_call` and `file`, `sql` for the rest. |
+| `kind` | `query`, `parse`, `execute`, `cancel`, `command`, `request`, `stream_start` (the start of a watch or a followed log), `tool_call`, or `file` for an SFTP session ([sftp.md](sftp.md#query-log)). |
+| `sql`, `command` | The text. `command` holds it for the kinds `command`, `request`, `stream_start`, `tool_call` and `file`, `sql` for the rest. |
 | `db` | Database name. |
 | `params` | Bind parameter values (only with `record_params`; an approval holds them regardless, see [Approvals](#approvals)). |
 | `statement` | Prepared statement name for `execute` and `parse` (empty for the unnamed statement); the text is in `sql`. |
 | `classes`, `tables`, `decision`, `policy_ids` | Result of the policy check: `decision` is `allow` or `deny` (a denied operation never reached the database). |
 | `rows`, `bytes` | Rows and data bytes the database returned (`COPY FROM`: bytes sent). |
-| `duration_us` | Time until the answer, in microseconds. |
-| `error` | `<SQLSTATE>: <message>` of the database error when the operation failed, for example `22012: division by zero`. |
+| `duration_us` | Time until the answer, or until the end of the session when no answer came, in microseconds. |
+| `error` | `<SQLSTATE>: <message>` of the database error when the operation failed, for example `22012: division by zero`; `no reply` when the session ended before the reply was complete (see below). |
 | `sha256` | `file` only: SHA-256 of a whole file transfer, hex. |
+| `method`, `host`, `path`, `query`, `status`, `req_bytes`, `resp_bytes`, `frames_in`, `frames_out`, `body`, `impersonated`, `approval` | `request` (a `site` web application, a Kubernetes cluster) and `stream_start` (a cluster) only: the request and its answer; `impersonated` is a cluster's, `approval` a site's, see [apps.md](apps.md#query-log) and [kubernetes.md](kubernetes-sessions.md#journal). |
 
 In the extended protocol there is one line per statement that reached the database: a successful `Parse` writes none, a failed `Parse` writes a `parse` line, and a failed `Bind` writes an `execute` line. After an error the database skips every message up to the next `Sync`, so the statements it skipped get no line. An error at `Sync` (for example a deferred constraint at the implicit commit) writes an `execute` line with no text and that error. A `Sync` sent during `COPY FROM STDIN` is ignored by the database and gets no line. A fast-path function call is a `query` line with the text `fastpath function <oid>`.
+
+A line with the error `no reply` is an operation the policy allowed and whose session ended (the client left, the session was terminated or timed out, the connection to the database broke) before the gateway had the whole reply. The database may have run the operation or not: check it in the database itself. `rows` and `bytes` count what had arrived until then. A reply the gateway had whole and could not hand to a client that left is no such case: its line is as usual. Of several PostgreSQL or Redis replies that arrive together after the client left, the later ones may still have `no reply`. [Messages, COPY and limits](#messages-copy-and-limits) has the limits of what can wait. The query logs of MySQL, MariaDB, MongoDB, Redis and Elasticsearch use the same text. An Elasticsearch request has its line also when it was not sent whole: a server may start on a request before its end.
+
+For a person without a rule on the operations the gateway classifies a text only for its line. When the session ends, it does so for one more second, so that costly texts do not hold up the end. The lines after that keep their whole text and decision and have the classes `opaque` and `unclassified`, unless the gateway knew the classes of the text. `unclassified` is not a class of its own for rules: it says that `opaque` here means "not looked at".
+
+The lines of all sessions of one person that wait for that may hold 1 MiB together; lines up to 512 bytes do not count. When it is full, the sessions of that person send their next long statement only after an earlier line is written; other people are not affected. A script that opens a session for every few large `INSERT`s therefore runs at the speed of the parser.
 
 The query log stores the text the way the client sent it. With a `client_encoding` other than `UTF8`, text that is not valid UTF-8 appears in the query log with replacement characters, so it can differ from the text the database ran.
 
@@ -223,7 +260,7 @@ A resource of type `mysql` lets a user open a normal MySQL or MariaDB connection
 | `tls_mode`, `ca_pem` | `verify-full` (default), `verify-ca` or `disable`; `ca_pem` as `ca_pem` of PostgreSQL, required for `verify-ca`. |
 | `record_params` | Records the values of prepared statement parameters. On when unset. |
 | `username` | Account the gateway logs in as, 1 to 80 bytes, no spaces or control characters. |
-| `secret_tables` | Up to 64 globs over `db.table` (each up to 255 bytes). A query that reads a matching table gets `secrets`. A name without a database is matched as `<session database>.<table>`; a table the classifier reports without a schema is matched both as written and as `<session database>.<name>`, so a table whose name holds a dot is covered too (a table of another database read from this session may be marked `secrets` extra). |
+| `secret_tables` | Up to 64 globs over `db.table` (each up to 255 bytes). A query that reads a matching table gets `secrets`. A name without a database is matched as `<session database>.<table>`; a table the classifier reports without a schema is matched both as written and as `<session database>.<name>`, so a table whose name holds a dot is covered too (a table of another database read from this session may be marked `secrets` extra). A query with very many or very long names gets `secrets` too: see [Requests with very many names](#requests-with-very-many-names). |
 | `agent_username` | Account AI agents log in as, with the [agent credential](agents.md#mysql-and-mariadb-databases). Empty: agents get no access. |
 
 Matching is case sensitive on the spelling in the text. On a server with `lower_case_table_names` 1 or 2 add the other spellings to the globs. The `mysql` schema is always `secrets`.
@@ -273,8 +310,9 @@ A `GRANT` or `REVOKE` reports the database it names as `db.*`, `db.table` or `db
 
 ### Limits of the MySQL classifier
 
-The classifier uses the TiDB parser (MySQL 8 grammar). It never guesses: the result is `opaque` for a parse error (this includes MariaDB syntax the parser does not know), a text over 1 MiB, `CALL`, `PREPARE`, `EXECUTE`, `XA` and `HANDLER`, and for any function that is not a built-in both MySQL 8.4 and MariaDB 11 have: a stored or loadable function, a name qualified with a database, a built-in of one server only (`uuid_to_bin`, `regexp_like`), a TiDB-only aggregate. A built-in written so the server may read it as a stored function is `opaque` too: a quoted name, a space or comment before `(` (`COUNT (a)`), the `{fn …}` escape. Versioned executable comments (`/*!NNNNN`, `/*T!`, `/*M!`) make the text `opaque` and keep the classes of their content, because a server may read them as plain comments; `mysqldump` output has them. An unversioned `/*! … */` is code. A statement that changes a lexing setting and is not the last of its text makes the whole text `opaque`.
+The classifier uses the TiDB parser (MySQL 8 grammar). It never guesses: the result is `opaque` for a parse error (this includes MariaDB syntax the parser does not know), a text over 1 MiB, more than 1000 `JOIN` in one statement (fewer when it joins thousands of tables), `CALL`, `PREPARE`, `EXECUTE`, `XA` and `HANDLER`, and for any function that is not a built-in both MySQL 8.4 and MariaDB 11 have: a stored or loadable function, a name qualified with a database, a built-in of one server only (`uuid_to_bin`, `regexp_like`), a TiDB-only aggregate. A built-in written so the server may read it as a stored function is `opaque` too: a quoted name, a space or comment before `(` (`COUNT (a)`), the `{fn …}` escape. Versioned executable comments (`/*!NNNNN`, `/*T!`, `/*M!`) make the text `opaque` and keep the classes of their content, because a server may read them as plain comments; `mysqldump` output has them. An unversioned `/*! … */` is code. A statement that changes a lexing setting and is not the last of its text makes the whole text `opaque`.
 
+- A text over 4 KiB waits for its turn, one text of a person at a time, so that the texts of one person do not hold up others. A text over 24 KiB that the parser needs much time or memory for has to wait for one of the few places for large texts, which it shares with the PostgreSQL classifier ([Limits of the classifier](#limits-of-the-classifier)). An `INSERT` of ordinary rows does not need one, up to 1 MiB; one of very many short values does (from about 260 KB for a table with a few small columns, from 180 KB when each value is one digit), and so does a query with tens of thousands of columns or tables. A text that gets no place within 10 seconds is `opaque`: beside several persons with large texts this can happen to a dump of a table with small columns, so split such an `INSERT` into statements of up to 200 KB. A text with very many columns or values is always `opaque`: more than about 270,000 columns in a query, or 500,000 values in an `INSERT` (fewer when they are negative or `NULL`), also when it is shorter than 1 MiB. So is a long text of definitions: more than about 250 KB of `ALTER` or `CREATE INDEX` statements, or 500 KB of `CREATE TABLE` statements of tables with two or three columns.
 - Names are matched as written: the classifier does not know the session's `lower_case_table_names`.
 - A view or routine with `SQL SECURITY DEFINER` runs with its definer's rights: its tables are not in `tables`.
 - The classifier lexes as the default `sql_mode` and an ASCII-safe character set. The gateway reads `sql_mode` and `character_set_client` of the database session after login, after `COM_RESET_CONNECTION`, after a text with `sql_mode`, `names`, `character` or `charset`, and after an `opaque` text. While `sql_mode` holds `NO_BACKSLASH_ESCAPES`, `ANSI_QUOTES` (`ANSI`, `ORACLE`, `MSSQL`, `DB2`, `POSTGRESQL` and `MAXDB` include it) or the character set is `big5`, `cp932`, `gbk`, `gb18030` or `sjis`, every operation is `opaque` and, with `allowed_databases`, a text command is refused: `werbot: database check unavailable: unsupported sql_mode or character set`.
@@ -283,6 +321,7 @@ The classifier uses the TiDB parser (MySQL 8 grammar). It never guesses: the res
 - `XA END` and `XA PREPARE` leave the session in a state where the follow-up read fails. The database then counts as unknown, and with `allowed_databases` a text command is refused until a read succeeds again. A failed lexing read (in the XA IDLE state) also marks the session unsafe: every operation is `opaque` until a later lexing read succeeds.
 - With `allowed_databases` an `opaque` text is refused too (`werbot: database check unavailable: opaque query`): `mysqldump` output does not run on such a resource.
 - A person without query rules and without `allowed_databases` can change the character set through `EXECUTE` of a prepared `SET` or a routine unseen; rules that come mid-session see the old state until the next read.
+- A text with very many strings side by side (`'a' 'b'`, no comma between them) is `opaque`: more than 1024 in a text of 1 MiB, more in a shorter one. So is a text whose optimizer hints are long and hold very many brackets.
 
 ### MySQL approvals
 

@@ -15,7 +15,7 @@ import (
 func (e env) counters(t *testing.T, id uuid.UUID) [4]int64 {
 	t.Helper()
 	var c [4]int64
-	require.NoError(t, e.pool.QueryRow(bg, `SELECT bytes_up, bytes_down, datagrams_up, datagrams_down FROM session WHERE id = $1`, id).
+	require.NoError(t, e.sys.QueryRow(bg, `SELECT bytes_up, bytes_down, datagrams_up, datagrams_down FROM session WHERE id = $1`, id).
 		Scan(&c[0], &c[1], &c[2], &c[3]))
 	return c
 }
@@ -27,17 +27,17 @@ func TestStartStoresKindTarget(t *testing.T) {
 	id, err := e.svc.Start(bg, st)
 	require.NoError(t, err)
 	var kind, target string
-	require.NoError(t, e.pool.QueryRow(bg, `SELECT kind, target FROM session WHERE id = $1`, id).Scan(&kind, &target))
+	require.NoError(t, e.sys.QueryRow(bg, `SELECT kind, target FROM session WHERE id = $1`, id).Scan(&kind, &target))
 	assert.Equal(t, [2]string{"stream", "db.internal:5432"}, [2]string{kind, target})
 	var data string
-	require.NoError(t, e.pool.QueryRow(bg, `SELECT data::text FROM audit_event WHERE action = 'session.start' AND data->>'session_id' = $1`,
+	require.NoError(t, e.sys.QueryRow(bg, `SELECT data::text FROM audit_event WHERE action = 'session.start' AND data->>'session_id' = $1`,
 		id.String()).Scan(&data))
 	assert.JSONEq(t, `{"session_id":"`+id.String()+`","kind":"stream","target":"db.internal:5432","transport":"tcp"}`, data)
 
 	st.Kind, st.Target = "", ""
 	id, err = e.svc.Start(bg, st)
 	require.NoError(t, err)
-	require.NoError(t, e.pool.QueryRow(bg, `SELECT kind FROM session WHERE id = $1`, id).Scan(&kind))
+	require.NoError(t, e.sys.QueryRow(bg, `SELECT kind FROM session WHERE id = $1`, id).Scan(&kind))
 	assert.Equal(t, "terminal", kind, "an empty kind is a terminal session")
 }
 
@@ -94,7 +94,7 @@ func TestDenyWritesAudit(t *testing.T) {
 		Target, IP string
 		Data       string
 	}
-	rows, err := e.pool.Query(bg, `SELECT actor_user_id, target_id, coalesce(host(ip), ''), data::text FROM audit_event
+	rows, err := e.sys.Query(bg, `SELECT actor_user_id, target_id, coalesce(host(ip), ''), data::text FROM audit_event
 		WHERE org_id = $1 AND action = 'session.deny' AND actor_kind = 'gateway' AND target_type = 'resource' ORDER BY id`, e.org)
 	require.NoError(t, err)
 	var got []row

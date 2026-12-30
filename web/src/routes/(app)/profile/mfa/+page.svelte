@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { Button, EmptyState, InfoBlock, Label, MenuItem, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
 	import { mfa } from '#lib/api.js';
-	import { failToast } from '#lib/errors.js';
+	import { failToast, refusal } from '#lib/errors.js';
 	import type { EnrollTOTPResponse, Factor } from '#lib/gen/werbot/v1/mfa_pb.js';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
@@ -51,7 +51,7 @@
 		try {
 			enrollment = await mfa.enrollTOTP({});
 		} catch (e) {
-			failToast(e);
+			failToast(refusal(e));
 		}
 	}
 
@@ -60,7 +60,7 @@
 			codes = (await mfa.generateRecoveryCodes({})).codes;
 			await load();
 		} catch (e) {
-			failToast(e);
+			failToast(refusal(e));
 		}
 	}
 
@@ -72,7 +72,7 @@
 			await mfa.deleteFactor({ id: factor.id });
 			toast({ tone: 'success', text: m.common_deleted() });
 		} catch (e) {
-			failToast(e);
+			failToast(refusal(e));
 		}
 		await load();
 	}

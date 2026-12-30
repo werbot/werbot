@@ -17,8 +17,9 @@ import (
 type MCPTools interface {
 	// ReportMCPTools pins tools of resourceID, which must be an mcp resource
 	// of pool gatewayID in orgID (else apperr.ErrPermissionDenied), and
-	// returns the pins of the reported tools.
-	ReportMCPTools(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID, tools []*gatewayv1.MCPTool) ([]*gatewayv1.MCPToolPin, error)
+	// returns the pins of the reported tools; support marks the events of
+	// changed ones (Sessions.SessionSupport).
+	ReportMCPTools(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID, tools []*gatewayv1.MCPTool, support *uuid.UUID) ([]*gatewayv1.MCPToolPin, error)
 }
 
 // CredentialRefresher renews the upstream credential of an open mcp session.
@@ -49,7 +50,11 @@ func (h *Handler) ReportMCPTools(ctx context.Context, req *connect.Request[gatew
 			return nil, invalid("input_schema_json")
 		}
 	}
-	pins, err := h.d.MCPTools.ReportMCPTools(ctx, g.OrgID, g.ID, resourceID, req.Msg.GetTools())
+	support, err := h.supportOf(ctx, g, resourceID, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	pins, err := h.d.MCPTools.ReportMCPTools(ctx, g.OrgID, g.ID, resourceID, req.Msg.GetTools(), support)
 	if err != nil {
 		return nil, h.fail(ctx, "report mcp tools", err)
 	}

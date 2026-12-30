@@ -13,11 +13,11 @@ func TestRunDeliversInOrder(t *testing.T) {
 	e := newRunEnv(t)
 	h := newHook(t)
 	sink := e.webhookSink(t, h, "native")
-	_, err := e.pool.Exec(t.Context(), `INSERT INTO audit_event (org_id, actor_kind, action)
+	_, err := e.sys.Exec(t.Context(), `INSERT INTO audit_event (org_id, actor_kind, action)
 		SELECT $1, 'system', 'member.invite' FROM generate_series(1, 1200)`, e.org)
 	require.NoError(t, err)
 	var want []uuid.UUID
-	rows, err := e.pool.Query(t.Context(), "SELECT id FROM audit_event WHERE org_id = $1 ORDER BY xid, id", e.org)
+	rows, err := e.sys.Query(t.Context(), "SELECT id FROM audit_event WHERE org_id = $1 ORDER BY xid, id", e.org)
 	require.NoError(t, err)
 	for rows.Next() {
 		var id uuid.UUID
@@ -53,7 +53,7 @@ func TestRunFailureKeepsCursor(t *testing.T) {
 	require.NotNil(t, s.LastError)
 	assert.Equal(t, "webhook: status 500", *s.LastError)
 	require.NotNil(t, s.FailingSince)
-	_, err = e.pool.Exec(t.Context(), "UPDATE audit_sink SET alerted_at = now() WHERE id = $1", sink)
+	_, err = e.sys.Exec(t.Context(), "UPDATE audit_sink SET alerted_at = now() WHERE id = $1", sink)
 	require.NoError(t, err)
 	require.Error(t, Run(t.Context(), e.deps, e.org, sink))
 	assert.Equal(t, *s.FailingSince, *e.state(t, sink).FailingSince, "one failing episode keeps its start")
@@ -90,7 +90,7 @@ func TestRunGoneDisables(t *testing.T) {
 	assert.Equal(t, "gone (410)", *s.LastError)
 	assert.Equal(t, before.CursorID, s.CursorID, "cursor kept")
 	var kind, data string
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT actor_kind, data::text FROM audit_event
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT actor_kind, data::text FROM audit_event
 		WHERE org_id = $1 AND action = 'audit_sink.disabled' AND target_type = 'audit_sink' AND target_id = $2`,
 		e.org, sink.String()).Scan(&kind, &data))
 	assert.Equal(t, "system", kind)

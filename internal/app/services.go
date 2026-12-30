@@ -4,35 +4,36 @@ import (
 	"context"
 	"crypto/hkdf"
 	"crypto/sha256"
+	"iter"
 	"log/slog"
-	"net/http"
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
-	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/audit/export"
-	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/identity/oidclogin"
-	"github.com/werbot/werbot/internal/identity/sso"
+	"github.com/werbot/werbot/internal/instance"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/limits"
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/notify"
+	"github.com/werbot/werbot/internal/orgdomain"
+	"github.com/werbot/werbot/internal/orglife"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/config"
-	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/rate"
+	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 	"github.com/werbot/werbot/internal/platform/version"
@@ -40,7 +41,9 @@ import (
 	"github.com/werbot/werbot/internal/relay"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/session/recstore"
+	"github.com/werbot/werbot/internal/supportaccess"
 	"github.com/werbot/werbot/internal/system"
+	"github.com/werbot/werbot/internal/usage"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -48,57 +51,20 @@ import (
 // port. An empty GeoIPURL takes cfg.GeoIPURL.
 var feedsConfig = policy.DefaultJobsConfig()
 
-// noFeeds makes DisableFeedDownloads write feedsConfig once.
+// noFeeds makes DisableFeedDownloads write feedsConfig and lookupTXT once.
 var noFeeds sync.Once
 
 // DisableFeedDownloads points the feed jobs (blocklist.refresh,
 // geoip.refresh) of every server this process starts afterwards at a closed
-// local port, so a test server never downloads a feed. Only test harnesses
-// call it, before they start a server.
+// local port, so a test server never downloads a feed, and turns their DNS
+// lookups of domain challenges off (noTXT). Only test harnesses call it,
+// before they start a server.
 func DisableFeedDownloads() {
 	noFeeds.Do(func() {
 		const closed = "http://127.0.0.1:1/"
 		feedsConfig.BlocklistURL, feedsConfig.GeoIPURL = closed, closed+"%s"
+		lookupTXT = noTXT
 	})
-}
-
-// policyResources is the inventory as a policy.ResourceSource.
-type policyResources struct{ inv *inventory.Service }
-
-func (p policyResources) PolicyResources(ctx context.Context, orgID uuid.UUID) ([]policy.SnapshotResource, error) {
-	rs, err := p.inv.List(ctx, orgID, nil)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]policy.SnapshotResource, len(rs))
-	for i, r := range rs {
-		out[i] = policy.SnapshotResource{ID: r.ID, Name: r.Name, Type: r.Type, Labels: r.Labels, Host: endpointHost(r),
-			AgentReadonly: r.AgentReadonlyStatus == "ok"}
-		if c, ok := r.Config.(databaseConfig); ok {
-			out[i].Database = c.GetDatabase()
-		}
-		if c, ok := r.Config.(secretTablesConfig); ok {
-			out[i].SecretTables = c.GetSecretTables()
-		}
-	}
-	return out, nil
-}
-
-// databaseConfig is the config of a type with a default database.
-type databaseConfig interface{ GetDatabase() string }
-
-// secretTablesConfig is the config of a type with secret table globs; a
-// type may have them without a database (mongodb, elasticsearch).
-type secretTablesConfig interface{ GetSecretTables() []string }
-
-// endpointHost is the host of the endpoint of r; "" when its type has none
-// or its config is not decoded.
-func endpointHost(r inventory.Resource) string {
-	t, ok := connector.Lookup(r.Type)
-	if !ok || t.Endpoint == nil || r.Config == nil {
-		return ""
-	}
-	return t.Endpoint(r.Config).Host
 }
 
 // policyBindings is the access service as a policy.BindingSource.
@@ -125,10 +91,10 @@ func (f teamsFunc) UserTeams(ctx context.Context, orgID, userID uuid.UUID) ([]uu
 }
 
 // membersFunc adapts a function to policy.MemberSource.
-type membersFunc func(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
+type membersFunc func(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error)
 
-func (f membersFunc) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
-	return f(ctx, orgID)
+func (f membersFunc) DisabledMembers(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error) {
+	return f(ctx, orgID, people)
 }
 
 // services are the domain services of werbot server, the installation
@@ -140,12 +106,18 @@ type services struct {
 	Access     *access.Service
 	Agents     *agentic.Service
 	Policy     *policy.Service
-	Box        *secretbox.Box
+	Box        *secretbox.Box // seals what belongs to the installation
+	Keys       *orgkey.Keys   // seals what belongs to an organization; whoever calls newServices closes it last
 	CA         *tlsca.CA
 	Gateways   *inventory.Gateways
 	Hosts      *inventory.Hosts
+	Domains    *orgdomain.Service
+	Support    *supportaccess.Service
 	Sessions   *session.Service
 	Recordings *session.Recordings
+	Stores     *orglife.Stores // the storage of each recording
+	life       *orglife.Lifecycle
+	instance   *instance.Service
 	Audit      *audit.Service
 	Sinks      *audit.Sinks
 	SinkKinds  *export.Registry // the audit sink kinds: the core ones, then the modules' in Init
@@ -155,13 +127,18 @@ type services struct {
 	Connectors *identity.Connectors
 	Logger     *slog.Logger     // replay errors; nil is slog.Default()
 	Licenses   *system.Licenses // serve loads it
+	Plans      *limits.Plans    // the plans of the organizations
+	Limits     *limits.Service
 	Jobs       *river.Client[pgx.Tx]
 	workers    *river.Workers       // every worker of Jobs: newJobs takes them
 	periodic   []*river.PeriodicJob // every periodic job of Jobs
 	MCP        mcpCreds             // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
 	pool       *pgxpool.Pool        // the login rate limits of /api/sso/
-	modules    *hostmodules.Host    // the approval channels of accessChannels and agenticChannels; initModules sets it
+	modules    *hostmodules.Host    // the approval channels of accessChannels, agenticChannels and supportChannels; initModules sets it
 	registries moduleRegistries     // the key stores the modules add in Init
+	hold       *hold                // nil: the server acts from its start; serve sets it
+
+	standing func() *system.Standing // how the server stands to its installation; nil: nobody compared
 }
 
 // newServices wires the services and this replica's relay (not started),
@@ -175,38 +152,47 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	if err != nil {
 		return nil, err
 	}
-	store, kind, err := recstore.Open(ctx, cfg.RecordingsS3, cfg.DataDir)
+	store, kind, err := recstore.Open(ctx, cfg.RecordingsS3, cfg.DataDir, logger, reg)
 	if err != nil {
 		return nil, err
 	}
-	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
-		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool),
+	keys, err := orgkey.New(ctx, pool, box) // the last step that fails: nothing below has to close it
+	if err != nil {
+		return nil, err
+	}
+	plans := limits.NewPlans(logger)
+	s := &services{Plans: plans, Limits: limits.New(plans), Inventory: inventory.New(pool), Credential: credential.New(pool, box, keys),
+		Box: box, Keys: keys, CA: ca, Gateways: inventory.NewGateways(pool, ca, keys, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
-	s.Credential.License = s.grant
-	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s}, s.registries.Locks)
+	s.Credential.License = s.orgGrant
+	s.Gateways.PlanLimits, s.Gateways.Sessions = s.Limits, s.Sessions
+	s.Stores = orglife.NewStores(keys, store, kind, safehttp.NewStreamClient(ownBucketConnect), s.allowOwnStorage)
+	s.Recordings = session.NewRecordings(pool, s.Stores, keys, signer, jobInserter{s}, s.registries.Locks)
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
-	s.Sinks = audit.NewSinks(pool, box, formats, s.SinkKinds, s.grant)
+	s.Sinks = audit.NewSinks(pool, keys, formats, s.SinkKinds, s.orgGrant)
 	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
-		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}, Maskers: []access.ExplainMasker{s.maskText}, ValidateCondition: policy.ValidateApprovalCondition, EvalCondition: policy.EvalApprovalCondition})
+		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}, Jobs: jobInserter{s}, Maskers: []access.ExplainMasker{s.maskText}, ValidateCondition: policy.ValidateApprovalCondition, EvalCondition: policy.EvalApprovalCondition})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles,
-		Channels: agenticChannels{s}})
+		Channels: agenticChannels{s}, PlanLimits: s.Limits})
 	// teams and members read s.Identity, which is set below, before any request is served.
 	s.Policy = policy.New(policy.Deps{Pool: pool, Resources: policyResources{s.Inventory}, Bindings: policyBindings{s.Access},
 		Teams: teamsFunc(func(ctx context.Context, orgID, userID uuid.UUID) ([]uuid.UUID, error) {
 			return s.Identity.UserTeams(ctx, orgID, userID)
 		}), Grants: policyGrants{s.Access}, Locks: policyLocks{s.Access}, Agents: policyAgents{s.Agents},
-		Members: membersFunc(func(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
-			return s.Identity.DisabledMembers(ctx, orgID)
+		Members: membersFunc(func(ctx context.Context, orgID uuid.UUID, people []uuid.UUID) ([]uuid.UUID, error) {
+			return s.Identity.DisabledMembers(ctx, orgID, people)
 		}), Logger: logger})
 	if err := s.Policy.ReloadGeoIP(ctx); err != nil {
 		logger.Warn("geoip reload failed", "err", err)
 	}
 
-	s.Relay = newRelay(cfg, pool, ca, ticketsAdapter{s.Sessions}, reg, logger)
+	// serve decides s.hold later, before the first request
+	s.Relay = newRelay(cfg, pool, ca, ticketsAdapter{s.Sessions}, s.Limits, func() string { return s.hold.text() }, reg, logger)
 
 	workers := river.NewWorkers()
-	river.AddWorker(workers, notify.NewWorker(mailer, box))
+	mails := notify.NewWorker(mailer, box)
+	river.AddWorker(workers, mails)
 	feeds := feedsConfig
 	if feeds.GeoIPURL == "" {
 		feeds.GeoIPURL = cfg.GeoIPURL
@@ -218,52 +204,66 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, agentic.RegisterJobs(workers, s.Agents)...)
 	periodic = append(periodic, relay.RegisterJobs(workers, s.Relay)...)
 	periodic = append(periodic, rate.RegisterJobs(workers, pool)...)
+	periodic = append(periodic, usage.RegisterJobs(workers, pool)...)
 	periodic = append(periodic, identity.RegisterMFAJobs(workers, pool)...)
 	periodic = append(periodic, oauth.RegisterJobs(workers, pool)...)
+	periodic = append(periodic, orgdomain.RegisterJobs(workers, s.Domains)...)
 	s.Connectors = identity.NewConnectors()
 	s.Identity = identity.New(pool, emailQueue{s, box}, identity.Config{
-		WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg, Connectors: s.Connectors, KeyStores: s.registries.KeyStores,
+		WebURL: cfg.WebURL, MailDelivery: cfg.SMTP.Host != "", SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Keys: keys, Metrics: reg, Connectors: s.Connectors, KeyStores: s.registries.KeyStores,
+		PlanLimits: s.Limits,
 	})
+	s.Support = supportaccess.New(supportaccess.Config{Pool: pool, Identity: s.Identity, Sessions: s.Sessions, Emails: emailQueue{s, box},
+		Channels: supportChannels{s}, WebURL: cfg.WebURL, MailDelivery: cfg.SMTP.Host != ""})
+	s.Identity.SetSupportAccess(s.supportBanner)
+	mails.Failed = s.Support.MailFailed
+	periodic = append(periodic, supportaccess.RegisterJobs(workers, s.Support)...)
+	s.Inventory.FreshFactor = identity.CheckFreshMFA
 	s.Identity.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: s.Access.RevokeMemberAccess,
-		EndAgentRuns: s.Agents.EndSponsorRuns, TerminateSessions: s.Sessions.TerminateUserSessions, EndSessionRuns: s.Agents.EndSessionRuns})
+		EndAgentRuns: s.Agents.EndSponsorRuns, TerminateSessions: s.Sessions.TerminateUserSessions, EndSessionRuns: s.Agents.EndSessionRuns,
+		EndSupportAccess: s.Support.AccountDeleted})
 	s.Hosts = inventory.NewHosts(pool, s.Inventory, s.Identity, s.Credential, emailQueue{s, box}, cfg.WebURL)
 	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)
-	s.IdPs, s.OIDC = oidclogin.NewStore(pool, box), oidcConfig(cfg)
+	inventory.RegisterVersionNotice(workers, inventory.NewVersionNotices(pool, emailQueue{s, box}, cfg.WebURL))
+	periodic = append(periodic, registerVersionFanout(workers, pool)...)
+	s.IdPs, s.OIDC = oidclogin.NewStore(pool, keys, s.Identity), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
-	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
-		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.grant},
-		cfg.AuditRetention, store, s.registries.Locks)...)
+	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Keys: keys, Formats: formats,
+		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},
+		cfg.AuditRetention, s.Stores, s.registries.Locks, s.Limits)...)
+	orglife.RegisterReseal(workers, pool, keys, logger)
+	periodic = append(periodic, orglife.RegisterPurge(workers, pool, s.Stores, orglife.PurgeDeps{Holds: s.registries.Locks.HoldWindows,
+		Hooks: s.purgeHooks, DeleteAccounts: s.Identity.DeleteOrphanedAccounts}, logger)...)
+	s.newOrganizations()
+	periodic = append(periodic, s.registerIdle(workers, cfg, mailer)...)
+	river.AddWorker(workers, orglife.NewExports(pool, keys, s.Stores, s.Recordings, cfg.DataDir, logger))
 	s.workers, s.periodic = workers, periodic
 	return s, nil
 }
 
-// grant is the installation's grant of f, read when asked: the licenses
-// load after newServices, before any job runs; none loaded grants nothing.
-func (s *services) grant(f sdk.Feature) sdk.Grant {
-	if s.Licenses == nil {
+// orgGrant is what orgID may use of f, read when asked: initModules sets the
+// module host after newServices, before any job or request runs; without it
+// nothing is granted.
+func (s *services) orgGrant(ctx context.Context, orgID uuid.UUID, f sdk.Feature) sdk.Grant {
+	if s.modules == nil {
 		return sdk.Grant{}
 	}
-	enforce, configure := s.Licenses.Grant(string(f))
-	return sdk.Grant{Enforce: enforce, Configure: configure}
+	return s.modules.Grant(ctx, orgID, f)
 }
 
-// newJobs creates the River client (not started) of the workers and
-// periodic jobs registered so far. Nothing is enqueued before it.
-func (s *services) newJobs(pool *pgxpool.Pool, logger *slog.Logger) (err error) {
-	s.Jobs, err = jobs.NewClient(pool, s.workers, s.periodic, logger)
-	return err
+// supportBanner is the banner of Support for GetSession.
+func (s *services) supportBanner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) ([]identity.SupportBanner, error) {
+	active, err := s.Support.Active(ctx, tx, orgID)
+	out := make([]identity.SupportBanner, len(active))
+	for i, a := range active {
+		out[i] = identity.SupportBanner(a)
+	}
+	return out, err
 }
 
-// emailQueue is notify's queue on s.Jobs for identity and the audit export,
-// which are built before the River client: the client takes identity's
-// idp.recheck worker.
-type emailQueue struct {
-	s   *services
-	box *secretbox.Box
-}
-
-func (q emailQueue) EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error {
-	return notify.NewQueue(q.s.Jobs, q.box).EnqueueTx(ctx, tx, to, template, data)
+// purgeHooks are the purge hooks of the modules, read when asked, as orgGrant.
+func (s *services) purgeHooks() iter.Seq2[string, orglife.PurgeHook] {
+	return s.modules.PurgeHooks()
 }
 
 // oidcConfig is the OIDC login config; the cookie keys derive from WERBOT_SECRET_KEY.
@@ -272,29 +272,4 @@ func oidcConfig(cfg config.Config) oidclogin.Config {
 	hash, _ := hkdf.Key(sha256.New, cfg.SecretKey, nil, "werbot-oidc-hash", 32)
 	block, _ := hkdf.Key(sha256.New, cfg.SecretKey, nil, "werbot-oidc-block", 32)
 	return oidclogin.Config{WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", HashKey: hash, BlockKey: block}
-}
-
-// mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
-// PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
-// CAService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
-// connector (/api/sso/) login routes on mux.
-func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
-	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
-	mux.Handle(werbotv1connect.NewResourcePresetServiceHandler(inventory.NewPresetHandler(s.Inventory), opts...))
-	mux.Handle(werbotv1connect.NewAccessServiceHandler(access.NewHandler(s.Access), opts...))
-	mux.Handle(werbotv1connect.NewApprovalPolicyServiceHandler(access.NewApprovalPolicyHandler(s.Access), opts...))
-	mux.Handle(werbotv1connect.NewAccessRequestServiceHandler(access.NewAccessRequestHandler(s.Access), opts...))
-	mux.Handle(werbotv1connect.NewLockServiceHandler(access.NewLockHandler(s.Access), opts...))
-	mux.Handle(werbotv1connect.NewPolicyServiceHandler(policy.NewHandler(s.Policy), opts...))
-	mux.Handle(werbotv1connect.NewSessionServiceHandler(s.sessionHandler(), opts...))
-	mux.Handle(werbotv1connect.NewAuditServiceHandler(audit.NewHandler(s.Audit), opts...))
-	mux.Handle(werbotv1connect.NewAuditSinkServiceHandler(audit.NewSinkHandler(s.Sinks), opts...))
-	mux.Handle(werbotv1connect.NewSecretStoreServiceHandler(credential.NewSecretStoreHandler(s.Credential), opts...))
-	mux.Handle(werbotv1connect.NewAgentServiceHandler(newAgentHandler(s), opts...))
-	mux.Handle(werbotv1connect.NewIdentityProviderServiceHandler(oidclogin.NewIdentityProviderHandler(s.IdPs, s.OIDC), opts...))
-	mux.Handle(werbotv1connect.NewCAServiceHandler(identity.NewCAHandler(s.Identity), opts...))
-	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
-	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
-	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))
-	mux.Handle("/api/sso/", sso.Handler(s.Identity, s.pool, s.OIDC))
 }

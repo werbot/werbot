@@ -107,7 +107,9 @@ func TestUDPPortUnreachable(t *testing.T) {
 	d := newDgrams()
 	h := start(t, addr, "", d)
 	d.send(1, []byte("lost"))
-	require.Eventually(t, func() bool { return h.dials.Load() == 1 }, waitFor, 5*time.Millisecond)
+	// The dial is counted before the write. The oversize datagram is counted after it: datagrams are taken one by one.
+	d.send(1, make([]byte, 9000))
+	require.Eventually(t, func() bool { return h.metric(t, "size") == "1" }, waitFor, 5*time.Millisecond)
 	echoUDP(t, addr) // the target starts
 	got := make(chan string, 1)
 	require.Eventually(t, func() bool {
@@ -195,10 +197,8 @@ func TestUDPMemory(t *testing.T) {
 		for f := byte(1); f <= 32; f++ {
 			ds[i].send(f, []byte("x"))
 		}
-	}
-	for _, d := range ds {
-		for range 32 {
-			d.recv(t)
+		for range 32 { // before the next session: the socket of the target drops what is too much at once
+			ds[i].recv(t)
 		}
 	}
 	runtime.GC()

@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -31,7 +29,17 @@ type fakeTickets struct {
 	org, inst uuid.UUID
 	mu        sync.Mutex
 	m         map[uuid.UUID]Ticket
-	err       error // Create* fails with it when set
+	err       error                                                                   // Create* fails with it when set
+	pool      uuid.UUID                                                               // the only pool CheckRelay finds; zero: any
+	checkErr  error                                                                   // CheckRelay fails with it when set
+	left      func(ctx context.Context, p principal.Principal) (time.Duration, error) // SupportLeft; nil: an hour
+}
+
+func (f *fakeTickets) SupportLeft(ctx context.Context, p principal.Principal) (time.Duration, error) {
+	if f.left == nil {
+		return time.Hour, nil
+	}
+	return f.left(ctx, p)
 }
 
 func (f *fakeTickets) add(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
@@ -49,8 +57,16 @@ func (f *fakeTickets) CreateObserve(_ context.Context, _ principal.Principal, _,
 	return f.add(target)
 }
 
-func (f *fakeTickets) CreateTerminal(_ context.Context, _ principal.Principal, _ string, _, _ int, target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
-	return f.add(target)
+func (f *fakeTickets) CreateTerminal(_ context.Context, p principal.Principal, _ string, _, _ int, target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	id, inst, err := f.add(target)
+	if err == nil {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		t := f.m[id]
+		t.UserID = p.UserID
+		f.m[id] = t
+	}
+	return id, inst, err
 }
 
 func (f *fakeTickets) Consume(_ context.Context, id uuid.UUID) (Ticket, error) {
@@ -97,7 +113,11 @@ func (p *memPipe) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) 
 		select {
 		case f = <-p.in:
 		case <-p.gone:
-			return nil, 0, 0, nil, io.ErrUnexpectedEOF
+			select {
+			case f = <-p.in: // the close frame came together with the end
+			default:
+				return nil, 0, 0, nil, io.ErrUnexpectedEOF
+			}
 		}
 	}
 	if f.close != nil {
@@ -126,6 +146,7 @@ func (p *memPipe) Resize(cols, rows int) error { return p.put(frame{cols: cols, 
 func (p *memPipe) Command(c *gatewayv1.ModeratorCommand) error {
 	return p.put(frame{cmd: c})
 }
+func (p *memPipe) OnTaken(func(uint32)) {} // no test of the reports runs over it
 func (p *memPipe) Close(reason string) error {
 	if err := p.put(frame{close: &reason}); err != nil && !errors.Is(err, errPipeClosed) {
 		return err
@@ -158,8 +179,9 @@ func startGateway(t testing.TB, c *cluster, via *Relay) *fakeGateway {
 				t.Errorf("stream open payload of another instance or malformed")
 				return
 			}
+			via := g.via.Load() // before the id: a test that takes it may set via for the next ticket
 			g.ids <- id
-			if via := g.via.Load(); via != nil {
+			if via != nil {
 				g.bridge(via, id)
 			}
 		}}, sync.OnceFunc(func() { close(ready) }), func() {})
@@ -186,16 +208,18 @@ func (g *fakeGateway) bridge(r *Relay, id uuid.UUID) *memPipe {
 // tune runs on each before it starts.
 type cluster struct {
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // werbot_system: test SQL
 	ca    *tlsca.CA
 	tk    *fakeTickets
 	rs    []*Relay
+	lns   []*countedListener // of rs
 	stops []func() error
 }
 
 func newCluster(t testing.TB, n int, tune func(i int, r *Relay)) *cluster {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	c := &cluster{pool: pool, ca: newCA(t), tk: &fakeTickets{org: uuid.New(), inst: uuid.New(), m: map[uuid.UUID]Ticket{}}}
+	c := &cluster{pool: pool, sys: dbtest.SystemPool(t, pool), ca: newCA(t), tk: &fakeTickets{org: uuid.New(), inst: uuid.New(), m: map[uuid.UUID]Ticket{}}}
 	for i := range n {
 		r := newRelay(t, pool, c.ca)
 		r.tickets = c.tk
@@ -203,30 +227,14 @@ func newCluster(t testing.TB, n int, tune func(i int, r *Relay)) *cluster {
 			tune(i, r)
 		}
 		c.rs = append(c.rs, r)
-		c.stops = append(c.stops, start(t, r))
+		r.cfg.InternalAddr = "127.0.0.1:0" // chosen at the bind: a port that was only looked up can be taken by then
+		ln, err := r.Listen()
+		require.NoError(t, err)
+		r.cfg.InternalAddr, r.cfg.InternalURL = ln.Addr().String(), "https://"+ln.Addr().String()
+		c.lns = append(c.lns, &countedListener{Listener: ln})
+		c.stops = append(c.stops, startOn(t, r, c.lns[i]))
 	}
 	return c
-}
-
-// metric is the value of one series of r's registry; 0 when absent.
-func metric(t testing.TB, r *Relay, series string) int64 {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	r.reg.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
-	for line := range strings.Lines(rec.Body.String()) {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(line), series+" "); ok {
-			n, err := strconv.ParseInt(v, 10, 64)
-			require.NoError(t, err)
-			return n
-		}
-	}
-	return 0
-}
-
-func streams(t testing.TB, r *Relay) int64 { return metric(t, r, "werbot_relay_streams") }
-
-func rejected(t *testing.T, r *Relay, reason string) int64 {
-	return metric(t, r, `werbot_relay_rejected_total{reason="`+reason+`"}`)
 }
 
 // readData is the next frame of p, within wait; it must be data.

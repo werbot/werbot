@@ -2,14 +2,17 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/policy/dbq"
@@ -67,7 +70,10 @@ func (s *Service) ListCustomPolicies(ctx context.Context, orgID uuid.UUID) ([]Cu
 
 // CreateCustomPolicy adds a custom policy to orgID; a permit in it widens access.
 func (s *Service) CreateCustomPolicy(ctx context.Context, orgID uuid.UUID, in CustomPolicyInput) (CustomPolicy, error) {
-	return s.writeCustomPolicy(ctx, orgID, in, "custom_policy.create", func(st Store, actor uuid.UUID) (dbq.CustomPolicy, error) {
+	if err := in.validate(); err != nil {
+		return CustomPolicy{}, err
+	}
+	return s.writeCustomPolicy(ctx, orgID, "custom_policy.create", func(st *dbq.Queries, actor uuid.UUID) (dbq.CustomPolicy, error) {
 		return insertCustomPolicy(ctx, st, orgID, actor, in)
 	})
 }
@@ -82,8 +88,8 @@ func (s *Service) CreateCustomTx(ctx context.Context, tx pgx.Tx, p principal.Pri
 		return uuid.Nil, err
 	}
 	var id uuid.UUID
-	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-		return applyTx(ctx, sp, p.OrgID, p.UserID, func(st Store, actor uuid.UUID) (change, error) {
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { //nolint:forbidigo // savepoint on the caller's tx, not a pool
+		return applyTx(ctx, sp, p.OrgID, p.UserID, func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 			row, err := insertCustomPolicy(ctx, st, p.OrgID, actor, pol)
 			if err != nil {
 				return change{}, err
@@ -92,6 +98,7 @@ func (s *Service) CreateCustomTx(ctx context.Context, tx pgx.Tx, p principal.Pri
 			c := customPolicyChange("custom_policy.create", row)
 			data := make(map[string]any, len(in.AuditData)+len(c.Data))
 			maps.Copy(data, in.AuditData)
+			delete(data, auditlog.SupportKey) // only auditlog sets the mark
 			maps.Copy(data, c.Data)
 			c.Data = data
 			return c, nil
@@ -103,26 +110,43 @@ func (s *Service) CreateCustomTx(ctx context.Context, tx pgx.Tx, p principal.Pri
 	return id, nil
 }
 
-func insertCustomPolicy(ctx context.Context, st Store, orgID, actor uuid.UUID, in CustomPolicyInput) (dbq.CustomPolicy, error) {
+func insertCustomPolicy(ctx context.Context, st *dbq.Queries, orgID, actor uuid.UUID, in CustomPolicyInput) (dbq.CustomPolicy, error) {
+	if err := checkCustomRoom(ctx, st, orgID, uuid.Nil, in); err != nil {
+		return dbq.CustomPolicy{}, err
+	}
 	return st.CreateCustomPolicy(ctx, dbq.CreateCustomPolicyParams{OrgID: orgID, Name: in.Name, Cedar: in.Cedar, Enabled: in.Enabled,
 		CreatedBy: &actor})
 }
 
-// UpdateCustomPolicy replaces the custom policy id as a whole.
+// UpdateCustomPolicy replaces the custom policy id as a whole. A stored text above the
+// bounds of customSize can still be disabled: unchanged, it passes without Enabled.
 func (s *Service) UpdateCustomPolicy(ctx context.Context, orgID, id uuid.UUID, in CustomPolicyInput) (CustomPolicy, error) {
-	return s.writeCustomPolicy(ctx, orgID, in, "custom_policy.update", func(st Store, _ uuid.UUID) (dbq.CustomPolicy, error) {
+	tooLarge := in.validate()
+	if tooLarge != nil && (in.Enabled || !errors.Is(tooLarge, errCustomTooLarge)) {
+		return CustomPolicy{}, tooLarge
+	}
+	return s.writeCustomPolicy(ctx, orgID, "custom_policy.update", func(st *dbq.Queries, _ uuid.UUID) (dbq.CustomPolicy, error) {
+		if tooLarge != nil {
+			rows, err := st.ListCustomPolicies(ctx, orgID)
+			if err != nil {
+				return dbq.CustomPolicy{}, err
+			}
+			if slices.ContainsFunc(rows, func(r dbq.CustomPolicy) bool { return r.ID == id && r.Cedar != in.Cedar }) {
+				return dbq.CustomPolicy{}, tooLarge
+			}
+		}
+		if err := checkCustomRoom(ctx, st, orgID, id, in); err != nil {
+			return dbq.CustomPolicy{}, err
+		}
 		return st.UpdateCustomPolicy(ctx, dbq.UpdateCustomPolicyParams{OrgID: orgID, ID: id, Name: in.Name, Cedar: in.Cedar, Enabled: in.Enabled})
 	})
 }
 
-// writeCustomPolicy validates in and runs write in one audited transaction.
-func (s *Service) writeCustomPolicy(ctx context.Context, orgID uuid.UUID, in CustomPolicyInput, action string,
-	write func(Store, uuid.UUID) (dbq.CustomPolicy, error)) (CustomPolicy, error) {
-	if err := in.validate(); err != nil {
-		return CustomPolicy{}, err
-	}
+// writeCustomPolicy runs write in one audited transaction.
+func (s *Service) writeCustomPolicy(ctx context.Context, orgID uuid.UUID, action string,
+	write func(*dbq.Queries, uuid.UUID) (dbq.CustomPolicy, error)) (CustomPolicy, error) {
 	var out CustomPolicy
-	err := s.apply(ctx, orgID, "custom policy", func(st Store, actor uuid.UUID) (change, error) {
+	err := s.apply(ctx, orgID, "custom policy", func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 		row, err := write(st, actor)
 		out = toCustomPolicy(row)
 		return customPolicyChange(action, row), err
@@ -132,7 +156,7 @@ func (s *Service) writeCustomPolicy(ctx context.Context, orgID uuid.UUID, in Cus
 
 // DeleteCustomPolicy removes the custom policy id.
 func (s *Service) DeleteCustomPolicy(ctx context.Context, orgID, id uuid.UUID) error {
-	return s.apply(ctx, orgID, "custom policy", func(st Store, _ uuid.UUID) (change, error) {
+	return s.apply(ctx, orgID, "custom policy", func(st *dbq.Queries, _ uuid.UUID) (change, error) {
 		row, err := st.DeleteCustomPolicy(ctx, dbq.DeleteCustomPolicyParams{OrgID: orgID, ID: id})
 		return customPolicyChange("custom_policy.delete", row), err
 	})

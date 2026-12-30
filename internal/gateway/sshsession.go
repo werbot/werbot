@@ -11,18 +11,47 @@ import (
 
 // session serves a session channel and exits with the status of its command;
 // returning closes the channel, which also ends the connector's input relay.
-func (h *sshHandler) session(s ssh.Session) { exitWith(s, h.serveSession(s)) }
+// A drain waits for the exit status, but not for a user in the menu.
+func (h *sshHandler) session(s ssh.Session) {
+	defer recoverConn(s.Context(), nil)
+	pty, winch, isPty := s.Pty()
+	ptyRead(s.Context())
+	resize := windowChanges(winch) // first: winch must drain on every path
+	resource, code := h.resourceOf(s, isPty)
+	if resource != "" {
+		defer h.p.active.front()()
+		code = h.serveSession(s, resource, pty, isPty, resize)
+	}
+	exitWith(s, code)
+}
+
+// resourceOf is the resource of the login of s, or the one its user chooses in
+// the menu; "" and the exit code when the session ends here.
+func (h *sshHandler) resourceOf(s ssh.Session, isPty bool) (string, int) {
+	u := handshakeUser(s.Context())
+	if u == nil {
+		say(s, openText(h.p.reject(ErrNotReady), "", "", nil))
+		return "", 1
+	}
+	if _, resource, _ := ParseLogin(s.User()); resource != "" { // checked at the handshake
+		return resource, 0
+	}
+	if !isPty || s.RawCommand() != "" {
+		say(s, usageText)
+		return "", 1
+	}
+	return h.menu(s, *u)
+}
 
 // exitWith ends s with exit status code. A session the gateway ended (code
 // -1) has no status: the channel closes first, so the library's Exit(0)
 // after the handler sends nothing and the client never reads a command cut
 // short as a success.
 func exitWith(s ssh.Session, code int) {
-	if code >= 0 {
-		_ = s.Exit(code)
+	if code >= 0 && s.Exit(code) == nil {
 		return
 	}
-	_ = s.Close()
+	_ = s.Close() // also when the client closed first: Exit closes only after the status is sent
 }
 
 // ended is the end reason of s served under ctx; s is cut when the gateway
@@ -45,39 +74,22 @@ func exitStatus(s *Session, code int32) int {
 // context is the channel's, canceled when the client closes the channel or goes
 // away (a target PTY ignores EOF); drain cancels the session through the
 // pipeline, not through it.
-func (h *sshHandler) serveSession(s ssh.Session) int {
+func (h *sshHandler) serveSession(s ssh.Session, resource string, pty ssh.Pty, isPty bool, resize <-chan Window) int {
 	sctx := s.Context()
-	pty, winch, isPty := s.Pty()
-	ptyRead(sctx)
-	resize := windowChanges(winch) // first: winch must drain on every path
-	if handshakeUser(sctx) == nil {
-		say(s, openText(h.p.reject(ErrNotReady), "", "", nil))
-		return 1
-	}
-	_, resource, _ := ParseLogin(s.User()) // checked at the handshake
-	if resource == "" {
-		if !isPty || s.RawCommand() != "" {
-			say(s, usageText)
-			return 1
-		}
-		var code int
-		if resource, code = h.menu(s, *handshakeUser(sctx)); resource == "" {
-			return code
-		}
-	}
 	r := h.sessionRequest(s, resource, pty, isPty)
-	defer session(sctx)() // from Open on: the idle limit never closes a wait for an approval
 	stop := keepalive(sctx, h.keepalive)
-	sess, err := h.p.Open(sctx, r)
+	sess, done, err := h.open(sctx, clientOf(sctx), r)
 	stop()
 	if err != nil {
 		say(openOut(r, s, err), openText(err, resource, r.Kind, h.p.ctl.Policy()))
 		return 1
 	}
+	defer done()
+	defer h.p.abort(sess) // nothing once Run ended it
+	holdSlot(sctx)
 	h.withKeepalive(sctx, sess)
 	c, ok := LookupConnector(sess.Resource.Type)
 	if !ok { // Open found it; registrations are never removed
-		h.p.abort(sess)
 		say(s, openText(ErrUnsupportedType, resource, r.Kind, h.p.ctl.Policy()))
 		return 1
 	}
@@ -89,7 +101,7 @@ func (h *sshHandler) serveSession(s ssh.Session) int {
 	} else {
 		sess.Exec = &Exec{Command: sess.Command, Stdin: s, Stdout: s, Stderr: s.Stderr(), SetExitStatus: setExit}
 	}
-	if err := h.p.Run(sctx, sess, c); err != nil {
+	if err := h.run(sctx, clientOf(sctx), sess, c); err != nil {
 		say(s, runText(err, resource))
 		return 1
 	}

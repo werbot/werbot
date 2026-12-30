@@ -11,6 +11,7 @@ import { ConfigSchema as RedisConfigSchema } from '#lib/gen/werbot/connector/red
 import { ConfigSchema as MongodbConfigSchema } from '#lib/gen/werbot/connector/mongodb/v1/mongodb_pb.js';
 import { ConfigSchema as ElasticsearchConfigSchema } from '#lib/gen/werbot/connector/elasticsearch/v1/elasticsearch_pb.js';
 import { ConfigSchema as McpConfigSchema, type ToolClassRule } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
+import { ConfigSchema as SiteConfigSchema } from '#lib/gen/werbot/connector/site/v1/site_pb.js';
 import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 import SshConfigForm from './SshConfigForm.svelte';
 import TelnetConfigForm from './TelnetConfigForm.svelte';
@@ -22,13 +23,16 @@ import RedisConfigForm from './RedisConfigForm.svelte';
 import MongoConfigForm from './MongoConfigForm.svelte';
 import ElasticsearchConfigForm from './ElasticsearchConfigForm.svelte';
 import McpConfigForm from './McpConfigForm.svelte';
+import SiteConfigForm from './SiteConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
+import { consoleForms } from './consoles';
+import { kubeForms } from '../kube';
 import { parsePorts } from './ports';
 import { splitList } from '#lib/resources/agentCredential.js';
 import { CLASSES } from '#lib/policies/classes.js';
 
 export type ConfigValue = { config?: Any; configJson?: string };
-export type ConfigFormProps = { type: ResourceType; initial?: Resource; onchange: (v: ConfigValue) => void };
+export type ConfigFormProps = { type: ResourceType; types: ResourceType[]; initial?: Resource; gatewayId?: string; onchange: (v: ConfigValue) => void };
 
 export const configForms: Record<string, Component<ConfigFormProps>> = {
 	ssh: SshConfigForm,
@@ -40,7 +44,10 @@ export const configForms: Record<string, Component<ConfigFormProps>> = {
 	redis: RedisConfigForm,
 	mongodb: MongoConfigForm,
 	elasticsearch: ElasticsearchConfigForm,
-	mcp: McpConfigForm
+	mcp: McpConfigForm,
+	site: SiteConfigForm,
+	...consoleForms,
+	...kubeForms
 };
 
 export function configFormFor(type: string): Component<ConfigFormProps> {
@@ -240,4 +247,47 @@ export function mcpConfigValue(v: McpFields): ConfigValue {
 export function mcpLocalPort(url: string): number {
 	const port = Number(new URL(url).port) || 443;
 	return port < 1024 ? port + 10000 : port;
+}
+
+export type SiteFields = {
+	upstream: string;
+	caPem: string;
+	tlsSkipVerify: boolean;
+	slug: string;
+	jwt: boolean;
+	/** comma separated: email, groups */
+	jwtClaims: string;
+	passAuthorization: boolean;
+	logBodies: boolean;
+	allowWebsocket: boolean;
+	/** built-in application preset, then its settings */
+	preset?: string;
+	/** the preset signs users in with an identity header */
+	headerSso?: boolean;
+	headerSsoAck?: boolean;
+	headerSsoAllowlist?: boolean;
+	roleRules?: { teamId: string; role: string }[];
+};
+
+/** What a new site resource starts with besides empty fields. */
+export const siteDefaults = { allowWebsocket: true };
+
+// a row with nothing chosen is dropped; the server refuses half of a rule
+function roleRulesOf(rows: NonNullable<SiteFields['roleRules']>) {
+	const rules = rows.filter((r) => r.teamId || r.role);
+	if (rules.some((r) => !r.teamId || !r.role)) throw new Error('a role rule needs a team and a role');
+	return rules;
+}
+
+// Throws on an upstream that is not https, http or h2c with a host, and on header SSO without its acknowledgement;
+// jwt_claims are sent only with jwt, as the server requires.
+export function siteConfigValue(v: SiteFields): ConfigValue {
+	const u = new URL(v.upstream);
+	if (!['https:', 'http:', 'h2c:'].includes(u.protocol) || !u.hostname) throw new Error('invalid upstream');
+	if (v.headerSso && !v.headerSsoAck) throw new Error('header SSO needs an acknowledgement');
+	const { upstream, caPem, tlsSkipVerify, slug, jwt, passAuthorization, logBodies, allowWebsocket, preset, headerSsoAck, headerSsoAllowlist } = v;
+	const jwtClaims = jwt ? splitList(v.jwtClaims) : [];
+	const roleRules = roleRulesOf(v.roleRules ?? []);
+	const fields = { upstream, caPem, tlsSkipVerify, slug: slug.trim(), jwt, jwtClaims, passAuthorization, logBodies, allowWebsocket, preset, headerSsoAck, headerSsoAllowlist, roleRules };
+	return { config: anyPack(SiteConfigSchema, create(SiteConfigSchema, fields)) };
 }

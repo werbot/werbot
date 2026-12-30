@@ -145,7 +145,7 @@ func TestProposePlanValidation(t *testing.T) {
 	assert.ErrorIs(t, err, apperr.ErrFailedPrecondition, "a run of another agent")
 
 	_, live := e.agentRun(t, e.f.MemberID, "live")
-	_, err = access.New(e.pool, e.q, e.set, access.Config{}).ProposePlan(bg, live, access.PlanInput{Steps: one})
+	_, err = access.New(e.app, e.q, e.set, access.Config{}).ProposePlan(bg, live, access.PlanInput{Steps: one})
 	assert.ErrorIs(t, err, apperr.ErrUnavailable, "no evaluator")
 	assert.Equal(t, 1, approvals(t, e.pool), "only the plan of 262 144 bytes")
 }
@@ -176,4 +176,27 @@ func TestPlanQueryStepTooLong(t *testing.T) {
 	assert.ErrorContains(t, err, "query step exceeds 16384 bytes")
 	_, err = e.svc.ProposePlan(bg, e.p, access.PlanInput{Steps: planSteps("web", strings.Repeat("x", 20000))})
 	assert.NoError(t, err, "a command step")
+}
+
+// TestPlanCompilesOnce: the evaluation begins once for all steps of a plan. A name nobody has
+// is refused in its turn, after the steps before it, as one out of reach: the time of the
+// answer does not tell them apart. An agent that has just gone reaches nothing.
+func TestPlanCompilesOnce(t *testing.T) {
+	e := newPlanEnv(t)
+	in := access.PlanInput{Reason: "deploy"}
+	for range access.PlanMaxSteps {
+		in.Steps = append(in.Steps, planSteps("web", "make")...)
+	}
+	a, err := e.svc.ProposePlan(bg, e.p, in)
+	require.NoError(t, err)
+	assert.Len(t, a.Steps, access.PlanMaxSteps)
+	assert.Equal(t, 1, e.plans.begun)
+	e.plans.evaluated = 0
+	_, err = e.svc.ProposePlan(bg, e.p, access.PlanInput{Steps: planSteps("web", "make", "nope", "make")})
+	require.EqualError(t, err, `invalid argument: unknown resource "nope"`)
+	assert.Equal(t, 2, e.plans.begun)
+	assert.Equal(t, 1, e.plans.evaluated, "the step before it")
+	e.plans.gone = true
+	_, err = e.svc.ProposePlan(bg, e.p, access.PlanInput{Steps: planSteps("web", "make")})
+	assert.EqualError(t, err, `invalid argument: unknown resource "web"`)
 }

@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"sync/atomic"
 
 	"github.com/werbot/werbot/internal/identity/oauth"
 )
@@ -22,21 +23,26 @@ var errUnusableAnswer = errors.New("idp answer is not a JSON object or its id to
 // zitadel/oidc would decode into a nil pointer: a JSON answer that is not
 // an object (userinfo, token) or a token answer whose id_token claims are
 // not a JSON object (oauth.NonObjectClaims). The login and the recheck then
-// fail like on any unusable IdP answer.
-type idTokenGuard struct{ next http.RoundTripper }
+// fail like on any unusable IdP answer. It also notes whether the discovery
+// answer advertises the iss parameter (checkIss).
+type idTokenGuard struct {
+	next        http.RoundTripper
+	issRequired atomic.Bool
+}
 
-// guardIDTokens is a copy of c whose transport is guarded by idTokenGuard.
-func guardIDTokens(c *http.Client) *http.Client {
+// guardIDTokens is a copy of c whose transport is the returned idTokenGuard.
+func guardIDTokens(c *http.Client) (*http.Client, *idTokenGuard) {
 	g := *c
 	next := g.Transport
 	if next == nil {
 		next = http.DefaultTransport
 	}
-	g.Transport = idTokenGuard{next}
-	return &g
+	guard := &idTokenGuard{next: next}
+	g.Transport = guard
+	return &g, guard
 }
 
-func (g idTokenGuard) RoundTrip(r *http.Request) (*http.Response, error) {
+func (g *idTokenGuard) RoundTrip(r *http.Request) (*http.Response, error) {
 	res, err := g.next.RoundTrip(r)
 	if err != nil || res.StatusCode/100 != 2 {
 		return res, err
@@ -48,6 +54,9 @@ func (g idTokenGuard) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err != nil {
 		_ = res.Body.Close()
 		return nil, err
+	}
+	if advertisesIss(head) {
+		g.issRequired.Store(true)
 	}
 	res.Body = readCloser{io.MultiReader(bytes.NewReader(head), res.Body), res.Body}
 	return res, nil

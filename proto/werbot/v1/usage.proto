@@ -1,0 +1,39 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Who was active in the caller's organization.
+service UsageService {
+  // Returns the people and agents active in a period; owner and admin, not
+  // agent tokens.
+  rpc GetUsage(GetUsageRequest) returns (GetUsageResponse);
+}
+
+// A period of UTC days, both ends included, at most 400 days. An end left out
+// is today, a start left out is 29 days before the end.
+message GetUsageRequest {
+  google.protobuf.Timestamp from = 1;
+  google.protobuf.Timestamp to = 2;
+}
+message GetUsageResponse {
+  int64 humans = 1;
+  int64 agents = 2;
+  // people first, then agents, each with the last active first
+  repeated UsageSubject subjects = 3;
+}
+// A person or an agent active in the period.
+message UsageSubject {
+  // human or agent
+  string kind = 1;
+  string id = 2;
+  // empty for a person who left the organization and for a deleted agent
+  string name = 3;
+  // the last day it was active, YYYY-MM-DD (UTC)
+  string last_day = 4;
+}
+// The number of people and agents active in a period.
+message UsageCounts {
+  int64 humans = 1;
+  int64 agents = 2;
+}

@@ -26,7 +26,7 @@ func TestRetentionDropDoesNotBlockWrites(t *testing.T) {
 	e.auditAt(t, a, "member.remove", jan20)
 	reader := e.hold(t, "SELECT 1 FROM organization LIMIT 1")
 	done := e.runAsync(t)
-	e.waitLock(t, "DROP TABLE %", "retention waits for organization in the DROP")
+	e.waitLock(t, "SELECT werbot_drop_month_partition(%", "retention waits for organization in the DROP")
 	e.deliverAll(t, s)
 	for range 3 {
 		e.writeWithin(t, a, 2*time.Second)
@@ -50,7 +50,7 @@ func TestRetentionDetachDoesNotBlockOrganization(t *testing.T) {
 	e.waitDetach(t)
 	for range 3 {
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-		_, err := e.pool.Exec(ctx, "UPDATE organization SET name = name WHERE id = $1", b)
+		_, err := e.sys.Exec(ctx, "UPDATE organization SET name = name WHERE id = $1", b)
 		cancel()
 		require.NoError(t, err, "an organization write must not wait for retention")
 	}

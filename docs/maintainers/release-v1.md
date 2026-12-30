@@ -41,7 +41,7 @@ gh pr checks 452 --watch
 Required green: every check context of `.github/workflows/ci.yml`, matrix jobs with each part.
 
 - `changes`, `go-checks`, `deps`, `windows`, `web`, `bench`, `e2e`, `e2e-network`, `e2e-sso`, `e2e-audit`, `e2e-vault`, `compat`, `upgrade`, `e2e-sshd`, `release-snapshot`
-- `go-tests (app)`, `go-tests (rest)`
+- `go-tests (app 1/4)`, `go-tests (app 2/4)`, `go-tests (app 3/4)`, `go-tests (app 4/4)`, `go-tests (rest)`
 - `fuzz (1/4)`, `fuzz (2/4)`, `fuzz (3/4)`, `fuzz (4/4)`
 - `databases (postgres)`, `databases (mysql)`, `databases (redis)`, `databases (mongo)`, `databases (es)`
 - `e2e-cluster (1/4)`, `e2e-cluster (2/4)`, `e2e-cluster (3/4)`, `e2e-cluster (4/4)`
@@ -73,6 +73,8 @@ make site
 ```
 
 Check: both `go mod tidy -diff` and `sqlc diff` print nothing; `make deps` reports no vulnerability and no licence outside the allowed list; every other command exits 0. `go test ./test/parity/` proves the parity table and the failure matrix ([parity.md](parity.md)).
+
+When the SSH library (`golang.org/x/crypto`) was updated since the last release, also run the gateway window-heap measurement on a load host: `WINDOWHEAP=1 go test ./internal/gateway/ -run TestWindowCapHeapWithinKOfWire`. It is skipped in the normal pass because it allocates and measures heap. It confirms `windowCapPerChannel` still holds for the library version; if it fails, revisit that constant.
 
 ## 4. Manual checks
 

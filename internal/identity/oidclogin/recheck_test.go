@@ -56,7 +56,7 @@ func (s *stand) linkState() (refresh string, checked time.Time) {
 	if sealed == nil {
 		return "", checked
 	}
-	plain, err := s.box.Open(sealed, *keyID)
+	plain, err := s.keys.Open(context.Background(), s.org, sealed, *keyID)
 	require.NoError(s.t, err)
 	return string(plain), checked
 }
@@ -73,12 +73,14 @@ func (s *stand) sessions(bob uuid.UUID) (cookies int, cliReason string) {
 func TestRecheckRevokesOnInvalidGrant(t *testing.T) {
 	s := newStand(t)
 	bob := s.linked(2 * time.Hour)
+	support := dbtest.SupportBy(t, s.pool, bob)
 	s.op.Disable("sub-bob")
 
 	require.NoError(t, Recheck(context.Background(), s.store, s.svc, s.cfg))
 	cookies, reason := s.sessions(bob)
 	assert.Zero(t, cookies, "cookie sessions deleted")
 	assert.Equal(t, "idp", reason)
+	assert.Equal(t, "requester_signed_out", dbtest.SupportState(t, s.pool, support))
 	refresh, _ := s.linkState()
 	assert.Empty(t, refresh, "the refused refresh token is dropped")
 
@@ -98,16 +100,18 @@ func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r)
 
 func TestRecheckKeepsSessionsWhenIdPDown(t *testing.T) {
 	opTransport := func(s *stand) http.RoundTripper { return s.op.Client().Transport }
+	tokens := func(s *stand, status int, body string) {
+		s.cfg.HTTPClient = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+			if strings.HasSuffix(r.URL.Path, "/token") {
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			}
+			return opTransport(s).RoundTrip(r)
+		})}
+	}
 	cases := map[string]func(s *stand){
-		"503 everywhere": func(s *stand) { s.op.SetDown(true) },
-		"5xx at the token endpoint": func(s *stand) {
-			s.cfg.HTTPClient = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
-				if strings.HasSuffix(r.URL.Path, "/token") {
-					return &http.Response{StatusCode: http.StatusBadGateway, Body: io.NopCloser(strings.NewReader("bad gateway")), Request: r}, nil
-				}
-				return opTransport(s).RoundTrip(r)
-			})}
-		},
+		"503 everywhere":            func(s *stand) { s.op.SetDown(true) },
+		"5xx at the token endpoint": func(s *stand) { tokens(s, http.StatusBadGateway, "bad gateway") },
+		"the client is refused":     func(s *stand) { tokens(s, http.StatusUnauthorized, `{"error":"invalid_client"}`) },
 		"timeout": func(s *stand) {
 			s.cfg.HTTPClient = &http.Client{Timeout: 50 * time.Millisecond, Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
 				<-r.Context().Done()
@@ -120,6 +124,7 @@ func TestRecheckKeepsSessionsWhenIdPDown(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newStand(t)
 			bob := s.linked(2 * time.Hour)
+			support := dbtest.SupportBy(t, s.pool, bob)
 			s.op.Disable("sub-bob") // only an explicit refusal could revoke
 			before, checked := s.linkState()
 			down(s)
@@ -128,6 +133,7 @@ func TestRecheckKeepsSessionsWhenIdPDown(t *testing.T) {
 			cookies, reason := s.sessions(bob)
 			assert.Equal(t, 1, cookies, "cookie session alive")
 			assert.Empty(t, reason, "CLI session alive")
+			assert.Equal(t, "open", dbtest.SupportState(t, s.pool, support))
 			after, checkedAfter := s.linkState()
 			assert.Equal(t, before, after)
 			assert.True(t, checkedAfter.After(checked), "claimed: asked again in the next window")
@@ -207,7 +213,7 @@ func TestRecheckJob(t *testing.T) {
 	workers := river.NewWorkers()
 	periodic := RegisterJobs(workers, s.store, s.svc, s.cfg)
 	require.Len(t, periodic, 1)
-	c, err := jobs.NewClient(s.pool, workers, periodic, nil)
+	c, err := jobs.NewClient(s.app, workers, periodic, nil)
 	require.NoError(t, err)
 	assert.True(t, c.PeriodicJobs().RemoveByID("idp.recheck"))
 }
@@ -216,7 +222,7 @@ func TestRecheckJob(t *testing.T) {
 // checked age ago.
 func (s *stand) staleLinks(idp uuid.UUID, n int, age time.Duration) {
 	s.t.Helper()
-	sealed, keyID, err := s.store.SealRefresh("rt")
+	sealed, keyID, err := s.store.SealRefresh(context.Background(), s.org, "rt")
 	require.NoError(s.t, err)
 	s.exec(`WITH u AS (INSERT INTO users (email, login, name, password_hash)
 			SELECT 'u' || g || $3 || '@example.com', 'u' || g || $3, 'Test', 'x' FROM generate_series(1, $1::int) g RETURNING id),

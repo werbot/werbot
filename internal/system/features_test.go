@@ -24,9 +24,9 @@ func getFeatures(ctx context.Context, s *system.Service) (*werbotv1.GetFeaturesR
 
 func TestGetFeatures(t *testing.T) {
 	e := newLicEnv(t)
-	member := e.as(e.f.MemberID)
+	admin := e.as(e.f.OwnerID) // the instance admin: the license details too
 
-	community, err := getFeatures(member, system.New(system.Config{}))
+	community, err := getFeatures(admin, system.New(system.Config{}))
 	require.NoError(t, err)
 	assert.Equal(t, "community", community.GetEdition())
 	assert.Equal(t, "none", community.GetStatus())
@@ -38,7 +38,7 @@ func TestGetFeatures(t *testing.T) {
 	llmOrgs := map[uuid.UUID]bool{e.f.OrgID: true}
 	ee := system.New(system.Config{Enterprise: true, Licenses: e.lic,
 		LLMConfigured: func(_ context.Context, org uuid.UUID) (bool, error) { return llmOrgs[org], nil }})
-	unlicensed, err := getFeatures(member, ee)
+	unlicensed, err := getFeatures(admin, ee)
 	require.NoError(t, err)
 	assert.Equal(t, "enterprise", unlicensed.GetEdition())
 	assert.Equal(t, "none", unlicensed.GetStatus())
@@ -49,9 +49,9 @@ func TestGetFeatures(t *testing.T) {
 	_, err = e.set(e.as(e.f.OwnerID), e.token(t, nil))
 	require.NoError(t, err)
 	require.NoError(t, e.lic.Load(context.Background()))
-	_, err = e.pool.Exec(context.Background(), "UPDATE installation SET active_users = 3, active_agents = 1, usage_at = now()")
+	_, err = e.sys.Exec(context.Background(), "UPDATE installation SET active_users = 3, active_agents = 1, usage_at = now()")
 	require.NoError(t, err)
-	got, err := getFeatures(member, ee)
+	got, err := getFeatures(admin, ee)
 	require.NoError(t, err)
 	assert.Equal(t, "enterprise", got.GetEdition())
 	assert.Equal(t, "valid", got.GetStatus())

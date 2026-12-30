@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
 	"flag"
@@ -18,6 +20,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	jose "github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,6 +30,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
+	"github.com/werbot/werbot/internal/platform/dockertest"
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
@@ -45,11 +49,11 @@ var (
 type vaultStack struct {
 	*stack
 	hc     *http.Client
-	bao    string       // OpenBao base URL
-	mount  string       // the jwt auth mount of this stack
-	path   string       // the KV v2 path of this stack under the mount secret
-	marker string       // the target password; it must not leak
-	jwks   atomic.Int64 // JWKS requests the forwarder served
+	bao    string                 // OpenBao base URL
+	mount  string                 // the jwt auth mount of this stack
+	path   string                 // the KV v2 path of this stack under the mount secret
+	marker string                 // the target password; it must not leak
+	keys   atomic.Pointer[[]byte] // the JWKS the forwarder serves; nil: the server's
 }
 
 func startVaultStack(t *testing.T) *vaultStack {
@@ -87,19 +91,43 @@ func (v *vaultStack) root(t *testing.T, path string, body any) {
 	require.Less(t, res.StatusCode, 300, "%s: %s", path, out)
 }
 
-// forwardJWKS serves the server's GET /oauth/keys, and nothing else, to the
-// stand on 0.0.0.0 (only with -openbao: Ruling G14); it returns its URL
-// through -vault-host.
+// foreignKeys is the JWKS at url with a new public key under every key ID.
+func foreignKeys(t *testing.T, url string) []byte {
+	t.Helper()
+	_, _, body := httpGet(t, url)
+	var set jose.JSONWebKeySet
+	require.NoError(t, json.Unmarshal([]byte(body), &set))
+	require.NotEmpty(t, set.Keys)
+	for i := range set.Keys {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		require.NoError(t, err)
+		set.Keys[i].Key = key.Public()
+	}
+	b, err := json.Marshal(set)
+	require.NoError(t, err)
+	return b
+}
+
+// forwardJWKS serves the server's GET /oauth/keys, or v.keys in its place, and
+// nothing else, to the stand, on an address that only this host and its
+// containers reach (dockertest.HostGateway), only with -openbao (Ruling G14);
+// it returns its URL through -vault-host.
 func (v *vaultStack) forwardJWKS(t *testing.T) string {
 	t.Helper()
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "0.0.0.0:0")
+	host, err := dockertest.HostGateway(t.Context())
+	require.NoError(t, err)
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", net.JoinHostPort(host, "0"))
 	require.NoError(t, err)
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/oauth/keys" {
 			http.NotFound(w, r)
 			return
 		}
-		v.jwks.Add(1)
+		if keys := v.keys.Load(); keys != nil {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(*keys)
+			return
+		}
 		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, v.url+"/oauth/keys", nil)
 		if err != nil {
 			http.Error(w, "bad request", http.StatusInternalServerError)
@@ -160,7 +188,7 @@ func (v *vaultStack) fetchAudit(t *testing.T, sid, resource uuid.UUID) map[strin
 	var raw []byte
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var actor, target string
-		require.NoError(c, v.pool.QueryRow(context.Background(), `SELECT data, actor_kind, target_type || ':' || target_id FROM audit_event
+		require.NoError(c, v.sys.QueryRow(context.Background(), `SELECT data, actor_kind, target_type || ':' || target_id FROM audit_event
 			WHERE action = 'secret.fetch' AND data->>'session_id' = $1`, sid.String()).Scan(&raw, &actor, &target))
 		assert.Equal(c, [2]string{"gateway", "resource:" + resource.String()}, [2]string{actor, target})
 	}, 20*time.Second, 100*time.Millisecond)
@@ -173,7 +201,7 @@ func (v *vaultStack) fetchAudit(t *testing.T, sid, resource uuid.UUID) map[strin
 func (v *vaultStack) endReason(t *testing.T, sid uuid.UUID) string {
 	t.Helper()
 	var reason string
-	require.NoError(t, v.pool.QueryRow(context.Background(), "SELECT end_reason FROM session WHERE id = $1", sid).Scan(&reason))
+	require.NoError(t, v.sys.QueryRow(context.Background(), "SELECT end_reason FROM session WHERE id = $1", sid).Scan(&reason))
 	return reason
 }
 

@@ -48,6 +48,10 @@ func (g *copyGuard) reply(d *dbSide, typ byte, n int) error {
 	switch typ {
 	case 'G', 'H', 'W':
 		g.copying = true
+		if it := d.head(); it != nil {
+			it.entry.Decision = "deny"
+			it.err = "42501: " + copyDeniedText // whatever ends the COPY
+		}
 		if typ != 'G' { // a COPY FROM STDIN ends on copyFail
 			g.cancel()
 		}
@@ -56,9 +60,6 @@ func (g *copyGuard) reply(d *dbSide, typ byte, n int) error {
 		g.copying = false
 		if _, err := d.r.Discard(n); err != nil {
 			return err
-		}
-		if it := d.head(); it != nil {
-			it.entry.Decision = "deny"
 		}
 		if _, err := d.w.Write(copyDenied); err != nil {
 			return err

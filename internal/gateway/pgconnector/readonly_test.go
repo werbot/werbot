@@ -31,7 +31,8 @@ type roDB struct {
 
 func newRODB(t *testing.T, agent string) roDB {
 	t.Helper()
-	pool, url := dbtest.New(t)
+	app, url := dbtest.New(t)
+	pool := dbtest.LoginPool(t, app) // the login owns the target tables
 	pc, err := pgconn.ParseConfig(url)
 	require.NoError(t, err)
 	d := roDB{pool: pool, cfg: &postgresv1.Config{Host: pc.Host, Port: uint32(pc.Port), Database: pc.Database, Username: pc.User,

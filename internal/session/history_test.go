@@ -2,23 +2,29 @@ package session
 
 import (
 	"net/netip"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/session/dbq"
 )
 
 // historySetup is setup with audit_event and query_event partitions from a day back.
 func historySetup(t *testing.T) env {
 	t.Helper()
 	e := setup(t)
-	e.exec(t, `SELECT werbot_month_partitions('audit_event', now() - interval '1 day', now()),
+	_, err := dbtest.SystemPool(t, e.pool).Exec(bg, `SELECT werbot_month_partitions('audit_event', now() - interval '1 day', now()),
 		werbot_month_partitions('query_event', now() - interval '1 day', now())`)
+	require.NoError(t, err)
 	return e
 }
 
@@ -53,7 +59,7 @@ func (e env) history(t *testing.T) []Recorded {
 func (e env) agentOf(t *testing.T, run uuid.UUID) *uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT agent_id FROM agent_run WHERE id = $1", run).Scan(&id))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT agent_id FROM agent_run WHERE id = $1", run).Scan(&id))
 	return &id
 }
 
@@ -97,11 +103,30 @@ func TestHistorySessions(t *testing.T) {
 	assert.WithinDuration(t, time.Now(), got[term.String()].At, time.Minute)
 }
 
+// TestHistorySessionsPlan: under row-level security too, a session finds its session.start row
+// through the time in the index and does not read every audit event of the organization.
+func TestHistorySessionsPlan(t *testing.T) {
+	e := historySetup(t)
+	rec := &sqlOf{}
+	_, _ = dbq.New(rec).HistorySessions(bg, dbq.HistorySessionsParams{})
+	require.NotEmpty(t, rec.sql)
+	require.NoError(t, dbx.InOrgReadOnly(bg, e.pool, e.org, uuid.Nil, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(bg, "SET LOCAL enable_seqscan = off"); err != nil { // the tables are empty
+			return err
+		}
+		plan := genericPlan(t, tx.Conn(), rec.sql)
+		scans := strings.Count(plan, " on audit_event_")
+		require.Positive(t, scans, plan)
+		assert.Len(t, regexp.MustCompile(`Index Cond: .*created_at >= .*created_at <= `).FindAllString(plan, -1), scans, plan)
+		return nil
+	}))
+}
+
 // queryEvent inserts a query event of session at t; it returns its id.
 func (e env) queryEvent(t *testing.T, org, session uuid.UUID, kind, decision string, at time.Time) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, e.pool.QueryRow(bg, `INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, decision)
+	require.NoError(t, e.sys.QueryRow(bg, `INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, decision)
 		VALUES ($1, $2, $3, $4, $4 || ' text', 'app', '{read}', $5) RETURNING id`, org, session, at, kind, decision).Scan(&id))
 	return id
 }

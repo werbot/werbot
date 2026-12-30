@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"time"
@@ -14,12 +15,16 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/orgstate"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rate"
+	"github.com/werbot/werbot/internal/tenancy"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -38,14 +43,17 @@ func (m *module) SafeHTTP() *http.Client {
 }
 
 // Audit writes e as the module's audit event: actor kind user with
-// ActorUserID, else system; the client IP of the request.
+// ActorUserID, else system; the client IP of the request without HideIP.
 func (m *module) Audit(ctx context.Context, tx pgx.Tx, e sdk.AuditEvent) error {
 	data, err := auditData(e.Data)
 	if err != nil {
 		return err
 	}
 	ev := auditlog.Event{ActorUserID: e.ActorUserID, ActorKind: "system", Action: e.Action, TargetType: e.TargetType,
-		TargetID: e.TargetID, IP: clientip.From(ctx), Data: data}
+		TargetID: e.TargetID, Data: data}
+	if !e.HideIP {
+		ev.IP = clientip.From(ctx)
+	}
 	if e.ActorUserID != nil {
 		ev.ActorKind = "user"
 	}
@@ -55,7 +63,9 @@ func (m *module) Audit(ctx context.Context, tx pgx.Tx, e sdk.AuditEvent) error {
 	return auditlog.Write(ctx, tx, ev)
 }
 
-// auditData turns v into a JSON object; nil stays nil.
+// auditData turns v into a JSON object; nil stays nil. The mark of support access
+// is dropped, since only auditlog sets it: a module that passes on data with this
+// key still gets its event.
 func auditData(v any) (map[string]any, error) {
 	if v == nil {
 		return nil, nil
@@ -68,6 +78,7 @@ func auditData(v any) (map[string]any, error) {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, fmt.Errorf("sdk: audit data must be a JSON object: %w", err)
 	}
+	delete(out, auditlog.SupportKey)
 	return out, nil
 }
 
@@ -77,6 +88,45 @@ func (m *module) Seal(plaintext []byte) ([]byte, string, error) {
 
 func (m *module) Open(ciphertext []byte, keyID string) ([]byte, error) {
 	return m.host.cfg.Box.Open(ciphertext, keyID)
+}
+
+var (
+	errOrgMismatch = errors.New("sdk: organization mismatch")
+	errNoOrgKeys   = errors.New("sdk: organization keys not served")
+)
+
+// orgKeys are the keys for a call about orgID: it names an organization, and
+// not another one than the caller's or the job's of ctx. Every refusal is an
+// error: the installation key never stands in.
+func (m *module) orgKeys(ctx context.Context, orgID uuid.UUID) (*orgkey.Keys, error) {
+	if orgID == uuid.Nil {
+		return nil, dbx.ErrNoOrg
+	}
+	p, signedIn := principal.From(ctx)
+	job, inJob := tenancy.OrgFrom(ctx)
+	if signedIn && p.OrgID != orgID || inJob && job != orgID {
+		return nil, errOrgMismatch
+	}
+	if m.host.cfg.Keys == nil {
+		return nil, errNoOrgKeys
+	}
+	return m.host.cfg.Keys, nil
+}
+
+func (m *module) SealOrg(ctx context.Context, orgID uuid.UUID, plaintext []byte) ([]byte, string, error) {
+	keys, err := m.orgKeys(ctx, orgID)
+	if err != nil {
+		return nil, "", err
+	}
+	return keys.Seal(ctx, orgID, plaintext)
+}
+
+func (m *module) OpenOrg(ctx context.Context, orgID uuid.UUID, ciphertext []byte, keyID string) ([]byte, error) {
+	keys, err := m.orgKeys(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return keys.Open(ctx, orgID, ciphertext, keyID)
 }
 
 // Mail queues the module template ml.Template for each recipient in tx.
@@ -97,12 +147,12 @@ func (m *module) Mail(ctx context.Context, tx pgx.Tx, ml sdk.Mail) error {
 }
 
 // recipients is ml.To and the emails of the enabled members of ml.OrgID with
-// one of ml.ToRoles, each once, at most maxMailRecipients.
+// one of ml.ToRoles, support aside, each once, at most maxMailRecipients.
 func recipients(ctx context.Context, tx pgx.Tx, ml sdk.Mail) ([]string, error) {
 	to := slices.Clone(ml.To)
 	if len(ml.ToRoles) > 0 {
 		rows, err := tx.Query(ctx, `SELECT u.email FROM membership m JOIN users u ON u.id = m.user_id
-			WHERE m.org_id = $1 AND m.role = ANY($2) AND m.disabled_at IS NULL ORDER BY u.email`, ml.OrgID, ml.ToRoles)
+			WHERE m.org_id = $1 AND m.role = ANY($2) AND m.disabled_at IS NULL AND m.support_request_id IS NULL ORDER BY u.email`, ml.OrgID, ml.ToRoles)
 		if err != nil {
 			return nil, fmt.Errorf("sdk: mail recipients: %w", err)
 		}
@@ -144,7 +194,7 @@ func (m *module) Allow(ctx context.Context, key string, limit int, window time.D
 
 func (m *module) Metrics() sdk.Metrics { return registry{r: m.host.cfg.Metrics} }
 
-// auth implements sdk.Auth with the core principal and MFA rules.
+// auth implements sdk.Auth with the rules of the core.
 type auth struct{ sdk.Implemented }
 
 func (auth) Principal(ctx context.Context) (sdk.Principal, error) {
@@ -158,6 +208,25 @@ func (auth) RequireRole(ctx context.Context, roles ...string) (sdk.Principal, er
 }
 
 func (auth) RequireFreshMFA(ctx context.Context) error { return identity.CheckFreshMFA(ctx) }
+
+func (auth) RequireInstanceAdmin(ctx context.Context) error {
+	return apperr.ToConnect(principal.RequireInstanceAdmin(ctx))
+}
+
+// StillInstanceAdmin reads the right under the lock of the installation, which the
+// removal of an instance admin takes too.
+func (a auth) StillInstanceAdmin(ctx context.Context, tx pgx.Tx) error {
+	if err := a.RequireInstanceAdmin(ctx); err != nil {
+		return err
+	}
+	if err := orgstate.LockInstallation(ctx, tx); err != nil {
+		return apperr.Busy(err)
+	}
+	p, _ := principal.From(ctx)
+	return apperr.Busy(orgstate.RequireAdmin(ctx, tx, p.UserID))
+}
+
+func (auth) ClientIP(ctx context.Context) netip.Addr { return clientip.From(ctx) }
 
 func toSDK(p principal.Principal) sdk.Principal {
 	return sdk.Principal{UserID: p.UserID, OrgID: p.OrgID, Role: p.Role, AgentID: p.AgentID, MFAAt: p.MFAAt}

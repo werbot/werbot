@@ -43,7 +43,7 @@ func TestPhase3AgentSelect(t *testing.T) {
 	m.close(t)
 	var sid uuid.UUID
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		require.NoError(c, s.pool.QueryRow(context.Background(), `SELECT id FROM session
+		require.NoError(c, s.sys.QueryRow(context.Background(), `SELECT id FROM session
 			WHERE agent_run_id = $1 AND resource_id = $2 AND ended_at IS NOT NULL`, run, db).Scan(&sid))
 	}, 20*time.Second, 100*time.Millisecond)
 	line, ok := queryLine(s.querylog(t, s.aliceHTTP(t), sid, tg.roPass), "SELECT count(*) FROM orders")
@@ -52,7 +52,8 @@ func TestPhase3AgentSelect(t *testing.T) {
 }
 
 // TestPhase3AgentDropTableDenied: the agent baseline denies DROP TABLE; the
-// table stays, the denial is counted and audited with the run.
+// table stays, the denial is counted and audited with the run. An allowed
+// query over a new session of the run does not reset the count.
 func TestPhase3AgentDropTableDenied(t *testing.T) {
 	t.Parallel()
 	s, db, tg, p := dbAgentStack(t)
@@ -67,11 +68,22 @@ func TestPhase3AgentDropTableDenied(t *testing.T) {
 	ctx, run := context.Background(), s.agentRun(t)
 	require.EventuallyWithT(t, func(c *assert.CollectT) { // agent denials reach the server in the background
 		var denials, audits int
-		require.NoError(c, s.pool.QueryRow(ctx, "SELECT denials_in_row FROM agent_run WHERE id = $1", run).Scan(&denials))
-		require.NoError(c, s.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'session.deny'
+		require.NoError(c, s.sys.QueryRow(ctx, "SELECT denials_in_row FROM agent_run WHERE id = $1", run).Scan(&denials))
+		require.NoError(c, s.sys.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'session.deny'
 			AND data->>'agent_run_id' = $1`, run.String()).Scan(&audits))
 		assert.Equal(c, [2]int{1, 1}, [2]int{denials, audits})
 	}, 10*time.Second, 100*time.Millisecond)
+
+	var warm uuid.UUID
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id FROM session WHERE agent_run_id = $1", run).Scan(&warm))
+	require.NoError(t, s.terminate(t, warm, "e2e"))
+	sessions := func(ended bool) int {
+		return s.count(t, "SELECT count(*) FROM session WHERE agent_run_id = $1 AND (ended_at IS NOT NULL) = $2", run, ended)
+	}
+	require.Eventually(t, func() bool { return sessions(true) == 1 }, 10*time.Second, 100*time.Millisecond, "the warm session ends")
+	assert.Equal(t, dbquery.StatusOK, m.query(t, "SELECT count(*) FROM orders").Status)
+	assert.Equal(t, 1, sessions(false), "the query opened a new session")
+	assert.Equal(t, 1, s.count(t, "SELECT denials_in_row FROM agent_run WHERE id = $1", run))
 }
 
 // TestPhase3AgentUpdateWaitsForApproval: under an approval rule for agents
@@ -103,7 +115,7 @@ func TestPhase3AgentUpdateWaitsForApproval(t *testing.T) {
 	assert.Equal(t, tg.cfg.GetUsername(), tg.note(t, 1), "the approved write runs as the primary role")
 	assert.Equal(t, dbquery.StatusOK, m.query(t, update).Status, "the run reuses its approval")
 
-	_, err = s.pool.Exec(context.Background(), "UPDATE approval SET decided_at = decided_at - interval '11 minutes' WHERE id = $1", id)
+	_, err = s.sys.Exec(context.Background(), "UPDATE approval SET decided_at = decided_at - interval '11 minutes' WHERE id = $1", id)
 	require.NoError(t, err)
 	next := s.decideQuery(t, m, update, deny, dbquery.StatusDenied)
 	assert.NotEqual(t, id, next, "an approval older than 10 minutes is not reused")
@@ -143,7 +155,7 @@ func TestPhase3AgentWithoutVerifiedCredential(t *testing.T) {
 	assert.Equal(t, "resource db not found", toolText(q))
 
 	var agent string
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT id::text FROM agent WHERE name = 'e2e'").Scan(&agent))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT id::text FROM agent WHERE name = 'e2e'").Scan(&agent))
 	res, err := s.api.pol.TestCommand(context.Background(), connect.NewRequest(&werbotv1.TestCommandRequest{
 		Subject: &werbotv1.TestCommandRequest_AgentId{AgentId: agent}, ResourceId: db.String(), Command: "SELECT 1"}))
 	require.NoError(t, err)

@@ -134,13 +134,15 @@ func (s *stack) terminate(t *testing.T, sid uuid.UUID, reason string) error {
 }
 
 // liveSession waits for the open terminal session of front on resource
-// that a gateway instance runs and returns its id.
+// that a gateway instance runs and returns its id, of several the newest: an
+// earlier one stays open until its end reached the server.
 func (s *stack) liveSession(t *testing.T, front string, resource uuid.UUID) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		require.NoError(c, s.pool.QueryRow(context.Background(), `SELECT id FROM session WHERE front = $1 AND resource_id = $2
-			AND kind = 'terminal' AND ended_at IS NULL AND gateway_instance_id IS NOT NULL`, front, resource).Scan(&id))
+		require.NoError(c, s.sys.QueryRow(context.Background(), `SELECT id FROM session WHERE front = $1 AND resource_id = $2
+			AND kind = 'terminal' AND ended_at IS NULL AND gateway_instance_id IS NOT NULL
+			ORDER BY started_at DESC LIMIT 1`, front, resource).Scan(&id))
 	}, wsWait, 50*time.Millisecond)
 	return id
 }
