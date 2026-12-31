@@ -17,7 +17,11 @@ const (
 	EndLostStartupGrace = 2 * time.Minute  // after a restart, instances need time to heartbeat again
 )
 
-const reasonGatewayLost = "gateway_lost"
+// The end reasons after which a part of the recording may be missing (endUnknown).
+const (
+	reasonGatewayLost          = "gateway_lost"
+	reasonRecordingUnavailable = "recording_unavailable"
+)
 
 // Start describes a session that has just begun.
 type Start struct {

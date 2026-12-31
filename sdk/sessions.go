@@ -15,6 +15,10 @@ import (
 // EventsComplete is false while query events of the session may still be
 // ingested: its querylog recording is not finished or a querylog.ingest job
 // of the session is pending; a session without a querylog is complete.
+// EndUnknown is true when the last part of its recording and of its query events
+// may be missing, because the gateway did not report the end of the session and does
+// not run it any more, or could not keep the recording (EndReason gateway_lost or
+// recording_unavailable); an end that arrives later decides anew.
 type SessionInfo struct {
 	ID, OrgID, ResourceID, UserID                        uuid.UUID
 	AgentRunID                                           *uuid.UUID
@@ -24,7 +28,7 @@ type SessionInfo struct {
 	StartedAt                                            time.Time
 	EndedAt                                              *time.Time
 	Queries                                              int64
-	EventsComplete                                       bool
+	EventsComplete, EndUnknown                           bool
 }
 
 // SessionEvent is a structured event of a session, never terminal output:
