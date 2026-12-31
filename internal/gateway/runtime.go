@@ -23,9 +23,9 @@ import (
 // no parts and no unavailable module, and ignores snapshots.
 type Runtime struct {
 	parts       atomic.Pointer[map[string][]byte]
-	partsNew    atomic.Pointer[[32]byte]      // newPartsSum: the digest of parts; nil: no module reads them
-	partsDone   atomic.Pointer[[32]byte]      // partsSum: the digest of the parts the callbacks last ran on
-	applying    atomic.Pointer[chan struct{}] // closed once the callbacks of the last snapshot have run; nil: they have
+	partsNew    atomic.Pointer[[32]byte]    // newPartsSum: the digest of parts; nil: no module reads them
+	partsDone   atomic.Pointer[[32]byte]    // partsSum: the digest of the parts the callbacks last ran on
+	applying    atomic.Pointer[callbackRun] // the callbacks of the last snapshot; nil: they have run
 	unavailable atomic.Pointer[map[string]bool]
 	calls       atomic.Pointer[tunnelClient]   // the tunnel of Call; nil: none yet
 	reports     atomic.Pointer[reportSink]     // the spool of Report; nil: none yet
@@ -41,6 +41,12 @@ type Runtime struct {
 	log *slog.Logger
 }
 
+// callbackRun is the callbacks of one snapshot, from its parts on.
+type callbackRun struct {
+	since time.Time
+	done  chan struct{} // closed once they have run
+}
+
 // snapshotCallback is a module's OnSnapshot callback.
 type snapshotCallback struct {
 	module string
@@ -49,7 +55,28 @@ type snapshotCallback struct {
 
 // NewRuntime returns a Runtime without parts whose metrics go to reg.
 func NewRuntime(reg *metrics.Registry, logger *slog.Logger) *Runtime {
-	return &Runtime{reg: reg, log: logger}
+	rt := &Runtime{reg: reg, log: logger}
+	reg.GaugeFunc("werbot_gateway_module_updates_stuck", "1 while the modules have not applied the last snapshot after 6 seconds: new sessions are refused.", func() int64 {
+		if rt.updatesStuck() {
+			return 1
+		}
+		return 0
+	})
+	return rt
+}
+
+// moduleStuckAfter is when module callbacks that still run count as stuck: a
+// second after their deadline, which lets one that keeps to it end.
+const moduleStuckAfter = moduleSnapshotTimeout + time.Second
+
+// updatesStuck reports whether the module callbacks of the last snapshot run for
+// moduleStuckAfter: every new session is refused until they end (awaitCallbacks).
+func (rt *Runtime) updatesStuck() bool {
+	if rt == nil {
+		return false
+	}
+	run := rt.applying.Load()
+	return run != nil && time.Since(run.since) >= moduleStuckAfter
 }
 
 // SnapshotPart returns the part name of the last applied snapshot; nil: none.
@@ -100,8 +127,7 @@ func (rt *Runtime) applyParts(s *gatewayv1.Snapshot) {
 	rt.mu.Lock()
 	read := len(rt.callbacks) > 0
 	if read {
-		done := make(chan struct{})
-		rt.applying.Store(&done)
+		rt.applying.Store(&callbackRun{since: time.Now(), done: make(chan struct{})})
 	}
 	rt.mu.Unlock()
 	parts, down := rt.partsOf(s)
@@ -118,7 +144,8 @@ func (rt *Runtime) applyParts(s *gatewayv1.Snapshot) {
 
 // runCallbacks runs the callbacks after the Policy of s, in the order added
 // (a panic is recovered); a module whose part failed gets none. It and a
-// module whose callback failed are unavailable until the next snapshot.
+// module whose callback failed are unavailable until the next snapshot. The one
+// that runs after moduleStuckAfter is logged.
 func (rt *Runtime) runCallbacks(ctx context.Context, s *gatewayv1.Snapshot) {
 	if rt == nil {
 		return
@@ -127,15 +154,20 @@ func (rt *Runtime) runCallbacks(ctx context.Context, s *gatewayv1.Snapshot) {
 	rt.mu.Lock()
 	callbacks := slices.Clone(rt.callbacks)
 	rt.mu.Unlock()
+	var running atomic.Value // string: the module whose callback runs
+	defer time.AfterFunc(moduleStuckAfter, func() {
+		rt.log.Error("gateway: module snapshot callback does not end, new sessions are refused", "module", running.Load())
+	}).Stop()
 	for _, cb := range callbacks {
+		running.Store(cb.module)
 		if !down[cb.module] && !rt.run(ctx, cb) {
 			down[cb.module] = true
 		}
 	}
 	rt.setUnavailable(down)
 	rt.partsDone.Store(rt.partsNew.Load())
-	if done := rt.applying.Swap(nil); done != nil {
-		close(*done)
+	if run := rt.applying.Swap(nil); run != nil {
+		close(run.done)
 	}
 }
 
@@ -148,14 +180,14 @@ func (rt *Runtime) awaitCallbacks(ctx context.Context) error {
 	if rt == nil {
 		return nil
 	}
-	done := rt.applying.Load()
-	if done == nil {
+	run := rt.applying.Load()
+	if run == nil {
 		return nil
 	}
 	late := time.NewTimer(moduleSnapshotTimeout)
 	defer late.Stop()
 	select {
-	case <-*done:
+	case <-run.done:
 		return nil
 	case <-ctx.Done():
 		return context.Cause(ctx)

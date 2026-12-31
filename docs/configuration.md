@@ -92,7 +92,7 @@ The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADD
 
 ### Readiness, drain and limits
 
-- `/readyz` (on `WERBOT_GATEWAY_HTTP_ADDR`) returns 200 only while the tunnel is up with a policy snapshot (a planned reconnect for `rebalance` or a server `shutdown` keeps it for up to 5s), a session slot is free and no drain runs.
+- `/readyz` (on `WERBOT_GATEWAY_HTTP_ADDR`) returns 200 only while the tunnel is up with a policy snapshot (a planned reconnect for `rebalance` or a server `shutdown` keeps it for up to 5s), a session slot is free and no drain runs. While an Enterprise module holds up new sessions it stays 200 and the body has a second line after `ok` ([gateway.md](gateway.md#readiness-shutdown-and-limits)).
 - On SIGTERM `/readyz` returns 503 at once and the SSH and https ports stop accepting connections. Sessions continue for `WERBOT_GATEWAY_DRAIN_TIMEOUT`; the rest end with `gateway_shutdown`.
 - At `WERBOT_GATEWAY_MAX_SESSIONS` new sessions are refused and `/readyz` returns 503.
 - At `WERBOT_GATEWAY_MAX_SESSIONS_PER_USER` only the new sessions of that user are refused and `/readyz` stays 200 ([gateway.md](gateway.md#readiness-shutdown-and-limits)).

@@ -91,7 +91,7 @@ check_ssh() {
   [[ "$got" == "$want" ]] || { echo "want hostname $want, got $got" >&2; exit 1; }
 }
 
-gateway_ready() { [[ "$(curl -fsS localhost:8081/readyz)" == ok ]]; }
+gateway_ready() { local b; b=$(curl -fsS localhost:8081/readyz) && [[ "${b%%$'\n'*}" == ok ]]; }
 
 # tunnel_up: captured first, so grep -q cannot SIGPIPE curl under pipefail.
 tunnel_up() {

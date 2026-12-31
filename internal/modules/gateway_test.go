@@ -118,7 +118,7 @@ func TestGatewayHostCredentialIssuer(t *testing.T) {
 	require.NoError(t, err, "positive control: in InitGateway, its own feature")
 	assert.PanicsWithValue(t, "sdk: AddCredentialIssuer called outside InitGateway", func() { kept.AddCredentialIssuer(credIssuer{}) })
 	assert.PanicsWithValue(t, `sdk: credential issuer feature "rotation" not in module "m"`, func() {
-		_, _ = InitGateway(t.Context(), []sdk.Module{mod(sdk.FeatureRotation)}, gateway.NewLicenses(), gateway.NewRuntime(reg, log), log, reg)
+		_, _ = InitGateway(t.Context(), []sdk.Module{mod(sdk.FeatureRotation)}, gateway.NewLicenses(), gateway.NewRuntime(metrics.NewRegistry(), log), log, reg)
 	})
 }
 
@@ -175,6 +175,6 @@ func TestAddSessionGateOnlyInInitGateway(t *testing.T) {
 	require.NoError(t, err, "positive control: in InitGateway, its own feature")
 	assert.PanicsWithValue(t, "sdk: AddSessionGate called outside InitGateway", func() { kept.AddSessionGate(sessionGate{}) })
 	assert.PanicsWithValue(t, `sdk: session gate feature "rotation" not in module "m"`, func() {
-		_, _ = InitGateway(t.Context(), []sdk.Module{mod(sdk.FeatureRotation)}, gateway.NewLicenses(), gateway.NewRuntime(reg, log), log, reg)
+		_, _ = InitGateway(t.Context(), []sdk.Module{mod(sdk.FeatureRotation)}, gateway.NewLicenses(), gateway.NewRuntime(metrics.NewRegistry(), log), log, reg)
 	})
 }

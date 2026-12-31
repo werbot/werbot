@@ -314,6 +314,7 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_gateway_query_overhead_seconds{type}` | gateway | Time the gateway adds to one checked operation: a database query, an `mcp` tool call, an SFTP operation (histogram; `type` is the resource type). |
 | `werbot_gateway_sessions_active` | gateway | Sessions holding a `WERBOT_GATEWAY_MAX_SESSIONS` slot (gauge). |
 | `werbot_gateway_sessions_rejected_total{reason}` | gateway | Refused new sessions; `reason` is `busy`, `user_limit`, `spool_full` or `not_ready`. |
+| `werbot_gateway_module_updates_stuck` | gateway | 1 while an Enterprise module has not finished its work on the last policy snapshot after 6 seconds, else 0 (gauge). New sessions are refused, and running ones stay open on this gateway when their access is revoked or somebody ends them by hand, until the module finishes or the gateway is restarted. Restart it at once. `/readyz` stays 200, so alert on this metric ([gateway.md](gateway.md#enterprise-modules)). |
 | `werbot_gateway_ssh_window_bytes` | gateway | Estimated unread SSH channel-window memory charged across all connections (gauge). |
 | `werbot_gateway_ssh_window_refused_total` | gateway | SSH holders evicted because the window budget was full. |
 | `werbot_gateway_ssh_logins_refused_total` | gateway | SSH connections refused because too many sign-ins were not finished ([gateway.md](gateway.md#readiness-shutdown-and-limits)). |

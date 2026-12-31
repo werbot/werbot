@@ -135,7 +135,7 @@ func (c *tunnelClient) apply(s *gatewayv1.Snapshot) bool {
 	case c.changed <- struct{}{}:
 	default:
 	}
-	if c.onModules != nil { // after the Policy: a slow module never delays a revocation
+	if c.onModules != nil { // after the Policy: a slow module delays no revocation of this snapshot, but every later message
 		c.onModules(s)
 	}
 	return true
