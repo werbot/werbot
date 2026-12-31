@@ -22,7 +22,7 @@ import (
 // no parts and no unavailable module, and ignores snapshots.
 type Runtime struct {
 	parts       atomic.Pointer[map[string][]byte]
-	partsNew    atomic.Pointer[[32]byte]      // newPartsSum: the digest of parts
+	partsNew    atomic.Pointer[[32]byte]      // newPartsSum: the digest of parts; nil: no module reads them
 	partsDone   atomic.Pointer[[32]byte]      // partsSum: the digest of the parts the callbacks last ran on
 	applying    atomic.Pointer[chan struct{}] // closed once the callbacks of the last snapshot have run; nil: they have
 	unavailable atomic.Pointer[map[string]bool]
@@ -97,15 +97,18 @@ func (rt *Runtime) applyParts(s *gatewayv1.Snapshot) {
 		return
 	}
 	rt.mu.Lock()
-	if len(rt.callbacks) > 0 {
+	read := len(rt.callbacks) > 0
+	if read {
 		done := make(chan struct{})
 		rt.applying.Store(&done)
 	}
 	rt.mu.Unlock()
 	parts, down := rt.partsOf(s)
 	rt.parts.Store(&parts)
-	sum := digestParts(parts)
-	rt.partsNew.Store(&sum)
+	if read || rt.gates() != nil || rt.filters() != nil || rt.issuersOf() != nil { // else no session has rules of these parts
+		sum := digestParts(parts)
+		rt.partsNew.Store(&sum)
+	}
 	if old := rt.unavailable.Load(); old != nil {
 		maps.Copy(down, *old)
 	}

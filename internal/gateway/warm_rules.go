@@ -1,6 +1,10 @@
 package gateway
 
-import "github.com/google/uuid"
+import (
+	"fmt"
+
+	"github.com/google/uuid"
+)
 
 // An agent's stream session (a run's warm db_query, http_request or MCP
 // session) and its http session (a run token on the https front) keep the
@@ -9,12 +13,16 @@ import "github.com/google/uuid"
 // warm session ends with access_revoked once the module parts its open read are
 // no longer the current ones, and the run's next call opens a new session on
 // the new rules. A person's session, and an agent's exec, keeps the rules it
-// started with.
+// started with; one whose rules changed before it started is refused (rulesHold).
 
 // staleParts reports whether t is an agent's warm session that opened on
 // module parts other than sum.
 func (t *tracked) staleParts(sum [32]byte) bool {
-	return (t.kind == KindStream || t.kind == KindHTTP) && t.req.User.Agent != nil && t.parts != sum
+	return t.warm() && t.parts != sum
+}
+
+func (t *tracked) warm() bool {
+	return (t.kind == KindStream || t.kind == KindHTTP) && t.req.User.Agent != nil
 }
 
 // closeOnNewParts ends every agent's warm session that opened on module
@@ -49,6 +57,28 @@ func (a *activeSessions) closeStale(id uuid.UUID, sum [32]byte) {
 		a.cancelLocked(id, causeRevoked)
 		a.logRulesChanged(1)
 	}
+}
+
+// rulesHold refuses the session id, just opened, with ErrNotReady when the
+// module parts changed since its open read them: its gates and filter are those
+// of older rules, but the policy it goes on under may be the one that came with
+// the new ones. An agent's warm session has ended already (track). A later
+// snapshot finds the session open: it keeps its rules.
+func (p *Pipeline) rulesHold(id uuid.UUID) error {
+	if !p.active.openedOnOther(id, p.cfg.Runtime.newPartsSum()) {
+		return nil
+	}
+	p.log.Info("session: refused, the module rules changed while it opened", "session_id", id)
+	return fmt.Errorf("%w: the module rules changed while the session opened", ErrNotReady)
+}
+
+// openedOnOther reports whether session id, not a warm one of an agent, opened
+// on module parts other than sum.
+func (a *activeSessions) openedOnOther(id uuid.UUID, sum [32]byte) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	t := a.sessions[id] // added by Open
+	return !t.warm() && t.parts != sum
 }
 
 // logRulesChanged logs n sessions ended because module rules changed, so

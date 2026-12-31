@@ -20,7 +20,7 @@ import (
 // moduleRules is a filter env whose module "m" governs every session (a gate,
 // and a filter with tag "x") while its part is not empty, as its callback
 // read it. The callback waits for a value of run and returns it. apply stores
-// a snapshot with that part and signals its Policy the way the tunnel does,
+// a snapshot with the part "v2" and signals its Policy the way the tunnel does,
 // on a goroutine as the callback waits; done tells that it returned.
 type moduleRules struct {
 	*pipeEnv
@@ -57,7 +57,7 @@ func newModuleRules(t *testing.T) *moduleRules {
 	return r
 }
 
-func (r *moduleRules) apply(pol *Policy, part string) (done <-chan struct{}) {
+func (r *moduleRules) apply(pol *Policy) (done <-chan struct{}) {
 	c := &tunnelClient{log: r.p.log, changed: make(chan struct{}, 1), onSnapshot: r.p.snapshotApplied}
 	c.onModules = func(s *gatewayv1.Snapshot) {
 		assert.NotNil(r.t, r.p.cfg.Runtime.applying.Load(), "a session waits from before the Policy is stored")
@@ -67,7 +67,7 @@ func (r *moduleRules) apply(pol *Policy, part string) (done <-chan struct{}) {
 	ch := make(chan struct{})
 	go func() {
 		defer close(ch)
-		c.apply(&gatewayv1.Snapshot{Version: part, ModuleParts: map[string][]byte{"m": []byte(part)}})
+		c.apply(&gatewayv1.Snapshot{Version: "v2", ModuleParts: map[string][]byte{"m": []byte("v2")}})
 	}()
 	synctest.Wait()
 	return ch
@@ -100,7 +100,7 @@ func TestOpenUsesModuleRulesOfItsSnapshot(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := newModuleRules(t)
-				applied := r.apply(r.f.policy, "v2")
+				applied := r.apply(r.f.policy)
 				open := r.opening(t.Context(), req(r.pipeEnv))
 				require.Empty(t, open, "the callback has not run yet")
 				require.Zero(t, r.f.startCalls, "nothing started on the server")
@@ -116,16 +116,17 @@ func TestOpenUsesModuleRulesOfItsSnapshot(t *testing.T) {
 	}
 }
 
-// TestOpenWhileSnapshotsFollow: a second snapshot right after the first does not
-// hold a session that waited for the first; the next session waits for the second.
+// TestOpenWhileSnapshotsFollow: a second snapshot with the same rules right after
+// the first does not hold a session that waited for the first; the next session
+// waits for the second.
 func TestOpenWhileSnapshotsFollow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newModuleRules(t)
-		first := r.apply(r.f.policy, "v2")
+		first := r.apply(r.f.policy)
 		open := r.opening(t.Context(), r.streamReq("fq"))
 		r.run <- nil
 		<-first
-		second := r.apply(r.f.policy, "v3")
+		second := r.apply(r.f.policy)
 		o := <-open
 		require.NoError(t, o.err)
 		assert.NotNil(t, o.s.gate)
@@ -147,7 +148,7 @@ func TestOpenWhileSnapshotsFollow(t *testing.T) {
 func TestOpenRefusedWhenModuleRulesAreLate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newModuleRules(t)
-		applied := r.apply(r.f.policy, "v2")
+		applied := r.apply(r.f.policy)
 		ctx, leave := context.WithCancel(t.Context())
 		left := r.opening(ctx, r.streamReq("fq"))
 		leave()
@@ -172,7 +173,7 @@ func TestOpenRefusedWhenModuleFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newModuleRules(t)
 		r.p.ctl, r.p.cfg.Modules = modulesControl{fakeControl: r.f, required: []string{"m"}}, []string{"m"}
-		applied := r.apply(r.f.policy, "v2")
+		applied := r.apply(r.f.policy)
 		open := r.opening(t.Context(), r.streamReq("fq"))
 		require.Empty(t, open)
 		r.run <- errors.New("bad part")
@@ -195,7 +196,7 @@ func TestRevocationDoesNotWaitForModules(t *testing.T) {
 		synctest.Wait()
 
 		start := time.Now()
-		applied := r.apply(compileTest(t, r.m, "", nil, res{"rfake", "fake", "fake"}), "v2")
+		applied := r.apply(compileTest(t, r.m, "", nil, res{"rfake", "fake", "fake"}))
 		require.ErrorIs(t, r.p.active.causeOf(s.ID), causeRevoked)
 		require.ErrorIs(t, (<-r.opening(t.Context(), r.req("fake", KindTerminal))).err, ErrDenied)
 		assert.Zero(t, time.Since(start), "nothing waited")
@@ -213,11 +214,11 @@ func TestRevocationDoesNotWaitForModules(t *testing.T) {
 }
 
 // TestOpenWithoutModules: without a module callback a snapshot leaves nothing
-// to wait for.
+// to wait for, and other parts refuse nobody.
 func TestOpenWithoutModules(t *testing.T) {
 	e := newPipeEnv(t, 10)
 	e.p.cfg.Runtime = NewRuntime(e.reg, e.p.log)
-	e.p.snapshotApplied(&gatewayv1.Snapshot{Version: "v2"})
+	e.p.snapshotApplied(&gatewayv1.Snapshot{Version: "v2", ModuleParts: map[string][]byte{"m": []byte("v2")}})
 	require.NoError(t, e.p.cfg.Runtime.awaitCallbacks(t.Context()))
 	s := e.open(t, "fake", KindTerminal)
 	require.NotEqual(t, uuid.Nil, s.ID)
