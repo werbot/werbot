@@ -389,7 +389,7 @@
 	"sessions_recording_load_error": "Recording could not be loaded",
 	"sessions_recording_none": "This session has no recording",
 	"sessions_recording_incomplete": "A part of this recording was deleted at the end of its retention. The rest is kept.",
-	"sessions_recording_none_end_unknown": "This session has no recording. The gateway did not report its end, so the recording may have been lost.",
+	"sessions_recording_none_end_unknown": "This session has no recording. The gateway did not report its end. The recording may have been lost, or it was deleted at the end of its retention.",
 	"sessions_recording_none_unkept": "This session has no recording. The gateway could not keep the whole recording.",
 	"sessions_recording_unkept": "The gateway could not keep the whole recording. Its last part may be missing.",
 	"sessions_recording_end_unknown": "The gateway did not report the end of this session. The last part of the recording may be missing.",
