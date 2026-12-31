@@ -1,0 +1,571 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Sign in to applications with Werbot | Werbot</title><link rel="canonical" href="https://docs.werbot.com/idp/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.8"/><meta name="generator" content="Starlight v0.42.10"/><meta property="og:title" content="Sign in to applications with Werbot"/><meta property="og:type" content="article"/><meta property="og:url" content="https://docs.werbot.com/idp/"/><meta property="og:locale" content="en"/><meta property="og:site_name" content="Werbot"/><meta name="twitter:card" content="summary_large_image"/><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.BABrjbrQ.css"><script type="module" src="/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/" class="site-title sl-flex astro-6rvad3va"><span class="astro-6rvad3va" translate="no">Werbot</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.CEQMXGVG.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"><a href="https://github.com/werbot/werbot" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="1km8lta" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/install/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Install</span></a></li><li class="astro-rmhv4bp6"><a href="/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/upgrading/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Upgrading</span></a></li><li class="astro-rmhv4bp6"><a href="/api-stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API stability</span></a></li><li class="astro-rmhv4bp6"><a href="/sdk/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Go SDK</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Access</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/jit/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Just-in-time access</span></a></li><li class="astro-rmhv4bp6"><a href="/policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Command policies</span></a></li><li class="astro-rmhv4bp6"><a href="/ssh-hardening/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Hardening SSH targets</span></a></li><li class="astro-rmhv4bp6"><a href="/ssh-ca/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SSH CA for targets</span></a></li><li class="astro-rmhv4bp6"><a href="/mfa/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Multi-factor authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/llm/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Command explanations (LLM)</span></a></li><li class="astro-rmhv4bp6"><a href="/sso/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Single sign-on (OpenID Connect)</span></a></li><li class="astro-rmhv4bp6"><a href="/organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/msp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Organizations of an MSP</span></a></li><li class="astro-rmhv4bp6"><a href="/support-access/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Support access</span></a></li><li class="astro-rmhv4bp6"><a href="/usage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Usage and plan limits</span></a></li><li class="astro-rmhv4bp6"><a href="/idp/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sign in to applications with Werbot</span></a></li><li class="astro-rmhv4bp6"><a href="/idp-consoles/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Open cloud consoles with Werbot</span></a></li><li class="astro-rmhv4bp6"><a href="/cli/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">werbot CLI</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Agents</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/agents/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">AI agents</span></a></li><li class="astro-rmhv4bp6"><a href="/mcp-remote/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Remote MCP</span></a></li><li class="astro-rmhv4bp6"><a href="/mcp-proxy/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">MCP proxy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Sessions</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/web-terminal/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Web terminal, live view and terminate</span></a></li><li class="astro-rmhv4bp6"><a href="/connect/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">werbot connect</span></a></li><li class="astro-rmhv4bp6"><a href="/apps/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Web applications</span></a></li><li class="astro-rmhv4bp6"><a href="/apps-presets/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Application presets</span></a></li><li class="astro-rmhv4bp6"><a href="/sftp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SFTP and SCP</span></a></li><li class="astro-rmhv4bp6"><a href="/databases/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Databases</span></a></li><li class="astro-rmhv4bp6"><a href="/redis/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Redis</span></a></li><li class="astro-rmhv4bp6"><a href="/mongodb/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">MongoDB</span></a></li><li class="astro-rmhv4bp6"><a href="/elasticsearch/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Elasticsearch</span></a></li><li class="astro-rmhv4bp6"><a href="/vnet/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">werbot connect --vnet</span></a></li><li class="astro-rmhv4bp6"><a href="/kubernetes/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Kubernetes clusters</span></a></li><li class="astro-rmhv4bp6"><a href="/kubernetes-sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Kubernetes commands, copies and the journal</span></a></li><li class="astro-rmhv4bp6"><a href="/connectors/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connectors</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Operations</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/gateway/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Gateways</span></a></li><li class="astro-rmhv4bp6"><a href="/gateway-install/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Install a gateway</span></a></li><li class="astro-rmhv4bp6"><a href="/web/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Web UI</span></a></li><li class="astro-rmhv4bp6"><a href="/scaling/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Scaling and high availability</span></a></li><li class="astro-rmhv4bp6"><a href="/database-roles/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Database roles and row-level security</span></a></li><li class="astro-rmhv4bp6"><a href="/organization-data/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data of an organization</span></a></li><li class="astro-rmhv4bp6"><a href="/audit-export/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Audit export</span></a></li><li class="astro-rmhv4bp6"><a href="/vault/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Vault and OpenBao</span></a></li><li class="astro-rmhv4bp6"><a href="/failure-modes/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Failure modes</span></a></li><li class="astro-rmhv4bp6"><a href="/security/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Security</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Enterprise</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/enterprise/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Werbot Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/access-reviews/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Access reviews</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/ai/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">AI assistant</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/api-stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API stability</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/approval-chains/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Approval chains</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/chatops/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Chat approvals</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/compliance-reports/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Compliance reports</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/dynamic-db-users/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Dynamic database users</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/install/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Install</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/itsm/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Ticket systems</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/kms/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Key stores (KMS and HSM)</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/license/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">License</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/moderation/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moderated sessions</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/msp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">MSP</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/oncall/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">On-call</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/pii/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">PII masking</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/policy-simulation/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Policy simulation</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/rotation/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Password rotation</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/scim/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SCIM provisioning</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/secrets/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Secret stores</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/security/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Security</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/siem/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SIEM sinks</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/ssf/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Shared Signals</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/sso-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">LDAP and Active Directory</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/sso-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SAML</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/upgrading/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Upgrading</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/worm/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Recording retention (WORM)</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Cloud</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/cloud/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/api-limits/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API limits</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/billing/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Billing</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/data-lifecycle/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data lifecycle</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/plans/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Plans</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/signup/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sign up</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Migration</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/migrate-from-boundary/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Migrate from HashiCorp Boundary</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Contributing</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/development/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Development</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"><a href="https://github.com/werbot/werbot" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#terms" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Terms</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#before-you-start" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Before you start</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#set-up-an-application" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Set up an application</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#redirect-addresses" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Redirect addresses</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#pkce" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">PKCE</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#change-the-client-secret" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Change the client secret</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-the-application-receives" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What the application receives</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#which-account-a-person-gets" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Which account a person gets</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#groups-and-roles" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Groups and roles</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-a-sign-in-checks" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What a sign-in checks</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-a-sign-in-does-not-do" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What a sign-in does not do</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-the-application-must-do-itself" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What the application must do itself</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#applications" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Applications</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#argo-cd" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Argo CD</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#grafana" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Grafana</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#harbor" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Harbor</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#portainer" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Portainer</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#rancher" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Rancher</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#troubleshooting" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Troubleshooting</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#audit" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Audit</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#terms" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Terms</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#before-you-start" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Before you start</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#set-up-an-application" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Set up an application</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#redirect-addresses" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Redirect addresses</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#pkce" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">PKCE</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#change-the-client-secret" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Change the client secret</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-the-application-receives" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What the application receives</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#which-account-a-person-gets" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Which account a person gets</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#groups-and-roles" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Groups and roles</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-a-sign-in-checks" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What a sign-in checks</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-a-sign-in-does-not-do" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What a sign-in does not do</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-the-application-must-do-itself" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What the application must do itself</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#applications" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Applications</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#argo-cd" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Argo CD</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#grafana" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Grafana</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#harbor" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Harbor</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#portainer" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Portainer</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#rancher" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Rancher</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#troubleshooting" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Troubleshooting</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#audit" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Audit</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">Sign in to applications with Werbot</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>An application behind Werbot can let people sign in with their Werbot account. They do not need a second password, and the application learns who they are and which teams or role they have. Werbot is then the identity provider (IdP) of the application, and the two talk OpenID Connect (OIDC).</p>
+<p>This page is for web applications that you publish as a <code dir="auto">site</code> resource (<a href="/apps/">apps.md</a>). To let people open the Google Cloud console or the Azure portal with their Werbot account, read <a href="/idp-consoles/">idp-consoles.md</a>. To let people sign in to Werbot itself with Google, Okta or Keycloak, read <a href="/sso/">sso.md</a>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="terms">Terms</h2><a class="sl-anchor-link" href="#terms"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Terms”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Issuer</td>
+<td>The address of Werbot, exactly as in <code dir="auto">WERBOT_PUBLIC_URL</code>. The application uses it to find Werbot and to check who signed a token. A new <code dir="auto">WERBOT_PUBLIC_URL</code> is a new issuer: set up every application again. One that stores the issuer with its accounts treats everybody as a new person.</td>
+</tr>
+<tr>
+<td>Discovery URL</td>
+<td><code dir="auto">&lt;issuer&gt;/.well-known/openid-configuration</code>. A document with all the other addresses. Many applications read it themselves.</td>
+</tr>
+<tr>
+<td>Client</td>
+<td>The entry in Werbot for one application. It has a client ID (starts with <code dir="auto">wapp_</code>) and a client secret (starts with <code dir="auto">wsec_</code>).</td>
+</tr>
+<tr>
+<td>Redirect URI</td>
+<td>The page of the application that Werbot sends people back to after they sign in. Applications also call it callback URL.</td>
+</tr>
+<tr>
+<td>ID token</td>
+<td>A signed note from Werbot to the application: this is the person, these are their groups.</td>
+</tr>
+<tr>
+<td>Claim</td>
+<td>One value in the ID token, for example <code dir="auto">email</code>.</td>
+</tr>
+<tr>
+<td>PKCE</td>
+<td>An extra check that a stolen sign-in code cannot be used by somebody else.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="before-you-start">Before you start</h2><a class="sl-anchor-link" href="#before-you-start"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Before you start”</span></a></div>
+<ul>
+<li>You are an owner or an admin. If you have a second factor, Werbot asks for it before a change (<a href="/mfa/#fresh-mfa-for-admin-actions">mfa.md</a>).</li>
+<li><code dir="auto">WERBOT_PUBLIC_URL</code> is an <code dir="auto">https://</code> address. The server of the application must reach it and trust its certificate, because it fetches the tokens there. The browsers of your users must reach <code dir="auto">WERBOT_PUBLIC_URL</code> and <code dir="auto">WERBOT_WEB_URL</code>.</li>
+<li>The clock of the application’s server is right. The tokens are valid for five minutes, so a wrong clock breaks the sign-in.</li>
+<li>The application keeps one local administrator account. You need it when the sign-in settings are wrong.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="set-up-an-application">Set up an application</h2><a class="sl-anchor-link" href="#set-up-an-application"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Set up an application”</span></a></div>
+<ol>
+<li><strong>Apps domain.</strong> Give the gateway pool an apps domain, for example <code dir="auto">apps.example.com</code>, with its certificate (<a href="/apps/#apps-domain">apps.md</a>). Without it there is no client: Werbot answers <code dir="auto">apps domain is not configured</code>.</li>
+<li><strong>Resource.</strong> Create a resource of type <code dir="auto">site</code> in that pool. It needs the address of the application as the gateway reaches it (<code dir="auto">upstream</code>) and a name that can be its subdomain; the fields are explained in <a href="/apps/#add-an-application">apps.md</a>. Pick the preset of your application if there is one: <code dir="auto">argocd</code>, <code dir="auto">grafana-oauth</code>, <code dir="auto">harbor</code>, <code dir="auto">portainer-oidc</code> or <code dir="auto">rancher-oidc</code> (<a href="/apps-presets/#choose-a-preset">apps-presets.md</a>). Any other application that speaks OIDC works without a preset.</li>
+<li><strong>Access.</strong> Give yourself and the people or their teams a binding to the resource on its <strong>Access</strong> tab. Only people with a binding or a grant can sign in, and an owner or admin has no access without one either.</li>
+<li><strong>Open it once.</strong> Open the application from the dashboard and check that it loads. Fix this first: the sign-in comes back through the same address.</li>
+<li><strong>Client.</strong> Open the resource, tab <strong>Settings</strong>, card <strong>Sign in with Werbot</strong>, and press <strong>Create OIDC client</strong>. A dialog shows the client secret. Copy it now, because Werbot never shows it again.</li>
+<li><strong>Redirect address.</strong> Look at <strong>Redirect URIs</strong> on the card. With a preset the right address is already there. Without one Werbot fills in only the start page of the application: replace it with the callback address from the application’s documentation and press <strong>Save</strong>.</li>
+<li><strong>Application.</strong> Enter the values below in the OIDC (or OAuth) settings of the application. Some applications have a form for them, others a configuration file. The page about OIDC in the application’s own documentation names the place; for the five presets the words to search for are <a href="#applications">below</a>.</li>
+<li><strong>Test.</strong> Open the application in a private browser window, sign in to Werbot, then use the application’s button for the new sign-in.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>The application asks for</th>
+<th>Enter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Issuer, provider URL, OIDC endpoint</td>
+<td><strong>Issuer</strong> from the card</td>
+</tr>
+<tr>
+<td>Discovery URL, well-known URL</td>
+<td><strong>Discovery URL</strong> from the card</td>
+</tr>
+<tr>
+<td>Client ID</td>
+<td><strong>Client ID</strong> from the card</td>
+</tr>
+<tr>
+<td>Client secret</td>
+<td>The secret from the dialog</td>
+</tr>
+<tr>
+<td>Scopes</td>
+<td><code dir="auto">openid email profile groups</code></td>
+</tr>
+<tr>
+<td>The claim for the account: user identifier, user name</td>
+<td><code dir="auto">sub</code>, not <code dir="auto">email</code> or <code dir="auto">name</code> (<a href="#which-account-a-person-gets">why</a>)</td>
+</tr>
+<tr>
+<td>Redirect URL, callback URL</td>
+<td>The same address as in <strong>Redirect URIs</strong></td>
+</tr>
+<tr>
+<td>PKCE</td>
+<td>On, method <code dir="auto">S256</code></td>
+</tr>
+<tr>
+<td>Authorization URL</td>
+<td><code dir="auto">&lt;issuer&gt;/oauth/authorize</code></td>
+</tr>
+<tr>
+<td>Token URL</td>
+<td><code dir="auto">&lt;issuer&gt;/oauth/token</code></td>
+</tr>
+<tr>
+<td>Userinfo URL, sometimes API or resource URL</td>
+<td><code dir="auto">&lt;issuer&gt;/oauth/userinfo</code></td>
+</tr>
+<tr>
+<td>Keys, JWKS URL</td>
+<td><code dir="auto">&lt;issuer&gt;/oauth/keys</code></td>
+</tr>
+<tr>
+<td>Signature algorithm</td>
+<td><code dir="auto">ES256</code></td>
+</tr>
+<tr>
+<td>How the client sends its secret</td>
+<td><code dir="auto">client_secret_basic</code> or <code dir="auto">client_secret_post</code></td>
+</tr>
+</tbody>
+</table>
+<p>The last six rows matter only when the application does not read the discovery document. The API has the same functions: <code dir="auto">GetOIDCClient</code>, <code dir="auto">SetOIDCClient</code>, <code dir="auto">RotateOIDCSecret</code> and <code dir="auto">DeleteOIDCClient</code> of <code dir="auto">AppService</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="redirect-addresses">Redirect addresses</h3><a class="sl-anchor-link" href="#redirect-addresses"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Redirect addresses”</span></a></div>
+<p>Werbot sends a sign-in only to an address from the list, compared character by character. <code dir="auto">https://wiki.apps.example.com/callback</code> and <code dir="auto">https://wiki.apps.example.com/callback/</code> are two different addresses.</p>
+<ul>
+<li>An address starts with the address of the application, <code dir="auto">https://&lt;slug&gt;.&lt;apps domain&gt;/</code>. Another host is refused.</li>
+<li>It has no <code dir="auto">?</code>, no <code dir="auto">#</code> and no user name. It is not under <code dir="auto">/.werbot</code>, which belongs to the gateway.</li>
+<li>One client has 1 to 10 addresses.</li>
+</ul>
+<p>The list does not follow a change of the application’s address. The sign-in then stops until you enter the new addresses on the card and in the application. The address changes when you change one of these:</p>
+<ul>
+<li>the subdomain of the resource</li>
+<li>the name of the resource, when its subdomain is empty</li>
+<li>the gateway pool of the resource</li>
+<li>the apps domain of the pool</li>
+</ul>
+<p>Werbot does this on purpose: the old address may belong to another application by then.</p>
+<p>A new preset does not change the list either. If the new preset has another redirect path, enter it on the card.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="pkce">PKCE</h3><a class="sl-anchor-link" href="#pkce"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “PKCE”</span></a></div>
+<p><strong>Require PKCE (S256)</strong> is on for a new client. Leave it on. Then a code that leaks on its way is useless without a value that only the application knows.</p>
+<p>Switch it off only when the application cannot do PKCE. You notice that by the error <code dir="auto">invalid_request</code> with the text <code dir="auto">PKCE S256 required</code>. Without PKCE a sign-in still needs the client secret and an exact redirect address. The resource then shows the badge <strong>PKCE off</strong>, and the change is in the audit log.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="change-the-client-secret">Change the client secret</h2><a class="sl-anchor-link" href="#change-the-client-secret"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Change the client secret”</span></a></div>
+<p>The old secret stops working at the moment you rotate it. There is no time when both work. Until the application has the new one, nobody can start a new sign-in there. People who are already signed in to the application keep working.</p>
+<ol>
+<li>Choose a quiet moment. Sign in to the application as an administrator, if needed with the local account, and open its OIDC settings.</li>
+<li>Find out how the application takes the new value: by saving a form, or by a change of a file and a restart.</li>
+<li>In Werbot press <strong>Rotate secret</strong> on the card and confirm. Copy the new secret from the dialog.</li>
+<li>Enter it in the application at once and save, or restart it.</li>
+<li>Test the sign-in in a private window.</li>
+</ol>
+<p>If you lose the new secret before you have entered it, rotate again. Rotate at once when a secret has leaked.</p>
+<p><strong>Delete client</strong> ends the sign-in through Werbot for this application. A new client gets another client ID, so you have to enter both values again.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-the-application-receives">What the application receives</h2><a class="sl-anchor-link" href="#what-the-application-receives"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What the application receives”</span></a></div>
+<p>The ID token and the userinfo answer say the same about the person, whatever scopes the application asked for:</p>
+<table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">sub</code></td>
+<td>The Werbot user id. It never changes. Use it as the key of the account.</td>
+</tr>
+<tr>
+<td><code dir="auto">email</code>, <code dir="auto">name</code></td>
+<td>What the person wrote in their Werbot profile. Werbot does not check a new email. Never use them to decide who somebody is or what they may do (<a href="#which-account-a-person-gets">why</a>).</td>
+</tr>
+<tr>
+<td><code dir="auto">groups</code></td>
+<td>A list of team names, or the role (<a href="#groups-and-roles">below</a>).</td>
+</tr>
+<tr>
+<td><code dir="auto">org_id</code></td>
+<td>The id of the organization that owns the resource.</td>
+</tr>
+</tbody>
+</table>
+<p>The ID token also has <code dir="auto">iss</code> (the issuer), <code dir="auto">aud</code> (the client ID), <code dir="auto">iat</code>, <code dir="auto">exp</code> (five minutes later) and <code dir="auto">nonce</code> when the application sent one.</p>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">openid</code></td>
+<td>Required. Without it the application gets <code dir="auto">invalid_scope</code>, and <code dir="auto">invalid_request</code> when it sends no scope at all.</td>
+</tr>
+<tr>
+<td><code dir="auto">email</code>, <code dir="auto">profile</code>, <code dir="auto">groups</code></td>
+<td>Accepted. They do not change the claims: all of them are always sent.</td>
+</tr>
+<tr>
+<td><code dir="auto">offline_access</code></td>
+<td>Dropped without an error. There is no refresh token.</td>
+</tr>
+<tr>
+<td>Any other</td>
+<td>Ignored.</td>
+</tr>
+</tbody>
+</table>
+<p>Werbot does not send <code dir="auto">email_verified</code>, <code dir="auto">preferred_username</code> or <code dir="auto">auth_time</code>. An application that insists on one of them is not supported. Do not go by the lists in the discovery document here: it names these three claims and the scope <code dir="auto">offline_access</code>, which Werbot does not provide, and it leaves out the scope <code dir="auto">groups</code>, which works.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="which-account-a-person-gets">Which account a person gets</h3><a class="sl-anchor-link" href="#which-account-a-person-gets"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Which account a person gets”</span></a></div>
+<p>The application must recognize people by <code dir="auto">sub</code>. People change their name and email themselves in their Werbot profile. Werbot does not check that a new email belongs to them, it only refuses one that another Werbot user has. The application cannot see this, because Werbot sends no <code dir="auto">email_verified</code>.</p>
+<p>If the application finds accounts by email, a member can take an address that no Werbot user has and reach the account with that address in the application. This can be its local administrator. Rights that the application gives to an email or a name are open in the same way.</p>
+<ul>
+<li>Set the key of the account to <code dir="auto">sub</code>.</li>
+<li>Turn off any setting that finds or links existing accounts by email.</li>
+<li>Give rights by <code dir="auto">groups</code>, not by email or name.</li>
+<li>Do not connect an application that can recognize people only by email or name.</li>
+</ul>
+<p>What to look for in the five applications is <a href="#applications">below</a>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="groups-and-roles">Groups and roles</h3><a class="sl-anchor-link" href="#groups-and-roles"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Groups and roles”</span></a></div>
+<p>What <code dir="auto">groups</code> holds depends on the preset and on the role rules of the resource (tab <strong>Settings</strong>, <strong>Role rules</strong>, <a href="/apps-presets/#roles">apps-presets.md</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th><code dir="auto">groups</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No preset, or a preset without OIDC sign-in</td>
+<td>The names of the person’s teams in the organization.</td>
+</tr>
+<tr>
+<td>One of the five OIDC presets, no role rules</td>
+<td>The same team names.</td>
+</tr>
+<tr>
+<td>An OIDC preset with role rules, one names a team of the person</td>
+<td>A list with one entry: the role of the first rule that matches. No team names.</td>
+</tr>
+<tr>
+<td>An OIDC preset with role rules, none matches</td>
+<td>An empty list.</td>
+</tr>
+</tbody>
+</table>
+<p>Werbot sends the name of a role as you typed it. What that name may do is set in the application.</p>
+<ul>
+<li>Without role rules a team named like a role of the application, for example <code dir="auto">Admin</code>, can give that role there. Use role rules, or keep such names out of your teams.</li>
+<li>A change of teams or role rules reaches the application at the person’s next sign-in there. The gateway does not end the session for it.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-a-sign-in-checks">What a sign-in checks</h2><a class="sl-anchor-link" href="#what-a-sign-in-checks"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What a sign-in checks”</span></a></div>
+<p>Werbot shows no consent page. When the person is signed in to Werbot and may open the application, the sign-in finishes by itself. When they are not signed in to Werbot, they sign in first and then continue. Somebody who has to set up a second factor at that point starts again from the application afterwards. The whole sign-in has to finish within 10 minutes.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Does it apply?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Membership, disabled members</td>
+<td>Yes, at each step: at the start, when the application fetches the tokens and when it reads userinfo.</td>
+</tr>
+<tr>
+<td>Bindings, grants, locks, network, country and schedule rules, custom policies</td>
+<td>Yes, when the sign-in is approved.</td>
+</tr>
+<tr>
+<td>Access requests</td>
+<td>A person without a binding or a grant is refused. The sign-in does not create a request: ask for access in Werbot first (<a href="/jit/#access-requests">jit.md</a>).</td>
+</tr>
+<tr>
+<td><a href="/mfa/#mfa-rules">MFA rules</a></td>
+<td>Only when the gateway opens the person’s session at the application, as for any visit (<a href="/apps/#sign-in">apps.md</a>). When the factor of the Werbot session is older than the rule allows, or too weak, the gateway answers <code dir="auto">403</code>. A gateway session that is already open is not asked again until it ends (1 hour without requests, or the maximum duration of the resource). A new sign-in to the application passes through it, even when the factor has become too old.</td>
+</tr>
+<tr>
+<td>Command rules, approvals, masking, query log, session limits</td>
+<td>Yes, by the gateway, for every request to the application as before.</td>
+</tr>
+<tr>
+<td>AI agents, CLI tokens</td>
+<td>They cannot sign in to an application this way. It takes a browser session.</td>
+</tr>
+</tbody>
+</table>
+<p>A person without access normally does not get as far as the application, because the gateway stops them first. If they do, the application receives the error <code dir="auto">access_denied</code>. A disabled member gets no code and no token.</p>
+<p>The tokens are for the application only. The API of Werbot and its MCP endpoint refuse them.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-a-sign-in-does-not-do">What a sign-in does not do</h2><a class="sl-anchor-link" href="#what-a-sign-in-does-not-do"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What a sign-in does not do”</span></a></div>
+<ul>
+<li><strong>It does not end the application’s own session.</strong> After the sign-in the application keeps its own session, often for days. Werbot cannot end that session. When you take access away, the gateway refuses that person’s requests to the application’s Werbot address, so they cannot use the old session there. It still works for anybody who can reach the application past the gateway. So let the application accept connections from the gateways only, and set a short session time in the application.</li>
+<li><strong>It does not remove the account.</strong> The account in the application stays, with its API keys and personal tokens. Remove them there when somebody leaves.</li>
+<li><strong>The tokens live five minutes and are not renewed.</strong> There is no refresh token. An application that uses the ID token as its session asks for a new sign-in every five minutes. Revoking a token at <code dir="auto">/oauth/revoke</code> has no effect.</li>
+<li><strong>Userinfo works for up to five minutes after access has ended.</strong> With a token it already has, the application can read the claims of a person who lost only the binding. For a disabled or removed member userinfo is refused at once.</li>
+<li><strong>There is no common logout.</strong> Signing out of Werbot does not sign the person out of the application, and the other way round. On a shared computer sign out of the application too. Otherwise the next person who may open it continues there as you, and the query log of Werbot names them, not you.</li>
+<li><strong>It does not ask again.</strong> <code dir="auto">prompt=login</code> and <code dir="auto">max_age</code> have no effect.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-the-application-must-do-itself">What the application must do itself</h2><a class="sl-anchor-link" href="#what-the-application-must-do-itself"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What the application must do itself”</span></a></div>
+<p>Any web page can start a sign-in to your application, and it ends without a click when the person is signed in to Werbot and has access. Every web sign-in without a consent page works like this. The application protects its users with the parameter <code dir="auto">state</code>:</p>
+<ul>
+<li>The application must create a new <code dir="auto">state</code> for each sign-in, tie it to the browser that started it (usually with a cookie), and refuse an answer with another <code dir="auto">state</code>. PKCE and <code dir="auto">nonce</code> do not replace this. Without it a person can end up in somebody else’s account, or their sign-in can complete one that another person began.</li>
+<li>Check this when you write the client yourself or use a plugin that you do not know.</li>
+</ul>
+<p>Werbot gives the code only to the browser that approved the sign-in. For this the address <code dir="auto">/oauth/authorize/callback</code> carries a value named <code dir="auto">proof</code>:</p>
+<ul>
+<li>Do not copy or share an address with <code dir="auto">proof</code> in it.</li>
+<li>A proxy or load balancer that logs full URLs records the <code dir="auto">proof</code>, and the <code dir="auto">code</code> on the way to the application. Turn off the logging of the query for <code dir="auto">/oauth/authorize/callback</code> and for the redirect addresses of your applications.</li>
+<li>When the gateway session ends during a sign-in, the <code dir="auto">code</code> also passes through <code dir="auto">/apps/&lt;id&gt;/open</code> on the address of Werbot, and through <code dir="auto">/.werbot/login</code> and <code dir="auto">/.werbot/callback</code> on the address of the application. Turn off the logging of the query there too. The code alone opens nothing without the client secret.</li>
+<li>The logs and the query log of Werbot do not contain these values.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="applications">Applications</h2><a class="sl-anchor-link" href="#applications"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Applications”</span></a></div>
+<p>The settings below come from the documentation of the applications. We have not tried these applications with Werbot, so test the sign-in on your version. “Not verified by us” marks what we could not confirm in the documentation either. The common values are in the <a href="#set-up-an-application">table above</a>. Where each application keeps these settings is in its own documentation: search there for the words in the second column.</p>
+<table>
+<thead>
+<tr>
+<th>Preset</th>
+<th>Search for</th>
+<th>Redirect path</th>
+<th>PKCE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">argocd</code></td>
+<td>“Argo CD OIDC”, <code dir="auto">enablePKCEAuthentication</code></td>
+<td><code dir="auto">/auth/callback</code></td>
+<td>Argo CD 3.1 or later</td>
+</tr>
+<tr>
+<td><code dir="auto">grafana-oauth</code></td>
+<td>“Grafana Generic OAuth”</td>
+<td><code dir="auto">/login/generic_oauth</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code dir="auto">harbor</code></td>
+<td>“Harbor OIDC”</td>
+<td><code dir="auto">/c/oidc/callback</code></td>
+<td>Harbor 2.13 or later</td>
+</tr>
+<tr>
+<td><code dir="auto">portainer-oidc</code></td>
+<td>“Portainer OAuth”, “Resource URL”</td>
+<td><code dir="auto">/</code></td>
+<td>we found no sign of support; not verified by us</td>
+</tr>
+<tr>
+<td><code dir="auto">rancher-oidc</code></td>
+<td>“Rancher OIDC”, “Enable PKCE (S256)”</td>
+<td><code dir="auto">/verify-auth</code></td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="argo-cd">Argo CD</h3><a class="sl-anchor-link" href="#argo-cd"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Argo CD”</span></a></div>
+<ul>
+<li>Set <code dir="auto">url</code> to the address of the application, <code dir="auto">https://&lt;slug&gt;.&lt;apps domain&gt;</code>.</li>
+<li>From version 3.1 set <code dir="auto">enablePKCEAuthentication</code>. For an older version leave it off and switch <strong>Require PKCE</strong> off on the card.</li>
+<li>Give the groups rights in the RBAC settings of Argo CD. A person whose group has no rule gets only <code dir="auto">policy.default</code>, which means no access while that is empty.</li>
+<li>The setting <code dir="auto">scopes</code> in the RBAC settings names the claims that can give rights. Keep <code dir="auto">groups</code> there, without <code dir="auto">email</code> and <code dir="auto">name</code>. Not verified by us.</li>
+<li>Argo CD uses the ID token as its session. People may therefore have to sign in again every five minutes. Not verified by us: test this before you announce the new sign-in.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="grafana">Grafana</h3><a class="sl-anchor-link" href="#grafana"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Grafana”</span></a></div>
+<ul>
+<li>Use Generic OAuth. Set <code dir="auto">root_url</code> to the address of the application and <code dir="auto">use_pkce</code> to <code dir="auto">true</code>.</li>
+<li>Role rules have no effect until Grafana reads the role: set <code dir="auto">role_attribute_path</code> to an expression over <code dir="auto">groups</code>.</li>
+<li>A person without a matching group gets the role in <code dir="auto">auto_assign_org_role</code>. With <code dir="auto">role_attribute_strict = true</code> Grafana refuses the sign-in instead.</li>
+<li>Keep the search for accounts by email off (<code dir="auto">oauth_allow_insecure_email_lookup</code>). Not verified by us.</li>
+<li>Do not use <code dir="auto">email</code> or <code dir="auto">name</code> in <code dir="auto">role_attribute_path</code>.</li>
+</ul>
+<p>If you want only the role and no sign-in button, the preset <code dir="auto">grafana</code> with a signed header is simpler (<a href="/apps-presets/#set-up-the-application">apps-presets.md</a>).</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="harbor">Harbor</h3><a class="sl-anchor-link" href="#harbor"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Harbor”</span></a></div>
+<ul>
+<li>Write the scopes with commas: <code dir="auto">openid,email,profile,groups</code>. The groups claim is <code dir="auto">groups</code>.</li>
+<li>Harbor uses PKCE by itself from version 2.13. For an older version switch <strong>Require PKCE</strong> off on the card.</li>
+<li>Set the claim for the user name (“Username Claim”) to <code dir="auto">sub</code>. Not verified by us.</li>
+<li>The group filter of Harbor does not keep anybody out. Use the binding in Werbot for that.</li>
+<li>The CLI secret that Harbor gives people for <code dir="auto">docker</code> and <code dir="auto">helm</code> stops working together with the ID token, after five minutes. Use robot accounts there.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="portainer">Portainer</h3><a class="sl-anchor-link" href="#portainer"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Portainer”</span></a></div>
+<ul>
+<li>The preset is marked for Portainer Business. Whether the free edition is enough is not verified by us.</li>
+<li><strong>Resource URL</strong> is the userinfo URL. Portainer reads the person from it.</li>
+<li>Set the claim that identifies the user (“User identifier”) to <code dir="auto">sub</code>. Not verified by us.</li>
+<li>Type <strong>Redirect URL</strong> exactly as it is on the card, with the <code dir="auto">/</code> at the end.</li>
+<li>Start with PKCE on. When the sign-in fails with <code dir="auto">PKCE S256 required</code>, switch <strong>Require PKCE</strong> off on the card.</li>
+<li>Whether a new person gets an account, and in which team, is set in Portainer.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="rancher">Rancher</h3><a class="sl-anchor-link" href="#rancher"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Rancher”</span></a></div>
+<ul>
+<li>Turn on <strong>Enable PKCE (S256)</strong>.</li>
+<li>Look for settings that choose the claim for the user name or the email, and do not let them decide which account a person gets. Give rights to groups. Not verified by us.</li>
+<li>Who gets in without a matching group depends on the site access setting of Rancher. Not verified by us.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="troubleshooting">Troubleshooting</h2><a class="sl-anchor-link" href="#troubleshooting"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Troubleshooting”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>Cause and fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A page with <code dir="auto">invalid client_id or redirect_uri</code></td>
+<td>The client ID is wrong, the client was deleted, or the redirect address is not on the card character by character. It also appears after a change of the application’s address: enter the new addresses.</td>
+</tr>
+<tr>
+<td><code dir="auto">redirect_uri must start with …</code> when you save the card</td>
+<td>An address is not on the application’s current address.</td>
+</tr>
+<tr>
+<td><code dir="auto">apps domain is not configured</code>, or a message that the pool has no apps domain</td>
+<td>Set the apps domain of the pool first.</td>
+</tr>
+<tr>
+<td><strong>This sign-in has expired</strong></td>
+<td>More than 10 minutes passed, or the page was opened twice. Start again from the application.</td>
+</tr>
+<tr>
+<td><strong>The address of this application has changed in Werbot</strong></td>
+<td>It changed during the sign-in. Enter the <a href="#redirect-addresses">new redirect addresses</a> and start again from the application.</td>
+</tr>
+<tr>
+<td><code dir="auto">invalid_request</code>, <code dir="auto">PKCE S256 required</code></td>
+<td>The application sent no PKCE value. Turn PKCE on there, or <a href="#pkce">off on the card</a>.</td>
+</tr>
+<tr>
+<td><code dir="auto">invalid_scope</code>, or <code dir="auto">invalid_request</code> without the text about PKCE</td>
+<td>The scope <code dir="auto">openid</code> is missing, or the application sends no scope at all. Enter <code dir="auto">openid email profile groups</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">invalid_client</code></td>
+<td>The secret is wrong or was rotated. Enter the current one, or rotate again.</td>
+</tr>
+<tr>
+<td><code dir="auto">invalid_grant</code></td>
+<td>The code was used twice or is too old, or the person was disabled in the meantime. Start again.</td>
+</tr>
+<tr>
+<td><code dir="auto">invalid_target</code></td>
+<td>The application sends the parameter <code dir="auto">resource</code>. Turn it off there.</td>
+</tr>
+<tr>
+<td><code dir="auto">access_denied</code></td>
+<td>The person may not open the resource. Check the binding, locks and rules.</td>
+</tr>
+<tr>
+<td><code dir="auto">403</code> from the gateway when the application opens or on the way back</td>
+<td>Usually an MFA rule. The person steps up in Werbot and opens the application again.</td>
+</tr>
+<tr>
+<td><code dir="auto">405</code> from <code dir="auto">/oauth/token</code></td>
+<td>The application asks for the tokens with <code dir="auto">GET</code>. Werbot answers only <code dir="auto">POST</code> there, because a <code dir="auto">GET</code> puts the client secret into the address. Change the method in the application.</td>
+</tr>
+<tr>
+<td><code dir="auto">429</code> from <code dir="auto">/oauth/token</code></td>
+<td>One address may send 60 token requests a minute, and all people of an application come from the address of its server. Wait a minute. This can happen when everybody signs in at the same time.</td>
+</tr>
+<tr>
+<td>The application says that the token has expired or is not valid yet</td>
+<td>The clock of its server is wrong.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="audit">Audit</h2><a class="sl-anchor-link" href="#audit"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Audit”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>When</th>
+<th>Data</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">idp.oidc.login</code></td>
+<td>A sign-in was approved</td>
+<td><code dir="auto">client_id</code>, <code dir="auto">resource_id</code></td>
+</tr>
+<tr>
+<td><code dir="auto">idp.client.create</code>, <code dir="auto">idp.client.update</code></td>
+<td>A client was created or changed</td>
+<td><code dir="auto">client_id</code>, <code dir="auto">resource_id</code>, <code dir="auto">pkce</code>, <code dir="auto">redirect_uris</code></td>
+</tr>
+<tr>
+<td><code dir="auto">idp.client.rotate_secret</code>, <code dir="auto">idp.client.delete</code></td>
+<td>A secret was rotated, a client deleted</td>
+<td><code dir="auto">client_id</code>, <code dir="auto">resource_id</code></td>
+</tr>
+</tbody>
+</table>
+<p>No event contains a secret, a code or a token. A refused sign-in writes no event.</p>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"><a href="https://github.com/werbot/werbot/blob/main/docs/idp.md" class="sl-flex print:hidden astro-qlekgd3o"><svg aria-hidden="true" class="astro-qlekgd3o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/usage/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">Usage and plan limits</span></span></a><a href="/idp-consoles/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">Open cloud consoles with Werbot</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

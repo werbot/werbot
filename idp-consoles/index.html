@@ -1,0 +1,455 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Open cloud consoles with Werbot | Werbot</title><link rel="canonical" href="https://docs.werbot.com/idp-consoles/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.8"/><meta name="generator" content="Starlight v0.42.10"/><meta property="og:title" content="Open cloud consoles with Werbot"/><meta property="og:type" content="article"/><meta property="og:url" content="https://docs.werbot.com/idp-consoles/"/><meta property="og:locale" content="en"/><meta property="og:site_name" content="Werbot"/><meta name="twitter:card" content="summary_large_image"/><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.BABrjbrQ.css"><script type="module" src="/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/" class="site-title sl-flex astro-6rvad3va"><span class="astro-6rvad3va" translate="no">Werbot</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.CEQMXGVG.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"><a href="https://github.com/werbot/werbot" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="1km8lta" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/install/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Install</span></a></li><li class="astro-rmhv4bp6"><a href="/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/upgrading/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Upgrading</span></a></li><li class="astro-rmhv4bp6"><a href="/api-stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API stability</span></a></li><li class="astro-rmhv4bp6"><a href="/sdk/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Go SDK</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Access</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/jit/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Just-in-time access</span></a></li><li class="astro-rmhv4bp6"><a href="/policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Command policies</span></a></li><li class="astro-rmhv4bp6"><a href="/ssh-hardening/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Hardening SSH targets</span></a></li><li class="astro-rmhv4bp6"><a href="/ssh-ca/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SSH CA for targets</span></a></li><li class="astro-rmhv4bp6"><a href="/mfa/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Multi-factor authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/llm/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Command explanations (LLM)</span></a></li><li class="astro-rmhv4bp6"><a href="/sso/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Single sign-on (OpenID Connect)</span></a></li><li class="astro-rmhv4bp6"><a href="/organizations/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Organizations</span></a></li><li class="astro-rmhv4bp6"><a href="/msp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Organizations of an MSP</span></a></li><li class="astro-rmhv4bp6"><a href="/support-access/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Support access</span></a></li><li class="astro-rmhv4bp6"><a href="/usage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Usage and plan limits</span></a></li><li class="astro-rmhv4bp6"><a href="/idp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sign in to applications with Werbot</span></a></li><li class="astro-rmhv4bp6"><a href="/idp-consoles/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Open cloud consoles with Werbot</span></a></li><li class="astro-rmhv4bp6"><a href="/cli/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">werbot CLI</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Agents</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/agents/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">AI agents</span></a></li><li class="astro-rmhv4bp6"><a href="/mcp-remote/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Remote MCP</span></a></li><li class="astro-rmhv4bp6"><a href="/mcp-proxy/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">MCP proxy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Sessions</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/web-terminal/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Web terminal, live view and terminate</span></a></li><li class="astro-rmhv4bp6"><a href="/connect/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">werbot connect</span></a></li><li class="astro-rmhv4bp6"><a href="/apps/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Web applications</span></a></li><li class="astro-rmhv4bp6"><a href="/apps-presets/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Application presets</span></a></li><li class="astro-rmhv4bp6"><a href="/sftp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SFTP and SCP</span></a></li><li class="astro-rmhv4bp6"><a href="/databases/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Databases</span></a></li><li class="astro-rmhv4bp6"><a href="/redis/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Redis</span></a></li><li class="astro-rmhv4bp6"><a href="/mongodb/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">MongoDB</span></a></li><li class="astro-rmhv4bp6"><a href="/elasticsearch/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Elasticsearch</span></a></li><li class="astro-rmhv4bp6"><a href="/vnet/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">werbot connect --vnet</span></a></li><li class="astro-rmhv4bp6"><a href="/kubernetes/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Kubernetes clusters</span></a></li><li class="astro-rmhv4bp6"><a href="/kubernetes-sessions/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Kubernetes commands, copies and the journal</span></a></li><li class="astro-rmhv4bp6"><a href="/connectors/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connectors</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Operations</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/gateway/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Gateways</span></a></li><li class="astro-rmhv4bp6"><a href="/gateway-install/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Install a gateway</span></a></li><li class="astro-rmhv4bp6"><a href="/web/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Web UI</span></a></li><li class="astro-rmhv4bp6"><a href="/scaling/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Scaling and high availability</span></a></li><li class="astro-rmhv4bp6"><a href="/database-roles/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Database roles and row-level security</span></a></li><li class="astro-rmhv4bp6"><a href="/organization-data/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data of an organization</span></a></li><li class="astro-rmhv4bp6"><a href="/audit-export/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Audit export</span></a></li><li class="astro-rmhv4bp6"><a href="/vault/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Vault and OpenBao</span></a></li><li class="astro-rmhv4bp6"><a href="/failure-modes/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Failure modes</span></a></li><li class="astro-rmhv4bp6"><a href="/security/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Security</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Enterprise</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/enterprise/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Werbot Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/access-reviews/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Access reviews</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/ai/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">AI assistant</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/api-stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API stability</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/approval-chains/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Approval chains</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/chatops/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Chat approvals</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/compliance-reports/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Compliance reports</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/dynamic-db-users/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Dynamic database users</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/install/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Install</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/itsm/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Ticket systems</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/kms/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Key stores (KMS and HSM)</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/license/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">License</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/moderation/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moderated sessions</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/msp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">MSP</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/oncall/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">On-call</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/pii/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">PII masking</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/policy-simulation/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Policy simulation</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/rotation/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Password rotation</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/scim/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SCIM provisioning</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/secrets/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Secret stores</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/security/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Security</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/siem/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SIEM sinks</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/ssf/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Shared Signals</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/sso-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">LDAP and Active Directory</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/sso-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SAML</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/upgrading/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Upgrading</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/worm/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Recording retention (WORM)</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Cloud</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/cloud/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Overview</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/api-limits/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API limits</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/billing/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Billing</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/data-lifecycle/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Data lifecycle</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/plans/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Plans</span></a></li><li class="astro-rmhv4bp6"><a href="/cloud/signup/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Sign up</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Migration</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/migrate-from-boundary/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Migrate from HashiCorp Boundary</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Contributing</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/development/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Development</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"><a href="https://github.com/werbot/werbot" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#terms" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Terms</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#before-you-start" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Before you start</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#set-up-google-cloud" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Set up Google Cloud</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#set-up-azure" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Set up Azure</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-the-cloud-receives" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What the cloud receives</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#which-account-a-person-gets" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Which account a person gets</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#consoles-that-need-a-verified-email" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Consoles that need a verified email</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-opening-a-console-checks" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What opening a console checks</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-werbot-cannot-end" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What Werbot cannot end</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#change-the-signing-key" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Change the signing key</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#troubleshooting" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Troubleshooting</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#unknown-service-provider" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">unknown service provider</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#audit" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Audit</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#terms" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Terms</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#before-you-start" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Before you start</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#set-up-google-cloud" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Set up Google Cloud</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#set-up-azure" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Set up Azure</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-the-cloud-receives" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What the cloud receives</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#which-account-a-person-gets" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Which account a person gets</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#consoles-that-need-a-verified-email" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Consoles that need a verified email</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-opening-a-console-checks" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What opening a console checks</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#what-werbot-cannot-end" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">What Werbot cannot end</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#change-the-signing-key" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Change the signing key</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#troubleshooting" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Troubleshooting</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#unknown-service-provider" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">unknown service provider</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#audit" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Audit</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">Open cloud consoles with Werbot</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>People can open the Google Cloud console and the Azure portal from Werbot and are signed in there with their Werbot account. Werbot is the identity provider (IdP) of the cloud, and the two talk SAML 2.0. Who may open which console is decided in Werbot. What the person may do in the cloud is decided in the cloud.</p>
+<p>Applications that you publish through a gateway sign people in with OpenID Connect: <a href="/idp/">idp.md</a>. To let people sign in to Werbot itself with Google or Microsoft, read <a href="/sso/">sso.md</a>.</p>
+<p>We have not tried this page with a real cloud yet. The addresses and limits come from the documentation of Google and Microsoft. “Not verified by us” marks what we could not confirm there either. Test the sign-in with one account before you announce it.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="terms">Terms</h2><a class="sl-anchor-link" href="#terms"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Terms”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Console</td>
+<td>A resource of type <code dir="auto">gcp_console</code> or <code dir="auto">azure_portal</code>. It has no gateway, no credential and no recording: the browser goes to the cloud directly.</td>
+</tr>
+<tr>
+<td>Service provider (SP)</td>
+<td>The cloud, seen from Werbot.</td>
+</tr>
+<tr>
+<td>Entity ID</td>
+<td>The name of a side in SAML. Werbot has one for each organization, and each cloud has its own.</td>
+</tr>
+<tr>
+<td>ACS URL</td>
+<td>The address of the cloud that receives the sign-in.</td>
+</tr>
+<tr>
+<td>Assertion</td>
+<td>A signed note from Werbot to the cloud: this is the person, these are their groups.</td>
+</tr>
+<tr>
+<td>Metadata</td>
+<td>A public document with the entity ID, the sign-in URL and the signing certificate of your organization.</td>
+</tr>
+<tr>
+<td>RelayState</td>
+<td>A value that the cloud sends with a request and gets back unchanged.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="before-you-start">Before you start</h2><a class="sl-anchor-link" href="#before-you-start"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Before you start”</span></a></div>
+<ul>
+<li>You are an owner or an admin. Only an owner changes the signing key.</li>
+<li>With a second factor, Werbot asks for it when you create a console and when you change its addresses, NameID format, attributes or tenant. A new name or new labels need none (<a href="/mfa/#fresh-mfa-for-admin-actions">mfa.md</a>).</li>
+<li>For Azure every person needs a <a href="#consoles-that-need-a-verified-email">verified email</a> in Werbot. Without SMTP on the server many cannot get one.</li>
+<li><code dir="auto">WERBOT_PUBLIC_URL</code> is an <code dir="auto">https://</code> address that the browsers of your users reach. The SAML addresses are below it, at <code dir="auto">/saml/&lt;organization id&gt;/</code>. With a <a href="/web/">separate web UI</a> they still begin with <code dir="auto">WERBOT_PUBLIC_URL</code>, not with the address of the UI. <code dir="auto">werbot-server web</code> passes this path on to the server, so the load balancer of <code dir="auto">WERBOT_PUBLIC_URL</code> may send it to either of them.</li>
+<li>A new <code dir="auto">WERBOT_PUBLIC_URL</code> changes the entity ID and the sign-in URL. Set up every cloud again after such a change.</li>
+<li>The clock of the server is right. An assertion is valid from one minute before it is made until five minutes after.</li>
+<li>The cloud keeps an administrator who can sign in without Werbot.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="set-up-google-cloud">Set up Google Cloud</h2><a class="sl-anchor-link" href="#set-up-google-cloud"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Set up Google Cloud”</span></a></div>
+<p>Google calls this Workforce Identity Federation. You need a workforce identity pool with a SAML provider in it.</p>
+<ol>
+<li>
+<p><strong>Names.</strong> Choose the ID of the pool and the ID of the provider. The addresses of the provider follow from them:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SP entity ID</strong></td>
+<td><code dir="auto">https://iam.googleapis.com/locations/global/workforcePools/&lt;pool&gt;/providers/&lt;provider&gt;</code></td>
+</tr>
+<tr>
+<td><strong>ACS URL</strong></td>
+<td><code dir="auto">https://auth.cloud.google/signin-callback/locations/global/workforcePools/&lt;pool&gt;/providers/&lt;provider&gt;</code></td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p><strong>Resource.</strong> In Werbot create a resource of type <code dir="auto">gcp_console</code> and enter both addresses. Leave <strong>NameID format</strong> on <strong>Persistent (user ID)</strong> and <strong>Attributes</strong> empty: Werbot then sends <code dir="auto">email</code> and <code dir="auto">groups</code>.</p>
+</li>
+<li>
+<p><strong>Metadata.</strong> Open the resource, tab <strong>Settings</strong>, card <strong>SAML identity provider</strong>, and save the document behind <strong>Open metadata</strong>. The first look at this card makes the signing key. Before that the metadata address answers <code dir="auto">404</code>.</p>
+</li>
+<li>
+<p><strong>Provider.</strong> In Google Cloud create the pool and the SAML provider with the names from step 1, and give the provider the metadata. The form for this at Google is not verified by us.</p>
+</li>
+<li>
+<p><strong>Attribute mapping.</strong> Map <code dir="auto">google.subject</code> to <code dir="auto">assertion.subject</code>. This is the Werbot user ID, which never changes. Do not map it to the email (<a href="#which-account-a-person-gets">why</a>). Map <code dir="auto">google.groups</code> to <code dir="auto">assertion.attributes['groups']</code> if you give rights to groups. The two expressions are not verified by us.</p>
+</li>
+<li>
+<p><strong>Rights.</strong> Give roles in Google Cloud to the groups or persons of the pool. Without a role a person signs in and sees nothing. Not verified by us.</p>
+</li>
+<li>
+<p><strong>Access.</strong> In Werbot give people or teams a binding on the tab <strong>Access</strong> of the resource.</p>
+</li>
+<li>
+<p><strong>Test.</strong> Press <strong>Open console</strong> on the dashboard.</p>
+</li>
+</ol>
+<p>Google refuses a sign-in with more than 400 groups. Werbot sends all teams of the person. Some Google Cloud products do not work with such accounts; Google keeps a list. Not verified by us.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="set-up-azure">Set up Azure</h2><a class="sl-anchor-link" href="#set-up-azure"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Set up Azure”</span></a></div>
+<p>Microsoft calls this federation with a SAML identity provider for guests (B2B direct federation, in the external identities of Microsoft Entra ID). People use the portal as guests of your tenant.</p>
+<ol>
+<li>
+<p><strong>Resource.</strong> In Werbot create a resource of type <code dir="auto">azure_portal</code>. Enter the tenant ID, or a domain of the tenant, in <strong>Tenant ID or domain</strong>.</p>
+</li>
+<li>
+<p><strong>SP entity ID.</strong> With a tenant ID leave it empty: Werbot uses <code dir="auto">https://login.microsoftonline.com/&lt;tenant ID&gt;/</code>. With a domain you have to enter it. A federation that was set up long ago can still use <code dir="auto">urn:federation:MicrosoftOnline</code>; enter that value then. If Microsoft refuses the default for a new federation, try it too. Which of the two works is not verified by us.</p>
+</li>
+<li>
+<p><strong>ACS URL, attributes.</strong> Leave them empty. Werbot uses <code dir="auto">https://login.microsoftonline.com/login.srf</code> and sends the email as <code dir="auto">http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress</code>. Leave <strong>NameID format</strong> on <strong>Persistent (user ID)</strong>.</p>
+</li>
+<li>
+<p><strong>Federation.</strong> In Microsoft Entra ID add a SAML identity provider for the email domain of your people. Take the values from the card <strong>SAML identity provider</strong> of the resource, tab <strong>Settings</strong>. The names of the fields at Microsoft are not verified by us:</p>
+<table>
+<thead>
+<tr>
+<th>Microsoft asks for</th>
+<th>Enter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Issuer URI</td>
+<td><strong>Entity ID</strong></td>
+</tr>
+<tr>
+<td>Passive authentication endpoint</td>
+<td><strong>Sign-in URL</strong></td>
+</tr>
+<tr>
+<td>Certificate</td>
+<td><strong>Signing certificate</strong></td>
+</tr>
+<tr>
+<td>Metadata URL</td>
+<td><strong>Metadata URL</strong></td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p><strong>Guests.</strong> Invite each person as a guest with the email they have in Werbot, and give the guest rights in Azure. The email must be <a href="#consoles-that-need-a-verified-email">verified</a> in Werbot, or the console does not open. What else a guest has to do the first time is not verified by us.</p>
+</li>
+<li>
+<p><strong>Access.</strong> In Werbot give people or teams a binding on the tab <strong>Access</strong>. Read <a href="#which-account-a-person-gets">which account a person gets</a> first.</p>
+</li>
+<li>
+<p><strong>Test.</strong> Press <strong>Open console</strong> on the dashboard.</p>
+</li>
+</ol>
+<p>For Azure the button only opens <code dir="auto">https://portal.azure.com/&lt;tenant&gt;</code>. Microsoft then asks Werbot for the sign-in, and the browser comes back to Werbot for a moment. That the portal starts this by itself is not verified by us.</p>
+<p>When you change the tenant ID, the form clears an SP entity ID that names the old tenant. The API refuses such a change: send the field empty.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-the-cloud-receives">What the cloud receives</h2><a class="sl-anchor-link" href="#what-the-cloud-receives"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What the cloud receives”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NameID</td>
+<td>The Werbot user ID, with the formats <strong>Persistent</strong> and <strong>Unspecified</strong>. With <strong>Email address</strong> the email, and then the console opens only with a <a href="#consoles-that-need-a-verified-email">verified</a> one.</td>
+</tr>
+<tr>
+<td>Attributes</td>
+<td>The names you enter, one <code dir="auto">name = source</code> in a line, up to 16. Sources are <code dir="auto">email</code>, <code dir="auto">name</code>, <code dir="auto">groups</code> (the names of the person’s teams), <code dir="auto">user_id</code> and <code dir="auto">org_id</code>. An attribute without a value is left out. For Azure the <code dir="auto">emailaddress</code> claim takes only the source <code dir="auto">email</code>.</td>
+</tr>
+<tr>
+<td>Sign-in time (<code dir="auto">AuthnInstant</code>)</td>
+<td>When the person signed in to Werbot, not when they opened the console. A cloud with a limit for the age of a sign-in can refuse until the person signs out of Werbot and in again. Whether Google or Microsoft have such a limit is not verified by us.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Werbot signs the assertion, not the response around it, with RSA and SHA-256. It is not encrypted. That Google accepts this signature and the five minutes is not verified by us.</li>
+<li>The browser carries the assertion to the cloud in a form, never in an address.</li>
+<li>Werbot sends it only to the ACS URL of the resource. A request from the cloud cannot name another one.</li>
+<li><code dir="auto">ForceAuthn</code> in a request is ignored: Werbot does not ask the person to sign in again.</li>
+<li>There is no single logout.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="which-account-a-person-gets">Which account a person gets</h3><a class="sl-anchor-link" href="#which-account-a-person-gets"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Which account a person gets”</span></a></div>
+<p>The user ID never changes. The email and the name are what the person wrote in their Werbot profile. Nobody checks the name. Werbot refuses an email that another Werbot user has, and a changed email is unverified until the person proves it.</p>
+<ul>
+<li><strong>Both clouds:</strong> never send <code dir="auto">name</code> under an attribute by which the cloud recognizes a person. A member can write the email of another Werbot user into their name, the owner’s too. Werbot refuses this only for the <code dir="auto">emailaddress</code> claim of Azure. It cannot check other claim names, or the attribute mapping that you make at Google.</li>
+<li><strong>Google Cloud:</strong> use the user ID for <code dir="auto">google.subject</code>, and give rights to persons by it or to groups. Never use the email or the name for rights: with <strong>Persistent</strong> or <strong>Unspecified</strong> the console opens with an unverified email too and sends it in the attribute <code dir="auto">email</code>.</li>
+<li><strong>Azure:</strong> Werbot tells Microsoft the email, in the <code dir="auto">emailaddress</code> claim. How far Microsoft goes by it is not verified by us, so assume that the email alone decides which guest a person is. This is why the console opens only with a verified email. Werbot believes any email that a SAML or LDAP connector returns, so whoever manages that directory decides which guest a person is. A verification stays until the email changes: remove the member and the guest when somebody leaves. Give bindings, and rights to guests, only as far as people need them.</li>
+<li>A team name is a right too, when the cloud gives rights to it. Teams and their members are changed by owners and admins, and by the claims mapping or directory of your own IdP (<a href="/sso/#claims-mapping">sso.md</a>).</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="consoles-that-need-a-verified-email">Consoles that need a verified email</h3><a class="sl-anchor-link" href="#consoles-that-need-a-verified-email"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Consoles that need a verified email”</span></a></div>
+<p>An <code dir="auto">azure_portal</code> console needs one always, a <code dir="auto">gcp_console</code> only with the NameID format <strong>Email address</strong>. Without it the console does not open: <code dir="auto">your email is not verified: use "Forgot password?" on the sign-in page once, or sign in through an identity provider that verifies it</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Person</th>
+<th>Verified?</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accepted an invitation sent to this email with v1.2.0 or later</td>
+<td>Yes</td>
+<td>Nothing.</td>
+</tr>
+<tr>
+<td>Signs in through SAML or LDAP, or through an OpenID Connect provider that sends <code dir="auto">email_verified: true</code>, with the same email</td>
+<td>Yes, from that sign-in on</td>
+<td>Nothing.</td>
+</tr>
+<tr>
+<td>Has a password and is not verified: made the installation at the first setup, changed the email, or has an account from before v1.2.0</td>
+<td>No</td>
+<td>Use <strong>Forgot password?</strong> on the sign-in page once and set a password through the mail. This ends all browser and CLI sessions of the person.</td>
+</tr>
+<tr>
+<td>Has no password: created by SCIM or at the first sign-in through an identity provider</td>
+<td>Only by the sign-in above</td>
+<td>Sign in through a provider that vouches for the email. Such a person gets no reset mail. Microsoft Entra ID sends no <code dir="auto">email_verified</code> over OpenID Connect: use a SAML provider for it.</td>
+</tr>
+</tbody>
+</table>
+<p>Without SMTP the server sends no mail, so neither an invitation nor a reset can verify an email. Set up SMTP (<a href="/configuration/">configuration.md</a>) or a provider that vouches. There is no command and no button to mark an email as verified.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-opening-a-console-checks">What opening a console checks</h2><a class="sl-anchor-link" href="#what-opening-a-console-checks"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What opening a console checks”</span></a></div>
+<p>No gateway follows a console, so Werbot checks everything at the moment of opening. A person who is not signed in to Werbot signs in first and then continues.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Membership, bindings, grants, locks, custom policies (action <code dir="auto">gcp_console.connect</code> or <code dir="auto">azure_portal.connect</code>)</td>
+<td>The console opens only when they allow it. Otherwise it looks as if it did not exist. An owner or admin needs a binding too.</td>
+</tr>
+<tr>
+<td>Network, country and schedule rules of the resource</td>
+<td>They hold when the console opens, and only then: an open console goes on when the hours end. Set them on the tab <strong>Rules</strong> of the resource.</td>
+</tr>
+<tr>
+<td>Access requests</td>
+<td>Opening a console creates no request. Ask for access first (<a href="/jit/#access-requests">jit.md</a>).</td>
+</tr>
+<tr>
+<td><a href="/mfa/#mfa-rules">MFA rules</a></td>
+<td>The factor must belong to this browser session and be as fresh and strong as the rule says. Otherwise the step-up dialog opens and the console opens after it. A recovery code does not count. A rule for passkeys only needs a step-up with a passkey: a code from an app is refused.</td>
+</tr>
+<tr>
+<td>Required modules of Enterprise, for example session moderation</td>
+<td>They need a gateway session, which a console does not have. The console does not open: <code dir="auto">a required module cannot apply to a console</code>. Session moderation and personal data masking go by the resource and the person: a rule closes only the consoles it picks, for the people it covers. A masking rule for agents only closes none.</td>
+</tr>
+<tr>
+<td>Verified email</td>
+<td>Azure, and any console with the NameID format <strong>Email address</strong>: see <a href="#consoles-that-need-a-verified-email">above</a>.</td>
+</tr>
+<tr>
+<td>Command rules, approvals, masking, recording, session limits</td>
+<td>They have no effect. Use the audit log of the cloud to see what a person did there.</td>
+</tr>
+<tr>
+<td>CLI tokens, AI agents</td>
+<td>They cannot open a console. It takes a browser session. Not even a custom policy that permits it to an agent changes this; the agent then only sees the console in its list.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-werbot-cannot-end">What Werbot cannot end</h2><a class="sl-anchor-link" href="#what-werbot-cannot-end"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What Werbot cannot end”</span></a></div>
+<p>The cloud decides how long its session lasts. A lock, a grant that ends, a removed binding or a removed member stops the next opening. It does not end a console that is already open. Signing out of Werbot does not either.</p>
+<ul>
+<li>Set a short session in the cloud: the session duration of the workforce pool at Google, the sign-in frequency in Conditional Access at Microsoft. Both names are not verified by us.</li>
+<li>To cut somebody off at once, end their session or take away their rights in the cloud as well.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="change-the-signing-key">Change the signing key</h2><a class="sl-anchor-link" href="#change-the-signing-key"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Change the signing key”</span></a></div>
+<p>One key signs for all consoles of the organization. Its certificate is valid for ten years; the card shows the date. Change the key before that date, or when it may have leaked. Only an owner sees the buttons, and with a second factor Werbot asks for it (<a href="/mfa/#fresh-mfa-for-admin-actions">mfa.md</a>).</p>
+<ol>
+<li>Press <strong>New signing key</strong>. The card shows a <strong>Next certificate</strong>, and the metadata list both. The old key goes on signing, so nothing changes for users. If a next key was waiting already, the new one replaces it.</li>
+<li>Give the next certificate to every cloud: load the metadata again or add the certificate. Google takes up to three signing keys. Whether Microsoft takes two certificates at once is not verified by us. If it does not, do this step for Azure right before step 4.</li>
+<li>Compare the SHA-256 value on the card with the certificate that you gave to the cloud.</li>
+<li>Press <strong>Use the new key</strong>. The next key signs from now on.</li>
+<li>Open each console once, then remove the old certificate in the cloud.</li>
+</ol>
+<p>In step 4 Werbot promotes only the certificate that the card shows. When another owner has made a new key meanwhile, the card says <strong>Another next key took its place</strong> and changes nothing: start again at step 2 with the new certificate. The API works the same way: <code dir="auto">RotateSAMLKey</code> with <code dir="auto">promote</code> takes in <code dir="auto">next_cert_pem</code> the certificate that you read and gave to the clouds. Do not read it again just before the call. A mismatch is refused with <code dir="auto">another next key waits</code>.</p>
+<p>The old certificate leaves the metadata at once. A sign-in that Werbot signed just before can then be refused if the cloud reads the metadata again. Open the console again.</p>
+<p><strong>When a key has leaked,</strong> the change in Werbot alone does not help: the cloud accepts the old key until you remove its certificate there. Do all five steps without a pause. If you cannot, remove the old certificate in the cloud first; nobody can open the console until the new one is there. Begin at step 1 also when a next key is waiting already: it may have leaked too, and step 1 replaces it.</p>
+<p>The private keys are sealed with <code dir="auto">WERBOT_SECRET_KEY</code> in the database. No API returns them.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="troubleshooting">Troubleshooting</h2><a class="sl-anchor-link" href="#troubleshooting"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Troubleshooting”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>Cause and fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">404 page not found</code> at the metadata address</td>
+<td>The organization has no key yet, or the ID in the address is wrong. Open the card <strong>SAML identity provider</strong> once and copy the address from there.</td>
+</tr>
+<tr>
+<td><code dir="auto">unknown service provider</code> (404) when the sign-in starts in the cloud</td>
+<td>No console matches, or more than one: see <a href="#unknown-service-provider">below</a>.</td>
+</tr>
+<tr>
+<td><code dir="auto">invalid SAML request</code> (400)</td>
+<td>The request cannot be read, is larger than 64 KiB, or its RelayState is longer than 2048 bytes or not plain ASCII.</td>
+</tr>
+<tr>
+<td><strong>The console does not exist or you have no access to it.</strong></td>
+<td>The person has no binding or grant, or a lock or rule refuses them. Or your Werbot session is in another organization.</td>
+</tr>
+<tr>
+<td><strong>This console needs a fresh second factor</strong>, also after a step-up</td>
+<td>The rule accepts only a passkey. Step up with one. The API answers <code dir="auto">mfa required</code>.</td>
+</tr>
+<tr>
+<td><strong>You were sent to the console from here. Retry to open it again.</strong></td>
+<td>You came back to the page of Werbot, for example with the Back button. Press <strong>Retry</strong>, or start again from the dashboard.</td>
+</tr>
+<tr>
+<td><code dir="auto">a required module cannot apply to a console</code></td>
+<td>A rule of session moderation or personal data masking covers this console and person: take the console out of the rule.</td>
+</tr>
+<tr>
+<td><code dir="auto">a value of the sign-in, such as a name or team name, has a character that SAML does not allow</code></td>
+<td>A control character in the name, the email or a team name. Correct the profile or rename the team. Until then this person cannot open the console.</td>
+</tr>
+<tr>
+<td><code dir="auto">user has no email</code></td>
+<td>The console needs an email and the user has none.</td>
+</tr>
+<tr>
+<td><code dir="auto">your email is not verified: use "Forgot password?" on the sign-in page once, or sign in through an identity provider that verifies it</code></td>
+<td>The console goes by the email, and the person has not proved it yet: see <a href="#consoles-that-need-a-verified-email">what to do</a>. People without a password get no reset mail.</td>
+</tr>
+<tr>
+<td><code dir="auto">mfa required</code> when a script creates or changes a console</td>
+<td>The change needs a fresh second factor (<a href="/mfa/#fresh-mfa-for-admin-actions">mfa.md</a>).</td>
+</tr>
+<tr>
+<td><code dir="auto">resource type gcp_console does not use a gateway</code></td>
+<td>A script sent a <code dir="auto">gateway_id</code>. Leave it empty.</td>
+</tr>
+<tr>
+<td>The cloud shows an error after Werbot has sent the person there</td>
+<td>Check in this order: the certificate in the cloud, the SP entity ID, the clock of the server, the number of groups at Google, the guest and their email at Azure.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="unknown-service-provider">unknown service provider</h3><a class="sl-anchor-link" href="#unknown-service-provider"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “unknown service provider”</span></a></div>
+<p>Werbot gives one answer for all of these, and writes nothing to its log, because anybody on the internet can cause it:</p>
+<ul>
+<li>The organization ID in the sign-in URL is wrong.</li>
+<li>The entity ID in the request is not the <strong>SP entity ID</strong> of a console, character by character. A missing <code dir="auto">/</code> at the end is enough.</li>
+<li>The request names an ACS URL that is not the one of that console.</li>
+<li>Several consoles have the same SP entity ID and ACS URL. Werbot cannot tell which one is meant. When the request names no ACS URL, the same SP entity ID is enough.</li>
+</ul>
+<p>The form warns when both the SP entity ID and the ACS URL are the same. Two Azure consoles like this cannot be opened at all, because each Azure sign-in starts at Microsoft. It happens when you add the same tenant twice, and with several old federations that share <code dir="auto">urn:federation:MicrosoftOnline</code>. Keep one console, or, if the federation at Microsoft allows it, use the entity ID with the tenant ID. Two such Google consoles still open from Werbot, but not from Google.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="audit">Audit</h2><a class="sl-anchor-link" href="#audit"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Audit”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>When</th>
+<th>Data</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">idp.saml.assertion</code></td>
+<td>Werbot signed a sign-in to a console</td>
+<td><code dir="auto">sp</code> (the SP entity ID), <code dir="auto">acs_url</code> (the ACS URL of the resource, where the sign-in was sent), <code dir="auto">resource_id</code></td>
+</tr>
+<tr>
+<td><code dir="auto">idp.saml_key.rotate</code></td>
+<td>An owner made the next key or put it to use</td>
+<td><code dir="auto">stage</code> (<code dir="auto">next</code> or <code dir="auto">promote</code>), <code dir="auto">cert_sha256</code>, <code dir="auto">key_id</code> (the key that seals the private key)</td>
+</tr>
+</tbody>
+</table>
+<p><code dir="auto">idp.saml.assertion</code> does not say whether the cloud accepted the sign-in. The button for Azure writes no event of its own; the sign-in that follows does. A refused opening writes no event. No event or log line contains an assertion or a private key.</p>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"><a href="https://github.com/werbot/werbot/blob/main/docs/idp-consoles.md" class="sl-flex print:hidden astro-qlekgd3o"><svg aria-hidden="true" class="astro-qlekgd3o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/idp/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">Sign in to applications with Werbot</span></span></a><a href="/cli/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">werbot CLI</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
