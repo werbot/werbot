@@ -5,7 +5,9 @@ import (
 	"crypto/tls"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/http/httptrace"
+	"net/http/httputil"
 	"os"
 	"regexp"
 	"slices"
@@ -289,4 +291,29 @@ func TestConnectSignOnlyForAClusterPort(t *testing.T) {
 		assert.Equal(t, tc.told, g.told(), name)
 		require.NoError(t, r.stop(t))
 	}
+}
+
+// closedBody is a request body that the port's server has closed when all of it is
+// read, as it does when the cluster answers fast.
+type closedBody struct{ io.Reader }
+
+func (closedBody) Close() error { return nil }
+
+func (b closedBody) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	if err == io.EOF {
+		err = http.ErrBodyReadAfterClose
+	}
+	return n, err
+}
+
+// The gateway gets a body that came whole without an error, which would cut the answer.
+func TestToGatewayBodyClosed(t *testing.T) {
+	in := httptest.NewRequest(http.MethodPost, "/api", nil)
+	in.Body, in.ContentLength = closedBody{strings.NewReader("{}")}, 2
+	pr := &httputil.ProxyRequest{In: in, Out: in.Clone(t.Context())}
+	toGateway(pr)
+	b, err := io.ReadAll(pr.Out.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "{}", string(b))
 }

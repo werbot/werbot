@@ -10,6 +10,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector/site/sitequery"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/shellclass"
 )
 
@@ -127,6 +128,7 @@ func (p *Proxy) logged(w http.ResponseWriter, r *http.Request, in *inbound) (htt
 		rl.tap = &bodyTap{ReadCloser: r.Body, max: keep}
 		r = r.Clone(r.Context())
 		r.Body = rl.tap
+		r.Body = httpserver.WholeBody(r)
 	}
 	return rl.w, r, func() { p.logRequest(r, in, rl) }
 }

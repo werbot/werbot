@@ -140,6 +140,7 @@ func Handler(cfg Config, ui fs.FS, draining *atomic.Bool, reg *metrics.Registry,
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(api)
+			r.Out.Body = httpserver.WholeBody(r.Out)
 			if ip := clientip.From(r.In.Context()); ip.IsValid() {
 				r.Out.Header.Set("X-Forwarded-For", ip.String())
 			}
