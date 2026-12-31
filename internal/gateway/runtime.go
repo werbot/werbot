@@ -14,6 +14,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/sdk"
 )
 
 // Runtime is the bridge between the pipeline and the modules' GatewayHost:
@@ -192,10 +193,14 @@ func sumOf(p *atomic.Pointer[[32]byte]) [32]byte {
 }
 
 // digestParts is the SHA-256 of parts: each name and part, length-prefixed,
-// in name order.
+// in name order. The part of the rotation module is left out: it changes with
+// every attempt to rotate a password, and no rule of a session is in it.
 func digestParts(parts map[string][]byte) [32]byte {
 	h := sha256.New()
 	for _, name := range slices.Sorted(maps.Keys(parts)) {
+		if name == string(sdk.FeatureRotation) {
+			continue
+		}
 		for _, b := range [][]byte{[]byte(name), parts[name]} {
 			_ = binary.Write(h, binary.BigEndian, uint64(len(b))) // a hash never fails
 			h.Write(b)
