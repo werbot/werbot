@@ -181,7 +181,7 @@ It may also pin the chart version or the image, by the edition and version of th
 - `auto` picks the constrained rules from the version Helm renders with. A GitOps tool that renders without the cluster's version can pick the wrong variant: set `kubernetes.rbac`. On 1.36 or later with the feature `ConstrainedImpersonation` off, set `legacy`.
 - A group added to a resource later must also reach the installed chart, else the API server refuses the request. Run `helm upgrade` with the chart version you installed and the full list, not `helm install` again: `helm upgrade werbot-gateway <chart> --reuse-values --set-json 'kubernetes.groups=["developers","ops"]'`.
 - When the installed release comes from a chart without these values, use `--reset-then-reuse-values` or a values file. With `--reuse-values` the new modes stay off, and `--set kubernetes.inCluster=true` fails with `kubernetes.rbac must be auto, constrained or legacy`.
-- Point `*.<apps domain>` at the Service. Outside `ClusterIP` the chart sets `externalTrafficPolicy: Local`, so the pod sees the client address when the load balancer keeps it (not verified by us).
+- Point `*.<apps domain>` at the Service. Outside `ClusterIP` the chart sets `externalTrafficPolicy: Local`, so the pod sees the client address when the load balancer keeps it. The default load balancer of DigitalOcean does (Kubernetes 1.36.6); others are not verified by us.
 - With the front on, the pod also serves `/readyz` and `/metrics` on port 9090 without authentication: restrict it with a NetworkPolicy.
 - `/readyz` answers `503` at `WERBOT_GATEWAY_MAX_SESSIONS` (default 10 000) and without the server tunnel, and the pod then leaves the Service. With one replica new connections fail, also those for running sessions.
 - With several replicas the join token needs that many uses: create it under **Gateways**.
@@ -287,13 +287,15 @@ Tested on kind clusters with Kubernetes 1.35.8 and 1.36.4 (containerd), with `ku
 
 `kubectl get pods` shows only `Error from server (Forbidden): unknown` when the API server refuses the impersonation during discovery; `kubectl get --raw /api` shows the reason. After a change of the ClusterRole the API server kept its old decision for about 10 seconds.
 
-Also tested on one managed cluster, DigitalOcean with Kubernetes 1.36.6, through a gateway outside the cluster, with a wildcard certificate of Let's Encrypt and public DNS:
+Also tested on one managed cluster, DigitalOcean with Kubernetes 1.36.6, with a wildcard certificate of Let's Encrypt and public DNS. Through a gateway outside the cluster:
 
 - the same `kubectl` versions over WebSocket and SPDY, with copies, port-forward, command rules, masking, terminate and revoke, and the RBAC of the chart;
 - k9s 0.60.0, through the https front and through `werbot connect`: list, log and a shell in a pod;
 - Lens 2026.12 on macOS, also through both: list, log, a terminal in a pod and port forwarding.
 
-Not verified by us: the clusters of other clouds, CRI-O, the chart in a managed cluster with its load balancer, the audit log of a managed cluster, `kubectl` and `werbot kube` on Windows, and the Enterprise PII module.
+With the chart in the cluster, behind its load balancer: installation, sign-in, `get`, `logs`, `exec`, `cp` and port-forward with `kubectl` 1.36.8, k9s, the client address in the session, a restart of the pod without a new token, and `helm upgrade`.
+
+Not verified by us: the clusters of other clouds, CRI-O, the audit log of a managed cluster, `kubectl` and `werbot kube` on Windows, and the Enterprise PII module.
 
 ## Limits of this version
 
