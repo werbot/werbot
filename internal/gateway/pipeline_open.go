@@ -25,7 +25,8 @@ import (
 // A session gate that refuses (ErrGateDenied) ends it gate_denied before
 // any issuer runs. For a child (Session.Child) no issuer runs: its parent has
 // the credential. Access that ended while the server recorded the session
-// ends it access_revoked with ErrDenied before all of these. Module rules that changed meanwhile end
+// ends it access_revoked with ErrDenied, or ErrShellDenied when only its shell
+// is refused now, before all of these. Module rules that changed meanwhile end
 // it "error" with ErrNotReady (rulesHold).
 func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	if r.Kind == KindHTTP && r.app == nil {
@@ -72,8 +73,9 @@ func (p *Pipeline) openSlot(ctx context.Context, r OpenRequest, s *Session) erro
 		return p.reject(err)
 	case err != nil:
 		cause, _ := errors.AsType[endCause](err) // each is one, or wraps one with a text for the client
+		err = p.whyTaken(cause, r, s.ID)
 		p.finish(ctx, s, string(cause))
-		return ErrDenied
+		return err
 	}
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
 	s.PodIdentity = p.cfg.podIdentity()
