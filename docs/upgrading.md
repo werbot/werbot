@@ -382,7 +382,7 @@ It leaves out, without a count, recordings without a signed end (those that stil
 }
 ```
 
-(The command prints it on one line.) `checked` is `verified` plus the length of `failed`. `end_unknown` counts those of `checked` whose last part may be missing although what arrived is good, because the gateway did not report the end of the session or could not keep the recording ([failure-modes.md](failure-modes.md#end-reasons)). It does not change the exit code. The `reason` is one of:
+(The command prints it on one line.) `checked` is `verified` plus the length of `failed`. `end_unknown` counts those of `checked` whose last part may be missing, because the gateway did not report the end of the session or could not keep the recording ([failure-modes.md](failure-modes.md#end-reasons)). A broken one can be among them. It does not change the exit code. The `reason` is one of:
 
 | Reason | Meaning |
 |---|---|
