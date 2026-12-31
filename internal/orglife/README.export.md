@@ -121,4 +121,6 @@ What this proves depends on step 4:
 - With the key from the operator, steps 1 to 3 prove that the recording is the one that this installation signed when the session ended, with no chunk changed, missing, added or moved.
 - Without it, they prove only that the chunks, the manifest and the signature fit together. That finds damage. It does not show who made the recording: whoever can change the archive can also compute a new chain and sign it with a key of their own. If all recordings carry the same `public_key`, that shows only that one key signed them.
 
+They do not prove that the recording has everything. For a session with `end_reason` `gateway_lost` in `tables/session.ndjson` the gateway had not reported the end when the export was made, so the last part of its recording may be missing. The same is true for `recording_unavailable`: the gateway could not keep the recording. Werbot signed what had arrived.
+
 `manifest.json` of the archive is not signed. It finds damage, and it does not prove where the archive comes from.
