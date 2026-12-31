@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/test/cluster"
+	"github.com/werbot/werbot/test/internal/imagepull"
 )
 
 // sshdDir is test/sshd, found from this source file: the Dockerfile and the module root.
@@ -87,6 +88,7 @@ func buildImage(t *testing.T, version, base string) {
 	t.Helper()
 	image := "werbot-sshd-" + version + ":test"
 	t.Cleanup(func() { _, _ = docker(t, "", "rmi", "-f", image) })
+	require.NoError(t, imagepull.Run(t.Context(), nil, base))
 	dockerOK(t, "build", "-q", "--build-arg", "BASE="+base, "-t", image, sshdDir)
 }
 

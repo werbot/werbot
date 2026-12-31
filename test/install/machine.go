@@ -28,6 +28,9 @@ var (
 	distros = []distro{debian, ubuntu, rocky}
 )
 
+// alpineImage is a system that install.sh refuses.
+const alpineImage = "alpine:3.22"
+
 func (d distro) image() string { return project + "-" + d.name }
 
 // build builds the image; the Dockerfile comes through stdin, so the build has no context.

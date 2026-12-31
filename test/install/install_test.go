@@ -217,7 +217,7 @@ func TestInstallUnsupportedDistro(t *testing.T) {
 	script := s.script(t)
 	require.Contains(t, string(script), "WERBOT_URL='"+s.url()+"'", "the stand fills in its own address")
 	const probe = `find /etc /usr /var /root /opt -xdev 2>/dev/null | sort | md5sum`
-	out, err := docker(context.Background(), script, "run", "--rm", "-i", "--name", machinePrefix+"alpine", "--network", "none", "alpine:3.22", "sh", "-c",
+	out, err := docker(context.Background(), script, "run", "--rm", "-i", "--name", machinePrefix+"alpine", "--network", "none", alpineImage, "sh", "-c",
 		`cat > /tmp/install.sh
 		sh /tmp/install.sh; echo "no-arguments=$?"
 		before=$(`+probe+`)

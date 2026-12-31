@@ -266,4 +266,6 @@ Go tools (buf, protoc-gen-go, protoc-gen-connect-go, sqlc) live in `tools/go.mod
 
 ## CI
 
+Every Compose stand and image build of the tests pulls its images first, with `scripts/pull.sh`: up to 4 tries with pauses of 10, 30 and 60 seconds, because a registry sometimes answers `retry-after`. Only the pull is tried again, never the start of a stand or a test. An image that is there is not pulled again, but Compose 2 still asks the registry for an image with a digest. A new stand calls it too: `$(PULL)` in the [Makefile](../Makefile), `test/internal/imagepull` in Go.
+
 CI (`.github/workflows/ci.yml`) keeps one run per pull request: a newer push cancels the run it supersedes. A draft pull request runs the cheap jobs (`go-checks`, `go-tests`, `windows`, `web`) and only those heavy jobs (`fuzz`, `bench`, `databases`, `e2e*`, `redteam`, `release-snapshot`) that failed or were cancelled in the previous completed run of its branch (read from the check runs of that run's commit); a heavy job runs whole, all of its matrix shards. A ready pull request and a push to `main` run every job, so iterate on a fix as a draft and mark it "Ready for review" for the full run. When the previous run cannot be read, the run is full. `gh run rerun <id> --failed` re-runs only the failed jobs of a run without a new push.

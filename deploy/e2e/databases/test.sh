@@ -11,11 +11,15 @@ compose="docker compose -f deploy/e2e/databases.yaml"
 [ $# -eq 0 ] && set -- postgres mysql redis mongo es
 
 services=""
+clients=""
 stream=""
 for db in "$@"; do
 	case $db in
 	postgres) services="$services postgres" ;;
-	mysql) services="$services mysql mariadb" ;;
+	mysql) services="$services mysql mariadb"
+		# the clients that only a test starts
+		clients=$(grep -oh '[a-z]*:[0-9][^"]*@sha256:[0-9a-f]*' internal/gateway/mysqlconnector/cli_integration_test.go) ||
+			{ echo "no image with a digest in the client test of mysql" >&2; exit 1; } ;;
 	redis) services="$services redis"; stream="$stream ./internal/gateway/redisconnector/" ;;
 	mongo) services="$services mongo"; stream="$stream ./internal/gateway/mongoconnector/" ;;
 	es) services="$services elasticsearch"; stream="$stream ./internal/gateway/esconnector/" ;;
@@ -25,6 +29,8 @@ done
 
 $compose down -v
 sh deploy/e2e/databases/gencerts.sh || exit 1
+# shellcheck disable=SC2086 # word splitting of the lists is intended
+sh scripts/pull.sh $compose pull $services && sh scripts/pull.sh $clients || exit 1
 # shellcheck disable=SC2086 # word splitting of the service list is intended
 $compose up -d --wait $services || { $compose logs --no-color --tail 40; $compose down -v; exit 1; }
 

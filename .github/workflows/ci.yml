@@ -701,6 +701,7 @@ jobs:
           docker compose config -q
           docker compose -f docker-compose.gateway.yaml config -q
           docker compose -f docker-compose.cluster.yaml --profile gateways config -q
+          sh ../scripts/pull.sh docker compose -f docker-compose.cluster.yaml pull lb
           docker compose -f docker-compose.cluster.yaml run --rm --no-deps lb nginx -t
           docker compose -f docker-compose.yaml -f demo/docker-compose.yaml config -q
           bash -n demo/demo.sh

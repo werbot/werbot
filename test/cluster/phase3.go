@@ -5,6 +5,7 @@ package cluster
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/connector/mcp/mcptest"
 	"github.com/werbot/werbot/internal/mcpserver/dbquery"
+	"github.com/werbot/werbot/test/internal/imagepull"
 	"github.com/werbot/werbot/test/internal/p3stand"
 )
 
@@ -80,12 +82,18 @@ func (s *Stand) setupPhase3(ctx context.Context) (*Phase3, error) {
 		return nil, err
 	}
 	s.EnablePhase3()
+	if err := imagepull.Run(ctx, nil, filepath.Join(standDir, "..", "targets", "phase3.yaml")); err != nil { // the base of hosttarget
+		return nil, err
+	}
 	// Built by the first up, the sshd image labels its containers with the
 	// digest the build reports; every later up (Healthy) reads the local
 	// image's digest, which differs, and recreates them, losing the host
 	// enrollment (docker/compose#13636). Built before, every up reads the same.
 	// hosttarget builds the image hosttarget2 runs (test/targets/phase3.yaml).
 	if _, err := s.Compose(ctx, "build", "hosttarget"); err != nil {
+		return nil, err
+	}
+	if err := s.pull(ctx, p3Services...); err != nil { // after the build: hosttarget2 has no build of its own
 		return nil, err
 	}
 	if _, err := s.Compose(ctx, append([]string{"up", "-d", "--wait"}, p3Services...)...); err != nil {

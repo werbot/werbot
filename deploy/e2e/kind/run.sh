@@ -39,6 +39,7 @@ if kind get clusters | grep -qx "$cluster"; then
 	[ "$image" = "$KIND_NODE" ] || { echo "e2e-kind: cluster $cluster runs $image, not KIND_NODE" >&2; exit 1; }
 	kind export kubeconfig -n "$cluster" --kubeconfig "$kubeconfig"
 else
+	sh "$root/scripts/pull.sh" "$KIND_NODE"
 	kind create cluster -n "$cluster" --config cluster.yaml --image "$KIND_NODE" --kubeconfig "$kubeconfig" --wait 5m
 fi
 
