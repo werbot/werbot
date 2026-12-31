@@ -242,6 +242,8 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make bench-hot
+        env:
+          HOT_RUNNER: github # wider budgets of TestHotPathInOrg and TestHotPathMaskJSON
 
   # row-level security: the catalog check of every table and partition and
   # the negative tests of the policies (stage 42)

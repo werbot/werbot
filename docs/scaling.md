@@ -77,7 +77,7 @@ The balancer also needs enough file descriptors for the sessions it relays (the 
 
 Connect directly, or through PgBouncer in **session mode** only: transaction and statement mode break `LISTEN` and River.
 
-- Roles and row-level security: [database-roles.md](database-roles.md). A transaction switches its role and sets its organization in the round trip of its `BEGIN`, so row-level security adds no round trip and no connection. The overhead budget is 50 µs at p99 over a plain `BEGIN` (`TestHotPathInOrg`, 5000 pairs, best of 3); `make bench-hot` checks it.
+- Roles and row-level security: [database-roles.md](database-roles.md). A transaction switches its role and sets its organization in the round trip of its `BEGIN`, so row-level security adds no round trip and no connection. The overhead budget is 50 µs at p99 over a plain `BEGIN` (`TestHotPathInOrg`, 5000 pairs, best of 3), measured on our own server with `make bench-hot`. CI has a wider limit: see [development.md](development.md#benchmarks-and-fuzzing).
 - Pool size per replica: `pool_max_conns` in `WERBOT_DATABASE_URL`.
 - Connection budget: `replicas × (pool_max_conns + 6) ≤ max_connections` (the 6 are the `LISTEN` connection, the start-up work, up to 2 connections that read [organization keys](organization-data.md#keys) and up to 2 for an Enterprise module that stores something while an access request waits for it, such as a new token of Jira). Example: 3 × (20 + 6) = 78 ≤ 100.
 - Default and size of the pool: without `pool_max_conns` a replica has as many connections as it has CPUs, and at least 4. Set it to at least 10, and to 20 or more with Enterprise modules that ask a vendor (ITSM, on-call). The Compose files in `deploy/` set 20.

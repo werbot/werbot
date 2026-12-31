@@ -13,6 +13,7 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/hotbudget"
 )
 
 // pairs times n alternating empty transactions: a plain pgx.BeginFunc and an
@@ -61,24 +62,25 @@ func BenchmarkInOrgOverhead(b *testing.B) {
 	b.ReportMetric(micros(pct(inOrg, 99)-pct(plain, 99)), "p99-diff-µs")
 }
 
-// TestHotPathInOrg holds the budget of spec 13 §4.1: p99(InOrg) −
-// p99(pgx.BeginFunc) ≤ 50 µs over 5 000 pairs, best of 3; it runs only with
-// HOT_BUDGET=1 and alone (make bench-hot).
+// TestHotPathInOrg holds p99(InOrg) − p99(pgx.BeginFunc) to hotbudget.InOrg over
+// 5 000 pairs, best of 3; it runs only with HOT_BUDGET=1 and alone (make
+// bench-hot).
 func TestHotPathInOrg(t *testing.T) {
 	if os.Getenv("HOT_BUDGET") != "1" {
 		t.Skip("set HOT_BUDGET=1 to measure the hot-path budgets (make bench-hot)")
 	}
+	budget := hotbudget.InOrg.Limit(t)
 	pool, _ := dbtest.New(t)
 	pairs(t, pool, 100) // warm the pool and the server
 	var results []time.Duration
 	for range 3 {
 		plain, inOrg := pairs(t, pool, 5000)
 		diff := pct(inOrg, 99) - pct(plain, 99)
-		t.Logf("p99 begin %v, InOrg %v, diff %v", pct(plain, 99), pct(inOrg, 99), diff)
-		if diff <= 50*time.Microsecond {
+		t.Logf("p99 begin %v, InOrg %v, diff %v (budget %v)", pct(plain, 99), pct(inOrg, 99), diff, budget)
+		if diff <= budget {
 			return
 		}
 		results = append(results, diff)
 	}
-	t.Errorf("over the 50 µs budget in 3 attempts: %v", results)
+	t.Errorf("over the budget of %v in 3 attempts: %v", budget, results)
 }
