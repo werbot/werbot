@@ -5,11 +5,9 @@ package redteam
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,17 +51,11 @@ func mcpStand(t *testing.T) *cluster.Phase3 {
 	return p
 }
 
-// personMCP runs werbot connect jira as alice on a free local port and
-// connects an MCP client to it, sending header with every request; Cleanup
-// closes both. The port is explicit: werbot connect defaults to the
-// resource's port, which the in-process upstream itself holds on this host.
+// personMCP runs werbot connect jira as alice and connects an MCP client to
+// it, sending header with every request; Cleanup closes both.
 func personMCP(t *testing.T, header http.Header) *mcp.ClientSession {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
-	require.NoError(t, ln.Close())
-	c := st.StartConnect(t, "alice", port+":"+jira)
+	c := st.StartConnect(t, "alice", freePort(t)+":"+jira)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "redteam-person", Version: "1.0"}, nil).Connect(t.Context(),
 		&mcp.StreamableClientTransport{Endpoint: "http://" + c.Ports[jira] + "/mcp", HTTPClient: &http.Client{Transport: p3stand.Headers(header)},
 			DisableStandaloneSSE: true}, nil)

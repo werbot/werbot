@@ -6,12 +6,10 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -56,10 +54,7 @@ func localPort(t *testing.T, app string) local {
 // Cleanup calls it too. stdout may carry a token and is never printed.
 func runConnect(t *testing.T, resource string, announced func(stdout string) bool, env ...string) (port, out string, stop func()) {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	port = strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
-	require.NoError(t, ln.Close())
+	port = freePort(t)
 	pool := st.Addr(t, "nginx", 2222)
 	kh := filepath.Join(t.TempDir(), "known_hosts")
 	require.NoError(t, os.WriteFile(kh, []byte(knownhosts.Line([]string{knownhosts.Normalize(pool)}, st.HostKey)+"\n"), 0o600))
