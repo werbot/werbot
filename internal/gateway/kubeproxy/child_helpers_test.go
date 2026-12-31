@@ -29,6 +29,7 @@ type children struct {
 	lost     error                                                   // why the streams refuse then; nil: the recording
 	atEnd    error                                                   // cuts each while it ends: its held output is lost
 	forget   bool                                                    // what is recorded: a test measures the heap
+	late     bool                                                    // the contexts end without telling by Done
 	opening  func(ctx context.Context, r gateway.ChildRequest) error // nil: nothing waits
 
 	mu   sync.Mutex
@@ -61,6 +62,12 @@ type reason string
 
 func (r reason) Error() string { return string(r) }
 
+// lateContext is a context that has ended before its Done tells: that comes on a
+// goroutine of its own, here never.
+type lateContext struct{ context.Context }
+
+func (lateContext) Done() <-chan struct{} { return nil }
+
 func (c *children) open(ctx context.Context, r gateway.ChildRequest) (context.Context, *gateway.Session, func(error), error) {
 	if c.opening != nil {
 		if err := c.opening(ctx, r); err != nil {
@@ -79,6 +86,9 @@ func (c *children) open(ctx context.Context, r gateway.ChildRequest) (context.Co
 		touch = func() { k.idles.Reset(c.idle) }
 	}
 	k.ctx, k.cut = gateway.WithActivity(cctx, touch), cancel
+	if c.late {
+		k.ctx = lateContext{k.ctx}
+	}
 	c.mu.Lock()
 	c.list = append(c.list, k)
 	c.mu.Unlock()
