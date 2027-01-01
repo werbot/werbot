@@ -53,6 +53,38 @@ test('the cards of single sign-on are not cut on a narrow screen', async ({ page
 	expect(option.x + option.width).toBeLessThanOrEqual(track.x + track.width);
 });
 
+const notFound = (page: Page) => page.getByRole('heading', { level: 1, name: en.error_page_not_found, exact: true });
+const home = (page: Page) => page.getByRole('button', { name: en.error_page_home, exact: true });
+
+// an address of the old menu and one that never was
+for (const address of ['/sessions', '/no/such/page']) {
+	test(`${address} says that the page is not found and leads to the Dashboard`, async ({ page }) => {
+		await loginAsOwner(page);
+		await page.goto(address);
+		await expect(notFound(page)).toBeVisible();
+		await home(page).click();
+		await expect(page).toHaveURL('/');
+		await expect(rail(page)).toBeVisible();
+	});
+}
+
+test('signed out, the way back from an unknown address ends on the login page', async ({ page }) => {
+	await page.goto('/gateways');
+	await expect(notFound(page)).toBeVisible();
+	await home(page).click();
+	await expect(page).toHaveURL(/\/login(\?|$)/);
+});
+
+test('a page that fails to load shows no internal error', async ({ page }) => {
+	await page.route('**/werbot.v1.AuthService/GetSetupState', (route) =>
+		route.fulfill({ status: 500, json: { code: 'internal', message: 'secret detail' } })
+	);
+	await page.goto('/login');
+	await expect(page.getByRole('heading', { level: 1, name: en.error_unknown, exact: true })).toBeVisible();
+	await expect(home(page)).toBeVisible();
+	await expect(page.getByText(/secret detail|internal/i)).toHaveCount(0);
+});
+
 const column = (page: Page) => page.locator('aside.cc');
 const link = (box: Locator, name: string) => box.getByRole('link', { name, exact: true });
 
