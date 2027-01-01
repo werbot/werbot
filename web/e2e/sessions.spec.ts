@@ -98,6 +98,13 @@ test('ssh session is listed, replayed and audited', async ({ page }) => {
 	await expect(page.getByText('session.end').first()).toBeVisible();
 	await page.getByText('session.start').first().click();
 	await expect(page.getByRole('dialog').getByText(resource.id)).toBeVisible();
+
+	// the target of an event about the session leads to the page of that session
+	const sessionId = castURL.slice('/api/recordings/'.length, -'.cast'.length);
+	await page.goto('/activity/audit?action=recording.finish');
+	await page.getByRole('link', { name: `…${sessionId.slice(-8)}` }).click();
+	await expect(page).toHaveURL(`/activity/sessions/${sessionId}`);
+	await expect(page.getByText(en.sessions_recording_verified)).toBeVisible();
 });
 
 test('sftp session shows file operations', async ({ page }) => {

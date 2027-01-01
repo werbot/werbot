@@ -45,7 +45,7 @@
 	const all = $derived({ value: '', label: m.audit_filter_actor_all() });
 
 	// targets with a page of their own; a user target shows the login from the actor list
-	const linked = ['resource', 'session'];
+	const linked: Record<string, string> = { resource: '/resources/', session: '/activity/sessions/' };
 	const login = (ev: AuditEvent) => (ev.targetType === 'user' ? actors.find((a) => a.value === ev.targetId)?.label : undefined);
 
 	$effect(() => {
@@ -154,8 +154,8 @@
 								{login(ev)}
 							{:else if ev.targetId}
 								<Tooltip text={ev.targetId}>
-									{#if linked.includes(ev.targetType)}
-										<a class="id" href={`/${ev.targetType}s/${ev.targetId}`}>…{ev.targetId.slice(-8)}</a>
+									{#if linked[ev.targetType]}
+										<a class="id" href={`${linked[ev.targetType]}${ev.targetId}`}>…{ev.targetId.slice(-8)}</a>
 									{:else}
 										<span class="id">…{ev.targetId.slice(-8)}</span>
 									{/if}
