@@ -146,7 +146,7 @@ The server bounds how many API requests it takes and, where organizations have p
 
 The file system (`WERBOT_DATA_DIR/recordings`, used while `WERBOT_RECORDINGS_S3_BUCKET` is empty) is for one server replica or a ReadWriteMany volume. With more than one replica use S3-compatible storage (AWS S3, R2, SeaweedFS) through `WERBOT_RECORDINGS_S3_*`. Otherwise chunks of one session land on different nodes and `Verify` reports `chunk_missing`. Before you change from one bucket or directory to another, copy the objects there and read [configuration.md](configuration.md#session-recordings).
 
-An unreachable S3 does not drop sessions: chunks wait in the gateway spool and upload later.
+An unreachable S3 does not drop sessions at once: chunks wait in the gateway spool and upload later. A session with 64 MiB unsent ends ([long transfers](gateway.md#long-transfers)).
 
 The access key of the bucket needs `s3:PutObject`, `s3:GetObject`, `s3:GetObjectVersion`, `s3:DeleteObject`, `s3:DeleteObjectVersion`, `s3:ListBucket`, `s3:ListBucketVersions`, `s3:GetBucketVersioning`, `s3:GetBucketObjectLockConfiguration`, `s3:GetObjectRetention`, `s3:GetObjectLegalHold` and `s3:AbortMultipartUpload`. Without the lock configuration no organization can be deleted, and without the listings no [purge](organization-data.md#delete-the-organization) begins. WORM rules of Werbot Enterprise need [more](https://docs.werbot.com/enterprise/worm/). Name the storage the same way on every server: same endpoint and bucket, or the same directory.
 
