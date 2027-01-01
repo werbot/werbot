@@ -275,7 +275,7 @@
 <ul>
 <li><code dir="auto">/mcp</code>: the remote MCP endpoint (<a href="/mcp-remote/">mcp-remote.md</a>), with <code dir="auto">/.well-known/oauth-protected-resource/mcp</code> and <code dir="auto">/.well-known/oauth-protected-resource</code>.</li>
 <li><code dir="auto">/oauth/mcp-client</code>: the client metadata document of the MCP proxy (<a href="/mcp-proxy/">mcp-proxy.md</a>).</li>
-<li><code dir="auto">GET /api/recordings/&lt;session_id&gt;.cast</code> and <code dir="auto">GET /api/recordings/&lt;session_id&gt;.querylog</code>: recording replay with the header <code dir="auto">X-Werbot-Recording-Verified</code>.</li>
+<li><code dir="auto">GET /api/recordings/&lt;session_id&gt;.cast</code> and <code dir="auto">GET /api/recordings/&lt;session_id&gt;.querylog</code>: recording replay with the headers <code dir="auto">X-Werbot-Recording-Verified</code> and <code dir="auto">X-Werbot-Recording-End-Unknown</code>.</li>
 <li><code dir="auto">GET /api/exports/&lt;export_id&gt;</code>: the archive of a ready export of the organization, for an owner with a session cookie and a second factor as fresh as <code dir="auto">StartExport</code> needs, else 403. Every request is checked, <code dir="auto">HEAD</code> too; a download that runs goes on. <code dir="auto">HEAD</code> answers with the headers alone; there are no byte ranges.</li>
 <li><code dir="auto">GET /api/terminal</code>: the web terminal WebSocket (<a href="/web-terminal/">web-terminal.md</a>).</li>
 <li><code dir="auto">GET /api/sessions/{id}/moderate?ticket=&lt;id&gt;</code>: the moderator WebSocket of a moderated session (<a href="/web-terminal/#moderation">web-terminal.md</a>).</li>
