@@ -40,8 +40,8 @@ func spy(ctx context.Context, s *Session) error {
 	return nil
 }
 
-// spySink notes its Close in the control's event log: "close" when the session
-// end was spooled (pending or already delivered) before, "close-before-end" otherwise.
+// spySink notes its Flush and Close in the control's event log, and when they came on
+// the wrong side of the session end: "flush-after-end", "close-before-end".
 type spySink struct {
 	f  *fakeControl
 	p  *Pipeline
@@ -53,11 +53,21 @@ func (spySink) Input([]byte)    {}
 func (spySink) Resize(int, int) {}
 func (spySink) Marker(string)   {}
 func (spySink) Event(any) error { return nil }
+func (s spySink) Flush() error {
+	s.note("flush-after-end", "flush")
+	return nil
+}
 func (s spySink) Close(context.Context) error {
-	ev := "close-before-end"
+	s.note("close", "close-before-end")
+	return nil
+}
+
+// note adds after to the event log when the session end was spooled (pending or already
+// delivered) before, else before.
+func (s spySink) note(after, before string) {
+	ev := before
 	if slices.Contains(s.p.spool.PendingEnds(), s.id) || len(s.f.endsOf(s.id)) > 0 { // delivery records before it leaves PendingEnds
-		ev = "close"
+		ev = after
 	}
 	s.f.with(func(f *fakeControl) { f.events = append(f.events, ev) })
-	return nil
 }

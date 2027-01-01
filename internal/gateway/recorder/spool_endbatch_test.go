@@ -45,41 +45,48 @@ func endAll(t *testing.T, sp *recorder.Spool, n int) {
 	}
 }
 
-// While 128 others write to the spool without a pause, ends and chunks go out about as
-// fast as they come in. It counts them, not time: a slow disk slows both sides.
+// Ends and chunks go out while others write to the disk: here every place for a write is
+// taken by an fsync that does not return, and more writers wait. The same holds for the
+// writes with which a full disk is tried.
 func TestSpoolSendsBesideWriters(t *testing.T) {
-	const writers = 128
-	for name, tc := range map[string]struct {
-		enders, ends int64 // the other writers append chunks
-	}{
-		"ends":   {writers, 1000},
-		"chunks": {1, 20},
-	} {
+	const writers, places = 128, 64
+	for name, held := range map[string]int32{"writers": places, "questions for room": 1} {
 		t.Run(name, func(t *testing.T) {
-			up := &fakeUploader{}
-			sp := openSpool(t, t.TempDir(), up, 0)
-			runSpool(t, sp)
-			var ends, chunks atomic.Int64
+			failed := held == 1
+			dir, up := t.TempDir(), &fakeUploader{}
+			sp := openSpool(t, dir, up, 0)
+			ended, recorded := uuid.New(), uuid.New()
+			require.NoError(t, sp.End(ended, "closed", nil, nil))
+			_, _ = appendN(t, sp, recorded, 2)
+			if failed {
+				sp.SetSync(func(*os.File) error { return errDisk })
+				require.Error(t, sp.End(uuid.New(), "closed", nil, nil))
+			}
+			var inside atomic.Int32
+			release := make(chan struct{})
+			sp.SetSync(func(*os.File) error { inside.Add(1); <-release; return nil })
 			var wg sync.WaitGroup
-			for i := range int64(writers) {
+			for range writers {
 				wg.Go(func() {
-					id := uuid.New()
-					for seq := 0; ends.Load() < tc.ends; seq++ {
-						if i < tc.enders {
-							assert.NoError(t, sp.End(uuid.New(), "closed", nil, nil))
-							ends.Add(1)
-						} else {
-							assert.NoError(t, sp.Append(id, seq, make([]byte, 32), []byte("gz")))
-							chunks.Add(1)
-						}
+					if failed {
+						assert.True(t, sp.Writable())
+						return
 					}
+					assert.NoError(t, sp.Append(uuid.New(), 0, make([]byte, 32), []byte("gz")))
 				})
 			}
+			require.Eventually(t, func() bool { return inside.Load() == held }, 5*time.Second, time.Millisecond)
+
+			pass := later(func() error { return sp.Pass(t.Context()) })
+			select {
+			case err := <-pass:
+				assert.NoError(t, err)
+				assert.Equal(t, []string{fmt.Sprintf("end %s closed", ended), fmt.Sprintf("chunk %s 0", recorded), fmt.Sprintf("chunk %s 1", recorded)}, up.journal())
+			case <-time.After(5 * time.Second):
+				t.Error("the delivery waits for the disk of the writers")
+			}
+			close(release)
 			wg.Wait()
-			sentEnds, sent, spooled := int64(up.endCalls.Load()), int64(up.calls.Load()), ends.Load()+chunks.Load()
-			t.Logf("%d of %d ends and %d of %d in all sent when the writers stopped", sentEnds, ends.Load(), sent, spooled)
-			require.GreaterOrEqual(t, 2*sentEnds, ends.Load())
-			require.GreaterOrEqual(t, 2*sent, spooled)
 		})
 	}
 }

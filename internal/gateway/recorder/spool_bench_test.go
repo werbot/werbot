@@ -11,7 +11,7 @@ import (
 )
 
 // BenchmarkSpoolSessionEnd is the spool work of Pipeline.finish for a short
-// recorded session: the end, the last (here: only) chunk, then the close.
+// recorded session: the last (here: only) chunk, the end, then the close.
 func BenchmarkSpoolSessionEnd(b *testing.B) {
 	sp, err := recorder.OpenSpool(b.TempDir(), &fakeUploader{}, recorder.SpoolOptions{}, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -20,10 +20,10 @@ func BenchmarkSpoolSessionEnd(b *testing.B) {
 	hash, gz := bytes.Repeat([]byte{1}, 32), make([]byte, 200)
 	for b.Loop() {
 		id := uuid.New()
-		if err := sp.End(id, "closed", nil, nil); err != nil {
+		if err := sp.Append(id, 0, hash, gz); err != nil {
 			b.Fatal(err)
 		}
-		if err := sp.Append(id, 0, hash, gz); err != nil {
+		if err := sp.End(id, "closed", nil, nil); err != nil {
 			b.Fatal(err)
 		}
 		if err := sp.Close(id); err != nil {

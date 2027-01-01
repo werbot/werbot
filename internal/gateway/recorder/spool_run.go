@@ -103,7 +103,7 @@ func (s *Spool) upload(ctx context.Context, id uuid.UUID) error {
 			return nil
 		}
 		_, ended := s.ends[id]
-		st, seq := ss.st, ss.sent
+		st, seq, closed := ss.st, ss.sent, ss.closed
 		s.mu.Unlock()
 		if seq < st.Chunks {
 			if err := s.uploadChunk(ctx, id, seq); err != nil {
@@ -111,7 +111,7 @@ func (s *Spool) upload(ctx context.Context, id uuid.UUID) error {
 			}
 			continue
 		}
-		if !st.Closed || ended {
+		if !closed || ended {
 			return nil
 		}
 		return s.finish(ctx, id, st)
@@ -136,6 +136,8 @@ func (s *Spool) finish(ctx context.Context, id uuid.UUID, st state) error {
 }
 
 // uploadChunk sends chunk seq; AlreadyExists means an earlier attempt got through.
+// A chunk that the state.json on the disk does not count stays there until finish:
+// restore needs an unbroken row from that count on.
 func (s *Spool) uploadChunk(ctx context.Context, id uuid.UUID, seq int) error {
 	name := chunkName(id, seq)
 	b, err := s.root.ReadFile(name)
@@ -150,10 +152,16 @@ func (s *Spool) uploadChunk(ctx context.Context, id uuid.UUID, seq int) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.root.Remove(name); err != nil {
-		s.log.Warn("spool: remove uploaded chunk", "session_id", id, "seq", seq, "error", err)
+	ss := s.sessions[id]
+	if ss == nil {
+		return nil
 	}
-	if ss := s.sessions[id]; ss != nil && ss.sent == seq {
+	if seq < ss.saved {
+		if err := s.root.Remove(name); err != nil {
+			s.log.Warn("spool: remove uploaded chunk", "session_id", id, "seq", seq, "error", err)
+		}
+	}
+	if ss.sent == seq {
 		n := int64(len(b) - hashLen)
 		ss.sent, ss.pending = seq+1, ss.pending-n
 		s.addTotal(-n)
@@ -176,22 +184,35 @@ func (s *Spool) endsDelivered(ids []uuid.UUID) {
 	}
 }
 
-// removeLocked drops a delivered session; s.mu is held.
+// removeLocked drops a delivered session; s.mu is held. One with a write in progress
+// stays and goes with a later pass.
 func (s *Spool) removeLocked(id uuid.UUID) {
+	ss := s.sessions[id]
+	if ss != nil && ss.writing > 0 {
+		return
+	}
+	// first what the chunks that uploadChunk left count from: a crash in the middle of
+	// the removal leaves nothing to send, not a shorter recording
+	_ = s.root.Remove(path.Join(id.String(), stateFile))
+	_ = s.root.Remove(chunkName(id, 0))
 	if err := s.root.RemoveAll(id.String()); err != nil {
 		s.log.Warn("spool: remove session", "session_id", id, "error", err)
 	}
-	if ss := s.sessions[id]; ss != nil {
+	if ss != nil {
 		s.addTotal(-ss.pending)
 	}
 	delete(s.sessions, id)
 }
 
 // reject moves a session the server refused (or that cannot be read) to
-// rejected/ and stops delivering it.
+// rejected/ and stops delivering it. It waits for the writes in progress there.
 func (s *Spool) reject(id uuid.UUID, cause error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.rejected[id] = struct{}{} // no new chunk from here on
+	for s.sessions[id] != nil && s.sessions[id].writing > 0 {
+		s.written.Wait()
+	}
 	dst := path.Join(rejectedDir, id.String())
 	if _, err := s.root.Lstat(dst); err == nil { // refused before: keep that copy too
 		dst += "." + strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -206,7 +227,6 @@ func (s *Spool) reject(id uuid.UUID, cause error) {
 	}
 	delete(s.sessions, id)
 	delete(s.ends, id)
-	s.rejected[id] = struct{}{}
 }
 
 // refused reports an answer that a retry cannot change.

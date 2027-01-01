@@ -45,23 +45,23 @@ func (s *Spool) Report(method string, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	s.writers.Lock()
-	defer s.writers.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.shut {
-		return errShutdown
-	}
-	if len(s.reports) == 0 {
-		if err := s.mkdirReports(); err != nil {
-			return err
+	name, first := path.Join(reportsDir, fmt.Sprintf("%016d%s", s.reportSeq, reportExt)), len(s.reports) == 0
+	s.reportSeq++ // reports written at once: any order; a later one has a later seq
+	s.mu.Unlock()
+	err = s.onDisk(func() error {
+		if first {
+			if err := s.mkdirReports(); err != nil {
+				return err
+			}
 		}
-	}
-	name := path.Join(reportsDir, fmt.Sprintf("%016d%s", s.reportSeq, reportExt))
-	if err := s.write(name, b); err != nil {
+		return s.create(name, b)
+	})
+	if err != nil {
 		return err
 	}
-	s.reportSeq++
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.reports = append(s.reports, spooledReport{name: name, size: int64(len(b))})
 	s.addTotal(int64(len(b)))
 	s.notify()

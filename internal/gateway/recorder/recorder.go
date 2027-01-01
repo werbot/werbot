@@ -66,7 +66,8 @@ type Recorder struct {
 	prev      []byte
 	failed    bool // a chunk was lost: data is dropped from now on
 	notified  bool // Terminate was called
-	closed    bool
+	flushed   bool // Flush ran: later data is dropped
+	closed    bool // Close ran
 }
 
 // New starts a recording; cols or rows ≤ 0 (exec, stream) default to 80×24.
@@ -129,13 +130,22 @@ func (r *Recorder) Marker(text string) {
 	r.event('m', []byte(text))
 }
 
-// Close flushes the rest and closes the sink session; it is idempotent.
-// After a sink failure it skips the flush but still closes the sink and returns nil.
-func (r *Recorder) Close(context.Context) error {
+// Flush hands the rest of the recording to the sink; what comes later is dropped. An
+// error means that the recording is not whole: this chunk or an earlier one is lost.
+func (r *Recorder) Flush() error {
 	r.mu.Lock()
 	defer r.unlock()
-	if r.closed {
-		return nil
+	r.flushRest()
+	if r.failed {
+		return errUnavailable
+	}
+	return nil
+}
+
+// flushRest is Flush under r.mu, once.
+func (r *Recorder) flushRest() {
+	if r.flushed {
+		return
 	}
 	for _, s := range []*stream{&r.out, &r.in} {
 		if s.n > 0 {
@@ -147,6 +157,18 @@ func (r *Recorder) Close(context.Context) error {
 		r.ensureBuf() // an empty session still gets its header (querylog: an empty chunk)
 	}
 	r.flushLocked() // also stops the timer
+	r.flushed = true
+}
+
+// Close flushes the rest and closes the sink session; it is idempotent.
+// After a sink failure it skips the flush but still closes the sink and returns nil.
+func (r *Recorder) Close(context.Context) error {
+	r.mu.Lock()
+	defer r.unlock()
+	if r.closed {
+		return nil
+	}
+	r.flushRest()
 	r.closed = true
 	err := r.sink.Close(r.id)
 	if r.failed {
@@ -159,7 +181,7 @@ func (r *Recorder) Close(context.Context) error {
 func (r *Recorder) write(s *stream, p []byte) {
 	r.mu.Lock()
 	defer r.unlock()
-	if r.closed || r.failed || r.querylog {
+	if r.flushed || r.failed || r.querylog {
 		return
 	}
 	if s.n > 0 {
@@ -178,7 +200,7 @@ func (r *Recorder) write(s *stream, p []byte) {
 
 // event appends one line, flushing first when the chunk would exceed MaxChunkRaw.
 func (r *Recorder) event(code byte, data []byte) {
-	if r.closed || r.failed || r.querylog {
+	if r.flushed || r.failed || r.querylog {
 		return
 	}
 	var b [32]byte
@@ -213,7 +235,7 @@ func (r *Recorder) ensureBuf() {
 func (r *Recorder) onTimer() {
 	r.mu.Lock()
 	defer r.unlock()
-	if !r.closed {
+	if !r.flushed {
 		r.flushLocked()
 	}
 }

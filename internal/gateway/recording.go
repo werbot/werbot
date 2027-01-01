@@ -17,6 +17,7 @@ type RecordingSink interface {
 	Resize(cols, rows int)
 	Marker(text string) // a console line as an asciicast "m" event
 	Event(v any) error  // one querylog line, v as JSON; an asciicast recording refuses it
+	Flush() error       // writes the rest and takes no more; an error: the recording is not whole
 	Close(ctx context.Context) error
 }
 
@@ -32,6 +33,7 @@ func (nopSink) Input([]byte)                {}
 func (nopSink) Resize(int, int)             {}
 func (nopSink) Marker(string)               {}
 func (nopSink) Event(any) error             { return nil }
+func (nopSink) Flush() error                { return nil }
 func (nopSink) Close(context.Context) error { return nil }
 
 // NopRecording discards everything; the default until recording ships.

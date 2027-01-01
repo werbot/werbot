@@ -31,6 +31,9 @@ func (*MemRecording) Resize(int, int) {}
 // Marker drops the marker.
 func (*MemRecording) Marker(string) {}
 
+// Flush does nothing.
+func (*MemRecording) Flush() error { return nil }
+
 // Close does nothing.
 func (*MemRecording) Close(context.Context) error { return nil }
 

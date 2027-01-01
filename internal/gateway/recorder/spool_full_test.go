@@ -3,6 +3,9 @@
 package recorder_test
 
 import (
+	"crypto/rand"
+	"log/slog"
+	"os"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -11,6 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/gateway/recorder"
 )
 
 // fillDisk leaves room for 1 KiB a file until restore or the end of the test.
@@ -39,6 +44,28 @@ func TestSpoolWritableNeedsRoomForAChunk(t *testing.T) {
 	require.True(t, sp.Writable())
 }
 
+// A recording whose rest finds the disk full, or an fsync that fails, is not whole.
+func TestRecordingRestNotWritten(t *testing.T) {
+	for _, format := range []string{"asciicast", "querylog"} {
+		for name, broken := range map[string]func(*testing.T, *recorder.Spool){
+			"disk full":    func(t *testing.T, _ *recorder.Spool) { fillDisk(t) },
+			"failed fsync": func(_ *testing.T, sp *recorder.Spool) { sp.SetSync(func(*os.File) error { return errDisk }) },
+		} {
+			t.Run(format+"/"+name, func(t *testing.T) {
+				sp := openSpool(t, t.TempDir(), &fakeUploader{}, 0)
+				r := recorder.New(uuid.New(), 80, 24, sp, recorder.Options{Format: format, Logger: slog.New(slog.DiscardHandler)})
+				text := make([]byte, 8<<10)
+				_, _ = rand.Read(text)
+				r.Output(text)
+				_ = r.Event(text)
+				broken(t, sp)
+				require.Error(t, r.Flush())
+				require.Zero(t, sp.Total())
+			})
+		}
+	}
+}
+
 // While the disk is full and 64 sign-ins at a time ask for room, the chunks go out that
 // make it. It counts the questions for each chunk, not time.
 func TestSpoolFullDiskDrains(t *testing.T) {
@@ -62,7 +89,7 @@ func TestSpoolFullDiskDrains(t *testing.T) {
 	runSpool(t, sp)
 	wg.Wait()
 	t.Logf("asked %d times while %d chunks went out", asked.Load(), chunks)
-	// Measured on 1, 2 and 4 processors: at most 21 for a chunk, and 63 to 131 when the
-	// questions do not queue in Spool.writers.
+	// Measured on 1, 2, 4 and 8 processors: 1.4 for a chunk at most. That no question holds
+	// up the delivery is for TestSpoolSendsBesideWriters.
 	require.Less(t, asked.Load(), int64(40*chunks))
 }

@@ -56,6 +56,7 @@ func (s *spySink) Marker(text string) {
 	s.mu.Unlock()
 }
 func (*spySink) Event(any) error { return nil }
+func (*spySink) Flush() error    { return nil }
 func (s *spySink) Close(context.Context) error {
 	return nil
 }

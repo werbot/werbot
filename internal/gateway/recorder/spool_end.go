@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"path"
+	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -60,23 +61,18 @@ func (s *Spool) End(sessionID uuid.UUID, reason string, c *gatewayv1.SessionCoun
 	if err != nil {
 		return err
 	}
-	s.writers.Lock()
-	defer s.writers.Unlock()
+	s.mu.Lock()
+	ss := s.beginWrite(sessionID, 0)
+	s.mu.Unlock()
+	err = s.inSession(sessionID, ss, func() error { return s.create(path.Join(sessionID.String(), endFile), b) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.shut {
-		return errShutdown
-	}
-	if s.sessions[sessionID] == nil {
-		if err := s.mkdir(sessionID); err != nil {
-			return err
-		}
-		s.sessions[sessionID] = &session{}
-	}
-	if err := s.write(path.Join(sessionID.String(), endFile), b); err != nil {
+	defer s.endWrite(sessionID, ss)
+	if err != nil {
 		return err
 	}
 	s.ends[sessionID] = sessionEnd{reason: reason, counters: c, result: r}
+	s.lastWrite = time.Now()
 	s.notify()
 	select {
 	case s.ended <- struct{}{}:

@@ -254,6 +254,48 @@ func TestRecorderTerminatesWhenSinkFails(t *testing.T) {
 	assert.True(t, sink.closed)
 }
 
+// Flush writes the rest once: what comes later is dropped, and Close adds nothing to it.
+func TestRecorderFlush(t *testing.T) {
+	for _, format := range []string{"asciicast", "querylog"} {
+		t.Run(format, func(t *testing.T) {
+			sink := &memSink{}
+			r := recorder.New(uuid.Must(uuid.NewV7()), 80, 24, sink, recorder.Options{Format: format})
+			r.Output([]byte("caf\xc3")) // half of a rune, held until the end
+			_ = r.Event("line")
+			require.NoError(t, r.Flush())
+			whole := sink.snapshot()
+			require.Len(t, whole, 1)
+			require.False(t, sink.closed)
+			if format == "querylog" {
+				require.Equal(t, "\"line\"\n", string(sink.cast(t)))
+			} else {
+				require.Equal(t, "caf\uFFFD", output(assertCastParses(t, sink.cast(t))))
+			}
+
+			r.Output([]byte("late"))
+			require.Error(t, r.Event("late"))
+			require.NoError(t, r.Flush())
+			require.NoError(t, r.Close(t.Context()))
+			require.Equal(t, whole, sink.snapshot())
+			require.True(t, sink.closed)
+		})
+		for name, failFrom := range map[string]int{"the rest": 2, "an earlier chunk": 1} {
+			t.Run(format+" without "+name, func(t *testing.T) {
+				sink := &memSink{failFrom: failFrom}
+				r := recorder.New(uuid.Must(uuid.NewV7()), 80, 24, sink, recorder.Options{Format: format})
+				for range 2 {
+					r.Output(make([]byte, 9<<10)) // 6 bytes each in JSON
+					_ = r.Event(string(make([]byte, 9<<10)))
+				}
+				require.Error(t, r.Flush())
+				require.Error(t, r.Flush(), "it stays lost")
+				require.NoError(t, r.Close(t.Context()))
+				require.True(t, sink.closed)
+			})
+		}
+	}
+}
+
 func TestRecorderConcurrentSessions(t *testing.T) {
 	sinks := make([]*memSink, 8)
 	inputs := make([][]byte, 8)

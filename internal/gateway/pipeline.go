@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"runtime/debug"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -106,7 +107,7 @@ type Pipeline struct {
 	stop    context.Context // canceled at the end of drain: the front closes its connections
 	stopNow context.CancelFunc
 
-	flushTimeout time.Duration
+	flushTimeout time.Duration // of a stop: without progress, for the delivery of the ends, for clients; all together twice that
 }
 
 // newPipeline builds a pipeline; nil cfg.Recording is NopRecording, nil cfg.Metrics a
@@ -299,10 +300,12 @@ func (p *Pipeline) serve(ctx context.Context, s *Session, c Connector, cancel co
 // abort ends a session that Open returned but no connector ran.
 func (p *Pipeline) abort(s *Session) { p.finish(context.Background(), s, "error") }
 
-// finish releases the issued credentials, then spools EndSession before Recording.Close (contract §3.3): end.json comes
-// before the recording is closed, so FinishRecording never overtakes the end, and the
-// id stays in the heartbeat (active or a pending end) throughout. Then it frees the slot.
-// Only the first call does it.
+// finish releases the issued credentials and writes the rest of the recording, spools EndSession and closes the
+// recording (contract §3.3). The first two run side by side, so that neither a database that does not answer holds back
+// the recording nor a slow disk the release; the end waits for both. A gateway that dies before the end is spooled
+// leaves the session without one, so an end always means that the recording was written; one that lost a part ends with
+// recording_unavailable. end.json comes before the recording is closed, so FinishRecording never overtakes the end, and
+// the id stays in the heartbeat (active or a pending end) throughout. Then it frees the slot. Only the first call does it.
 func (p *Pipeline) finish(ctx context.Context, s *Session, reason string) {
 	if s.finished.Swap(true) {
 		return
@@ -312,10 +315,17 @@ func (p *Pipeline) finish(ctx context.Context, s *Session, reason string) {
 		p.active.release(s.holder)
 	}()
 	s.gate.stop()
-	p.release(ctx, s) // before the end: a module drops what it issued first
+	var released sync.WaitGroup
+	released.Go(func() { p.release(ctx, s) }) // it recovers a panic of a module
 	var final *gatewayv1.SessionCounters
 	if c := p.active.countersOf(s.ID); c != nil {
 		final = countersProto(s.ID, c.load())
+	}
+	err := s.Recording.Flush()
+	released.Wait() // before the end: a module drops what it issued first
+	if err != nil && reason != recorder.EndReasonRecordingUnavailable {
+		p.log.Error("session: the recording is not whole", "session_id", s.ID, "reason", reason, "error", err)
+		reason = recorder.EndReasonRecordingUnavailable
 	}
 	if err := p.spool.End(s.ID, reason, final, withFetches(s.result(), s)); err != nil {
 		p.log.Error("session: end not spooled; the server closes it as lost", "session_id", s.ID, "reason", reason, "error", err)

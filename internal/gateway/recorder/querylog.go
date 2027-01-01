@@ -31,7 +31,7 @@ func (r *Recorder) Event(v any) error {
 
 // line appends p under r.mu, flushing every full chunk on the way.
 func (r *Recorder) line(p []byte) error {
-	if r.closed || r.failed {
+	if r.flushed || r.failed {
 		return errUnavailable
 	}
 	if r.buf != nil && len(p) <= MaxChunkRaw && r.buf.Len()+len(p) > MaxChunkRaw {
