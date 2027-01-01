@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/werbot/werbot/internal/platform/version"
 )
 
 // devVersion is what a server reports when make compat did not build it with
@@ -49,6 +51,15 @@ func defaultMinimum(server string) (string, error) {
 		return "", fmt.Errorf("server version %q: %w", server, err)
 	}
 	return fmt.Sprintf("%d.%d", major, max(minor-2, 0)), nil
+}
+
+// relaySince is the first release whose gateways serve the SSH relay (the ssh-relay capability).
+const relaySince = "1.3.0"
+
+// predatesRelay reports whether a gateway of this version is older than relaySince. It goes by the
+// version, not by what the gateway reports: an old gateway that reports the relay is a fault to find.
+func predatesRelay(gateway string) bool {
+	return version.NewGatewayPolicy(relaySince, relaySince).Check(gateway) != nil
 }
 
 // refusal is the text of a refused gateway version.
