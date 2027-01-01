@@ -106,8 +106,9 @@
 
 <style>
 	.shell {
+		--wb-rail: 84px;
 		display: grid;
-		grid-template-columns: 64px 1fr;
+		grid-template-columns: var(--wb-rail) 1fr;
 		flex: 1;
 		min-height: 0;
 	}
@@ -147,7 +148,7 @@
 	/* desktop from 1024px: the context column shows; below it only the rail stays */
 	@media (min-width: 1024px) {
 		.shell:not(.shell--bare) {
-			grid-template-columns: 64px 260px 1fr;
+			grid-template-columns: var(--wb-rail) 260px 1fr;
 		}
 	}
 

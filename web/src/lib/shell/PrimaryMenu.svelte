@@ -17,6 +17,7 @@
 	let profileOpen = $state(false);
 	let avatar = $state<HTMLButtonElement>();
 	let rail = $derived(sections.filter((s) => s.id !== 'profile'));
+	let profileItems = $derived(sections.find((s) => s.id === 'profile')?.items ?? []);
 
 	// the solid variant marks the active item, when the icon set has one
 	const activeIcon = (name: IconName): IconName => (resolveIcon(`${name}-solid`) ? `${name}-solid` : name);
@@ -25,18 +26,16 @@
 <aside class="pm">
 	<a class="pm__head" href="/" aria-label="Werbot"><img src="/logo.svg" alt="" width="28" height="15" /></a>
 
-	<nav class="pm__content">
+	<nav class="pm__content miso-scroll">
 		{#each rail as section (section.id)}
-			<Tooltip text={section.label()} placement="right">
-				<a
-					class={['pm__item', active === section.id && 'pm__item--active']}
-					href={section.href}
-					aria-label={section.label()}
-					aria-current={active === section.id ? 'page' : undefined}
-				>
-					<Icon name={active === section.id ? activeIcon(section.icon) : section.icon} size={20} />
-				</a>
-			</Tooltip>
+			<a
+				class={['pm__item', active === section.id && 'pm__item--active']}
+				href={section.href}
+				aria-current={active === section.id ? 'page' : undefined}
+			>
+				<Icon name={active === section.id ? activeIcon(section.icon) : section.icon} size={20} />
+				<span>{section.label()}</span>
+			</a>
 		{/each}
 	</nav>
 
@@ -57,17 +56,18 @@
 	</div>
 </aside>
 
-<ProfileMenu bind:open={profileOpen} {user} {onlogout} trigger={avatar} />
+<ProfileMenu bind:open={profileOpen} {user} items={profileItems} {onlogout} trigger={avatar} />
 
 <style>
-	/* .primaryMenu__wrapper{width:64px;background:sidebar-cont-base} */
+	/* .primaryMenu__wrapper{background:sidebar-cont-base} */
 	.pm {
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
 		align-items: center;
-		width: 64px;
+		width: var(--wb-rail);
 		height: 100%;
+		min-height: 0;
 		background: var(--miso-sidebar-base);
 	}
 
@@ -76,7 +76,10 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 4px;
+		align-self: stretch;
 		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
 	}
 
 	/* .primaryMenu__head{40px;padding:12px;margin-bottom:10px} */
@@ -90,18 +93,22 @@
 		border-radius: 12px;
 	}
 
-	/* .primaryMenu__item{20px;padding:6px;border-radius:8px} — 34px total incl. border */
+	/* icon over caption; the items keep their height when the rail is low, and the list scrolls */
 	.pm__item {
 		display: flex;
+		flex-direction: column;
+		flex-shrink: 0;
 		align-items: center;
 		justify-content: center;
-		width: 34px;
-		height: 34px;
-		padding: 6px;
+		gap: 4px;
+		width: 74px;
+		height: 52px;
 		border: 1px solid transparent;
 		border-radius: 8px;
 		box-sizing: border-box;
+		font: var(--miso-font-ui-11-reg);
 		color: var(--miso-sidebar-ico-base);
+		text-decoration: none;
 		transition: all 0.3s ease-in;
 	}
 
@@ -115,6 +122,11 @@
 	.pm__profile:focus-visible {
 		outline: 2px solid var(--miso-sidebar-ico-active);
 		outline-offset: 2px;
+	}
+
+	/* inward: the scrolling list would clip an outer ring */
+	.pm__item:focus-visible {
+		outline-offset: -2px;
 	}
 
 	.pm__item--active {
