@@ -20,7 +20,7 @@ spec:
       serviceAccountName: {{ include "werbot-gateway.fullname" . | quote }}
       automountServiceAccountToken: true
       {{- end }}
-      terminationGracePeriodSeconds: 60 # worst drain: 30s sessions + 10s cancelled ones + 10s spool ends = 50s
+      terminationGracePeriodSeconds: 60 # worst drain: 30s sessions + 20s to write recordings and deliver the ends = 50s
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532

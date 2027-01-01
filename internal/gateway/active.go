@@ -31,6 +31,7 @@ type activeSessions struct {
 	draining    bool
 	drained     chan struct{}          // closed by startDrain: approval waits end
 	slots       tally                  // sessions between reserve and release
+	freed       time.Time              // the last release
 	people      map[uuid.UUID]*person  // who holds slots (takeFor)
 	fronts      tally                  // fronts between front and its done
 	sessions    map[uuid.UUID]*tracked // opened sessions
@@ -123,7 +124,14 @@ func (a *activeSessions) release(user uuid.UUID) {
 		return
 	}
 	a.slots.done()
+	a.freed = time.Now()
 	a.gauge.Set(int64(a.slots.n))
+}
+
+func (a *activeSessions) lastFreed() time.Time {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.freed
 }
 
 // startDrain makes every later reserve fail with ErrNotReady and closes drained.

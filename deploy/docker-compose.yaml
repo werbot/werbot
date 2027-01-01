@@ -20,9 +20,9 @@ services:
     image: ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.3.0}
     command: ["server", "--with-gateway"]
     restart: unless-stopped
-    # SIGTERM: the embedded gateway drains (WERBOT_GATEWAY_DRAIN_TIMEOUT, 30s, then 10s for
-    # cancelled sessions and 10s for the spool), then the server stops the relay (13s), HTTP
-    # and River (10s each): 83s worst case + margin
+    # SIGTERM: the embedded gateway drains (WERBOT_GATEWAY_DRAIN_TIMEOUT, 30s, then 20s to
+    # write the rest of the recordings and to deliver the session ends), then the server stops
+    # the relay (13s), HTTP and River (10s each): 83s worst case + margin
     stop_grace_period: 90s
     ulimits: { nofile: 65536 } # >= 4 x WERBOT_GATEWAY_MAX_SESSIONS
     logging: *logging
