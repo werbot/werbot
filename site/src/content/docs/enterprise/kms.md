@@ -11,7 +11,7 @@ A store can hold an organization's user, target and host CA keys and the OAuth s
 
 ## Set up a store
 
-Owners and admins manage the stores of their organization in **Organization → Key stores**: one card per kind, at most one store per kind. **Set up** opens the form of the kind; the settings are only the ones below, with no address field: the kind sets the host it calls.
+Owners and admins manage the stores of their organization in **Settings → Key stores**: one card per kind, at most one store per kind. **Set up** opens the form of the kind; the settings are only the ones below, with no address field: the kind sets the host it calls.
 
 | Kind | Settings | Secret |
 | --- | --- | --- |

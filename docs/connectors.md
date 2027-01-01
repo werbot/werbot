@@ -157,7 +157,7 @@ Resources without `host_cert_required` use trust on first use and offer no certi
 
 ## Presets
 
-A preset is a resource type without code: a name on top of the `tcp` or `udp` connector. Owners and admins manage presets in the web UI (Access, Presets) or through `ResourcePresetService`; every member sees them in the resource type list next to the built-in types.
+A preset is a resource type without code: a name on top of the `tcp` or `udp` connector. Owners and admins manage presets in the web UI (Resources, Presets) or through `ResourcePresetService`; every member sees them in the resource type list next to the built-in types.
 
 - Fields: `name` (`^[a-z][a-z0-9-]{0,31}$`, cannot be a built-in type name or, for a new preset, the name of a built-in [application preset](apps-presets.md)), `base_type` (`tcp` or `udp`), `display_name`, `icon` (a name from the web icon registry, empty for the base type icon), `default_ports` (1 to 16 ranges), `category` and `launch_hint`. `name` and `base_type` never change after creation.
 - `launch_hint` is shown as text on the resource page. `{host}` becomes `127.0.0.1` and `{port}` the local port of `werbot connect`, for example `psql -h {host} -p {port}`.

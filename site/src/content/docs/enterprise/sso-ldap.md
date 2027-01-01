@@ -18,7 +18,7 @@ A user who has a second factor in Werbot passes the same second step as after a 
 
 ## Add the directory in Werbot
 
-Open **Organization, LDAP** (owners change directories and are asked for their second factor again if they have one; admins see them read only) and press **New provider**:
+Open **People, Single sign-on**, tab **LDAP** (owners change directories and are asked for their second factor again if they have one; admins see them read only) and press **New provider**:
 
 | Field | What to enter |
 | --- | --- |

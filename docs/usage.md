@@ -1,6 +1,6 @@
 # Usage and plan limits
 
-Werbot records which people and agents are active in each organization. Where an organization has a plan with limits, Werbot also refuses new members, agents, gateway pools and relayed SSH connections once a limit is full, and can shorten how long it keeps the organization's data. Owners and admins see the numbers in **Organization, Usage** (`/settings/usage`).
+Werbot records which people and agents are active in each organization. Where an organization has a plan with limits, Werbot also refuses new members, agents, gateway pools and relayed SSH connections once a limit is full, and can shorten how long it keeps the organization's data. Owners and admins see the numbers in **Settings, Usage** (`/settings/usage`).
 
 Plans come from a module ([sdk.md](sdk.md#organizations-grants-plans-limits)). `werbot-server` includes no source of plans. `werbot-server-ee` includes one for [Werbot Cloud](https://docs.werbot.com/cloud/plans/), which acts only with the feature `cloud` in the license. The license of a self-hosted installation does not have it, so there are [no limits](#without-plans), except the quotas that an [MSP](msp.md#quotas) sets for the organizations of its customers.
 
@@ -59,7 +59,7 @@ An organization always gets its first owner: the setup, creating an organization
 
 A limit never ends or blocks existing access. Members sign in, sessions and runs of existing agents start, open connections go on, approvals are decided, and nobody is removed. The same holds when a plan lowers a limit below what exists.
 
-The refusal reads `plan limit reached: <limit>` (`FailedPrecondition`; SCIM answers `403` with this text). For `child_organizations` it goes on with `: this limit ends after the first payment, which can take up to a day to arrive`, and **Organization, Usage** does not list this limit. At a full `active_agents` limit, creating an agent with a name already in use answers with the limit and not with "already exists". A Shared Signals `account-enabled` event over the limit is refused for good, pushed or polled: the transmitter gets a normal answer, the audit log has `ssf.event` with the result `rejected`, and the member stays disabled. Enable the member by hand once there is a place.
+The refusal reads `plan limit reached: <limit>` (`FailedPrecondition`; SCIM answers `403` with this text). For `child_organizations` it goes on with `: this limit ends after the first payment, which can take up to a day to arrive`, and **Settings, Usage** does not list this limit. At a full `active_agents` limit, creating an agent with a name already in use answers with the limit and not with "already exists". A Shared Signals `account-enabled` event over the limit is refused for good, pushed or polled: the transmitter gets a normal answer, the audit log has `ssf.event` with the result `rejected`, and the member stays disabled. Enable the member by hand once there is a place.
 
 When the count cannot be read, the creation is refused too. When the plan itself is unknown, limits are not applied ([failure-modes.md](failure-modes.md#plans-of-organizations)).
 
@@ -77,7 +77,7 @@ When a plan lowers the limit to 0 while a bucket is set, the settings stay. New 
 
 ## Retention by plan
 
-`audit_retention_days` and `recording_retention_days` can only shorten. The organization keeps data for the shorter of the plan's value and the setting: `WERBOT_AUDIT_RETENTION` of the installation for audit and query events, the organization's recording retention (**Settings → Session recordings**) for recordings.
+`audit_retention_days` and `recording_retention_days` can only shorten. The organization keeps data for the shorter of the plan's value and the setting: `WERBOT_AUDIT_RETENTION` of the installation for audit and query events, the organization's recording retention (**Settings → General → Session recordings**) for recordings.
 
 A plan that shortens retention makes the next daily run delete the organization's older data. Deleted data cannot be restored.
 

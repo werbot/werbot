@@ -9,7 +9,7 @@ Werbot Enterprise can use your organization's own LLM to help people who review 
 
 ## Turning it on
 
-1. In **Settings, Organization**, set the LLM base URL, model and key ([command explanations](/llm/#settings)). Any OpenAI-compatible chat completions API works, including a model on your own hardware. Ollama serves it at `http://<host>:11434/v1` and vLLM at `http://<host>:8000/v1`; enter any non-empty key when the server needs none.
+1. In **Settings, General**, set the LLM base URL, model and key ([command explanations](/llm/#settings)). Any OpenAI-compatible chat completions API works, including a model on your own hardware. Ollama serves it at `http://<host>:11434/v1` and vLLM at `http://<host>:8000/v1`; enter any non-empty key when the server needs none.
 2. Owners and admins open **Settings, AI assistant**. The **Settings** tab sets the daily token limit, turns session summaries and LLM risk explanations on, and tunes the risk score. Saving asks for your second factor again and is audited as `ai.settings.set` with the limit and the two switches.
 3. To summarize sessions automatically, add rules on the **Summary rules** tab.
 

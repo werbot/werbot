@@ -9,7 +9,7 @@ A managed service provider (MSP) can create an organization for each of its cust
 
 This page is for the MSP. The rules for both sides, with what the customer decides and sees, are in [Organizations of an MSP](/msp/).
 
-Owners and admins of the MSP open **Organization, MSP**. It lists the organizations that the MSP created, with their state, their setting **MSP access**, the people and agents active since the first day of this month (UTC), and their quotas. An organization that an MSP created cannot create others.
+Owners and admins of the MSP open **Settings, MSP**. It lists the organizations that the MSP created, with their state, their setting **MSP access**, the people and agents active since the first day of this month (UTC), and their quotas. An organization that an MSP created cannot create others.
 
 Creating, inviting, setting or removing a quota, entering and generating the signing key of the report need a [fresh second factor](/mfa/#fresh-mfa-for-admin-actions).
 

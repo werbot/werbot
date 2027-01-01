@@ -11,6 +11,66 @@ Werbot follows semantic versioning from `v1.0.0`:
 
 ## Release notes
 
+### Menu and addresses of the web UI
+
+The menu of the web UI has new sections. **Activity**, **Resources**, **Policies**, **People** and **Settings** replace **Access** and **Organization**. **Dashboard**, **Instance** and **Profile** stay.
+
+Four pages have new names: **Folders** is now **Folder rules**, **Terminal** is **Terminal rules**, **Custom Cedar** is **Cedar policies** and **Settings** is **General**.
+
+The address of a page now begins with the address of its section, and pages below it move with it. Old addresses do not redirect, so bookmarks and links in mails and chats sent before the upgrade open "not found". Permissions did not change.
+
+| Page | Place before | Place now | Address before | Address now |
+|---|---|---|---|---|
+| Sessions | Access | Activity | `/sessions` | `/activity/sessions` |
+| Requests | Access | Activity | `/requests` | `/activity/requests` |
+| AI agents | Access | Activity | `/agents` | `/activity/agents` |
+| Moderation (Enterprise) | Access | Activity | `/ee/moderation` | `/activity/moderation` |
+| Locks | Access | Activity | `/locks` | `/activity/locks` |
+| Audit log | Organization | Activity | `/audit` | `/activity/audit` |
+| Access reviews (Enterprise) | Access | Activity | `/ee/reviews` | `/activity/reviews` |
+| Compliance reports (Enterprise) | Organization | Activity | `/ee/reports` | `/activity/reports` |
+| Resources | Access | Resources | `/resources` | same |
+| Presets | Access | Resources | `/resources/presets` | same |
+| Gateways | Access | Resources | `/gateways` | `/resources/gateways` |
+| Hosts | Access | Resources | `/hosts` | `/resources/hosts` |
+| Secret stores | Organization | Resources | `/settings/secret-stores` | `/resources/secret-stores` |
+| SSH CAs | Organization | Resources | `/settings/ca` | `/resources/ca` |
+| Password rotation (Enterprise) | Organization | Resources | `/settings/rotation` | `/resources/rotation` |
+| Dynamic database users (Enterprise) | Organization | Resources | `/settings/dynamic-users` | `/resources/dynamic-users` |
+| Approval policies | Access | Policies | `/policies/approvals` | same |
+| MFA rules | Access | Policies | `/policies/mfa` | same |
+| Approval chains (Enterprise) | Access | Policies | `/policies/approval-chains` | same |
+| Ticket rules (Enterprise) | Access | Policies | `/policies/tickets` | same |
+| Command rules | Access | Policies | `/policies/commands` | same |
+| Folder rules | Access | Policies | `/policies/paths` | same |
+| Terminal rules | Access | Policies | `/policies/terminal` | same |
+| Moderation rules (Enterprise) | Access | Policies | `/policies/moderation` | same |
+| PII masking (Enterprise) | Access | Policies | `/policies/pii` | same |
+| Cedar policies | Access | Policies | `/policies/custom` | same |
+| Policy simulation (Enterprise) | Access | Policies | `/policies/simulate` | same |
+| Members | Organization | People | `/members` | `/people/members` |
+| Teams | Organization | People | `/teams` | `/people/teams` |
+| Single sign-on | Organization | People | `/settings/sso` | `/people/sso` |
+| SAML (Enterprise) | Organization | People, Single sign-on, tab SAML | `/settings/sso/saml` | `/people/sso/saml` |
+| LDAP (Enterprise) | Organization | People, Single sign-on, tab LDAP | `/settings/sso/ldap` | `/people/sso/ldap` |
+| Email domains | Organization | People | `/settings/domains` | `/people/domains` |
+| SCIM provisioning (Enterprise) | Organization | People | `/settings/scim` | `/people/scim` |
+| Shared Signals (Enterprise) | Organization | People | `/settings/ssf` | `/people/ssf` |
+| General | Organization | Settings | `/settings` | same |
+| Usage | Organization | Settings | `/settings/usage` | same |
+| Support access | Organization | Settings | `/settings/support-access` | same |
+| Billing (Enterprise) | Organization | Settings | `/settings/billing` | same |
+| MSP (Enterprise) | Organization | Settings | `/ee/msp` | `/settings/msp` |
+| Chat integrations (Enterprise) | Organization | Settings | `/settings/integrations` | same |
+| On-call (Enterprise) | Organization | Settings | `/settings/oncall` | same |
+| Ticket systems (Enterprise) | Organization | Settings | `/settings/itsm` | same |
+| AI assistant (Enterprise) | Organization | Settings | `/ee/ai` | `/settings/ai` |
+| Audit export | Organization | Settings | `/settings/audit-export` | same |
+| Organization data | Organization | Settings | `/settings/organization` | same |
+| Recording retention (Enterprise) | Organization | Settings | `/settings/retention` | same |
+| Key stores (Enterprise) | Organization | Settings | `/settings/key-stores` | same |
+| License (Enterprise) | Instance | Instance | `/settings/license` | `/instance/license` |
+
 ### Kubernetes clusters
 
 The `kubernetes` resource type is new ([kubernetes.md](kubernetes.md)). Migrations `01060` (child sessions) and `01062` (resource checks) run at server start. A pool serves clusters once every online instance runs this release.

@@ -83,7 +83,7 @@ Resources marked `request` in `werbot ls` need an approved request first ([jit.m
 
 ```console
 $ werbot request db --for 2h --reason "deploy 1.4"
-Request 019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d is waiting for approval: https://werbot.example.com/requests?id=019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d
+Request 019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d is waiting for approval: https://werbot.example.com/activity/requests?id=019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d
 Access to db granted until 2026-11-20T16:30:00Z
 ```
 
@@ -164,7 +164,7 @@ On Windows keep `werbot` in a directory whose path has no `%`: OpenSSH for Windo
 
 ## CLI sessions
 
-Every login is a CLI session. An organization sets its lifetime in Settings (idle timeout and maximum age). A user sees the sessions in Profile, CLI sessions and revokes one there; `logout` revokes the current one, and a new `login` to the same server revokes the previous one. A revoked session stops working at the next API request and the next gateway connection: commands fail with `session expired or revoked; run werbot login`. Open connections keep running; to end them, an owner or admin locks the CLI session on the Locks page ([jit.md](jit.md#revoking-a-cli-session)).
+Every login is a CLI session. An organization sets its lifetime in Settings, General (idle timeout and maximum age). A user sees the sessions in Profile, CLI sessions and revokes one there; `logout` revokes the current one, and a new `login` to the same server revokes the previous one. A revoked session stops working at the next API request and the next gateway connection: commands fail with `session expired or revoked; run werbot login`. Open connections keep running; to end them, an owner or admin locks the CLI session on the Locks page ([jit.md](jit.md#revoking-a-cli-session)).
 
 Refresh-token rotation and reuse detection: [security.md](security.md#cli-sessions-and-user-certificates).
 

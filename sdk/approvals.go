@@ -53,7 +53,7 @@ type Approval struct {
 	// Title is "<login> requests access to <resource name | k=v,…>" for an
 	// access request (the subject of its mail); "" for other kinds.
 	Title string
-	URL   string // the request in the web UI: <web URL>/requests?id=<id>
+	URL   string // the request in the web UI: <web URL>/activity/requests?id=<id>
 	// PolicyIDs are, in OnCreate of an access request, every matching
 	// policy in name order; in Get the approval's policy, or none.
 	PolicyIDs []uuid.UUID

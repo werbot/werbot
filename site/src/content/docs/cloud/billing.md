@@ -10,17 +10,17 @@ There are three [plans](/cloud/plans/): Free, Team and Enterprise. Free needs no
 
 ## Who can pay
 
-Owners and admins see **Organization, Billing**. Only an owner can start a subscription, change the plan or open the Billing Portal. Each of these asks for your second factor if you have one or the organization requires one.
+Owners and admins see **Settings, Billing**. Only an owner can start a subscription, change the plan or open the Billing Portal. Each of these asks for your second factor if you have one or the organization requires one.
 
 ## Subscribe
 
-An owner starts Team or Enterprise under **Organization, Billing**, which opens Stripe Checkout. A card is required. The first subscription of an organization begins with a 14-day trial, and a later one has no trial. Use during the trial is not billed, but whoever is active on the day on which the trial ends counts in the first paid period.
+An owner starts Team or Enterprise under **Settings, Billing**, which opens Stripe Checkout. A card is required. The first subscription of an organization begins with a 14-day trial, and a later one has no trial. Use during the trial is not billed, but whoever is active on the day on which the trial ends counts in the first paid period.
 
 ## The invoice
 
 The subscription is monthly. Stripe charges the base price of the plan at the start of each period. It charges for people and agents after the period, for everyone who was active in it, also those you removed later. Days are UTC days, and the day on which a period ends counts in the next period.
 
-[Usage and limits](/usage/) says who counts as active. **Organization, Billing** shows the numbers of the running period, and **Organization, Usage** lists who was active in the last 30, 90 or 365 days.
+[Usage and limits](/usage/) says who counts as active. **Settings, Billing** shows the numbers of the running period, and **Settings, Usage** lists who was active in the last 30, 90 or 365 days.
 
 Stripe computes the tax from your billing address and your tax ID.
 
@@ -38,7 +38,7 @@ A move from Enterprise to Team stops [the Enterprise functions](/failure-modes/#
 
 While Stripe retries the payment, the plan is past due. Owners and admins see a banner, and everything works. An owner can change the card in the Billing Portal.
 
-When the retries end without a payment, the plan is frozen. [Settings are frozen](/failure-modes/#a-frozen-plan), while sign-in and access controls keep working. Werbot writes to the owners. To end the freeze, pay the open invoice under **Organization, Billing**. If a new billing period began meanwhile, its invoice is then charged to your card too.
+When the retries end without a payment, the plan is frozen. [Settings are frozen](/failure-modes/#a-frozen-plan), while sign-in and access controls keep working. Werbot writes to the owners. To end the freeze, pay the open invoice under **Settings, Billing**. If a new billing period began meanwhile, its invoice is then charged to your card too.
 
 After 14 days of freeze the plan becomes Free. Werbot cancels the subscription, and the cancel makes no invoice for the use of the running period. Invoices that are already open stay at Stripe.
 

@@ -2,7 +2,7 @@
 
 Members sign in to the web UI with an identity provider (IdP) that speaks OpenID Connect: Keycloak, Okta, Google Workspace, Microsoft Entra ID and others. The IdP vouches for the user. Werbot keeps its own account, role, teams, sessions and audit log.
 
-Only owners create, change and delete IdPs on **Settings, Single sign-on** (`/settings/sso`, `IdentityProviderService`): through an IdP it sets up, an admin could sign in as an owner. Admins see the IdPs read only; a change by an admin is refused with `permission_denied` (`internal/identity/oidclogin/rpc.go`). Every create, change and delete asks for a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions).
+Only owners create, change and delete IdPs on **People, Single sign-on** (`/people/sso`, `IdentityProviderService`): through an IdP it sets up, an admin could sign in as an owner. Admins see the IdPs read only; a change by an admin is refused with `permission_denied` (`internal/identity/oidclogin/rpc.go`). Every create, change and delete asks for a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions).
 
 This page is about signing in to Werbot. The other direction, where an application behind Werbot signs people in with their Werbot account and Werbot is the IdP, is on [idp.md](idp.md). For the Google Cloud console and the Azure portal, where Werbot is a SAML IdP, it is on [idp-consoles.md](idp-consoles.md). The two directions work together: a person signs in to Werbot through your IdP, and to the application or the cloud through Werbot.
 
@@ -66,7 +66,7 @@ An owner or admin proves that a domain belongs to the organization (`Organizatio
 2. Publish the TXT record `_werbot-challenge.example.com` with the value `werbot-verify=<token>`.
 3. `VerifyDomain` looks the record up.
 
-In the web UI this is **Organization, Security, Email domains**: it shows the TXT record to publish, and the state of each domain: **Pending**, **Verified** with the day of the last check, or **Record missing** with the day the record was first missed and the day the verification ends.
+In the web UI this is **People, Email domains**: it shows the TXT record to publish, and the state of each domain: **Pending**, **Verified** with the day of the last check, or **Record missing** with the day the record was first missed and the day the verification ends.
 
 Keep the record. Werbot looks it up once a day, and after 7 days without it the domain is no longer verified (audit event `org_domain.unverify`). A lookup without an answer from DNS counts as a miss too; the 7 days count from the first miss. Running sessions stay; the next sign-in follows the new state.
 
@@ -107,7 +107,7 @@ When no owner can sign in all the same, for example after a change of the plan o
 
 ## Claims mapping
 
-The mapping (`claims_mapping` in the API) is a list of rules stored with the IdP. In the web UI, open it from the row menu of the IdP on **Settings, Single sign-on** (**Claim mapping**); the IdP drawer holds the connection fields only.
+The mapping (`claims_mapping` in the API) is a list of rules stored with the IdP. In the web UI, open it from the row menu of the IdP on **People, Single sign-on** (**Claim mapping**); the IdP drawer holds the connection fields only.
 
 A mapping rule reads one claim of the ID token (the userinfo claims are merged over it) and gives a team or a role.
 
@@ -158,7 +158,7 @@ With several organizations, an IdP login marks the user's email as proved only w
 
 Werbot asks no second factor after an IdP login. MFA at the IdP is the IdP's job.
 
-Some Werbot actions still ask for a Werbot factor (TOTP or a passkey) even for an SSO user, so such a user enrolls one under **Profile, MFA**:
+Some Werbot actions still ask for a Werbot factor (TOTP or a passkey) even for an SSO user, so such a user enrolls one under **Profile, Two-factor sign-in**:
 
 - [admin actions](mfa.md#fresh-mfa-for-admin-actions) (fresh MFA);
 - [MFA rules](mfa.md#mfa-rules) of SSH connections and web terminals;

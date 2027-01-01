@@ -7,7 +7,7 @@ sidebar:
 
 Werbot Enterprise locks session recordings in the recordings bucket with S3 Object Lock, so nobody can delete or change them before a date, and keeps them under legal holds for as long as a case needs them. It needs a [license](/enterprise/license/) with the feature `worm`.
 
-Owners and admins manage it in **Organization → Recording retention** (`/settings/retention`): the **Rules** tab locks recordings, the **Legal holds** tab keeps them. Every change asks for your second factor again and is audited (`retention_rule.create`, `retention_rule.update`, `retention_rule.delete`, `legal_hold.create`, `legal_hold.release`). Werbot itself adds `recording.lock_delayed` and `recording.lock_given_up` ([Rules](#rules)), and `legal_hold.storage_unavailable`, `legal_hold.storage_available` and `legal_hold.given_up` ([below](#when-a-bucket-cannot-be-read)). The API is `werbot.ee.v1.RetentionService` and `werbot.ee.v1.LegalHoldService`.
+Owners and admins manage it in **Settings → Recording retention** (`/settings/retention`): the **Rules** tab locks recordings, the **Legal holds** tab keeps them. Every change asks for your second factor again and is audited (`retention_rule.create`, `retention_rule.update`, `retention_rule.delete`, `legal_hold.create`, `legal_hold.release`). Werbot itself adds `recording.lock_delayed` and `recording.lock_given_up` ([Rules](#rules)), and `legal_hold.storage_unavailable`, `legal_hold.storage_available` and `legal_hold.given_up` ([below](#when-a-bucket-cannot-be-read)). The API is `werbot.ee.v1.RetentionService` and `werbot.ee.v1.LegalHoldService`.
 
 ## The bucket
 
@@ -66,7 +66,7 @@ A rule changes only recordings that finish after it is saved. Changing or deleti
 
 ### When recordings are deleted
 
-The rule's date replaces the organization's recording retention (**Settings → Session recordings**) for the recordings it locks. The daily `recording.retention` job deletes such a recording once its date has passed, even when the organization keeps recordings forever. Set the rule's days to how long the recordings must exist.
+The rule's date replaces the organization's recording retention (**Settings → General → Session recordings**) for the recordings it locks. The daily `recording.retention` job deletes such a recording once its date has passed, even when the organization keeps recordings forever. Set the rule's days to how long the recordings must exist.
 
 Werbot does not delete a recording before its `recording.lock` job is over. The recording can therefore stay about 20 days longer than its retention, or for as long as its own bucket is away.
 

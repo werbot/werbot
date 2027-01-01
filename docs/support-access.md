@@ -26,7 +26,7 @@ A person has one open request per organization at a time, and can send at most 5
 
 ## The owner decides
 
-When the installation can send email, every enabled owner gets one with the reason. Open **Organization, Security, Support access** (the email links there) and open the request. The window shows who asks, the role, the duration, the reason, the ticket and [what support can and cannot do](#what-support-can-and-cannot-do).
+When the installation can send email, every enabled owner gets one with the reason. Open **Settings, Support access** (the email links there) and open the request. The window shows who asks, the role, the duration, the reason, the ticket and [what support can and cannot do](#what-support-can-and-cannot-do).
 
 - **Approve** starts the access at once, for the duration that was asked. **Deny** refuses the request. If an owner denies the request, support cannot start an emergency access for 24 hours. The denial of an [MSP](#msp-access) request does not stop one.
 - **Revoke** ends a running access at any time.
@@ -117,7 +117,7 @@ An emergency access starts at once, without an owner, for at most 1 hour. Every 
 - After an owner denies a request of support, no emergency access is possible for 24 hours from the last denial, for all staff. A normal request can still be approved. The denial of an [MSP](#msp-access) request does not count: to close emergency access, turn it off.
 - It needs mail delivery (`WERBOT_SMTP_HOST`) and an enabled owner to write to.
 - Emergency access does not open session recordings or live sessions.
-- An owner turns it off: **Organization, Security, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then. This also works while the organization is suspended or its plan is frozen, when no other setting but [**MSP access**](#msp-access) can be changed; an owner needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) as for every setting. An access that runs goes on until it ends or an owner revokes it.
+- An owner turns it off: **Settings, Support access**, **Emergency support access**, **Disabled**, **Save**. It is allowed until then. This also works while the organization is suspended or its plan is frozen, when no other setting but [**MSP access**](#msp-access) can be changed; an owner needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) as for every setting. An access that runs goes on until it ends or an owner revokes it.
 
 When the email to an owner cannot be delivered, the access goes on, the request shows `Email to owners was not delivered` and the audit log has `support_access.notify_failed`.
 

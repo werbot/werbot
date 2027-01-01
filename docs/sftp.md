@@ -96,7 +96,7 @@ An operation under an `approval` rule waits, like a command ([policies.md](polic
 
 ```text
 Waiting for approval 0199f0c2-…, timeout 5m
-https://werbot.example.com/requests?id=0199f0c2-…
+https://werbot.example.com/activity/requests?id=0199f0c2-…
 ```
 
 - Approved: stderr reads `Approved`, the gateway decides the operation again on its current policy and evaluates its paths again. When they now hit other folder rules, the operation is refused with `path rules changed during the approval; retry`.

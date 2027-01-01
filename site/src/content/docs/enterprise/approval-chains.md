@@ -9,7 +9,7 @@ Werbot Enterprise lets a manual [approval policy](/jit/#approval-policies) ask f
 
 ## Setting up a chain
 
-Open **Access, Approval chains** (owners and admins). The page lists the manual approval policies; **Chain** marks those with a chain. Pick a policy to edit its chain:
+Open **Policies, Approval chains** (owners and admins). The page lists the manual approval policies; **Chain** marks those with a chain. Pick a policy to edit its chain:
 
 - **Steps**: 1 to 10, approved in the order shown. The arrows move a step, the bin removes it.
 - **Add user** and **Add team**: the people of the step, at most 100 users and 20 teams. A user must be an enabled member of the organization, and nobody may be named twice in one step.
@@ -41,7 +41,7 @@ A person who approved one step cannot vote on a later step of the same request. 
 
 ### Step timeouts and the request deadline
 
-Every request also has its own deadline: `request_pending_ttl` for access requests and plans (default 1 hour), `command_approval_ttl` for command approvals (default 5 minutes), set on **Settings** ([Organization settings](/jit/#organization-settings)). The deadline counts from the creation of the request and ends it as `expired` whatever step it is on. If the step timeouts add up to more than that, the last steps may never start: raise the setting or shorten the timeouts.
+Every request also has its own deadline: `request_pending_ttl` for access requests and plans (default 1 hour), `command_approval_ttl` for command approvals (default 5 minutes), set on **Settings, General** ([Organization settings](/jit/#organization-settings)). The deadline counts from the creation of the request and ends it as `expired` whatever step it is on. If the step timeouts add up to more than that, the last steps may never start: raise the setting or shorten the timeouts.
 
 ## Several policies
 
@@ -51,4 +51,4 @@ When several manual policies match one request, a chain applies when one of them
 
 - **Expired license.** After the grace period, requests keep following their chains ([Frozen settings](/enterprise/license/#frozen-settings)). With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. A chain can still be deleted (**Delete chain**, audited as `approval_chain.delete`); saving a chain is refused with `license expired`. The page shows a warning.
 - **No license or a license without `approval_chains`.** New requests under a policy with a chain are refused with `approval rule unavailable`, and approvals of pending ones are refused the same way. An owner or admin can still deny them, and they still expire.
-- **Back to the core rule without the feature.** On **Policies, Approvals**, open the policy and press **Reset to core rule** (`UpdateApprovalPolicy` with `rule: ""`; it needs no Enterprise feature). Requests created before keep their chain. The stored chain stays in the database but no longer applies; a later **Save chain** replaces it.
+- **Back to the core rule without the feature.** On **Policies, Approval policies**, open the policy and press **Reset to core rule** (`UpdateApprovalPolicy` with `rule: ""`; it needs no Enterprise feature). Requests created before keep their chain. The stored chain stays in the database but no longer applies; a later **Save chain** replaces it.

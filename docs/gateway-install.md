@@ -180,7 +180,7 @@ The chart starts a `StatefulSet` of gateways and, for `joinToken`, a Secret. It 
 
 ## Add the machine as an SSH host
 
-`--with-host <token>` also makes the machine a resource of the pool, with `werbot host enroll` ([ssh-ca.md](ssh-ca.md#enroll-a-host)). The token is a host join token (Access, Hosts, Join tokens; the Add gateway page makes one when you tick the box). The resource gets the name `--host-name` and the login `--host-login`, port 22, and it requires the host certificate.
+`--with-host <token>` also makes the machine a resource of the pool, with `werbot host enroll` ([ssh-ca.md](ssh-ca.md#enroll-a-host)). The token is a host join token (Resources, Hosts, Join tokens; the Add gateway page makes one when you tick the box). The resource gets the name `--host-name` and the login `--host-login`, port 22, and it requires the host certificate.
 
 - The address of the resource is the address or the full host name of the machine, never `localhost`. Every gateway instance of the pool dials it, so each one must reach it. A private address works only for gateways in the same network.
 - A machine counts as one host by its sshd host key. A clone of a machine has the same key, so the second `--with-host` makes no resource. Make new host keys on each clone before you run the script: remove `/etc/ssh/ssh_host_*`, run `sudo ssh-keygen -A` and restart sshd (`ssh` on Debian and Ubuntu, `sshd` on Rocky).

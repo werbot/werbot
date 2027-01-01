@@ -11,7 +11,7 @@ Werbot Cloud is not open yet. This page says how long it keeps the data of an or
 | Audit log and query log | 30 days | No limit in the plan | No limit in the plan |
 | Session recordings | 7 days | No limit in the plan | No limit in the plan |
 
-A plan can only shorten a period. Where the setting of the cloud for the audit log and the query log, or your own setting for recordings (**Settings, Session recordings**), is shorter, that one applies.
+A plan can only shorten a period. Where the setting of the cloud for the audit log and the query log, or your own setting for recordings (**Settings, General, Session recordings**), is shorter, that one applies.
 
 Werbot deletes what is too old once a day. For recordings the period begins at the end of the session. Audit events and queries go by whole UTC days. Deleted data cannot be restored.
 
@@ -54,7 +54,7 @@ People who sign in only through SAML or LDAP cannot sign in while the plan lacks
 
 ## Export
 
-An owner can download the data of the organization as one file, on every plan: **Organization, Organization data**, **Start export**.
+An owner can download the data of the organization as one file, on every plan: **Settings, Organization data**, **Start export**.
 
 | Rule | Value |
 | --- | --- |
@@ -83,7 +83,7 @@ In a serious case, such as abuse, the operator can block an organization. Then n
 
 ## Delete the organization
 
-An owner deletes the organization under **Organization, Organization data** and types its name to confirm. The page asks for your second factor if you have one or the organization requires one. Everybody is signed out at once, and open sessions end.
+An owner deletes the organization under **Settings, Organization data** and types its name to confirm. The page asks for your second factor if you have one or the organization requires one. Everybody is signed out at once, and open sessions end.
 
 | Rule | Value |
 | --- | --- |

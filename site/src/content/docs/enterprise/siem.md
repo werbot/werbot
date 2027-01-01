@@ -7,7 +7,7 @@ sidebar:
 
 Werbot Enterprise adds five [audit export](/audit-export/) sink kinds that write straight into a SIEM: **Splunk HEC** (`splunk_hec`), **Elasticsearch** (`elastic`), **Microsoft Sentinel** (`sentinel`), **IBM QRadar** (`qradar`) and **Datadog** (`datadog`). They need a [license](/enterprise/license/) with the feature `siem`.
 
-A SIEM sink works like a core sink: the same categories, cursor, retries, [Reset](/audit-export/#reset), failure alert and hash chain. Owners and admins add one on **Organization → Audit export**: pick the kind, fill its fields, and type the secret. The secret is write-only: it goes in the request, is stored sealed, and never appears in the config, the API, a log or `last_error`. Over the API, a SIEM sink sends its settings as the JSON object `config_json` and an empty `config`; a changed `config_json` needs the secret again.
+A SIEM sink works like a core sink: the same categories, cursor, retries, [Reset](/audit-export/#reset), failure alert and hash chain. Owners and admins add one on **Settings → Audit export**: pick the kind, fill its fields, and type the secret. The secret is write-only: it goes in the request, is stored sealed, and never appears in the config, the API, a log or `last_error`. Over the API, a SIEM sink sends its settings as the JSON object `config_json` and an empty `config`; a changed `config_json` needs the secret again.
 
 ## Kinds at a glance
 

@@ -16,7 +16,7 @@ Werbot Enterprise posts approvals to Slack, Microsoft Teams and Telegram with **
   - the vote passes every check of a vote on **Requests** ([votes and approval rules](/jit/#votes-and-approval-rules)): who may decide the current step, no self-approval, `four_eyes`, the approval rule.
 
   Otherwise the message carries only a link to the request on **Requests**. A person votes once per request, so whoever approved in a chat cannot deny the same request later.
-- **No MFA on a chat vote.** A chat vote skips the fresh MFA that **Requests** asks for on approve and deny. Whoever controls the chat account can vote. Keep `chat_approve` off for the policies of critical resources, and turn it on only where the chat's own sign-in (SSO, device policy) is trusted. Owners and admins turn it on in the policy form on **Policies, Approvals**; it asks for a confirmation, and saving needs fresh MFA.
+- **No MFA on a chat vote.** A chat vote skips the fresh MFA that **Requests** asks for on approve and deny. Whoever controls the chat account can vote. Keep `chat_approve` off for the policies of critical resources, and turn it on only where the chat's own sign-in (SSO, device policy) is trusted. Owners and admins turn it on in the policy form on **Policies, Approval policies**; it asks for a confirmation, and saving needs fresh MFA.
 - **Secrets are write only.** Bot tokens, app tokens and client secrets are stored sealed with the [key of the organization](/organization-data/#keys). The page shows only **Secret stored**; the API never returns them, and the audit events name no secret.
 - **One account per person and provider.** An account linked to another member is refused (`That account is already linked to another user.`). **Unlink** removes the link; owners and admins can remove the link of another member through the API.
 
@@ -41,7 +41,7 @@ Links are audited as `account_link.create` and `account_link.delete`. The API is
 
 ## Channel settings
 
-Owners and admins open **Organization, Chat integrations** and pick Slack, Microsoft Teams or Telegram. Each tab has:
+Owners and admins open **Settings, Chat integrations** and pick Slack, Microsoft Teams or Telegram. Each tab has:
 
 - **Send messages**: off keeps the settings but sends nothing.
 - the configuration fields of the chat, then the secrets. Leave every secret empty to keep the stored ones; a new secret needs all secrets of the chat.

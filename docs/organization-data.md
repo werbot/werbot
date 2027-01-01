@@ -101,7 +101,7 @@ On the file system these are paths under `WERBOT_DATA_DIR/recordings`.
 
 ## Own recording bucket
 
-An owner can have the recordings of the organization stored in an S3-compatible bucket of its own, under **Organization → Organization data**. Where the installation uses plans, the plan must include it ([usage.md](usage.md#own-recording-bucket)). Saving and removing the bucket ask for the second factor again and are audited as `org_storage.set` and `org_storage.delete`.
+An owner can have the recordings of the organization stored in an S3-compatible bucket of its own, under **Settings → Organization data**. Where the installation uses plans, the plan must include it ([usage.md](usage.md#own-recording-bucket)). Saving and removing the bucket ask for the second factor again and are audited as `org_storage.set` and `org_storage.delete`.
 
 | Setting | Rule |
 | --- | --- |
@@ -143,7 +143,7 @@ A session that is running during the change keeps its recording in the gateway u
 
 ## Delete the organization
 
-An owner deletes the organization on **Organization, Organization data**, an instance admin under **Instance, Organizations**. Who can do what, the refusals and how to restore are in [organizations.md](organizations.md#suspend-delete-and-restore-an-organization). The data stays for at least 30 days. Then an hourly job, the purge, removes it for good. An active legal hold refuses a deletion. A suspended organization cannot release a hold, so an instance admin resumes it first ([organizations.md](organizations.md#suspend-delete-and-restore-an-organization)). A Community build [counts the holds of Enterprise too](organizations.md#legal-holds-after-a-move-back-to-community).
+An owner deletes the organization on **Settings, Organization data**, an instance admin under **Instance, Organizations**. Who can do what, the refusals and how to restore are in [organizations.md](organizations.md#suspend-delete-and-restore-an-organization). The data stays for at least 30 days. Then an hourly job, the purge, removes it for good. An active legal hold refuses a deletion. A suspended organization cannot release a hold, so an instance admin resumes it first ([organizations.md](organizations.md#suspend-delete-and-restore-an-organization)). A Community build [counts the holds of Enterprise too](organizations.md#legal-holds-after-a-move-back-to-community).
 
 First end the [support access](support-access.md), then delete. The organization of an MSP can be deleted only after [all its children](msp.md#delete-a-child-or-a-parent) are purged or [detached](msp.md#detach-a-child).
 
@@ -201,7 +201,7 @@ Other servers can keep opened CA and key store signers and Jira access tokens of
 
 ## Export
 
-An owner can export the data of the organization as one `tar.gz` file: **Organization → Organization data**, **Start export**. Admins and members do not see the section, and the server refuses them. The export is not a backup and does not have everything: read below what is left out.
+An owner can export the data of the organization as one `tar.gz` file: **Settings → Organization data**, **Start export**. Admins and members do not see the section, and the server refuses them. The export is not a backup and does not have everything: read below what is left out.
 
 ### What is in it
 

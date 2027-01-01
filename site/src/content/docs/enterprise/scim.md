@@ -15,7 +15,7 @@ One SCIM token serves an organization, and it is bound to one identity provider 
 
 Managing identity providers, SCIM tokens and Shared Signals streams is owner-equivalent: through them one could disable or enable any member, owners included, except the last enabled owner. So only owners change them; admins see them read only.
 
-Open **Organization, SCIM provisioning** (owners; the rotation asks for your second factor again if you have one):
+Open **People, SCIM provisioning** (owners; the rotation asks for your second factor again if you have one):
 
 1. Pick the **Identity provider** and press **Rotate token**, then confirm.
 2. Copy the token from the dialog. It starts with `scim_` and is shown only once: Werbot stores only its hash.

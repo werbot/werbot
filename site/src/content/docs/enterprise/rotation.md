@@ -11,7 +11,7 @@ Werbot Enterprise changes the password of a resource after its last session ends
 
 Rotation works for resources of type `postgres`, `mysql` (MySQL and MariaDB), `mongodb` and `ssh`. It changes only the primary credential, and only when that credential is a stored password. A `vault://` or other store reference is never rotated: the store owns that secret. A private key is not rotated either.
 
-Owners and admins turn it on per resource in **Settings, Password rotation**. Each row shows the switch, the state of the last rotation, its failed attempts, its last error and when the state changed. Turning rotation on or off asks for your second factor again and is audited as `rotation_policy.set`. Turning it on applies to every session that ends afterwards: the end of one that was open already starts a rotation about half a minute later. The API is `werbot.ee.v1.RotationService` (`List`, `Set`).
+Owners and admins turn it on per resource in **Resources, Password rotation**. Each row shows the switch, the state of the last rotation, its failed attempts, its last error and when the state changed. Turning rotation on or off asks for your second factor again and is audited as `rotation_policy.set`. Turning it on applies to every session that ends afterwards: the end of one that was open already starts a rotation about half a minute later. The API is `werbot.ee.v1.RotationService` (`List`, `Set`).
 
 ## How a rotation runs
 

@@ -22,7 +22,7 @@ Free has the functions of the Community edition. An organization on Free also se
 
 ## Team and Enterprise
 
-Neither plan limits people, agents, gateway pools, relayed sessions or [retention](/cloud/data-lifecycle/#retention-by-plan), and both allow an own recording bucket. Team has the functions of the Community edition, Enterprise also those of [Werbot Enterprise](/enterprise/). Both have [higher limits for API requests](/cloud/api-limits/#requests-per-minute). An owner subscribes and moves between these two plans under **Organization, Billing**: [Billing](/cloud/billing/).
+Neither plan limits people, agents, gateway pools, relayed sessions or [retention](/cloud/data-lifecycle/#retention-by-plan), and both allow an own recording bucket. Team has the functions of the Community edition, Enterprise also those of [Werbot Enterprise](/enterprise/). Both have [higher limits for API requests](/cloud/api-limits/#requests-per-minute). An owner subscribes and moves between these two plans under **Settings, Billing**: [Billing](/cloud/billing/).
 
 ## Above a limit
 
@@ -40,4 +40,4 @@ A full limit refuses what is new and never ends what exists. This also holds aft
 
 The two retention limits refuse nothing: Werbot [deletes older data](/cloud/data-lifecycle/#retention-by-plan) once a day.
 
-Owners and admins see a banner when the active people or agents reach the limit, and all numbers under **Organization, Usage**. Somebody who was active in the last 30 days keeps the place for those 30 days, also after you remove them. The exact rules, with the exceptions: [Usage and limits](/usage/).
+Owners and admins see a banner when the active people or agents reach the limit, and all numbers under **Settings, Usage**. Somebody who was active in the last 30 days keeps the place for those 30 days, also after you remove them. The exact rules, with the exceptions: [Usage and limits](/usage/).

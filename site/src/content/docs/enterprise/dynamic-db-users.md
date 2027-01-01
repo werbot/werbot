@@ -11,7 +11,7 @@ Dynamic users work for resources of type `postgres`, `mysql` (MySQL 8.0.21 or la
 
 ## Settings
 
-Owners and admins open **Settings, Dynamic database users** and pick a resource:
+Owners and admins open **Resources, Dynamic database users** and pick a resource:
 
 | Field | Meaning |
 | --- | --- |

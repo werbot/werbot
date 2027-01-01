@@ -11,7 +11,7 @@ Agents never meet a second factor: an agent token, an agent run and an agent pro
 
 ## Factors
 
-Users manage their factors on **Profile, MFA** (`/profile/mfa`).
+Users manage their factors on **Profile, Two-factor sign-in** (`/profile/mfa`).
 
 | Factor | Use |
 | --- | --- |
@@ -33,7 +33,7 @@ Browsers: current Chrome, Edge, Firefox and Safari (the UI parses WebAuthn JSON 
 
 ## Requiring MFA
 
-The organization setting `require_mfa` (**Settings**, owners and admins) takes:
+The organization setting `require_mfa` (**People, Single sign-on**, owners and admins) takes:
 
 | Value | Who must have a factor |
 | --- | --- |
@@ -45,7 +45,7 @@ A user who must have a factor and has none can reach only the sign-in, MFA, syst
 
 ## MFA rules
 
-An MFA rule asks a second factor before a person connects to a resource. Owners and admins manage rules on **Policies, MFA** (`/policies/mfa`, `PolicyService`).
+An MFA rule asks a second factor before a person connects to a resource. Owners and admins manage rules on **Policies, MFA rules** (`/policies/mfa`, `PolicyService`).
 
 | Field | Meaning |
 | --- | --- |
@@ -150,7 +150,7 @@ and the user confirms with a passkey in the browser and presses Enter, or types 
 
 ## Lost factors
 
-- A user who lost a passkey or the TOTP app signs in with a recovery code. That login counts as a fresh factor for 5 minutes: remove the lost factor and enroll a new one on **Profile, MFA** within that time. Then generate new recovery codes.
+- A user who lost a passkey or the TOTP app signs in with a recovery code. That login counts as a fresh factor for 5 minutes: remove the lost factor and enroll a new one on **Profile, Two-factor sign-in** within that time. Then generate new recovery codes.
 - A lost passkey that someone else may hold can be refused at once with a [lock](#locking-a-passkey) by an owner or admin.
 - A user who lost every factor and every recovery code cannot sign in with a password. Werbot has no admin reset of factors, in the UI or the API. An operator with database access can delete the user's rows from `totp_secret`, `webauthn_credential` and `mfa_recovery_code`; this is not audited. Removing the member and inviting again does not help: factors belong to the user, not to the membership.
 

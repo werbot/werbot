@@ -54,7 +54,7 @@ Any other limit is refused with `limit not settable: <limit>`. The parent can se
 - 0 allows nothing new. The first owner can still accept the invitation.
 - While the [plan of the child is unknown](failure-modes.md#the-source-of-plans-is-down), neither the plan nor the quota is applied.
 
-The child sees the resulting limits under **Organization, Usage**. Its owners cannot change or remove a quota, also when the child pays for a larger plan. They ask the MSP.
+The child sees the resulting limits under **Settings, Usage**. Its owners cannot change or remove a quota, also when the child pays for a larger plan. They ask the MSP.
 
 ### Remove a quota
 
@@ -73,7 +73,7 @@ The answer must be `DELETE 1`. Leave out the condition on `"limit"` to remove ev
 
 ## Who lets the MSP in
 
-An owner or admin of the parent gets into a child through a [support access](support-access.md) of the child, with the role Admin, for 15 minutes to 4 hours. There is no other way in without an invitation. **MSP access**, under **Organization, Security, Support access** of the child, says who decides:
+An owner or admin of the parent gets into a child through a [support access](support-access.md) of the child, with the role Admin, for 15 minutes to 4 hours. There is no other way in without an invitation. **MSP access**, under **Settings, Support access** of the child, says who decides:
 
 | MSP access | What happens |
 | --- | --- |
@@ -130,7 +130,7 @@ One person can send at most 5 entries per clock hour to one child, refused ones 
 
 The request can also be sent to the API with the token of a CLI session (`werbot.ee.v1.MSPService/EnterChild`). The [second factor](mfa.md#fresh-mfa-for-admin-actions) must then be one of this CLI session within the last 5 minutes. The token stays in the parent and opens nothing in the child, also while an access runs. An agent token cannot enter.
 
-An entry with `standing` starts only when the installation can send email (`WERBOT_SMTP_HOST`) and the child has an enabled owner. Without email it is refused with `email delivery is not configured`, without such an owner with `no enabled owner to notify`. An entry that waits for an approval works without email, but then no owner gets one: ask an owner to open **Organization, Security, Support access**.
+An entry with `standing` starts only when the installation can send email (`WERBOT_SMTP_HOST`) and the child has an enabled owner. Without email it is refused with `email delivery is not configured`, without such an owner with `no enabled owner to notify`. An entry that waits for an approval works without email, but then no owner gets one: ask an owner to open **Settings, Support access**.
 
 ### Sign-in through the identity provider of the parent
 

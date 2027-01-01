@@ -16,7 +16,7 @@ Werbot is the service provider (SP). Sign-in always starts at Werbot (SP-initiat
 
 ## Add the IdP in Werbot
 
-Open **Organization, SAML** (owners change providers and are asked for their second factor again if they have one; admins see them read only) and press **New provider**:
+Open **People, Single sign-on**, tab **SAML** (owners change providers and are asked for their second factor again if they have one; admins see them read only) and press **New provider**:
 
 | Field | What to enter |
 | --- | --- |
@@ -111,7 +111,7 @@ Whoever controls the metadata controls who can sign in:
 
 ## License
 
-- Without the feature `saml` in the license, the provider has no button, its start and metadata addresses answer `403` and the settings page says the license does not include SAML. When only the [plan of the organization](/enterprise/#organizations-and-plans) lacks it, both addresses answer `404`, as for an unknown provider. Settings and links stay in the database.
+- Without the feature `saml` in the license, the provider has no button, its start and metadata addresses answer `403` and the **SAML** tab says the license does not include SAML. When only the [plan of the organization](/enterprise/#organizations-and-plans) lacks it, both addresses answer `404`, as for an unknown provider. Settings and links stay in the database.
 - After the [grace period](/enterprise/license/#states), sign-in keeps working and the metadata is still refreshed. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. A provider can be turned off (**Turn off**) or deleted until a renewed license is uploaded.
 
 ## Limits

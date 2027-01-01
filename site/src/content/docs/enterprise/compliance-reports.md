@@ -7,7 +7,7 @@ sidebar:
 
 Werbot Enterprise builds audit evidence for SOC 2, ISO/IEC 27001:2022 and PCI DSS 4.0 from the live data of your organization. Each report has sections per control. Each section runs checks, and each check shows a status, a one-line summary and a sample of its evidence. It needs a [license](/enterprise/license/) with the feature `compliance_reports`. Without the feature, every call is refused with `feature not licensed`. While the license is expired, reports still run and download.
 
-Owners and admins open **Organization, Compliance reports** (`/ee/reports`). The API is `werbot.ee.v1.ComplianceReportService`.
+Owners and admins open **Activity, Compliance reports** (`/activity/reports`). The API is `werbot.ee.v1.ComplianceReportService`.
 
 ## Run a report
 

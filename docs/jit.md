@@ -25,7 +25,7 @@ With a module of an Enterprise build that computes risk, a request carries `risk
 
 Emails:
 
-- `access_request` goes to every possible approver of a new request, with a link to `<WERBOT_WEB_URL>/requests?id=<id>`.
+- `access_request` goes to every possible approver of a new request, with a link to `<WERBOT_WEB_URL>/activity/requests?id=<id>`.
 - After 5 `access_request` emails from one requester to one approver within 10 minutes, the approver gets one `access_requests_waiting` email every 2 minutes instead of one for each further request. It says how many requests of the requester wait for the approver at that moment; when none does, there is no email. The requests of an agent count for its sponsor. All requests are on **Requests** at once.
 - `access_decision` goes to the requester when a request is approved or denied.
 - `break_glass` goes to every owner and admin when someone uses break-glass, always at once.
@@ -43,7 +43,7 @@ A request can name the ticket it belongs to: a Jira issue key (`OPS-12`) or a Se
 
 ## Approval policies
 
-Owners and admins manage approval policies on **Policies**, **Approvals** (`ApprovalPolicyService`). A policy has:
+Owners and admins manage approval policies on **Policies**, **Approval policies** (`ApprovalPolicyService`). A policy has:
 
 | Field | Meaning |
 | --- | --- |
@@ -107,7 +107,7 @@ Every approve or deny is a **vote**: one row per person and request in `approval
 - **Owners and admins deny.** An owner or admin may deny any request but their own under any rule, including a module rule they are not part of; such a deny ends the request at once. An owner or admin who already voted on a request cannot vote on it again, a deny included (`you have already voted on this request`); another owner or admin can still deny it.
 - **Added approvers.** A module may add approvers to the current step of a pending request. Only enabled members count, never the requester; an added approver sees the request and decides on its step.
 - **On-call auto vote.** The Enterprise on-call module may cast an `oncall` vote for a requester who is on shift. It counts only for a person's own access request under the core rule and a policy without `four_eyes` (`internal/access/decide.go:85`); the module limits the grant to the end of the shift.
-- **Unavailable rule.** When the module that set a rule is not loaded or its license feature is not granted, new requests under the policy are refused with `approval rule unavailable` and approvals of pending ones are refused the same way; an owner or admin can still deny them, and they still expire ([failure-modes.md](failure-modes.md)). An owner or admin removes the rule on **Policies**, **Approvals** with **Reset to core rule** (`UpdateApprovalPolicy` with `rule: ""`, fresh MFA, audited as `approval_policy.update` with `rule: ""`); requests created before keep their rule. The API never sets another rule: any value other than `""` or the current rule is refused with `approval rule is managed by its module`. An update without `rule` keeps it.
+- **Unavailable rule.** When the module that set a rule is not loaded or its license feature is not granted, new requests under the policy are refused with `approval rule unavailable` and approvals of pending ones are refused the same way; an owner or admin can still deny them, and they still expire ([failure-modes.md](failure-modes.md)). An owner or admin removes the rule on **Policies**, **Approval policies** with **Reset to core rule** (`UpdateApprovalPolicy` with `rule: ""`, fresh MFA, audited as `approval_policy.update` with `rule: ""`); requests created before keep their rule. The API never sets another rule: any value other than `""` or the current rule is refused with `approval rule is managed by its module`. An update without `rule` keeps it.
 
 ### Verified emails
 
@@ -132,7 +132,7 @@ Without `chat_approve` the vote is refused with `chat approval is disabled by po
 
 After 5 messages about the requests of one person to one approver, or to the shared chat, within 10 minutes, a channel sends that approver or chat one summary every 2 minutes instead of a message for each further request. It names the requester, says how many requests wait at that moment and links to the list on **Requests**; when none waits, or the organization is not active, there is no summary. Requests in a summary have no buttons in the chat. The requests of an agent count for its sponsor, and each channel counts by itself. Break-glass always has its own message at once.
 
-Owners and admins turn `chat_approve` on in the policy form on **Policies**, **Approvals**. The checkbox shows only with the `chatops` feature; turning it on asks for a confirmation that approvers will decide without MFA, and saving needs fresh MFA like every policy change. `approval_policy.create` and `approval_policy.update` audit its value.
+Owners and admins turn `chat_approve` on in the policy form on **Policies**, **Approval policies**. The checkbox shows only with the `chatops` feature; turning it on asks for a confirmation that approvers will decide without MFA, and saving needs fresh MFA like every policy change. `approval_policy.create` and `approval_policy.update` audit its value.
 
 ## Plan approvals
 
@@ -145,7 +145,7 @@ An agent that reaches an `approval` step can ask for all its steps at once with 
 
 ## Organization settings
 
-Owners and admins set these on **Settings**. Durations are typed as text (`30s`, `15m`, `2h`, `14d`).
+Owners and admins set these on **Settings, General**. Durations are typed as text (`30s`, `15m`, `2h`, `14d`).
 
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |

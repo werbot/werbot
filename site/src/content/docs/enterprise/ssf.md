@@ -42,7 +42,7 @@ A subject that matches no member, or more than one, changes nothing (`unresolved
 
 Managing identity providers, SCIM tokens and Shared Signals streams is owner-equivalent: through a stream a transmitter can disable or enable any member, owners included, except the last enabled owner. So only owners add or delete streams; admins list and verify them.
 
-Open **Organization, Shared Signals** (owners; changes ask for your second factor again if you have one) and press **Add stream**:
+Open **People, Shared Signals** (owners; changes ask for your second factor again if you have one) and press **Add stream**:
 
 | Field | What to enter |
 | --- | --- |

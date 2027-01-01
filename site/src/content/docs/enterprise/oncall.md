@@ -9,7 +9,7 @@ Werbot Enterprise asks PagerDuty who is on call when a person asks for access. B
 
 ## Connect PagerDuty
 
-Open **Organization, On-call** (owners and admins; a change asks for your second factor again if you have one):
+Open **Settings, On-call** (owners and admins; a change asks for your second factor again if you have one):
 
 1. Create a REST API key in PagerDuty (**Integrations, API Access Keys**). Werbot only reads schedules, on-calls and their users, so a read-only key is enough.
 2. Paste it into **PagerDuty API key**, pick the **Region** of your PagerDuty account (US: `api.pagerduty.com`, EU: `api.eu.pagerduty.com`) and press **Save**.
@@ -21,7 +21,7 @@ Werbot checks the key with PagerDuty before it stores it: a key PagerDuty refuse
 Members can link their PagerDuty accounts on **Profile, Linked accounts** by signing in at PagerDuty ([Linked accounts](/enterprise/chatops/#linked-accounts)). Werbot then matches a person on shift by the link first ([Who is on call](#who-is-on-call)). To turn it on:
 
 1. Create an OAuth app in PagerDuty: a public client with PKCE (no client secret) and the scope `openid`. Use `https://<web>/api/ee/links/callback/pagerduty` as its redirect URL.
-2. On **Organization, On-call**, fill in **OAuth client ID** with the app's client ID and **Account subdomain** with the `<subdomain>` of `<subdomain>.pagerduty.com` (lowercase letters, digits and dashes, at most 63).
+2. On **Settings, On-call**, fill in **OAuth client ID** with the app's client ID and **Account subdomain** with the `<subdomain>` of `<subdomain>.pagerduty.com` (lowercase letters, digits and dashes, at most 63).
 3. Paste the **PagerDuty API key** again and press **Save**: every save of the PagerDuty settings needs the key.
 
 A sign-in counts only for a PagerDuty user of that subdomain. An empty client ID or subdomain turns linking off; existing links stay but are not used. The audit event `oncall.config.set` names the region, the client ID and the subdomain.
