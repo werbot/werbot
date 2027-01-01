@@ -50,11 +50,13 @@
 	/* on a phone the label goes under its number; four in a row do not fit there */
 	@media (max-width: 767px) {
 		.pills {
+			align-items: stretch;
 			padding: 8px 4px;
 			border-radius: 24px;
 		}
 		.pills__item {
 			flex-direction: column;
+			justify-content: flex-start;
 			gap: 0;
 			padding: 0 2px;
 			text-align: center;

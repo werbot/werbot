@@ -62,6 +62,7 @@ for (const address of ['/sessions', '/no/such/page']) {
 		await loginAsOwner(page);
 		await page.goto(address);
 		await expect(notFound(page)).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Werbot', exact: true })).toHaveAttribute('href', '/');
 		await home(page).click();
 		await expect(page).toHaveURL('/');
 		await expect(rail(page)).toBeVisible();
@@ -113,6 +114,8 @@ test.describe('narrow screen', () => {
 		for (const width of [390, 360]) {
 			await page.setViewportSize({ width, height: 844 });
 			expect.soft(await spilled(), `${width} px`).toEqual([]);
+			const tops = await page.locator('.pills__num').evaluateAll((nums) => nums.map((n) => n.getBoundingClientRect().top));
+			expect.soft(new Set(tops).size, `${width} px, numbers of one row level: ${tops}`).toBe(1);
 		}
 		// an installation larger than this one
 		await page.locator('.pills__num').evaluateAll((nums) => nums.forEach((n, i) => (n.textContent = ['21', '1250', '12/12'][i])));

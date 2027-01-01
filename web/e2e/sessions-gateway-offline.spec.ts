@@ -33,7 +33,7 @@ test('a session of an offline gateway may still run and can be terminated', asyn
 	await page.goto('/');
 	const counters = page.locator('.pills__item');
 	await expect(counters).toHaveCount(4);
-	// each number stays beside its own label
+	// each number and its label stay inside their own cell
 	for (const item of await counters.all()) expect(await item.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 
 	await page.goto('/activity/sessions');
