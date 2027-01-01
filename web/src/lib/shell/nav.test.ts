@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { blockedRedirect, blockedSections, groupHeading, itemFor, navSections as sections, pageSection, sectionFor, type NavSection, type SectionId } from './nav';
+import { blockedRedirect, blockedSections, groupHeading, itemFor, navSections as sections, pageSection, sectionFor, tabsOf, type NavSection, type SectionId } from './nav';
 
 // stand-ins for the EE overlay: every item needs a feature, so the core tests below see none of them
 vi.mock('#lib/ext/nav.js', () => ({
@@ -9,7 +9,8 @@ vi.mock('#lib/ext/nav.js', () => ({
 		{ href: '/ee/moderation', label: () => 'Moderation', icon: 'eye', feature: 'moderation', section: 'activity', group: () => 'Work' },
 		{ href: '/ee/instance', label: () => 'Instance item', icon: 'award', feature: 'saml', section: 'instance' },
 		{ href: '/settings/license', label: () => 'License', icon: 'key', feature: 'saml', roles: ['owner'], section: 'instance' },
-		{ href: '/ee/odd', label: () => 'Odd item', icon: 'award', feature: 'odd', section: 'people', group: () => 'Odd' }
+		{ href: '/ee/odd', label: () => 'Odd item', icon: 'award', feature: 'odd', section: 'people', group: () => 'Odd' },
+		{ href: '/settings/sso/saml', label: () => 'SAML', icon: 'enter', feature: 'saml', roles: ['owner', 'admin'], section: 'people', tabOf: '/settings/sso' }
 	]
 }));
 
@@ -31,6 +32,11 @@ test('sections and items of an owner', () => {
 		profile: ['/profile', '/profile/keys', '/profile/mfa', '/profile/cli-sessions']
 	});
 	expect(navSections(true).map((s) => s.id)).toEqual(['dashboard', 'activity', 'resources', 'policies', 'people', 'settings', 'profile']);
+});
+
+test('an admin has the menu of an owner', () => {
+	const menu = (role: string) => sections(true, NONE, role).map((s) => [s.id, shape(s)]);
+	expect(menu('admin')).toEqual(menu('owner'));
 });
 
 test('a member has the dashboard, activity and the profile', () => {
@@ -154,6 +160,18 @@ test('an item of a lacking function stays while something is left of its page', 
 	const has = (left: string[], role = 'owner') => sections(true, { features: [], left }, role).flatMap(hrefs).includes('/ee/oncall');
 	expect(has(['/ee/oncall'])).toBe(true);
 	expect(has([])).toBe(false);
+});
+
+test('a tab page has no entry, its page lists it', () => {
+	const f = { features: ['saml'] };
+	const menu = sections(true, f, 'owner');
+	expect(menu.flatMap(hrefs)).not.toContain('/settings/sso/saml');
+	expect(itemFor(sectionFor(menu, '/settings/sso/saml'), '/settings/sso/saml')?.href).toBe('/settings/sso');
+	expect(tabsOf('/settings/sso', f, 'owner').map((i) => i.href)).toEqual(['/settings/sso/saml']);
+	expect(tabsOf('/settings/sso', { features: [] }, 'owner')).toEqual([]);
+	// left over from a plan that had it
+	expect(tabsOf('/settings/sso', { features: [], left: ['/settings/sso/saml'] }, 'owner')).toHaveLength(1);
+	expect(tabsOf('/settings/sso', f, 'member')).toEqual([]);
 });
 
 // no column comes or goes with the answer or with the last removal: the section is that of the page the menu could show

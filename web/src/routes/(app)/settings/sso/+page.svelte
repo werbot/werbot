@@ -18,6 +18,7 @@
 	import MappingDrawer from '#lib/sso/MappingDrawer.svelte';
 	import RequireMfaCard from '#lib/sso/RequireMfaCard.svelte';
 	import SsoEnforcedCard from '#lib/sso/SsoEnforcedCard.svelte';
+	import SsoTabs from '#lib/sso/SsoTabs.svelte';
 	import { canChangeIdentityProviders } from '#lib/sso/access.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -106,6 +107,7 @@
 </script>
 
 <PageHeader title={m.sso_title()}>
+	{#snippet tabs()}<SsoTabs />{/snippet}
 	{#snippet toolbar()}
 		{#if owner && list.length > 0}
 			<Button variant="solid" size={40} iconLeft="plus" onclick={() => edit()}>{m.sso_new()}</Button>

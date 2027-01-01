@@ -20,6 +20,8 @@ export interface NavItem {
 	leftover?: () => Promise<Leftover[]>;
 	/** what is left is the user's own: every role that sees the item is asked, not only an owner or admin */
 	ownLeftover?: boolean;
+	/** the page is a tab of the page at this address and has no entry in the column */
+	tabOf?: string;
 }
 /** an item of an edition with modules (#lib/ext/nav): it names the section it joins */
 export type ExtItem = NavItem & { section: SectionId };
@@ -41,7 +43,7 @@ interface Group {
  * the instance section is an instance admin's, whatever the role in the organization
  */
 export function navSections(manager: boolean, features: Pick<GetFeaturesResponse, 'features'> & { left?: string[] }, role: string, instanceAdmin = false): NavSection[] {
-	const ext = navItems.filter((i) => visible(i, features, role));
+	const ext = navItems.filter((i) => !i.tabOf && visible(i, features, role));
 	// groups show in the order declared here: an extension item ends the group of its text, one of no declared group ends the section
 	const section = (id: SectionId, label: () => string, icon: IconName, groups: Group[]): NavSection => {
 		const own = ext.filter((i) => i.section === id);
@@ -173,6 +175,11 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 			}
 		])
 	];
+}
+
+/** the tab pages of the page at href that features and role allow */
+export function tabsOf(href: string, features: Pick<GetFeaturesResponse, 'features'> & { left?: string[] }, role: string): NavItem[] {
+	return navItems.filter((i) => i.tabOf === href && visible(i, features, role));
 }
 
 // what a blocked organization still opens (internal/orglife/gateclass.go): why it is, the own account and the second factor

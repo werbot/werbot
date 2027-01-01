@@ -1,14 +1,20 @@
 // What an organization set up before its plan lost a function can still be seen and removed, nothing else. A menu
 // item of such a function (NavItem.leftover) stays while something is left of its page.
 import { Code, ConnectError } from '@connectrpc/connect';
-import { visible } from '#lib/features.js';
+import { roleName, visible } from '#lib/features.js';
 import { navItems } from '#lib/ext/nav.js';
+import type { GetSessionResponse } from '#lib/gen/werbot/v1/auth_pb.js';
 import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 import type { NavItem } from './nav.js';
 
 type Features = Pick<GetFeaturesResponse, 'features' | 'planState' | 'status'>;
 /** Who looks at the menu. */
 export type Viewer = { user: string; org: string; role: string };
+
+/** The viewer of a session. */
+export function viewerOf(session: GetSessionResponse): Viewer {
+	return { user: session.user?.id ?? '', org: session.organization?.id ?? '', role: roleName(session.role) };
+}
 
 /**
  * Whether what is left may be asked: with a license and a plan (without a plan the license decides alone), by an owner

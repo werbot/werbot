@@ -924,6 +924,7 @@
 	"mfa_rules_strength_any_hint": "A passkey or an authenticator code.",
 	"mfa_rules_strength_webauthn_hint": "Only a passkey counts; an authenticator code does not.",
 	"sso_title": "Single sign-on",
+	"sso_tab_oidc": "OIDC",
 	"sso_new": "New provider",
 	"sso_create": "Create provider",
 	"sso_delete": "Delete provider",

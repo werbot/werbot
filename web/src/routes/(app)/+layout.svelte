@@ -6,7 +6,7 @@
 	import { auth, system } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import { blockedSections, itemFor, navSections, pageSection } from '#lib/shell/nav.js';
-	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft } from '#lib/shell/leftovers.svelte.js';
+	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft, viewerOf } from '#lib/shell/leftovers.svelte.js';
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
 	import { limitBanners } from '#lib/limits.js';
@@ -27,7 +27,7 @@
 	const blocked = $derived(data.session.organizationState === 'blocked');
 	// owner, admin or member: the role names of #lib/features
 	let role = $derived(roleName(data.session.role));
-	let viewer = $derived({ user: data.session.user?.id ?? '', org: data.session.organization?.id ?? '', role });
+	let viewer = $derived(viewerOf(data.session));
 	// after the first paint: the entries of lacking functions show once something of theirs turns out to be left
 	$effect(() => {
 		void page.url.pathname; // what got no answer is asked again at the next page
