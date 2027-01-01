@@ -5,7 +5,7 @@ sidebar:
     text: Enterprise
 ---
 
-Werbot Enterprise can hold a session until moderators watch it. A rule names whose sessions on which resources wait, who moderates them and how many moderators must be present. Moderators see the session live in the browser and can pause or end it. It needs a [license](/enterprise/license/) with the feature `moderated_sessions` and gateways that run `werbot-ee`.
+Werbot Enterprise can hold a session until moderators watch it. A rule names whose sessions on which resources wait, who moderates them and how many moderators must be present. Moderators see the session live in the browser and can pause or end it. It needs a [license](/enterprise/license/) with the feature `moderated_sessions` and gateways that run `werbot-server-ee`.
 
 ## Rules
 
@@ -61,7 +61,7 @@ In a PostgreSQL session `COPY` fails with `werbot: COPY is not allowed in this s
 
 ## Gateways
 
-Moderated sessions open only on gateway instances that run the module. A pool without one refuses them with `Gateway pool is missing a required module, contact your administrator`; a pool that mixes `werbot-server gateway` and `werbot-ee gateway` instances shows as degraded ([mixed pools](/enterprise/#mixed-gateway-pools)). How the gateway holds, pauses and ends sessions: [gateways](/gateway/#enterprise-modules). When the gateway cannot reach the server to ask about a session, the session is refused with `moderation unavailable, try again later`.
+Moderated sessions open only on gateway instances that run the module. A pool without one refuses them with `Gateway pool is missing a required module, contact your administrator`; a pool that mixes `werbot-server gateway` and `werbot-server-ee gateway` instances shows as degraded ([mixed pools](/enterprise/#mixed-gateway-pools)). How the gateway holds, pauses and ends sessions: [gateways](/gateway/#enterprise-modules). When the gateway cannot reach the server to ask about a session, the session is refused with `moderation unavailable, try again later`.
 
 Metrics of the gateways: `werbot_ee_moderation_sessions{state}` (`waiting`, `running`, `paused`) and `werbot_ee_moderation_report_errors_total` (moderation events the gateway could not store for the server).
 

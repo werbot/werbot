@@ -5,7 +5,7 @@ sidebar:
     text: Enterprise
 ---
 
-Werbot Enterprise modules work only with a license. A license is a signed token issued for one installation of `werbot-ee`. Werbot checks it offline and never calls the vendor. Editions, modules and the full rules: [Werbot Enterprise](/enterprise/).
+Werbot Enterprise modules work only with a license. A license is a signed token issued for one installation of `werbot-server-ee`. Werbot checks it offline and never calls the vendor. Editions, modules and the full rules: [Werbot Enterprise](/enterprise/).
 
 ## Get a license
 

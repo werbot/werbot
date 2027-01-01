@@ -5,7 +5,7 @@ sidebar:
     text: Enterprise
 ---
 
-Werbot Enterprise can mask personal data in the output of sessions: card numbers, IBANs, e-mail addresses, phone numbers and national IDs. The gateway masks the output before the client, the recording, live view observers and moderators see it, so nothing unmasked is stored. A rule names whose sessions on which resources are masked, what to look for and how to replace it. It needs a [license](/enterprise/license/) with the feature `pii_masking` and gateways that run `werbot-ee`.
+Werbot Enterprise can mask personal data in the output of sessions: card numbers, IBANs, e-mail addresses, phone numbers and national IDs. The gateway masks the output before the client, the recording, live view observers and moderators see it, so nothing unmasked is stored. A rule names whose sessions on which resources are masked, what to look for and how to replace it. It needs a [license](/enterprise/license/) with the feature `pii_masking` and gateways that run `werbot-server-ee`.
 
 ## Rules
 

@@ -74,7 +74,7 @@ The `sdk` packages are frozen for `1.x`; [sdk.md](sdk.md) lists every exported n
 - `github.com/werbot/werbot/sdk/secrets`: the secret store contract; see [sdk.md](sdk.md#contract-types).
 - `github.com/werbot/werbot/sdk/sdktest`: fakes for module tests; only tests import it, and it is outside the freeze ([sdk.md](sdk.md#testing-modules)).
 - `github.com/werbot/werbot/pkg/werbot/license`: the Enterprise license format (`Parse`, `Verify`, `Sign` with a `crypto.Signer`, `StateAt`, `IssuerKeys`) for license tools such as `werbot-license`; server code does not import it.
-- `github.com/werbot/werbot/pkg/werbot/server`: `Run`, the `werbot-server` entry for builds that add modules (`werbot-ee`: `werbot.Main("werbot-ee", server.Run)` with blank imports of the modules). Linux and macOS only, like `werbot-server`.
+- `github.com/werbot/werbot/pkg/werbot/server`: `Run`, the `werbot-server` entry for builds that add modules (`werbot-server-ee`: `werbot.Main("werbot-server-ee", server.Run)` with blank imports of the modules). Linux and macOS only, like `werbot-server`.
 - `github.com/werbot/werbot/pkg/werbot/werbottest`: the test harness of modules (`DB`, `Start`, `Run`, `Options`, `Server` with `SetLicense`, `DeleteLicense` and `RunJob`, and `ServeConnector`, which serves one stream of a connector under an output filter). Only tests import it: its test license issuer exists only in the test process. It is outside the freeze ([sdk.md](sdk.md#testing-modules)).
 
 ### Configuration and CLI

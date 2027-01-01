@@ -5,21 +5,21 @@ sidebar:
     text: Enterprise
 ---
 
-How to move between Community and Enterprise, what a license change does and in which order to upgrade `werbot-ee`. The core rules apply to both editions: back up first, servers before gateways, no downgrade of the schema ([Upgrading](/upgrading/)).
+How to move between Community and Enterprise, what a license change does and in which order to upgrade `werbot-server-ee`. The core rules apply to both editions: back up first, servers before gateways, no downgrade of the schema ([Upgrading](/upgrading/)).
 
 ## Versions
 
-`werbot-ee vX.Y.Z` is built on the core release `vX.Y.*` and follows the core versioning: a `1.x` release keeps the API compatible ([API stability](/enterprise/api-stability/)). Enterprise patch releases can come without a new core tag, so the patch numbers of `werbot-ee` and `werbot-server` may differ: the release notes of each Enterprise release name the core version it is built on. A move between the editions never runs an older core on the database: the schema does not go back ([Downgrade](/upgrading/#downgrade)). Read the core release notes of every release you pass ([Release notes](/upgrading/#release-notes)): they hold the migrations and the changes of behaviour for both editions.
+`werbot-server-ee vX.Y.Z` is built on the core release `vX.Y.*` and follows the core versioning: a `1.x` release keeps the API compatible ([API stability](/enterprise/api-stability/)). Enterprise patch releases can come without a new core tag, so the patch numbers of `werbot-server-ee` and `werbot-server` may differ: the release notes of each Enterprise release name the core version it is built on. A move between the editions never runs an older core on the database: the schema does not go back ([Downgrade](/upgrading/#downgrade)). Read the core release notes of every release you pass ([Release notes](/upgrading/#release-notes)): they hold the migrations and the changes of behaviour for both editions.
 
 ## Community to Enterprise
 
 1. Make a [backup](/upgrading/#backup).
 2. Stop every server replica and `werbot-server web`.
-3. Start, in their place, a `werbot-ee` release built on the running core version or a newer one (its release notes name it): `werbot-ee server` and `werbot-ee web` ([Install](/enterprise/install/)). With Docker Compose, add `docker-compose.ee.yaml` and run `docker compose -f docker-compose.yaml -f docker-compose.ee.yaml pull`, which also renews PostgreSQL, then the same with `up -d --wait`.
+3. Start, in their place, a `werbot-server-ee` release built on the running core version or a newer one (its release notes name it): `werbot-server-ee server` and `werbot-server-ee web` ([Install](/enterprise/install/)). With Docker Compose, add `docker-compose.ee.yaml` and run `docker compose -f docker-compose.yaml -f docker-compose.ee.yaml pull`, which also renews PostgreSQL, then the same with `up -d --wait`.
 4. Upload the license ([License](/enterprise/license/#upload)).
-5. Move the gateway pools whose sessions will use Enterprise modules to `werbot-ee gateway`, one instance at a time ([Gateways](/enterprise/install/#gateways)).
+5. Move the gateway pools whose sessions will use Enterprise modules to `werbot-server-ee gateway`, one instance at a time ([Gateways](/enterprise/install/#gateways)).
 
-At its first start `werbot-ee` applies the migrations of every module, licensed or not. Each module keeps its own version table (`goose_db_version_ee_<module>`) and its tables start with `ee_`. The core migrations and the rows of every core table stay as they were. Until the license arrives the edition is `enterprise` with the license status `none`, and sign-in and sessions work as in Community.
+At its first start `werbot-server-ee` applies the migrations of every module, licensed or not. Each module keeps its own version table (`goose_db_version_ee_<module>`) and its tables start with `ee_`. The core migrations and the rows of every core table stay as they were. Until the license arrives the edition is `enterprise` with the license status `none`, and sign-in and sessions work as in Community.
 
 ### Identity providers: owners only
 
@@ -27,7 +27,7 @@ Only owners change identity providers, with a fresh second factor; admins read t
 
 ## Enterprise to Community
 
-Run `werbot-server` of the core version the running Enterprise release is built on, or a newer patch of the same minor, in place of `werbot-ee`; never an older core ([Downgrade](/upgrading/#downgrade)). The steps are those above, the other way, with the gateways back on `werbot-server gateway`. Community takes the database as it is, without a migration error. It reads and writes no `ee_` table and keeps their rows, so a later move back to Enterprise finds every rule, setting and record there: the SAML provider is back, moderation and PII masking work again, and SIEM sinks deliver the events of the Community period without a gap.
+Run `werbot-server` of the core version the running Enterprise release is built on, or a newer patch of the same minor, in place of `werbot-server-ee`; never an older core ([Downgrade](/upgrading/#downgrade)). The steps are those above, the other way, with the gateways back on `werbot-server gateway`. Community takes the database as it is, without a migration error. It reads and writes no `ee_` table and keeps their rows, so a later move back to Enterprise finds every rule, setting and record there: the SAML provider is back, moderation and PII masking work again, and SIEM sinks deliver the events of the Community period without a gap.
 
 What changes while Community runs:
 
@@ -59,13 +59,23 @@ Each state change writes the audit event `license.state` in every organization; 
 ## Upgrade order
 
 1. Read the core release notes and make a [backup](/upgrading/#backup).
-2. Stop every server replica and `werbot-ee web`. Replicas of different versions do not run together.
-3. Start the new `werbot-ee server`. One replica applies the core and module migrations under an advisory lock; the others wait.
-4. Start `werbot-ee web` of the same version.
+2. Stop every server replica and `werbot-server-ee web`. Replicas of different versions do not run together.
+3. Start the new `werbot-server-ee server`. One replica applies the core and module migrations under an advisory lock; the others wait.
+4. Start `werbot-server-ee web` of the same version.
 5. Upgrade the gateways one instance at a time, each online under Gateways before the next one. The server accepts gateways of the two previous minor releases until then ([Gateway versions](/gateway/#versions)).
 
 With Docker Compose this is the core procedure with both files ([Upgrade a cluster](/upgrading/#upgrade-a-cluster)): set the new `WERBOT_VERSION` in `.env`, then `docker compose -f docker-compose.yaml -f docker-compose.ee.yaml pull` and `up -d --wait`.
 
+### 1.3.0 or older to 1.3.1: the new program name
+
+Up to and including 1.3.0 the archives and the program were called `werbot-ee`. From 1.3.1 on both are called `werbot-server-ee`; the old name is gone. When you move from 1.3.0 or older to 1.3.1 or newer, change these together with the version:
+
+- **Commands and unit files.** A systemd unit, script, compose file or Kubernetes manifest that calls `werbot-ee` or `/werbot-ee` must call `werbot-server-ee` or `/werbot-server-ee`. The subcommands and flags stay the same.
+- **Scripts with archive names.** `werbot-ee_<version>_linux_<arch>.tar.gz` is now `werbot-server-ee_<version>_linux_<arch>.tar.gz`, and `werbot-ee-pkcs11_<version>_linux_<arch>.tar.gz` is now `werbot-server-ee-pkcs11_<version>_linux_<arch>.tar.gz`. The archives of older releases keep their names.
+- **The healthcheck in your compose file.** In `docker-compose.ee.yaml` change `/werbot-ee` to `/werbot-server-ee` ([Docker Compose](/enterprise/install/#docker-compose)). With the old line the container turns unhealthy and `up -d --wait` fails.
+
+The image name does not change: `ghcr.io/werbot/werbot-ee`.
+
 ## Downgrade
 
-Moving to an older `werbot-ee` is not supported: restore the backup made before the upgrade ([Downgrade](/upgrading/#downgrade)).
+Moving to an older `werbot-server-ee` is not supported: restore the backup made before the upgrade ([Downgrade](/upgrading/#downgrade)). For 1.3.0 or older also put back the old program name `werbot-ee`, in the healthcheck too.

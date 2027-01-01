@@ -14,7 +14,7 @@ import (
 	"github.com/werbot/werbot/pkg/werbot/server"
 )
 
-// A binary built like werbot-ee (werbot.Main(name, server.Run)) answers the
+// A binary built like werbot-server-ee (werbot.Main(name, server.Run)) answers the
 // werbot-server roles.
 func TestServerRunVersion(t *testing.T) {
 	var out bytes.Buffer

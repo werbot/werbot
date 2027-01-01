@@ -5,7 +5,7 @@ sidebar:
     text: Enterprise
 ---
 
-Werbot Enterprise gives every session of a database its own database user. The gateway creates the user when the session starts, with a random password nobody sees, and drops or locks it when the session ends. The database logs then name the person and the session, and nothing a session did can outlive it under a shared login. It needs a [license](/enterprise/license/) with the feature `dynamic_db_users` and gateways that run `werbot-ee`.
+Werbot Enterprise gives every session of a database its own database user. The gateway creates the user when the session starts, with a random password nobody sees, and drops or locks it when the session ends. The database logs then name the person and the session, and nothing a session did can outlive it under a shared login. It needs a [license](/enterprise/license/) with the feature `dynamic_db_users` and gateways that run `werbot-server-ee`.
 
 Dynamic users work for resources of type `postgres`, `mysql` (MySQL 8.0.21 or later, MariaDB 10.4 or later) and `mongodb`.
 
