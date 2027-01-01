@@ -26,7 +26,7 @@
 <aside class="pm">
 	<a class="pm__head" href="/" aria-label="Werbot"><img src="/logo.svg" alt="" width="28" height="15" /></a>
 
-	<nav class="pm__content miso-scroll">
+	<nav class="pm__content">
 		{#each rail as section (section.id)}
 			<a
 				class={['pm__item', active === section.id && 'pm__item--active']}
@@ -80,6 +80,8 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		/* a visible bar would take the items' width and hardly shows on the dark rail */
+		scrollbar-width: none;
 	}
 
 	/* .primaryMenu__head{40px;padding:12px;margin-bottom:10px} */

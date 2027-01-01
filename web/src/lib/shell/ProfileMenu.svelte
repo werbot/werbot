@@ -49,7 +49,7 @@
 {#if open}
 	<div class="pfm__backdrop" onclick={dismiss} role="presentation"></div>
 
-	<div {@attach focusFirst} class="pfm" transition:scale={{ duration: 150, start: 0.95, easing: cubicOut }}>
+	<div {@attach focusFirst} class="pfm miso-scroll" transition:scale={{ duration: 150, start: 0.95, easing: cubicOut }}>
 		<!-- ── head (.menu__head-profile) ─────────── -->
 		<header class="pfm__head">
 			<span class="pfm__avatar wb-me"><Avatar name={user.name} size={48} /></span>
@@ -112,6 +112,9 @@
 		flex-direction: column;
 		width: 280px;
 		max-width: calc(100vw - var(--wb-rail));
+		/* a low screen scrolls the menu: as much room above it as below */
+		max-height: calc(100dvh - 52px);
+		overflow-y: auto;
 		border-radius: 16px;
 		background: var(--miso-menu-cont);
 		box-shadow: var(--miso-shadow-mod-minor);

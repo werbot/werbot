@@ -107,8 +107,6 @@
 		padding: 0 6px;
 		font: var(--miso-font-ui-16-semi);
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.miso-settings-card--muted .miso-settings-card__in {
