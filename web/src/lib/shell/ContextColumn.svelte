@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { Icon } from '#lib/ui/index.js';
 	import { groupHeading, opensHere, type NavItem, type NavSection } from './nav.js';
 
@@ -15,17 +16,16 @@
 	let { section, current, header, open, onclose }: Props = $props();
 
 	let menu = $state<HTMLElement>();
-	let at = $derived(current?.href);
 
-	// the focus goes to the current page, also when the page changes under the open column
-	$effect(() => {
-		if (open && at) menu?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+	// the column opens with a navigation, which takes the focus away: the current page gets it once that is over
+	afterNavigate(() => {
+		if (open) menu?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
 	});
 
 	// Escape gives the focus back to the section in the rail
 	function dismiss() {
 		onclose();
-		document.querySelector<HTMLElement>('.pm__item--active')?.focus();
+		document.querySelector<HTMLElement>('.pm [aria-current="page"]')?.focus();
 	}
 </script>
 

@@ -11,7 +11,7 @@
 		user: { name: string; email: string };
 		onlogout: () => void;
 		/** a section was chosen to open in this tab */
-		onpick: () => void;
+		onpick: (id: SectionId) => void;
 		/** the avatar was pressed */
 		onmenu: () => void;
 	}
@@ -36,9 +36,8 @@
 				class={['pm__item', active === section.id && 'pm__item--active']}
 				href={section.href}
 				aria-current={active === section.id ? 'page' : undefined}
-				data-sveltekit-keepfocus
 				onclick={(e) => {
-					if (opensHere(e)) onpick();
+					if (opensHere(e)) onpick(section.id);
 				}}
 			>
 				<Icon name={active === section.id ? activeIcon(section.icon) : section.icon} size={20} />

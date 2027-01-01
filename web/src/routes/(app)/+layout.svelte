@@ -6,7 +6,7 @@
 	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
 	import { auth, system } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
-	import { blockedSections, itemFor, navSections, pageSection } from '#lib/shell/nav.js';
+	import { blockedSections, itemFor, navSections, pageSection, type SectionId } from '#lib/shell/nav.js';
 	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft, viewerOf } from '#lib/shell/leftovers.svelte.js';
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
@@ -62,12 +62,15 @@
 
 	// below 1024px the column of a picked section lies over the page
 	const narrow = new MediaQuery('max-width: 1023.98px');
-	let open = $state(false);
-	// the pages of the profile open from the avatar menu: no column comes up there
-	let over = $derived(open && narrow.current && section.id !== 'profile' && section.items.length > 0);
-	// going back closes the column; where it cannot show, the pick is forgotten, so it does not come up later
+	let picked = $state<SectionId>();
+	// only once the page of the picked section is shown; the dashboard has no column
+	let over = $derived(narrow.current && picked === section.id && section.items.length > 0);
+	// the pick is forgotten on going back, on a page that does not show it and in a wider window: it never comes up later
 	afterNavigate(({ type }) => {
-		if (type === 'popstate' || !over) open = false;
+		if (type === 'popstate' || !over) picked = undefined;
+	});
+	$effect(() => {
+		if (!narrow.current) picked = undefined;
 	});
 
 	async function logout() {
@@ -92,8 +95,8 @@
 		active={section.id}
 		{user}
 		onlogout={logout}
-		onpick={() => (open = true)}
-		onmenu={() => (open = false)}
+		onpick={(id) => (picked = id)}
+		onmenu={() => (picked = undefined)}
 	/>
 	{#if section.items.length > 0}
 		<ContextColumn
@@ -101,7 +104,7 @@
 			current={itemFor(section, page.url.pathname)}
 			header={section.id === 'profile' ? profileHeader : undefined}
 			open={over}
-			onclose={() => (open = false)}
+			onclose={() => (picked = undefined)}
 		/>
 	{/if}
 	<main class="miso-scroll" inert={over}>

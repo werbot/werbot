@@ -96,10 +96,7 @@ test.describe('narrow screen', () => {
 		await expect(link(column(page), en.nav_members)).toBeFocused();
 	});
 
-	test('the dashboard and the profile menu leave no column behind', async ({ page }) => {
-		await link(rail(page), en.nav_dashboard).click();
-		await expect(column(page)).toBeHidden();
-		await expect(page.locator('main')).not.toHaveAttribute('inert');
+	test('the profile menu leaves no column behind', async ({ page }) => {
 		await link(rail(page), en.nav_settings).click();
 		await expect(column(page)).toBeVisible();
 		await rail(page).getByRole('button', { name: en.nav_profile }).click();
@@ -110,17 +107,60 @@ test.describe('narrow screen', () => {
 		await expect(page.locator('main')).not.toHaveAttribute('inert');
 	});
 
+	test('a click on the current section leaves the focus in the column', async ({ page }) => {
+		await page.goto('/settings');
+		// the router writes the history entry, then takes the focus away and finishes in the same task
+		const navigated = page.evaluate(
+			() => new Promise<void>((done) => navigation.addEventListener('currententrychange', () => setTimeout(done), { once: true }))
+		);
+		await link(rail(page), en.nav_settings).click();
+		await navigated;
+		await expect(link(column(page), en.nav_group_general)).toBeFocused();
+	});
+
+	test('the dashboard and the logo leave the page usable', async ({ page }) => {
+		const main = page.locator('main');
+		for (const target of [link(rail(page), en.nav_dashboard), rail(page).getByRole('link', { name: 'Werbot' })]) {
+			await page.goto('/settings');
+			// a column that only flashes while the next page loads counts too
+			await main.evaluate((el) =>
+				new MutationObserver(() => {
+					if (el.hasAttribute('inert')) el.setAttribute('data-was-inert', '');
+				}).observe(el, { attributeFilter: ['inert'] })
+			);
+			await target.click();
+			await expect(page).toHaveURL('/');
+			await expect(column(page)).toBeHidden();
+			await expect(main).not.toHaveAttribute('inert');
+			await expect(main).not.toHaveAttribute('data-was-inert');
+		}
+	});
+
 	test('a wider window gives the page back', async ({ page }) => {
 		await link(rail(page), en.nav_settings).click();
 		await expect(page.locator('main')).toHaveAttribute('inert');
 		await page.setViewportSize({ width: 1280, height: 844 });
 		await expect(page.locator('main')).not.toHaveAttribute('inert');
 		await expect(column(page)).toBeVisible();
+		await page.setViewportSize({ width: 390, height: 844 });
+		// two frames: the change of the media query is delivered with a frame
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		await expect(column(page)).toBeHidden();
+		await expect(page.locator('main')).not.toHaveAttribute('inert');
 	});
 
-	test('a section opened in a new tab leaves this page alone', async ({ page }) => {
-		await link(rail(page), en.nav_settings).click({ modifiers: ['ControlOrMeta'] });
-		await expect(page).toHaveURL('/');
-		await expect(column(page)).toBeHidden();
+	test('a link opened in a new tab leaves this page alone', async ({ page }) => {
+		await page.goto('/settings');
+		const newTab = { modifiers: ['ControlOrMeta' as const] };
+		// the section shown comes last: a pick of it would open its column here
+		for (const name of [en.nav_people, en.nav_settings]) {
+			await link(rail(page), name).click(newTab);
+			await expect(page).toHaveURL(/\/settings$/);
+			await expect(column(page)).toBeHidden();
+			await expect(page.locator('main')).not.toHaveAttribute('inert');
+		}
+		await link(rail(page), en.nav_settings).click();
+		await link(column(page), en.settings_usage_title).click(newTab);
+		await expect(column(page)).toBeVisible();
 	});
 });
