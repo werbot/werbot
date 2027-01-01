@@ -188,12 +188,11 @@ const openPages = ['/profile', '/profile/mfa'];
 const openTrees = [BLOCKED_PAGE, '/instance', '/profile/delete'];
 
 /**
- * where a page of a blocked organization leads instead, '' when it stays open; the pages of the installation, those of an
- * edition too, are guarded by themselves
+ * where a page of a blocked organization leads instead, '' when it stays open; the pages of the installation, all below
+ * /instance, those of an edition too, are guarded by themselves
  */
 export function blockedRedirect(pathname: string): string {
-	const instance = navItems.filter((i) => i.section === 'instance').map((i) => i.href);
-	return openPages.includes(pathname) || [...openTrees, ...instance].some((href) => matches(pathname, href)) ? '' : BLOCKED_PAGE;
+	return openPages.includes(pathname) || openTrees.some((href) => matches(pathname, href)) ? '' : BLOCKED_PAGE;
 }
 
 /** the menu in a blocked organization: the pages that it still opens, and the dashboard, which leads to the reason */

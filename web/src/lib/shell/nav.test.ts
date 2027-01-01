@@ -7,7 +7,7 @@ vi.mock('#lib/ext/nav.js', () => ({
 		{ href: '/activity/reviews', label: () => 'Reviews', icon: 'filter_check', feature: 'access_reviews', section: 'activity', group: () => 'Control' },
 		{ href: '/ee/oncall', label: () => 'On-call', icon: 'people', feature: 'oncall', section: 'settings', group: () => 'Integrations' },
 		{ href: '/activity/moderation', label: () => 'Moderation', icon: 'eye', feature: 'moderation', section: 'activity', group: () => 'Work' },
-		{ href: '/ee/instance', label: () => 'Instance item', icon: 'award', feature: 'saml', section: 'instance' },
+		{ href: '/instance/extra', label: () => 'Instance item', icon: 'award', feature: 'saml', section: 'instance' },
 		{ href: '/instance/license', label: () => 'License', icon: 'key', feature: 'saml', roles: ['owner'], section: 'instance' },
 		{ href: '/ee/odd', label: () => 'Odd item', icon: 'award', feature: 'odd', section: 'people', group: () => 'Odd' },
 		{ href: '/people/sso/saml', label: () => 'SAML', icon: 'enter', feature: 'saml', roles: ['owner', 'admin'], section: 'people', tabOf: '/people/sso' }
@@ -89,14 +89,14 @@ test('the instance section is shown to instance admins only, whatever the role',
 	expect(navSections(true).flatMap(hrefs).filter((h) => h.startsWith('/instance'))).toEqual([]);
 	// an extension item of the section joins it when licensed
 	const ext = sections(false, { features: ['saml'] }, 'member', true).find((s) => s.id === 'instance')!;
-	expect(hrefs(ext)).toEqual([...instance, '/ee/instance']);
-	expect(sections(true, { features: ['saml'] }, 'owner', false).flatMap(hrefs)).not.toContain('/ee/instance');
+	expect(hrefs(ext)).toEqual([...instance, '/instance/extra']);
+	expect(sections(true, { features: ['saml'] }, 'owner', false).flatMap(hrefs)).not.toContain('/instance/extra');
 	expect(sectionFor(navSections(false, true), '/instance/audit').id).toBe('instance');
 	expect(sectionFor(sections(true, { features: ['saml'] }, 'owner', true), '/instance/license').id).toBe('instance');
 });
 
 test('a blocked organization opens the reason, the own account and the installation', () => {
-	for (const open of ['/blocked', '/profile', '/profile/mfa', '/profile/delete/token', '/instance/organizations', '/ee/instance']) expect(blockedRedirect(open), open).toBe('');
+	for (const open of ['/blocked', '/profile', '/profile/mfa', '/profile/delete/token', '/instance/organizations', '/instance/extra']) expect(blockedRedirect(open), open).toBe('');
 	for (const closed of ['/', '/resources', '/profile/keys', '/profile/cli-sessions', '/settings/organization', '/activity/requests', '/instances', '/ee/oncall']) {
 		expect(blockedRedirect(closed), closed).toBe('/blocked');
 	}
