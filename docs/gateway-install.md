@@ -121,7 +121,7 @@ Remove the token line when the instance shows online. Other settings of the gate
 # WERBOT_GATEWAY_MAX_SESSIONS_PER_USER=100
 ```
 
-The unit stops within `TimeoutStopSec=60`: the drain of 30 s plus up to 20 s for cancelled sessions and the recording spool. A longer `WERBOT_GATEWAY_DRAIN_TIMEOUT` needs a drop-in with a larger value.
+The unit stops within `TimeoutStopSec=60`: the drain of 30 s plus up to 20 s to write the rest of the recordings and to deliver the session ends. A longer `WERBOT_GATEWAY_DRAIN_TIMEOUT` needs a drop-in with a larger value.
 
 A command without a version installs the newest release, and so does a system-wide `apt upgrade` or `dnf upgrade`. It can move the gateway past the servers, which is not supported ([gateway.md](gateway.md#versions)), and it restarts a running gateway. To keep the version, hold the package:
 

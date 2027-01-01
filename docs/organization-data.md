@@ -139,7 +139,7 @@ A new secret, access key or region takes effect at once. The endpoint, the bucke
 
 While a bucket is set, the page counts the recordings of that bucket only, not those of earlier ones. Without a bucket it counts the recordings of all own buckets. The dialog that changes or removes the bucket names the number.
 
-A session that is running during the change keeps its recording in the gateway until the old settings return. It ends with `recording_unavailable` once its unsent data passes 64 MiB. If the old settings never return, what an ended session has not sent stays in the gateway spool: it counts against `WERBOT_GATEWAY_SPOOL_MAX` and can hold new chunks of the organization back by up to 30 s ([failure-modes.md](failure-modes.md#failure-matrix)). Change or remove the bucket while no session of the organization is being recorded.
+A session that is running during the change keeps its recording in the gateway until the old settings return. It ends with `recording_unavailable` once its unsent data passes 64 MiB. If the old settings never return, what an ended session has not sent stays in the gateway spool: it counts against `WERBOT_GATEWAY_SPOOL_MAX` and can hold new chunks of the organization back by up to 5 s at a time ([failure-modes.md](failure-modes.md#failure-matrix)). Change or remove the bucket while no session of the organization is being recorded.
 
 ## Delete the organization
 

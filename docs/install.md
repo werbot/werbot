@@ -34,7 +34,7 @@ What runs (project `werbot`):
 
 - `docker compose config` and `up` refuse an empty `WERBOT_VERSION`, `WERBOT_SECRET_KEY` or `POSTGRES_PASSWORD` and name the generate command.
 - Keep `.env` and a copy of `WERBOT_SECRET_KEY`: it decrypts stored credentials, and a backup is useless without it ([upgrading.md](upgrading.md#backup)).
-- The `werbot` service stops within `stop_grace_period: 90s`: the built-in gateway drains its sessions (`WERBOT_GATEWAY_DRAIN_TIMEOUT`, `30s`, plus up to 20 s for sessions that ignore the drain), then the relay, the HTTP servers and the job queue stop (up to 33 s).
+- The `werbot` service stops within `stop_grace_period: 90s`: the built-in gateway drains its sessions (`WERBOT_GATEWAY_DRAIN_TIMEOUT`, `30s`, plus up to 20 s to write the rest of the recordings and to deliver the session ends), then the relay, the HTTP servers and the job queue stop (up to 33 s).
 - The image is public and needs no login. If `docker compose up` fails with `denied` from `ghcr.io`, Docker sends a stale stored login: run `docker logout ghcr.io` and retry.
 - `up` does not renew an image that this host already has. If the log of `werbot` says `PostgreSQL 18.6 is too old`, run `docker compose pull postgres` and `docker compose up -d --wait`.
 - Pin `WERBOT_VERSION` to a release tag. Upgrades: [upgrading.md](upgrading.md#upgrade-with-docker-compose).
