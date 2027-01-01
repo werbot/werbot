@@ -214,6 +214,9 @@ export function groupHeading(items: NavItem[], i: number): string {
 	return i === 0 || items[i - 1].group?.() !== label ? label : '';
 }
 
+/** a click that follows the link in this tab: one with a modifier key opens it elsewhere and leaves this page alone */
+export const opensHere = (e: MouseEvent) => !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey);
+
 const matches = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + '/');
 
 export function itemFor(section: NavSection, pathname: string): NavItem | undefined {

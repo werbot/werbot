@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { goto, invalidate } from '$app/navigation';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { afterNavigate, goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
 	import { auth, system } from '#lib/api.js';
@@ -59,6 +60,16 @@
 	let section = $derived(pageSection(sections, menu(mayBeLeft(data.features, role)), page.url.pathname));
 	let user = $derived({ name: data.session.user?.name ?? '', email: data.session.user?.email ?? '' });
 
+	// below 1024px the column of a picked section lies over the page
+	const narrow = new MediaQuery('max-width: 1023.98px');
+	let open = $state(false);
+	// the pages of the profile open from the avatar menu: no column comes up there
+	let over = $derived(open && narrow.current && section.id !== 'profile' && section.items.length > 0);
+	// going back closes the column; where it cannot show, the pick is forgotten, so it does not come up later
+	afterNavigate(({ type }) => {
+		if (type === 'popstate' || !over) open = false;
+	});
+
 	async function logout() {
 		await auth.logout({});
 		await goto('/login');
@@ -76,15 +87,24 @@
 {/snippet}
 
 <div class={['shell', section.items.length === 0 && 'shell--bare']}>
-	<PrimaryMenu {sections} active={section.id} {user} onlogout={logout} />
+	<PrimaryMenu
+		{sections}
+		active={section.id}
+		{user}
+		onlogout={logout}
+		onpick={() => (open = true)}
+		onmenu={() => (open = false)}
+	/>
 	{#if section.items.length > 0}
 		<ContextColumn
 			{section}
 			current={itemFor(section, page.url.pathname)}
 			header={section.id === 'profile' ? profileHeader : undefined}
+			open={over}
+			onclose={() => (open = false)}
 		/>
 	{/if}
-	<main class="miso-scroll">
+	<main class="miso-scroll" inert={over}>
 		{#if held.length > 0 || notices.length > 0 || support.list.length > 0 || data.session.organizationState !== 'active'}
 			<div class="banners">
 				{#if held.length > 0}
@@ -145,7 +165,7 @@
 		margin-top: var(--miso-sp-04);
 	}
 
-	/* desktop from 1024px: the context column shows; below it only the rail stays */
+	/* desktop from 1024px: the context column shows beside the page; below it only the rail stays in the grid */
 	@media (min-width: 1024px) {
 		.shell:not(.shell--bare) {
 			grid-template-columns: var(--wb-rail) 260px 1fr;

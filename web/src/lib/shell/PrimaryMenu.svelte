@@ -2,7 +2,7 @@
 	import { Avatar, Icon, Tooltip, resolveIcon } from '#lib/ui/index.js';
 	import type { IconName } from '#lib/ui/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { NavSection, SectionId } from './nav.js';
+	import { opensHere, type NavSection, type SectionId } from './nav.js';
 	import ProfileMenu from './ProfileMenu.svelte';
 
 	interface Props {
@@ -10,9 +10,13 @@
 		active: SectionId;
 		user: { name: string; email: string };
 		onlogout: () => void;
+		/** a section was chosen to open in this tab */
+		onpick: () => void;
+		/** the avatar was pressed */
+		onmenu: () => void;
 	}
 
-	let { sections, active, user, onlogout }: Props = $props();
+	let { sections, active, user, onlogout, onpick, onmenu }: Props = $props();
 
 	let profileOpen = $state(false);
 	let avatar = $state<HTMLButtonElement>();
@@ -32,6 +36,10 @@
 				class={['pm__item', active === section.id && 'pm__item--active']}
 				href={section.href}
 				aria-current={active === section.id ? 'page' : undefined}
+				data-sveltekit-keepfocus
+				onclick={(e) => {
+					if (opensHere(e)) onpick();
+				}}
 			>
 				<Icon name={active === section.id ? activeIcon(section.icon) : section.icon} size={20} />
 				<span>{section.label()}</span>
@@ -48,7 +56,10 @@
 				aria-label={m.nav_profile()}
 				aria-haspopup="menu"
 				aria-expanded={profileOpen}
-				onclick={() => (profileOpen = !profileOpen)}
+				onclick={() => {
+					profileOpen = !profileOpen;
+					onmenu();
+				}}
 			>
 				<Avatar name={user.name} size={24} />
 			</button>

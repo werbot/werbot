@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { OWNER, loginAsOwner } from './support/auth';
 
@@ -51,4 +51,76 @@ test('the cards of single sign-on are not cut on a narrow screen', async ({ page
 	const track = (await page.getByRole('tablist').filter({ has: last }).boundingBox())!;
 	const option = (await last.boundingBox())!;
 	expect(option.x + option.width).toBeLessThanOrEqual(track.x + track.width);
+});
+
+const column = (page: Page) => page.locator('aside.cc');
+const link = (box: Locator, name: string) => box.getByRole('link', { name, exact: true });
+
+test.describe('narrow screen', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await loginAsOwner(page);
+	});
+
+	test('a section opens its column over the page, an item closes it', async ({ page }) => {
+		await expect(column(page)).toBeHidden();
+		await link(rail(page), en.nav_settings).click();
+		await expect(page).toHaveURL(/\/settings$/);
+		await expect(link(column(page), en.nav_group_general)).toBeFocused();
+		await link(column(page), en.settings_usage_title).click();
+		await expect(page).toHaveURL(/\/settings\/usage$/);
+		await expect(column(page)).toBeHidden();
+	});
+
+	test('Escape, the backdrop and back close the column', async ({ page }) => {
+		const settings = link(rail(page), en.nav_settings);
+		await settings.click();
+		await expect(column(page)).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(column(page)).toBeHidden();
+		await expect(settings).toBeFocused();
+		await settings.click();
+		await expect(column(page)).toBeVisible();
+		await page.mouse.click(380, 400);
+		await expect(column(page)).toBeHidden();
+		await link(rail(page), en.nav_people).click();
+		await expect(page).toHaveURL(/\/members$/);
+		await page.goBack();
+		await expect(column(page)).toBeHidden();
+	});
+
+	test('the focus follows the section picked while a column is open', async ({ page }) => {
+		await link(rail(page), en.nav_settings).click();
+		await expect(link(column(page), en.nav_group_general)).toBeFocused();
+		await link(rail(page), en.nav_people).click();
+		await expect(link(column(page), en.nav_members)).toBeFocused();
+	});
+
+	test('the dashboard and the profile menu leave no column behind', async ({ page }) => {
+		await link(rail(page), en.nav_dashboard).click();
+		await expect(column(page)).toBeHidden();
+		await expect(page.locator('main')).not.toHaveAttribute('inert');
+		await link(rail(page), en.nav_settings).click();
+		await expect(column(page)).toBeVisible();
+		await rail(page).getByRole('button', { name: en.nav_profile }).click();
+		await expect(column(page)).toBeHidden();
+		await page.getByRole('menuitem', { name: en.nav_keys, exact: true }).click();
+		await expect(page).toHaveURL(/\/profile\/keys$/);
+		await expect(column(page)).toBeHidden();
+		await expect(page.locator('main')).not.toHaveAttribute('inert');
+	});
+
+	test('a wider window gives the page back', async ({ page }) => {
+		await link(rail(page), en.nav_settings).click();
+		await expect(page.locator('main')).toHaveAttribute('inert');
+		await page.setViewportSize({ width: 1280, height: 844 });
+		await expect(page.locator('main')).not.toHaveAttribute('inert');
+		await expect(column(page)).toBeVisible();
+	});
+
+	test('a section opened in a new tab leaves this page alone', async ({ page }) => {
+		await link(rail(page), en.nav_settings).click({ modifiers: ['ControlOrMeta'] });
+		await expect(page).toHaveURL('/');
+		await expect(column(page)).toBeHidden();
+	});
 });
