@@ -15,8 +15,8 @@ test.afterEach(async ({ page }) => {
 
 test('preset becomes a type, its resource shows the launch hint, a used preset stays', async ({ page }) => {
 	await loginAsOwner(page);
-	await page.getByRole('link', { name: en.nav_access, exact: true }).click();
-	await page.getByRole('link', { name: en.nav_presets }).click();
+	await page.locator('aside.pm').getByRole('link', { name: en.nav_resources, exact: true }).click();
+	await page.locator('aside.cc').getByRole('link', { name: en.nav_presets, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/presets$/);
 
 	await page.getByRole('button', { name: en.presets_create }).first().click();

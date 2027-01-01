@@ -5,19 +5,15 @@ import { askLeftovers, forgetLeftovers, leftHrefs, leftoverItem, mayAsk, mayBeLe
 const ask = vi.hoisted(() => ({ scim: vi.fn(), ssf: vi.fn(), oncall: vi.fn(), links: vi.fn(), reviews: vi.fn() }));
 
 // stand-ins for the EE overlay
-vi.mock('#lib/ext/settings.js', () => ({
-	settingsSections: [
-		{ href: '/settings/scim', feature: 'scim', roles: ['owner', 'admin'], leftover: ask.scim },
-		{ href: '/settings/ssf', feature: 'ssf', roles: ['owner'], leftover: ask.ssf },
-		{ href: '/settings/oncall', feature: 'oncall', leftover: ask.oncall },
-		{ href: '/settings/rotation', feature: 'rotation' }
-	]
-}));
 vi.mock('#lib/ext/nav.js', () => ({
 	navItems: [
 		{ href: '/profile/links', feature: ['chatops', 'itsm'], leftover: ask.links, ownLeftover: true },
 		// no roles, yet not a member's own: its list is an owner's or admin's
-		{ href: '/ee/reviews', feature: 'access_reviews', leftover: ask.reviews }
+		{ href: '/ee/reviews', feature: 'access_reviews', leftover: ask.reviews },
+		{ href: '/settings/scim', feature: 'scim', roles: ['owner', 'admin'], leftover: ask.scim },
+		{ href: '/settings/ssf', feature: 'ssf', roles: ['owner'], leftover: ask.ssf },
+		{ href: '/settings/oncall', feature: 'oncall', leftover: ask.oncall },
+		{ href: '/settings/rotation', feature: 'rotation' }
 	]
 }));
 

@@ -6,9 +6,8 @@ import { removeNamed, rpc } from './support/rpc';
 // durations are text ("12h", "30d") since stage 10 (owner ruling O2): one style for all six fields
 test('owner changes the CLI session idle timeout; a bad ceiling is refused', async ({ page }) => {
 	await loginAsOwner(page);
-	await page.getByRole('link', { name: en.nav_organization }).click();
-	// exact: dashboard audit rows ("settings.update" since requests.spec) also match "Settings"
-	await page.getByRole('link', { name: en.nav_settings, exact: true }).click();
+	await page.locator('aside.pm').getByRole('link', { name: en.nav_settings, exact: true }).click();
+	await page.locator('aside.cc').getByRole('link', { name: en.nav_group_general, exact: true }).click();
 	await expect(page).toHaveURL(/\/settings$/);
 
 	const ttl = page.getByLabel(en.settings_cli_session_ttl);
@@ -42,8 +41,8 @@ test('a member has no Settings in the sidebar', async ({ page }) => {
 	await expect(page).toHaveURL('/');
 	await page.goto('/profile');
 	await expect(page.getByRole('link', { name: en.cli_sessions_title })).toBeVisible();
-	await expect(page.getByRole('link', { name: en.nav_organization })).toHaveCount(0);
-	await expect(page.getByRole('link', { name: en.nav_settings })).toHaveCount(0);
+	await expect(page.locator('aside.pm').getByRole('link', { name: en.nav_settings, exact: true })).toHaveCount(0);
+	await expect(page.locator('aside.cc').getByRole('link', { name: en.nav_group_general, exact: true })).toHaveCount(0);
 });
 
 // a failed step leaves its pool behind, and the resource specs count on a single pool

@@ -3,7 +3,6 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { visible } from '#lib/features.js';
 import { navItems } from '#lib/ext/nav.js';
-import { settingsSections } from '#lib/ext/settings.js';
 import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 import type { NavItem } from './nav.js';
 
@@ -19,16 +18,14 @@ export function mayAsk(f: Features, role: string, own = false): boolean {
 	return !!f.planState && f.status !== 'none' && (own || role === 'owner' || role === 'admin');
 }
 
-const items = (): NavItem[] => [...navItems, ...settingsSections];
-
 /** The menu item of the page at href that may have something left. */
 export function leftoverItem(href: string): NavItem | undefined {
-	return items().find((i) => i.href === href && i.leftover);
+	return navItems.find((i) => i.href === href && i.leftover);
 }
 
 // the items of lacking functions that would show once something turns out to be left
 const candidates = (f: Features, role: string): NavItem[] =>
-	items().filter((i) => i.leftover && mayAsk(f, role, i.ownLeftover) && !visible(i, f, role) && visible({ roles: i.roles }, f, role));
+	navItems.filter((i) => i.leftover && mayAsk(f, role, i.ownLeftover) && !visible(i, f, role) && visible({ roles: i.roles }, f, role));
 
 /** The pages that can join the menu of role: their column is theirs whatever is left (nav.pageSection). */
 export function mayBeLeft(f: Features, role: string): string[] {

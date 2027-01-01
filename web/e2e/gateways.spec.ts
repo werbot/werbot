@@ -30,8 +30,8 @@ const poolRow = (page: Page, name: string) => page.getByRole('row', { name: new 
 test('pool with two instances, join token and revocation', async ({ page, baseURL }) => {
 	test.setTimeout(120_000);
 	await loginAsOwner(page);
-	await page.getByRole('link', { name: en.nav_access, exact: true }).click();
-	await page.getByRole('link', { name: en.nav_gateways }).click();
+	await page.locator('aside.pm').getByRole('link', { name: en.nav_resources, exact: true }).click();
+	await page.locator('aside.cc').getByRole('link', { name: en.nav_gateways, exact: true }).click();
 	await createPool(page, 'e2e-pool');
 	// a click anywhere on the row, not only on the name, opens the pool
 	await poolRow(page, 'e2e-pool').getByRole('cell').nth(1).click();

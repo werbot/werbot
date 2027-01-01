@@ -16,7 +16,7 @@ test.describe.serial('identity', () => {
 		await page.getByLabel(en.field_org_name).fill(OWNER.org);
 		await page.getByRole('button', { name: en.auth_setup_submit }).click();
 		await expect(page).toHaveURL('/');
-		await expect(page.getByRole('link', { name: en.nav_organization })).toBeVisible();
+		await expect(page.locator('aside.pm').getByRole('link', { name: en.nav_settings, exact: true })).toBeVisible();
 		await expect(page.getByRole('heading', { name: OWNER.org })).toBeVisible();
 		await expect(page.getByRole('heading', { name: en.dashboard_recent_sessions })).toBeVisible();
 		await expect(page.getByText(en.dashboard_no_sessions)).toBeVisible();
@@ -44,8 +44,8 @@ test.describe.serial('identity', () => {
 		await bobPage.getByLabel(en.field_password, { exact: true }).fill(bob.password);
 		await bobPage.getByRole('button', { name: en.invite_accept_submit }).click();
 		await expect(bobPage).toHaveURL('/');
-		await expect(bobPage.getByRole('link', { name: en.nav_access, exact: true })).toBeVisible();
-		await expect(bobPage.getByRole('link', { name: en.nav_organization })).toBeHidden();
+		await expect(bobPage.locator('aside.pm').getByRole('link', { name: en.nav_activity, exact: true })).toBeVisible();
+		await expect(bobPage.locator('aside.pm').getByRole('link', { name: en.nav_settings, exact: true })).toBeHidden();
 		await expect(bobPage.getByRole('heading', { name: en.dashboard_recent_sessions })).toBeVisible();
 		await expect(bobPage.getByRole('heading', { name: en.dashboard_resource_health })).toBeHidden();
 		await ctx.close();

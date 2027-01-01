@@ -6,8 +6,8 @@ import { BOB, loginAsOwner, loginWithNext, OWNER } from './support/auth';
 
 test('usage page lists the active owner', async ({ page }) => {
 	await loginAsOwner(page);
-	await page.getByRole('link', { name: en.nav_organization }).click();
-	await page.getByRole('link', { name: en.settings_usage_title, exact: true }).click();
+	await page.locator('aside.pm').getByRole('link', { name: en.nav_settings, exact: true }).click();
+	await page.locator('aside.cc').getByRole('link', { name: en.settings_usage_title, exact: true }).click();
 	await expect(page).toHaveURL(/\/settings\/usage$/);
 
 	// the owner signed in during this run, which is an audit event
