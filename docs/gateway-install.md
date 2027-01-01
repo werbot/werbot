@@ -74,7 +74,7 @@ The script never lowers the version silently: when a newer `werbot` is installed
 
 ## Packages
 
-The script installs the package `werbot` from the repository at `https://pkg.werbot.com`. You can do the same by hand, with the version of your server in place of `1.3.0`. Each rpm and the repository metadata are signed, and a deb is checked by its hash in the signed index; compare the fingerprints of the key with [security.md](security.md#package-signing) before you trust it.
+The script installs the package `werbot` from the repository at `https://pkg.werbot.com`. You can do the same by hand, with the version of your server in place of `1.3.1`. Each rpm and the repository metadata are signed, and a deb is checked by its hash in the signed index; compare the fingerprints of the key with [security.md](security.md#package-signing) before you trust it.
 
 ```sh
 # Debian, Ubuntu
@@ -82,7 +82,7 @@ curl -fsSLO https://pkg.werbot.com/gpg.key
 gpg --show-keys --fingerprint --with-subkey-fingerprint gpg.key    # compare it
 sudo install -D -m 0644 gpg.key /etc/apt/keyrings/werbot.asc
 echo 'deb [signed-by=/etc/apt/keyrings/werbot.asc] https://pkg.werbot.com/apt stable main' | sudo tee /etc/apt/sources.list.d/werbot.list
-sudo apt-get update && sudo apt-get install werbot=1.3.0
+sudo apt-get update && sudo apt-get install werbot=1.3.1
 ```
 
 ```sh
@@ -92,7 +92,7 @@ gpg --show-keys --fingerprint --with-subkey-fingerprint gpg.key    # compare it
 sudo install -D -m 0644 gpg.key /etc/pki/rpm-gpg/RPM-GPG-KEY-werbot
 ```
 
-Then write `/etc/yum.repos.d/werbot.repo` and run `sudo dnf install werbot-1.3.0`:
+Then write `/etc/yum.repos.d/werbot.repo` and run `sudo dnf install werbot-1.3.1`:
 
 ```ini
 [werbot]
@@ -104,7 +104,7 @@ repo_gpgcheck=1
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-werbot
 ```
 
-The package holds `/usr/bin/werbot-server`, `/usr/bin/werbot`, the unit `werbot-gateway.service` and the directory `/etc/werbot`. It depends on `ca-certificates` and on the tools that make the user (`passwd` on Debian and Ubuntu, `shadow-utils` on Rocky), and it creates the user `werbot`. It does not start the service. Its version is the server version, for example `1.3.0`. Packages exist from 1.3.0 on. The repository keeps every release, so an older version of your N-2 window stays installable too. For an Enterprise server take the newest package of its minor release: `apt-cache madison werbot` or `dnf list --showduplicates werbot` lists the versions. For a gateway of 1.1 or 1.2 use [Docker](#docker).
+The package holds `/usr/bin/werbot-server`, `/usr/bin/werbot`, the unit `werbot-gateway.service` and the directory `/etc/werbot`. It depends on `ca-certificates` and on the tools that make the user (`passwd` on Debian and Ubuntu, `shadow-utils` on Rocky), and it creates the user `werbot`. It does not start the service. Its version is the server version, for example `1.3.1`. Packages exist from 1.3.0 on. The repository keeps every release, so an older version of your N-2 window stays installable too. For an Enterprise server take the newest package of its minor release: `apt-cache madison werbot` or `dnf list --showduplicates werbot` lists the versions. For a gateway of 1.1 or 1.2 use [Docker](#docker).
 
 To start the gateway, write the environment file, then enable the unit. The unit has `EnvironmentFile=/etc/werbot/gateway.env` and sets the data directory `/var/lib/werbot/gateway` itself:
 
@@ -143,7 +143,7 @@ docker run -d --name werbot-gateway --restart unless-stopped \
   -v werbot-gateway:/var/lib/werbot \
   -e WERBOT_GATEWAY_SERVER_URL=https://werbot.example.com \
   -e WERBOT_GATEWAY_JOIN_TOKEN=wjt_... \
-  ghcr.io/werbot/werbot:v1.3.0 gateway
+  ghcr.io/werbot/werbot:v1.3.1 gateway
 ```
 
 Use the image of your server's version: `ghcr.io/werbot/werbot` for Community, `ghcr.io/werbot/werbot-ee` for Enterprise. The volume keeps the identity, the pool host key and the recording spool. The token sits in the environment of the container and in your shell history, so use a single-use token. For a Compose file see [gateway.md](gateway.md#enroll-a-gateway).
@@ -153,7 +153,7 @@ Docker stops a container after 10 s unless you say more. Use `docker stop -t 60 
 ## Helm
 
 ```sh
-helm install werbot-gateway oci://ghcr.io/werbot/charts/werbot-gateway --version 1.3.0 \
+helm install werbot-gateway oci://ghcr.io/werbot/charts/werbot-gateway --version 1.3.1 \
   --set serverURL=https://werbot.example.com --set joinToken=wjt_...
 ```
 
