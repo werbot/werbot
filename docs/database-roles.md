@@ -28,7 +28,7 @@ The error reads `database roles missing: run "werbot-server migrate --print-role
 
 ## What the server does at start
 
-`werbot-server server` and `werbot-server migrate` (Enterprise: `werbot-ee server` and `werbot-ee migrate`) run these steps under the start-up advisory lock, before any migration:
+`werbot-server server` and `werbot-server migrate` (Enterprise: `werbot-server-ee server` and `werbot-server-ee migrate`) run these steps under the start-up advisory lock, before any migration:
 
 1. Check the version of PostgreSQL ([Requirements](#requirements)).
 2. Without the roles or the login's membership: create them when the login may create roles; otherwise stop with the error above.

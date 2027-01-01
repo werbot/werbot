@@ -56,7 +56,7 @@ func TestStopSignals(t *testing.T) {
 }
 
 // TestMainNamesRootCommand: Main hands its name to the root command, so a
-// build like werbot-ee shows its own name in --help. The test runs Main in a
+// build like werbot-server-ee shows its own name in --help. The test runs Main in a
 // child process, as Main may exit.
 func TestMainNamesRootCommand(t *testing.T) {
 	if os.Getenv("WERBOT_TEST_MAIN") == "1" {

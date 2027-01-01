@@ -3,15 +3,15 @@
 Werbot comes in two editions built from the same core:
 
 - **Community**: `werbot-server` and the `werbot` client from this repository.
-- **Enterprise**: `werbot-ee`, the Enterprise build of `werbot-server`. It is the same server with Enterprise modules compiled in, and it has the same roles: `server`, `gateway`, `web`, `migrate`, `healthcheck` and `version` ([configuration.md](configuration.md)). Like `werbot-server` it runs on Linux and macOS only. The client stays `werbot`: it is the same for both editions.
+- **Enterprise**: `werbot-server-ee`, the Enterprise build of `werbot-server`. It is the same server with Enterprise modules compiled in, and it has the same roles: `server`, `gateway`, `web`, `migrate`, `healthcheck` and `version` ([configuration.md](configuration.md)). Like `werbot-server` it runs on Linux and macOS only. The client stays `werbot`: it is the same for both editions.
 
-The modules need a license. Without one `werbot-ee` works exactly like Community. The edition is reported by `SystemService.GetFeatures`: `enterprise` when the binary has at least one module, otherwise `community`.
+The modules need a license. Without one `werbot-server-ee` works exactly like Community. The edition is reported by `SystemService.GetFeatures`: `enterprise` when the binary has at least one module, otherwise `community`.
 
 The customer guide to the license page is on the documentation site: [Enterprise license](https://docs.werbot.com/enterprise/license/). Modules are built on the frozen Go SDK: [sdk.md](sdk.md).
 
 ## Modules
 
-The customer guides are on the documentation site: [Install](https://docs.werbot.com/enterprise/install/), [License](https://docs.werbot.com/enterprise/license/), [Upgrading](https://docs.werbot.com/enterprise/upgrading/), [API stability](https://docs.werbot.com/enterprise/api-stability/) and [Security](https://docs.werbot.com/enterprise/security/). Each module of `werbot-ee`, the license feature that grants it and its guide:
+The customer guides are on the documentation site: [Install](https://docs.werbot.com/enterprise/install/), [License](https://docs.werbot.com/enterprise/license/), [Upgrading](https://docs.werbot.com/enterprise/upgrading/), [API stability](https://docs.werbot.com/enterprise/api-stability/) and [Security](https://docs.werbot.com/enterprise/security/). Each module of `werbot-server-ee`, the license feature that grants it and its guide:
 
 | Module | Directory | Feature | Guide |
 | --- | --- | --- | --- |
@@ -190,7 +190,7 @@ Usage over a limit never blocks anyone. The same recipients get an email at most
 
 ## Organizations and plans
 
-A module function works for an organization when the license has it and the organization's plan has it. Plans come from a module that calls `Host.AddOrgPlans` ([sdk.md](sdk.md#organizations-grants-plans-limits)). In `werbot-ee` that is the module `cloud`, and its plans apply only with the feature `cloud` in the license. The license of a self-hosted installation does not have it, so every organization there has every licensed function and no plan limits ([usage.md](usage.md)).
+A module function works for an organization when the license has it and the organization's plan has it. Plans come from a module that calls `Host.AddOrgPlans` ([sdk.md](sdk.md#organizations-grants-plans-limits)). In `werbot-server-ee` that is the module `cloud`, and its plans apply only with the feature `cloud` in the license. The license of a self-hosted installation does not have it, so every organization there has every licensed function and no plan limits ([usage.md](usage.md)).
 
 Where plans apply:
 
@@ -212,9 +212,9 @@ A blocked organization cannot be read either: every method of a module answers `
 
 ## Mixed gateway pools
 
-Run one edition per gateway pool. Modules that work on the gateway run only in `werbot-ee gateway`. Each gateway instance reports the modules it initialized in its heartbeat, and the Gateways page shows them per instance.
+Run one edition per gateway pool. Modules that work on the gateway run only in `werbot-server-ee gateway`. Each gateway instance reports the modules it initialized in its heartbeat, and the Gateways page shows them per instance.
 
-When the online instances of a pool report different module sets, for example some run `werbot-server gateway` and some `werbot-ee gateway`, the pool is **degraded**: the Gateways page shows a badge and the API sets `Gateway.degraded` ([gateway.md](gateway.md#several-instances)). Replace or upgrade the odd instances. A session that requires a module opens only on an instance that runs it ([gateway.md](gateway.md#enterprise-modules)): any other instance refuses it and does not move it to another instance. The Linux packages and `install.sh` hold the Community gateway, so a pool with Enterprise modules starts its instances with Docker or Helm and the image `ghcr.io/werbot/werbot-ee` ([gateway-install.md](gateway-install.md#docker)).
+When the online instances of a pool report different module sets, for example some run `werbot-server gateway` and some `werbot-server-ee gateway`, the pool is **degraded**: the Gateways page shows a badge and the API sets `Gateway.degraded` ([gateway.md](gateway.md#several-instances)). Replace or upgrade the odd instances. A session that requires a module opens only on an instance that runs it ([gateway.md](gateway.md#enterprise-modules)): any other instance refuses it and does not move it to another instance. The Linux packages and `install.sh` hold the Community gateway, so a pool with Enterprise modules starts its instances with Docker or Helm and the image `ghcr.io/werbot/werbot-ee` ([gateway-install.md](gateway-install.md#docker)).
 
 ## Command explanations
 

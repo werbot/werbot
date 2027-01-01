@@ -27,7 +27,7 @@ func Run(ctx context.Context, args []string, getenv func(string) string, stdout 
 type nameKey struct{}
 
 // WithName returns ctx carrying the binary name for Execute: werbot.Main
-// sets it, so a build like werbot-ee shows its own name in --help.
+// sets it, so a build like werbot-server-ee shows its own name in --help.
 func WithName(ctx context.Context, name string) context.Context {
 	return context.WithValue(ctx, nameKey{}, name)
 }

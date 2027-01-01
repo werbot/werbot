@@ -95,7 +95,7 @@ The first setup in the web UI works once. An installation that was set up and ha
 werbot-server setup --email olga@example.com --login olga --name Olga --organization Acme
 ```
 
-With the compose files: `docker compose exec werbot /werbot-server setup …`. The Enterprise binary is `werbot-ee`.
+With the compose files: `docker compose exec werbot /werbot-server setup …`. The Enterprise binary is `werbot-server-ee`.
 
 - **Who can run it.** Whoever has the configuration of the server: the command reads the same `WERBOT_*` variables and works in the database.
 - **Password.** The command asks for it twice without showing it, or reads one line from standard input (`docker compose exec -T` with a pipe). It never is an argument or a variable. The rules are those of the setup page.
@@ -120,7 +120,7 @@ When no owner of an organization can sign in any more, for example because the p
 werbot-server invite-owner --organization <id> --email nina@example.com
 ```
 
-With the compose files: `docker compose exec werbot /werbot-server invite-owner …`. The Enterprise binary is `werbot-ee`; use the one that runs the server, because its modules, license and plans decide which providers count. An instance admin finds the id under **Instance, Organizations**.
+With the compose files: `docker compose exec werbot /werbot-server invite-owner …`. The Enterprise binary is `werbot-server-ee`; use the one that runs the server, because its modules, license and plans decide which providers count. An instance admin finds the id under **Instance, Organizations**.
 
 The command opens an organization of somebody else, so it has conditions. There is no flag to pass them, no API and no button. It is refused
 

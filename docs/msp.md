@@ -189,7 +189,7 @@ werbot-server detach-organization --yes <id>
 
 The first command changes nothing: it names the organization and its MSP, or says why it is refused, and ends with an error. Compare both names with the request of the customer, then run it with `--yes`.
 
-With the compose files: `docker compose exec werbot /werbot-server detach-organization <id>`. The Enterprise binary is `werbot-ee`. An instance admin finds the id under **Instance, Organizations**. With `--yes` the command prints the names of both organizations and the quotas that it removed.
+With the compose files: `docker compose exec werbot /werbot-server detach-organization <id>`. The Enterprise binary is `werbot-server-ee`. An instance admin finds the id under **Instance, Organizations**. With `--yes` the command prints the names of both organizations and the quotas that it removed.
 
 **Before you run it with `--yes`, the MSP downloads its [usage report](https://docs.werbot.com/enterprise/msp/#usage-report).** The child leaves the report at once, also for the days before, and the MSP then has no numbers for its last invoice.
 

@@ -102,11 +102,11 @@ A gateway logs in to a secret store without a static key with a workload identit
 
 Put the instances of one pool behind DNS round-robin or an L4 load balancer with PROXY protocol. Users see one host key on every instance. Balancer rules: [scaling.md](scaling.md#load-balancing); Kubernetes: [scaling.md](scaling.md#kubernetes).
 
-Run the same edition and version on every instance of a pool. Each instance reports the Enterprise modules it initialized in its heartbeat; the pool details list them per instance (**Modules**). When the online instances report different module sets, for example `werbot-server gateway` next to `werbot-ee gateway`, the pool is **degraded**: the pool list and the pool details show a badge and the API sets `Gateway.degraded` ([enterprise.md](enterprise.md#mixed-gateway-pools)). Offline instances do not count.
+Run the same edition and version on every instance of a pool. Each instance reports the Enterprise modules it initialized in its heartbeat; the pool details list them per instance (**Modules**). When the online instances report different module sets, for example `werbot-server gateway` next to `werbot-server-ee gateway`, the pool is **degraded**: the pool list and the pool details show a badge and the API sets `Gateway.degraded` ([enterprise.md](enterprise.md#mixed-gateway-pools)). Offline instances do not count.
 
 ## Enterprise modules
 
-Enterprise modules (`werbot-ee`) use these core services on the server and the gateways. They do nothing in `werbot-server` alone.
+Enterprise modules (`werbot-server-ee`) use these core services on the server and the gateways. They do nothing in `werbot-server` alone.
 
 **Snapshot parts.** A module can add its own data to the policy snapshot of each pool. The server builds the part with the snapshot, in a read-only transaction, each part in its own savepoint. A part that fails (an error, a panic or more than 4 MiB) is left out and listed in `failed_parts`; the server logs `snapshot part failed` with the part name only and counts `werbot_snapshot_part_errors_total{part}`. The rest of the snapshot is still sent. A part is built for every snapshot of its pool, so a slow part delays every policy change of the organization: modules keep their parts cheap.
 

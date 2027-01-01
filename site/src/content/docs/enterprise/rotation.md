@@ -5,7 +5,7 @@ sidebar:
     text: Enterprise
 ---
 
-Werbot Enterprise changes the password of a resource after its last session ends, so a password a person saw during a session stops working. It needs a [license](/enterprise/license/) with the feature `rotation` and gateways that run `werbot-ee`.
+Werbot Enterprise changes the password of a resource after its last session ends, so a password a person saw during a session stops working. It needs a [license](/enterprise/license/) with the feature `rotation` and gateways that run `werbot-server-ee`.
 
 ## What rotates
 

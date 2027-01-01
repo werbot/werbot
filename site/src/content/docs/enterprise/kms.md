@@ -69,7 +69,7 @@ Without the feature `kms` no store kind is offered, the rotate dialog shows no *
 
 ## PKCS #11
 
-The `pkcs11` kind loads the token's library into the server process, so it needs a `werbot-ee` built with cgo for Linux or macOS. A build without cgo still lists the kind but refuses its settings with `kms: pkcs11 requires a cgo build of werbot-ee`.
+The `pkcs11` kind loads the token's library into the server process, so it needs a `werbot-server-ee` built with cgo for Linux or macOS. A build without cgo still lists the kind but refuses its settings with `kms: pkcs11 requires a cgo build of werbot-server-ee`.
 
 Before it loads a library, the server checks `module_path` again each time and refuses a path that is not:
 

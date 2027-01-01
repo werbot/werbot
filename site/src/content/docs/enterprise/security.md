@@ -28,6 +28,8 @@ cosign verify \
 
 Check `ghcr.io/werbot/werbot-ee:v1.3.1-pkcs11` the same way. Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signatures are stored in the new bundle format. To pin one release exactly, replace the regexp by the identity of that release, for v1.3.1 `--certificate-identity https://github.com/werbot/werbot-ee/.github/workflows/release.yml@refs/tags/v1.3.1`.
 
+Up to and including 1.3.0 the archives and the program were called `werbot-ee`, and the files of those releases keep their names.
+
 ### With the release's trusted root
 
 The archives can also be verified with the trusted root published in the same release instead of the one cosign downloads from the Sigstore TUF repository. Download `trusted_root.json` with the other files and add it to the first command:
@@ -54,7 +56,7 @@ docker buildx imagetools inspect ghcr.io/werbot/werbot-ee:v1.3.1 --format '{{ js
 
 ## What a release contains
 
-- The release builds only `werbot-ee` from `cmd/werbot-ee`: the archives and both images carry that one program.
+- The release builds only `werbot-server-ee` from `cmd/werbot-server-ee`: the archives and both images carry that one program.
 - The release workflow builds from a tagged core release of the same minor version (`vX.Y`), never from an untagged core commit or a `replace` directive, and scans the code with `govulncheck` before it builds.
 - No test code: the release binary links neither the module test harness nor any test package.
 - No test key: the test license issuer exists only in test builds. The release binary does not carry it, and its server reads a license signed by that issuer as no license (`none`).
@@ -63,7 +65,7 @@ docker buildx imagetools inspect ghcr.io/werbot/werbot-ee:v1.3.1 --format '{{ js
 
 ### How a license is checked
 
-- **Offline.** `werbot-ee` verifies the Ed25519 signature of the token with the issuer's public keys compiled into the release, chosen by the token's `kid`. It never calls the vendor, so no network path, outage or firewall rule affects the license. A token signed with a key the release does not know is refused with `license: unknown key`. The issuer's private key is never part of a release ([License format v1](/enterprise/api-stability/#license-format-v1)).
+- **Offline.** `werbot-server-ee` verifies the Ed25519 signature of the token with the issuer's public keys compiled into the release, chosen by the token's `kid`. It never calls the vendor, so no network path, outage or firewall rule affects the license. A token signed with a key the release does not know is refused with `license: unknown key`. The issuer's private key is never part of a release ([License format v1](/enterprise/api-stability/#license-format-v1)).
 - **One installation.** The token names the installation ID (`aud`), and another installation refuses it with `license: wrong installation`. A restored backup or a copy of the database has the same ID and accepts the same license, so use a copy only to replace the installation ([License](/enterprise/license/#get-a-license)).
 - **No revocation.** Nothing switches a license off remotely: it works until its states run out ([States](/enterprise/license/#states)). A renewed or changed license is a new token that replaces the old one.
 
