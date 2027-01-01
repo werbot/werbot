@@ -25,7 +25,7 @@ func (r *Recorder) Event(v any) error {
 	}
 	line = append(line, '\n')
 	r.mu.Lock()
-	defer r.unlock()
+	defer r.unlockAndWait(r.seq)
 	return r.line(line)
 }
 

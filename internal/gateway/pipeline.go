@@ -244,7 +244,7 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	if s.Terminal != nil {
 		term = s.Terminal.ReadWriter
 	}
-	meter{sctx, p.active.bind(s.ID, s.tellHeld(sctx, cancel)), p.meters}.wrap(s)
+	meter{sctx, p.active.bind(sctx, s.ID, s.tellHeld(sctx, cancel)), p.meters}.wrap(s)
 	s.Dial = dialWithin(sctx, s.Dial)
 	c = p.withHTTP(sctx, s, c)
 	p.bindFilter(s, cancel)

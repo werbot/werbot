@@ -192,7 +192,7 @@ func TestSupportAgentSessionEnds(t *testing.T) {
 		a.add(id, &tracked{req: AccessRequest{User: User{Agent: &Agent{ID: uuid.New()}}}, started: time.Now(), accessEnds: time.Now().Add(time.Minute)})
 		ctx, cancel := context.WithCancelCause(t.Context())
 		defer cancel(nil)
-		a.bind(id, cancel)
+		a.bind(ctx, id, cancel)
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		require.Equal(t, causeSupport, context.Cause(ctx))

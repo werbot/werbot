@@ -1,12 +1,10 @@
 package recorder
 
 import (
-	"cmp"
 	"context"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"path"
 	"strconv"
 	"time"
@@ -18,104 +16,25 @@ import (
 // errUnreadable is a spooled chunk that cannot be read back; the session moves aside.
 var errUnreadable = errors.New("spool: chunk file unreadable")
 
-// Run delivers the spool until ctx ends, then returns nil. Every pass first sends
-// the module reports in order, then the pending
-// EndSession calls, so a server whose recording store is down does not hold back
-// session ends; then it uploads each session's chunks in order, with the ends that
-// arrive meanwhile between two chunks, and finishes the closed ones. A failed pass
-// is retried after a doubling pause.
-//
-// ponytail: one sequential uploader (about one 64 KiB chunk per round trip).
-// Stage 7a drained 300 recorded sessions in 5 s (host-scaled L1); upload
-// sessions in parallel if the default L1 profile (5 000 sessions at 100/s) on
-// reference hardware misses the 5-minute drain.
-func (s *Spool) Run(ctx context.Context) error {
-	var pause time.Duration
-	for {
-		err := s.pass(ctx)
-		if ctx.Err() != nil {
-			return nil
-		}
-		wake, retry := s.wake, (<-chan time.Time)(nil)
-		if err != nil {
-			pause = min(max(2*pause, s.opts.RetryMin), s.opts.RetryMax)
-			wait := min(jitter(pause), s.opts.RetryMax)
-			s.log.Warn("spool: upload failed, retrying", "error", err, "retry_in", wait)
-			// new chunks do not cut the pause short, a new session end does: a pass
-			// delivers the ends first, even while the server cannot store chunks
-			wake, retry = nil, time.After(wait)
-		} else {
-			pause = 0
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-wake:
-		case <-s.ended:
-		case <-retry:
-		}
-	}
-}
-
-// jitter spreads d by ±20 %, so gateways do not retry in step after a server restart.
-func jitter(d time.Duration) time.Duration {
-	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64())) //nolint:gosec // jitter, not security
-}
-
-// pass makes one delivery round and returns its first failure. It stops when the
-// server is out of reach; a session that fails otherwise waits for the next pass.
-func (s *Spool) pass(ctx context.Context) error {
-	first, err := s.sendEnds(ctx, true)
-	if err != nil {
-		return err
-	}
+// upload sends the next chunk of a session; more says that it is worth another call. Without
+// one it finishes a closed recording whose end is delivered and removes its directory.
+func (s *Spool) upload(ctx context.Context, id uuid.UUID) (more bool, err error) {
 	s.mu.Lock()
-	ids := sortedKeys(s.sessions)
-	s.mu.Unlock()
-	for _, id := range ids {
-		err := s.upload(ctx, id)
-		switch {
-		case err == nil:
-		case refused(err):
-			s.reject(id, err)
-		case unreachable(err):
-			return err
-		default:
-			s.log.Warn("spool: session upload failed", "session_id", id, "error", err)
-			first = cmp.Or(first, err)
-		}
-	}
-	return first
-}
-
-// upload sends the unsent chunks of a session, then finishes a closed recording
-// whose end is delivered and removes its directory. New session ends go out
-// before each chunk: they never wait for a long recording.
-func (s *Spool) upload(ctx context.Context, id uuid.UUID) error {
-	for {
-		if err := s.sendNewEnds(ctx); err != nil {
-			return err
-		}
-		s.mu.Lock()
-		ss := s.sessions[id]
-		if ss == nil {
-			s.mu.Unlock()
-			return nil
-		}
-		_, ended := s.ends[id]
-		st, seq, closed := ss.st, ss.sent, ss.closed
+	ss := s.sessions[id]
+	if ss == nil {
 		s.mu.Unlock()
-		if seq < st.Chunks {
-			if err := s.uploadChunk(ctx, id, seq); err != nil {
-				return err
-			}
-			continue
-		}
-		if !closed || ended {
-			return nil
-		}
-		return s.finish(ctx, id, st)
+		return false, nil
 	}
+	_, ended := s.ends[id]
+	st, seq, closed := ss.st, ss.sent, ss.closed
+	s.mu.Unlock()
+	switch {
+	case seq < st.Chunks:
+		return true, s.uploadChunk(ctx, id, seq)
+	case !closed || ended:
+		return false, nil
+	}
+	return false, s.finish(ctx, id, st)
 }
 
 // finish closes the recording of a session on the server and removes its directory.
@@ -128,6 +47,7 @@ func (s *Spool) finish(ctx context.Context, id uuid.UUID, st state) error {
 		if err := s.up.FinishRecording(ctx, Manifest{SessionID: id, Chunks: st.Chunks, Bytes: st.Bytes, FinalHash: hash}); err != nil {
 			return err
 		}
+		s.answered()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -150,8 +70,10 @@ func (s *Spool) uploadChunk(ctx context.Context, id uuid.UUID, seq int) error {
 	if err := s.up.UploadChunk(ctx, id, seq, b[:hashLen], b[hashLen:]); err != nil && connect.CodeOf(err) != connect.CodeAlreadyExists {
 		return err
 	}
+	s.answered()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.down = time.Time{}
 	ss := s.sessions[id]
 	if ss == nil {
 		return nil
@@ -165,6 +87,8 @@ func (s *Spool) uploadChunk(ctx context.Context, id uuid.UUID, seq int) error {
 		n := int64(len(b) - hashLen)
 		ss.sent, ss.pending = seq+1, ss.pending-n
 		s.addTotal(-n)
+		ss.failing, ss.missed = time.Time{}, false
+		ss.look()
 	}
 	return nil
 }
@@ -185,7 +109,7 @@ func (s *Spool) endsDelivered(ids []uuid.UUID) {
 }
 
 // removeLocked drops a delivered session; s.mu is held. One with a write in progress
-// stays and goes with a later pass.
+// stays and goes with a later round.
 func (s *Spool) removeLocked(id uuid.UUID) {
 	ss := s.sessions[id]
 	if ss != nil && ss.writing > 0 {
@@ -224,6 +148,7 @@ func (s *Spool) reject(id uuid.UUID, cause error) {
 	s.log.Error("spool: session refused, moved to "+rejectedDir, "session_id", id, "path", path.Join(s.root.Name(), dst), "cause", cause, "error", err)
 	if ss := s.sessions[id]; ss != nil {
 		s.addTotal(-ss.pending)
+		ss.look()
 	}
 	delete(s.sessions, id)
 	delete(s.ends, id)
@@ -239,7 +164,7 @@ func refused(err error) bool {
 }
 
 // unreachable reports a failure no other session would escape: the server or the
-// tunnel is down, or the pass is cancelled.
+// tunnel is down, or the round is cancelled.
 func unreachable(err error) bool {
 	switch connect.CodeOf(err) {
 	case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeCanceled:

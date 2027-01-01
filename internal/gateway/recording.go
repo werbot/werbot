@@ -82,3 +82,10 @@ func withQueries(r *recorder.SessionResult, rec RecordingSink) *recorder.Session
 	r.Queries = n
 	return r
 }
+
+// spoolRecording records a session to the spool. One that writes faster than its recording
+// can be uploaded waits for that until it ends.
+func (p *Pipeline) spoolRecording(id uuid.UUID, cols, rows int, format string) RecordingSink {
+	return recorder.New(id, cols, rows, p.spool, recorder.Options{Terminate: p.active.Terminate,
+		Wait: func(id uuid.UUID) { p.spool.Wait(id, p.active.over(id)) }, Logger: p.log, Format: format})
+}

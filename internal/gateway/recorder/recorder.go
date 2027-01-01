@@ -37,6 +37,7 @@ type ChunkSink interface {
 // Options tune a Recorder.
 type Options struct {
 	Terminate func(sessionID uuid.UUID, reason string) // nil → no-op
+	Wait      func(sessionID uuid.UUID)                // holds up a write that filled a chunk, before it returns; nil → no-op
 	Logger    *slog.Logger                             // nil → slog.Default()
 	Format    string                                   // connector.RecordQuerylog; anything else is asciicast
 }
@@ -55,6 +56,7 @@ type Recorder struct {
 	id        uuid.UUID
 	sink      ChunkSink
 	terminate func(uuid.UUID, string)
+	wait      func(uuid.UUID)
 	log       *slog.Logger
 	start     time.Time
 	header    []byte // written at the head of chunk seq 0; none for querylog
@@ -75,6 +77,9 @@ func New(sessionID uuid.UUID, cols, rows int, sink ChunkSink, opts Options) *Rec
 	if opts.Terminate == nil {
 		opts.Terminate = func(uuid.UUID, string) {}
 	}
+	if opts.Wait == nil {
+		opts.Wait = func(uuid.UUID) {}
+	}
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
@@ -88,6 +93,7 @@ func New(sessionID uuid.UUID, cols, rows int, sink ChunkSink, opts Options) *Rec
 		id:        sessionID,
 		sink:      sink,
 		terminate: opts.Terminate,
+		wait:      opts.Wait,
 		log:       opts.Logger,
 		start:     start,
 		header:    header,
@@ -180,7 +186,7 @@ func (r *Recorder) Close(context.Context) error {
 // write emits p minus an unfinished UTF-8 tail, which waits for the stream's next write.
 func (r *Recorder) write(s *stream, p []byte) {
 	r.mu.Lock()
-	defer r.unlock()
+	defer r.unlockAndWait(r.seq)
 	if r.flushed || r.failed || r.querylog {
 		return
 	}
@@ -280,5 +286,15 @@ func (r *Recorder) unlock() {
 	r.mu.Unlock()
 	if notify {
 		r.terminate(r.id, EndReasonRecordingUnavailable)
+	}
+}
+
+// unlockAndWait is unlock for a write of the session that began at chunk seq. When it filled
+// one, the session waits for its upload, outside the lock: the rest of the recording goes on.
+func (r *Recorder) unlockAndWait(seq int) {
+	filled := r.seq > seq
+	r.unlock()
+	if filled {
+		r.wait(r.id)
 	}
 }

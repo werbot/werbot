@@ -49,6 +49,7 @@ type person struct {
 // tracked is an opened session as the sweeper and the heartbeat see it.
 type tracked struct {
 	cancel    context.CancelCauseFunc // nil until Run binds
+	over      <-chan struct{}         // of the session context, like cancel
 	cause     error                   // the first cancel before bind; bind applies it
 	req       AccessRequest           // the PDP input, re-evaluated by the sweeper
 	kind      Kind
@@ -181,13 +182,13 @@ func (a *activeSessions) add(id uuid.UUID, t *tracked) {
 	}
 }
 
-// bind stores the cancel of a running session and returns its counters. A cancel
-// that came before (cancel, cancelAll) is applied at once.
-func (a *activeSessions) bind(id uuid.UUID, cancel context.CancelCauseFunc) *counters {
+// bind stores the context of a running session with its cancel and returns its counters. A
+// cancel that came before (cancel, cancelAll) is applied at once.
+func (a *activeSessions) bind(ctx context.Context, id uuid.UUID, cancel context.CancelCauseFunc) *counters {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	t := a.sessions[id] // added by Open
-	t.cancel = cancel
+	t.cancel, t.over = cancel, ctx.Done()
 	if t.cause != nil {
 		cancel(t.cause)
 	}
@@ -241,6 +242,16 @@ func (a *activeSessions) cancelAll(cause error) {
 // session not added yet ends once added, within earlyTTL.
 func (a *activeSessions) Terminate(sessionID uuid.UUID, reason string) {
 	a.cancel(sessionID, endCause(reason))
+}
+
+// over is closed once the running session id ends; nil when it does not run.
+func (a *activeSessions) over(id uuid.UUID) <-chan struct{} {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if t := a.sessions[id]; t != nil {
+		return t.over
+	}
+	return nil
 }
 
 // countersOf returns the counters of a session; nil when it is unknown.

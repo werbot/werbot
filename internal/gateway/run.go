@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -95,14 +96,14 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn, httpsLn net.Lis
 	cfg.Runtime.bind(tc)
 	// Gauge, not GaugeFunc: the embedded gateway runs serve again on the same registry
 	gauge := cfg.Metrics.Gauge("werbot_gateway_spool_bytes", "Unsent recording bytes in the gateway spool.")
-	sp, err := recorder.OpenSpool(filepath.Join(cfg.DataDir, "spool"), tc, recorder.SpoolOptions{Gauge: gauge, Metrics: cfg.Metrics}, logger)
+	sp, err := recorder.OpenSpool(filepath.Join(cfg.DataDir, "spool"), tc, recorder.SpoolOptions{Max: cmp.Or(cfg.SpoolMax, DefaultSpoolMax), Gauge: gauge, Metrics: cfg.Metrics}, logger)
 	if err != nil {
 		return err
 	}
 	var p *Pipeline
 	if cfg.Recording == nil { // tests bring their own
 		cfg.Recording = func(id uuid.UUID, cols, rows int, format string) RecordingSink { // called by Pipeline.Open, after p is set
-			return recorder.New(id, cols, rows, sp, recorder.Options{Terminate: p.active.Terminate, Logger: logger, Format: format})
+			return p.spoolRecording(id, cols, rows, format)
 		}
 	}
 	p = newPipeline(tc, cfg, logger)

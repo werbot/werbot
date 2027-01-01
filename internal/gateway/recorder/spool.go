@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"maps"
+	"math"
 	"os"
 	"slices"
 	"sync"
@@ -50,7 +51,8 @@ type Uploader interface {
 // SpoolOptions tune a Spool.
 type SpoolOptions struct {
 	Limit              int64             // unsent bytes per session; 0 → DefaultSpoolLimit
-	RetryMin, RetryMax time.Duration     // pause after a failed upload pass (doubling, jittered, at most RetryMax); 0 → 1s and 30s
+	Max                int64             // unsent bytes of all, from which on the gateway takes no new session; Wait leaves room below it; 0 → none
+	RetryMin, RetryMax time.Duration     // pause after a failed upload (doubling, jittered, at most RetryMax); 0 → 1s and 30s
 	Gauge              *metrics.Gauge    // set to Total() on every change; nil → none
 	Metrics            *metrics.Registry // werbot_gateway_reports_rejected_total; nil → none
 }
@@ -75,26 +77,31 @@ type state struct {
 // session is the in-memory view of one session directory.
 type session struct {
 	st      state
-	stored  bool        // a chunk is on the disk
-	closed  bool        // no more chunks; not on the disk: restore counts every session as closed
-	saved   int         // Chunks of the state.json on the disk
-	sent    int         // lowest seq not uploaded yet
-	pending int64       // gz bytes of the unsent chunks, also of those being written
-	writing int         // writes in progress
-	made    atomic.Bool // the directory is on the disk
+	stored  bool          // a chunk is on the disk
+	closed  bool          // no more chunks; not on the disk: restore counts every session as closed
+	saved   int           // Chunks of the state.json on the disk
+	sent    int           // lowest seq not uploaded yet
+	pending int64         // gz bytes of the unsent chunks, also of those being written
+	writing int           // writes in progress
+	made    atomic.Bool   // the directory is on the disk
+	since   time.Time     // when the oldest of an unbroken row of unsent chunks came
+	failing time.Time     // the first failure of its own upload since a chunk got through; zero: none
+	missed  bool          // its last chunk found no server: it comes after the others
+	moved   chan struct{} // ends when a session that waits has to look again; nil: none waits
 }
 
 // Spool keeps recording chunks, session ends and module reports on disk until
 // Run delivers them: <dir>/<session>/<seq %08d>.chunk (hash + gz), state.json
 // and end.json; <dir>/reports/<seq %016d>.json.
 type Spool struct {
-	root  *os.Root
-	up    Uploader
-	opts  SpoolOptions
-	log   *slog.Logger
-	wake  chan struct{} // any new work
-	ended chan struct{} // a new session end: overtakes an upload and cuts a retry pause short
-	total atomic.Int64
+	root     *os.Root
+	up       Uploader
+	opts     SpoolOptions
+	log      *slog.Logger
+	wake     chan struct{} // any new work
+	ended    chan struct{} // a new session end: overtakes an upload and cuts a retry pause short
+	reported chan struct{} // a new report: overtakes an upload
+	total    atomic.Int64
 	// writeFailed: the last write or mkdir failed (disk full or not writable);
 	// read on every Pipeline.Open
 	writeFailed atomic.Bool
@@ -103,6 +110,8 @@ type Spool struct {
 	shut        atomic.Bool          // Shutdown ran: the directory may belong to a new Spool
 	writes      chan struct{}        // a slot for each write to the disk in progress
 	sync        func(*os.File) error // (*os.File).Sync; tests slow it down or fail it
+	noWait      chan struct{}        // closed by endWaits: Wait returns at once
+	endWaits    func()
 
 	// mu covers the memory below, never an fsync: a write is counted under it, goes to
 	// the disk outside (onDisk) and takes effect under it again.
@@ -116,7 +125,13 @@ type Spool struct {
 	rejected    map[uuid.UUID]struct{} // refused sessions: their later chunks fail
 	reports     []spooledReport        // reports/ not delivered yet, oldest first
 	reportSeq   int64                  // the seq of the next report
-	reportFails int                    // consecutive passes that failed the first report; Run only
+	reportFails int                    // consecutive retries that failed the first report; Run only
+	answer      time.Time              // when the server last took a call
+	down        time.Time              // when a call first found no server since a chunk got through; zero: none did
+	away        bool                   // the last call found the server out of reach
+	// of Run only: what failed is tried again at retry, pause after the last try
+	retry time.Time
+	pause time.Duration
 }
 
 // errShutdown is a write to a spool after Shutdown.
@@ -131,6 +146,9 @@ func OpenSpool(dir string, up Uploader, opts SpoolOptions, logger *slog.Logger) 
 	if opts.RetryMin == 0 {
 		opts.RetryMin = time.Second
 	}
+	if opts.Max == 0 {
+		opts.Max = math.MaxInt64
+	}
 	if opts.RetryMax == 0 {
 		opts.RetryMax = 30 * time.Second
 	}
@@ -141,10 +159,11 @@ func OpenSpool(dir string, up Uploader, opts SpoolOptions, logger *slog.Logger) 
 	if err != nil {
 		return nil, fmt.Errorf("spool: %w", err)
 	}
-	s := &Spool{root: root, up: up, opts: opts, log: logger, wake: make(chan struct{}, 1), ended: make(chan struct{}, 1),
-		writes: make(chan struct{}, maxWrites), sync: (*os.File).Sync,
+	s := &Spool{root: root, up: up, opts: opts, log: logger, wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), reported: make(chan struct{}, 1),
+		writes: make(chan struct{}, maxWrites), sync: (*os.File).Sync, noWait: make(chan struct{}),
 		sessions: map[uuid.UUID]*session{}, ends: map[uuid.UUID]sessionEnd{}, rejected: map[uuid.UUID]struct{}{}}
 	s.written = sync.NewCond(&s.mu)
+	s.endWaits = sync.OnceFunc(func() { close(s.noWait) })
 	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		_ = root.Close()
@@ -217,6 +236,9 @@ func (s *Spool) beginChunk(id uuid.UUID, seq int, n int64) (*session, state, err
 		return nil, state{}, ErrSpoolFull
 	}
 	ss := s.beginWrite(id, seq)
+	if ss.pending == 0 {
+		ss.since = time.Now()
+	}
 	ss.pending += n
 	s.addTotal(n)
 	return ss, ss.st, nil
@@ -230,8 +252,12 @@ func (s *Spool) LastWrite() time.Time {
 }
 
 // Drain is called when the gateway ends its sessions to stop. The time is short then, so
-// a chunk no longer updates state.json: restore counts the chunks that it lacks.
-func (s *Spool) Drain() { s.stopping.Store(true) }
+// a chunk no longer updates state.json: restore counts the chunks that it lacks. No session
+// waits for its upload any more.
+func (s *Spool) Drain() {
+	s.stopping.Store(true)
+	s.endWaits()
+}
 
 // Close marks the recording complete: Run finishes it once its chunks and end are
 // delivered. It writes nothing: a restart counts every spooled session as closed.
@@ -255,6 +281,7 @@ func (s *Spool) Close(sessionID uuid.UUID) error {
 // returned.
 func (s *Spool) Shutdown() error {
 	s.shut.Store(true)
+	s.endWaits()
 	for range maxWrites {
 		s.writes <- struct{}{}
 	}
