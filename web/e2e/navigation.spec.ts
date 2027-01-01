@@ -62,6 +62,34 @@ test.describe('narrow screen', () => {
 		await loginAsOwner(page);
 	});
 
+	test('the counters of the dashboard keep apart', async ({ page }) => {
+		const items = page.locator('.pills__item');
+		await expect(page.locator('.pills__num')).toHaveCount(3);
+		// the texts that leave their own cell, and so reach over the divider or the next counter
+		const spilled = () =>
+			items.evaluateAll((cells) =>
+				cells.flatMap((cell) => {
+					const box = cell.getBoundingClientRect();
+					return [...cell.children].flatMap((text) => {
+						const range = document.createRange();
+						range.selectNodeContents(text);
+						const out = [...range.getClientRects()].some((r) => r.left < box.left - 0.5 || r.right > box.right + 0.5);
+						return out ? [text.textContent] : [];
+					});
+				})
+			);
+		for (const width of [390, 360]) {
+			await page.setViewportSize({ width, height: 844 });
+			expect.soft(await spilled(), `${width} px`).toEqual([]);
+		}
+		// an installation larger than this one
+		await page.locator('.pills__num').evaluateAll((nums) => nums.forEach((n, i) => (n.textContent = ['21', '1250', '12/12'][i])));
+		expect.soft(await spilled(), 'large values').toEqual([]);
+		// a gateway away adds a fourth counter
+		await items.first().evaluate((el) => el.after(el.cloneNode(true)));
+		expect.soft(await spilled(), 'four counters').toEqual([]);
+	});
+
 	test('a section opens its column over the page, an item closes it', async ({ page }) => {
 		await expect(column(page)).toBeHidden();
 		await link(rail(page), en.nav_settings).click();

@@ -47,13 +47,22 @@
 		height: 28px;
 		background: var(--miso-line-secondary);
 	}
-	/* four in a row do not fit on a phone */
+	/* on a phone the label goes under its number; four in a row do not fit there */
 	@media (max-width: 767px) {
+		.pills {
+			padding: 8px 4px;
+			border-radius: 24px;
+		}
+		.pills__item {
+			flex-direction: column;
+			gap: 0;
+			padding: 0 2px;
+			text-align: center;
+		}
 		.pills:has(> :nth-child(4)) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			grid-auto-flow: row;
 			row-gap: 12px;
-			border-radius: 24px;
 		}
 		.pills:has(> :nth-child(4)) .pills__item:nth-child(odd)::before {
 			display: none;
