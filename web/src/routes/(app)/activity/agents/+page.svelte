@@ -91,7 +91,7 @@
 		{/if}
 	{/snippet}
 	{#snippet tabs()}
-		<Tabs options={tabLinks('/agents', tabOptions)} value={tab} />
+		<Tabs options={tabLinks('/activity/agents', tabOptions)} value={tab} />
 	{/snippet}
 </PageHeader>
 <PageBody flush>

@@ -111,7 +111,7 @@ func TestInstallTakenPort(t *testing.T) {
 	assert.Equal(t, 1, code, out)
 	assert.Contains(t, out, "gateway did not start; see journalctl -u werbot-gateway")
 	assert.Contains(t, out, "its SSH port is taken")
-	assert.Contains(t, out, "the gateway starts again with the settings it had before: check "+s.url()+"/gateways")
+	assert.Contains(t, out, "the gateway starts again with the settings it had before: check "+s.url()+"/resources/gateways")
 	assert.NotContains(t, out, "create a new token")
 	assert.Equal(t, before, m.sh("cat "+envFile), "the settings of the earlier run are back")
 	assert.Equal(t, "600 root root", m.out(`stat -c '%a %U %G' `+envFile))

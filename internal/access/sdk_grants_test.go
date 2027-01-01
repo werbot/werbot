@@ -33,7 +33,7 @@ func TestApprovalsGetStatusAndGrantsUntil(t *testing.T) {
 	assert.Equal(t, sdk.ApprovalPending, got.Status)
 	assert.Equal(t, "OPS-12", got.Ticket)
 	assert.Equal(t, "deploy", got.Reason)
-	assert.Equal(t, "https://werbot.test/requests?id="+a.ID.String(), got.URL)
+	assert.Equal(t, "https://werbot.test/activity/requests?id="+a.ID.String(), got.URL)
 	assert.Equal(t, "alice requests access to web", got.Title)
 	assert.Equal(t, []uuid.UUID{pol}, got.PolicyIDs)
 	assert.Nil(t, got.GrantsUntil, "pending: no grants")
@@ -69,7 +69,7 @@ func TestApprovalsGetStatusAndGrantsUntil(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "command", got.Kind)
 		assert.Empty(t, got.Title, "a title only for access requests")
-		assert.Equal(t, "https://werbot.test/requests?id="+cmd.ID.String(), got.URL)
+		assert.Equal(t, "https://werbot.test/activity/requests?id="+cmd.ID.String(), got.URL)
 	})
 }
 

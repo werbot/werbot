@@ -25,7 +25,7 @@ const stored = async (page: Page) => {
 };
 
 async function openPool(page: Page) {
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 	await page.getByRole('button', { name: POOL, exact: true }).click();
 	return page.getByRole('dialog', { name: POOL, exact: true });
 }
@@ -197,7 +197,7 @@ test('instance version badges and the banner of outdated gateways', async ({ pag
 		})
 	);
 	await page.route('**/werbot.v1.GatewayService/ListGateways', (r) => r.fulfill({ status: 200, contentType: 'application/proto', body: Buffer.from(body) }));
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 
 	const banner = page.getByRole('status').filter({ hasText: en.gateways_version_title });
 	await expect(banner).toBeVisible();
@@ -227,7 +227,7 @@ test('instance version badges and the banner of outdated gateways', async ({ pag
 test('no banner while every gateway is current', async ({ page }) => {
 	await loginAsOwner(page);
 	await rpc(page, 'werbot.v1.GatewayService/CreateGateway', { name: POOL });
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 	await expect(page.getByRole('button', { name: POOL, exact: true })).toBeVisible();
 	await expect(page.getByText(en.gateways_version_title)).toHaveCount(0);
 });

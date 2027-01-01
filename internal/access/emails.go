@@ -13,7 +13,7 @@ import (
 
 // RequestURL is the web page of request id.
 func (s *Service) RequestURL(id uuid.UUID) string {
-	return s.cfg.WebURL + "/requests?id=" + id.String()
+	return s.cfg.WebURL + "/activity/requests?id=" + id.String()
 }
 
 // resourceText names what a asks for: the resource name or the selector "k=v,…".

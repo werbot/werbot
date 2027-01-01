@@ -97,7 +97,7 @@ func TestChannelSummaryDelivery(t *testing.T) {
 		}))
 		return sdk.Notification{OrgID: ev.OrgID, Kind: ev.Kind, Recipients: ev.Recipients, Title: "Requests of " + who,
 			Text: "Requests of " + who + " that wait for " + waits + ": 3. Decide them in Werbot. No break-glass access is among them: each has a message of its own.",
-			URL:  "https://werbot.test/requests?tab=to_approve"}
+			URL:  "https://werbot.test/activity/requests?tab=to_approve"}
 	}
 	toSlack, toTeams := send("slack", "you", r.f.AdminID), send("teams", "a decision")
 	send("irc", "you", r.f.AdminID)

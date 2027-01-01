@@ -43,7 +43,7 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		await bob.goto('/login');
 		await loginWithNext(bob, BOB);
 		await expect(bob).toHaveURL('/');
-		await bob.goto('/requests');
+		await bob.goto('/activity/requests');
 		await bob.getByRole('button', { name: en.requests_new }).click();
 		const form = bob.getByRole('dialog', { name: en.requests_new });
 		await choose(form.getByLabel(en.requests_resource), 'e2e-jit');
@@ -59,12 +59,12 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		await bob.waitForFunction(() => document.getAnimations().length === 0);
 		await shot(bob, 'sdd/stage32-itsm/screens/t3-new-request.png');
 		await form.getByRole('button', { name: en.requests_submit }).click();
-		await expect(bob).toHaveURL(/\/requests\?id=/);
+		await expect(bob).toHaveURL(/\/activity\/requests\?id=/);
 		const bobDrawer = bob.getByRole('dialog', { name: 'e2e-jit' });
 		await expect(bobDrawer.getByText(en.requests_status_pending)).toBeVisible();
 
 		// owner: the "To approve" tab counts it; approve from the drawer
-		await page.goto('/requests');
+		await page.goto('/activity/requests');
 		const toApprove = page.getByRole('tab', { name: new RegExp(en.requests_tab_to_approve) });
 		await expect(toApprove).toContainText('1');
 		await toApprove.click();
@@ -90,13 +90,13 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		await expect(bobDrawer.getByText(en.requests_status_approved)).toBeVisible();
 		await bobDrawer.getByRole('button', { name: 'Close' }).click();
 		await expect(bobDrawer).toHaveCount(0);
-		await expect(bob).toHaveURL(/\/requests$/);
+		await expect(bob).toHaveURL(/\/activity\/requests$/);
 		await bob.getByRole('tab', { name: new RegExp(en.requests_grants_title) }).click();
 		await expect(bob.getByRole('table').getByText('e2e-jit')).toBeVisible();
 		await bobContext.close();
 
 		// owner: lock bob, then delete the lock
-		await page.goto('/locks');
+		await page.goto('/activity/locks');
 		await page.getByRole('button', { name: en.locks_new }).click();
 		const lock = page.getByRole('dialog', { name: en.locks_new });
 		await choose(lock.getByLabel(en.locks_target, { exact: true }), `${BOB.name} (${BOB.login})`);
@@ -139,11 +139,11 @@ test('request drawer shows the ticket row only for a request with a ticket', asy
 	});
 	const [withTicket, without] = Object.keys(tickets);
 
-	await page.goto(`/requests?id=${withTicket}`);
+	await page.goto(`/activity/requests?id=${withTicket}`);
 	const drawer = page.getByRole('dialog', { name: 'e2e-ticket-CHG0030001' });
 	await expect(ticketRow(drawer)).toContainText('CHG0030001');
 
-	await page.goto(`/requests?id=${without}`);
+	await page.goto(`/activity/requests?id=${without}`);
 	const plain = page.getByRole('dialog', { name: 'e2e-ticket-none' });
 	// positive control: the drawer shows the request before the row is checked
 	await expect(plain.getByText(en.requests_status_pending)).toBeVisible();
@@ -166,7 +166,7 @@ test('ticket refusals of the ticket system show the server text', async ({ page 
 		const { status, code, message } = answers.shift()!;
 		return r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message }) });
 	});
-	await page.goto('/requests');
+	await page.goto('/activity/requests');
 	await page.getByRole('button', { name: en.requests_new }).click();
 	const form = page.getByRole('dialog', { name: en.requests_new });
 	await choose(form.getByLabel(en.requests_resource), 'e2e-itsm');

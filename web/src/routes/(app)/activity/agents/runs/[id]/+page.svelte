@@ -78,7 +78,7 @@
 	});
 </script>
 
-<PageHeader title={run?.agentName ?? m.agents_run_title()} breadcrumbs={[{ label: m.agents_title(), href: '/agents' }, { label: run?.agentName ?? m.agents_run_title() }]} />
+<PageHeader title={run?.agentName ?? m.agents_run_title()} breadcrumbs={[{ label: m.agents_title(), href: '/activity/agents' }, { label: run?.agentName ?? m.agents_run_title() }]} />
 <PageBody>
 	{#if missing}
 		<EmptyState icon="cloud" title={m.agents_run_not_found()} />

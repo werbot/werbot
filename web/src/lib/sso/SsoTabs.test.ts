@@ -4,12 +4,12 @@ import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 import SsoTabs from './SsoTabs.svelte';
 
 const page = vi.hoisted(() => ({
-	url: new URL('http://localhost/settings/sso/saml'),
+	url: new URL('http://localhost/people/sso/saml'),
 	data: { features: { features: [] as string[], planState: 'active', status: 'valid' }, session: { role: 0 } }
 }));
 vi.mock('$app/state', () => ({ page }));
 vi.mock('#lib/ext/nav.js', () => ({
-	navItems: [{ href: '/settings/sso/saml', label: () => 'SAML', feature: 'saml', tabOf: '/settings/sso' }]
+	navItems: [{ href: '/people/sso/saml', label: () => 'SAML', feature: 'saml', tabOf: '/people/sso' }]
 }));
 
 const body = (features: string[]) => {
@@ -25,7 +25,7 @@ test('OIDC alone makes no tab row', () => {
 test('the other kinds are tabs beside OIDC, the one of the address active', () => {
 	const tabs = [...body(['saml']).matchAll(/<a\b[^>]*>/g)].map(([a]) => [a.match(/href="([^"]*)"/)?.[1], a.includes('aria-selected="true"')]);
 	expect(tabs).toEqual([
-		['/settings/sso', false],
-		['/settings/sso/saml', true]
+		['/people/sso', false],
+		['/people/sso/saml', true]
 	]);
 });

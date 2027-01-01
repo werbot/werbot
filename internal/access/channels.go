@@ -159,7 +159,7 @@ func (s *Service) WaitingView(ctx context.Context, orgID, requester, approver uu
 		if approver == uuid.Nil {
 			waits = "a decision"
 		}
-		v = ChannelView{URL: s.cfg.WebURL + "/requests?tab=to_approve", Title: "Requests of " + who,
+		v = ChannelView{URL: s.cfg.WebURL + "/activity/requests?tab=to_approve", Title: "Requests of " + who,
 			Text: fmt.Sprintf("Requests of %s that wait for %s: %d. Decide them in Werbot. No break-glass access is among them: each has a message of its own.",
 				who, waits, len(open))}
 		return nil

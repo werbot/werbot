@@ -29,7 +29,7 @@ test.describe.serial('identity', () => {
 
 	test('invite and accept', async ({ page, browser }) => {
 		await loginAsOwner(page);
-		await page.goto('/members');
+		await page.goto('/people/members');
 		await page.getByRole('button', { name: en.members_invite, exact: true }).click();
 		await page.getByLabel(en.field_email, { exact: true }).fill(bob.email);
 		await page.getByRole('button', { name: en.members_invite_submit }).click();
@@ -94,7 +94,7 @@ test.describe.serial('identity', () => {
 
 	test('create team and logout', async ({ page }) => {
 		await loginAsOwner(page);
-		await page.goto('/teams');
+		await page.goto('/people/teams');
 		await page.getByRole('button', { name: en.teams_new }).click();
 		await page.getByLabel(en.teams_name).fill('ops');
 		await page.getByRole('button', { name: en.teams_create_submit }).click();
@@ -108,7 +108,7 @@ test.describe.serial('identity', () => {
 		await page.getByRole('button', { name: en.nav_profile }).click();
 		await page.getByRole('menuitem', { name: en.auth_logout }).click();
 		await expect(page).toHaveURL(/\/login$/);
-		await page.goto('/teams');
-		await expect(page).toHaveURL(/\/login\?next=%2Fteams$/);
+		await page.goto('/people/teams');
+		await expect(page).toHaveURL(/\/login\?next=%2Fpeople%2Fteams$/);
 	});
 });

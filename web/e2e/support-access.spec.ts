@@ -81,7 +81,7 @@ test('an owner approves in the window that says what support gets, and revokes w
 		await owner.page.goto('/');
 		await expect(banner(owner.page)).toBeVisible();
 		await expect(banner(owner.page).getByRole('button')).toHaveCount(0);
-		await owner.page.goto('/members');
+		await owner.page.goto('/people/members');
 		await expect(owner.page.getByText(/Support until/)).toBeVisible();
 	});
 
@@ -90,7 +90,7 @@ test('an owner approves in the window that says what support gets, and revokes w
 		await expect(sam.page.getByRole('link', { name: en.instance_title, exact: true })).toHaveCount(0);
 		await sam.page.goto('/instance/support-access');
 		await expect(sam.page).toHaveURL('/');
-		await sam.page.goto('/members');
+		await sam.page.goto('/people/members');
 		await expect(row(sam.page, owner.name).first()).toBeVisible();
 	});
 
@@ -271,7 +271,7 @@ test('support sees no command text, and an admin of the customer has no buttons'
 	await approve(owner, sam.name);
 	await customer(admin, 'active');
 	await expect(row(admin.page, sam.name).getByRole('button', { name: en.support_access_revoke })).toHaveCount(0);
-	await owner.page.goto('/sessions');
+	await owner.page.goto('/activity/sessions');
 	await expect(row(owner.page, marker)).toBeVisible();
 
 	await openCustomer(sam, b.name);
@@ -279,11 +279,11 @@ test('support sees no command text, and an admin of the customer has no buttons'
 	const hidden = page.getByText(en.support_hidden_text);
 
 	await test.step('the session list, the session and the audit event', async () => {
-		await page.goto('/sessions');
+		await page.goto('/activity/sessions');
 		await expect(row(page, 'e2e-hidden').getByText(en.support_hidden_text)).toBeVisible();
 		await expect(page.getByText(marker)).toHaveCount(0);
 		await page.getByRole('link', { name: 'e2e-hidden' }).first().click();
-		await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+		await expect(page).toHaveURL(/\/activity\/sessions\/[0-9a-f-]{36}$/);
 		await expect(hidden).toBeVisible();
 
 		// a session with children needs a cluster: here it is this session as one of a web resource, and its children are
@@ -308,7 +308,7 @@ test('support sees no command text, and an admin of the customer has no buttons'
 		await expect(page.getByText(marker)).toHaveCount(0);
 		await page.unrouteAll();
 
-		await page.goto('/audit?action=session');
+		await page.goto('/activity/audit?action=session');
 		await page.getByRole('button', { name: refusal, exact: true }).first().click();
 		const drawer = page.getByRole('dialog');
 		await expect(drawer.getByText(en.support_hidden_text).first()).toBeVisible();
@@ -327,7 +327,7 @@ test('support sees no command text, and an admin of the customer has no buttons'
 		};
 		await answer(page, '**/werbot.v1.AccessRequestService/ListRequests', ListRequestsResponseSchema, () => ({ requests: [request] }));
 		await answer(page, '**/werbot.v1.AccessRequestService/GetRequest', GetRequestResponseSchema, () => ({ request }));
-		await page.goto(`/requests?id=${request.id}`);
+		await page.goto(`/activity/requests?id=${request.id}`);
 		await expect(page.getByRole('dialog').getByRole('row').getByText(en.support_hidden_text)).toBeVisible();
 	});
 
@@ -338,7 +338,7 @@ test('support sees no command text, and an admin of the customer has no buttons'
 			textHidden: true,
 			sessions: [{ id: '019d0000-0000-7000-8000-000000000003', resourceName: 'e2e-hidden' }]
 		}));
-		await page.goto(`/agents/runs/${run}`);
+		await page.goto(`/activity/agents/runs/${run}`);
 		const title = page.getByRole('button', { name: `e2e-hidden · ${en.support_hidden_text}` });
 		await title.click();
 		await expect(page.getByRole('dialog').getByText(en.support_hidden_text)).toBeVisible();

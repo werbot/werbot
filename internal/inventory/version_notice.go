@@ -98,7 +98,7 @@ func (n *VersionNotices) write(ctx context.Context, st *dbq.Queries, tx pgx.Tx, 
 	if err != nil || len(owners) == 0 {
 		return 0, err
 	}
-	data := map[string]string{"org": owners[0].OrgName, "server": version.Version, "minimum": minimum, "url": n.webURL + "/gateways",
+	data := map[string]string{"org": owners[0].OrgName, "server": version.Version, "minimum": minimum, "url": n.webURL + "/resources/gateways",
 		"refused": letterLines(outdated, version.StatusUnsupported), "working": letterLines(outdated, version.StatusDeprecated)}
 	for _, o := range owners {
 		if err := n.emails.EnqueueTx(ctx, tx, o.Email, "gateway_version_notice", data); err != nil {

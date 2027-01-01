@@ -18,7 +18,7 @@ test('core shows only vault without overlay', async ({ page }) => {
 	// the panel loads the identity (and creates the CA on first use) only on Show
 	let identityCalls = 0;
 	page.on('request', (r) => void (r.url().endsWith('/SecretStoreService/GetWorkloadIdentity') && identityCalls++));
-	await page.goto('/settings/secret-stores');
+	await page.goto('/resources/secret-stores');
 	await page.getByRole('button', { name: en.secretstores_create }).first().click();
 	const drawer = page.getByRole('dialog', { name: en.secretstores_create });
 	// without the edition overlay no other kind has a form: Vault is the only choice
@@ -70,7 +70,7 @@ test('a reference takes only the schemes of the store kinds', async ({ page }) =
 test('the vault drawer fits without scrolling', async ({ page }) => {
 	// the owner UI rule: no modal scroll, at a laptop viewport 846 px tall
 	await page.setViewportSize({ width: 1280, height: 846 });
-	await page.goto('/settings/secret-stores');
+	await page.goto('/resources/secret-stores');
 	await page.getByRole('button', { name: en.secretstores_create }).first().click();
 	const drawer = page.getByRole('dialog', { name: en.secretstores_create });
 	const fits = () => page.locator('.miso-drawer__body').evaluate((el) => el.scrollHeight <= el.clientHeight);

@@ -54,7 +54,7 @@ test('a second organization: create, switch there and back, CLI consent switches
 
 	await test.step('switching back reloads the other tabs of the browser', async () => {
 		const other = await page.context().newPage();
-		await other.goto('/hosts');
+		await other.goto('/resources/hosts');
 		// the shell, and with it the listener of the profile menu, is mounted
 		await expect(other.getByRole('button', { name: en.nav_profile, exact: true })).toBeVisible();
 		const reloaded = other.waitForEvent('load');

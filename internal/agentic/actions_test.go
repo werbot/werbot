@@ -269,7 +269,7 @@ func TestRecordDenialAlert(t *testing.T) {
 	_, err = svc.RecordDenial(bg, f.OrgID, run, agentic.Denial{Resource: "web", Command: "cat <id_rsa>", Classes: []string{"read", "secrets"}})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{email(f.MemberID), email(f.OwnerID), email(f.AdminID)}, mails.To("agent_alert"))
-	assert.Equal(t, map[string]string{"url": "https://werbot.test/agents/runs/" + run.String(), "agent": "claude",
+	assert.Equal(t, map[string]string{"url": "https://werbot.test/activity/agents/runs/" + run.String(), "agent": "claude",
 		"sponsor": userField(t, sys, "login", f.MemberID), "resource": "web", "command": "cat <id_rsa>", "classes": "read, secrets"},
 		mails.Of("agent_alert")[0].Data)
 

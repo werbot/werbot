@@ -22,7 +22,7 @@ test.afterEach(async ({ page }) => {
 // the wizard has its own spec: these tests only need a pool
 async function createPool(page: Page, name: string) {
 	await rpc(page, 'werbot.v1.GatewayService/CreateGateway', { name });
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 }
 
 const poolRow = (page: Page, name: string) => page.getByRole('row', { name: new RegExp(`^${name}\\s`) });
@@ -134,7 +134,7 @@ test('pool with two instances, join token and revocation', async ({ page, baseUR
 	await expect(page).toHaveURL(/\/resources$/);
 
 	procs[0].kill();
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 	for (const name of ['e2e-pool', 'e2e-pool-2']) {
 		await deletePoolFromRow(page, name);
 		await expect(poolRow(page, name)).toHaveCount(0);
@@ -151,7 +151,7 @@ async function deletePoolFromRow(page: Page, name: string) {
 
 test('delete pool from drawer', async ({ page }) => {
 	await loginAsOwner(page);
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 	await createPool(page, 'e2e-drawer-pool');
 	await page.getByRole('button', { name: 'e2e-drawer-pool', exact: true }).click();
 	const drawer = page.getByRole('dialog', { name: 'e2e-drawer-pool', exact: true });
@@ -177,7 +177,7 @@ test('delete pool from drawer', async ({ page }) => {
 
 test('pool WebSocket URL is saved and a bad scheme is refused', async ({ page }) => {
 	await loginAsOwner(page);
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 	await createPool(page, 'e2e-ws-pool');
 	await page.getByRole('button', { name: 'e2e-ws-pool', exact: true }).click();
 	const drawer = page.getByRole('dialog', { name: 'e2e-ws-pool', exact: true });
@@ -214,7 +214,7 @@ test('deleting an instance names its sessions and the ends that are missing', as
 	const instances = [{ id: id(2), hostname: 'busy', online: true, activeSessions: 3 }];
 	await answer(page, '**/werbot.v1.GatewayService/ListGateways', ListGatewaysResponseSchema, () => ({ gateways: [{ id: id(1), name: 'mocked', online: true, instances }] }));
 	await answer(page, '**/werbot.v1.GatewayService/DeleteGatewayInstance', DeleteGatewayInstanceResponseSchema, () => ({ sessionsUnconfirmed: 2 }));
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 	await page.getByRole('button', { name: 'mocked', exact: true }).click();
 	await page.getByRole('row', { name: /busy/ }).getByRole('button', { name: en.common_more }).click();
 	await page.getByRole('menuitem', { name: en.gateways_instance_delete }).click();

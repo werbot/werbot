@@ -30,7 +30,7 @@ func TestSSOCookieAttributes(t *testing.T) {
 		sameSite http.SameSite
 	}{{true, http.SameSiteNoneMode}, {false, http.SameSiteLaxMode}} {
 		s := newStand(t, tc.secure, "bob@example.com")
-		res := s.start(s.browser(), "/requests")
+		res := s.start(s.browser(), "/activity/requests")
 		require.Equal(t, http.StatusFound, res.StatusCode)
 		assert.Equal(t, "https://idp.test/sso", res.Location)
 		require.Len(t, res.Cookies, 1)
@@ -49,11 +49,11 @@ func TestSSOCookieAttributes(t *testing.T) {
 func TestSSOCallbackCreatesSession(t *testing.T) {
 	s := newStand(t, false, "bob@example.com")
 	b := s.browser()
-	s.start(b, "/requests")
+	s.start(b, "/activity/requests")
 
 	res := s.callback(b, "ok")
 	assert.Equal(t, http.StatusFound, res.StatusCode)
-	assert.Equal(t, "/requests", res.Location)
+	assert.Equal(t, "/activity/requests", res.Location)
 	p, ok := s.session(res)
 	require.True(t, ok)
 	assert.Equal(t, s.bob, p.UserID)
@@ -97,7 +97,7 @@ func TestSSOCallbackErrorRedirect(t *testing.T) {
 func TestSSOBusySignIn(t *testing.T) {
 	s := newStand(t, false, "bob@example.com")
 	b := s.browser()
-	s.start(b, "/requests")
+	s.start(b, "/activity/requests")
 	tx, err := s.pool.Begin(t.Context())
 	require.NoError(t, err)
 	defer tx.Rollback(context.Background()) //nolint:errcheck // a no-op after the one below
@@ -108,12 +108,12 @@ func TestSSOBusySignIn(t *testing.T) {
 	_, ok := s.session(res)
 	assert.False(t, ok)
 	require.NoError(t, tx.Rollback(t.Context()))
-	assert.Equal(t, "/requests", s.callback(b, "ok").Location, "the next path is kept")
+	assert.Equal(t, "/activity/requests", s.callback(b, "ok").Location, "the next path is kept")
 }
 
 func TestSSORejectsExternalNext(t *testing.T) {
 	s := newStand(t, false, "bob@example.com")
-	for next, want := range map[string]string{"/requests?x=1": "/requests?x=1", "//evil.test/x": "/",
+	for next, want := range map[string]string{"/activity/requests?x=1": "/activity/requests?x=1", "//evil.test/x": "/",
 		"https://evil.test": "/", "/\\evil.test": "/"} {
 		b := s.browser()
 		s.start(b, next)
@@ -144,7 +144,7 @@ func TestSSOCallbackLogsNoBody(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	s := newStand(t, false, "carol@example.com")
 	b := s.browser()
-	s.start(b, "/requests")
+	s.start(b, "/activity/requests")
 
 	s.callback(b, "marker-form-value") // refused by the connector
 	s.conn.finish = func(r *http.Request) (identity.IdPRef, identity.ExternalIdentity, error) {

@@ -14,7 +14,7 @@
 <DashCard
 	title={m.dashboard_pools()}
 	icon="shield"
-	href="/gateways"
+	href="/resources/gateways"
 	slot={pools}
 	count={pools.state === 'ok' && pools.value.length ? String(pools.value.length) : undefined}
 	empty={{ icon: 'shield', title: m.gateways_empty() }}
@@ -22,7 +22,7 @@
 	{#snippet children(list)}
 		<ul>
 			{#each list as g (g.id)}
-				<DashRow href="/gateways" title={g.name} icon="hub">
+				<DashRow href="/resources/gateways" title={g.name} icon="hub">
 					{#snippet meta()}
 						{#each connectorTypes(g.connectors) as c (c)}<Label variant="soft" size={16}>{c}</Label>{:else}—{/each}
 					{/snippet}

@@ -50,7 +50,7 @@ test('database resource shows agent credential status and tests SQL rules', asyn
 		await shot(page, 'sdd/stage18-sql-policies/scratch/ui/postgres-form.png');
 
 		// the agent's database limits
-		await page.goto('/agents');
+		await page.goto('/activity/agents');
 		const row = page.getByRole('row').filter({ hasText: 'e2e-db-agent' });
 		const limitsMenu = async () => {
 			await row.getByRole('button', { name: en.common_more }).click();

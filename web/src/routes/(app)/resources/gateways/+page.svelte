@@ -126,7 +126,7 @@
 <PageHeader title={m.gateways_title()} count={loaded ? list.length : undefined}>
 	{#snippet toolbar()}
 		{#if list.length > 0}
-			<Button variant="solid" size={40} iconLeft="plus" onclick={() => goto('/gateways/new')}>{m.gateways_new_title()}</Button>
+			<Button variant="solid" size={40} iconLeft="plus" onclick={() => goto('/resources/gateways/new')}>{m.gateways_new_title()}</Button>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -138,7 +138,7 @@
 	{:else if list.length === 0}
 		<EmptyState icon="hub" title={m.gateways_empty()}>
 			{#snippet actions()}
-				<Button variant="solid" size={40} iconLeft="plus" onclick={() => goto('/gateways/new')}>{m.gateways_new_title()}</Button>
+				<Button variant="solid" size={40} iconLeft="plus" onclick={() => goto('/resources/gateways/new')}>{m.gateways_new_title()}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else}

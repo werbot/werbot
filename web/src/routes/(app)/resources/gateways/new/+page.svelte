@@ -79,12 +79,12 @@
 	});
 </script>
 
-<PageHeader title={m.gateways_new_title()} breadcrumbs={[{ label: m.gateways_title(), href: '/gateways' }, { label: m.gateways_new_title() }]}>
+<PageHeader title={m.gateways_new_title()} breadcrumbs={[{ label: m.gateways_title(), href: '/resources/gateways' }, { label: m.gateways_new_title() }]}>
 	{#snippet toolbar()}
 		{#if pool}
-			<Button size={40} variant="solid" onclick={() => goto('/gateways')}>{m.gateways_new_done()}</Button>
+			<Button size={40} variant="solid" onclick={() => goto('/resources/gateways')}>{m.gateways_new_done()}</Button>
 		{:else}
-			<Button size={40} scheme="g" variant="plain" onclick={() => goto('/gateways')}>{m.common_cancel()}</Button>
+			<Button size={40} scheme="g" variant="plain" onclick={() => goto('/resources/gateways')}>{m.common_cancel()}</Button>
 			<Button size={40} variant="solid" type="submit" form="gateway-new" disabled={busy || !name.trim()}>{m.gateways_new_create()}</Button>
 		{/if}
 	{/snippet}

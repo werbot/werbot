@@ -52,7 +52,7 @@
 	}
 
 	const soon = (h: Host) => !h.revokedAt && !!h.certExpiresAt && certExpiresSoon(timestampDate(h.certExpiresAt), new Date());
-	const toTokens = () => goto('/hosts/tokens');
+	const toTokens = () => goto('/resources/hosts/tokens');
 
 	onMount(load);
 </script>

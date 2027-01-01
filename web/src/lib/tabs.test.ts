@@ -9,12 +9,12 @@ const opts = [
 
 describe('tabs', () => {
 	it('links the first tab to base and the others to ?tab=', () => {
-		expect(tabLinks('/requests', opts).map((o) => o.href)).toEqual(['/requests', '/requests?tab=all', '/x/tools']);
+		expect(tabLinks('/activity/requests', opts).map((o) => o.href)).toEqual(['/activity/requests', '/activity/requests?tab=all', '/x/tools']);
 	});
 
 	it('reads the active tab from ?tab= and falls back to the first', () => {
-		expect(activeTab(new URL('http://h/requests?tab=all'), opts)).toBe('all');
-		expect(activeTab(new URL('http://h/requests?tab=nope'), opts)).toBe('mine');
-		expect(activeTab(new URL('http://h/requests'), opts)).toBe('mine');
+		expect(activeTab(new URL('http://h/activity/requests?tab=all'), opts)).toBe('all');
+		expect(activeTab(new URL('http://h/activity/requests?tab=nope'), opts)).toBe('mine');
+		expect(activeTab(new URL('http://h/activity/requests'), opts)).toBe('mine');
 	});
 });

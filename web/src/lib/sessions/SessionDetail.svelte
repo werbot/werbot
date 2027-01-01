@@ -64,11 +64,11 @@
 
 <PageHeader
 	title={session ? session.resourceName || session.id : ''}
-	breadcrumbs={[{ label: m.sessions_title(), href: '/sessions' }, { label: session ? session.resourceName || session.id : '' }]}
+	breadcrumbs={[{ label: m.sessions_title(), href: '/activity/sessions' }, { label: session ? session.resourceName || session.id : '' }]}
 >
 	{#snippet toolbar()}
 		{#if control && session?.live}
-			<Button scheme="g" variant="plain" size={40} iconLeft="eye" onclick={() => goto(`/sessions/${session!.id}/live`)}>{m.sessions_watch()}</Button>
+			<Button scheme="g" variant="plain" size={40} iconLeft="eye" onclick={() => goto(`/activity/sessions/${session!.id}/live`)}>{m.sessions_watch()}</Button>
 		{/if}
 		{#if control && session && mayRun(session)}
 			<Button scheme="g" variant="plain" size={40} iconLeft="close" onclick={() => (terminating = session!.id)}>{m.live_terminate()}</Button>
@@ -119,7 +119,7 @@
 					{#if session.userLogin}<span class={['user', isMe(session.userLogin) && 'wb-me']}><Avatar name={session.userLogin} size={24} />{session.userLogin}</span>{:else}—{/if}
 				</PropertyRow>
 				<PropertyRow label={m.sessions_col_resource()}>{session.resourceName || '—'}</PropertyRow>
-				{#if session.parentId}<PropertyRow label={m.sessions_parent()}><a class="parent" href={`/sessions/${session.parentId}`}>{m.sessions_parent_open()}</a></PropertyRow>{/if}
+				{#if session.parentId}<PropertyRow label={m.sessions_parent()}><a class="parent" href={`/activity/sessions/${session.parentId}`}>{m.sessions_parent_open()}</a></PropertyRow>{/if}
 				{#if session.kind}<PropertyRow label={m.sessions_kind()}>{session.kind}</PropertyRow>{/if}
 				{#if session.target}<PropertyRow label={m.sessions_target()}>{session.target}</PropertyRow>{/if}
 				{#if session.command || session.textHidden}<PropertyRow label={m.sessions_col_command()}><code>{hiddenText(session.command, session.textHidden)}</code></PropertyRow>{/if}

@@ -140,7 +140,7 @@
 				<tr>
 					<td>
 						<CellLead icon="person" avatar={s.userLogin} online={!s.endedAt}>
-							<a class="row-name" href={`/sessions/${s.id}`}>{s.resourceName || s.id}</a>
+							<a class="row-name" href={`/activity/sessions/${s.id}`}>{s.resourceName || s.id}</a>
 							{#snippet sub()}
 								<span>{s.userLogin || '—'}</span>
 								{#if s.kind}<Label variant="soft" size={16}>{s.kind}</Label>{/if}

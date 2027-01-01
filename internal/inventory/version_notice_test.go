@@ -116,7 +116,7 @@ func TestVersionNotice(t *testing.T) {
 	assert.Equal(t, "db-1 in pool dc, version dev\nweb-3 in pool edge, version 1.2.0", data["refused"],
 		"refused now: host, pool, version; ok and stale instances and other organizations left out")
 	assert.Equal(t, "web-1 in pool edge, version 1.3.0", data["working"], "refused with the next minor release")
-	assert.Equal(t, map[string]string{"org": "test", "server": "1.5.0", "minimum": "1.3", "url": noticeWebURL + "/gateways"},
+	assert.Equal(t, map[string]string{"org": "test", "server": "1.5.0", "minimum": "1.3", "url": noticeWebURL + "/resources/gateways"},
 		map[string]string{"org": data["org"], "server": data["server"], "minimum": data["minimum"], "url": data["url"]})
 	assert.NotContains(t, data["refused"]+data["working"], "foreign")
 

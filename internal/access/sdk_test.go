@@ -87,7 +87,7 @@ func TestApprovalsGet(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, sdk.Approval{ID: a.ID, OrgID: f.OrgID, RequesterUserID: f.MemberID, PolicyID: &pol, ResourceID: &f.ResourceID,
 		Kind: "access", Status: sdk.ApprovalPending, CreatedAt: a.CreatedAt, ExpiresAt: a.ExpiresAt,
-		Reason: "x", Title: loginOf(t, pool, f.MemberID) + " requests access to web", URL: "https://werbot.test/requests?id=" + a.ID.String(),
+		Reason: "x", Title: loginOf(t, pool, f.MemberID) + " requests access to web", URL: "https://werbot.test/activity/requests?id=" + a.ID.String(),
 		PolicyIDs: []uuid.UUID{pol}}, got)
 	_, err = svc.Approvals().Get(orgOf(f), uuid.New())
 	assert.ErrorIs(t, err, sdk.ErrNotFound)

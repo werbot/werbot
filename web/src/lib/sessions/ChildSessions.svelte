@@ -69,7 +69,7 @@
 				<tr>
 					<td class="target">
 						<!-- the target tells the links apart; the kind alone repeats -->
-						<a class="row-name" href={`/sessions/${s.id}`}>{s.target || s.kind || s.id}</a>
+						<a class="row-name" href={`/activity/sessions/${s.id}`}>{s.target || s.kind || s.id}</a>
 						{#if s.target}<div class="muted">{s.kind}</div>{/if}
 					</td>
 					<!-- a command may be 64 KiB: the whole one is on the page of the child -->

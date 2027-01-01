@@ -56,7 +56,7 @@ test.describe('org creation', () => {
 test('domain shows its txt record', async ({ page }) => {
 	const domain = `pw-${RUN}.example.test`;
 	await loginAsOwner(page);
-	await page.goto('/settings/domains');
+	await page.goto('/people/domains');
 	await page.getByRole('button', { name: en.domains_add, exact: true }).first().click();
 	const add = page.getByRole('dialog', { name: en.domains_add });
 	await add.getByLabel(en.domains_domain, { exact: true }).fill(domain);

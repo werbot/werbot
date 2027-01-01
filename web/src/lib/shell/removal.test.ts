@@ -21,16 +21,16 @@ test('an owner-only row has no removal for anyone else', async () => {
 
 test('a removal runs, says so and asks about its page again', async () => {
 	const remove = vi.fn().mockResolvedValue({ response: true });
-	await removeLeftover(row(remove), '/settings/scim');
+	await removeLeftover(row(remove), '/people/scim');
 	expect(remove).toHaveBeenCalledOnce();
 	expect(calls.toast).toHaveBeenCalledExactlyOnceWith({ tone: 'success', text: m.common_deleted() });
-	expect(calls.recheck).toHaveBeenCalledExactlyOnceWith('/settings/scim');
+	expect(calls.recheck).toHaveBeenCalledExactlyOnceWith('/people/scim');
 	await removeLeftover(row(remove, { done: 'Released' }), '/settings/retention');
 	expect(calls.toast).toHaveBeenLastCalledWith({ tone: 'success', text: 'Released' });
 });
 
 test('a string answer is a warning, not a success', async () => {
-	await removeLeftover(row(async () => 'kept by the transmitter'), '/settings/ssf');
+	await removeLeftover(row(async () => 'kept by the transmitter'), '/people/ssf');
 	expect(calls.toast).toHaveBeenCalledExactlyOnceWith({ tone: 'warning', text: 'kept by the transmitter' });
 });
 
@@ -41,7 +41,7 @@ test('a refusal shows the reason of the server and still asks again', async () =
 });
 
 test('a row without a removal does nothing', async () => {
-	await removeLeftover({ name: 'x', confirm: 'y' }, '/settings/scim');
+	await removeLeftover({ name: 'x', confirm: 'y' }, '/people/scim');
 	expect(calls.toast).not.toHaveBeenCalled();
 	expect(calls.recheck).not.toHaveBeenCalled();
 });

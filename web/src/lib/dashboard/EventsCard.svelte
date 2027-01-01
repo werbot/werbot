@@ -12,7 +12,7 @@
 <DashCard
 	title={m.dashboard_recent_audit()}
 	icon="report_detailed"
-	href="/audit"
+	href="/activity/audit"
 	slot={events}
 	empty={{ icon: 'report_detailed', title: m.audit_empty() }}
 >
@@ -20,7 +20,7 @@
 		<ul>
 			{#each list as ev (ev.id)}
 				<!-- events without a user actor are the system's -->
-				<DashRow href="/audit" title={ev.action} icon="gear" avatar={ev.actorLogin || undefined}>
+				<DashRow href="/activity/audit" title={ev.action} icon="gear" avatar={ev.actorLogin || undefined}>
 					{#snippet meta()}{[ev.actorLogin || ev.actorKind, ev.targetType].filter(Boolean).join(' · ')}{/snippet}
 					{#snippet trail()}<Ago ts={ev.createdAt} />{/snippet}
 				</DashRow>

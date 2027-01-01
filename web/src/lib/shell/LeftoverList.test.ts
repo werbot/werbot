@@ -7,14 +7,14 @@ import LeftoverList from './LeftoverList.svelte';
 const data = vi.hoisted(() => ({ features: { features: [] as string[], planState: 'active', status: 'valid' }, session: { role: 0 } }));
 vi.mock('$app/state', () => ({ page: { data } }));
 vi.mock('#lib/ext/nav.js', () => ({
-	navItems: [{ href: '/settings/scim', feature: 'scim', icon: 'person_add', leftover: async () => [] }]
+	navItems: [{ href: '/people/scim', feature: 'scim', icon: 'person_add', leftover: async () => [] }]
 }));
 
 const fallback = createRawSnippet(() => ({ render: () => '<p>not licensed</p>' }));
 const first = (role: Role, planState = 'active') => {
 	data.session.role = role;
 	data.features.planState = planState;
-	return render(LeftoverList, { props: { href: '/settings/scim', feature: 'SCIM', fallback } }).body;
+	return render(LeftoverList, { props: { href: '/people/scim', feature: 'SCIM', fallback } }).body;
 };
 
 // the first paint: the question runs for who may ask, everyone else sees the page as before

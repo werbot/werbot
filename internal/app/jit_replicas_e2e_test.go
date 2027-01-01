@@ -74,7 +74,7 @@ func TestE2ECommandApprovalAcrossReplicas(t *testing.T) {
 	req, err := gw.client.RequestApproval(ctx, connect.NewRequest(&gatewayv1.RequestApprovalRequest{
 		UserId: bobID.String(), ResourceId: srv.String(), Command: "systemctl restart nginx"}))
 	require.NoError(t, err)
-	assert.Equal(t, s.url+"/requests?id="+req.Msg.GetApprovalId(), req.Msg.GetUrl())
+	assert.Equal(t, s.url+"/activity/requests?id="+req.Msg.GetApprovalId(), req.Msg.GetUrl())
 
 	_, err = signIn(t, b.api, "alice@example.com").req.Approve(ctx, connect.NewRequest(&werbotv1.ApproveRequest{Id: req.Msg.GetApprovalId()}))
 	require.NoError(t, err)

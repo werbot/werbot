@@ -64,7 +64,7 @@ func (h *Hosts) noticeOrg(ctx context.Context, st *dbq.Queries, tx pgx.Tx, rows 
 	for i, r := range rows {
 		names[i] = r.Hostname
 	}
-	data := map[string]string{"url": h.webURL + "/hosts", "hosts": strings.Join(names, ", "),
+	data := map[string]string{"url": h.webURL + "/resources/hosts", "hosts": strings.Join(names, ", "),
 		"expires_at": rows[0].CertExpiresAt.UTC().Format(time.RFC3339)}
 	for _, to := range emails {
 		if err := h.emails.EnqueueTx(ctx, tx, to, "host_cert_expiring", data); err != nil {

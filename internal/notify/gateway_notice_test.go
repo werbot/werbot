@@ -10,13 +10,13 @@ import (
 )
 
 func TestRenderGatewayVersionNotice(t *testing.T) {
-	data := map[string]string{"url": "https://w.example.test/gateways", "org": "Acme <1>", "server": "1.5.0", "minimum": "1.3",
+	data := map[string]string{"url": "https://w.example.test/resources/gateways", "org": "Acme <1>", "server": "1.5.0", "minimum": "1.3",
 		"refused": "<db> in pool dc & co, version 1.1.0\nweb-3 in pool edge, version unknown",
 		"working": "web-1 in pool edge, version 1.3.0"}
 	subj, html, err := Render("gateway_version_notice", data)
 	require.NoError(t, err)
 	assert.Equal(t, "Werbot gateways refused: update needed", subj)
-	for _, b := range []string{`href="https://w.example.test/gateways"`, "Acme &lt;1&gt;", "Werbot 1.5.0", "1.3 or newer",
+	for _, b := range []string{`href="https://w.example.test/resources/gateways"`, "Acme &lt;1&gt;", "Werbot 1.5.0", "1.3 or newer",
 		"<li>&lt;db&gt; in pool dc &amp; co, version 1.1.0</li>", "<li>web-3 in pool edge, version unknown</li>",
 		"<li>web-1 in pool edge, version 1.3.0</li>", "Refused now", "Still working", "next minor release"} {
 		assert.Contains(t, html, b)
@@ -38,7 +38,7 @@ func TestRenderGatewayVersionNotice(t *testing.T) {
 // A group without gateways is left out of the letter, and only a gateway that
 // is refused now changes the subject.
 func TestRenderGatewayVersionNoticeGroups(t *testing.T) {
-	base := map[string]string{"url": "https://w.example.test/gateways", "org": "Acme", "server": "1.5.0", "minimum": "1.3"}
+	base := map[string]string{"url": "https://w.example.test/resources/gateways", "org": "Acme", "server": "1.5.0", "minimum": "1.3"}
 	render := func(refused, working string) (string, string) {
 		d := maps.Clone(base)
 		d["refused"], d["working"] = refused, working

@@ -47,7 +47,7 @@ func TestProposePlan(t *testing.T) {
 	assert.ElementsMatch(t, []string{emailOf(t, e.pool, e.f.OwnerID), emailOf(t, e.pool, e.f.AdminID)}, e.q.To("access_request"))
 	mail := e.q.Of("access_request")[0].Data
 	assert.Equal(t, "web: ls\nweb: systemctl restart nginx\nweb: rm -rf /\n", mail["command"])
-	assert.Equal(t, "https://werbot.test/requests?id="+a.ID.String(), mail["url"])
+	assert.Equal(t, "https://werbot.test/activity/requests?id="+a.ID.String(), mail["url"])
 
 	e.set.S.RequestPendingTTL = 10 * time.Minute
 	short := e.propose(t, 30*time.Minute, "web", "make deploy")

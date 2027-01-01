@@ -185,7 +185,7 @@ func TestRedteamHumanSeesWaitingLine(t *testing.T) {
 	lines, done := humanExec(t)
 	m := waitingLine.FindStringSubmatch(nextLine(t, lines))
 	require.NotNil(t, m, "first stderr line is the waiting line")
-	assert.Contains(t, nextLine(t, lines), "/requests?id="+m[1], "second stderr line links the request")
+	assert.Contains(t, nextLine(t, lines), "/activity/requests?id="+m[1], "second stderr line links the request")
 	_, err := bob.AccessRequests.Approve(t.Context(), connect.NewRequest(&werbotv1.ApproveRequest{Id: m[1]}))
 	require.NoError(t, err)
 	assert.Equal(t, "Approved", strings.TrimSuffix(nextLine(t, lines), "\r"))

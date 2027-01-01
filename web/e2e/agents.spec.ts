@@ -16,7 +16,7 @@ test('owner manages agent limits, freeze and kill switch', async ({ page }) => {
 	const { agent } = await rpc(page, agentSvc + 'CreateAgent', { name: 'e2e-agent', limits: { maxActions: 5 } });
 	let deleted = false;
 	try {
-		await page.goto('/agents');
+		await page.goto('/activity/agents');
 		const row = page.getByRole('row').filter({ hasText: 'e2e-agent' });
 		await expect(row.getByText(en.agents_status_active)).toBeVisible();
 		const menu = async (item: string) => {
@@ -42,10 +42,10 @@ test('owner manages agent limits, freeze and kill switch', async ({ page }) => {
 		await kill.getByRole('button', { name: en.agents_kill_confirm }).click();
 		await expect(page.getByText(en.locks_created)).toBeVisible();
 
-		await page.goto('/locks');
+		await page.goto('/activity/locks');
 		await expect(page.getByRole('row').filter({ hasText: 'e2e-agent' })).toContainText(en.locks_type_agent);
 
-		await page.goto('/agents');
+		await page.goto('/activity/agents');
 		await menu(en.agents_action_delete);
 		await page.getByRole('dialog', { name: en.agents_action_delete }).getByRole('button', { name: en.agents_action_delete }).click();
 		deleted = true;
@@ -62,7 +62,7 @@ test('owner sees and revokes agent profiles', async ({ page }) => {
 	const { agent } = await rpc(page, agentSvc + 'CreateAgent', { name: 'e2e-profile' });
 	try {
 		await rpc(page, profileSvc + 'CreateAgentProfile', { agentId: agent.id, label: 'e2e box' });
-		await page.goto('/agents');
+		await page.goto('/activity/agents');
 		const row = page.getByRole('row').filter({ hasText: 'e2e-profile' });
 		await row.getByRole('button', { name: en.common_more }).click();
 		await page.getByRole('menuitem', { name: en.agents_action_profiles, exact: true }).click();
@@ -84,7 +84,7 @@ test('owner sees and revokes agent profiles', async ({ page }) => {
 
 test('unknown run shows not found', async ({ page }) => {
 	await loginAsOwner(page);
-	await page.goto('/agents/runs/019d0000-0000-7000-8000-000000000000');
+	await page.goto('/activity/agents/runs/019d0000-0000-7000-8000-000000000000');
 	await expect(page.getByText(en.agents_run_not_found)).toBeVisible();
 });
 
@@ -100,7 +100,7 @@ test('run timeline filters events', async ({ page }) => {
 		})
 	);
 	await page.route('**/werbot.v1.AgentService/GetRun', (r) => r.fulfill({ status: 200, contentType: 'application/proto', body: Buffer.from(body) }));
-	await page.goto('/agents/runs/019d0000-0000-7000-8000-000000000001');
+	await page.goto('/activity/agents/runs/019d0000-0000-7000-8000-000000000001');
 	await expect(page.getByText('exec_command')).toBeVisible();
 	await expect(page.getByText(en.agents_timeline_client_reported)).toBeVisible();
 	await expect(page.getByText(en.agents_baseline_dangerous)).toBeVisible();

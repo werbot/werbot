@@ -28,8 +28,8 @@
 <PageHeader
 	title={m.live_title({ resource: name || id })}
 	breadcrumbs={[
-		{ label: m.sessions_title(), href: '/sessions' },
-		{ label: name || id, href: `/sessions/${id}` },
+		{ label: m.sessions_title(), href: '/activity/sessions' },
+		{ label: name || id, href: `/activity/sessions/${id}` },
 		{ label: m.sessions_watch() }
 	]}
 >

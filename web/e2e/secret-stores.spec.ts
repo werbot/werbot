@@ -42,7 +42,7 @@ test.afterEach(async ({ page }) => cleanup(page));
 
 test('create token store shows warning and lists it', async ({ page }) => {
 	await localPool(page);
-	await page.goto('/settings/secret-stores');
+	await page.goto('/resources/secret-stores');
 	await page.getByRole('button', { name: en.secretstores_create }).first().click();
 	const drawer = page.getByRole('dialog', { name: en.secretstores_create });
 	// a cancelled form keeps no typed secret: reopened, it starts empty
@@ -105,7 +105,7 @@ test('resource credential reference', async ({ page }) => {
 test('delete store in use shows error', async ({ page }) => {
 	const id = await storeAndResource(page, 'e2e-ref', 'e2e-vault-ref');
 	await rpc(page, 'werbot.v1.ResourceService/SetCredential', { resourceId: id, kind: 'password', ref: 'vault://e2e-ref/secret/app#password' });
-	await page.goto('/settings/secret-stores');
+	await page.goto('/resources/secret-stores');
 	const row = page.getByRole('row').filter({ hasText: 'e2e-ref' });
 	await row.getByRole('button', { name: en.common_more }).click();
 	await page.getByRole('menuitem', { name: en.secretstores_delete, exact: true }).click();

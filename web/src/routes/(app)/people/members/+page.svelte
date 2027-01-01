@@ -115,7 +115,7 @@
 		<Button variant="solid" size={40} iconLeft="plus" onclick={() => (inviting = true)}>{m.members_invite()}</Button>
 	{/snippet}
 	{#snippet tabs()}
-		<Tabs options={tabLinks('/members', tabOptions)} value={tab} />
+		<Tabs options={tabLinks('/people/members', tabOptions)} value={tab} />
 	{/snippet}
 </PageHeader>
 <PageBody flush>

@@ -26,7 +26,7 @@
 		<p class="next">{m.resources_ssh_ca_next_hint()}</p>
 		<CopyKey value={keys.next} />
 	{/if}
-	<a class="link" href="/settings/ca">{m.ca_title()}</a>
+	<a class="link" href="/resources/ca">{m.ca_title()}</a>
 </InfoBlock>
 
 <style>

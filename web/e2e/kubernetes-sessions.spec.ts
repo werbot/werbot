@@ -68,16 +68,16 @@ function sent(page: Page): string[] {
 }
 
 const childrenTitle = (page: Page) => page.getByRole('heading', { name: en.sessions_children });
-const linkTo = (page: Page, id: string) => page.locator(`main a[href="/sessions/${id}"]`);
+const linkTo = (page: Page, id: string) => page.locator(`main a[href="/activity/sessions/${id}"]`);
 const parentLink = (page: Page) => page.getByRole('link', { name: en.sessions_parent_open });
 
 test('session page lists child sessions', async ({ page }) => {
 	await loginAsOwner(page);
 	await fakeSessions(page);
-	await page.goto(`/sessions/${PARENT}`);
+	await page.goto(`/activity/sessions/${PARENT}`);
 	await expect(childrenTitle(page)).toBeVisible();
-	await expect(page.getByRole('link', { name: TARGET, exact: true })).toHaveAttribute('href', `/sessions/${CHILD}`);
-	await expect(page.getByRole('link', { name: OTHER_TARGET, exact: true })).toHaveAttribute('href', `/sessions/${OTHER}`);
+	await expect(page.getByRole('link', { name: TARGET, exact: true })).toHaveAttribute('href', `/activity/sessions/${CHILD}`);
+	await expect(page.getByRole('link', { name: OTHER_TARGET, exact: true })).toHaveAttribute('href', `/activity/sessions/${OTHER}`);
 	// the cell cuts a long command, the page of the child has all of it
 	await expect(page.getByRole('cell', { name: `${LONG_COMMAND.slice(0, 80)}…` })).toBeVisible();
 	await expect(page.getByText(LONG_COMMAND)).toHaveCount(0);
@@ -88,7 +88,7 @@ test('session page lists child sessions', async ({ page }) => {
 	await shot(page, 'screens/kubernetes/session-children.png');
 
 	await linkTo(page, CHILD).click();
-	await expect(parentLink(page)).toHaveAttribute('href', `/sessions/${PARENT}`);
+	await expect(parentLink(page)).toHaveAttribute('href', `/activity/sessions/${PARENT}`);
 	await expect(page.getByText(LONG_COMMAND)).toBeVisible();
 	await expect(childrenTitle(page)).toHaveCount(0);
 	await shot(page, 'screens/kubernetes/session-child.png');
@@ -101,7 +101,7 @@ test('a page change of the child list shows its heading', async ({ page }) => {
 	await loginAsOwner(page);
 	const rows = (of: typeof child | typeof other) => Array.from({ length: 50 }, (_, i) => ({ ...of, id: `${of.id.slice(0, -4)}${of.kind === 'exec' ? 'b' : 'c'}${String(i).padStart(3, '0')}` }));
 	await fakeSessions(page, { pages: [rows(child), rows(other)], total: 100 });
-	await page.goto(`/sessions/${PARENT}`);
+	await page.goto(`/activity/sessions/${PARENT}`);
 	const second = page.getByRole('link', { name: '2', exact: true });
 	await second.scrollIntoViewIfNeeded();
 	await expect(childrenTitle(page)).not.toBeInViewport();
@@ -113,7 +113,7 @@ test('a page change of the child list shows its heading', async ({ page }) => {
 test('leaving a later page of the list asks nothing more of the parent', async ({ page }) => {
 	await loginAsOwner(page);
 	await fakeSessions(page, { pages: [[child], [other]], total: 51 });
-	await page.goto(`/sessions/${PARENT}?page=2`);
+	await page.goto(`/activity/sessions/${PARENT}?page=2`);
 	await expect(linkTo(page, OTHER)).toBeVisible();
 	const calls = sent(page);
 	await linkTo(page, OTHER).click();
@@ -125,7 +125,7 @@ test('leaving a later page of the list asks nothing more of the parent', async (
 test('a session without children shows no list', async ({ page }) => {
 	await loginAsOwner(page);
 	await fakeSessions(page, { pages: [[]] });
-	await page.goto(`/sessions/${PARENT}`);
+	await page.goto(`/activity/sessions/${PARENT}`);
 	await expect(page.getByText(en.sessions_recording_none)).toBeVisible();
 	await page.waitForLoadState('networkidle');
 	await expect(childrenTitle(page)).toHaveCount(0);
@@ -136,7 +136,7 @@ test('a terminal session asks for no children', async ({ page }) => {
 	await loginAsOwner(page);
 	await fakeSessions(page, { parent: { kind: 'terminal' } });
 	const calls = sent(page);
-	await page.goto(`/sessions/${PARENT}`);
+	await page.goto(`/activity/sessions/${PARENT}`);
 	await expect(page.getByText(en.sessions_recording_none)).toBeVisible();
 	await page.waitForLoadState('networkidle');
 	expect(calls).toEqual(['GetSession']);
@@ -150,7 +150,7 @@ test('a failed list of child sessions can be retried', async ({ page }) => {
 	const fail = (r: Route) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', message: 'e2e' }) });
 	// the later route answers first
 	await page.route(list, fail);
-	await page.goto(`/sessions/${PARENT}`);
+	await page.goto(`/activity/sessions/${PARENT}`);
 	await expect(page.getByText(en.common_load_failed)).toBeVisible();
 	await page.unroute(list, fail);
 	await page.getByRole('button', { name: en.common_retry }).click();
@@ -168,7 +168,7 @@ test('the recording verdict of one session is not shown on another', async ({ pa
 		await r.fulfill({ headers: { 'X-Werbot-Recording-Verified': 'true' }, body: '{"version":2,"width":80,"height":24}\n' });
 	});
 	await page.route(`**/api/recordings/${OTHER}.cast`, (r) => r.fulfill({ status: 500 }));
-	await page.goto(`/sessions/${PARENT}`);
+	await page.goto(`/activity/sessions/${PARENT}`);
 	const asked = page.waitForRequest(`**/api/recordings/${CHILD}.cast`);
 	await linkTo(page, CHILD).click();
 	await asked;
@@ -202,7 +202,7 @@ test('the late error of a session already left shows nowhere else', async ({ pag
 		await held;
 		await r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'not_found', message: 'e2e' }) });
 	});
-	await page.goto(`/sessions/${PARENT}`);
+	await page.goto(`/activity/sessions/${PARENT}`);
 	await linkTo(page, CHILD).click();
 	const request = await asked;
 	await page.goBack();
@@ -222,7 +222,7 @@ async function openParent(page: Page) {
 	await loginAsOwner(page);
 	await fakeSessions(page, { parent: { live: true, endedAt: undefined } });
 	await page.route('**/werbot.v1.SessionService/TerminateSession', (r) => answer(r, TerminateSessionResponseSchema, {}));
-	await page.goto(`/sessions/${CHILD}`);
+	await page.goto(`/activity/sessions/${CHILD}`);
 	await parentLink(page).click();
 	await expect(childrenTitle(page)).toBeVisible();
 	return {

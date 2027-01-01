@@ -122,5 +122,5 @@ echo "$out"
 step "5. The transcript"
 human agents
 run=$(rpc AgentService/ListRuns '{}' | jq -er '.runs[0].id')
-echo "Open $API/agents/runs/$run (owner login: demo, password: $OWNER_PASSWORD)"
+echo "Open $API/activity/agents/runs/$run (owner login: demo, password: $OWNER_PASSWORD)"
 $CI || read -r -p "Enter to stop the stack... " _

@@ -16,7 +16,7 @@
 
 <RowMenu bind:open>
 	{#snippet items(close)}
-		{#if live}<MenuItem icon="eye" href={`/sessions/${id}/live`}>{m.sessions_watch()}</MenuItem>{/if}
+		{#if live}<MenuItem icon="eye" href={`/activity/sessions/${id}/live`}>{m.sessions_watch()}</MenuItem>{/if}
 		<MenuItem icon="close" danger onclick={() => (close(), onterminate())}>{m.live_terminate()}</MenuItem>
 	{/snippet}
 </RowMenu>

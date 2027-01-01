@@ -24,9 +24,9 @@ describe('pageParam and pageHref', () => {
 		for (const q of ['', '?page=0', '?page=-2', '?page=x', '?page=1.5']) expect(pageParam(new URL(`http://x/a${q}`))).toBe(1);
 	});
 	it('keeps the other parameters', () => {
-		const u = new URL('http://x/audit?action=session&page=4');
-		expect(pageHref(u, 2)).toBe('/audit?action=session&page=2');
-		expect(pageHref(u, 1)).toBe('/audit?action=session');
+		const u = new URL('http://x/activity/audit?action=session&page=4');
+		expect(pageHref(u, 2)).toBe('/activity/audit?action=session&page=2');
+		expect(pageHref(u, 1)).toBe('/activity/audit?action=session');
 	});
 });
 

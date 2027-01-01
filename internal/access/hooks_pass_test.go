@@ -43,7 +43,7 @@ func TestApprovalHookSeesAllMatchedPolicies(t *testing.T) {
 	assert.Equal(t, "deploy", c.Reason)
 	assert.Equal(t, []uuid.UUID{a, b}, c.PolicyIDs, "every matching policy, by name")
 	assert.Equal(t, "alice requests access to db", c.Title)
-	assert.Equal(t, "https://werbot.test/requests?id="+got.ID.String(), c.URL)
+	assert.Equal(t, "https://werbot.test/activity/requests?id="+got.ID.String(), c.URL)
 	require.NotNil(t, c.GrantsUntil)
 	assert.WithinDuration(t, time.Now().Add(time.Hour), *c.GrantsUntil, 5*time.Second)
 

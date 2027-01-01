@@ -271,9 +271,9 @@ test('live view follows an ssh session and terminate ends it', async ({ page }) 
 			.toBeTruthy();
 		const id = (await active())!;
 
-		await page.goto(`/sessions/${id}`);
+		await page.goto(`/activity/sessions/${id}`);
 		await page.getByRole('button', { name: en.sessions_watch }).click();
-		await expect(page).toHaveURL(`/sessions/${id}/live`);
+		await expect(page).toHaveURL(`/activity/sessions/${id}/live`);
 		// the observer sees only what is written after it attached: write until it shows
 		await expect(async () => {
 			cmd.p.stdin.write('echo werbot-live-marker\n');
@@ -295,7 +295,7 @@ test('live view follows an ssh session and terminate ends it', async ({ page }) 
 			.poll(async () => (await rpc(page, 'werbot.v1.SessionService/GetSession', { id })).session.endReason, { timeout: 10_000 })
 			.toBe('terminated');
 
-		await page.goto('/audit?action=session');
+		await page.goto('/activity/audit?action=session');
 		await expect(page.getByText('session.observe').first()).toBeVisible();
 		await expect(page.getByText('session.terminate').first()).toBeVisible();
 	} finally {

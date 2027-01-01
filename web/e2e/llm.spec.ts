@@ -88,7 +88,7 @@ test('llm settings keep the key write-only; an explanation renders as text', asy
 		expect(res.ok(), await res.text()).toBe(true);
 		approvalId = (await res.json()).approvalId;
 
-		await page.goto(`/requests?id=${approvalId}`);
+		await page.goto(`/activity/requests?id=${approvalId}`);
 		const drawer = page.getByRole('dialog', { name: en.requests_kind_plan });
 		await drawer.getByRole('button', { name: en.requests_explain }).click();
 		await expect(drawer.getByText(ANSWER, { exact: true })).toBeVisible();

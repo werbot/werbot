@@ -28,7 +28,7 @@ async function enroll(page: Page, token: string, hostname: string) {
 
 test('join token is shown once and can be revoked', async ({ page }) => {
 	await loginAsOwner(page);
-	await page.goto('/hosts/tokens');
+	await page.goto('/resources/hosts/tokens');
 	await page.getByRole('button', { name: en.host_tokens_create }).first().click();
 	const dialog = page.getByRole('dialog', { name: en.host_tokens_create });
 	await dialog.getByLabel(en.host_tokens_name).fill('e2e-ci');
@@ -59,7 +59,7 @@ test('host list, revoke and CA rotation', async ({ page }) => {
 	await enroll(page, token, `e2e-a-${suffix}`);
 	await enroll(page, token, `e2e-b-${suffix}`);
 
-	await page.goto('/hosts');
+	await page.goto('/resources/hosts');
 	const row = page.getByRole('row', { name: new RegExp(`e2e-a-${suffix}`) });
 	await expect(row).toContainText(`e2e-a-${suffix}.e2e.example`);
 	await row.getByRole('button', { name: en.common_more }).click();
@@ -71,7 +71,7 @@ test('host list, revoke and CA rotation', async ({ page }) => {
 	// a run that failed mid-rotation leaves the host CA rotating
 	if ((await hostCA(page)).rotationState === 'rotating') await rpc(page, `${CAS}/FinishRotation`, { purpose: 'host', force: true });
 	const before = (await hostCA(page)).generation ?? 0;
-	await page.goto('/settings/ca');
+	await page.goto('/resources/ca');
 	const card = page.locator('section').filter({ hasText: en.ca_host_hint });
 	await card.getByRole('button', { name: en.ca_rotate }).click();
 	await page.getByRole('dialog').getByRole('button', { name: en.ca_start_rotation }).click();
@@ -89,7 +89,7 @@ test('CA cards per role and a user CA rotation with the built-in key', async ({ 
 	await loginAsOwner(page);
 	// a run that failed mid-rotation leaves the user CA rotating
 	if ((await caOf(page, 'user')).rotationState === 'rotating') await rpc(page, `${CAS}/FinishRotation`, { purpose: 'user', force: true });
-	await page.goto('/settings/ca');
+	await page.goto('/resources/ca');
 	// the owner is the instance admin of the stand and also sees the OAuth signing key
 	for (const name of [en.ca_user, en.ca_target, en.ca_host, en.ca_oauth]) await expect(page.getByText(name, { exact: true })).toBeVisible();
 	await expect(page.getByText(en.ca_oauth_rotation_hint)).toBeVisible();
@@ -140,7 +140,7 @@ test('CA cards per role and a user CA rotation with the built-in key', async ({ 
 		await bobPage.goto('/login');
 		await loginWithNext(bobPage, BOB);
 		await expect(bobPage).toHaveURL('/');
-		await bobPage.goto('/settings/ca');
+		await bobPage.goto('/resources/ca');
 		await expect(bobPage.getByText(en.ca_user, { exact: true })).toBeVisible();
 		await expect(bobPage.getByText(en.ca_host, { exact: true })).toBeVisible();
 		await expect(bobPage.getByText(en.ca_oauth, { exact: true })).toHaveCount(0);

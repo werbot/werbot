@@ -54,7 +54,7 @@ test.describe('pool address', () => {
 	test('pool SSH address persists; the host key is shown', async ({ page }) => {
 		await loginAsOwner(page);
 		await rpc(page, 'werbot.v1.GatewayService/CreateGateway', { name: 'e2e-addr-pool' });
-		await page.goto('/gateways');
+		await page.goto('/resources/gateways');
 
 		const open = async () => {
 			await page.getByRole('button', { name: 'e2e-addr-pool', exact: true }).click();

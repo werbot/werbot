@@ -94,7 +94,7 @@ test('the owner of a child organization opens it to the MSP, approves an entry a
 	});
 
 	await test.step('the banner and the members name the MSP', async () => {
-		await page.goto('/members');
+		await page.goto('/people/members');
 		await expect(banner(page)).toContainText(`MSP access by ${tech.name} (${tech.login}) of ${parent.name} is active until`);
 		await expect(row(page, tech.name).getByText(/^MSP until/)).toBeVisible();
 		await screen(page, 'banner');
@@ -116,7 +116,7 @@ test('the owner of a child organization opens it to the MSP, approves an entry a
 	});
 
 	await test.step('the journal names the MSP beside the events of its access', async () => {
-		await page.goto('/audit?action=support_access');
+		await page.goto('/activity/audit?action=support_access');
 		await expect(row(page, 'support_access.revoke').getByText(`${en.support_access_msp}: ${parent.name}`)).toBeVisible();
 		await screen(page, 'journal');
 	});

@@ -80,7 +80,7 @@ func TestE2EAgentExecApproval(t *testing.T) {
 	id := s.pendingCommand(t)
 	st := toolText(m.call(t, "run_status", map[string]any{}))
 	assert.Contains(t, st, `"id":"`+id+`"`, "the run lists the gateway's pending approval: ssh_exec confirms a refusal by it")
-	assert.Contains(t, st, `/requests?id=`+id+`"`)
+	assert.Contains(t, st, `/activity/requests?id=`+id+`"`)
 	assert.Contains(t, st, `"command":"hostname"`, "the request holds the command as sent")
 	assert.Contains(t, st, `"resource":"srv"`)
 	_, err := carol.req.Approve(context.Background(), connect.NewRequest(&werbotv1.ApproveRequest{Id: id}))

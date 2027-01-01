@@ -113,7 +113,7 @@ func TestSSOStart(t *testing.T) {
 		require.NoError(t, err)
 		return ssoReply{code: res.StatusCode, location: res.Header.Get("Location"), body: string(body), cookies: res.Cookies()}
 	}
-	start := "/api/sso/saml/" + saml.idp.String() + "/start?next=/requests"
+	start := "/api/sso/saml/" + saml.idp.String() + "/start?next=/activity/requests"
 
 	res := get(start)
 	assert.Equal(t, http.StatusForbidden, res.code, "saml not granted")

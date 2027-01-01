@@ -337,13 +337,13 @@ start_gateway() {
 	# an enrollment ends after 30 s: a first process that still runs has an identity
 	if systemctl is-active --quiet "$UNIT" && [ "$(systemctl show -p NRestarts --value "$UNIT")" = 0 ]; then
 		serves=1
-		die "the service runs, but its journal does not show the connection (journald without storage, or WERBOT_LOG_LEVEL above info): check $WERBOT_URL/gateways"
+		die "the service runs, but its journal does not show the connection (journald without storage, or WERBOT_LOG_LEVEL above info): check $WERBOT_URL/resources/gateways"
 	fi
 	say "gateway did not start; see journalctl -u $UNIT"
 	! logged_since 'address already in use' || say "its SSH port is taken: add --ssh-addr with a free one, for example --ssh-addr :2022"
 	if enrolled; then
 		[ -z "$have" ] || [ "$have" = "$(installed)" ] || say "the package has changed: --version $have goes back"
-		die "the gateway starts again with the settings it had before: check $WERBOT_URL/gateways"
+		die "the gateway starts again with the settings it had before: check $WERBOT_URL/resources/gateways"
 	fi
 	die "the join token is no longer in $ENV_FILE: create a new token and run the command again"
 }
@@ -392,7 +392,7 @@ main() {
 	start_gateway
 	undo=''
 	[ -z "$host_token" ] || add_host
-	printf '%s\n' "$(uname -n): $(werbot-server version)" "Gateway connected. Next: open $WERBOT_URL/gateways"
+	printf '%s\n' "$(uname -n): $(werbot-server version)" "Gateway connected. Next: open $WERBOT_URL/resources/gateways"
 }
 
 # The last line starts the work, so a download that stops early runs nothing. No command reads the

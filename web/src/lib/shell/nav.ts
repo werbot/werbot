@@ -60,17 +60,17 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 			{
 				label: m.nav_group_work,
 				items: [
-					{ href: '/sessions', label: m.nav_sessions, icon: 'history' },
-					{ href: '/requests', label: m.nav_requests, icon: 'front_hand' },
-					{ href: '/agents', label: m.nav_agents, icon: 'sparkle' }
+					{ href: '/activity/sessions', label: m.nav_sessions, icon: 'history' },
+					{ href: '/activity/requests', label: m.nav_requests, icon: 'front_hand' },
+					{ href: '/activity/agents', label: m.nav_agents, icon: 'sparkle' }
 				]
 			},
 			{
 				label: m.nav_group_control,
 				items: manager
 					? [
-							{ href: '/locks', label: m.nav_locks, icon: 'lock' },
-							{ href: '/audit', label: m.nav_audit, icon: 'report_detailed' }
+							{ href: '/activity/locks', label: m.nav_locks, icon: 'lock' },
+							{ href: '/activity/audit', label: m.nav_audit, icon: 'report_detailed' }
 						]
 					: []
 			}
@@ -83,15 +83,15 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 							items: [
 								{ href: '/resources', label: m.nav_resources, icon: 'desktop' },
 								{ href: '/resources/presets', label: m.nav_presets, icon: 'storage' },
-								{ href: '/gateways', label: m.nav_gateways, icon: 'hub' },
-								{ href: '/hosts', label: m.nav_hosts, icon: 'security_ip' }
+								{ href: '/resources/gateways', label: m.nav_gateways, icon: 'hub' },
+								{ href: '/resources/hosts', label: m.nav_hosts, icon: 'security_ip' }
 							]
 						},
 						{
 							label: m.nav_group_credentials,
 							items: [
-								{ href: '/settings/secret-stores', label: m.secretstores_title, icon: 'lock-fill' },
-								{ href: '/settings/ca', label: m.ca_title, icon: 'locker' }
+								{ href: '/resources/secret-stores', label: m.secretstores_title, icon: 'lock-fill' },
+								{ href: '/resources/ca', label: m.ca_title, icon: 'locker' }
 							]
 						}
 					]),
@@ -117,15 +117,15 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 						{
 							label: m.nav_group_people,
 							items: [
-								{ href: '/members', label: m.nav_members, icon: 'people' },
-								{ href: '/teams', label: m.nav_teams, icon: 'workspace' }
+								{ href: '/people/members', label: m.nav_members, icon: 'people' },
+								{ href: '/people/teams', label: m.nav_teams, icon: 'workspace' }
 							]
 						},
 						{
 							label: m.nav_group_sign_in,
 							items: [
-								{ href: '/settings/sso', label: m.nav_sso, icon: 'enter' },
-								{ href: '/settings/domains', label: m.domains_title, icon: 'globe' }
+								{ href: '/people/sso', label: m.nav_sso, icon: 'enter' },
+								{ href: '/people/domains', label: m.domains_title, icon: 'globe' }
 							]
 						}
 					]),
@@ -225,7 +225,7 @@ export function itemFor(section: NavSection, pathname: string): NavItem | undefi
 		.sort((a, b) => b.href.length - a.href.length)[0];
 }
 
-/** the section of the longest matching item: an extension page under another section's prefix (EE /settings/license) opens its own section */
+/** the section of the longest matching item: should an item sit under the prefix of another section's item, its own section wins */
 export function sectionFor(sections: NavSection[], pathname: string): NavSection {
 	const depth = (s: NavSection) => itemFor(s, pathname)?.href.length ?? 0;
 	return sections.reduce((best, s) => (depth(s) > depth(best) ? s : best), sections[0]);

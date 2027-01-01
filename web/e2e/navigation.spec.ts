@@ -43,7 +43,7 @@ test('on a low screen the whole profile menu is reachable', async ({ page }) => 
 test('the cards of single sign-on are not cut on a narrow screen', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await loginAsOwner(page);
-	await page.goto('/settings/sso');
+	await page.goto('/people/sso');
 	const last = page.getByRole('tab', { name: en.sso_require_mfa_all });
 	await expect(last).toBeVisible();
 	for (const title of [en.sso_require_mfa, en.settings_sso_enforced])
@@ -84,7 +84,7 @@ test.describe('narrow screen', () => {
 		await page.mouse.click(380, 400);
 		await expect(column(page)).toBeHidden();
 		await link(rail(page), en.nav_people).click();
-		await expect(page).toHaveURL(/\/members$/);
+		await expect(page).toHaveURL(/\/people\/members$/);
 		await page.goBack();
 		await expect(column(page)).toBeHidden();
 	});

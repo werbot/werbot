@@ -32,7 +32,7 @@ func TestCreateRequestManualPending(t *testing.T) {
 	assert.Nil(t, a.DecidedAt)
 	assert.ElementsMatch(t, []string{emailOf(t, pool, f.OwnerID), emailOf(t, pool, f.AdminID)}, q.To("access_request"))
 	m := q.Of("access_request")[0]
-	assert.Equal(t, "https://werbot.test/requests?id="+a.ID.String(), m.Data["url"])
+	assert.Equal(t, "https://werbot.test/activity/requests?id="+a.ID.String(), m.Data["url"])
 	assert.Equal(t, "web", m.Data["resource"])
 	assert.Equal(t, "2h", m.Data["duration"])
 	assert.Equal(t, "deploy", m.Data["reason"])

@@ -51,10 +51,10 @@ test('ssh session is listed, replayed and audited', async ({ page }) => {
 	};
 	await expect.poll(ssh, { timeout: 15_000 }).toContain('werbot-e2e-marker');
 
-	await page.goto('/sessions');
+	await page.goto('/activity/sessions');
 	await expect(page.getByRole('columnheader', { name: en.sessions_col_traffic })).toBeVisible();
 	await page.getByRole('link', { name: 'e2e-target' }).first().click();
-	await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+	await expect(page).toHaveURL(/\/activity\/sessions\/[0-9a-f-]{36}$/);
 	const castURL = `/api/recordings/${page.url().split('/').pop()}.cast`;
 	await expect
 		.poll(async () => (await page.request.get(castURL)).headers()['x-werbot-recording-verified'], { timeout: 20_000 })
@@ -93,7 +93,7 @@ test('ssh session is listed, replayed and audited', async ({ page }) => {
 	await page.setViewportSize(wide);
 	await page.unroute(card);
 
-	await page.goto('/audit?action=session');
+	await page.goto('/activity/audit?action=session');
 	await expect(page.getByText('session.start').first()).toBeVisible();
 	await expect(page.getByText('session.end').first()).toBeVisible();
 	await page.getByText('session.start').first().click();
@@ -154,9 +154,9 @@ test('sftp session shows file operations', async ({ page }) => {
 		};
 		await expect.poll(sftp, { timeout: 15_000 }).toBe(true);
 
-		await page.goto('/sessions');
+		await page.goto('/activity/sessions');
 		await page.getByRole('link', { name: 'e2e-sftp' }).first().click();
-		await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+		await expect(page).toHaveURL(/\/activity\/sessions\/[0-9a-f-]{36}$/);
 		const logURL = `/api/recordings/${page.url().split('/').pop()}.querylog`;
 		await expect
 			.poll(async () => (await page.request.get(logURL)).headers()['x-werbot-recording-verified'], { timeout: 20_000 })

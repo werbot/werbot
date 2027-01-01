@@ -21,7 +21,7 @@
 		<tr>
 			<td>
 				<CellLead icon="activity">
-					<a class="row-name" href={`/agents/runs/${r.id}`}>{r.agentName}</a>
+					<a class="row-name" href={`/activity/agents/runs/${r.id}`}>{r.agentName}</a>
 					{#snippet sub()}{r.reason}{/snippet}
 				</CellLead>
 			</td>

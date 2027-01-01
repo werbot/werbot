@@ -51,7 +51,7 @@ func TestExpire(t *testing.T) {
 	assert.Equal(t, 2, events)
 	assert.Equal(t, 2, system)
 	assert.Equal(t, []string{emailOf(t, pool, f.MemberID)}, q.To("access_decision"), "mail for the access request only")
-	assert.Equal(t, map[string]string{"url": "https://werbot.test/requests?id=" + stale.ID.String(), "resource": "web",
+	assert.Equal(t, map[string]string{"url": "https://werbot.test/activity/requests?id=" + stale.ID.String(), "resource": "web",
 		"status": "expired", "comment": ""}, q.Of("access_decision")[0].Data)
 
 	n, err = svc.Expire(bg)

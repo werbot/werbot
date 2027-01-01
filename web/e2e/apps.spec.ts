@@ -27,7 +27,7 @@ test('apps domain card, site form and open page', async ({ page }) => {
 
 	// the pool's apps domain with its wildcard certificate: saved, the expiry shows, the key is never shown again
 	await rpc(page, 'werbot.v1.GatewayService/CreateGateway', { name: POOL });
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 	await page.getByRole('row', { name: new RegExp(`^${POOL}\\s`) }).getByRole('cell').nth(1).click();
 	const drawer = page.getByRole('dialog', { name: POOL, exact: true });
 	await expect(drawer.getByRole('heading', { name: en.gateways_apps_title })).toBeVisible();

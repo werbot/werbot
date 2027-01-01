@@ -156,7 +156,7 @@ func TestRequestMailsGathered(t *testing.T) {
 	e.summariesDue(t)
 	assert.Equal(t, e.deciders(t, 1), e.got(summaryMail))
 	for _, m := range e.q.Of(summaryMail) {
-		assert.Equal(t, map[string]string{"requester": loginOf(t, e.pool, e.f.MemberID), "count": "7", "url": "https://werbot.test/requests?tab=to_approve"}, m.Data)
+		assert.Equal(t, map[string]string{"requester": loginOf(t, e.pool, e.f.MemberID), "count": "7", "url": "https://werbot.test/activity/requests?tab=to_approve"}, m.Data)
 	}
 	assert.Equal(t, e.deciders(t, access.MailsAtOnce+1), e.got(requestMail))
 }
@@ -295,6 +295,6 @@ func TestRequestMailOfNoRequest(t *testing.T) {
 	mails := e.q.Of(requestMail)
 	require.Len(t, mails, 1)
 	assert.Equal(t, emailOf(t, e.pool, e.f.OwnerID), mails[0].To)
-	assert.Equal(t, "https://werbot.test/requests?id="+made[1].ID.String(), mails[0].Data["url"])
+	assert.Equal(t, "https://werbot.test/activity/requests?id="+made[1].ID.String(), mails[0].Data["url"])
 	assert.Equal(t, "1h", mails[0].Data["duration"])
 }

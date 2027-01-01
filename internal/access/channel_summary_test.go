@@ -63,7 +63,7 @@ func (e *mailEnv) waiting(t *testing.T, org, requester uuid.UUID, channel, text 
 	return summary{access.ChannelEvent{Kind: sdk.NotifyRequestsWaiting, OrgID: org, Recipients: to, Channel: channel, RequesterID: requester},
 		access.ChannelView{Title: "Requests of " + who,
 			Text: "Requests of " + who + text + " No break-glass access is among them: each has a message of its own.",
-			URL:  "https://werbot.test/requests?tab=to_approve"}}
+			URL:  "https://werbot.test/activity/requests?tab=to_approve"}}
 }
 
 // TestChannelSummary: what a channel leaves to the summary is one message for each channel

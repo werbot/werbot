@@ -7,7 +7,7 @@
 
 	// The kinds of identity providers, one page each: OIDC is this one, an edition with modules adds the others
 	// (NavItem.tabOf). A page that has this row needs nothing else for it.
-	const OIDC = '/settings/sso';
+	const OIDC = '/people/sso';
 
 	const options = $derived.by(() => {
 		const viewer = viewerOf(page.data.session);

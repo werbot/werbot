@@ -13,10 +13,10 @@ const ROTATION_GRACE = 3 * DAY;
 // oauth.RotationSettle + the validity of what the previous key signed: sshca.UserCertTTL, oauth.OAuthKeyGrace
 const STILL_VALID: Record<string, number> = { user: 61 * MINUTE, oauth: 16 * MINUTE };
 
-/** The tabs of /hosts and /hosts/tokens: two routes under one header. */
+/** The tabs of /resources/hosts and /resources/hosts/tokens: two routes under one header. */
 export const hostTabs = (): TabOption[] => [
-	{ value: 'hosts', label: m.nav_hosts(), href: '/hosts' },
-	{ value: 'tokens', label: m.hosts_tokens_link(), href: '/hosts/tokens' }
+	{ value: 'hosts', label: m.nav_hosts(), href: '/resources/hosts' },
+	{ value: 'tokens', label: m.hosts_tokens_link(), href: '/resources/hosts/tokens' }
 ];
 
 /** The command that enrolls a host; the join token goes to stdin, never into argv. */

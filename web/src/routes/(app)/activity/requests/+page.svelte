@@ -35,7 +35,7 @@
 	let failed = $state(false);
 	let creating = $state(false);
 
-	// the email link /requests?id=<id> opens that request
+	// the email link /activity/requests?id=<id> opens that request
 	const selected = $derived(page.url.searchParams.get('id') ?? '');
 	// the drawer keeps the tab: only ?id= changes
 	function show(id: string) {
@@ -80,7 +80,7 @@
 		<Button variant="solid" size={40} iconLeft="plus" onclick={() => (creating = true)}>{m.requests_new()}</Button>
 	{/snippet}
 	{#snippet tabs()}
-		<Tabs options={tabLinks('/requests', tabOptions)} value={tab} />
+		<Tabs options={tabLinks('/activity/requests', tabOptions)} value={tab} />
 	{/snippet}
 </PageHeader>
 <PageBody flush>

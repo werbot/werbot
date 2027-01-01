@@ -218,7 +218,7 @@ func TestChannelViewText(t *testing.T) {
 	v, err := e.svc.ChannelView(bg, e.f.OrgID, a.ID, sdk.NotifyApproval)
 	require.NoError(t, err)
 	assert.Equal(t, access.ChannelView{Approval: v.Approval, ChatApprove: true, Title: "Access request",
-		Text: login + " requests access to " + res + " for 2h. Reason: deploy", URL: "https://werbot.test/requests?id=" + a.ID.String()}, v)
+		Text: login + " requests access to " + res + " for 2h. Reason: deploy", URL: "https://werbot.test/activity/requests?id=" + a.ID.String()}, v)
 	assert.Equal(t, []any{a.ID, sdk.ApprovalPending, 0}, []any{v.Approval.ID, v.Approval.Status, v.Approval.Step})
 	setPolicy(t, e.pool, e.policy, "chat_approve = false")
 	v, err = e.svc.ChannelView(bg, e.f.OrgID, a.ID, sdk.NotifyApproval)

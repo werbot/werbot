@@ -4,13 +4,13 @@ import { blockedRedirect, blockedSections, groupHeading, itemFor, navSections as
 // stand-ins for the EE overlay: every item needs a feature, so the core tests below see none of them
 vi.mock('#lib/ext/nav.js', () => ({
 	navItems: [
-		{ href: '/ee/reviews', label: () => 'Reviews', icon: 'filter_check', feature: 'access_reviews', section: 'activity', group: () => 'Control' },
+		{ href: '/activity/reviews', label: () => 'Reviews', icon: 'filter_check', feature: 'access_reviews', section: 'activity', group: () => 'Control' },
 		{ href: '/ee/oncall', label: () => 'On-call', icon: 'people', feature: 'oncall', section: 'settings', group: () => 'Integrations' },
-		{ href: '/ee/moderation', label: () => 'Moderation', icon: 'eye', feature: 'moderation', section: 'activity', group: () => 'Work' },
+		{ href: '/activity/moderation', label: () => 'Moderation', icon: 'eye', feature: 'moderation', section: 'activity', group: () => 'Work' },
 		{ href: '/ee/instance', label: () => 'Instance item', icon: 'award', feature: 'saml', section: 'instance' },
-		{ href: '/settings/license', label: () => 'License', icon: 'key', feature: 'saml', roles: ['owner'], section: 'instance' },
+		{ href: '/instance/license', label: () => 'License', icon: 'key', feature: 'saml', roles: ['owner'], section: 'instance' },
 		{ href: '/ee/odd', label: () => 'Odd item', icon: 'award', feature: 'odd', section: 'people', group: () => 'Odd' },
-		{ href: '/settings/sso/saml', label: () => 'SAML', icon: 'enter', feature: 'saml', roles: ['owner', 'admin'], section: 'people', tabOf: '/settings/sso' }
+		{ href: '/people/sso/saml', label: () => 'SAML', icon: 'enter', feature: 'saml', roles: ['owner', 'admin'], section: 'people', tabOf: '/people/sso' }
 	]
 }));
 
@@ -24,10 +24,10 @@ const shape = (s: NavSection) => s.items.map((i) => `${i.group?.() ?? ''} ${i.hr
 test('sections and items of an owner', () => {
 	expect(Object.fromEntries(navSections(true).map((s) => [s.id, shape(s)]))).toEqual({
 		dashboard: [],
-		activity: ['Work /sessions', 'Work /requests', 'Work /agents', 'Control /locks', 'Control /audit'],
-		resources: ['Infrastructure /resources', 'Infrastructure /resources/presets', 'Infrastructure /gateways', 'Infrastructure /hosts', 'Credentials /settings/secret-stores', 'Credentials /settings/ca'],
+		activity: ['Work /activity/sessions', 'Work /activity/requests', 'Work /activity/agents', 'Control /activity/locks', 'Control /activity/audit'],
+		resources: ['Infrastructure /resources', 'Infrastructure /resources/presets', 'Infrastructure /resources/gateways', 'Infrastructure /resources/hosts', 'Credentials /resources/secret-stores', 'Credentials /resources/ca'],
 		policies: ['Getting access /policies/approvals', 'Getting access /policies/mfa', 'In session /policies/commands', 'In session /policies/paths', 'In session /policies/terminal', 'Advanced /policies/custom'],
-		people: ['People /members', 'People /teams', 'Sign-in /settings/sso', 'Sign-in /settings/domains'],
+		people: ['People /people/members', 'People /people/teams', 'Sign-in /people/sso', 'Sign-in /people/domains'],
 		settings: ['General /settings', 'General /settings/usage', 'General /settings/support-access', 'Data /settings/audit-export', 'Data /settings/organization'],
 		profile: ['/profile', '/profile/keys', '/profile/mfa', '/profile/cli-sessions']
 	});
@@ -41,7 +41,7 @@ test('an admin has the menu of an owner', () => {
 
 test('a member has the dashboard, activity and the profile', () => {
 	expect(navSections(false).map((s) => s.id)).toEqual(['dashboard', 'activity', 'profile']);
-	expect(shape(byId(false, 'activity'))).toEqual(['Work /sessions', 'Work /requests', 'Work /agents']);
+	expect(shape(byId(false, 'activity'))).toEqual(['Work /activity/sessions', 'Work /activity/requests', 'Work /activity/agents']);
 });
 
 test('group headings', () => {
@@ -69,9 +69,14 @@ test('an item of an undeclared group ends its section', () => {
 	expect(hrefs(s).at(-1)).toBe('/ee/odd');
 });
 
+test('the address of a page starts with its section', () => {
+	const wrong = navSections(true, true).flatMap((s) => s.items.filter((i) => i.href !== `/${s.id}` && !i.href.startsWith(`/${s.id}/`)).map((i) => `${s.id} ${i.href}`));
+	expect(wrong).toEqual([]);
+});
+
 test('the section follows the longest matching address', () => {
 	const at = (path: string) => sectionFor(navSections(true, true), path).id;
-	expect(['/settings', '/settings/sso', '/settings/sso/saml', '/settings/secret-stores', '/settings/ca', '/audit', '/hosts/tokens'].map(at))
+	expect(['/settings', '/people/sso', '/people/sso/saml', '/resources/secret-stores', '/resources/ca', '/activity/audit', '/resources/hosts/tokens'].map(at))
 		.toEqual(['settings', 'people', 'people', 'resources', 'resources', 'activity', 'resources']);
 });
 
@@ -87,12 +92,12 @@ test('the instance section is shown to instance admins only, whatever the role',
 	expect(hrefs(ext)).toEqual([...instance, '/ee/instance']);
 	expect(sections(true, { features: ['saml'] }, 'owner', false).flatMap(hrefs)).not.toContain('/ee/instance');
 	expect(sectionFor(navSections(false, true), '/instance/audit').id).toBe('instance');
-	expect(sectionFor(sections(true, { features: ['saml'] }, 'owner', true), '/settings/license').id).toBe('instance');
+	expect(sectionFor(sections(true, { features: ['saml'] }, 'owner', true), '/instance/license').id).toBe('instance');
 });
 
 test('a blocked organization opens the reason, the own account and the installation', () => {
 	for (const open of ['/blocked', '/profile', '/profile/mfa', '/profile/delete/token', '/instance/organizations', '/ee/instance']) expect(blockedRedirect(open), open).toBe('');
-	for (const closed of ['/', '/resources', '/profile/keys', '/profile/cli-sessions', '/settings/organization', '/requests', '/instances', '/ee/oncall']) {
+	for (const closed of ['/', '/resources', '/profile/keys', '/profile/cli-sessions', '/settings/organization', '/activity/requests', '/instances', '/ee/oncall']) {
 		expect(blockedRedirect(closed), closed).toBe('/blocked');
 	}
 	expect(blockedSections(navSections(true)).map((s) => [s.id, s.href, hrefs(s)])).toEqual([
@@ -118,12 +123,12 @@ test('nested paths', () => {
 	expect(itemFor(profile, '/profile/mfa')?.href).toBe('/profile/mfa');
 	expect(itemFor(byId(true, 'resources'), '/resources/presets')?.href).toBe('/resources/presets');
 	expect(itemFor(byId(true, 'resources'), '/resources/7f0c-1')?.href).toBe('/resources');
-	expect(itemFor(byId(true, 'people'), '/settings/sso')?.href).toBe('/settings/sso');
-	expect(itemFor(byId(true, 'resources'), '/settings/ca')?.href).toBe('/settings/ca');
+	expect(itemFor(byId(true, 'people'), '/people/sso')?.href).toBe('/people/sso');
+	expect(itemFor(byId(true, 'resources'), '/resources/ca')?.href).toBe('/resources/ca');
 	expect(itemFor(byId(true, 'settings'), '/settings/audit-export')?.href).toBe('/settings/audit-export');
-	expect(itemFor(byId(true, 'resources'), '/settings/secret-stores')?.href).toBe('/settings/secret-stores');
+	expect(itemFor(byId(true, 'resources'), '/resources/secret-stores')?.href).toBe('/resources/secret-stores');
 	expect(itemFor(byId(true, 'settings'), '/settings/usage')?.href).toBe('/settings/usage');
-	expect(itemFor(byId(true, 'resources'), '/hosts/tokens')?.href).toBe('/hosts');
+	expect(itemFor(byId(true, 'resources'), '/resources/hosts/tokens')?.href).toBe('/resources/hosts');
 	expect(itemFor(profile, '/profile/delete/tok')?.href).toBe('/profile');
 });
 
@@ -131,12 +136,12 @@ test('unknown path', () => {
 	expect(sectionFor(navSections(true), '/nope').id).toBe('dashboard');
 });
 
-// an extension page may sit under the prefix of another section's item (EE /settings/license): the longest match wins
+// should an item sit under the prefix of another section's item, the longest match wins
 test('the longest matching item picks the section', () => {
 	const s = (id: SectionId, href: string): NavSection => ({ id, label: () => id, icon: 'person', href, items: [{ href, label: () => id, icon: 'person' }] });
-	const both = [s('settings', '/settings'), s('instance', '/settings/license')];
-	expect(sectionFor(both, '/settings/license').id).toBe('instance');
-	expect(sectionFor(both, '/settings/sso').id).toBe('settings');
+	const both = [s('settings', '/settings'), s('instance', '/settings/elsewhere')];
+	expect(sectionFor(both, '/settings/elsewhere').id).toBe('instance');
+	expect(sectionFor(both, '/settings/usage').id).toBe('settings');
 });
 
 test('extension items join their section when licensed', () => {
@@ -144,16 +149,16 @@ test('extension items join their section when licensed', () => {
 	const ids = (role: string, manager = true, admin = false) => sections(manager, f, role, admin);
 	const of = (id: SectionId, role = 'owner', manager = true) => hrefs(ids(role, manager).find((s) => s.id === id)!);
 	// an item ends its group
-	expect(of('activity')).toEqual(['/sessions', '/requests', '/agents', '/locks', '/audit', '/ee/reviews']);
+	expect(of('activity')).toEqual(['/activity/sessions', '/activity/requests', '/activity/agents', '/activity/locks', '/activity/audit', '/activity/reviews']);
 	expect(of('settings')).toEqual(['/settings', '/settings/usage', '/settings/support-access', '/ee/oncall', '/settings/audit-export', '/settings/organization']);
 	// a member gets those of the sections they have
-	expect(of('activity', 'member', false)).toContain('/ee/reviews');
+	expect(of('activity', 'member', false)).toContain('/activity/reviews');
 	expect(ids('member', false).flatMap(hrefs)).not.toContain('/ee/oncall');
 	// roles: the owner-only item is hidden from an admin
-	expect(ids('owner', true, true).flatMap(hrefs)).toContain('/settings/license');
-	expect(ids('admin', true, true).flatMap(hrefs)).not.toContain('/settings/license');
+	expect(ids('owner', true, true).flatMap(hrefs)).toContain('/instance/license');
+	expect(ids('admin', true, true).flatMap(hrefs)).not.toContain('/instance/license');
 	// unlicensed: hidden
-	expect(sections(true, { features: ['saml'] }, 'owner').flatMap(hrefs)).not.toContain('/ee/reviews');
+	expect(sections(true, { features: ['saml'] }, 'owner').flatMap(hrefs)).not.toContain('/activity/reviews');
 });
 
 test('an item of a lacking function stays while something is left of its page', () => {
@@ -165,13 +170,13 @@ test('an item of a lacking function stays while something is left of its page', 
 test('a tab page has no entry, its page lists it', () => {
 	const f = { features: ['saml'] };
 	const menu = sections(true, f, 'owner');
-	expect(menu.flatMap(hrefs)).not.toContain('/settings/sso/saml');
-	expect(itemFor(sectionFor(menu, '/settings/sso/saml'), '/settings/sso/saml')?.href).toBe('/settings/sso');
-	expect(tabsOf('/settings/sso', f, 'owner').map((i) => i.href)).toEqual(['/settings/sso/saml']);
-	expect(tabsOf('/settings/sso', { features: [] }, 'owner')).toEqual([]);
+	expect(menu.flatMap(hrefs)).not.toContain('/people/sso/saml');
+	expect(itemFor(sectionFor(menu, '/people/sso/saml'), '/people/sso/saml')?.href).toBe('/people/sso');
+	expect(tabsOf('/people/sso', f, 'owner').map((i) => i.href)).toEqual(['/people/sso/saml']);
+	expect(tabsOf('/people/sso', { features: [] }, 'owner')).toEqual([]);
 	// left over from a plan that had it
-	expect(tabsOf('/settings/sso', { features: [], left: ['/settings/sso/saml'] }, 'owner')).toHaveLength(1);
-	expect(tabsOf('/settings/sso', f, 'member')).toEqual([]);
+	expect(tabsOf('/people/sso', { features: [], left: ['/people/sso/saml'] }, 'owner')).toHaveLength(1);
+	expect(tabsOf('/people/sso', f, 'member')).toEqual([]);
 });
 
 // no column comes or goes with the answer or with the last removal: the section is that of the page the menu could show
@@ -189,7 +194,7 @@ test('a page that may have something left keeps its section without its entry', 
 
 test('an extension item of a core group joins that group', () => {
 	const activity = sections(true, { features: ['moderation'] }, 'owner').find((s) => s.id === 'activity')!;
-	expect(shape(activity)).toEqual(['Work /sessions', 'Work /requests', 'Work /agents', 'Work /ee/moderation', 'Control /locks', 'Control /audit']);
+	expect(shape(activity)).toEqual(['Work /activity/sessions', 'Work /activity/requests', 'Work /activity/agents', 'Work /activity/moderation', 'Control /activity/locks', 'Control /activity/audit']);
 	expect(activity.items.map((_, i) => groupHeading(activity.items, i)).filter(Boolean)).toEqual(['Work', 'Control']);
 });
 
@@ -201,7 +206,7 @@ test('every menu item has its own icon across all sections', () => {
 });
 
 // menu pages that have no empty state; any other menu page must have one
-const withoutEmptyState = ['/settings/ca', '/settings', '/settings/organization', '/profile', '/instance/settings', '/instance/users'];
+const withoutEmptyState = ['/resources/ca', '/settings', '/settings/organization', '/profile', '/instance/settings', '/instance/users'];
 const pages = import.meta.glob('/src/routes/**/+page.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 test('every empty state of a menu page shows its menu icon', () => {
