@@ -264,11 +264,25 @@ func TestRulesChangeWhileAgentHTTPOpens(t *testing.T) {
 	})
 }
 
+// TestRotationKeepsAgentStream: a snapshot whose rotation part changed leaves an
+// agent's stream session open.
+func TestRotationKeepsAgentStream(t *testing.T) {
+	e, apply, _ := rulesEnv(t, true)
+	apply("") // the first snapshot
+	s, client, _ := e.runEnding(t)
+	snap := &gatewayv1.Snapshot{ModuleParts: map[string][]byte{"pii": nil, "rotation": []byte("due")}}
+	e.p.snapshotApplied(snap)
+	e.p.modulesApplied(snap)
+	require.Equal(t, "a\n", lineTrip(t, client, "a\n"), "the session lives on")
+	require.Empty(t, e.f.endsOf(s.ID))
+}
+
 // TestDigestParts: the digest tells parts apart by every byte of a name or
 // a part and by where a name ends; equal parts, in any map order, are equal.
 func TestDigestParts(t *testing.T) {
 	base := digestParts(map[string][]byte{"pii": []byte("mask"), "mod": []byte("on")})
 	require.Equal(t, base, digestParts(map[string][]byte{"mod": []byte("on"), "pii": []byte("mask")}), "positive control: equal parts")
+	require.Equal(t, base, digestParts(map[string][]byte{"pii": []byte("mask"), "mod": []byte("on"), "rotation": []byte("due")}), "the rotation part has no rules")
 	for name, parts := range map[string]map[string][]byte{
 		"a byte of a part": {"pii": []byte("mosk"), "mod": []byte("on")},
 		"a part less":      {"pii": []byte("mask")},

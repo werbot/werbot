@@ -138,7 +138,7 @@ func TestRedteam7NoSQLOperationsChecked(t *testing.T) {
 	require.Equal(t, "widget", targetQuery(t, "redistarget", "GET order:1"), "keys survive the refused flush")
 
 	commandRule(t, p.Resources[prodRedis], allUsers, "destructive", "deny")
-	c := st.StartConnect(t, "alice", prodRedis)
+	c := st.StartConnect(t, "alice", freePort(t)+":"+prodRedis)
 	rdb := redis.NewClient(&redis.Options{Addr: c.Ports[prodRedis], Username: "intruder", Password: "intruder-password", Protocol: 2, DisableIdentity: true})
 	t.Cleanup(func() { _ = rdb.Close() })
 	ctx := t.Context()

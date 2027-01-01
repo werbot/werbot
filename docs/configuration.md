@@ -92,12 +92,12 @@ The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADD
 
 ### Readiness, drain and limits
 
-- `/readyz` (on `WERBOT_GATEWAY_HTTP_ADDR`) returns 200 only while the tunnel is up with a policy snapshot (a planned reconnect for `rebalance` or a server `shutdown` keeps it for up to 5s), a session slot is free and no drain runs.
-- On SIGTERM `/readyz` returns 503 at once and the SSH and https ports stop accepting connections. Sessions continue for `WERBOT_GATEWAY_DRAIN_TIMEOUT`; the rest end with `gateway_shutdown`.
+- `/readyz` (on `WERBOT_GATEWAY_HTTP_ADDR`) returns 200 only while the tunnel is up with a policy snapshot (a planned reconnect for `rebalance` or a server `shutdown` keeps it for up to 5s), a session slot is free and no drain runs. While an Enterprise module holds up new sessions it stays 200 and the body has a second line after `ok` ([gateway.md](gateway.md#readiness-shutdown-and-limits)).
+- On SIGTERM `/readyz` returns 503 at once and the SSH and https ports stop accepting connections. Sessions continue for `WERBOT_GATEWAY_DRAIN_TIMEOUT`; the rest end with `gateway_shutdown`, and the gateway has up to 20 s more to write the rest of the recordings and to deliver the session ends ([gateway.md](gateway.md#readiness-shutdown-and-limits)).
 - At `WERBOT_GATEWAY_MAX_SESSIONS` new sessions are refused and `/readyz` returns 503.
 - At `WERBOT_GATEWAY_MAX_SESSIONS_PER_USER` only the new sessions of that user are refused and `/readyz` stays 200 ([gateway.md](gateway.md#readiness-shutdown-and-limits)).
 - Without the server or a policy snapshot the gateway refuses new sessions (`Gateway is not ready, try again later`) and closes that SSH connection after 30 s; running sessions continue, unless the [installation waits for its confirmation](failure-modes.md#gateways-and-sessions-while-the-installation-waits). A connection must authenticate within 30 s.
-- `WERBOT_GATEWAY_SPOOL_MAX` caps the recording spool. While the unsent spool is at the cap, new sessions of recorded kinds get `Gateway is busy, try again later` (every SSH terminal or exec session is recorded, so in practice all new SSH sessions); unrecorded ones (`tcp`, `udp`, `ssh -L`) still open and running sessions continue. The `WERBOT_GATEWAY_DATA_DIR` volume must hold the cap plus headroom. While the spool cannot write (disk full or not writable), new recorded sessions get the same answer and the same metric, and each running session ends with `recording_unavailable` at its next chunk flush (within about 10 s); a command that ends sooner can stay unrecorded.
+- `WERBOT_GATEWAY_SPOOL_MAX` caps the recording spool. While the unsent spool is at the cap, new sessions of recorded kinds get `Gateway is busy, try again later` (every SSH terminal or exec session is recorded, so in practice all new SSH sessions); unrecorded ones (`tcp`, `udp`, `ssh -L`) still open and running sessions continue. The `WERBOT_GATEWAY_DATA_DIR` volume must hold the cap [plus headroom](gateway.md#readiness-shutdown-and-limits). While the spool cannot write (disk full or not writable), new recorded sessions get the same answer and the same metric, and each running session ends with `recording_unavailable` at its next chunk flush (within about 10 s); a command that ends sooner can stay unrecorded and then has the same reason, or `gateway_lost` when its end cannot be written either.
 - The instance renews its 24h certificate after 16h; until the renewed certificate is first used, the previous one stays valid. A saved identity whose certificate has expired or no longer loads counts as not enrolled, and the next enrollment overwrites it. An instance whose certificate expires while running stops (`gateway certificate expired`). A standalone gateway offline until its certificate has expired (8 to 24 hours, depending on its last renewal) needs a new join token in `WERBOT_GATEWAY_JOIN_TOKEN`; a spent token fails at start with `invalid join token`.
 
 ## Web (`werbot-server web`)
@@ -130,7 +130,7 @@ Other flags: `-i <key>` and `--known-hosts <path>`. Details: [connect.md](connec
 
 | Variable | Description |
 | --- | --- |
-| `WERBOT_VERSION` | Image tag, for example `v1.3.0`. Required. |
+| `WERBOT_VERSION` | Image tag, for example `v1.3.1`. Required. |
 | `POSTGRES_PASSWORD` | Postgres password, URL-safe (`openssl rand -hex 24`); compose builds `WERBOT_DATABASE_URL` from it. Required. |
 
 The compose files pass the whole `.env` to the server (`env_file`), so any variable from the tables above that you add to `.env` reaches `werbot-server server`. `docker-compose.gateway.yaml` passes the whole `.env` to the gateway the same way. Gateway and web services of the cluster example get no `.env`: they never see `WERBOT_SECRET_KEY`, `POSTGRES_PASSWORD` or the S3 keys.

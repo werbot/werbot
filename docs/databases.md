@@ -188,7 +188,7 @@ A health probe connects and sends a startup message without a password. Any answ
 
 A `postgres` session is recorded as a query log (`recording.format` `querylog`) instead of a terminal recording. Each line is one operation the gateway passed on or refused, written in order. An operation that the gateway did not send whole, because the connection to the database broke or the session ended first, has no line: the database did not run it. A full log buffer (1024 entries of the session, or 1 MiB of long texts in all sessions of the person, see below) slows the session down; lines are never dropped. The hash chain and the integrity check are the same as for terminal recordings.
 
-Replay: `GET /api/recordings/<session_id>.querylog` (`application/x-ndjson`; the header `X-Werbot-Recording-Verified` is `true` or `false`). The `.cast` extension on a query log answers 404, and the other way round. The same access rules as for `.cast` apply.
+Replay: `GET /api/recordings/<session_id>.querylog` (`application/x-ndjson`; the header `X-Werbot-Recording-Verified` is `true` or `false`, and `X-Werbot-Recording-End-Unknown` is `true` when the last lines [may be missing](failure-modes.md#end-reasons)). The `.cast` extension on a query log answers 404, and the other way round. The same access rules as for `.cast` apply.
 
 A line is a JSON object; empty fields are left out except `t` and `kind`:
 

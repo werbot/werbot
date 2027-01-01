@@ -40,6 +40,13 @@
 	const panels = $derived(visiblePanels(sessionPanels, page.data.features, roleName(page.data.session.role)));
 	const querylog = $derived(session?.recordFormat === 'querylog');
 	const finished = $derived(!!session?.recording?.finished);
+	// what may be missing and why; the reason decides, a session may also have lost all of it
+	const gap = $derived.by(() => {
+		if (!session?.recording?.endUnknown) return '';
+		const unkept = session.endReason === 'recording_unavailable';
+		if (session.recording.chunks) return unkept ? m.sessions_recording_unkept() : m.sessions_recording_end_unknown();
+		return unkept ? m.sessions_recording_none_unkept() : m.sessions_recording_none_end_unknown();
+	});
 
 	async function load() {
 		failed = false;
@@ -84,7 +91,7 @@
 					<ChildSessions parent={session} />
 				{/if}
 				{#if !session.recording?.chunks && session.endedAt}
-					<Banner tone="info">{m.sessions_recording_none()}</Banner>
+					{#if !gap}<Banner tone="info">{m.sessions_recording_none()}</Banner>{/if}
 				{:else if session.recording?.incomplete}
 					<Banner tone="alert">{m.sessions_recording_incomplete()}</Banner>
 				{:else if !finished}
@@ -96,6 +103,7 @@
 				{:else if verified === false}
 					<Banner tone="alert">{m.sessions_recording_failed()}</Banner>
 				{/if}
+				{#if gap}<Banner tone="warning">{gap}</Banner>{/if}
 				{#if session.recording?.chunks && finished && verified === undefined && !playerFailed && !querylog}<Spinner />{/if}
 				{#if session.recording?.chunks && querylog}
 					<QueryLogTable src={`/api/recordings/${session.id}.querylog`} />

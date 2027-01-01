@@ -130,7 +130,13 @@ type Recording struct {
 	Finished bool                   `protobuf:"varint,3,opt,name=finished,proto3" json:"finished,omitempty"`
 	// Some of its chunks were deleted when its retention ended, before it had to stay,
 	// for example because of a legal hold.
-	Incomplete    bool `protobuf:"varint,4,opt,name=incomplete,proto3" json:"incomplete,omitempty"`
+	Incomplete bool `protobuf:"varint,4,opt,name=incomplete,proto3" json:"incomplete,omitempty"`
+	// The last part of the recording may be missing although the chain of what arrived is
+	// whole, because the gateway did not report the end of the session (end_reason
+	// gateway_lost, and it does not run the session any more) or could not keep the recording
+	// (recording_unavailable). When chunks is 0 the recording may have been lost; it stays true
+	// when retention deleted the recording. An end that arrives later decides anew. Output only.
+	EndUnknown    bool `protobuf:"varint,5,opt,name=end_unknown,json=endUnknown,proto3" json:"end_unknown,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -189,6 +195,13 @@ func (x *Recording) GetFinished() bool {
 func (x *Recording) GetIncomplete() bool {
 	if x != nil {
 		return x.Incomplete
+	}
+	return false
+}
+
+func (x *Recording) GetEndUnknown() bool {
+	if x != nil {
+		return x.EndUnknown
 	}
 	return false
 }
@@ -771,6 +784,7 @@ type VerifyRecordingResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Verified      bool                   `protobuf:"varint,1,opt,name=verified,proto3" json:"verified,omitempty"`
 	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	EndUnknown    bool                   `protobuf:"varint,3,opt,name=end_unknown,json=endUnknown,proto3" json:"end_unknown,omitempty"` // as in Recording; it does not change verified
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -817,6 +831,13 @@ func (x *VerifyRecordingResponse) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *VerifyRecordingResponse) GetEndUnknown() bool {
+	if x != nil {
+		return x.EndUnknown
+	}
+	return false
 }
 
 type TerminateSessionRequest struct {
@@ -1009,14 +1030,16 @@ var File_werbot_v1_session_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_session_proto_rawDesc = "" +
 	"\n" +
-	"\x17werbot/v1/session.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"u\n" +
+	"\x17werbot/v1/session.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x96\x01\n" +
 	"\tRecording\x12\x16\n" +
 	"\x06chunks\x18\x01 \x01(\x05R\x06chunks\x12\x14\n" +
 	"\x05bytes\x18\x02 \x01(\x03R\x05bytes\x12\x1a\n" +
 	"\bfinished\x18\x03 \x01(\bR\bfinished\x12\x1e\n" +
 	"\n" +
 	"incomplete\x18\x04 \x01(\bR\n" +
-	"incomplete\"\xaf\a\n" +
+	"incomplete\x12\x1f\n" +
+	"\vend_unknown\x18\x05 \x01(\bR\n" +
+	"endUnknown\"\xaf\a\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1d\n" +
@@ -1076,10 +1099,12 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\asession\x18\x01 \x01(\v2\x12.werbot.v1.SessionR\asession\"A\n" +
 	"\x16VerifyRecordingRequest\x12'\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\"M\n" +
+	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\"n\n" +
 	"\x17VerifyRecordingResponse\x12\x1a\n" +
 	"\bverified\x18\x01 \x01(\bR\bverified\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"W\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1f\n" +
+	"\vend_unknown\x18\x03 \x01(\bR\n" +
+	"endUnknown\"W\n" +
 	"\x17TerminateSessionRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x12\"\n" +
 	"\x06reason\x18\x02 \x01(\tB\n" +

@@ -189,6 +189,11 @@ func enrollTOTP(t *testing.T, c mfaClients) string {
 	ctx := context.Background()
 	enr, err := c.mfa.EnrollTOTP(ctx, connect.NewRequest(&werbotv1.EnrollTOTPRequest{}))
 	require.NoError(t, err)
+	// The code of the previous step is refused once the next step begins: not in the last 3
+	// seconds of one.
+	if left := 30 - time.Now().Unix()%30; left <= 3 {
+		time.Sleep(time.Duration(left) * time.Second)
+	}
 	_, err = c.mfa.ConfirmTOTP(ctx, connect.NewRequest(&werbotv1.ConfirmTOTPRequest{Code: totpAt(t, enr.Msg.GetSecret(), -30*time.Second)}))
 	require.NoError(t, err)
 	return enr.Msg.GetSecret()

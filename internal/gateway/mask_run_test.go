@@ -58,6 +58,7 @@ func (*recBuf) Input([]byte)                {}
 func (*recBuf) Resize(int, int)             {}
 func (*recBuf) Marker(string)               {}
 func (*recBuf) Event(any) error             { return nil }
+func (*recBuf) Flush() error                { return nil }
 func (*recBuf) Close(context.Context) error { return nil }
 
 // leak writes the session credential to the client and to the recording.

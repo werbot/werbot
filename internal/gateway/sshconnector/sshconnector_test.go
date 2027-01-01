@@ -251,6 +251,7 @@ func (r *recSink) Resize(cols, rows int) {
 	r.sizes = append(r.sizes, gateway.Window{Cols: cols, Rows: rows})
 	r.mu.Unlock()
 }
+func (*recSink) Flush() error                { return nil }
 func (*recSink) Close(context.Context) error { return nil }
 
 func (r *recSink) get() (in, out string, sizes []gateway.Window) {

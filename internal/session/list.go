@@ -48,6 +48,7 @@ type Summary struct {
 	Bytes                              int64
 	Finished                           bool
 	Incomplete                         bool // some of its chunks were deleted before it had to stay
+	EndUnknown                         bool // the last part of its recording may be missing (endUnknown)
 	Kind, Target, Command, Front       string
 	Live                               bool
 	Classes                            []string
@@ -149,7 +150,7 @@ func summary(r dbq.ListSessionsRow) Summary {
 	return Summary{ID: r.ID, UserID: r.UserID, ResourceID: r.ResourceID, GatewayID: r.GatewayID, SupportRequestID: r.SupportRequestID, ParentID: r.ParentID,
 		UserLogin: r.UserLogin, ResourceName: r.ResourceName, EndReason: r.EndReason,
 		ClientIP: r.ClientIp, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
-		Chunks: int(r.Chunks), Bytes: r.Bytes, Finished: r.Finished, Incomplete: r.Incomplete,
+		Chunks: int(r.Chunks), Bytes: r.Bytes, Finished: r.Finished, Incomplete: r.Incomplete, EndUnknown: endUnknown(r.EndReason, r.GatewayAway, r.RecordFormat != "", r.ParentID != nil, r.ResourceType, r.Kind),
 		Kind: r.Kind, Target: r.Target, Command: r.Command, Front: r.Front, Live: r.Live, Classes: r.Classes, Paths: r.Paths, BytesUp: r.BytesUp, BytesDown: r.BytesDown,
 		DatagramsUp: r.DatagramsUp, DatagramsDown: r.DatagramsDown, Queries: r.Queries, RecordFormat: r.RecordFormat, store: r.RecordStore, GatewayAway: r.GatewayAway, EndRequested: r.EndRequested}
 }

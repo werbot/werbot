@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -161,13 +162,14 @@ func TestSpoolOvertakingEndFails(t *testing.T) {
 }
 
 // A report that fails while ends overtake a long upload is not given up: only
-// passes count toward its limit. It goes out once the fault is over.
+// retries of its own count toward its limit. It goes out once the fault is over.
 func TestSpoolReportSurvivesOvertakingEnds(t *testing.T) {
-	const chunks = 20 // more than the passes a report may fail
+	const chunks = 20 // more than the retries a report may fail
 	dir := t.TempDir()
 	up := newSteppedUploader()
 	up.setCode(func(string) connect.Code { return connect.CodeInternal })
-	sp := openSpool(t, dir, up, 0)
+	sp, err := recorder.OpenSpool(dir, up, recorder.SpoolOptions{RetryMin: time.Hour, RetryMax: time.Hour}, slog.New(slog.DiscardHandler)) // no retry of its own
+	require.NoError(t, err)
 	long := uuid.New()
 	_, _ = appendN(t, sp, long, chunks)
 	runSpool(t, sp)
@@ -184,6 +186,7 @@ func TestSpoolReportSurvivesOvertakingEnds(t *testing.T) {
 	require.Zero(t, up.count("report test.revoked r1"))
 
 	up.setCode(nil)
+	require.NoError(t, sp.End(uuid.New(), "closed", nil, nil))
 	up.store()
 	require.Eventually(t, func() bool { return up.count("report test.revoked r1") == 1 }, 5*time.Second, time.Millisecond)
 	require.NoDirExists(t, filepath.Join(dir, "rejected"))

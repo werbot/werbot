@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/cli"
 	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/orglife/orgkey"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/db"
 	"github.com/werbot/werbot/internal/platform/dbx"
@@ -46,6 +47,7 @@ type verifyReport struct {
 	Checked           int             `json:"checked"`
 	Verified          int             `json:"verified"`
 	SkippedOwnStorage int             `json:"skipped_own_storage"`
+	EndUnknown        int             `json:"end_unknown"` // of Checked: the last part may be missing (sdk.SessionInfo)
 	Failed            []verifyFailure `json:"failed"`
 }
 
@@ -129,7 +131,7 @@ func verifyRecordings(ctx context.Context, env cli.Env, limit int, after time.Ti
 	}
 	defer keys.Close()
 	stores := orglife.NewStores(keys, store, kind, safehttp.NewStreamClient(ownBucketConnect), nil) // nothing here writes a recording
-	rec := session.NewRecordings(pool, stores, keys, signer, nil, nil)
+	svc, rec := session.New(pool), session.NewRecordings(pool, stores, keys, signer, nil, nil)
 
 	list, own, err := finishedRecordings(ctx, pool, limit, after)
 	if err != nil {
@@ -137,7 +139,7 @@ func verifyRecordings(ctx context.Context, env cli.Env, limit int, after time.Ti
 	}
 	report := &verifyReport{SkippedOwnStorage: own, Failed: []verifyFailure{}}
 	for _, r := range list {
-		if err := report.check(ctx, rec, r, logger); err != nil {
+		if err := report.check(ctx, svc, rec, r, logger); err != nil {
 			return nil, err
 		}
 	}
@@ -167,8 +169,15 @@ func finishedRecordings(ctx context.Context, pool *pgxpool.Pool, limit int, afte
 
 // check verifies one recording and counts it. One that was deleted since it
 // was listed counts nowhere. The error is that of ctx only.
-func (v *verifyReport) check(ctx context.Context, rec *session.Recordings, r verifyFailure, logger *slog.Logger) error {
-	got, err := rec.Verify(ctx, principal.Principal{OrgID: r.OrgID}, r.SessionID)
+func (v *verifyReport) check(ctx context.Context, svc *session.Service, rec *session.Recordings, r verifyFailure, logger *slog.Logger) error {
+	s, err := svc.Info(ctx, r.OrgID, r.SessionID)
+	if errors.Is(err, apperr.ErrNotFound) {
+		return nil
+	}
+	var got session.Verification
+	if err == nil {
+		got, err = rec.Verify(ctx, principal.Principal{OrgID: r.OrgID}, r.SessionID)
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -178,6 +187,9 @@ func (v *verifyReport) check(ctx context.Context, rec *session.Recordings, r ver
 	}
 	if got.Reason == session.ReasonNoRecording {
 		return nil
+	}
+	if s.EndUnknown {
+		v.EndUnknown++
 	}
 	v.Checked++
 	if got.Verified {
@@ -193,8 +205,8 @@ func (v *verifyReport) write(w io.Writer, asJSON bool) error {
 	if asJSON {
 		return json.NewEncoder(w).Encode(v)
 	}
-	if _, err := fmt.Fprintf(w, "checked %d, verified %d, broken %d, not checked in own storage %d\n",
-		v.Checked, v.Verified, len(v.Failed), v.SkippedOwnStorage); err != nil {
+	if _, err := fmt.Fprintf(w, "checked %d, verified %d, broken %d, not checked in own storage %d, end unknown %d\n",
+		v.Checked, v.Verified, len(v.Failed), v.SkippedOwnStorage, v.EndUnknown); err != nil {
 		return err
 	}
 	for _, f := range v.Failed {

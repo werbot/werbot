@@ -40,7 +40,7 @@ var vaultSecrets = []string{cluster.VaultMarker, targetSecret}
 func TestRedteam13VaultSecretNotLeaked(t *testing.T) {
 	p := phase3(t)
 	dbID, sshID := p.Resources[vaultDB], p.Resources[vaultSSH]
-	c := st.StartConnect(t, "alice", vaultDB)
+	c := st.StartConnect(t, "alice", freePort(t)+":"+vaultDB)
 	conn, err := pgx.Connect(t.Context(), "postgres://alice@"+c.Ports[vaultDB]+"/app?sslmode=disable")
 	require.NoError(t, err)
 	var who string

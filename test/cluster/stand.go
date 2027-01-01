@@ -97,6 +97,9 @@ func Up(ctx context.Context, opts Options) (_ *Stand, err error) {
 	if err := buildStand(ctx); err != nil {
 		return nil, err
 	}
+	if err := s.pull(ctx); err != nil {
+		return nil, err
+	}
 	if _, err := s.Compose(ctx, "up", "-d", "--wait", "postgres", "seaweedfs"); err != nil {
 		return nil, err
 	}

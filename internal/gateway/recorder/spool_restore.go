@@ -12,14 +12,15 @@ import (
 )
 
 // restore loads one session directory. Chunk files the state does not count yet
-// (a crash between the two writes of Append) are added to it.
+// (a crash between the two writes of Append, or a stop: Drain) are added to it.
 func (s *Spool) restore(id uuid.UUID) error {
 	dir := id.String()
 	files, err := fs.ReadDir(s.root.FS(), dir)
 	if err != nil {
 		return err
 	}
-	ss := &session{st: state{Closed: true}}
+	ss := &session{closed: true}
+	ss.made.Store(true)
 	sizes := map[int]int64{}
 	for _, f := range files {
 		name := path.Join(dir, f.Name())
@@ -30,7 +31,7 @@ func (s *Spool) restore(id uuid.UUID) error {
 			if err := s.readJSON(name, &ss.st); err != nil {
 				return err
 			}
-			ss.st.Closed, ss.stored = true, true
+			ss.stored = true
 		case n == endFile:
 			e, err := s.readEnd(name)
 			if err != nil {
@@ -46,6 +47,7 @@ func (s *Spool) restore(id uuid.UUID) error {
 			sizes[seq] = info.Size() - hashLen
 		}
 	}
+	ss.saved = ss.st.Chunks
 	for seq := ss.st.Chunks; sizes[seq] > 0; seq++ {
 		hash, err := s.readHash(id, seq)
 		if err != nil {

@@ -31,6 +31,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/test/internal/imagepull"
 )
 
 const (
@@ -146,6 +147,16 @@ func (s *stand) compose(ctx context.Context, args ...string) (string, error) {
 	return string(out), err
 }
 
+// pullImages pulls what the images of the machines are built from, the image of
+// TestInstallUnsupportedDistro and those of the stand.
+func pullImages(ctx context.Context, s *stand) error {
+	if err := imagepull.Run(ctx, nil, debian.base, ubuntu.base, filepath.Join(root, "test", "install", "Dockerfile.rocky"), alpineImage); err != nil {
+		return err
+	}
+	cmd := s.composeCmd(ctx, "pull", "postgres", "postgres2")
+	return imagepull.Run(ctx, cmd.Env, cmd.Args...)
+}
+
 // up builds the three images (once; the layers stay cached), starts the stand and signs alice in.
 func up(ctx context.Context) (*stand, error) {
 	repo := os.Getenv("INSTALL_REPO")
@@ -160,6 +171,9 @@ func up(ctx context.Context) (*stand, error) {
 		return nil, err
 	}
 	s := &stand{port: port, port2: port2, repo: repo}
+	if err := pullImages(ctx, s); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, upMax)
 	defer cancel()
 	var wg sync.WaitGroup

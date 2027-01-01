@@ -1,18 +1,128 @@
 package recorder
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/google/uuid"
 )
 
+// beginWrite returns session id, a new one starting at chunk sent, which stays until
+// endWrite; s.mu is held.
+func (s *Spool) beginWrite(id uuid.UUID, sent int) *session {
+	ss := s.sessions[id]
+	if ss == nil {
+		ss = &session{sent: sent}
+		s.sessions[id] = ss
+	}
+	ss.writing++
+	return ss
+}
+
+// endWrite is the end of beginWrite; s.mu is held.
+func (s *Spool) endWrite(id uuid.UUID, ss *session) {
+	if ss.writing--; ss.writing == 0 && !ss.made.Load() {
+		delete(s.sessions, id) // nothing of it is on the disk
+	}
+	s.written.Broadcast()
+}
+
+// onDisk runs write, which syncs to the disk, beside at most maxWrites-1 others.
+func (s *Spool) onDisk(write func() error) error { return s.onDiskIn(context.Background(), write) }
+
+// onDiskIn is onDisk for a write that does not begin once ctx is done: its error is that of ctx.
+func (s *Spool) onDiskIn(ctx context.Context, write func() error) error {
+	select {
+	case s.writes <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-s.writes }()
+	if err := ctx.Err(); err != nil { // both were ready
+		return err
+	}
+	if s.shut.Load() {
+		return errShutdown
+	}
+	return write()
+}
+
+// inSession is onDisk for a file of session id, whose directory it creates first.
+func (s *Spool) inSession(id uuid.UUID, ss *session, write func() error) error {
+	return s.onDisk(func() error {
+		if !ss.made.Load() { // two first writes at once both sync it
+			if err := s.mkdir(id); err != nil {
+				return err
+			}
+			ss.made.Store(true)
+		}
+		return write()
+	})
+}
+
 func (s *Spool) writeState(id uuid.UUID, st state) error {
 	b, _ := json.Marshal(st)
 	return s.write(path.Join(id.String(), stateFile), b)
+}
+
+// SaveStates writes the state.json files that Drain left behind, for the sessions not
+// delivered yet. None begins after limit; it returns how many are left out. Restore does
+// without them, but that of 1.3.0 loses chunks when it is stopped before all are sent.
+func (s *Spool) SaveStates(limit time.Time) (left int) {
+	s.mu.Lock()
+	var behind []uuid.UUID
+	for id, ss := range s.sessions {
+		if ss.saved < ss.st.Chunks {
+			behind = append(behind, id)
+		}
+	}
+	s.mu.Unlock()
+	ctx, cancel := context.WithDeadline(context.Background(), limit)
+	defer cancel()
+	var late atomic.Int64
+	var wg sync.WaitGroup
+	for _, id := range behind {
+		wg.Go(func() {
+			err := s.onDiskIn(ctx, func() error { return s.saveState(id) })
+			if errors.Is(err, context.DeadlineExceeded) {
+				late.Add(1)
+			} else if err != nil {
+				s.log.Warn("spool: write state", "session_id", id, "error", err)
+			}
+		})
+	}
+	wg.Wait()
+	return int(late.Load())
+}
+
+// saveState writes the state.json of session id, unless it was delivered meanwhile.
+func (s *Spool) saveState(id uuid.UUID) error {
+	s.mu.Lock()
+	ss := s.sessions[id]
+	if ss == nil {
+		s.mu.Unlock()
+		return nil
+	}
+	s.beginWrite(id, ss.sent)
+	st := ss.st
+	s.mu.Unlock()
+	err := s.writeState(id, st)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.endWrite(id, ss)
+	if err == nil {
+		ss.saved = st.Chunks
+	}
+	s.notify() // Run may have left the directory for this write
+	return err
 }
 
 // probeFile is the write Writable tries while the spool is failing.
@@ -27,14 +137,25 @@ func (s *Spool) Writable() bool {
 	if !s.writeFailed.Load() {
 		return true
 	}
-	s.writers.Lock()
-	defer s.writers.Unlock()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.write(probeFile, probeData) == nil {
-		_ = s.root.Remove(probeFile)
-	}
+	s.probing.Lock()
+	defer s.probing.Unlock()
+	_ = s.onDisk(func() error {
+		err := s.write(probeFile, probeData)
+		if err == nil {
+			_ = s.root.Remove(probeFile)
+		}
+		return err
+	})
 	return !s.writeFailed.Load()
+}
+
+// create is write for a new name: when it fails, no file is left that restore would count.
+func (s *Spool) create(name string, parts ...[]byte) error {
+	err := s.write(name, parts...)
+	if err != nil {
+		_ = s.root.Remove(name) // renamed, but its directory did not sync
+	}
+	return err
 }
 
 // write replaces name with parts: a synced temp file renamed over it.
@@ -51,7 +172,7 @@ func (s *Spool) write(name string, parts ...[]byte) (err error) {
 		}
 	}
 	if err == nil {
-		err = f.Sync()
+		err = s.sync(f)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
@@ -80,7 +201,7 @@ func (s *Spool) syncDir(name string) error {
 	if err != nil {
 		return err
 	}
-	err = d.Sync()
+	err = s.sync(d)
 	if cerr := d.Close(); err == nil {
 		err = cerr
 	}

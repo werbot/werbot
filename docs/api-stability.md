@@ -89,7 +89,7 @@ The `sdk` packages are frozen for `1.x`; [sdk.md](sdk.md) lists every exported n
 
 - `/mcp`: the remote MCP endpoint ([mcp-remote.md](mcp-remote.md)), with `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-protected-resource`.
 - `/oauth/mcp-client`: the client metadata document of the MCP proxy ([mcp-proxy.md](mcp-proxy.md)).
-- `GET /api/recordings/<session_id>.cast` and `GET /api/recordings/<session_id>.querylog`: recording replay with the header `X-Werbot-Recording-Verified`.
+- `GET /api/recordings/<session_id>.cast` and `GET /api/recordings/<session_id>.querylog`: recording replay with the headers `X-Werbot-Recording-Verified` and `X-Werbot-Recording-End-Unknown`.
 - `GET /api/exports/<export_id>`: the archive of a ready export of the organization, for an owner with a session cookie and a second factor as fresh as `StartExport` needs, else 403. Every request is checked, `HEAD` too; a download that runs goes on. `HEAD` answers with the headers alone; there are no byte ranges.
 - `GET /api/terminal`: the web terminal WebSocket ([web-terminal.md](web-terminal.md)).
 - `GET /api/sessions/{id}/moderate?ticket=<id>`: the moderator WebSocket of a moderated session ([web-terminal.md](web-terminal.md#moderation)).

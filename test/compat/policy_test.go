@@ -87,8 +87,13 @@ func TestCompatVersionStatus(t *testing.T) {
 // reports the relay and its URL, and a request without a token reaches the
 // handler and gets 401, so the 404 of the CLI's token is not a missing route
 // or a failed login.
+//
+// The relay arrived in 1.3.0, so the test runs only against older gateways.
 func TestCompatRelayDoesNotBreakOldGateway(t *testing.T) {
 	requireVersioned(t)
+	if !predatesRelay(release) {
+		t.Skipf("COMPAT_FROM v%s already serves the SSH relay", release)
+	}
 	begin(t)
 	relayOn(t)
 	for gw := range gatewayPorts {

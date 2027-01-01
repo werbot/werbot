@@ -25,7 +25,9 @@ import (
 // A session gate that refuses (ErrGateDenied) ends it gate_denied before
 // any issuer runs. For a child (Session.Child) no issuer runs: its parent has
 // the credential. Access that ended while the server recorded the session
-// ends it access_revoked with ErrDenied before all of these.
+// ends it access_revoked with ErrDenied, or ErrShellDenied when only its shell
+// is refused now, before all of these. Module rules that changed meanwhile end
+// it "error" with ErrNotReady (rulesHold).
 func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	if r.Kind == KindHTTP && r.app == nil {
 		return p.openApp(ctx, r)
@@ -61,14 +63,19 @@ func (p *Pipeline) openSlot(ctx context.Context, r OpenRequest, s *Session) erro
 		p.deny(ctx, r, req, err)
 		return p.reject(err)
 	}
-	switch err := p.stillAllowed(ctx, s.ID); { // no denial: the end of the session tells it
-	case errors.Is(err, ErrBusy):
+	err = p.stillAllowed(ctx, s.ID)
+	if err == nil { // after the policy: a snapshot stores its parts before it, so none slips in between
+		err = p.rulesHold(s.ID)
+	}
+	switch { // no denial: the end of the session tells it
+	case errors.Is(err, ErrBusy), errors.Is(err, ErrNotReady):
 		p.abort(s)
 		return p.reject(err)
 	case err != nil:
 		cause, _ := errors.AsType[endCause](err) // each is one, or wraps one with a text for the client
+		err = p.whyTaken(cause, r, s.ID)
 		p.finish(ctx, s, string(cause))
-		return ErrDenied
+		return err
 	}
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
 	s.PodIdentity = p.cfg.podIdentity()

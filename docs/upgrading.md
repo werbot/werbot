@@ -284,7 +284,7 @@ Store `WERBOT_SECRET_KEY`, and the keys in `WERBOT_SECRET_KEY_PREVIOUS` if there
 
 1. Read the release notes.
 2. Make a [backup](#backup).
-3. Set the new tag in `.env`: `WERBOT_VERSION=v1.3.0`.
+3. Set the new tag in `.env`: `WERBOT_VERSION=v1.3.1`.
 4. Run:
 
 ```sh
@@ -304,7 +304,7 @@ docker compose stop werbot
 docker compose exec -T postgres pg_dump -U werbot -Fc werbot > werbot-$(date +%F).dump
 docker run --rm -v werbot_werbot-data:/data -v "$PWD":/backup busybox \
   tar -czf /backup/werbot-data-$(date +%F).tar.gz -C /data .
-# set WERBOT_VERSION=v1.3.0 in .env (v1.2.0 first if you run standalone gateways, see step 3)
+# set WERBOT_VERSION=v1.3.1 in .env (v1.2.0 first if you run standalone gateways, see step 3)
 docker compose pull && docker compose up -d --wait
 ```
 
@@ -375,13 +375,14 @@ It leaves out, without a count, recordings without a signed end (those that stil
   "checked": 3,
   "verified": 2,
   "skipped_own_storage": 1,
+  "end_unknown": 1,
   "failed": [
     {"org_id": "0190a8e2-7c3b-7def-8123-456789abcd00", "session_id": "0190a8e2-7c3b-7def-8123-456789abcd01", "reason": "chain_mismatch"}
   ]
 }
 ```
 
-(The command prints it on one line.) `checked` is `verified` plus the length of `failed`. The `reason` is one of:
+(The command prints it on one line.) `checked` is `verified` plus the length of `failed`. `end_unknown` counts those of `checked` whose last part may be missing, because the gateway did not report the end of the session or could not keep the recording ([failure-modes.md](failure-modes.md#end-reasons)). A broken one can be among them. It does not change the exit code. The `reason` is one of:
 
 | Reason | Meaning |
 |---|---|

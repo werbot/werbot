@@ -3,24 +3,60 @@ package gateway
 import "time"
 
 // drain refuses new sessions, waits up to timeout for the running ones, cancels the
-// rest with gateway_shutdown and waits for their Run, then for the fronts that still
-// tell a client how its session ended; both waits together take up to flushTimeout.
-// Then it stops the pipeline, which closes the connections. The ends are in the
-// spool by then; serve waits for delivery.
-func (p *Pipeline) drain(timeout time.Duration) {
+// rest with gateway_shutdown and waits until they are on the disk, then for the fronts
+// that still tell a client how its session ended. Then it stops the pipeline, which
+// closes the connections. The ends are in the spool by then; serve waits for delivery
+// until the returned time, twice flushTimeout after the cancel.
+func (p *Pipeline) drain(timeout time.Duration) (limit time.Time) {
 	defer p.stopNow()
 	p.active.startDrain()
 	ended := waitFor(p.active.idle(), timeout)
-	deadline := time.Now().Add(p.flushTimeout)
+	start := time.Now()
+	limit = start.Add(2 * p.flushTimeout)
 	if !ended {
+		p.spool.Drain()
 		p.active.cancelAll(causeShutdown)
-		if !waitFor(p.active.idle(), p.flushTimeout) {
-			p.log.Error("drain: sessions did not end after cancel", "session_ids", p.active.ids())
-			return
+		if why := p.waitWritten(start, limit); why != "" {
+			p.log.Error("drain: sessions did not end after cancel", "session_ids", p.active.ids(), "cause", why)
+			p.saveStates(start) // only counts them: the time is for the sessions
+			return limit
 		}
 	}
-	if !waitFor(p.active.frontsIdle(), time.Until(deadline)) {
+	// a client has flushTimeout from the cancel on; a long write leaves it a second
+	wait := min(max(time.Until(start.Add(p.flushTimeout)), time.Second), time.Until(limit))
+	if !waitFor(p.active.frontsIdle(), wait) {
 		p.log.Warn("drain: a client did not take the end of its session in time")
+	}
+	p.saveStates(limit)
+	return limit
+}
+
+// saveStates brings the spool up to date for an older gateway, as far as limit allows.
+func (p *Pipeline) saveStates(limit time.Time) {
+	if left := p.spool.SaveStates(limit); left > 0 {
+		p.log.Warn("drain: no time left to write the state of recordings", "sessions", left)
+	}
+}
+
+// waitWritten waits for the sessions cancelled at start until limit, as long as one of
+// them ends or gets something on the disk every flushTimeout. why it gave up is empty
+// when all ended.
+func (p *Pipeline) waitWritten(start, limit time.Time) (why string) {
+	for last := start; ; {
+		if waitFor(p.active.idle(), min(time.Until(last.Add(p.flushTimeout)), time.Until(limit))) {
+			return ""
+		}
+		if !time.Now().Before(limit) {
+			return "time limit reached"
+		}
+		progress := p.spool.LastWrite()
+		if freed := p.active.lastFreed(); freed.After(progress) {
+			progress = freed
+		}
+		if !progress.After(last) {
+			return "no progress"
+		}
+		last = progress
 	}
 }
 

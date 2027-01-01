@@ -47,6 +47,12 @@ func TestRefusal(t *testing.T) {
 	assert.Equal(t, "gateway version 1.2 unsupported, minimum 1.3", refusal("1.2.0", "1.3.0"))
 }
 
+func TestPredatesRelay(t *testing.T) {
+	for in, want := range map[string]bool{"1.1.1": true, "1.2.0": true, "v1.2.9": true, "1.3.0": false, "v1.3.1": false, "1.10.0": false, "2.0.0": false} {
+		assert.Equal(t, want, predatesRelay(in), in)
+	}
+}
+
 // TestStatusOfRank: the expected status of each rank is what the real policy
 // of a 1.3 server says about a 1.2 (N-1) and a 1.1 (N-2) gateway (Ruling T2-a).
 func TestStatusOfRank(t *testing.T) {

@@ -242,6 +242,8 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make bench-hot
+        env:
+          HOT_RUNNER: github # wider budgets of TestHotPathInOrg and TestHotPathMaskJSON
 
   # row-level security: the catalog check of every table and partition and
   # the negative tests of the policies (stage 42)
@@ -699,6 +701,7 @@ jobs:
           docker compose config -q
           docker compose -f docker-compose.gateway.yaml config -q
           docker compose -f docker-compose.cluster.yaml --profile gateways config -q
+          sh ../scripts/pull.sh docker compose -f docker-compose.cluster.yaml pull lb
           docker compose -f docker-compose.cluster.yaml run --rm --no-deps lb nginx -t
           docker compose -f docker-compose.yaml -f demo/docker-compose.yaml config -q
           bash -n demo/demo.sh

@@ -107,14 +107,15 @@ func (h *SessionHandler) VerifyRecording(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, err
 	}
-	if _, err := h.svc.GetSession(ctx, p, id); err != nil {
+	s, err := h.svc.GetSession(ctx, p, id)
+	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	v, err := h.rec.Verify(ctx, p, id)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.VerifyRecordingResponse{Verified: v.Verified, Reason: v.Reason}), nil
+	return connect.NewResponse(&werbotv1.VerifyRecordingResponse{Verified: v.Verified, Reason: v.Reason, EndUnknown: s.EndUnknown}), nil
 }
 
 // TerminateSession asks the gateway serving a session to end it and answers whether it has.
@@ -221,7 +222,7 @@ func toProto(s Summary) *werbotv1.Session {
 		ClientIp: s.ClientIP.String(), StartedAt: timestamppb.New(s.StartedAt), EndReason: s.EndReason,
 		Kind: s.Kind, Target: s.Target, Command: s.Command, Front: s.Front, Live: s.Live, Classes: s.Classes, Paths: s.Paths, BytesUp: s.BytesUp, BytesDown: s.BytesDown,
 		DatagramsUp: s.DatagramsUp, DatagramsDown: s.DatagramsDown, Queries: s.Queries, RecordFormat: s.RecordFormat,
-		Recording:        &werbotv1.Recording{Chunks: int32(s.Chunks), Bytes: s.Bytes, Finished: s.Finished, Incomplete: s.Incomplete}, //nolint:gosec // chunk count is small
+		Recording:        &werbotv1.Recording{Chunks: int32(s.Chunks), Bytes: s.Bytes, Finished: s.Finished, Incomplete: s.Incomplete, EndUnknown: s.EndUnknown}, //nolint:gosec // chunk count is small
 		SupportRequestId: idString(s.SupportRequestID), GatewayAway: s.GatewayAway, EndRequested: s.EndRequested,
 	}
 	if s.EndedAt != nil {

@@ -89,6 +89,7 @@ func (s logSink) Input(p []byte)  { s.log.add("in:" + string(p)) }
 func (logSink) Resize(int, int)   {}
 func (s logSink) Marker(m string) { s.log.add("m:" + m) }
 func (logSink) Event(any) error   { return nil }
+func (logSink) Flush() error      { return nil }
 func (s logSink) Close(context.Context) error {
 	ev := "close-before-end"
 	if s.ended() {

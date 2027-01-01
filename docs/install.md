@@ -7,7 +7,7 @@ Werbot ships as a Docker image (`ghcr.io/werbot/werbot`) and as release archives
 You need Docker with Compose v2. Run in an empty directory:
 
 ```sh
-export WERBOT_VERSION=v1.3.0
+export WERBOT_VERSION=v1.3.1
 mkdir werbot && cd werbot
 curl -fsSLO https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/docker-compose.yaml
 curl -fsSL https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/.env.example -o .env
@@ -34,7 +34,7 @@ What runs (project `werbot`):
 
 - `docker compose config` and `up` refuse an empty `WERBOT_VERSION`, `WERBOT_SECRET_KEY` or `POSTGRES_PASSWORD` and name the generate command.
 - Keep `.env` and a copy of `WERBOT_SECRET_KEY`: it decrypts stored credentials, and a backup is useless without it ([upgrading.md](upgrading.md#backup)).
-- The `werbot` service stops within `stop_grace_period: 90s`: the built-in gateway drains its sessions (`WERBOT_GATEWAY_DRAIN_TIMEOUT`, `30s`, plus up to 20 s for sessions that ignore the drain), then the relay, the HTTP servers and the job queue stop (up to 33 s).
+- The `werbot` service stops within `stop_grace_period: 90s`: the built-in gateway drains its sessions (`WERBOT_GATEWAY_DRAIN_TIMEOUT`, `30s`, plus up to 20 s to write the rest of the recordings and to deliver the session ends), then the relay, the HTTP servers and the job queue stop (up to 33 s).
 - The image is public and needs no login. If `docker compose up` fails with `denied` from `ghcr.io`, Docker sends a stale stored login: run `docker logout ghcr.io` and retry.
 - `up` does not renew an image that this host already has. If the log of `werbot` says `PostgreSQL 18.6 is too old`, run `docker compose pull postgres` and `docker compose up -d --wait`.
 - Pin `WERBOT_VERSION` to a release tag. Upgrades: [upgrading.md](upgrading.md#upgrade-with-docker-compose).
@@ -79,21 +79,21 @@ Release archives, the version has no `v`:
 | `werbot_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) | `werbot`, the client for people, CI and SSH hosts (`werbot host`) | `linux`, `darwin` (`amd64`, `arm64`), `windows` |
 | `werbot-server_<version>_<os>_<arch>.tar.gz` | `werbot-server`, the server, the gateway and the web UI | `linux`, `darwin` (`amd64`, `arm64`) |
 
-For example `werbot-server_1.3.0_linux_amd64.tar.gz`. `werbot-server` is supported on Linux and macOS only; the `werbot` client runs on Linux, macOS and Windows. On Windows only `werbot connect` is supported ([connect.md](connect.md)).
+For example `werbot-server_1.3.1_linux_amd64.tar.gz`. `werbot-server` is supported on Linux and macOS only; the `werbot` client runs on Linux, macOS and Windows. On Windows only `werbot connect` is supported ([connect.md](connect.md)).
 
 1. From the [releases page](https://github.com/werbot/werbot/releases) download the archive for your platform, `checksums.txt` and `checksums.txt.sigstore.json`.
 2. Verify them: [security.md](security.md#verifying-releases).
 3. Unpack and install. Server:
 
    ```sh
-   tar -xzf werbot-server_1.3.0_linux_amd64.tar.gz werbot-server
+   tar -xzf werbot-server_1.3.1_linux_amd64.tar.gz werbot-server
    sudo install -m 0755 werbot-server /usr/local/bin/werbot-server
    ```
 
    Client:
 
    ```sh
-   tar -xzf werbot_1.3.0_linux_amd64.tar.gz werbot
+   tar -xzf werbot_1.3.1_linux_amd64.tar.gz werbot
    sudo install -m 0755 werbot /usr/local/bin/werbot
    ```
 

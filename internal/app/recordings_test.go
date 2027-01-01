@@ -119,11 +119,11 @@ func TestRecordingsVerify(t *testing.T) {
 	good := g.recording(t, b, 2*time.Hour)
 	out, errOut, err := g.run(t, "--json")
 	require.NoError(t, err)
-	assert.Equal(t, `{"checked":2,"verified":2,"skipped_own_storage":0,"failed":[]}`+"\n", out)
+	assert.Equal(t, `{"checked":2,"verified":2,"skipped_own_storage":0,"end_unknown":0,"failed":[]}`+"\n", out)
 	assert.Empty(t, errOut)
 	out, _, err = g.run(t)
 	require.NoError(t, err)
-	assert.Equal(t, "checked 2, verified 2, broken 0, not checked in own storage 0\n", out)
+	assert.Equal(t, "checked 2, verified 2, broken 0, not checked in own storage 0, end unknown 0\n", out)
 
 	changed, missing, unsigned, elsewhere := g.recording(t, b, 3*time.Hour), g.recording(t, a, 4*time.Hour), g.recording(t, a, 5*time.Hour), g.recording(t, a, 6*time.Hour)
 	file := g.objects(t, changed)[1]
@@ -143,13 +143,13 @@ func TestRecordingsVerify(t *testing.T) {
 	failure := func(f dbtest.Fixture, sid uuid.UUID, reason string) string {
 		return fmt.Sprintf(`{"org_id":"%s","session_id":"%s","reason":"%s"}`, f.OrgID, sid, reason)
 	}
-	assert.Equal(t, `{"checked":6,"verified":2,"skipped_own_storage":1,"failed":[`+strings.Join([]string{failure(b, changed, "chain_mismatch"),
+	assert.Equal(t, `{"checked":6,"verified":2,"skipped_own_storage":1,"end_unknown":0,"failed":[`+strings.Join([]string{failure(b, changed, "chain_mismatch"),
 		failure(a, missing, "chunk_missing"), failure(a, unsigned, "signature_invalid"), failure(a, elsewhere, "unavailable")}, ",")+"]}\n", out)
 	assert.Contains(t, errOut, elsewhere.String(), "the cause of unavailable")
 	assert.NotContains(t, errOut, good.String())
 	out, _, err = g.run(t)
 	require.Error(t, err)
-	assert.Contains(t, out, fmt.Sprintf("checked 6, verified 2, broken 4, not checked in own storage 1\nbroken: organization %s, session %s: chain_mismatch\n", b.OrgID, changed))
+	assert.Contains(t, out, fmt.Sprintf("checked 6, verified 2, broken 4, not checked in own storage 1, end unknown 0\nbroken: organization %s, session %s: chain_mismatch\n", b.OrgID, changed))
 	r, err := g.report(t, "--limit", "1")
 	require.NoError(t, err, "the own bucket is the newest and takes no place of the limit")
 	assert.Equal(t, verifyReport{Checked: 1, Verified: 1, SkippedOwnStorage: 1, Failed: []verifyFailure{}}, r)
@@ -157,21 +157,47 @@ func TestRecordingsVerify(t *testing.T) {
 }
 
 // TestVerifyReportCheck: a recording deleted since it was listed counts
-// nowhere, and a stop of the command is not a broken recording.
+// nowhere, a session that cannot be read is an unavailable recording and not the end of
+// the command, and a stop of the command is not a broken recording.
 func TestVerifyReportCheck(t *testing.T) {
 	t.Parallel()
 	g := newVerifyRig(t)
 	a := dbtest.Seed(t, g.pool)
 	good := g.recording(t, a, time.Hour)
 	var v verifyReport
-	require.NoError(t, v.check(t.Context(), g.rec, verifyFailure{OrgID: a.OrgID, SessionID: uuid.New()}, slog.Default()))
+	svc := session.New(g.pool)
+	require.NoError(t, v.check(t.Context(), svc, g.rec, verifyFailure{OrgID: a.OrgID, SessionID: uuid.New()}, slog.Default()))
 	assert.Equal(t, verifyReport{}, v)
+	closed, err := pgxpool.NewWithConfig(t.Context(), g.pool.Config())
+	require.NoError(t, err)
+	closed.Close()
+	var unread verifyReport
+	require.NoError(t, unread.check(t.Context(), session.New(closed), g.rec, verifyFailure{OrgID: a.OrgID, SessionID: good}, slog.Default()))
+	assert.Equal(t, verifyReport{Checked: 1, Failed: []verifyFailure{{a.OrgID, good, "unavailable"}}}, unread)
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
-	require.ErrorIs(t, v.check(stopped, g.rec, verifyFailure{OrgID: a.OrgID, SessionID: good}, slog.Default()), context.Canceled)
+	require.ErrorIs(t, v.check(stopped, svc, g.rec, verifyFailure{OrgID: a.OrgID, SessionID: good}, slog.Default()), context.Canceled)
 	assert.Equal(t, verifyReport{}, v)
-	require.NoError(t, v.check(t.Context(), g.rec, verifyFailure{OrgID: a.OrgID, SessionID: good}, slog.Default()))
+	require.NoError(t, v.check(t.Context(), svc, g.rec, verifyFailure{OrgID: a.OrgID, SessionID: good}, slog.Default()))
 	assert.Equal(t, verifyReport{Checked: 1, Verified: 1}, v)
+}
+
+// TestRecordingsVerifyEndUnknown: a good recording whose gateway never reported the end, or
+// could not keep it, is counted on its own, and the command succeeds.
+func TestRecordingsVerifyEndUnknown(t *testing.T) {
+	t.Parallel()
+	g := newVerifyRig(t)
+	a := dbtest.Seed(t, g.pool)
+	g.recording(t, a, time.Hour)
+	for _, reason := range []string{"gateway_lost", "recording_unavailable"} {
+		g.exec(t, "UPDATE session SET ended_at = now(), end_reason = $2 WHERE id = $1", g.recording(t, a, 2*time.Hour), reason)
+	}
+	r, err := g.report(t)
+	require.NoError(t, err)
+	assert.Equal(t, verifyReport{Checked: 3, Verified: 3, EndUnknown: 2, Failed: []verifyFailure{}}, r)
+	out, _, err := g.run(t)
+	require.NoError(t, err)
+	assert.Equal(t, "checked 3, verified 3, broken 0, not checked in own storage 0, end unknown 2\n", out)
 }
 
 // TestRecordingsVerifyChoice: the newest first, --since by the beginning of

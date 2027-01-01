@@ -2,7 +2,7 @@
 # Setup: docs/scaling.md#cluster-example. Run it and the test/cluster stand one at a time.
 name: werbot-cluster
 
-x-image: &image ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.3.0}
+x-image: &image ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.3.1}
 
 x-logging: &logging
   driver: json-file
@@ -14,7 +14,7 @@ x-gateway: &gateway
   command: ["gateway", "--insecure-enroll"]
   profiles: ["gateways"]
   restart: unless-stopped
-  stop_grace_period: 60s # gateway drain (30s) + 20s for the sessions + 10s margin
+  stop_grace_period: 60s # gateway drain (30s) + 20s to write recordings and deliver the ends + 10s margin
   ulimits: { nofile: 65536 } # >= 4 x WERBOT_GATEWAY_MAX_SESSIONS
   logging: *logging
   networks: [edge]

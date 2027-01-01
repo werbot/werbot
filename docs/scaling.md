@@ -77,7 +77,7 @@ The balancer also needs enough file descriptors for the sessions it relays (the 
 
 Connect directly, or through PgBouncer in **session mode** only: transaction and statement mode break `LISTEN` and River.
 
-- Roles and row-level security: [database-roles.md](database-roles.md). A transaction switches its role and sets its organization in the round trip of its `BEGIN`, so row-level security adds no round trip and no connection. The overhead budget is 50 µs at p99 over a plain `BEGIN` (`TestHotPathInOrg`, 5000 pairs, best of 3); `make bench-hot` checks it.
+- Roles and row-level security: [database-roles.md](database-roles.md). A transaction switches its role and sets its organization in the round trip of its `BEGIN`, so row-level security adds no round trip and no connection. The overhead budget is 50 µs at p99 over a plain `BEGIN` (`TestHotPathInOrg`, 5000 pairs, best of 3), measured on our own server with `make bench-hot`. CI has a wider limit: see [development.md](development.md#benchmarks-and-fuzzing).
 - Pool size per replica: `pool_max_conns` in `WERBOT_DATABASE_URL`.
 - Connection budget: `replicas × (pool_max_conns + 6) ≤ max_connections` (the 6 are the `LISTEN` connection, the start-up work, up to 2 connections that read [organization keys](organization-data.md#keys) and up to 2 for an Enterprise module that stores something while an access request waits for it, such as a new token of Jira). Example: 3 × (20 + 6) = 78 ≤ 100.
 - Default and size of the pool: without `pool_max_conns` a replica has as many connections as it has CPUs, and at least 4. Set it to at least 10, and to 20 or more with Enterprise modules that ask a vendor (ITSM, on-call). The Compose files in `deploy/` set 20.
@@ -146,7 +146,7 @@ The server bounds how many API requests it takes and, where organizations have p
 
 The file system (`WERBOT_DATA_DIR/recordings`, used while `WERBOT_RECORDINGS_S3_BUCKET` is empty) is for one server replica or a ReadWriteMany volume. With more than one replica use S3-compatible storage (AWS S3, R2, SeaweedFS) through `WERBOT_RECORDINGS_S3_*`. Otherwise chunks of one session land on different nodes and `Verify` reports `chunk_missing`. Before you change from one bucket or directory to another, copy the objects there and read [configuration.md](configuration.md#session-recordings).
 
-An unreachable S3 does not drop sessions: chunks wait in the gateway spool and upload later.
+An unreachable S3 does not drop sessions at once: chunks wait in the gateway spool and upload later. A session with 64 MiB unsent ends ([long transfers](gateway.md#long-transfers)).
 
 The access key of the bucket needs `s3:PutObject`, `s3:GetObject`, `s3:GetObjectVersion`, `s3:DeleteObject`, `s3:DeleteObjectVersion`, `s3:ListBucket`, `s3:ListBucketVersions`, `s3:GetBucketVersioning`, `s3:GetBucketObjectLockConfiguration`, `s3:GetObjectRetention`, `s3:GetObjectLegalHold` and `s3:AbortMultipartUpload`. Without the lock configuration no organization can be deleted, and without the listings no [purge](organization-data.md#delete-the-organization) begins. WORM rules of Werbot Enterprise need [more](https://docs.werbot.com/enterprise/worm/). Name the storage the same way on every server: same endpoint and bucket, or the same directory.
 
@@ -314,6 +314,7 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_gateway_query_overhead_seconds{type}` | gateway | Time the gateway adds to one checked operation: a database query, an `mcp` tool call, an SFTP operation (histogram; `type` is the resource type). |
 | `werbot_gateway_sessions_active` | gateway | Sessions holding a `WERBOT_GATEWAY_MAX_SESSIONS` slot (gauge). |
 | `werbot_gateway_sessions_rejected_total{reason}` | gateway | Refused new sessions; `reason` is `busy`, `user_limit`, `spool_full` or `not_ready`. |
+| `werbot_gateway_module_updates_stuck` | gateway | 1 while an Enterprise module has not finished its work on the last policy snapshot after 6 seconds, else 0 (gauge). New sessions are refused, and running ones stay open on this gateway when their access is revoked or somebody ends them by hand, until the module finishes or the gateway is restarted. Restart it at once. `/readyz` stays 200, so alert on this metric ([gateway.md](gateway.md#enterprise-modules)). |
 | `werbot_gateway_ssh_window_bytes` | gateway | Estimated unread SSH channel-window memory charged across all connections (gauge). |
 | `werbot_gateway_ssh_window_refused_total` | gateway | SSH holders evicted because the window budget was full. |
 | `werbot_gateway_ssh_logins_refused_total` | gateway | SSH connections refused because too many sign-ins were not finished ([gateway.md](gateway.md#readiness-shutdown-and-limits)). |

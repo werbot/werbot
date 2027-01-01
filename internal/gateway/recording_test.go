@@ -172,7 +172,7 @@ func TestEndReasonFallback(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	a.add(id, &tracked{})
-	a.bind(id, cancel)
+	a.bind(ctx, id, cancel)
 	a.Terminate(id, recorder.EndReasonRecordingUnavailable)
 	require.Equal(t, "recording_unavailable", endReason(ctx, context.Canceled))
 }

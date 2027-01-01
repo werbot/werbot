@@ -32,12 +32,9 @@ func (*childConn) Kinds() []Kind  { return []Kind{KindExec, KindTerminal} }
 // Serve ends with the error of end. A child that is cut (ctx) has answerGrace
 // for that; without it the child ends all the same.
 func (c *childConn) Serve(ctx context.Context, s *Session) error {
-	cctx, cut := context.WithCancelCause(context.WithoutCancel(ctx))
-	context.AfterFunc(ctx, func() { // Run ends ctx in any case
-		if cause := context.Cause(ctx); !errors.Is(cause, errServed) {
-			cut(cause)
-		}
-	})
+	own, cut := context.WithCancelCause(context.WithoutCancel(ctx))
+	cctx := childContext{Context: own, run: ctx, cut: cut}
+	context.AfterFunc(ctx, cctx.follow) // Run ends ctx in any case
 	view, over := childView(ctx, s)
 	defer over() // before Run flushes the mask and the filter
 	c.opened <- childOpened{WithActivity(cctx, c.touch), view}
@@ -51,6 +48,30 @@ func (c *childConn) Serve(ctx context.Context, s *Session) error {
 		return err
 	case <-time.After(answerGrace):
 		return nil
+	}
+}
+
+// childContext is the context a child has for its caller: it ends with run, the context
+// of Run, but not because the child was served. Its Done follows on a goroutine of its
+// own, and dialWithin breaks the connections of the child on another one. So Err, and
+// with it context.Cause, asks run itself: a caller that sees its connection break finds
+// out that the session ended, whichever goroutine was first, and does not blame the
+// target.
+type childContext struct {
+	context.Context
+	run context.Context
+	cut context.CancelCauseFunc // of Context
+}
+
+func (c childContext) Err() error {
+	c.follow()
+	return c.Context.Err()
+}
+
+// follow ends c if run has ended early.
+func (c childContext) follow() {
+	if cause := context.Cause(c.run); cause != nil && !errors.Is(cause, errServed) {
+		c.cut(cause)
 	}
 }
 

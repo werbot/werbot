@@ -17,6 +17,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/test/internal/imagepull"
 	"github.com/werbot/werbot/test/internal/p3stand"
 )
 
@@ -80,6 +81,13 @@ func (s *Stand) ComposeIn(ctx context.Context, stdin string, args ...string) (st
 		return string(out), fmt.Errorf("docker compose %s: %w\n%s", strings.Join(args, " "), err, stderr.String())
 	}
 	return string(out), nil
+}
+
+// pull pulls the images of the services, all enabled ones when none is named, with
+// the retry of scripts/pull.sh.
+func (s *Stand) pull(ctx context.Context, services ...string) error {
+	cmd := s.command(ctx, nil, append([]string{"pull"}, services...))
+	return imagepull.Run(ctx, cmd.Env, cmd.Args...)
 }
 
 // command is docker compose args on both compose files of the stand (the

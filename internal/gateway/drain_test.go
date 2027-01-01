@@ -37,7 +37,13 @@ func timed(ctx context.Context, s *Session) error {
 // newTimedEnv is a pipeline env whose resource "srv" (ssh) is timed.
 func newTimedEnv(t *testing.T) *pipeEnv {
 	t.Helper()
-	withSSHConnector(t, timed)
+	return newSSHServeEnv(t, timed)
+}
+
+// newSSHServeEnv is a pipeline env whose resource "srv" (ssh) runs serve.
+func newSSHServeEnv(t *testing.T, serve func(context.Context, *Session) error) *pipeEnv {
+	t.Helper()
+	withSSHConnector(t, serve)
 	e := newPipeEnv(t, 10)
 	e.m["rsrv"] = uuid.New()
 	e.f.setPolicy(sftpPolicy(t, e.m, "v1", sftpSSHPolicies))

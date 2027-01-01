@@ -40,7 +40,7 @@ func TestRunEndReasons(t *testing.T) {
 			require.Eventually(t, func() bool { return !e.inHeartbeat(s.ID) }, 2*time.Second, 5*time.Millisecond)
 			require.Equal(t, []string{tc.want}, e.f.endsOf(s.ID), "exactly one EndSession")
 			e.f.with(func(f *fakeControl) {
-				require.ElementsMatch(t, []string{"end:" + tc.want, "close"}, f.events, "the end is spooled before Recording.Close")
+				require.ElementsMatch(t, []string{"flush", "end:" + tc.want, "close"}, f.events, "the end is spooled after Recording.Flush, before Close")
 			})
 		})
 	}

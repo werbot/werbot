@@ -53,6 +53,7 @@ func (r *spyRec) Resize(c, w int) {
 	r.resizes = append(r.resizes, [2]int{c, w})
 	r.mu.Unlock()
 }
+func (*spyRec) Flush() error                { return nil }
 func (*spyRec) Close(context.Context) error { return nil }
 
 func (r *spyRec) output() string { r.mu.Lock(); defer r.mu.Unlock(); return r.out.String() }

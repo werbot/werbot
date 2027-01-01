@@ -104,6 +104,11 @@ func enrollTOTP(t testing.TB, e Env, confirm bool) string {
 	require.NoError(t, err)
 	secret := res.Msg.GetSecret()
 	if confirm {
+		// The code of the previous step is refused once the next step begins: not in the last 3
+		// seconds of one.
+		if left := 30 - time.Now().Unix()%30; left <= 3 {
+			time.Sleep(time.Duration(left) * time.Second)
+		}
 		_, err = c.ConfirmTOTP(t.Context(), connect.NewRequest(&werbotv1.ConfirmTOTPRequest{Code: totpCode(t, secret, -1)}))
 		require.NoError(t, err)
 	}

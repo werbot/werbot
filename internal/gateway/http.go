@@ -8,6 +8,9 @@ import (
 
 // newHTTPHandler serves /readyz (200 "ok" only while the tunnel is up with a
 // snapshot, a slot is free and no drain runs; else 503 with the reason) and /metrics.
+// While the modules hold up new sessions (Runtime.updatesStuck) a second line says
+// so: the status stays, as running sessions go on. It names no module, anyone may
+// read it.
 func newHTTPHandler(p *Pipeline, reg *metrics.Registry) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
@@ -16,6 +19,9 @@ func newHTTPHandler(p *Pipeline, reg *metrics.Registry) http.Handler {
 			return
 		}
 		_, _ = w.Write([]byte("ok"))
+		if p.cfg.Runtime.updatesStuck() {
+			_, _ = w.Write([]byte("\nmodule updates stuck, new sessions are refused\n"))
+		}
 	})
 	mux.Handle("GET /metrics", reg.Handler())
 	return mux

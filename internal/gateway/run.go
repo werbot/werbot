@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -75,9 +76,9 @@ func listenWS(cfg Config) (net.Listener, error) {
 // off) until ctx ends, a listener fails or the tunnel stops for good (expired
 // certificate). Session ends and recordings go through the spool in DataDir/spool. On
 // stop it drains: new sessions are refused at once, running ones get
-// cfg.DrainTimeout, and the spool gets up to 10s to deliver their ends; what is left
-// stays on disk for the next start. The tunnel error, if any, is returned after the
-// drain.
+// cfg.DrainTimeout, and writing the rest to the spool and delivering the ends get up
+// to 20s together; what is left stays on disk for the next start. The tunnel error, if
+// any, is returned after the drain.
 func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn, httpsLn net.Listener, logger *slog.Logger) error {
 	defer closeAll(sshLn, httpLn, wsLn, httpsLn) // closed twice on the normal path
 	if cfg.Metrics == nil {
@@ -95,14 +96,14 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn, httpsLn net.Lis
 	cfg.Runtime.bind(tc)
 	// Gauge, not GaugeFunc: the embedded gateway runs serve again on the same registry
 	gauge := cfg.Metrics.Gauge("werbot_gateway_spool_bytes", "Unsent recording bytes in the gateway spool.")
-	sp, err := recorder.OpenSpool(filepath.Join(cfg.DataDir, "spool"), tc, recorder.SpoolOptions{Gauge: gauge, Metrics: cfg.Metrics}, logger)
+	sp, err := recorder.OpenSpool(filepath.Join(cfg.DataDir, "spool"), tc, recorder.SpoolOptions{Max: cmp.Or(cfg.SpoolMax, DefaultSpoolMax), Gauge: gauge, Metrics: cfg.Metrics}, logger)
 	if err != nil {
 		return err
 	}
 	var p *Pipeline
 	if cfg.Recording == nil { // tests bring their own
 		cfg.Recording = func(id uuid.UUID, cols, rows int, format string) RecordingSink { // called by Pipeline.Open, after p is set
-			return recorder.New(id, cols, rows, sp, recorder.Options{Terminate: p.active.Terminate, Logger: logger, Format: format})
+			return p.spoolRecording(id, cols, rows, format)
 		}
 	}
 	p = newPipeline(tc, cfg, logger)
@@ -154,6 +155,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn, httpsLn net.Lis
 	frontCtx, stopFront := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopFront()
 	drained := make(chan struct{})
+	var limit time.Time // of the delivery; read after drained
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -162,7 +164,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn, httpsLn net.Lis
 		}
 		p.active.startDrain()
 		stopFront()
-		p.drain(cfg.DrainTimeout)
+		limit = p.drain(cfg.DrainTimeout)
 		close(drained)
 	}()
 	logger.Info("gateway: serving", "ssh_addr", sshLn.Addr().String(), "instance_id", st.InstanceID)
@@ -178,7 +180,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn, httpsLn net.Lis
 	select {
 	case <-tunnelDone: // the tunnel stopped for good: nothing gets through
 	default:
-		waitEnds(sp, p.flushTimeout)
+		p.waitEnds(limit)
 	}
 	stopSpool()
 	<-spoolDone
@@ -226,12 +228,13 @@ func closeAll(lns ...net.Listener) {
 	}
 }
 
-// waitEnds waits up to d for the spool to deliver every pending session end.
-func waitEnds(sp *recorder.Spool, d time.Duration) {
-	deadline := time.Now().Add(d)
+// waitEnds waits up to flushTimeout, but not after limit, for the spool to deliver every
+// pending session end.
+func (p *Pipeline) waitEnds(limit time.Time) {
+	deadline := time.Now().Add(min(time.Until(limit), p.flushTimeout))
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
-	for len(sp.PendingEnds()) > 0 && time.Now().Before(deadline) {
+	for len(p.spool.PendingEnds()) > 0 && time.Now().Before(deadline) {
 		<-tick.C
 	}
 }

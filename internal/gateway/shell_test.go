@@ -270,3 +270,31 @@ func TestSweeperRevokesPTYExecOnTerminalRule(t *testing.T) {
 		require.Empty(t, e.endedWith(exec.ID), "an exec without a PTY takes only the exec checks")
 	})
 }
+
+// A rule that refuses the shell while the server starts it is told as such, as
+// it is before the start. Without the access to the resource the user reads no
+// more than that; a raw shell under a new console rule opens at the next try.
+func TestShellDeniedAfterStart(t *testing.T) {
+	const deny = `
+@id("terminal:d")
+forbid (principal, action in [Werbot::Action::"consoley.shell"], resource);`
+	for name, tc := range map[string]struct {
+		before, after, command string
+		want                   error
+	}{
+		"shell":            {"", deny, "", ErrShellDenied},
+		"console":          {consoleOn("rc"), deny, "", ErrShellDenied},
+		"with a command":   {"", deny, "ls", ErrShellDenied},
+		"no access":        {"", deny + `forbid (principal, action, resource);`, "", ErrDenied},
+		"console from now": {"", consoleOn("rc"), "", ErrDenied},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := pathsPipeEnv(t, ids{}, pathsPolicies+tc.before)
+			e.f.onStart = func(context.Context) { e.f.setPolicy(pathsPolicy(t, e.m, "v2", pathsPolicies+tc.after)) }
+			_, err := e.p.Open(t.Context(), e.cmdReq("c", KindTerminal, tc.command))
+			require.Equal(t, tc.want, err)
+			require.Equal(t, "access_revoked", e.onlyEnd(t).reason)
+			require.Zero(t, e.p.active.used(), "the slot is free")
+		})
+	}
+}

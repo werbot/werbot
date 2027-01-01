@@ -15,10 +15,8 @@ import (
 	"github.com/werbot/werbot/internal/connector/site/presets"
 	"github.com/werbot/werbot/internal/gateway/dbproxy/hotpath"
 	"github.com/werbot/werbot/internal/gateway/mask"
+	"github.com/werbot/werbot/internal/platform/hotbudget"
 )
-
-// maskBudget is the time MaskJSON may take for an answer of 16 KiB (D §17).
-const maskBudget = 150 * time.Microsecond
 
 var testPaths = []string{"**.root_password", "server.password", "items.*.token"}
 
@@ -181,12 +179,13 @@ func TestHotPathMaskJSON(t *testing.T) {
 		t.Skip("set HOT_BUDGET=1 to measure the hot-path budgets (make bench-hot)")
 	}
 	body, paths := serverList(16<<10), hetznerPaths(t)
+	budget := hotbudget.MaskJSON.Limit(t)
 	hotpath.BestOf(t, func() (bool, string) {
 		d := time.Duration(testing.Benchmark(func(b *testing.B) {
 			for b.Loop() {
 				MaskJSON(body, paths)
 			}
 		}).NsPerOp())
-		return d <= maskBudget, fmt.Sprintf("16 KiB in %v (budget %v)", d, maskBudget)
+		return d <= budget, fmt.Sprintf("16 KiB in %v (budget %v)", d, budget)
 	})
 }

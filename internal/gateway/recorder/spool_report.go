@@ -18,7 +18,7 @@ import (
 const (
 	reportsDir = "reports"
 	reportExt  = ".json"
-	// maxReportFailures is how many consecutive passes of a report may fail
+	// maxReportFailures is how many consecutive retries of a report may fail
 	// (the server reachable, not refusing) before it moves to rejected/: a
 	// report that never goes through must not hold back the later ones nor
 	// keep its bytes in Total.
@@ -38,33 +38,37 @@ type spooledReport struct {
 }
 
 // Report spools the module call method(payload): it is delivered once, in
-// Report order, before the session ends of the same pass. An error means it
+// Report order, before the session ends of the same round. An error means it
 // is not stored.
 func (s *Spool) Report(method string, payload []byte) error {
 	b, err := json.Marshal(report{Method: method, Payload: payload})
 	if err != nil {
 		return err
 	}
-	s.writers.Lock()
-	defer s.writers.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.shut {
-		return errShutdown
-	}
-	if len(s.reports) == 0 {
-		if err := s.mkdirReports(); err != nil {
-			return err
+	name, first := path.Join(reportsDir, fmt.Sprintf("%016d%s", s.reportSeq, reportExt)), len(s.reports) == 0
+	s.reportSeq++ // reports written at once: any order; a later one has a later seq
+	s.mu.Unlock()
+	err = s.onDisk(func() error {
+		if first {
+			if err := s.mkdirReports(); err != nil {
+				return err
+			}
 		}
-	}
-	name := path.Join(reportsDir, fmt.Sprintf("%016d%s", s.reportSeq, reportExt))
-	if err := s.write(name, b); err != nil {
+		return s.create(name, b)
+	})
+	if err != nil {
 		return err
 	}
-	s.reportSeq++
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.reports = append(s.reports, spooledReport{name: name, size: int64(len(b))})
 	s.addTotal(int64(len(b)))
 	s.notify()
+	select {
+	case s.reported <- struct{}{}:
+	default:
+	}
 	return nil
 }
 
@@ -100,7 +104,7 @@ func (s *Spool) restoreReports() {
 }
 
 // sendReports delivers the reports in order through ModuleCall. A refused
-// report, and one failing maxReportFailures passes in a row, moves to
+// report, and one failing maxReportFailures times in a row, moves to
 // rejected/reports; any other failure stops the delivery and is returned,
 // the report staying first in line. count is false for a try between two
 // chunks: many of them fit in a short server fault, so they do not count.
@@ -116,6 +120,7 @@ func (s *Spool) sendReports(ctx context.Context, count bool) error {
 		method, err := s.sendReport(ctx, r)
 		switch {
 		case err == nil:
+			s.answered()
 			s.reportDone(r)
 		case refused(err) || connect.CodeOf(err) == connect.CodeUnimplemented:
 			s.rejectReport(r, method, err)

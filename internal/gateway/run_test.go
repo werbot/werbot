@@ -218,8 +218,8 @@ func TestServeDrain(t *testing.T) {
 	}
 }
 
-// serve records every session through the spool: the end first, then the chunks
-// and FinishRecording; the spool size is exported.
+// serve records every session through the spool: the end and the chunks, then
+// FinishRecording; the spool size is exported.
 func TestServeRecordsSessions(t *testing.T) {
 	e := newServeEnv(t, time.Second)
 	s, _ := e.blocker(t)
@@ -234,8 +234,10 @@ func TestServeRecordsSessions(t *testing.T) {
 		require.Equal(t, "closed", f.ends[0].GetReason())
 		require.Equal(t, testSessionID.String(), f.rec.chunks[0].GetSessionId())
 		require.EqualValues(t, len(f.rec.chunks), f.rec.finishes[0].GetChunks())
-		want := append([]string{"end"}, slices.Repeat([]string{"chunk"}, len(f.rec.chunks))...)
-		require.Equal(t, append(want, "finish"), f.rec.order)
+		// the last chunk is on the disk before the end: either may go out first
+		sent, last := f.rec.order[:len(f.rec.order)-1], f.rec.order[len(f.rec.order)-1]
+		require.Equal(t, "finish", last)
+		require.ElementsMatch(t, append(slices.Repeat([]string{"chunk"}, len(f.rec.chunks)), "end"), sent)
 	})
 	resp, err := http.Get(e.httpURL + "/metrics") //nolint:noctx // test probe
 	require.NoError(t, err)

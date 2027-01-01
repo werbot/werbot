@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -150,6 +151,52 @@ func TestReleaseTimeoutBounded(t *testing.T) {
 		require.Contains(t, e.metrics(t), `werbot_gateway_credential_errors_total{feature="dynamic_db_users",op="release"} 1`)
 		require.Contains(t, e.log.String(), "credential release failed")
 	})
+}
+
+// TestReleaseBesideRecording: at a stop neither a release that hangs keeps the
+// rest of the recording from the disk nor a disk that hangs the release; the
+// end waits for both.
+func TestReleaseBesideRecording(t *testing.T) {
+	for name, tc := range map[string]struct{ release, disk time.Duration }{
+		"release hangs": {release: time.Minute},
+		"disk hangs":    {disk: time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var released atomic.Bool
+				is := dynIssuer("dynamic_db_users", "blocker")
+				is.release = func(ctx context.Context) error {
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(tc.release):
+						released.Store(true)
+						return nil
+					}
+				}
+				e := issuing(t, is)
+				e.f.with(func(f *fakeControl) { f.upErr = errDown }) // the end stays in the spool
+				recordTo(e.p, losingSpool{e.p.spool, func(int) error { time.Sleep(tc.disk); return nil }})
+				s := e.open(t, "blocker", KindExec)
+				go func() {
+					_ = e.p.Run(t.Context(), s, funcConn{typ: "blocker", kinds: []Kind{KindExec}, serve: func(ctx context.Context, s *Session) error {
+						<-ctx.Done()
+						time.Sleep(time.Second) // so that the recorder's own timer comes after the drain
+						s.Recording.Output([]byte("the last command"))
+						return ctx.Err()
+					}})
+				}()
+				synctest.Wait()
+
+				e.p.drain(0)
+				require.Equal(t, tc.disk == 0, e.p.spool.Pending(s.ID) > 0, "the recording is on the disk")
+				require.Equal(t, tc.release == 0, released.Load(), "the credential is released")
+				require.Empty(t, e.p.spool.PendingEnds(), "no end before both")
+				time.Sleep(time.Minute)
+				require.Equal(t, []uuid.UUID{s.ID}, e.p.spool.PendingEnds())
+			})
+		})
+	}
 }
 
 // TestIssuerNotOnQueryPath: a session answering 100 queries gets one

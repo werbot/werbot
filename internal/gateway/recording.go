@@ -17,6 +17,7 @@ type RecordingSink interface {
 	Resize(cols, rows int)
 	Marker(text string) // a console line as an asciicast "m" event
 	Event(v any) error  // one querylog line, v as JSON; an asciicast recording refuses it
+	Flush() error       // writes the rest and takes no more; an error: the recording is not whole
 	Close(ctx context.Context) error
 }
 
@@ -32,6 +33,7 @@ func (nopSink) Input([]byte)                {}
 func (nopSink) Resize(int, int)             {}
 func (nopSink) Marker(string)               {}
 func (nopSink) Event(any) error             { return nil }
+func (nopSink) Flush() error                { return nil }
 func (nopSink) Close(context.Context) error { return nil }
 
 // NopRecording discards everything; the default until recording ships.
@@ -79,4 +81,11 @@ func withQueries(r *recorder.SessionResult, rec RecordingSink) *recorder.Session
 	}
 	r.Queries = n
 	return r
+}
+
+// spoolRecording records a session to the spool. One that writes faster than its recording
+// can be uploaded waits for that until it ends.
+func (p *Pipeline) spoolRecording(id uuid.UUID, cols, rows int, format string) RecordingSink {
+	return recorder.New(id, cols, rows, p.spool, recorder.Options{Terminate: p.active.Terminate,
+		Wait: func(id uuid.UUID) { p.spool.Wait(id, p.active.over(id)) }, Logger: p.log, Format: format})
 }

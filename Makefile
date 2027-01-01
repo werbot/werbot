@@ -24,7 +24,11 @@ test-app:
 lint:
 	golangci-lint run ./...
 
+# the retry of every image pull: a stand pulls what it lacks before it starts, see scripts/pull.sh
+PULL = sh scripts/pull.sh
+
 dev-db:
+	$(PULL) docker compose -f deploy/docker-compose.test.yaml pull
 	docker compose -f deploy/docker-compose.test.yaml up -d --wait
 
 proto:
@@ -58,6 +62,8 @@ E2E_NETWORK = docker compose -p werbot-e2e -f deploy/e2e/docker-compose.yaml
 # the first `down` clears a stack left by a killed run
 e2e-network:
 	$(E2E_NETWORK) --profile gateway --profile vnet down -v
+	$(PULL) deploy/Dockerfile deploy/e2e/Dockerfile.vnet
+	$(PULL) $(E2E_NETWORK) pull postgres target router echo dns edge
 	CGO_ENABLED=0 GOOS=linux GOARCH=$$(docker version -f '{{.Server.Arch}}') go build -o deploy/e2e/.bin/echotarget ./internal/e2e/echotarget
 	CGO_ENABLED=0 GOOS=linux GOARCH=$$(docker version -f '{{.Server.Arch}}') go build -o deploy/e2e/.bin/werbot ./cmd/werbot
 	$(E2E_NETWORK) up -d --build --wait postgres server target router echo dns || { $(E2E_NETWORK) down -v; exit 1; }
@@ -69,6 +75,7 @@ KEYCLOAK = docker compose -f deploy/e2e/keycloak.yaml
 # always removed at the end
 e2e-sso:
 	$(KEYCLOAK) down -v --remove-orphans
+	$(PULL) $(KEYCLOAK) pull
 	$(KEYCLOAK) up -d --wait || { $(KEYCLOAK) down -v; exit 1; }
 	go test -race -count=1 -run Keycloak -v ./internal/app/ -args -keycloak=http://127.0.0.1:18180; rc=$$?; \
 	$(KEYCLOAK) down -v; exit $$rc
@@ -80,6 +87,8 @@ AUDIT_STAND = docker compose -p werbot-audit-export -f deploy/e2e/audit-export.y
 # the end, its logs printed on failure
 e2e-audit:
 	$(AUDIT_STAND) down -v --remove-orphans
+	$(PULL) deploy/e2e/audit-export/rsyslog.Dockerfile
+	$(PULL) $(AUDIT_STAND) pull
 	sh deploy/e2e/audit-export/gencerts.sh
 	$(AUDIT_STAND) up -d --build --wait || { $(AUDIT_STAND) logs --no-color; $(AUDIT_STAND) down -v; exit 1; }
 	go test -race -count=1 -run '^TestAuditExport' -v ./internal/app/ -args -audit-export=$(CURDIR)/deploy/e2e/audit-export; rc=$$?; \
@@ -95,6 +104,7 @@ VAULT_STAND = docker compose -p werbot-vault -f deploy/e2e/vault.yaml
 # printed on failure
 e2e-vault:
 	$(VAULT_STAND) down -v --remove-orphans
+	$(PULL) $(VAULT_STAND) pull
 	$(VAULT_STAND) up -d --wait || { $(VAULT_STAND) logs --no-color; $(VAULT_STAND) down -v; exit 1; }
 	go test -race -count=1 -run Integration -v ./internal/gateway/secrets/vault/ -args -openbao=http://127.0.0.1:18200 -vault=http://127.0.0.1:18201; rc=$$?; \
 	go test -race -count=1 -run '^TestE2EVault' -v ./internal/app/ -args -openbao=http://127.0.0.1:18200 || rc=1; \
@@ -108,6 +118,7 @@ S3LOCK_STAND = docker compose -p werbot-s3lock -f deploy/e2e/s3lock.yaml
 # stand is always removed with its volume, its logs printed on failure
 test-s3lock:
 	$(S3LOCK_STAND) down -v --remove-orphans
+	$(PULL) $(S3LOCK_STAND) pull
 	$(S3LOCK_STAND) up -d --wait || { $(S3LOCK_STAND) logs --no-color; $(S3LOCK_STAND) down -v; exit 1; }
 	WERBOT_TEST_S3LOCK=http://127.0.0.1:18333 go test -race -count=1 -run 'S3Lock|ObjectLock' -v ./internal/session/recstore/; rc=$$?; \
 	[ $$rc -eq 0 ] || $(S3LOCK_STAND) logs --no-color; \
@@ -133,6 +144,7 @@ CLUSTER_LOGS = $(CLUSTER) logs --no-color --timestamps
 CLUSTER_SHARD ?=
 e2e-cluster:
 	$(CLUSTER) down -v --remove-orphans
+	$(PULL) deploy/Dockerfile
 	docker build -f deploy/Dockerfile -t werbot:cluster .
 	run=$$(grep -h '^func Test[A-Za-z0-9_]*(t \*testing.T)' test/cluster/*.go | sed 's/^func \(Test[A-Za-z0-9_]*\).*/\1/' | sort | sh scripts/shard.sh $(CLUSTER_SHARD) | paste -sd'|' -); \
 	if [ -n "$(CLUSTER_SHARD)" ]; then [ -n "$$run" ] || { echo "no cluster tests in shard $(CLUSTER_SHARD)"; exit 1; }; run="^($$run)\$$"; else run=; fi; \
@@ -163,6 +175,7 @@ COMPAT = docker compose -p werbot-compat -f test/cluster/docker-compose.yaml -f 
 compat:
 	@[ -n "$(COMPAT_RUNS)" ] && [ -n "$(COMPAT_SERVER_VERSION)" ] || { echo "compat: no release tag found: fetch the tags" >&2; exit 1; }
 	$(COMPAT) down -v --remove-orphans
+	$(PULL) deploy/Dockerfile $(if $(COMPAT_UNSUPPORTED_TAG),ghcr.io/werbot/werbot:$(COMPAT_UNSUPPORTED_TAG))
 	docker build -f deploy/Dockerfile --build-arg VERSION=$(COMPAT_SERVER_VERSION) -t werbot:cluster .
 	@rc=0; for run in $(COMPAT_RUNS); do rank=$${run%%:*}; from=$${run#*:}; \
 	  unsupported=; [ $$rank != 1 ] || [ -z "$(COMPAT_UNSUPPORTED_TAG)" ] || unsupported=ghcr.io/werbot/werbot:$(COMPAT_UNSUPPORTED_TAG); \
@@ -187,7 +200,9 @@ UPGRADE = WERBOT_VERSION=$(UPGRADE_FROM) GATEWAY_VERSION=$(UPGRADE_FROM) POSTGRE
 # test/upgrade/compose.log; the stand is always removed at the end
 e2e-upgrade:
 	$(UPGRADE) down -v --remove-orphans
+	$(PULL) deploy/Dockerfile test/upgrade/docker-compose.reseal.yaml
 	docker build -f deploy/Dockerfile -t ghcr.io/werbot/werbot:candidate .
+	$(PULL) env $(UPGRADE) pull
 	UPGRADE_FROM=$(UPGRADE_FROM) go test -tags upgrade -count=1 -timeout 90m -v -run '$(UPGRADE_RUN)' ./test/upgrade/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(UPGRADE) logs --no-color --timestamps > test/upgrade/compose.log; \
 	$(UPGRADE) down -v --remove-orphans; exit $$rc
@@ -204,6 +219,7 @@ e2e-install:
 	@ls dist/*.deb dist/*.rpm >/dev/null 2>&1 || $(MAKE) packages
 	$(MAKE) pkg-repo-local
 	@echo "e2e-install: packages $$(cd dist && ls *.deb *.rpm | tr '\n' ' ')"
+	$(PULL) deploy/Dockerfile
 	docker build -f deploy/Dockerfile -t werbot-install:local .
 	go test -tags install -count=1 -timeout 30m -v ./test/install/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(INSTALL_STAND) logs --no-color --timestamps > test/install/compose.log; \
@@ -218,6 +234,7 @@ REDTEAM_RUN ?=
 # always removed at the end
 redteam-go:
 	$(REDTEAM) down -v --remove-orphans
+	$(PULL) deploy/Dockerfile
 	docker build -f deploy/Dockerfile -t werbot:cluster .
 	COMPOSE_PROJECT_NAME=werbot-redteam go test -tags redteam -count=1 -timeout 75m -v $(if $(REDTEAM_RUN),-run '$(REDTEAM_RUN)') ./test/redteam/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(REDTEAM) logs --no-color --timestamps > test/redteam/compose.log; \
@@ -230,6 +247,7 @@ SSHD = docker compose -p werbot-sshd -f test/cluster/docker-compose.yaml -f test
 # is always removed at the end (the sshd containers remove themselves)
 e2e-sshd:
 	$(SSHD) down -v --remove-orphans
+	$(PULL) deploy/Dockerfile
 	docker build -f deploy/Dockerfile -t werbot:cluster .
 	COMPOSE_PROJECT_NAME=werbot-sshd go test -tags sshd -count=1 -timeout 25m -v -run TestSSHD ./test/sshd/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(SSHD) logs --no-color --timestamps > $(CLUSTER_LOG); \
@@ -240,6 +258,7 @@ e2e-sshd:
 redteam-sso: build
 	docker compose -f deploy/docker-compose.test.yaml exec -T testdb psql -U postgres -c 'DROP DATABASE IF EXISTS werbot_redteam WITH (FORCE)' -c 'CREATE DATABASE werbot_redteam'
 	$(KEYCLOAK) down -v --remove-orphans
+	$(PULL) $(KEYCLOAK) pull
 	$(KEYCLOAK) up -d --wait || { $(KEYCLOAK) down -v; exit 1; }
 	cd web && bunx playwright install chromium && WERBOT_E2E_DATABASE_URL='postgres://postgres:password@localhost:27432/werbot_redteam?sslmode=disable' bunx playwright test -c playwright.redteam.config.ts; rc=$$?; \
 	cd .. && $(KEYCLOAK) down -v; exit $$rc
@@ -285,6 +304,7 @@ LOAD_TESTS ?= L1 L2 L3 L4 L5 L6
 # test/cluster/compose.log before its stand is removed. Smaller run: LOAD_ARGS='-load.sessions=100 -load.duration=1m -load.instances=20 -load.resources=500'
 load:
 	@[ "$$(uname -s)" = Linux ] || { echo "load tests need Linux (/proc)"; exit 1; }
+	$(PULL) deploy/Dockerfile
 	docker build -f deploy/Dockerfile -t werbot:cluster .
 	@rm -f $(CLUSTER_LOG); rc=0; for l in $(LOAD_TESTS); do \
 	  $(CLUSTER) down -v --remove-orphans; \
@@ -311,7 +331,8 @@ deps:
 
 # Hot-path budgets (TestHotPath* of each package) against the test database
 # on localhost:27432 (make dev-db); run alone, other load skews them, so the
-# packages run one at a time (-p 1).
+# packages run one at a time (-p 1). HOT_RUNNER=github (the bench job of CI) takes
+# the wider budgets of the tests that have one for the machines of GitHub.
 HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/mcpconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/identity/ ./internal/gateway/sshconnector/ ./internal/app/ ./internal/gateway/secrets/vault/ ./internal/connector/mongodb/ ./internal/platform/dbx/ ./internal/orglife/orgkey/ ./internal/gateway/httpproxy/ ./internal/connector/site/sitequery/ ./internal/samlidp/ ./internal/gateway/kubeproxy/
 bench-hot:
 	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
@@ -354,6 +375,7 @@ PKG_SRC ?= deploy/pkg
 PKG_REPO_SH ?= deploy/pkg-repo.sh
 PKG_PUBLISH_SH ?= deploy/pkg-publish.sh
 pkg-tools:
+	$(PULL) $(PKG_BASE)
 	docker build -q --build-arg BASE=$(PKG_BASE) -t $(PKG_TOOLS) - < test/install/Dockerfile.repo
 
 # Behaviour of the package scripts, the order of the upload script, then (make packages first) the content of the

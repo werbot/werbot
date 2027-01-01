@@ -23,6 +23,7 @@ on:
       - internal/platform/shellclass/**
       - internal/session/app*
       - internal/session/rpc_app*
+      - scripts/pull.sh
       - test/redteam/kube*
   workflow_dispatch:
 

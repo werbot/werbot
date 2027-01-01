@@ -23,10 +23,10 @@ sha256sum --check --ignore-missing checksums.txt
 cosign verify \
   --certificate-identity-regexp '^https://github\.com/werbot/werbot-(enterprise|ee)/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/werbot/werbot-ee:v1.3.0
+  ghcr.io/werbot/werbot-ee:v1.3.1
 ```
 
-Check `ghcr.io/werbot/werbot-ee:v1.3.0-pkcs11` the same way. Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signatures are stored in the new bundle format. To pin one release exactly, replace the regexp by the identity of that release, for v1.3.0 `--certificate-identity https://github.com/werbot/werbot-ee/.github/workflows/release.yml@refs/tags/v1.3.0`.
+Check `ghcr.io/werbot/werbot-ee:v1.3.1-pkcs11` the same way. Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signatures are stored in the new bundle format. To pin one release exactly, replace the regexp by the identity of that release, for v1.3.1 `--certificate-identity https://github.com/werbot/werbot-ee/.github/workflows/release.yml@refs/tags/v1.3.1`.
 
 ### With the release's trusted root
 
@@ -49,7 +49,7 @@ This check uses three files of the release: `checksums.txt`, its bundle `checksu
 Each archive has an SPDX SBOM in the release assets, `*.tar.gz.sbom.json`. The image SBOM:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/werbot/werbot-ee:v1.3.0 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/werbot/werbot-ee:v1.3.1 --format '{{ json .SBOM }}'
 ```
 
 ## What a release contains

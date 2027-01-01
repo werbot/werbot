@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -72,6 +73,27 @@ func (p *Pipeline) shellBeforeCommand(pol *Policy, req AccessRequest, r OpenRequ
 	}
 	_, err := p.authorizeShell(pol, req, r, typ)
 	return err
+}
+
+// whyTaken is the refusal of the session id, opened with r, that ended with
+// cause before it ran: ErrShellDenied when its user may still connect and only
+// the shell is refused now, as an open after that rule reads it, else ErrDenied.
+func (p *Pipeline) whyTaken(cause endCause, r OpenRequest, id uuid.UUID) error {
+	if cause != causeRevoked {
+		return ErrDenied
+	}
+	pol := p.ctl.Policy()
+	e, _ := p.active.evaluationOf(id)
+	e.req = connectOf(e.req)
+	req, ok := recheck(pol, e, time.Now())
+	if !ok {
+		return ErrDenied
+	}
+	typ, _ := connector.Lookup(req.Resource.Type)
+	if _, err := p.authorizeShell(pol, req, r, typ); err != nil {
+		return err
+	}
+	return ErrDenied
 }
 
 // consoleServed reports whether the console can serve typ: it runs every line

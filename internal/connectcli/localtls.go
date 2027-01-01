@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/werbot/werbot/internal/platform/httpserver"
 )
 
 // certLife is longer than a run of werbot connect is meant to last.
@@ -145,6 +147,7 @@ func (b *binding) clusterHandler(requests *sync.RWMutex, quiet *log.Logger) http
 func toGateway(pr *httputil.ProxyRequest) {
 	pr.Out.URL.Scheme, pr.Out.URL.Host = "http", "werbot-gateway" // names no host: the dialer opens a channel
 	pr.Out.Host = pr.In.Host
+	pr.Out.Body = httpserver.WholeBody(pr.Out)
 	pr.Out.Header.Del("Authorization")
 	pr.Out.Header.Del(SessionHeader)
 }

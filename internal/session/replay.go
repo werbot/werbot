@@ -93,7 +93,7 @@ func NewReplayHandler(svc *Service, rec *Recordings, logger *slog.Logger) http.H
 		}
 		s, err := svc.recorded(ctx, p, r.PathValue("file"))
 		if err == nil {
-			err = places.do(ctx, p.OrgID, s.store, func() { serveReplay(w, r, rec, logger, p, s.ID) })
+			err = places.do(ctx, p.OrgID, s.store, func() { serveReplay(w, r, rec, logger, p, s) })
 		}
 		switch {
 		case errors.Is(err, dbx.ErrNoPlace):
@@ -105,13 +105,14 @@ func NewReplayHandler(svc *Service, rec *Recordings, logger *slog.Logger) http.H
 	})
 }
 
-// serveReplay answers r with the recording of session id. The store is
+// serveReplay answers r with the recording of s. The store is
 // read once into a temporary file while the chain is checked, so the bytes sent
 // are exactly the ones X-Werbot-Recording-Verified speaks for. An unfinished or
 // tampered recording is served as far as it goes with the header "false", of a
-// sealed one no byte that did not authenticate.
-func serveReplay(w http.ResponseWriter, r *http.Request, rec *Recordings, logger *slog.Logger, p principal.Principal, id uuid.UUID) {
-	ctx := r.Context()
+// sealed one no byte that did not authenticate. X-Werbot-Recording-End-Unknown is
+// "true" when the last part may be missing although the chain is whole.
+func serveReplay(w http.ResponseWriter, r *http.Request, rec *Recordings, logger *slog.Logger, p principal.Principal, s Summary) {
+	ctx, id := r.Context(), s.ID
 	tmp, err := replayTemp()
 	if err != nil {
 		replayError(w, r, logger, err)
@@ -136,6 +137,7 @@ func serveReplay(w http.ResponseWriter, r *http.Request, rec *Recordings, logger
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Werbot-Recording-Verified", strconv.FormatBool(v.Verified))
+	h.Set("X-Werbot-Recording-End-Unknown", strconv.FormatBool(s.EndUnknown))
 	w.WriteHeader(http.StatusOK)
 	cw := &clientWriter{w: w}
 	if err := gunzipChunks(cw, tmp); err != nil && cw.err == nil && ctx.Err() == nil {

@@ -650,7 +650,7 @@ SELECT s.id, s.user_id, s.support_request_id, s.resource_id, s.gateway_id, s.cli
        coalesce((
            SELECT sr.requester_name FROM support_access_request sr WHERE sr.id = s.support_request_id AND sr.org_id = s.org_id
        ), u.login, '')::text AS user_login,
-       coalesce(r.name, '')::text AS resource_name,
+       coalesce(r.name, '')::text AS resource_name, coalesce(r.type, '')::text AS resource_type,
        coalesce(s.end_reason, '')::text AS end_reason,
        coalesce(rec.chunks, 0)::int AS chunks,
        coalesce(rec.bytes, 0)::bigint AS bytes,
@@ -715,6 +715,7 @@ type ListSessionsRow struct {
 	DatagramsDown    int64
 	UserLogin        string
 	ResourceName     string
+	ResourceType     string
 	EndReason        string
 	Chunks           int32
 	Bytes            int64
@@ -775,6 +776,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.DatagramsDown,
 			&i.UserLogin,
 			&i.ResourceName,
+			&i.ResourceType,
 			&i.EndReason,
 			&i.Chunks,
 			&i.Bytes,

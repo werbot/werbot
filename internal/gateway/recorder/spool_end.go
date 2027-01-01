@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"path"
+	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -60,23 +61,18 @@ func (s *Spool) End(sessionID uuid.UUID, reason string, c *gatewayv1.SessionCoun
 	if err != nil {
 		return err
 	}
-	s.writers.Lock()
-	defer s.writers.Unlock()
+	s.mu.Lock()
+	ss := s.beginWrite(sessionID, 0)
+	s.mu.Unlock()
+	err = s.inSession(sessionID, ss, func() error { return s.create(path.Join(sessionID.String(), endFile), b) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.shut {
-		return errShutdown
-	}
-	if s.sessions[sessionID] == nil {
-		if err := s.mkdir(sessionID); err != nil {
-			return err
-		}
-		s.sessions[sessionID] = &session{}
-	}
-	if err := s.write(path.Join(sessionID.String(), endFile), b); err != nil {
+	defer s.endWrite(sessionID, ss)
+	if err != nil {
 		return err
 	}
 	s.ends[sessionID] = sessionEnd{reason: reason, counters: c, result: r}
+	s.lastWrite = time.Now()
 	s.notify()
 	select {
 	case s.ended <- struct{}{}:
@@ -110,9 +106,9 @@ func (s *Spool) PendingEnds() []uuid.UUID {
 
 // sendEnds delivers the module reports, then the pending ends in ascending order.
 // Only ends spooled before the reports are read go out, so none overtakes its
-// session's reports. err stops the pass: the server is out of reach or fails an
-// end. reports is the failure of a report that holds back no end; countReports is
-// as in sendReports.
+// session's reports. err is the failure of an end, which holds back the later ones, or says
+// that the server is out of reach. reports is the failure of a report that holds back no
+// end; countReports is as in sendReports.
 func (s *Spool) sendEnds(ctx context.Context, countReports bool) (reports, err error) {
 	s.mu.Lock()
 	ends := maps.Clone(s.ends)
@@ -132,6 +128,7 @@ func (s *Spool) sendEnds(ctx context.Context, countReports bool) (reports, err e
 			s.reject(id, err)
 			continue
 		}
+		s.answered()
 		if sent = append(sent, id); len(sent) == endBatch {
 			s.endsDelivered(sent)
 			sent = nil
@@ -140,13 +137,23 @@ func (s *Spool) sendEnds(ctx context.Context, countReports bool) (reports, err e
 	return reports, nil
 }
 
-// sendNewEnds is sendEnds when an end was spooled since the last pass began or the
-// last call. It fails only when the server is out of reach; what failed otherwise
-// stays pending for the next pass, which End has woken.
+// news reports whether an end or a report was spooled since the last call.
+func (s *Spool) news() (yes bool) {
+	for _, c := range []chan struct{}{s.ended, s.reported} {
+		select {
+		case <-c:
+			yes = true
+		default:
+		}
+	}
+	return yes
+}
+
+// sendNewEnds is sendEnds when an end or a report was spooled since the last round began or
+// the last call. It fails only when the server is out of reach; what failed otherwise
+// stays pending for the next round, which End has woken.
 func (s *Spool) sendNewEnds(ctx context.Context) error {
-	select {
-	case <-s.ended:
-	default:
+	if !s.news() {
 		return nil
 	}
 	if _, err := s.sendEnds(ctx, false); unreachable(err) {

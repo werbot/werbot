@@ -29,6 +29,12 @@ message Recording {
   // Some of its chunks were deleted when its retention ended, before it had to stay,
   // for example because of a legal hold.
   bool incomplete = 4;
+  // The last part of the recording may be missing although the chain of what arrived is
+  // whole, because the gateway did not report the end of the session (end_reason
+  // gateway_lost, and it does not run the session any more) or could not keep the recording
+  // (recording_unavailable). When chunks is 0 the recording may have been lost; it stays true
+  // when retention deleted the recording. An end that arrives later decides anew. Output only.
+  bool end_unknown = 5;
 }
 
 // Session ids of a deleted user, resource or gateway are empty.
@@ -99,6 +105,7 @@ message VerifyRecordingRequest {
 message VerifyRecordingResponse {
   bool verified = 1;
   string reason = 2;
+  bool end_unknown = 3; // as in Recording; it does not change verified
 }
 
 message TerminateSessionRequest {

@@ -9,6 +9,7 @@ package redteam
 
 import (
 	"context"
+	"net"
 	"sync"
 	"testing"
 	"time"
@@ -38,6 +39,19 @@ var (
 	setup sync.Once
 	ready bool // setup finished
 )
+
+// freePort is a free local TCP port, found by listen and close. Every werbot
+// connect of the suite names its port: the default is that of the resource
+// (5432, 6379), which another process of this host may hold.
+func freePort(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	_, port, err := net.SplitHostPort(ln.Addr().String())
+	require.NoError(t, err)
+	require.NoError(t, ln.Close())
+	return port
+}
 
 // begin restores the stand (Healthy) and, on the first call, adds bob as an
 // admin (approver and agent_alert recipient) and logs alice's CLI in to

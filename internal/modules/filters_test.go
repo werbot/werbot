@@ -84,7 +84,7 @@ func TestAddOutputFilterOnlyInInitGateway(t *testing.T) {
 	require.NoError(t, err, "positive control: in InitGateway, its own feature")
 	assert.PanicsWithValue(t, "sdk: AddOutputFilter called outside InitGateway", func() { kept.AddOutputFilter(outputFilter{}) })
 	assert.PanicsWithValue(t, `sdk: output filter feature "rotation" not in module "m"`, func() {
-		_, _ = InitGateway(t.Context(), []sdk.Module{mod(sdk.FeatureRotation)}, gateway.NewLicenses(), gateway.NewRuntime(reg, log), log, reg)
+		_, _ = InitGateway(t.Context(), []sdk.Module{mod(sdk.FeatureRotation)}, gateway.NewLicenses(), gateway.NewRuntime(metrics.NewRegistry(), log), log, reg)
 	})
 }
 
