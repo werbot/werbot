@@ -49,11 +49,12 @@ func (e retEnv) holdTable(t *testing.T, before, locked func(ctx context.Context,
 
 const setHold = "INSERT INTO ee_legal_hold (org_id, from_ts, to_ts) VALUES ($1, $2, $3)"
 
-// only drops every other month up to that of table, so that a run meets it first.
+// only drops every month that comes before table in a run (ListMonthTables goes by the
+// name), so that the run meets table first, whatever day it is.
 func (e retEnv) only(t *testing.T, table string) {
 	t.Helper()
 	e.exec(t, `SELECT werbot_drop_month_partition(relname::text) FROM pg_class WHERE relkind = 'r' AND relname ~ '^(audit|query)_event_[0-9]{6}$'
-		AND relname <> $1 AND right(relname, 6) <= right($1, 6)`, table)
+		AND relname < $1`, table)
 }
 
 // attached reports whether table is a partition.
