@@ -40,7 +40,7 @@
 	{/snippet}
 </PageHeader>
 <TerminateDrawer id={terminating ? id : null} onclose={() => (terminating = false)} onterminated={load} />
-<PageBody>
+<PageBody fill>
 	{#if session?.gatewayAway}
 		<Banner tone="warning">{m.sessions_gateway_away_hint({ time: fmt(session.endedAt) })}</Banner>
 	{:else}

@@ -174,6 +174,12 @@
 		flex: 1 0 auto;
 	}
 
+	/* a page with a screen that fills the height left under its header (PageBody fill) */
+	.work:has(> :global(.pb--fill)) {
+		display: flex;
+		flex-direction: column;
+	}
+
 	/* beside the rail at full width; many of them scroll and leave the page its room */
 	.banners {
 		grid-column: 2 / -1;

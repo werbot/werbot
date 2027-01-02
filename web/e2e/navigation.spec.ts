@@ -34,16 +34,47 @@ test('the title of the section stands on one line with the title of the page', a
 	}
 });
 
+// a full limit of the plan is a banner: one for people, a second one for agents. The e2e server has no plan, so the
+// answer of GetFeatures is made here
+const fullLimits = (page: Page, count: 1 | 2) =>
+	answer(page, '**/werbot.v1.SystemService/GetFeatures', GetFeaturesResponseSchema, () => ({
+		plan: 'free',
+		planState: 'free',
+		// no agents' limit leaves the people's banner alone
+		planLimits: { active_humans: 5n, ...(count === 2 && { active_agents: 5n }) },
+		usagePeriod: { humans: 5n, agents: 5n }
+	}));
+
+for (const count of [1, 2] as const) {
+	test(`the terminal ends inside the window under ${count} banner(s)`, async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await loginAsOwner(page);
+		await fullLimits(page, count);
+		// no such resource: the stream closes, and the screen has its place all the same
+		await page.goto('/terminal/e2e-no-such-resource');
+		await expect(page.locator('.banners .miso-banner')).toHaveCount(count);
+		await expect(page.getByRole('button', { name: en.terminal_reconnect })).toBeVisible();
+		// the window shrinks and grows under the open terminal
+		for (const size of [{ width: 1440, height: 900 }, { width: 1440, height: 600 }, { width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+			await page.setViewportSize(size);
+			const where = `${size.width}x${size.height}`;
+			const bottom = async () => {
+				const box = (await page.getByTestId('xterm').boundingBox())!;
+				return box.y + box.height;
+			};
+			await expect.poll(bottom, { message: `the bottom of the terminal, ${where}` }).toBeLessThanOrEqual(size.height);
+			// it takes the height that is left, not less
+			await expect.poll(bottom, { message: `the bottom of the terminal, ${where}` }).toBeGreaterThan(size.height - 40);
+			const scrolls = () => page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight);
+			await expect.poll(scrolls, { message: `the page scrolls, ${where}` }).toBeLessThanOrEqual(0);
+		}
+	});
+}
+
 test('a banner stands above the column and the page, and their titles stay level', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await loginAsOwner(page);
-	// the e2e server has no plan, so the answer of GetFeatures is made here
-	await answer(page, '**/werbot.v1.SystemService/GetFeatures', GetFeaturesResponseSchema, () => ({
-		plan: 'free',
-		planState: 'free',
-		planLimits: { active_humans: 5n },
-		usagePeriod: { humans: 5n }
-	}));
+	await fullLimits(page, 1);
 	await page.goto('/activity/sessions');
 	const banner = page.locator('.miso-banner').filter({ hasText: en.limits_banner_active_humans.replace('{used}', '5').replace('{max}', '5') });
 	await expect(banner).toBeVisible();

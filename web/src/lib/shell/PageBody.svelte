@@ -6,14 +6,16 @@
 		width?: number;
 		/** list page: the table runs to the work-area edges (demo project) */
 		flush?: boolean;
+		/** takes the height of the work area under the header: for a screen that fills it (the layout styles .work) */
+		fill?: boolean;
 		children: Snippet;
 	}
 
-	let { width, flush = false, children }: Props = $props();
+	let { width, flush = false, fill = false, children }: Props = $props();
 </script>
 
 <!-- work-area body under PageHeader -->
-<div class={['pb', flush && 'pb--flush']} style:--pb-width={width ? `${width}px` : undefined}>
+<div class={['pb', flush && 'pb--flush', fill && 'pb--fill']} style:--pb-width={width ? `${width}px` : undefined}>
 	{@render children()}
 </div>
 
@@ -26,6 +28,10 @@
 		margin: 0;
 		padding: 24px;
 		max-width: var(--pb-width, none);
+	}
+
+	.pb--fill {
+		flex: 1 0 auto;
 	}
 
 	/* demo project: banners and skeletons keep the toolbar inset (.prj__toolbar 8px 16px) */
