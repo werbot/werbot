@@ -10,6 +10,25 @@ test('every section has a visible caption', async ({ page }) => {
 		await expect(rail(page).getByText(name, { exact: true })).toBeVisible();
 });
 
+// where the first line of a title stands, and what its letters are drawn with
+const lettering = (title: Locator) =>
+	title.evaluate((el) => {
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		const { top, height } = range.getClientRects()[0];
+		const s = getComputedStyle(el);
+		return { top, height, font: [s.fontFamily, s.fontSize, s.fontWeight, s.letterSpacing, s.lineHeight] };
+	});
+
+test('the title of the section stands on one line with the title of the page', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await loginAsOwner(page);
+	for (const address of ['/instance/organizations', '/settings/usage']) {
+		await page.goto(address);
+		expect(await lettering(page.locator('.cc__title')), address).toEqual(await lettering(page.locator('.ph__title')));
+	}
+});
+
 test('on a low screen the sections scroll and the avatar stays', async ({ page }) => {
 	await page.setViewportSize({ width: 844, height: 390 });
 	await loginAsOwner(page);

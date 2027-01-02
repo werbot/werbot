@@ -84,7 +84,8 @@
 	/* .sidebar__head .name{font:ui-22-title-1-bold} */
 	.cc__title {
 		margin: 0;
-		padding: 32px 20px 6px 24px;
+		/* on one line with the title of the page: the 34px above its row (PageHeader) and half of what the 40px row has over the line */
+		padding: 40px 20px 6px 24px;
 		font: var(--miso-font-ui-22-bold);
 		color: var(--miso-txt-primary);
 		overflow: hidden;
