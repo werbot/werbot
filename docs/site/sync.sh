@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generate Starlight pages from ../docs. Pages are not committed (see .gitignore).
+# Generate Starlight pages from docs/*.md. Pages are not committed (see .gitignore).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -8,7 +8,7 @@ repo=https://github.com/werbot/werbot
 out=src/content/docs
 rm -f "$out"/*.md
 
-for f in ../docs/*.md; do
+for f in ../*.md; do
   name=$(basename "$f" .md)
   title=$(sed -n 's/^# //p' "$f" | head -n1 | sed 's/"/\\"/g')
   {

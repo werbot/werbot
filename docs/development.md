@@ -257,7 +257,7 @@ Stand description and the latest results: [`test/load/README.md`](../test/load/R
 ```sh
 make proto             # buf lint + generate (Go and TypeScript); needs web/node_modules
 make sqlc              # regenerates internal/<domain>/dbq from migrations/ and internal/<domain>/queries.sql
-make site              # builds the documentation site into `site/dist` from `docs/`
+make site              # builds the documentation site into `docs/site/dist` from `docs/`
 make release-check     # goreleaser config check
 make release-snapshot  # local snapshot build into dist/: archives, checksums and Docker images (needs docker and syft)
 ```

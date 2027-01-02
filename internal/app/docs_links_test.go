@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// When the page count changes, update README.md, site/astro.config.mjs and this list.
+// When the page count changes, update README.md, docs/site/astro.config.mjs and this list.
 var docPages = []string{
 	"agents", "api-stability", "apps", "apps-presets", "audit-export", "cli", "configuration", "connect", "connectors", "database-roles", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "gateway-install", "idp", "idp-consoles", "install", "jit", "kubernetes", "kubernetes-sessions", "llm", "mcp-proxy", "mcp-remote", "mfa",
 	"migrate-from-boundary", "mongodb", "msp", "organization-data", "organizations", "policies", "redis", "scaling", "sdk", "security", "sftp", "ssh-ca", "ssh-hardening", "sso", "support-access", "upgrading", "usage", "vault", "vnet",

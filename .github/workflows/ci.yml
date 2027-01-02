@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # a push that only touches docs (docs/, site/, *.md) skips the heavy jobs;
+  # a push that only touches docs (docs/, *.md) skips the heavy jobs;
   # go-checks, go-tests (the docs tests live there) and web always run. An
   # unknown range (new PR, force-push, first push) runs everything.
   changes:
@@ -34,7 +34,7 @@ jobs:
           code=true
           if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             files=$(git diff --name-only "$BEFORE" "$AFTER")
-            if [ -n "$files" ] && ! grep -qvE '^(docs|site)/|\.md$' <<<"$files"; then
+            if [ -n "$files" ] && ! grep -qvE '^docs/|\.md$' <<<"$files"; then
               code=false
             fi
           fi
