@@ -27,13 +27,16 @@ export function presetDefaults(t: ResourceType) {
 	return { preset: t.name, upstream: t.sitePreset?.upstream || `${port === 80 ? 'http' : 'https'}://:${port}` };
 }
 
-/** The tiles of one category. */
-export function typeTiles(types: ResourceType[]) {
-	const label = (t: ResourceType) => t.displayName || t.name;
-	return types.map((t) => {
-		const clash = isBuiltinPreset(t) && types.some((o) => o !== t && label(o).toLowerCase() === label(t).toLowerCase());
-		return { value: typeKey(t), label: label(t), icon: resourceTypeIcon(t), hint: clash ? m.presets_builtin_badge() : undefined };
-	});
+/** The tiles of one category in groups: connection types, built-in presets, presets of the organization. A group without tiles is left out. */
+export function tileGroups(types: ResourceType[]) {
+	const tile = (t: ResourceType) => ({ value: typeKey(t), label: t.displayName || t.name, icon: resourceTypeIcon(t) });
+	return [
+		{ label: m.resources_group_types(), types: types.filter((t) => !t.presetId) },
+		{ label: m.resources_group_products(), types: types.filter(isBuiltinPreset) },
+		{ label: m.resources_group_presets(), types: types.filter((t) => t.presetId && !isBuiltinPreset(t)) }
+	]
+		.filter((g) => g.types.length)
+		.map((g) => ({ label: g.label, tiles: g.types.map(tile) }));
 }
 
 function configPreset(configJson: string): string {

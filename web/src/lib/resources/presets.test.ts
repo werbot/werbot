@@ -16,7 +16,7 @@ import {
 	presetDefaults,
 	presetOf,
 	splitHint,
-	typeTiles
+	tileGroups
 } from './presets.js';
 
 test('launchHint fills {host} and {port}, every occurrence', () => {
@@ -68,15 +68,22 @@ test('presetDefaults prefills a built-in preset and nothing for the plain site t
 	expect(presetDefaults({ name: 'site', presetId: '' } as ResourceType)).toEqual({ preset: '', upstream: '' });
 });
 
-test('tiles are keyed by id and keep the order of the types, a name clash marks the built-in one', () => {
-	const tiles = typeTiles([
-		builtin('argocd', { ssoMode: 'oidc' }, { displayName: 'Argo CD' }),
-		builtin('grafana', {}, { displayName: 'Grafana' }),
-		builtin('gitea', {}, { displayName: 'Gitea' }),
-		orgPreset
+const type = (name: string) => ({ name, displayName: '', presetId: '', baseType: '', icon: '' }) as ResourceType;
+
+test('the tiles of a category come in groups: connection types, products, presets of the organization', () => {
+	const groups = tileGroups([builtin('grafana', {}, { displayName: 'Grafana' }), orgPreset, type('site'), builtin('gitea'), type('mcp')]);
+	expect(groups.map((g) => [g.label, g.tiles.map((t) => t.value)])).toEqual([
+		[m.resources_group_types(), ['site', 'mcp']],
+		[m.resources_group_products(), ['builtin:grafana', 'builtin:gitea']],
+		[m.resources_group_presets(), [orgPreset.presetId]]
 	]);
-	expect(tiles.map((t) => t.value)).toEqual(['builtin:argocd', 'builtin:grafana', 'builtin:gitea', orgPreset.presetId]);
-	expect(tiles.map((t) => t.hint)).toEqual([undefined, m.presets_builtin_badge(), undefined, undefined]);
+	// a name clash needs no hint: the group tells the two apart
+	expect(groups[1].tiles[0]).toEqual({ value: 'builtin:grafana', label: 'Grafana', icon: resourceTypeIcon(builtin('grafana')) });
+});
+
+test('a group without tiles is left out', () => {
+	expect(tileGroups([type('ssh')]).map((g) => g.label)).toEqual([m.resources_group_types()]);
+	expect(tileGroups([])).toEqual([]);
 });
 
 test('presetOf finds the built-in preset of a site config, else the organization preset', () => {

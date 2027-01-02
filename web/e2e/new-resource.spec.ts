@@ -1,0 +1,51 @@
+import { expect, test, type Page } from '@playwright/test';
+import en from '../messages/en.json' with { type: 'json' };
+import { loginAsOwner } from './support/auth';
+import { expectNoModalScroll } from './support/resources';
+import { removeNamed, rpc } from './support/rpc';
+
+const PRESET = 'e2e-tiles';
+
+test.afterEach(async ({ page }) => {
+	await removeNamed(page, 'ResourcePresetService', 'ResourcePreset', 'presets', PRESET);
+});
+
+// the fade and the scale of the dialog have ended, so the boxes are those that stay
+async function openWindow(page: Page) {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await loginAsOwner(page);
+	await page.goto('/resources');
+	await page.getByRole('button', { name: en.resources_new }).click();
+	const dialog = page.getByRole('dialog', { name: en.resources_new });
+	await expect(dialog.getByRole('button', { name: en.resources_category_applications, exact: true })).toBeVisible();
+	await expect.poll(() => dialog.evaluate((el) => el.parentElement!.getAnimations({ subtree: true }).length)).toBe(0);
+	return dialog;
+}
+
+test('the types of a new resource come in groups', async ({ page }) => {
+	await loginAsOwner(page);
+	await rpc(page, 'werbot.v1.ResourcePresetService/CreateResourcePreset', {
+		name: PRESET,
+		baseType: 'tcp',
+		displayName: 'E2E wiki',
+		defaultPorts: [{ port: 8080 }],
+		category: 'applications'
+	});
+	const dialog = await openWindow(page);
+	const tile = (group: string, name: string) => dialog.getByRole('group', { name: group, exact: true }).getByRole('button', { name, exact: true });
+
+	await dialog.getByRole('button', { name: en.resources_category_applications, exact: true }).click();
+	await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.resources_group_types, en.resources_group_products, en.resources_group_presets]);
+	await expect(tile(en.resources_group_types, 'mcp')).toBeVisible();
+	await expect(tile(en.resources_group_products, 'Grafana')).toBeVisible();
+	await expect(tile(en.resources_group_presets, 'E2E wiki')).toBeVisible();
+	// a laptop screen: neither the page nor the window scrolls
+	expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(0);
+	await expectNoModalScroll(page);
+
+	// one group needs no heading
+	await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
+	await dialog.getByRole('button', { name: en.resources_category_containers, exact: true }).click();
+	await expect(dialog.getByRole('button', { name: 'kubernetes', exact: true })).toBeVisible();
+	await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(0);
+});

@@ -9,7 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import '#lib/supportaccess/tall-window.css';
 	import { categoryIcon, categoryLabel, groupTypes } from './icons.js';
-	import { typeKey, typeTiles } from './presets.js';
+	import { tileGroups } from './presets.js';
 	import TileGrid from './TileGrid.svelte';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
@@ -27,7 +27,9 @@
 	let picked = $state('');
 
 	let groups = $derived(groupTypes(types ?? []));
-	let tiles = $derived(typeTiles(groups.find((g) => g.category === category)?.types ?? []));
+	/** the tiles of step 2 */
+	let typeGroups = $derived(tileGroups(groups.find((g) => g.category === category)?.types ?? []));
+	let tiles = $derived(typeGroups.flatMap((g) => g.tiles));
 	let step = $derived(picked ? 3 : category ? 2 : 1);
 	let crumbs = $derived(
 		[m.resources_step_category(), categoryLabel(category), tiles.find((t) => t.value === picked)?.label ?? '']
@@ -85,7 +87,14 @@
 					onpick={(v) => (category = v)}
 				/>
 			{:else if step === 2}
-				<TileGrid label={m.resources_step_type()} {tiles} onpick={(v) => (picked = v)} />
+				{#each typeGroups as group (group.label)}
+					{@const headed = typeGroups.length > 1}
+					<div class="group">
+						{#if headed}<h3>{group.label}</h3>{/if}
+						<!-- the density goes by all tiles of the step -->
+						<TileGrid label={headed ? group.label : m.resources_step_type()} tiles={group.tiles} dense={tiles.length > 12} onpick={(v) => (picked = v)} />
+					</div>
+				{/each}
 			{:else}
 				<ResourceForm {types} {picked} onsubmit={create} onback={back} onpoolerror={poolError} />
 			{/if}
@@ -112,5 +121,19 @@
 		display: flex;
 		align-items: center;
 		gap: var(--miso-sp-12);
+	}
+
+	.group {
+		display: flex;
+		flex-direction: column;
+		gap: var(--miso-sp-08);
+	}
+
+	h3 {
+		margin: 0;
+		font: var(--miso-font-ui-11-med);
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--miso-txt-tertiary);
 	}
 </style>
