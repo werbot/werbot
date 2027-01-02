@@ -5,6 +5,7 @@ import { ListSessionsResponseSchema } from '../src/lib/gen/werbot/v1/session_pb'
 import { SupportAccessServiceListRequestsResponseSchema } from '../src/lib/gen/werbot/v1/support_access_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
+import { openNew } from './support/resources';
 import { answer, removeNamed, rpc } from './support/rpc';
 import { column, rail } from './support/shell';
 const WIDTHS = [390, 360];
@@ -218,6 +219,23 @@ test('the login of who asks for support access is not broken letter by letter', 
 	await badge.scrollIntoViewIfNeeded();
 	await badge.hover();
 	await expect(badge).toHaveAttribute('title', text);
+});
+
+test('two labels of a new resource read as two blocks on a narrow screen', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await loginAsOwner(page);
+	await openNew(page);
+	const dialog = page.getByRole('dialog', { name: en.resources_new });
+	for (let i = 0; i < 2; i++) await dialog.getByRole('button', { name: en.resources_label_add }).click();
+	const box = async (l: Locator) => (await l.boundingBox())!;
+	const value = await box(dialog.locator('.labels .field').nth(1));
+	const remove = await box(dialog.getByRole('button', { name: en.resources_label_remove }).first());
+	const next = await box(dialog.locator('.labels .field').nth(2));
+	const inside = remove.y - (value.y + value.height);
+	const between = next.y - (remove.y + remove.height);
+	expect(between, `${between} px between two labels, ${inside} px inside one`).toBeGreaterThanOrEqual(2 * inside + 8);
+	// Remove ends the block of its label
+	expect(remove.x + remove.width).toBeCloseTo(value.x + value.width, 0);
 });
 
 const link = (box: Locator, name: string) => box.getByRole('link', { name, exact: true });

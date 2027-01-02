@@ -46,4 +46,19 @@
 		flex: 1 1 140px;
 		min-width: 0;
 	}
+
+	/* a narrow screen stacks a label: less room inside one than between two, and Remove ends its block */
+	@media (max-width: 600px) {
+		.row {
+			row-gap: var(--miso-sp-04);
+		}
+
+		.row + .row {
+			margin-top: var(--miso-sp-16);
+		}
+
+		.row > :global(button) {
+			margin-left: auto;
+		}
+	}
 </style>
