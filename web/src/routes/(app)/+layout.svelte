@@ -33,6 +33,7 @@
 	// history is replaced. beforeNavigate would miss a click made while a navigation runs, and would keep back on the page.
 	let away = $derived(page.route.id ? roleRedirect(page.url.pathname, role) : '');
 	$effect(() => {
+		void page.url.pathname; // another such page that commits while the move is under way leads away as well
 		if (away) goto(away, { replace: true });
 	});
 	let viewer = $derived(viewerOf(data.session));

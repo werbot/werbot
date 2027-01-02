@@ -1,5 +1,5 @@
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { GetSessionResponseSchema } from '../src/lib/gen/werbot/v1/auth_pb';
 import { Role } from '../src/lib/gen/werbot/v1/user_pb';
 import en from '../messages/en.json' with { type: 'json' };
@@ -192,6 +192,40 @@ test('a member who types the address of a page of managers lands on the dashboar
 	await page.waitForLoadState('networkidle');
 	await expect(page).toHaveURL('/');
 	expect(asked.filter((url) => url.endsWith('/ListResources'))).toEqual([]);
+});
+
+test('a second page of managers, reached while the way to the dashboard is open, leads there too', async ({ page }) => {
+	await page.goto('/login');
+	await loginWithNext(page, BOB);
+	await expect(page).toHaveURL('/');
+	// entered by another page than the dashboard, whose code is not loaded then
+	await page.goto('/profile');
+	await page.waitForLoadState('networkidle');
+	// the code of a page waits until it is let through
+	let held: Route[] = [];
+	await page.route('**/_app/immutable/nodes/*.js', (route) => void held.push(route));
+	const asked = async () => {
+		await expect.poll(() => held.length).toBeGreaterThan(0);
+		return held.splice(0);
+	};
+	const through = (routes: Route[]) => Promise.all(routes.map((route) => route.continue()));
+	const follow = (href: string) =>
+		page.evaluate((href) => {
+			const a = Object.assign(document.createElement('a'), { href });
+			document.querySelector('main')!.append(a);
+			a.click();
+		}, href);
+
+	await follow('/resources');
+	await through(await asked());
+	await expect(page).toHaveURL('/resources');
+	const dashboard = await asked();
+	await follow('/settings');
+	await through(await asked());
+	await expect(page).toHaveURL('/settings');
+	await through(dashboard);
+	await expect(page).toHaveURL('/');
+	await expect(page.getByRole('heading', { name: en.dashboard_recent_sessions })).toBeVisible();
 });
 
 test('after the role changed without a reload, back leads past the pages of managers', async ({ page }) => {
