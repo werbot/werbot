@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { iconNames, resolveIcon } from '#lib/ui/icons.js';
 import type { ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
-import { categoryIcon, categoryLabel, groupTypes, resourceTypeIcon, typeIcon } from './icons.js';
+import { categoryIcon, categoryLabel, groupTypes, resourceTypeIcon, typeIcon, typeLabel } from './icons.js';
 
 const t = (name: string, category: string) => ({ name, category }) as ResourceType;
 
@@ -37,6 +37,12 @@ test('every type of the server has an icon of its own that exists', () => {
 		expect(typeIcon(n), n).not.toBe('powerplug');
 	}
 	expect(new Set(serverTypes.map(typeIcon)).size).toBe(serverTypes.length);
+});
+
+test('every type of the server has a readable name; an unknown one shows its raw name', () => {
+	for (const n of serverTypes) expect(typeLabel(n), n).not.toBe(n);
+	expect(typeLabel('postgres')).toBe('PostgreSQL');
+	expect(typeLabel('mainframe')).toBe('mainframe');
 });
 
 test('a logo has one colour: it takes the colour of the text around', () => {

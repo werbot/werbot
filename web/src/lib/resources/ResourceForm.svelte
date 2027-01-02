@@ -32,6 +32,7 @@
 	import { withoutGateway } from './forms/consoles.js';
 	import { configFormFor } from './forms/index.js';
 	import LabelsEditor from './LabelsEditor.svelte';
+	import { typeLabel } from './icons.js';
 	import { isBuiltinPreset, typeKey } from './presets.js';
 	import { labelsFromRows, rowsFromLabels } from './labels.js';
 
@@ -115,7 +116,7 @@
 			<FilledSelect label={m.resources_gateway_label()} options={pools.map((p) => ({ value: p.id, label: p.name }))} bind:value={gatewayId} />
 		{/if}
 	</div>
-	{#if initial}<FilledField label={m.resources_type()} value={initial.type} disabled />{/if}
+	{#if initial}<FilledField label={m.resources_type()} value={typeLabel(initial.type)} disabled />{/if}
 	{#if type}
 		{#key picked}
 			<Form {type} {types} {initial} {gatewayId} onchange={(v) => (value = v)} />

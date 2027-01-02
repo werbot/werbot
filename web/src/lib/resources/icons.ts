@@ -90,3 +90,23 @@ const categoryNames: Record<string, () => string> = {
 
 /** Display name of a category; an unknown one shows its raw name. */
 export const categoryLabel = (category: string) => categoryNames[category]?.() ?? category;
+
+const typeNames: Record<string, () => string> = {
+	ssh: m.resources_type_ssh,
+	telnet: m.resources_type_telnet,
+	tcp: m.resources_type_tcp,
+	udp: m.resources_type_udp,
+	postgres: m.resources_type_postgres,
+	mysql: m.resources_type_mysql,
+	mongodb: m.resources_type_mongodb,
+	redis: m.resources_type_redis,
+	elasticsearch: m.resources_type_elasticsearch,
+	kubernetes: m.resources_type_kubernetes,
+	mcp: m.resources_type_mcp,
+	site: m.resources_type_site,
+	gcp_console: m.resources_type_gcp_console,
+	azure_portal: m.resources_type_azure_portal
+};
+
+/** Display name of a type for a person; an unknown one shows its raw name. Where a person types the value, it stays raw. */
+export const typeLabel = (type: string) => typeNames[type]?.() ?? type;

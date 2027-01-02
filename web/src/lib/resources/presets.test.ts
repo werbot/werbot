@@ -15,6 +15,7 @@ import {
 	preferredKind,
 	presetDefaults,
 	presetOf,
+	resourceIcon,
 	splitHint,
 	tileGroups
 } from './presets.js';
@@ -84,6 +85,26 @@ test('the tiles of a category come in groups: connection types, products, preset
 test('a group without tiles is left out', () => {
 	expect(tileGroups([type('ssh')]).map((g) => g.label)).toEqual([m.resources_group_types()]);
 	expect(tileGroups([])).toEqual([]);
+});
+
+test('a tile names its type for a person; a display name of the server wins', () => {
+	const tiles = tileGroups([type('mcp'), type('gcp_console'), type('mainframe')])[0].tiles;
+	expect(tiles.map((t) => [t.value, t.label])).toEqual([
+		['mcp', 'MCP server'],
+		['gcp_console', 'Google Cloud'],
+		['mainframe', 'mainframe']
+	]);
+	expect(tileGroups([{ ...type('ssh'), displayName: 'Shell' } as ResourceType])[0].tiles[0].label).toBe('Shell');
+});
+
+test('a resource shows the icon of the preset it was made from, else that of its type', () => {
+	const site = { type: 'site', presetId: '', configJson: '{"preset":"grafana"}' };
+	expect(resourceIcon(site)).toBe('brands/grafana');
+	expect(resourceIcon({ ...site, configJson: '{}' })).toBe(typeIcon('site'));
+	const own = { type: 'tcp', presetId: orgPreset.presetId, configJson: '{}' };
+	expect(resourceIcon(own, [{ ...orgPreset, icon: 'storage' } as ResourceType])).toBe('storage');
+	// without the list of types an organization's preset is not known
+	expect(resourceIcon(own)).toBe(typeIcon('tcp'));
 });
 
 test('presetOf finds the built-in preset of a site config, else the organization preset', () => {

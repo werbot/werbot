@@ -14,7 +14,7 @@ test.afterEach(({ page }) => removeNamed(page, 'ResourceService', 'Resource', 'r
 
 const newCluster = async (page: Page) => {
 	await loginAsOwner(page);
-	await openNew(page, 'kubernetes', en.resources_category_containers);
+	await openNew(page, en.resources_type_kubernetes, en.resources_category_containers);
 	await page.getByLabel(en.resources_name).fill(NAME);
 };
 

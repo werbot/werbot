@@ -1,6 +1,7 @@
 import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 import { m } from '#lib/paraglide/messages.js';
-import { BUILTIN, resourceTypeIcon } from './icons.js';
+import type { IconName } from '#lib/ui/index.js';
+import { BUILTIN, resourceTypeIcon, typeIcon, typeLabel } from './icons.js';
 
 /** Fills {host} and {port} in a preset launch hint; the result is shown as text only. */
 export const launchHint = (hint: string, host: string, port: number) => hint.replaceAll('{host}', host).replaceAll('{port}', String(port));
@@ -29,7 +30,7 @@ export function presetDefaults(t: ResourceType) {
 
 /** The tiles of one category in groups: connection types, built-in presets, presets of the organization. A group without tiles is left out. */
 export function tileGroups(types: ResourceType[]) {
-	const tile = (t: ResourceType) => ({ value: typeKey(t), label: t.displayName || t.name, icon: resourceTypeIcon(t) });
+	const tile = (t: ResourceType) => ({ value: typeKey(t), label: t.displayName || typeLabel(t.name), icon: resourceTypeIcon(t) });
 	return [
 		{ label: m.resources_group_types(), types: types.filter((t) => !t.presetId) },
 		{ label: m.resources_group_products(), types: types.filter(isBuiltinPreset) },
@@ -62,6 +63,14 @@ export const approvalClasses: Record<string, string[]> = {
 };
 /** Presets that map roles to any string: their role list is empty, like that of a preset without roles. */
 export const anyRole: readonly string[] = ['argocd', 'grafana-oauth', 'harbor', 'netbox', 'opensearch-dashboards', 'portainer-oidc', 'rancher-oidc'];
+
+/** The icon of a resource: that of the preset it was made from, else that of its type. A site names its built-in preset
+ * in its config; an organization's preset is found only with the list of types. */
+export function resourceIcon(r: Pick<Resource, 'type' | 'presetId' | 'configJson'>, types: ResourceType[] = []): IconName {
+	const name = r.type === 'site' ? configPreset(r.configJson) : '';
+	const preset = name ? { name, baseType: r.type, icon: '', presetId: BUILTIN + name } : presetOf(types, r);
+	return preset ? resourceTypeIcon(preset) : typeIcon(r.type);
+}
 
 /** "command  # file: script" (a client that needs a script): the two apart, so that the command copies alone. */
 export function splitHint(hint: string): { command: string; file: string; script: string } {

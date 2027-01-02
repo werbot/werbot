@@ -299,7 +299,7 @@ test('tcp resource with ports, port binding, hints and health', async ({ page })
 	// the ssh -L hint needs the SSH address of the pool; without one only the client reaches it
 	const { gateways } = await rpc(page, 'werbot.v1.GatewayService/ListGateways', {});
 	await rpc(page, 'werbot.v1.GatewayService/UpdateGateway', { id: gateways.find((g: { name: string }) => g.name === 'local').id, sshAddress: '127.0.0.1:2222' });
-	await openNew(page, 'tcp');
+	await openNew(page, en.resources_type_tcp);
 	await page.getByLabel(en.resources_name).fill('e2e-tcp');
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.6');
 	await page.getByLabel(en.resources_ports, { exact: true }).fill('0');
@@ -369,7 +369,7 @@ test.describe('pool list load on the resource form', () => {
 
 test('mysql resource shows the connect hints', async ({ page }) => {
 	await loginAsOwner(page);
-	await openNew(page, 'mysql', en.resources_category_databases);
+	await openNew(page, en.resources_type_mysql, en.resources_category_databases);
 	await page.getByLabel(en.resources_name).fill('e2e-mysql');
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('db.invalid');
 	await page.getByLabel(en.resources_postgres_username, { exact: true }).fill('svc');

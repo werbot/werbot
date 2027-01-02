@@ -13,8 +13,8 @@
 	import HealthDot from '#lib/resources/HealthDot.svelte';
 	import LabelChips from '#lib/resources/LabelChips.svelte';
 	import { address } from '#lib/resources/address.js';
-	import { categoryLabel, resourceTypeIcon, typeIcon } from '#lib/resources/icons.js';
-	import { isBuiltinPreset, presetOf } from '#lib/resources/presets.js';
+	import { categoryLabel, typeLabel } from '#lib/resources/icons.js';
+	import { isBuiltinPreset, presetOf, resourceIcon } from '#lib/resources/presets.js';
 	import { parseLabelFilter } from '#lib/resources/labels.js';
 	import { hasTerminal, terminalHref } from '#lib/terminal/socket.js';
 	import Ago from '#lib/Ago.svelte';
@@ -104,14 +104,14 @@
 				{@const preset = builtinOf(r)}
 				<tr>
 					<td>
-						<CellLead icon={preset ? resourceTypeIcon(preset) : typeIcon(r.type)}>
+						<CellLead icon={resourceIcon(r, types)}>
 							<a class="row-name" href={`/resources/${r.id}`}>{r.name}</a>
 							{#snippet sub()}{address(r.configJson) || '—'}{/snippet}
 						</CellLead>
 					</td>
 					<td>
 						<span class="type">
-							<Label variant="soft">{r.type}</Label>{categoryLabel(r.category)}
+							<Label variant="soft">{typeLabel(r.type)}</Label>{categoryLabel(r.category)}
 							{#if preset}<Badge tone="base">{preset.displayName || preset.name}</Badge>{/if}
 							{#if r.headerSsoUnverified}<Badge tone="alert">{m.resources_site_header_sso_unverified()}</Badge>{/if}
 						</span>

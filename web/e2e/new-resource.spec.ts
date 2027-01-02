@@ -36,9 +36,11 @@ test('the types of a new resource come in groups', async ({ page }) => {
 
 	await dialog.getByRole('button', { name: en.resources_category_applications, exact: true }).click();
 	await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.resources_group_types, en.resources_group_products, en.resources_group_presets]);
-	await expect(tile(en.resources_group_types, 'mcp')).toBeVisible();
+	await expect(tile(en.resources_group_types, en.resources_type_mcp)).toBeVisible();
 	await expect(tile(en.resources_group_products, 'Grafana')).toBeVisible();
 	await expect(tile(en.resources_group_presets, 'E2E wiki')).toBeVisible();
+	// the density goes by all tiles of the step: the two connection types are as small as the products
+	await expect(dialog.getByRole('group', { name: en.resources_group_types, exact: true })).toHaveClass(/grid--dense/);
 	// a laptop screen: neither the page nor the window scrolls
 	expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(0);
 	await expectNoModalScroll(page);
@@ -46,7 +48,7 @@ test('the types of a new resource come in groups', async ({ page }) => {
 	// one group needs no heading
 	await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
 	await dialog.getByRole('button', { name: en.resources_category_containers, exact: true }).click();
-	await expect(dialog.getByRole('button', { name: 'kubernetes', exact: true })).toBeVisible();
+	await expect(dialog.getByRole('button', { name: en.resources_type_kubernetes, exact: true })).toBeVisible();
 	await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(0);
 });
 
@@ -64,4 +66,9 @@ test('the tiles of a new resource stay in place with and without Back', async ({
 		await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
 		expect(await place()).toEqual(first);
 	}
+	// step 3 has its Back in the footer: the row keeps its height
+	await dialog.getByRole('button', { name: en.resources_category_containers, exact: true }).click();
+	await dialog.getByRole('button', { name: en.resources_type_kubernetes, exact: true }).click();
+	await expect(dialog.getByLabel(en.resources_name)).toBeVisible();
+	expect(await place()).toEqual(first);
 });

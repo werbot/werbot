@@ -53,7 +53,7 @@ const field = (page: Page, label: string) => page.getByLabel(label, { exact: tru
 const visit = (page: Page, url: string) => page.goto(url).catch(() => undefined);
 
 async function fillGcp(page: Page, name: string) {
-	await openNew(page, 'gcp_console', en.resources_category_clouds);
+	await openNew(page, en.resources_type_gcp_console, en.resources_category_clouds);
 	await field(page, en.resources_name).fill(name);
 	await field(page, en.resources_console_sp_entity_id).fill(SP);
 	await field(page, en.resources_console_acs_url).fill(ACS);
@@ -162,7 +162,7 @@ test('cloud consoles: forms, identity provider card, sign-in and refusals', asyn
 	await expect(page.getByText(twin)).toHaveCount(0);
 
 	// Azure: the default entity ID follows the tenant
-	await openNew(page, 'azure_portal', en.resources_category_clouds);
+	await openNew(page, en.resources_type_azure_portal, en.resources_category_clouds);
 	await field(page, en.resources_name).fill(AZURE);
 	await field(page, en.resources_azure_portal_tenant_id).fill(TENANT);
 	await expectNoScroll(page);

@@ -43,7 +43,7 @@ test('apps domain card, site form and open page', async ({ page }) => {
 	await page.keyboard.press('Escape');
 
 	// a site resource: upstream, then a basic credential whose value is never shown
-	await openNew(page, 'site', en.resources_category_applications);
+	await openNew(page, en.resources_type_site, en.resources_category_applications);
 	await page.getByLabel(en.resources_name).fill(APP);
 	await page.getByLabel(en.resources_site_upstream).fill('https://grafana.e2e.test');
 	await choose(page.getByLabel(en.resources_gateway_label), POOL);

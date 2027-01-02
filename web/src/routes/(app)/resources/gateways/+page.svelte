@@ -13,6 +13,7 @@
 	import CellLead from '#lib/CellLead.svelte';
 	import OnlineBar from '#lib/gateways/OnlineBar.svelte';
 	import { connectorTypes } from '#lib/gateways/connectors.js';
+	import { typeLabel } from '#lib/resources/icons.js';
 	import PoolDetails from '#lib/gateways/PoolDetails.svelte';
 	import VersionNotice from '#lib/gateways/VersionNotice.svelte';
 	import { removalText } from '#lib/gateways/removal.js';
@@ -157,7 +158,7 @@
 						<CellLead icon="hub">
 							<button class="row-name" onclick={() => (open = pool.id)}>{pool.name}</button>
 							{#snippet sub()}
-								{#each connectorTypes(pool.connectors) as c (c)}<Label variant="soft" size={16}>{c}</Label>{:else}—{/each}
+								{#each connectorTypes(pool.connectors) as c (c)}<Label variant="soft" size={16}>{typeLabel(c)}</Label>{:else}—{/each}
 							{/snippet}
 						</CellLead>
 					</td>

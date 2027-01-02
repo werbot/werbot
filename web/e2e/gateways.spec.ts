@@ -58,6 +58,9 @@ test('pool with two instances, join token and revocation', async ({ page, baseUR
 	}
 
 	await expect(pool.getByText(en.gateways_online, { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+	// the connectors of the pool read as the types do elsewhere, in the drawer and in the list
+	await expect(pool.getByText(en.resources_type_postgres, { exact: true })).toBeVisible();
+	await expect(poolRow(page, 'e2e-pool').getByText(en.resources_type_postgres, { exact: true })).toBeVisible();
 	for (const i of [1, 2]) {
 		await expect(pool.getByRole('row', { name: new RegExp(`e2e-gw-${i}.*${en.gateways_online}`) })).toBeVisible({ timeout: 30_000 });
 	}
