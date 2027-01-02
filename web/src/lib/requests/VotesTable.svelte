@@ -25,7 +25,7 @@
 		{#each votes as v (v.userId)}
 			{@const [tone, label] = decisions[v.decision] ?? ['ghost', () => v.decision]}
 			<tr>
-				<td>{v.userLogin || '—'}</td>
+				<td class="wrap">{v.userLogin || '—'}</td>
 				<td>{v.step + 1}</td>
 				<td class="nowrap"><Badge {tone}>{label()}</Badge></td>
 				<td>{v.via}</td>

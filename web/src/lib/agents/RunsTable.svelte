@@ -25,7 +25,7 @@
 					{#snippet sub()}{r.reason}{/snippet}
 				</CellLead>
 			</td>
-			<td class="muted">{r.client || '—'}</td>
+			<td class="muted wrap">{r.client || '—'}</td>
 			<td><RunStatus status={r.status} /></td>
 			<td class="muted">{r.actions} / {r.maxActions}</td>
 			<td class="muted"><Ago ts={r.startedAt} /></td>

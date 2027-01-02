@@ -140,7 +140,7 @@
 							{#snippet sub()}{member.user?.email}{/snippet}
 						</CellLead>
 					</td>
-					<td class="muted">{member.user?.login}</td>
+					<td class="muted wrap">{member.user?.login}</td>
 					<td>
 						<span class="role">
 							<RoleLabel role={member.role} />

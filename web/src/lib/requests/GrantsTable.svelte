@@ -63,7 +63,7 @@
 						{/snippet}
 					</CellLead>
 				</td>
-				{#if manager}<td>{grant.userLogin}</td>{/if}
+				{#if manager}<td class="wrap">{grant.userLogin}</td>{/if}
 				<td class="muted">{fmt(grant.expiresAt)}</td>
 				<td class="more">
 					{#if manager && grant.needsReview && grant.userId !== me}

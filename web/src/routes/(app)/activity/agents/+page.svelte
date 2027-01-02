@@ -120,7 +120,7 @@
 			{#each list as a (a.id)}
 				<tr>
 					<td><CellLead icon="activity"><span class="name">{a.name}</span></CellLead></td>
-					{#if manager}<td class="muted">{a.sponsorLogin}</td>{/if}
+					{#if manager}<td class="muted wrap">{a.sponsorLogin}</td>{/if}
 					<td><Badge tone={a.status === 'frozen' ? 'upcoming' : 'accent'}>{a.status === 'frozen' ? m.agents_status_frozen() : m.agents_status_active()}</Badge></td>
 					<td class="muted">{limitsText(a.limits)}</td>
 					<td class="muted">{a.activeRuns}</td>

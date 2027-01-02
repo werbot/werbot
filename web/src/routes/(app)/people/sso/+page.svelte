@@ -143,7 +143,7 @@
 							{#snippet sub()}{p.clientId}{/snippet}
 						</CellLead>
 					</td>
-					<td class="muted">{p.issuer}</td>
+					<td class="muted wrap">{p.issuer}</td>
 					<td><Label variant="soft">{p.enabled ? m.sso_enabled() : m.sso_disabled()}</Label></td>
 					<td class="more">
 						{#if owner}

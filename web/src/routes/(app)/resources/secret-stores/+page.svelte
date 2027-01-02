@@ -118,9 +118,9 @@
 							{#snippet sub()}{s.kind}{s.namespace ? ` · ${s.namespace}` : ''}{/snippet}
 						</CellLead>
 					</td>
-					<td class="muted">{s.address}</td>
+					<td class="muted wrap">{s.address}</td>
 					<td class="muted">{s.authMethod}</td>
-					<td class="muted">{poolNames(s)}</td>
+					<td class="muted wrap">{poolNames(s)}</td>
 					<td class="more">
 						<RowMenu bind:open={() => menuOpen === s.id, (v) => (menuOpen = v ? s.id : '')}>
 							{#snippet items(close)}

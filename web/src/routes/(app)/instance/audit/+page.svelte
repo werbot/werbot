@@ -118,7 +118,7 @@
 							{#snippet sub()}{ev.actorLogin || ev.actorKind}{/snippet}
 						</CellLead>
 					</td>
-					<td>
+					<td class="wrap">
 						<span class="target">
 							{#if ev.targetType}<Label variant="soft">{ev.targetType}</Label>{/if}
 							<span>{eventDetails(ev.data)}</span>
@@ -133,8 +133,10 @@
 </PageBody>
 
 <style>
+	/* an action is a short code: it stays whole beside a long target */
 	.action {
 		font-weight: 600;
+		white-space: nowrap;
 	}
 
 	.target {

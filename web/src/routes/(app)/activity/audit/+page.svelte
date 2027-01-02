@@ -143,15 +143,15 @@
 					<td>
 						<!-- events without a user actor are the system's -->
 						<CellLead icon="gear" avatar={ev.actorLogin || undefined}>
-							<button class="row-name" onclick={() => (selected = ev.id)}>{ev.action}</button>
+							<button class="row-name action" onclick={() => (selected = ev.id)}>{ev.action}</button>
 							{#snippet sub()}{ev.actorLogin || ev.actorKind}{/snippet}
 						</CellLead>
 					</td>
-					<td>
+					<td class="wrap">
 						<span class="target">
 							{#if ev.targetType}<Label variant="soft">{ev.targetType}</Label>{/if}
 							{#if login(ev)}
-								{login(ev)}
+								<bdi class="login">{login(ev)}</bdi>
 							{:else if ev.targetId}
 								<Tooltip text={ev.targetId}>
 									{#if linked[ev.targetType]}
@@ -174,12 +174,22 @@
 <EventDrawer bind:id={selected} />
 
 <style>
+	/* an action is a short code: it stays whole beside a long target */
+	.action {
+		white-space: nowrap;
+	}
+
 	.target {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--miso-sp-08);
 		color: var(--miso-txt-secondary);
 		white-space: nowrap;
+	}
+
+	/* the one part of the line that may be long */
+	.login {
+		white-space: normal;
 	}
 
 	.msp {

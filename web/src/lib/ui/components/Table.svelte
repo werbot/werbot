@@ -56,6 +56,21 @@
 		border-bottom: 1px solid var(--miso-line-ghost);
 	}
 
+	/* a cell of text from outside that may have no place to break (a login, an address, a reason) breaks anywhere,
+	   and the table keeps the width of the page */
+	.miso-table :global(td.wrap) {
+		min-width: 80px;
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	/* the one-line pills of a cell: without a bound their ellipsis never comes */
+	.miso-table :global(.miso-badge),
+	.miso-table :global(.miso-chip__text),
+	.miso-table :global(.miso-inline-edit__value) {
+		max-width: 240px;
+	}
+
 	.miso-table :global(tbody tr) {
 		transition: background 80ms ease;
 	}

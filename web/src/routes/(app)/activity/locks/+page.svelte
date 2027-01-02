@@ -138,9 +138,9 @@
 							{#snippet sub()}{typeLabel.get(lock.targetType) ?? lock.targetType}{/snippet}
 						</CellLead>
 					</td>
-					<td>{lock.reason}</td>
+					<td class="wrap">{lock.reason}</td>
 					<td class="muted">{lock.expiresAt ? fmt(lock.expiresAt) : m.locks_until_deleted()}</td>
-					<td class="muted">{names.get(lock.createdBy) ?? lock.createdBy}</td>
+					<td class="muted wrap">{names.get(lock.createdBy) ?? lock.createdBy}</td>
 					<td class="muted"><Ago ts={lock.createdAt} /></td>
 					<td class="more">
 						<RowMenu label={m.locks_delete()} onselect={() => (removing = lock)} bind:open={() => menuOpen === lock.id, (v) => (menuOpen = v ? lock.id : '')} />

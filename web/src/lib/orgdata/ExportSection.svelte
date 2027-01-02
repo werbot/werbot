@@ -47,12 +47,12 @@
 							{@const link = exportLink(x)}
 							{@const by = requester(x.requestedBy)}
 							<tr>
-								<td class="muted">
+								<td class="muted wrap">
 									{fmtShort(x.createdAt)}
 									{#if by}<div class="hint">{m.orgdata_export_by({ who: by })}</div>{/if}
 								</td>
 								<!-- a change of the status is read out -->
-								<td class="status" aria-live="polite">
+								<td class="status wrap" aria-live="polite">
 									<Badge tone={status.tone}>{status.label}</Badge>
 									{#if status.detail}<div class="hint">{status.detail}</div>{/if}
 								</td>

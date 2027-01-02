@@ -173,8 +173,15 @@
 		max-width: 200px;
 	}
 
+	/* the name and the addresses are cut, in a table cell too, where the lead of a row wraps */
+	/* this column has its own width, less than the lead keeps elsewhere */
+	.who :global(.lead .lead__info) {
+		min-width: 0;
+	}
+
 	.who .row-name {
 		max-width: 100%;
+		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
@@ -182,6 +189,7 @@
 	.who .email {
 		display: block;
 		margin: 0;
+		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}

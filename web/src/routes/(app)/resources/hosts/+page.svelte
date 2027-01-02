@@ -101,7 +101,7 @@
 						{h.caGeneration}
 						{#if h.renewPending && !h.revokedAt}<Badge tone="ghost">{m.hosts_renew_pending()}</Badge>{/if}
 					</td>
-					<td>{#if names[h.resourceId]}<a class="link" href={`/resources/${h.resourceId}`}>{names[h.resourceId]}</a>{:else}—{/if}</td>
+					<td class="wrap">{#if names[h.resourceId]}<a class="link" href={`/resources/${h.resourceId}`}>{names[h.resourceId]}</a>{:else}—{/if}</td>
 					<td class="more">
 						{#if h.revokedAt}
 							<Badge tone="alert">{m.hosts_revoked()}</Badge>
