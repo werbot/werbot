@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
-	import { scale } from 'svelte/transition';
+	import { fade, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { Avatar, Icon, MenuItem } from '#lib/ui/index.js';
 	import OrgCreateModal from '#lib/orgs/OrgCreateModal.svelte';
 	import OrgSwitcher from '#lib/orgs/OrgSwitcher.svelte';
@@ -23,6 +24,7 @@
 	let { open = $bindable(), user, items, onlogout, trigger }: Props = $props();
 
 	const close = () => (open = false);
+	const duration = (ms: number) => (prefersReducedMotion.current ? 0 : ms);
 	let creating = $state(false);
 
 	// another tab switched the organization: this one acts there from its next request
@@ -47,9 +49,9 @@
 />
 
 {#if open}
-	<div class="pfm__backdrop" onclick={dismiss} role="presentation"></div>
+	<div class="pfm__backdrop" onclick={dismiss} role="presentation" transition:fade={{ duration: duration(200) }}></div>
 
-	<div {@attach focusFirst} class="pfm miso-scroll" transition:scale={{ duration: 150, start: 0.95, easing: cubicOut }}>
+	<div {@attach focusFirst} class="pfm miso-scroll" transition:scale={{ duration: duration(150), start: 0.95, easing: cubicOut }}>
 		<!-- ── head (.menu__head-profile) ─────────── -->
 		<header class="pfm__head">
 			<span class="pfm__avatar wb-me"><Avatar name={user.name} size={48} /></span>
@@ -100,6 +102,9 @@
 		inset: 0;
 		left: var(--wb-rail);
 		z-index: var(--miso-z-dropdown);
+		/* the page behind is dimmed as under a dialog, and blurred */
+		background: var(--miso-overlay);
+		backdrop-filter: blur(2px);
 	}
 
 	/* #sidebarProfileMenu — white rounded card anchored to the profile tile of the rail, beside it */

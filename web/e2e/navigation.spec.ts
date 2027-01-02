@@ -6,6 +6,7 @@ import { Role } from '../src/lib/gen/werbot/v1/user_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { BOB, OWNER, loginAsOwner, loginWithNext } from './support/auth';
 import { answer } from './support/rpc';
+import { shot } from './support/screens';
 import { column, rail } from './support/shell';
 
 test('every section has a visible caption', async ({ page }) => {
@@ -142,6 +143,34 @@ test('the profile is a tile of the rail', async ({ page }) => {
 	await page.goto('/profile/keys');
 	await page.mouse.move(700, 300);
 	await expect.poll(() => paint(tile)).toEqual(active);
+});
+
+test('the profile menu dims and blurs the page, and the rail stays clear and clickable', async ({ page }) => {
+	await loginAsOwner(page);
+	for (const [width, height] of [[1440, 900], [390, 844]]) {
+		await page.setViewportSize({ width, height });
+		await page.goto('/profile/keys');
+		await rail(page).getByRole('button', { name: en.nav_profile }).click();
+		const backdrop = page.locator('.pfm__backdrop');
+		await expect(backdrop).toHaveCSS('backdrop-filter', 'blur(2px)');
+		await expect(backdrop).toHaveCSS('opacity', '1');
+		const colors = await backdrop.evaluate((el) => {
+			// the ground of a dialog, as the browser computes it
+			const probe = el.parentElement!.appendChild(document.createElement('div'));
+			probe.style.background = 'var(--miso-overlay)';
+			const overlay = getComputedStyle(probe).backgroundColor;
+			probe.remove();
+			return { own: getComputedStyle(el).backgroundColor, overlay };
+		});
+		expect(colors.own).toBe(colors.overlay);
+		expect(colors.own).not.toBe('rgba(0, 0, 0, 0)');
+		expect(await backdrop.boundingBox()).toEqual({ x: 84, y: 0, width: width - 84, height });
+		await shot(page, `sdd/plan-web-navigation/screens/u2-profile-menu-${width}.png`);
+		// a click on the rail reaches the rail
+		await rail(page).getByRole('link', { name: en.nav_dashboard, exact: true }).click();
+		await expect(page).toHaveURL('/');
+		await expect(backdrop).toHaveCount(0);
+	}
 });
 
 test('on a low screen the sections scroll and the avatar stays', async ({ page }) => {
