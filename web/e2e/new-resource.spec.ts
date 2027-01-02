@@ -5,6 +5,8 @@ import { expectNoModalScroll } from './support/resources';
 import { removeNamed, rpc } from './support/rpc';
 
 const PRESET = 'e2e-tiles';
+// longer than two lines of a tile
+const PRESET_LABEL = 'E2E wiki of the platform engineering team and neighbours';
 
 test.afterEach(async ({ page }) => {
 	await removeNamed(page, 'ResourcePresetService', 'ResourcePreset', 'presets', PRESET);
@@ -29,7 +31,7 @@ test('the types of a new resource come in groups', async ({ page }) => {
 	await rpc(page, 'werbot.v1.ResourcePresetService/CreateResourcePreset', {
 		name: PRESET,
 		baseType: 'tcp',
-		displayName: 'E2E wiki',
+		displayName: PRESET_LABEL,
 		defaultPorts: [{ port: 8080 }],
 		category: 'applications'
 	});
@@ -40,7 +42,8 @@ test('the types of a new resource come in groups', async ({ page }) => {
 	await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.resources_group_types, en.resources_group_products, en.resources_group_presets]);
 	await expect(tile(en.resources_group_types, en.resources_type_mcp)).toBeVisible();
 	await expect(tile(en.resources_group_products, 'Grafana')).toBeVisible();
-	await expect(tile(en.resources_group_presets, 'E2E wiki')).toBeVisible();
+	// cut after two lines, whole in the title
+	await expect(tile(en.resources_group_presets, PRESET_LABEL)).toHaveAttribute('title', PRESET_LABEL);
 	// the density goes by all tiles of the step: the two connection types are as small as the products
 	await expect(dialog.getByRole('group', { name: en.resources_group_types, exact: true })).toHaveClass(/grid--dense/);
 	// one height for all tiles, also with a label of two lines, and the icons of a row on one line with room above

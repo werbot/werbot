@@ -20,7 +20,7 @@
 
 <div class={['grid', dense && 'grid--dense']} role="group" aria-label={label}>
 	{#each tiles as tile (tile.value)}
-		<button type="button" class="tile" onclick={() => onpick(tile.value)}>
+		<button type="button" class="tile" title={tile.label} onclick={() => onpick(tile.value)}>
 			<Icon name={tile.icon} size={32} />
 			<span>{tile.label}</span>
 		</button>
@@ -67,6 +67,17 @@
 		font: var(--miso-font-ui-13-med);
 		color: var(--miso-txt-primary);
 		cursor: pointer;
+	}
+
+	/* at most two lines, so that no label makes its row higher: the title has it whole */
+	.tile span {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		max-width: 100%;
+		overflow-wrap: anywhere;
 	}
 
 	/* color, not fill: outline icons draw with currentColor */
