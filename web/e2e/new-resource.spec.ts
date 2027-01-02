@@ -10,9 +10,11 @@ test.afterEach(async ({ page }) => {
 	await removeNamed(page, 'ResourcePresetService', 'ResourcePreset', 'presets', PRESET);
 });
 
+const LAPTOP = { width: 1440, height: 900 };
+
 // the fade and the scale of the dialog have ended, so the boxes are those that stay
-async function openWindow(page: Page) {
-	await page.setViewportSize({ width: 1440, height: 900 });
+async function openWindow(page: Page, size = LAPTOP) {
+	await page.setViewportSize(size);
 	await loginAsOwner(page);
 	await page.goto('/resources');
 	await page.getByRole('button', { name: en.resources_new }).click();
@@ -45,12 +47,30 @@ test('the types of a new resource come in groups', async ({ page }) => {
 	expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(0);
 	await expectNoModalScroll(page);
 
-	// one group needs no heading
+	// one group has its heading too, and so have the categories
 	await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
+	await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.resources_group_categories]);
 	await dialog.getByRole('button', { name: en.resources_category_containers, exact: true }).click();
-	await expect(dialog.getByRole('button', { name: en.resources_type_kubernetes, exact: true })).toBeVisible();
-	await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(0);
+	await expect(tile(en.resources_group_types, en.resources_type_kubernetes)).toBeVisible();
+	await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.resources_group_types]);
 });
+
+for (const size of [LAPTOP, { width: 390, height: 844 }]) {
+	test(`the first tile of a new resource stands at one height on every step, ${size.width} px`, async ({ page }) => {
+		const dialog = await openWindow(page, size);
+		const tiles = dialog.getByRole('group').first().getByRole('button');
+		const y = async () => (await tiles.first().boundingBox())!.y;
+		const first = await y();
+		const categories = await tiles.allInnerTexts();
+		expect(categories.length).toBeGreaterThan(3);
+		for (const category of categories) {
+			await dialog.getByRole('button', { name: category, exact: true }).click();
+			await expect(dialog.getByRole('button', { name: en.resources_back, exact: true })).toBeVisible();
+			expect.soft(await y(), category).toBe(first);
+			await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
+		}
+	});
+}
 
 test('the tiles of a new resource stay in place with and without Back', async ({ page }) => {
 	const dialog = await openWindow(page);

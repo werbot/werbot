@@ -27,15 +27,24 @@
 	let picked = $state('');
 
 	let groups = $derived(groupTypes(types ?? []));
-	/** the tiles of step 2 */
-	let typeGroups = $derived(tileGroups(groups.find((g) => g.category === category)?.types ?? []));
-	let tiles = $derived(typeGroups.flatMap((g) => g.tiles));
+	/** the headed groups of tiles of step 1 or 2: both start at one height, so the first tile stays in place */
+	let blocks = $derived(
+		category
+			? tileGroups(groups.find((g) => g.category === category)?.types ?? [])
+			: [{ label: m.resources_group_categories(), tiles: groups.map((g) => ({ value: g.category, label: categoryLabel(g.category), icon: categoryIcon(g.category) })) }]
+	);
+	let tiles = $derived(blocks.flatMap((g) => g.tiles));
 	let step = $derived(picked ? 3 : category ? 2 : 1);
 	let crumbs = $derived(
 		[m.resources_step_category(), categoryLabel(category), tiles.find((t) => t.value === picked)?.label ?? '']
 			.slice(0, step)
 			.map((label) => ({ label }))
 	);
+
+	function pick(value: string) {
+		if (category) picked = value;
+		else category = value;
+	}
 
 	function back() {
 		if (picked) picked = '';
@@ -80,19 +89,12 @@
 				{#if step === 2}<Button scheme="g" variant="plain" iconLeft="arrows/chevron-left" onclick={back}>{m.resources_back()}</Button>{/if}
 				<Breadcrumbs items={crumbs} />
 			</div>
-			{#if step === 1}
-				<TileGrid
-					label={m.resources_step_category()}
-					tiles={groups.map((g) => ({ value: g.category, label: categoryLabel(g.category), icon: categoryIcon(g.category) }))}
-					onpick={(v) => (category = v)}
-				/>
-			{:else if step === 2}
-				{#each typeGroups as group (group.label)}
-					{@const headed = typeGroups.length > 1}
+			{#if step < 3}
+				{#each blocks as group (group.label)}
 					<div class="group">
-						{#if headed}<h3>{group.label}</h3>{/if}
+						<h3>{group.label}</h3>
 						<!-- the density goes by all tiles of the step -->
-						<TileGrid label={headed ? group.label : m.resources_step_type()} tiles={group.tiles} dense={tiles.length > 12} onpick={(v) => (picked = v)} />
+						<TileGrid label={group.label} tiles={group.tiles} dense={tiles.length > 12} onpick={pick} />
 					</div>
 				{/each}
 			{:else}
