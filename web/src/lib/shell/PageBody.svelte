@@ -34,9 +34,18 @@
 		padding: 16px 20px;
 	}
 
-	/* a page with nothing but a message (a failed load, an empty state) has it where a list page does */
-	.pb:has(> :global(.miso-empty:only-child)) {
+	/* a message (a failed load, an empty state) is in the middle of the work area, as on a list page; what stands beside
+	   it keeps the width of the page. A page that has cards as well is loaded: its message stays with them */
+	.pb:has(> :global(.miso-empty)):not(:has(> :global(.miso-settings-card))) {
 		max-width: none;
+	}
+
+	.pb:has(> :global(.miso-empty)):not(:has(> :global(.miso-settings-card))) > :global(:not(.miso-empty)) {
+		max-width: var(--pb-width, none);
+	}
+
+	/* nothing but the message: it has the place of a list page */
+	.pb:has(> :global(.miso-empty:only-child)) {
 		padding: 16px 20px;
 	}
 
