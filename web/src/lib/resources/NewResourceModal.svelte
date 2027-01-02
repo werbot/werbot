@@ -87,7 +87,8 @@
 		{#if types}
 			<div class="steps">
 				{#if step === 2}<Button scheme="g" variant="plain" iconLeft="arrows/chevron-left" onclick={back}>{m.resources_back()}</Button>{/if}
-				<Breadcrumbs items={crumbs} />
+				<!-- on the first step the heading says it -->
+				{#if step > 1}<Breadcrumbs items={crumbs} />{/if}
 			</div>
 			{#if step < 3}
 				{#each blocks as group (group.label)}

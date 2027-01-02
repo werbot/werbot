@@ -60,6 +60,8 @@ test('the types of a new resource come in groups', async ({ page }) => {
 	// one group has its heading too, and so have the categories
 	await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
 	await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.resources_group_categories]);
+	// the heading says where this is: no crumb repeats it
+	await expect(dialog.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0);
 	await dialog.getByRole('button', { name: en.resources_category_containers, exact: true }).click();
 	await expect(tile(en.resources_group_types, en.resources_type_kubernetes)).toBeVisible();
 	await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.resources_group_types]);
