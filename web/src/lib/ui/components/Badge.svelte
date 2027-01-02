@@ -11,17 +11,21 @@
 	}
 
 	let { tone = 'base', children }: Props = $props();
+
+	// a text that the pill cuts is said whole on hover
+	function tell(pill: HTMLElement) {
+		pill.title = pill.scrollWidth > pill.clientWidth ? (pill.textContent?.trim() ?? '') : '';
+	}
 </script>
 
-<span class={['miso-badge', `miso-badge--${tone}`]}>
+<span class={['miso-badge', `miso-badge--${tone}`]} role="presentation" onmouseenter={(e) => tell(e.currentTarget)}>
 	{@render children?.()}
 </span>
 
 <style>
 	.miso-badge {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
+		display: inline-block;
+		text-align: center;
 		min-width: 18px;
 		height: 16px;
 		padding: 0 5px;
@@ -30,7 +34,11 @@
 		font: var(--miso-font-ui-10-bold);
 		color: var(--miso-sidebar-badge-txt);
 		vertical-align: middle;
+		line-height: 16px;
 		white-space: nowrap;
+		/* a pill with less room than its text cuts it inside */
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.miso-badge--alert { background: var(--miso-sidebar-badge-alert); }

@@ -209,6 +209,15 @@ test('the login of who asks for support access is not broken letter by letter', 
 	await expect(login).toHaveText(asked.requesterName);
 	// one line
 	expect(await login.evaluate((el) => el.getClientRects().length)).toBe(1);
+
+	// a pill with less room than its text keeps the text inside, and says it whole on hover
+	const badge = page.locator('main tbody .miso-badge').first();
+	const text = await badge.innerText();
+	await badge.evaluate((el) => (el.style.width = '30px'));
+	expect(await badge.evaluate((el) => [getComputedStyle(el).overflowX, getComputedStyle(el).textOverflow])).toEqual(['hidden', 'ellipsis']);
+	await badge.scrollIntoViewIfNeeded();
+	await badge.hover();
+	await expect(badge).toHaveAttribute('title', text);
 });
 
 const link = (box: Locator, name: string) => box.getByRole('link', { name, exact: true });
