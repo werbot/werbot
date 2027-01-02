@@ -1,6 +1,9 @@
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { expect, test } from 'vitest';
-import { ago, elapsed, fmtDay } from './format';
+import { expect, test, vi } from 'vitest';
+import { ago, elapsed, fmt, fmtDay, fmtShort } from './format';
+
+// an app language that is not that of the machine, so that the two cannot be mistaken
+vi.mock('#lib/paraglide/runtime.js', () => ({ getLocale: () => 'de' }));
 
 const now = Date.UTC(2026, 10, 19, 12, 0, 0);
 const at = (ms: number) => timestampFromMs(now + ms);
@@ -55,4 +58,12 @@ test('fmtDay in a time zone picks the day there', () => {
 	expect(fmtDay(lateUTC, 'en', 'UTC')).toBe('Jan 31, 2027');
 	expect(fmtDay(lateUTC, 'en', 'Asia/Tokyo')).toBe('Feb 1, 2027');
 	expect(fmtDay(timestampFromMs(Date.UTC(2027, 1, 1, 0, 30)), 'en', 'UTC')).toBe('Feb 1, 2027');
+});
+
+test('dates with a time follow the locale of the app, as the days do', () => {
+	const ts = timestampFromMs(Date.UTC(2026, 3, 11, 12));
+	const date = new Date(Date.UTC(2026, 3, 11, 12));
+	expect(fmt(ts)).toBe(date.toLocaleString('de'));
+	expect(fmtShort(ts)).toBe(date.toLocaleString('de', { dateStyle: 'short', timeStyle: 'short' }));
+	expect(fmtDay(ts)).toBe('11. Apr. 2026');
 });

@@ -21,6 +21,7 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -46,7 +47,7 @@
 	let removing = $state<Member | null>(null);
 	let reactivating = $state<Member | null>(null);
 
-	const date = (ts?: Parameters<typeof timestampDate>[0]) => (ts ? timestampDate(ts).toLocaleDateString() : '');
+	const date = (ts?: Parameters<typeof timestampDate>[0]) => (ts ? timestampDate(ts).toLocaleDateString(getLocale()) : '');
 
 	async function refresh() {
 		const [res, teamsRes] = await Promise.all([members.listMembers({}), teamsApi.listTeams({}).catch(() => ({ teams: [] as Team[] }))]);

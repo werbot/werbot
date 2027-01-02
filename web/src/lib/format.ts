@@ -3,7 +3,7 @@ import type { Timestamp } from '@bufbuild/protobuf/wkt';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
 export function fmt(ts?: Timestamp): string {
-	return ts ? timestampDate(ts).toLocaleString() : '—';
+	return ts ? timestampDate(ts).toLocaleString(getLocale()) : '—';
 }
 
 /**
@@ -15,7 +15,7 @@ export function fmtDay(ts?: Timestamp, locale = getLocale(), timeZone?: string):
 }
 
 export function fmtShort(ts?: Timestamp): string {
-	return ts ? timestampDate(ts).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—';
+	return ts ? timestampDate(ts).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' }) : '—';
 }
 
 const steps: [Intl.RelativeTimeFormatUnit, number][] = [

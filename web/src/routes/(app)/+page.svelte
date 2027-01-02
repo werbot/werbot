@@ -13,6 +13,7 @@
 	import type { SSHKey } from '#lib/gen/werbot/v1/ssh_key_pb.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { serverInfo } from '#lib/version.js';
 	import FailingBanner from '#lib/auditsinks/FailingBanner.svelte';
 	import { failingNames } from '#lib/auditsinks/sink.js';
@@ -43,7 +44,7 @@
 	};
 
 	const manager = $derived(data.session.role === Role.OWNER || data.session.role === Role.ADMIN);
-	const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+	const date = new Date().toLocaleDateString(getLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
 
 	const info = serverInfo();
 	let active = $state<Slot<ListSessionsResponse>>(loading);

@@ -14,6 +14,7 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	const TOKEN_MS = 3_600_000;
 	// an enrollment that began before the token ran out may still show up
@@ -116,7 +117,7 @@
 							{ready}
 							bind:tab={() => tab, (v) => (picked = v)}
 						/>
-						<p class="hint">{m.gateways_new_token_hint({ time: tokens.expires.toLocaleTimeString([], { timeStyle: 'short' }) })}</p>
+						<p class="hint">{m.gateways_new_token_hint({ time: tokens.expires.toLocaleTimeString(getLocale(), { timeStyle: 'short' }) })}</p>
 					{:else if busy}
 						<Spinner size={20} />
 					{:else if !instance}
