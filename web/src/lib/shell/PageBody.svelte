@@ -34,21 +34,21 @@
 	}
 
 	/* the list table bleeds to both work-area edges */
-	.pb--flush > :global(.miso-table) {
+	.pb--flush > :global(.miso-table-box) {
 		width: calc(100% + 40px);
 		margin: 0 -20px;
 	}
 
-	.pb--flush > :global(.miso-table:first-child) {
+	.pb--flush > :global(.miso-table-box:first-child) {
 		margin-top: -16px;
 	}
 
 	/* .tt__td--name{padding-left:20px}: edge cells keep the demo inset */
-	.pb--flush > :global(.miso-table) :global(:is(th, td):first-child) {
+	.pb--flush > :global(.miso-table-box) :global(:is(th, td):first-child) {
 		padding-left: 20px;
 	}
 
-	.pb--flush > :global(.miso-table) :global(:is(th, td):last-child) {
+	.pb--flush > :global(.miso-table-box) :global(:is(th, td):last-child) {
 		padding-right: 20px;
 	}
 </style>

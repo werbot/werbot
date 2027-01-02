@@ -173,4 +173,11 @@
 		max-width: 1600px;
 		margin: 0 auto;
 	}
+
+	/* a phone leaves the cards the width for their rows and the link in their header */
+	@media (max-width: 640px) {
+		.scroll {
+			padding: 24px 12px 32px;
+		}
+	}
 </style>

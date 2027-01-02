@@ -67,6 +67,7 @@
 
 	.pager__pages {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--miso-sp-04);
 	}

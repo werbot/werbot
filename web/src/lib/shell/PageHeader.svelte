@@ -72,13 +72,6 @@
 		padding-top: 4px;
 	}
 
-	/* on a phone a wide toolbar moves under the title instead of cutting it */
-	@media (max-width: 640px) {
-		.ph__name {
-			flex-wrap: wrap;
-		}
-	}
-
 	/* .headerConfig__title-name>.in{font:ui-22-title-1-bold;padding:0 4px} */
 	.ph__title {
 		margin: 0;
@@ -111,6 +104,29 @@
 	.ph__toolbar :global(.miso-segmented .miso-segmented__item) {
 		height: 36px;
 		font: var(--miso-font-ui-13-med);
+	}
+
+	/* on a narrow screen nothing leaves the header: a long title wraps, the toolbar moves under it and wraps too */
+	@media (max-width: 1023.98px) {
+		.ph__name,
+		.ph__toolbar {
+			flex-wrap: wrap;
+		}
+
+		.ph__title {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+
+		.ph__toolbar {
+			justify-content: flex-end;
+			min-width: 0;
+		}
+
+		.ph__toolbar > :global(*) {
+			min-width: 0;
+			max-width: 100%;
+		}
 	}
 
 	/* ── tabs (.headerConfig__tabs{padding-left:20px;height:34px}) ── */

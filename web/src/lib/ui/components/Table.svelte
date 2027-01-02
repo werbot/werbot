@@ -11,21 +11,30 @@
 	let { header, children }: Props = $props();
 </script>
 
-<table class="miso-table">
-	{#if header}
-		<thead>
-			<tr>{@render header()}</tr>
-		</thead>
-	{/if}
-	<tbody>
-		{@render children?.()}
-	</tbody>
-</table>
+<!-- a box of its own: on a narrow screen a wide table scrolls in it, not the page -->
+<div class="miso-table-box">
+	<table class="miso-table">
+		{#if header}
+			<thead>
+				<tr>{@render header()}</tr>
+			</thead>
+		{/if}
+		<tbody>
+			{@render children?.()}
+		</tbody>
+	</table>
+</div>
 
 <style>
 	.miso-table {
 		width: 100%;
 		border-collapse: collapse;
+	}
+
+	@media (max-width: 1023.98px) {
+		.miso-table-box {
+			overflow-x: auto;
+		}
 	}
 
 	.miso-table :global(th) {
