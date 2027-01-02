@@ -7,9 +7,9 @@
 	// a longer list gets a search field on top of the list
 	const searchFrom = 8;
 
-	// The listbox of FilledSelect and FilledMultiSelect: lives only while its Dropdown is open,
-	// so the search always starts empty. The focus goes into it: to the search of a long list,
-	// else to the selected or the first option.
+	// The listbox of FilledSelect and FilledMultiSelect. Each time it opens, also while the closing list still fades out,
+	// the search starts empty and the focus goes into the list: to the search of a long list, else to the selected or the
+	// first option.
 	interface Props {
 		/** id of the list, for the field's aria-controls */
 		id: string;
@@ -44,6 +44,12 @@
 		await tick();
 		(search ?? list.querySelector<HTMLElement>('[aria-selected="true"]:not(:disabled)') ?? choices()[0])?.focus();
 	}
+
+	$effect(() => {
+		if (!open) return;
+		query = '';
+		void enter();
+	});
 
 	// Enter in the search picks the first match instead of submitting the form
 	function onsearchkey(event: KeyboardEvent) {
@@ -81,7 +87,7 @@
 	{#if options.length >= searchFrom}
 		<input bind:this={search} class="miso-option-menu__search" type="text" placeholder={searchLabel} aria-label={searchLabel} bind:value={query} onkeydown={onsearchkey} />
 	{/if}
-	<div bind:this={list} {id} class="miso-option-menu__list miso-scroll" role="listbox" aria-labelledby={labelledby} tabindex="-1" onkeydown={onlistkey} {@attach () => void enter()}>
+	<div bind:this={list} {id} class="miso-option-menu__list miso-scroll" role="listbox" aria-labelledby={labelledby} tabindex="-1" onkeydown={onlistkey}>
 		{#each found as option (option.value)}
 			<MenuItem option icon={option.icon} selected={option.value === value} disabled={option.disabled} onclick={() => onpick(option)}>{option.label}</MenuItem>
 		{/each}
