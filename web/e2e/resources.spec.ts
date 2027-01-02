@@ -116,11 +116,20 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await expect(cidr).toHaveValue('nonsense');
 	await expect(page.getByText(en.rules_cidr_invalid)).toBeVisible();
 
-	// leaving the field adds a valid address
+	// leaving the field changes nothing on the page: a click elsewhere is never lost
 	await cidr.fill('203.0.113.9');
 	await cidr.press('Tab');
+	await expect(tags).toHaveCount(4);
+	await expect(cidr).toHaveValue('203.0.113.9');
+	await page.getByRole('button', { name: en.rules_add_network }).click();
 	await expect(tags).toHaveCount(5);
 	await expect(cidr).toHaveValue('');
+
+	// an answer to "my IP" that is no address is an error at the field
+	await page.route('**/werbot.v1.SystemService/GetClientIP', (route) => route.fulfill({ contentType: 'application/proto', body: Buffer.alloc(0) }));
+	await page.getByRole('button', { name: en.rules_my_ip }).click();
+	await expect(page.getByText(en.rules_cidr_invalid)).toBeVisible();
+	await expect(tags).toHaveCount(5);
 
 	// the focus moves on to the next tag, and from the last one to the field
 	await cross('192.0.2.1/32').press('Enter');
@@ -132,6 +141,11 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await expect(tags).toHaveText(['10.0.0.0/8', '198.51.100.0/24']);
 	await cross('198.51.100.0/24').click();
 	await expect(tags).toHaveText(['10.0.0.0/8']);
+	await cross('10.0.0.0/8').press('Enter');
+	await expect(tags).toHaveCount(0);
+	await expect(cidr).toBeFocused();
+	await cidr.fill('10.0.0.0/8');
+	await cidr.press('Enter');
 	await page.getByRole('tab', { name: en.rules_mode_deny }).first().click();
 
 	// the country search finds a country by name and no longer offers it once added
@@ -166,12 +180,30 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await expect(cross('Germany (DE)')).toBeFocused();
 	await expect(picked).toHaveText(['Germany (DE)']);
 	await shot(page, 'sdd/rules-ui/screens/rules-tab.png');
+	// a typed address that is wrong stops the save, with the error at the field
+	let saves = 0;
+	page.on('request', (r) => void (r.url().endsWith('/werbot.v1.PolicyService/SetResourceRules') && saves++));
+	const save = page.getByRole('button', { name: en.rules_save });
+	await cidr.fill('10.0.0/8');
+	await save.click();
+	await expect(page.getByText(en.rules_cidr_invalid)).toBeVisible();
+	await expect(cidr).toBeFocused();
+	expect(saves).toBe(0);
+
+	// a typed address goes into what is saved without Enter, with one click
+	await cidr.fill('203.0.113.7');
 	// the "Saved" toast of the new resource may still show: wait for the rules call itself
 	const saved = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.PolicyService/SetResourceRules'));
-	await page.getByRole('button', { name: en.rules_save }).click();
+	await save.click();
 	expect((await saved).ok()).toBe(true);
+	await expect(page.getByText(en.common_saved).last()).toBeVisible();
+	await expect(tags).toHaveText(['10.0.0.0/8', '203.0.113.7/32']);
+	expect(saves).toBe(1);
 	const { schedule, networks, countries } = await rpc(page, 'werbot.v1.PolicyService/GetResourceRules', { resourceId });
-	expect(networks).toEqual([{ cidr: '10.0.0.0/8', effect: 'deny' }]);
+	expect(networks).toEqual([
+		{ cidr: '10.0.0.0/8', effect: 'deny' },
+		{ cidr: '203.0.113.7/32', effect: 'deny' }
+	]);
 	expect(countries).toEqual([{ country: 'DE', effect: 'allow' }]);
 	expect(schedule).toEqual([
 		{ weekday: 1, hour: 11 },

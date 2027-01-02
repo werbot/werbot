@@ -2,7 +2,7 @@
 	import { Button, FieldNote, TagBox } from '#lib/ui/index.js';
 	import { system } from '#lib/api.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { splitCidrs } from './cidr.js';
+	import { cidrOf, splitCidrs } from './cidr.js';
 
 	/** The networks of one rule list as tags inside the field they are typed in. */
 	let { cidrs = $bindable(), onerror }: { cidrs: string[]; onerror: (e: unknown) => void } = $props();
@@ -23,6 +23,13 @@
 	function commit(text = draft) {
 		draft = take(text);
 		error = draft ? m.rules_cidr_invalid() : '';
+	}
+
+	// flush takes the typed text along before a save; false: it is no address, the error shows at the field
+	export function flush(): boolean {
+		commit();
+		if (draft) input.focus();
+		return !draft;
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -46,7 +53,8 @@
 	async function useMyIP() {
 		try {
 			const { ip } = await system.getClientIP({});
-			take(ip);
+			if (cidrOf(ip)) take(ip);
+			else error = m.rules_cidr_invalid();
 		} catch (e) {
 			onerror(e);
 		}
@@ -75,7 +83,6 @@
 				aria-describedby="{id}-note"
 				{onkeydown}
 				{onpaste}
-				onblur={() => commit()}
 				oninput={() => (error = '')}
 			/>
 		</TagBox>
