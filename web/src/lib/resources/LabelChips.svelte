@@ -18,10 +18,17 @@
 		gap: var(--miso-sp-04);
 	}
 
-	/* keys and values have up to 63 characters each: the pill is cut, sooner on a narrower window */
+	/* keys and values have up to 63 characters each */
 	.pair {
-		max-width: clamp(80px, 14vw - 60px, 200px);
+		max-width: 200px;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	/* a table has other columns to fit: a long pill is cut sooner on a narrow desktop */
+	@media (min-width: 1024px) {
+		:global(.miso-table) .pair {
+			max-width: clamp(120px, 14vw - 40px, 200px);
+		}
 	}
 </style>

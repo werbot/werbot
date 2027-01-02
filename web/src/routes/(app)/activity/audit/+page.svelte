@@ -143,7 +143,7 @@
 					<td>
 						<!-- events without a user actor are the system's -->
 						<CellLead icon="gear" avatar={ev.actorLogin || undefined}>
-							<button class="row-name action" onclick={() => (selected = ev.id)}>{ev.action}</button>
+							<button class="row-name" onclick={() => (selected = ev.id)}>{ev.action}</button>
 							{#snippet sub()}{ev.actorLogin || ev.actorKind}{/snippet}
 						</CellLead>
 					</td>
@@ -174,11 +174,6 @@
 <EventDrawer bind:id={selected} />
 
 <style>
-	/* an action is a short code: it stays whole beside a long target */
-	.action {
-		white-space: nowrap;
-	}
-
 	.target {
 		display: inline-flex;
 		align-items: center;

@@ -133,10 +133,8 @@
 </PageBody>
 
 <style>
-	/* an action is a short code: it stays whole beside a long target */
 	.action {
 		font-weight: 600;
-		white-space: nowrap;
 	}
 
 	.target {

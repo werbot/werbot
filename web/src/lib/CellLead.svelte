@@ -33,8 +33,8 @@
 		</span>
 	{/if}
 	<span class="lead__info">
-		<span class="lead__title">{@render children()}</span>
-		{#if sub}<span class="lead__sub">{@render sub()}</span>{/if}
+		<span class="lead__title wrap">{@render children()}</span>
+		{#if sub}<span class="lead__sub wrap">{@render sub()}</span>{/if}
 	</span>
 </span>
 
@@ -93,23 +93,5 @@
 	}
 	.lead__sub > :global(* + *) {
 		margin-left: var(--miso-sp-04);
-	}
-	/* a table cell is as wide as its text, so no ellipsis comes there and a long name pushes the page: from the width
-	   where a table has no scroll of its own, the two lines wrap when the room ends; the lead keeps a width that a
-	   usual name fits in, also beside a column of long text */
-	@media (min-width: 1024px) {
-		:global(.miso-table) .lead__info {
-			min-width: 140px;
-		}
-		:global(.miso-table) .lead__title,
-		:global(.miso-table) .lead__sub {
-			white-space: normal;
-			overflow-wrap: anywhere;
-		}
-	}
-	@media (min-width: 1280px) {
-		:global(.miso-table) .lead__info {
-			min-width: 200px;
-		}
 	}
 </style>

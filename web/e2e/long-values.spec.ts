@@ -7,6 +7,8 @@ import { ListInstanceAuditResponseSchema } from '../src/lib/gen/werbot/v1/instan
 import { ListLocksResponseSchema } from '../src/lib/gen/werbot/v1/lock_pb';
 import { ListMembersResponseSchema } from '../src/lib/gen/werbot/v1/member_pb';
 import { ListResourcesResponseSchema } from '../src/lib/gen/werbot/v1/resource_pb';
+import { ListSecretStoresResponseSchema } from '../src/lib/gen/werbot/v1/secret_store_pb';
+import { Role } from '../src/lib/gen/werbot/v1/user_pb';
 import { loginAsOwner } from './support/auth';
 import { answer } from './support/rpc';
 import { shot } from './support/screens';
@@ -15,8 +17,19 @@ const LONG = 'x'.repeat(300);
 const ID = '0197a000-0000-7000-8000-000000000001';
 const now = { seconds: BigInt(Math.floor(Date.now() / 1000)) };
 
-// neither the page nor the table inside it is wider than its room, and no title of a section is cut
-async function fits(page: Page, what: Locator) {
+// one line of text: the value was not broken to make room for a long one
+async function oneLine(text: Locator) {
+	const lines = await text.evaluate((el) => {
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		return new Set([...range.getClientRects()].map((r) => Math.round(r.top + r.height / 2))).size;
+	});
+	expect.soft(lines, String(text)).toBe(1);
+}
+
+// neither the page nor the table inside it is wider than its room, and the usual values beside the long one keep
+// their line
+async function fits(page: Page, what: Locator, short: Locator[] = []) {
 	await expect(what).toBeVisible();
 	for (const width of [1024, 1440]) {
 		await page.setViewportSize({ width, height: 900 });
@@ -27,29 +40,20 @@ async function fits(page: Page, what: Locator) {
 				return [main.scrollWidth - main.clientWidth, table.offsetWidth - table.parentElement!.clientWidth];
 			});
 		await expect.poll(over, { message: `how far past the page and the table box at ${width}` }).toEqual([0, 0]);
+		for (const value of short) await oneLine(value);
 	}
-}
-
-// one line of text: the column was not squeezed to make room for the long value
-async function oneLine(text: Locator) {
-	const lines = await text.evaluate((el) => [...el.getClientRects()].map((r) => r.height));
-	expect(lines).toHaveLength(1);
-	expect(lines[0]).toBeLessThan(24);
 }
 
 test('a long target of the audit log of the instance wraps in its column', async ({ page }) => {
 	await loginAsOwner(page);
 	await answer(page, '**/werbot.v1.InstanceService/ListInstanceAudit', ListInstanceAuditResponseSchema, () => ({
-		events: [{ id: ID, action: 'resource.create', actorKind: 'system', targetType: 'resource', data: { name: LONG }, createdAt: now }]
+		events: [{ id: ID, action: 'support_access.request_approved', actorKind: 'system', targetType: 'resource', data: { name: LONG }, createdAt: now }]
 	}));
 	await page.goto('/instance/audit');
 	const row = page.getByRole('row').filter({ hasText: LONG });
-	await fits(page, row);
 	const label = row.locator('.miso-label');
+	await fits(page, row, [row.locator('.action'), label, row.locator('time')]);
 	expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-	await oneLine(label);
-	await oneLine(row.locator('.action'));
-	await oneLine(row.locator('td').nth(2).locator('> *').first());
 	await shot(page, 'sdd/plan-web-navigation/screens/u2-instance-audit-1440.png');
 });
 
@@ -58,14 +62,12 @@ test('a long login of a target wraps in the audit log of the organization', asyn
 	const login = 'l'.repeat(256);
 	await answer(page, '**/werbot.v1.MemberService/ListMembers', ListMembersResponseSchema, () => ({ members: [{ user: { id: ID, login } }] }));
 	await answer(page, '**/werbot.v1.AuditService/ListEvents', ListEventsResponseSchema, () => ({
-		events: [{ id: ID, action: 'member.invite', actorKind: 'system', targetType: 'user', targetId: ID, createdAt: now }],
+		events: [{ id: ID, action: 'support_access.request_approved', actorKind: 'system', targetType: 'user', targetId: ID, createdAt: now }],
 		total: 1
 	}));
 	await page.goto('/activity/audit');
 	const row = page.getByRole('row').filter({ hasText: login });
-	await fits(page, row);
-	await oneLine(row.locator('.miso-label'));
-	await oneLine(row.locator('.row-name'));
+	await fits(page, row, [row.locator('.row-name'), row.locator('.miso-label'), row.locator('time')]);
 });
 
 test('a long reason of a lock wraps in its column', async ({ page }) => {
@@ -86,4 +88,32 @@ test('a long name, address and label of a resource wrap in their columns', async
 	}));
 	await page.goto('/resources');
 	await fits(page, page.getByRole('row').filter({ hasText: name }));
+});
+
+// below 1024px the box of a table scrolls: nothing in it is broken to make it narrower
+test('usual values of a table keep their line and their whole text on narrow screens', async ({ page }) => {
+	await loginAsOwner(page);
+	await answer(page, '**/werbot.v1.SecretStoreService/ListSecretStores', ListSecretStoresResponseSchema, () => ({
+		stores: [{ id: ID, name: 'Administrators', kind: 'vault', address: 'https://vault.internal.example.com:8200', authMethod: 'token' }]
+	}));
+	await answer(page, '**/werbot.v1.MemberService/ListMembers', ListMembersResponseSchema, () => ({
+		members: [{ user: { id: ID, login: 'konstantin.petrov', name: 'Konstantin Petrov', email: 'konstantin.petrov@example.com' }, role: Role.ADMIN, joinedAt: now }]
+	}));
+	await answer(page, '**/werbot.v1.ResourceService/ListResources', ListResourcesResponseSchema, () => ({
+		resources: [{ id: ID, name: 'production-database', type: 'ssh', configJson: '{"host":"db.internal.example.com","port":22}', labels: { env: 'production' } }]
+	}));
+	for (const width of [390, 1024]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/resources/secret-stores');
+		const store = page.getByRole('row').filter({ hasText: 'Administrators' });
+		await expect(store).toBeVisible();
+		await oneLine(store.locator('.row-name'));
+		await oneLine(store.locator('td').nth(1));
+		await page.goto('/people/members');
+		await oneLine(page.getByRole('cell', { name: 'konstantin.petrov', exact: true }));
+		await page.goto('/resources');
+		const pill = page.getByRole('row').filter({ hasText: 'production-database' }).getByText('env=production', { exact: true });
+		await expect(pill).toBeVisible();
+		expect(await pill.evaluate((el) => el.scrollWidth - el.clientWidth), `env=production at ${width}`).toBeLessThanOrEqual(0);
+	}
 });
