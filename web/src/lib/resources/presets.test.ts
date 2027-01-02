@@ -97,6 +97,14 @@ test('a tile names its type for a person; a display name of the server wins', ()
 	expect(tileGroups([{ ...type('ssh'), displayName: 'Shell' } as ResourceType])[0].tiles[0].label).toBe('Shell');
 });
 
+test('the connection types stand in the order of the design, the rest as the server sends them', () => {
+	const order = (...names: string[]) => tileGroups(names.map((n) => type(n)))[0].tiles.map((t) => t.value);
+	expect(order('mcp', 'site')).toEqual(['site', 'mcp']);
+	expect(order('elasticsearch', 'mongodb', 'mysql', 'postgres', 'redis')).toEqual(['postgres', 'mysql', 'mongodb', 'redis', 'elasticsearch']);
+	expect(order('azure_portal', 'gcp_console')).toEqual(['gcp_console', 'azure_portal']);
+	expect(order('ssh', 'tcp', 'telnet', 'udp')).toEqual(['ssh', 'tcp', 'telnet', 'udp']);
+});
+
 test('a resource shows the icon of the preset it was made from, else that of its type', () => {
 	const site = { type: 'site', presetId: '', configJson: '{"preset":"grafana"}' };
 	expect(resourceIcon(site)).toBe('brands/grafana');

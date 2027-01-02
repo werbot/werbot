@@ -28,11 +28,15 @@ export function presetDefaults(t: ResourceType) {
 	return { preset: t.name, upstream: t.sitePreset?.upstream || `${port === 80 ? 'http' : 'https'}://:${port}` };
 }
 
+// the connection types that the design orders within their category; the others keep the order the server sends, by name
+const designOrder = ['site', 'mcp', 'postgres', 'mysql', 'mongodb', 'redis', 'elasticsearch', 'gcp_console', 'azure_portal'];
+const rank = (t: ResourceType) => designOrder.indexOf(t.name) + 1 || designOrder.length + 1;
+
 /** The tiles of one category in groups: connection types, built-in presets, presets of the organization. A group without tiles is left out. */
 export function tileGroups(types: ResourceType[]) {
 	const tile = (t: ResourceType) => ({ value: typeKey(t), label: t.displayName || typeLabel(t.name), icon: resourceTypeIcon(t) });
 	return [
-		{ label: m.resources_group_types(), types: types.filter((t) => !t.presetId) },
+		{ label: m.resources_group_types(), types: types.filter((t) => !t.presetId).sort((a, b) => rank(a) - rank(b)) },
 		{ label: m.resources_group_products(), types: types.filter(isBuiltinPreset) },
 		{ label: m.resources_group_presets(), types: types.filter((t) => t.presetId && !isBuiltinPreset(t)) }
 	]
