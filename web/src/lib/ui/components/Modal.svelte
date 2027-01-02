@@ -189,6 +189,15 @@
 		background: var(--miso-cont-low);
 	}
 
+	/* a narrow phone: less between and beside the buttons, so that two long ones stay on one line and the window
+	   does not grow */
+	@media (max-width: 389px) {
+		.miso-modal__buttons {
+			gap: 8px;
+			padding-inline: 12px;
+		}
+	}
+
 	/* a footer whose buttons are all gone is no footer */
 	.miso-modal__buttons:not(:has(*)) {
 		display: none;
