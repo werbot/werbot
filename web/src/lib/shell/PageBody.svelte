@@ -13,7 +13,7 @@
 </script>
 
 <!-- work-area body under PageHeader -->
-<div class={['pb', flush && 'pb--flush']} style:max-width={width ? `${width}px` : undefined}>
+<div class={['pb', flush && 'pb--flush']} style:--pb-width={width ? `${width}px` : undefined}>
 	{@render children()}
 </div>
 
@@ -25,11 +25,18 @@
 		gap: 24px;
 		margin: 0;
 		padding: 24px;
+		max-width: var(--pb-width, none);
 	}
 
 	/* demo project: banners and skeletons keep the toolbar inset (.prj__toolbar 8px 16px) */
 	.pb--flush {
 		gap: 16px;
+		padding: 16px 20px;
+	}
+
+	/* a page with nothing but a message (a failed load, an empty state) has it where a list page does */
+	.pb:has(> :global(.miso-empty:only-child)) {
+		max-width: none;
 		padding: 16px 20px;
 	}
 

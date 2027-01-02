@@ -98,6 +98,25 @@ test('on a low screen the whole profile menu is reachable', async ({ page }) => 
 	}
 });
 
+test('a failed load shows its message in the same place on a form page and on a list page', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await loginAsOwner(page);
+	const places = [];
+	for (const [address, method] of [['/settings', 'SettingsService/GetSettings'], ['/policies/approvals', 'ApprovalPolicyService/ListApprovalPolicies']]) {
+		await page.route(`**/werbot.v1.${method}`, (route) => route.fulfill({ status: 500, json: { code: 'internal', message: 'down' } }));
+		await page.goto(address);
+		const message = page.locator('main .miso-empty');
+		await expect(message).toContainText(en.common_load_failed);
+		const box = (await message.boundingBox())!;
+		const area = (await page.locator('main').boundingBox())!;
+		expect.soft(Math.abs(box.x + box.width / 2 - (area.x + area.width / 2)), `${address}, in the middle of the work area`).toBeLessThanOrEqual(1);
+		places.push(box);
+	}
+	const [form, list] = places;
+	expect(Math.abs(form.x - list.x), 'x').toBeLessThanOrEqual(1);
+	expect(Math.abs(form.y - list.y), 'y').toBeLessThanOrEqual(1);
+});
+
 const notFound = (page: Page) => page.getByRole('heading', { level: 1, name: en.error_page_not_found, exact: true });
 const home = (page: Page) => page.getByRole('button', { name: en.error_page_home, exact: true });
 
