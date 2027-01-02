@@ -23,7 +23,7 @@
 			{#each list as s (s.id)}
 				<DashRow href={`/activity/sessions/${s.id}`} title={s.resourceName || s.id} icon="person" avatar={s.userLogin} online={!s.endedAt}>
 					{#snippet meta()}
-						<span class="login">{s.userLogin || '—'}</span>
+						<span class="session-login">{s.userLogin || '—'}</span>
 						{#if s.kind}<Label variant="soft" size={16}>{s.kind}</Label>{/if}
 					{/snippet}
 					{#snippet trail()}
@@ -50,12 +50,12 @@
 
 	/* on a narrow screen the login is cut, not the badge of the kind behind it */
 	@media (max-width: 1023.98px) {
-		:global(.lead__sub:has(> .login)) {
+		:global(.lead__sub:has(> .session-login)) {
 			display: flex;
 			align-items: center;
 		}
 
-		.login {
+		.session-login {
 			overflow: hidden;
 			text-overflow: ellipsis;
 		}

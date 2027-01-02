@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ListEventsResponseSchema } from '../src/lib/gen/werbot/v1/audit_pb';
 import { ListCommandRulesResponseSchema } from '../src/lib/gen/werbot/v1/policy_pb';
 import { ListSessionsResponseSchema } from '../src/lib/gen/werbot/v1/session_pb';
+import { SupportAccessServiceListRequestsResponseSchema } from '../src/lib/gen/werbot/v1/support_access_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
 import { answer, removeNamed, rpc } from './support/rpc';
@@ -9,6 +10,8 @@ import { answer, removeNamed, rpc } from './support/rpc';
 const rail = (page: Page) => page.locator('aside.pm');
 const WIDTHS = [390, 360];
 const RESOURCE = 'uia-narrow-resource-with-a-long-name';
+// the pages that the test has rows for: each shows a table
+const FILLED = ['/resources', '/resources/gateways', '/policies/commands', '/activity/audit', '/people/members'];
 const PAGES = [
 	'/activity/sessions', '/activity/requests', '/activity/agents', '/activity/locks', '/activity/audit',
 	'/resources', '/resources/presets', '/resources/gateways', '/resources/gateways/new', '/resources/hosts', '/resources/hosts/tokens', '/resources/secret-stores', '/resources/ca',
@@ -25,7 +28,7 @@ const spills = (page: Page) =>
 		const main = document.querySelector('main')!;
 		const left = main.getBoundingClientRect().left;
 		const out: string[] = [];
-		for (const el of main.querySelectorAll<HTMLElement>('.ph__title, .ph__toolbar > *, .ph__toolbar button, .ph__crumbs li')) {
+		for (const el of main.querySelectorAll<HTMLElement>('.ph__title, .ph__toolbar > *, .ph__toolbar button, .ph__crumbs a, .ph__crumbs span')) {
 			const r = el.getBoundingClientRect();
 			if (r.width && (r.left < left - 0.5 || r.right > left + main.clientWidth + 0.5)) out.push(`past the edge: ${el.textContent}`);
 		}
@@ -79,10 +82,18 @@ test('headers and tables stay inside a narrow screen', async ({ page }) => {
 			await page.setViewportSize({ width, height: 844 });
 			for (const address of [...PAGES, ...tabs]) {
 				await open(page, address);
-				// ponytail: the row of the networks field does not wrap yet; drop this line with the tag field that replaces it
-				if (address.endsWith('tab=rules')) await page.locator('.rules .row').evaluate((row) => row.remove());
 				expect.soft(await spills(page), `${address}, ${width} px`).toEqual([]);
-				for (const table of await tables(page)) expect.soft(table.own, `a table of ${address}, ${width} px`).toBe(true);
+				if (address.endsWith('tab=rules')) {
+					for (const name of [en.rules_networks, en.rules_countries]) {
+						const title = page.locator('.miso-settings-card__name').getByText(name, { exact: true });
+						// neither cut by the switch beside it nor broken inside the word
+						const whole = await title.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight < 2 * parseFloat(getComputedStyle(el).lineHeight));
+						expect.soft(whole, `${name}, ${width} px`).toBe(true);
+					}
+				}
+				const found = await tables(page);
+				if (FILLED.includes(address)) expect.soft(found.length, `tables of ${address}, ${width} px`).toBeGreaterThan(0);
+				for (const table of found) expect.soft(table.own, `a table of ${address}, ${width} px`).toBe(true);
 			}
 		}
 
@@ -155,6 +166,24 @@ test('the cards of single sign-on are not cut on a narrow screen', async ({ page
 	const track = (await page.getByRole('tablist').filter({ has: last }).boundingBox())!;
 	const option = (await last.boundingBox())!;
 	expect(option.x + option.width).toBeLessThanOrEqual(track.x + track.width);
+});
+
+// the styles of the dashboard stay loaded after a move inside the app: they must not reach the lines of another page
+test('Support access, opened from the dashboard, keeps who asked on lines of their own', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await loginAsOwner(page);
+	const asked = { id: '1', status: 'pending', requesterName: 'Ann (a.person.with.a.very.long.login.name)', requesterEmail: 'ann@example.com', mspName: 'Northwind' };
+	await answer(page, '**/werbot.v1.SupportAccessService/ListRequests', SupportAccessServiceListRequestsResponseSchema, () => ({ requests: [asked] }));
+	await open(page, '/');
+	await link(rail(page), en.nav_settings).click();
+	await link(column(page), en.support_access_title).click();
+	const row = page.locator('main tbody tr').first();
+	const login = row.locator('bdi.login');
+	const email = row.locator('.email').last();
+	await expect(email).toHaveText(asked.requesterEmail);
+	const above = (await login.boundingBox())!;
+	expect((await email.boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
+	expect(await login.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 const column = (page: Page) => page.locator('aside.cc');
