@@ -43,6 +43,16 @@ test('the types of a new resource come in groups', async ({ page }) => {
 	await expect(tile(en.resources_group_presets, 'E2E wiki')).toBeVisible();
 	// the density goes by all tiles of the step: the two connection types are as small as the products
 	await expect(dialog.getByRole('group', { name: en.resources_group_types, exact: true })).toHaveClass(/grid--dense/);
+	// one height for all tiles, also with a label of two lines, and the icons of a row on one line with room above
+	const tiles = await dialog.locator('.grid--dense button').evaluateAll((list) =>
+		list.map((el) => {
+			const box = el.getBoundingClientRect();
+			return { height: box.height, above: el.querySelector('svg')!.getBoundingClientRect().top - box.top };
+		})
+	);
+	expect(new Set(tiles.map((t) => t.height)).size, `heights of the tiles: ${tiles.map((t) => t.height)}`).toBe(1);
+	expect(new Set(tiles.map((t) => t.above)).size, `tops of the icons: ${tiles.map((t) => t.above)}`).toBe(1);
+	expect(tiles[0].above).toBeGreaterThanOrEqual(12);
 	// a laptop screen: neither the page nor the window scrolls
 	expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(0);
 	await expectNoModalScroll(page);

@@ -39,10 +39,13 @@
 		gap: var(--miso-sp-08);
 	}
 
+	/* one height with a label of one or two lines, and the content from the top: the icons of a row stand on one line */
 	.grid--dense .tile {
-		min-height: 72px;
-		padding: var(--miso-sp-04) var(--miso-sp-08);
+		justify-content: flex-start;
+		min-height: 80px;
+		padding: var(--miso-sp-12) var(--miso-sp-08) var(--miso-sp-04);
 		gap: var(--miso-sp-04);
+		line-height: 16px;
 	}
 
 	.grid--dense .tile :global(svg) {
