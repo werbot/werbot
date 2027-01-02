@@ -36,7 +36,8 @@
 		</FilledShell>
 	</form>
 	{#snippet footer()}
-		<Button size={40} scheme="g" variant="plain" onclick={onclose}>{m.common_cancel()}</Button>
+		<!-- the date is filled in already: an Enter in it would rewind the export -->
+		<Button data-focus-first size={40} scheme="g" variant="plain" onclick={onclose}>{m.common_cancel()}</Button>
 		<Button size={40} type="submit" form="sink-reset" variant="solid">{m.audit_export_reset()}</Button>
 	{/snippet}
 </Modal>

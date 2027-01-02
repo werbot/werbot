@@ -59,7 +59,8 @@
 	{/if}
 	{#snippet footer()}
 		{#if created}
-			<Button size={40} onclick={copy}>{copied ? m.gateways_copied() : m.gateways_copy()}</Button>
+			<!-- the token is shown once: a Close here would lose it to a second Enter -->
+			<Button data-focus-first size={40} onclick={copy}>{copied ? m.gateways_copied() : m.gateways_copy()}</Button>
 		{:else}
 			<Button size={40} type="submit" form="token-form" variant="solid">{m.gateways_token_create()}</Button>
 		{/if}

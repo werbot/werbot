@@ -1,5 +1,7 @@
 // The keyboard in Modal and Drawer. One window has it, the one opened last: the focus goes into it, Tab stays
 // inside, Escape closes it alone, and on closing the focus goes back to what opened it.
+// A window may say where its focus starts: `data-focus-first`; or where it never does: `data-acts`, a control
+// that changes something at once.
 import { tick } from 'svelte';
 
 interface Held {
@@ -28,6 +30,9 @@ if (typeof document !== 'undefined') {
 
 const focusable = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]';
 const field = 'input:not([type="file"]), textarea, select, [role="combobox"]';
+const footer = '.miso-modal__buttons, .miso-drawer__footer';
+// what changes nothing in a footer: Cancel and Close wear the plain graphite look
+const dismiss = '.miso-btn--g.miso-btn--plain';
 
 // what Tab stops at, in order
 function stops(panel: HTMLElement) {
@@ -39,11 +44,19 @@ function stops(panel: HTMLElement) {
 	});
 }
 
-// the first field, else the first button or link; the header of the window, with its Close, comes last
+// an Enter or Space held or repeated must change nothing: no `data-acts`, and in a footer only Cancel and Close
+const startable = (el: HTMLElement) => !el.matches('[data-acts], [data-dialog-chrome], [data-dialog-chrome] *') && (!el.closest(footer) || el.matches(dismiss));
+
+// the marked one, else the first field, else the first button or link; else the Close of the header
 function first(panel: HTMLElement) {
 	const all = stops(panel);
-	const body = all.filter((el) => !el.closest('[data-dialog-chrome]'));
-	return body.find((el) => el.matches(field)) ?? body[0] ?? all[0];
+	const body = all.filter(startable);
+	return (
+		all.find((el) => el.matches('[data-focus-first]')) ??
+		body.find((el) => el.matches(field)) ??
+		body[0] ??
+		all.find((el) => el.matches('[data-dialog-chrome] button'))
+	);
 }
 
 function onkeydown(event: KeyboardEvent) {
@@ -64,7 +77,10 @@ function onkeydown(event: KeyboardEvent) {
 
 /** Gives the keyboard to an open window; the returned function takes it back. */
 export function holdFocus(panel: HTMLElement, close: () => void): () => void {
-	const held: Held = { panel, close, opener: last && !panel.contains(last) ? last : undefined };
+	// a button that has the focus already gets none from the click that opens: then it is the active element
+	const active = document.activeElement as HTMLElement;
+	const from = last ?? (active === document.body ? undefined : active);
+	const held: Held = { panel, close, opener: from && !panel.contains(from) ? from : undefined };
 	if (!stack.length) window.addEventListener('keydown', onkeydown);
 	stack.push(held);
 

@@ -170,7 +170,8 @@
 		{/if}
 		{#if own && view}
 			{@const rid = view.id}
-			<Button size={40} scheme="g" variant="plain" disabled={busy} onclick={() => act(() => accessRequests.cancel({ id: rid }), m.requests_canceled())}>
+			<!-- cancels the request, not the drawer -->
+			<Button data-acts size={40} scheme="g" variant="plain" disabled={busy} onclick={() => act(() => accessRequests.cancel({ id: rid }), m.requests_canceled())}>
 				{m.common_cancel()}
 			</Button>
 		{/if}

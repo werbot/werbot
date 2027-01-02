@@ -1,12 +1,38 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
-import { loginAsOwner } from './support/auth';
+import { BOB, loginAsOwner } from './support/auth';
 import { openNew } from './support/resources';
 import { removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
 
 // what every window of the app shares: its footer, the keyboard and the number fields
 const TEAM = 'e2e-dialogs';
+const HOUR = '3600s';
+
+// a resource with an approval policy of its own, for a request of the signed-in user; the returned function removes both.
+// Nobody approves one's own request: the approver is bob, whom identity.spec invites
+async function requestable(page: Page, mode: 'manual' | 'auto') {
+	const { members } = await rpc(page, 'werbot.v1.MemberService/ListMembers', {});
+	const bob = members.find((m: { user: { email: string } }) => m.user.email === BOB.email).user.id;
+	const { resource } = await rpc(page, 'werbot.v1.ResourceService/CreateResource', {
+		name: TEAM,
+		type: 'ssh',
+		config: { '@type': 'type.googleapis.com/werbot.connector.ssh.v1.Config', host: '127.0.0.1', port: 2022, login: 'e2e' }
+	});
+	const { approvalPolicy } = await rpc(page, 'werbot.v1.ApprovalPolicyService/CreateApprovalPolicy', {
+		name: TEAM,
+		resourceSelector: { resourceIds: [resource.id] },
+		requesters: { allUsers: true },
+		approvers: { users: [bob] },
+		mode
+	});
+	const { request } = await rpc(page, 'werbot.v1.AccessRequestService/CreateRequest', { resourceId: resource.id, duration: HOUR, reason: 'e2e' });
+	const remove = async () => {
+		await rpc(page, 'werbot.v1.ApprovalPolicyService/DeleteApprovalPolicy', { id: approvalPolicy.id });
+		await rpc(page, 'werbot.v1.ResourceService/DeleteResource', { id: resource.id });
+	};
+	return { resourceId: resource.id as string, requestId: request.id as string, remove };
+}
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.beforeEach(({ page }) => loginAsOwner(page));
@@ -76,6 +102,12 @@ test('a window takes the focus, keeps it and gives it back', async ({ page }) =>
 	await expect(role).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(modal).toHaveCount(0);
+	await expect(invite).toBeFocused();
+
+	// the button has the focus already: the click that opens again gives it no focus of its own
+	await invite.click();
+	await expect(email).toBeFocused();
+	await page.keyboard.press('Escape');
 	await expect(invite).toBeFocused();
 });
 
@@ -152,4 +184,60 @@ test('a number field has no arrows and does not turn with the wheel', async ({ p
 	// the wheel is handled in a later frame
 	await page.waitForTimeout(300);
 	await expect(port).toHaveValue('22');
+});
+
+// the only button of this drawer cancels the request at once: a second Enter must not
+test('the drawer of a request of one\'s own starts on Close', async ({ page }) => {
+	const { requestId, remove } = await requestable(page, 'manual');
+	try {
+		await page.goto(`/activity/requests?id=${requestId}`);
+		const drawer = page.getByRole('dialog', { name: TEAM });
+		await expect(drawer.getByRole('button', { name: en.common_cancel, exact: true })).toBeVisible();
+		await expect(drawer.getByRole('button', { name: 'Close' })).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(drawer).toHaveCount(0);
+		const { request } = await rpc(page, 'werbot.v1.AccessRequestService/GetRequest', { id: requestId });
+		expect(request.status).toBe('pending');
+	} finally {
+		await rpc(page, 'werbot.v1.AccessRequestService/Cancel', { id: requestId });
+		await remove();
+	}
+});
+
+test('the window that revokes a grant starts on Cancel', async ({ page }) => {
+	const { resourceId, remove } = await requestable(page, 'auto');
+	const grants = async () => (await rpc(page, 'werbot.v1.AccessRequestService/ListGrants', { resourceId, active: true })).grants ?? [];
+	try {
+		await page.goto('/activity/requests');
+		await page.getByRole('tab', { name: en.requests_grants_title }).click();
+		await page.getByRole('row', { name: new RegExp(TEAM) }).getByRole('button', { name: en.common_more }).press('Enter');
+		await page.getByRole('menuitem', { name: en.requests_grant_revoke }).press('Enter');
+		const confirm = page.getByRole('dialog', { name: en.requests_grant_revoke });
+		await expect(confirm.getByRole('button', { name: en.common_cancel })).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(confirm).toHaveCount(0);
+		expect(await grants()).toHaveLength(1);
+	} finally {
+		for (const grant of await grants()) await rpc(page, 'werbot.v1.AccessRequestService/RevokeGrant', { id: grant.id });
+		await remove();
+	}
+});
+
+test('a pool drawer starts on no switch, and a new token on its Copy', async ({ page }) => {
+	await rpc(page, 'werbot.v1.GatewayService/CreateGateway', { name: TEAM });
+	try {
+		await page.goto('/resources/gateways');
+		await page.getByRole('button', { name: TEAM, exact: true }).click();
+		const drawer = page.getByRole('dialog', { name: TEAM });
+		// the switch saves at once: the focus starts on the address field after it
+		await expect(drawer.getByLabel(en.gateways_ssh_address_label)).toBeFocused();
+		await drawer.getByRole('button', { name: en.gateways_token_create }).click();
+		const token = page.getByRole('dialog', { name: en.gateways_token_create });
+		await expect(token.getByLabel(en.gateways_token_expires_in)).toBeFocused();
+		await page.keyboard.press('Enter');
+		// Close here would throw the token away on a second Enter
+		await expect(token.getByRole('button', { name: en.gateways_copy, exact: true })).toBeFocused();
+	} finally {
+		await removeNamed(page, 'GatewayService', 'Gateway', 'gateways', TEAM);
+	}
 });

@@ -6,7 +6,7 @@
 	import FieldRow from '#lib/FieldRow.svelte';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FormField from '#lib/FormField.svelte';
-	import { mcpAuthModes, mcpConfigValue, toolClassesText, type ConfigFormProps } from './index.js';
+	import { mcpAuthModes, mcpConfigValue, parseToolClasses, toolClassesText, type ConfigFormProps } from './index.js';
 
 	let { initial, onchange, onrare }: ConfigFormProps = $props();
 
@@ -30,6 +30,15 @@
 	let trustAnnotations = $state(current?.trustAnnotations ?? false);
 	let assertionAudience = $state(current?.assertionAudience ?? '');
 	let caPem = $state(current?.caPem ?? '');
+
+	const classesError = $derived.by(() => {
+		try {
+			parseToolClasses(toolClasses);
+			return '';
+		} catch {
+			return m.resources_mcp_tool_classes_invalid();
+		}
+	});
 
 	$effect(() => {
 		try {
@@ -61,6 +70,7 @@
 		spellcheck="false"
 		placeholder="delete_*: destructive"
 		hint={m.resources_mcp_tool_classes_hint()}
+		error={classesError}
 	/>
 	<FormField label={m.resources_postgres_ca_pem()} bind:value={caPem} multiline rows={3} spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----" />
 	<Toggle bind:checked={trustAnnotations}>{m.resources_mcp_trust_annotations()}</Toggle>

@@ -84,7 +84,8 @@
 		<FormField label={m.requests_reason()} bind:value={reason} maxlength={1024} />
 	</form>
 	{#snippet footer()}
-		<Button size={40} scheme="g" variant="plain" onclick={() => (revoking = null)}>{m.common_cancel()}</Button>
+		<!-- the reason is optional: an Enter in it would revoke -->
+		<Button data-focus-first size={40} scheme="g" variant="plain" onclick={() => (revoking = null)}>{m.common_cancel()}</Button>
 		<Button size={40} type="submit" form="revoke-grant" scheme="w" variant="solid">{m.requests_grant_revoke()}</Button>
 	{/snippet}
 </Modal>

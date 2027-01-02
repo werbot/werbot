@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
 import { fits } from './support/dialog';
-import { expectNoModalScroll, openNew } from './support/resources';
+import { expectNoModalScroll, openMore, openNew } from './support/resources';
 import { shot } from './support/screens';
 import { choose } from './support/select';
 import { removeNamed, rpc } from './support/rpc';
@@ -196,3 +196,22 @@ test('no type of a new resource scrolls a laptop screen while the rare fields ar
 		await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
 	}
 });
+
+// what is wrong in the folded part disables Save: the field says why, and the part does not fold over it
+for (const { type, category, label, bad, error } of [
+	{ type: en.resources_type_mongodb, category: en.resources_category_databases, label: en.resources_secret_tables, bad: 'tokens', error: en.resources_mongodb_secret_tables_invalid },
+	{ type: en.resources_type_mcp, category: en.resources_category_applications, label: en.resources_mcp_tool_classes, bad: 'delete_*', error: en.resources_mcp_tool_classes_invalid }
+]) {
+	test(`a wrong ${label} of a new ${type} resource says why Save is disabled`, async ({ page }) => {
+		const dialog = await openWindow(page);
+		await openNew(page, type, category);
+		await openMore(page);
+		const field = dialog.getByLabel(label, { exact: true });
+		await field.fill(bad);
+		await expect(dialog.getByText(error)).toBeVisible();
+		await expect(field).toHaveAttribute('aria-invalid', 'true');
+		await expect(dialog.getByRole('button', { name: en.resources_save, exact: true })).toBeDisabled();
+		await dialog.locator('summary', { hasText: en.resources_more_settings }).click();
+		await expect(field).toBeVisible();
+	});
+}

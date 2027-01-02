@@ -46,7 +46,7 @@
 </script>
 
 <div class="relay" bind:this={box}>
-	<Toggle bind:checked={() => relay, set} disabled={saving} aria-describedby={hintId}>{m.gateways_relay_label()}</Toggle>
+	<Toggle data-acts bind:checked={() => relay, set} disabled={saving} aria-describedby={hintId}>{m.gateways_relay_label()}</Toggle>
 	<p id={hintId} class="hint">{m.gateways_relay_hint()}</p>
 </div>
 {#if relay && pool.relayUrl}

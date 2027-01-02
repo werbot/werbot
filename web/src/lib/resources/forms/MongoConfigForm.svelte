@@ -6,7 +6,7 @@
 	import FieldRow from '#lib/FieldRow.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import DbTlsFields from './DbTlsFields.svelte';
-	import { mongoConfigValue, type ConfigFormProps } from './index.js';
+	import { mongoConfigValue, secretCollectionsValid, type ConfigFormProps } from './index.js';
 
 	let { initial, onchange, onrare }: ConfigFormProps = $props();
 
@@ -49,7 +49,7 @@
 	</FieldRow>
 	<DbTlsFields bind:mode={tlsMode} bind:caPem />
 	<FieldRow even>
-		<FormField label={m.resources_secret_tables()} bind:value={secretTables} placeholder="app.tokens, *.secrets" hint={m.resources_mongodb_secret_tables_hint()} />
+		<FormField label={m.resources_secret_tables()} bind:value={secretTables} placeholder="app.tokens, *.secrets" hint={m.resources_mongodb_secret_tables_hint()} error={secretCollectionsValid(secretTables) ? '' : m.resources_mongodb_secret_tables_invalid()} />
 		<FilledField label={m.resources_agent_username()} bind:value={agentUsername} maxlength={256} autocomplete="off" />
 	</FieldRow>
 {/snippet}
