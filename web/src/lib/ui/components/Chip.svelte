@@ -19,6 +19,8 @@
 		chevron?: boolean;
 		/** show delete cross; fires ondelete */
 		deletable?: boolean;
+		/** accessible name of the delete cross */
+		deleteLabel?: string;
 		disabled?: boolean;
 		selected?: boolean;
 		onclick?: (event: MouseEvent) => void;
@@ -33,6 +35,7 @@
 		avatar,
 		chevron = false,
 		deletable = false,
+		deleteLabel = 'Remove',
 		disabled = false,
 		selected = false,
 		onclick,
@@ -77,7 +80,7 @@
 				event.stopPropagation();
 				ondelete?.();
 			}}
-			aria-label="Remove"
+			aria-label={deleteLabel}
 		>
 			<Icon name="x" size={size <= 20 ? 10 : 12} />
 		</button>

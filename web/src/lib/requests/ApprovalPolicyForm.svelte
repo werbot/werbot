@@ -5,7 +5,7 @@
 	import FormField from '#lib/FormField.svelte';
 	import LabelsEditor from '#lib/resources/LabelsEditor.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import PickList from './PickList.svelte';
+	import FilledMultiSelect from '#lib/FilledMultiSelect.svelte';
 	import type { PolicyDraft } from './policyDraft.js';
 
 	interface Props {
@@ -60,7 +60,7 @@
 			/>
 		</div>
 		{#if draft.by === 'resources'}
-			<PickList label={m.approvals_add_resource()} options={resources} bind:ids={draft.resourceIds} />
+			<FilledMultiSelect label={m.approvals_add_resource()} options={resources} bind:value={draft.resourceIds} />
 		{:else}
 			<LabelsEditor bind:rows={draft.labels} />
 		{/if}
@@ -73,16 +73,16 @@
 			<Checkbox bind:checked={draft.requesters.allAgents}>{m.approvals_all_agents()}</Checkbox>
 		</div>
 		{#if !draft.requesters.allUsers}
-			<PickList label={m.approvals_add_user()} options={users} bind:ids={draft.requesters.users} />
-			<PickList label={m.approvals_add_team()} options={teams} bind:ids={draft.requesters.teams} />
+			<FilledMultiSelect label={m.approvals_add_user()} options={users} bind:value={draft.requesters.users} />
+			<FilledMultiSelect label={m.approvals_add_team()} options={teams} bind:value={draft.requesters.teams} />
 		{/if}
 	</fieldset>
 
 	<fieldset>
 		<legend>{m.approvals_approvers()}</legend>
 		<p class="hint">{m.approvals_approvers_hint()}</p>
-		<PickList label={m.approvals_add_user()} options={users} bind:ids={draft.approvers.users} />
-		<PickList label={m.approvals_add_team()} options={teams} bind:ids={draft.approvers.teams} />
+		<FilledMultiSelect label={m.approvals_add_user()} options={users} bind:value={draft.approvers.users} />
+		<FilledMultiSelect label={m.approvals_add_team()} options={teams} bind:value={draft.approvers.teams} />
 	</fieldset>
 
 	{#if rule}

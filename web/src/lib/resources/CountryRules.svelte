@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { SelectOption } from '#lib/ui/index.js';
-	import PickList from '#lib/requests/PickList.svelte';
+	import FilledMultiSelect from '#lib/FilledMultiSelect.svelte';
 	import { system } from '#lib/api.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import GeoipCredit from './GeoipCredit.svelte';
@@ -22,7 +22,7 @@
 </script>
 
 <div class="rules">
-	<PickList label={m.rules_add_country()} {options} bind:ids={codes} />
+	<FilledMultiSelect label={m.rules_add_country()} {options} bind:value={codes} />
 	<GeoipCredit />
 </div>
 

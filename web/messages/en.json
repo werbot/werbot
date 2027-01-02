@@ -166,6 +166,7 @@
 	"common_find": "Find",
 	"common_nothing_found": "Nothing found",
 	"common_more": "More actions",
+	"common_remove_named": "Remove {name}",
 	"common_reset": "Reset",
 	"common_period": "Period",
 	"common_saved": "Saved",

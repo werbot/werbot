@@ -16,6 +16,7 @@ const rule = (file: string, block: string) => {
 test.each([
 	['./components/FilledField.svelte', 'miso-filled'],
 	['./components/Checkbox.svelte', 'miso-checkbox'],
+	['./components/TagBox.svelte', 'miso-tags'],
 	['../FilledSelect.svelte', 'fsel']
 ])('%s dims a disabled control once', (file, block) => {
 	const dim = rule(file, block);

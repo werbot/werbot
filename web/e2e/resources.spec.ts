@@ -102,6 +102,8 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await cidr.press('Enter');
 	await expect(page.getByText(en.rules_cidr_invalid)).toBeVisible();
 	await cidr.fill('');
+	const cross = (name: string) => page.getByRole('button', { name: en.common_remove_named.replace('{name}', name), exact: true });
+
 	await page.getByRole('tab', { name: en.rules_mode_deny }).first().click();
 
 	// the country search finds a country by name and no longer offers it once added
@@ -111,11 +113,30 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await expect(page.getByRole('menuitem')).toHaveText(['Germany (DE)']);
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('menu')).toHaveCount(0);
-	await expect(page.getByText('Germany (DE)', { exact: true })).toBeVisible();
+	const picked = page.locator('.miso-tags').filter({ has: country }).locator('.miso-chip');
+	await expect(picked).toHaveText(['Germany (DE)']);
 	await country.click();
 	await page.getByRole('textbox', { name: en.common_find }).fill('germ');
 	await expect(page.getByText(en.common_nothing_found)).toBeVisible();
 	await page.keyboard.press('Escape');
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(country).toBeFocused();
+
+	// the field opens with Enter, Space and the down arrow; a tag goes in at the end
+	for (const key of ['Enter', 'Space', 'ArrowDown']) {
+		await country.press(key);
+		await expect(page.getByRole('menu')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('menu')).toHaveCount(0);
+	}
+	await country.press('Enter');
+	await page.getByRole('textbox', { name: en.common_find }).fill('france');
+	await page.keyboard.press('Enter');
+	await expect(picked).toHaveText(['Germany (DE)', 'France (FR)']);
+	await expect(country).toBeFocused();
+	await cross('France (FR)').press('Enter');
+	await expect(cross('Germany (DE)')).toBeFocused();
+	await expect(picked).toHaveText(['Germany (DE)']);
 	await shot(page, 'sdd/rules-ui/screens/rules-tab.png');
 	// the "Saved" toast of the new resource may still show: wait for the rules call itself
 	const saved = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.PolicyService/SetResourceRules'));
