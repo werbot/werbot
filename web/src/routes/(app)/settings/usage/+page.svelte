@@ -6,6 +6,7 @@
 	import { EmptyState, Segmented, SettingsCard, Skeleton, Table } from '#lib/ui/index.js';
 	import { usage } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
+	import { fmtDay } from '#lib/format.js';
 	import type { GetUsageResponse } from '#lib/gen/werbot/v1/usage_pb.js';
 	import CellLead from '#lib/CellLead.svelte';
 	import DashCounters from '#lib/dashboard/DashCounters.svelte';
@@ -100,7 +101,8 @@
 					<tr>
 						<td><CellLead icon={s.kind === 'agent' ? 'sparkle' : 'person'}>{s.name || s.id}</CellLead></td>
 						<td class="muted">{s.kind === 'agent' ? m.usage_kind_agent() : m.usage_kind_human()}</td>
-						<td class="muted">{s.lastDay}</td>
+						<!-- a day of UTC: the time zone of the browser must not move it -->
+						<td class="muted">{fmtDay(timestampFromDate(new Date(s.lastDay)), undefined, 'UTC')}</td>
 					</tr>
 				{/each}
 			</Table>
