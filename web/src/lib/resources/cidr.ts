@@ -36,3 +36,16 @@ function v6(addr: string, bits: string | undefined): string {
 		return '';
 	}
 }
+
+// splitCidrs reads a typed or pasted list, separated by commas, spaces or lines:
+// the addresses it holds, and the rest of it that is no address.
+export function splitCidrs(text: string): { cidrs: string[]; rest: string } {
+	const cidrs: string[] = [];
+	const rest: string[] = [];
+	for (const token of text.split(/[\s,]+/).filter(Boolean)) {
+		const cidr = cidrOf(token);
+		if (cidr) cidrs.push(cidr);
+		else rest.push(token);
+	}
+	return { cidrs, rest: rest.join(' ') };
+}

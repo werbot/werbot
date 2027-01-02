@@ -1,37 +1,52 @@
 <script lang="ts">
-	import { Button, Chip } from '#lib/ui/index.js';
-	import FormField from '#lib/FormField.svelte';
+	import { Button, FieldNote, TagBox } from '#lib/ui/index.js';
 	import { system } from '#lib/api.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { cidrOf } from './cidr.js';
+	import { splitCidrs } from './cidr.js';
 
-	/** The networks of one rule list as tags; a new one goes in through the field. */
+	/** The networks of one rule list as tags inside the field they are typed in. */
 	let { cidrs = $bindable(), onerror }: { cidrs: string[]; onerror: (e: unknown) => void } = $props();
 
+	const id = $props.id();
+	let input: HTMLInputElement;
 	let draft = $state('');
 	let error = $state('');
 
-	// add puts value in the list once, in the form the server stores
-	function add(value: string) {
-		const cidr = cidrOf(value);
-		if (!cidr) {
-			error = m.rules_cidr_invalid();
-			return;
-		}
-		if (!cidrs.includes(cidr)) cidrs.push(cidr);
-		draft = error = '';
+	// take puts every address of text in the list once, in the form the server stores, and returns the rest
+	function take(text: string): string {
+		const { cidrs: found, rest } = splitCidrs(text);
+		for (const cidr of found) if (!cidrs.includes(cidr)) cidrs.push(cidr);
+		return rest;
+	}
+
+	// what is no address stays in the field
+	function commit(text = draft) {
+		draft = take(text);
+		error = draft ? m.rules_cidr_invalid() : '';
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.key !== 'Enter') return;
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			commit();
+		} else if (event.key === 'Backspace' && !draft && !event.repeat) {
+			// a held key stops at the last tag of the text, it does not wipe the list
+			cidrs.pop();
+		}
+	}
+
+	function onpaste(event: ClipboardEvent) {
+		const text = event.clipboardData?.getData('text') ?? '';
+		// one address: the browser pastes it
+		if (!/[\s,]/.test(text.trim())) return;
 		event.preventDefault();
-		add(draft);
+		commit(draft.slice(0, input.selectionStart ?? 0) + text + draft.slice(input.selectionEnd ?? 0));
 	}
 
 	async function useMyIP() {
 		try {
 			const { ip } = await system.getClientIP({});
-			add(ip);
+			take(ip);
 		} catch (e) {
 			onerror(e);
 		}
@@ -39,18 +54,35 @@
 </script>
 
 <div class="rules">
-	{#if cidrs.length > 0}
-		<div class="chips">
-			{#each cidrs as cidr (cidr)}
-				<Chip deletable ondelete={() => cidrs.splice(cidrs.indexOf(cidr), 1)}>{cidr}</Chip>
-			{/each}
-		</div>
-	{/if}
-	<div class="row">
-		<div class="field">
-			<FormField label={m.rules_cidr()} placeholder="10.0.0.0/8" bind:value={draft} {error} hint={m.rules_cidr_hint()} {onkeydown} oninput={() => (error = '')} />
-		</div>
-		<Button type="button" size={40} variant="plain" onclick={() => add(draft)}>{m.rules_add_network()}</Button>
+	<div class="field">
+		<TagBox
+			{id}
+			label={m.rules_cidr()}
+			tags={cidrs.map((cidr) => ({ value: cidr, label: cidr }))}
+			error={!!error}
+			removeLabel={(name) => m.common_remove_named({ name })}
+			onremove={(cidr) => cidrs.splice(cidrs.indexOf(cidr), 1)}
+		>
+			<input
+				{id}
+				bind:this={input}
+				bind:value={draft}
+				class="miso-tags__control network"
+				placeholder={cidrs.length ? '' : '10.0.0.0/8'}
+				autocomplete="off"
+				spellcheck="false"
+				aria-invalid={!!error || undefined}
+				aria-describedby="{id}-note"
+				{onkeydown}
+				{onpaste}
+				onblur={() => commit()}
+				oninput={() => (error = '')}
+			/>
+		</TagBox>
+		<FieldNote id="{id}-note" hint={m.rules_cidr_hint()} {error} />
+	</div>
+	<div class="actions">
+		<Button type="button" size={40} variant="plain" onclick={() => (commit(), input.focus())}>{m.rules_add_network()}</Button>
 		<Button type="button" size={40} variant="plain" onclick={useMyIP}>{m.rules_my_ip()}</Button>
 	</div>
 </div>
@@ -58,29 +90,38 @@
 <style>
 	.rules {
 		display: flex;
-		flex-direction: column;
-		gap: var(--miso-sp-08);
-	}
-
-	.chips {
-		display: flex;
 		flex-wrap: wrap;
-		gap: var(--miso-sp-08);
-	}
-
-	/* the buttons line up with the field, above its note */
-	.row {
-		display: flex;
 		gap: var(--miso-sp-08);
 		align-items: flex-start;
 	}
 
-	.row > :global(.miso-btn) {
-		margin-top: 10px;
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--miso-sp-04);
+		flex: 1 1 320px;
+		min-width: 0;
 	}
 
-	.field {
-		flex: 1;
+	/* the text goes after the last tag, on a row of its own when little is left */
+	.network {
+		flex: 1 1 14ch;
 		min-width: 0;
+		height: 24px;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		letter-spacing: inherit;
+		color: inherit;
+		outline: none;
+	}
+
+	/* the buttons line up with an empty field, and wrap under it together on a narrow screen */
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: var(--miso-sp-08);
+		min-height: 60px;
 	}
 </style>

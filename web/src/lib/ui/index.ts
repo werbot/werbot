@@ -49,6 +49,7 @@ export { default as FilledField } from './components/FilledField.svelte';
 export { default as Textarea } from './components/Textarea.svelte';
 export { default as Select, type SelectOption } from './components/Select.svelte';
 export { default as TagBox, type Tag } from './components/TagBox.svelte';
+export { default as FieldNote } from './components/FieldNote.svelte';
 export { default as Calendar } from './components/Calendar.svelte';
 export { default as InlineEdit } from './components/InlineEdit.svelte';
 

@@ -93,17 +93,45 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 
 	// a network goes in once, masked to its network, under the mode of the list
 	const cidr = page.getByLabel(en.rules_cidr);
+	const tags = page.locator('.miso-tags').filter({ has: cidr }).locator('.miso-chip');
+	const cross = (name: string) => page.getByRole('button', { name: en.common_remove_named.replace('{name}', name), exact: true });
 	for (const value of ['10.1.2.3/8', '10.0.0.0/8']) {
 		await cidr.fill(value);
 		await cidr.press('Enter');
 	}
-	await expect(page.getByText('10.0.0.0/8', { exact: true })).toHaveCount(1);
+	await expect(tags).toHaveText(['10.0.0.0/8']);
 	await cidr.fill('10.0.0/8');
 	await cidr.press('Enter');
 	await expect(page.getByText(en.rules_cidr_invalid)).toBeVisible();
+	await expect(cidr).toHaveValue('10.0.0/8');
 	await cidr.fill('');
-	const cross = (name: string) => page.getByRole('button', { name: en.common_remove_named.replace('{name}', name), exact: true });
 
+	// a pasted list adds every address of it; the rest stays in the field with the error
+	await cidr.evaluate((input) => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData('text', '192.0.2.1, 198.51.100.0/24\nnonsense 2001:db8::/32');
+		input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+	});
+	await expect(tags).toHaveText(['10.0.0.0/8', '192.0.2.1/32', '198.51.100.0/24', '2001:db8::/32']);
+	await expect(cidr).toHaveValue('nonsense');
+	await expect(page.getByText(en.rules_cidr_invalid)).toBeVisible();
+
+	// leaving the field adds a valid address
+	await cidr.fill('203.0.113.9');
+	await cidr.press('Tab');
+	await expect(tags).toHaveCount(5);
+	await expect(cidr).toHaveValue('');
+
+	// the focus moves on to the next tag, and from the last one to the field
+	await cross('192.0.2.1/32').press('Enter');
+	await expect(cross('198.51.100.0/24')).toBeFocused();
+	await cross('203.0.113.9/32').press('Enter');
+	await expect(cross('2001:db8::/32')).toBeFocused();
+	// Backspace in the empty field takes the last one
+	await cidr.press('Backspace');
+	await expect(tags).toHaveText(['10.0.0.0/8', '198.51.100.0/24']);
+	await cross('198.51.100.0/24').click();
+	await expect(tags).toHaveText(['10.0.0.0/8']);
 	await page.getByRole('tab', { name: en.rules_mode_deny }).first().click();
 
 	// the country search finds a country by name and no longer offers it once added
