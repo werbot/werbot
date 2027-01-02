@@ -2,11 +2,11 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { activeTab, tabLinks } from '#lib/tabs.js';
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import { Badge, Button, Chip, EmptyState, Modal, Skeleton, Table, Tabs, FilledField, Tooltip, toast, type SelectOption } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { members, teams as teamsApi } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
+	import { fmtDay } from '#lib/format.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import type { Invite, Member } from '#lib/gen/werbot/v1/member_pb.js';
 	import type { Team } from '#lib/gen/werbot/v1/team_pb.js';
@@ -21,7 +21,6 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -46,8 +45,6 @@
 	let inviteRole = $state(String(Role.MEMBER));
 	let removing = $state<Member | null>(null);
 	let reactivating = $state<Member | null>(null);
-
-	const date = (ts?: Parameters<typeof timestampDate>[0]) => (ts ? timestampDate(ts).toLocaleDateString(getLocale()) : '');
 
 	async function refresh() {
 		const [res, teamsRes] = await Promise.all([members.listMembers({}), teamsApi.listTeams({}).catch(() => ({ teams: [] as Team[] }))]);
@@ -183,7 +180,7 @@
 						<CellLead icon="mail_invite">{item.email}</CellLead>
 					</td>
 					<td><RoleLabel role={item.role} /></td>
-					<td class="muted">{date(item.expiresAt)}</td>
+					<td class="muted">{fmtDay(item.expiresAt)}</td>
 				</tr>
 			{/each}
 		</Table>
@@ -196,7 +193,7 @@
 	{teams}
 	locked={current ? locked(current) : false}
 	{roleOptions}
-	joined={current ? date(current.joinedAt) : ''}
+	joined={current ? fmtDay(current.joinedAt) : ''}
 	onremove={() => (removing = current)}
 	onreactivate={() => (reactivating = current)}
 	onrole={(role) => current && setRole(current, role)}
