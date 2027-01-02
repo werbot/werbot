@@ -1,9 +1,11 @@
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { GetSessionResponseSchema } from '../src/lib/gen/werbot/v1/auth_pb';
+import { GetFeaturesResponseSchema } from '../src/lib/gen/werbot/v1/system_pb';
 import { Role } from '../src/lib/gen/werbot/v1/user_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { BOB, OWNER, loginAsOwner, loginWithNext } from './support/auth';
+import { answer } from './support/rpc';
 import { column, rail } from './support/shell';
 
 test('every section has a visible caption', async ({ page }) => {
@@ -30,6 +32,46 @@ test('the title of the section stands on one line with the title of the page', a
 		await page.goto(address);
 		expect(await lettering(page.locator('.cc__title')), address).toEqual(await lettering(page.locator('.ph__title')));
 	}
+});
+
+test('a banner stands above the column and the page, and their titles stay level', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await loginAsOwner(page);
+	// the e2e server has no plan, so the answer of GetFeatures is made here
+	await answer(page, '**/werbot.v1.SystemService/GetFeatures', GetFeaturesResponseSchema, () => ({
+		plan: 'free',
+		planState: 'free',
+		planLimits: { active_humans: 5n },
+		usagePeriod: { humans: 5n }
+	}));
+	await page.goto('/activity/sessions');
+	const banner = page.locator('.miso-banner').filter({ hasText: en.limits_banner_active_humans.replace('{used}', '5').replace('{max}', '5') });
+	await expect(banner).toBeVisible();
+	const box = async (l: Locator) => (await l.boundingBox())!;
+
+	const right = (b: { x: number; width: number }) => b.x + b.width;
+	const across = await box(banner);
+	const menu = await box(rail(page));
+	expect(across.x).toBe(right(menu) + 24);
+	expect(right(across)).toBe(1440 - 24);
+	expect((await box(column(page))).y).toBeGreaterThan(across.y + across.height);
+	expect(await lettering(page.locator('.cc__title'))).toEqual(await lettering(page.locator('.ph__title')));
+	const main = await box(page.locator('main'));
+	expect(main.y + main.height).toBe(900);
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	const narrow = await box(banner);
+	expect(right(narrow)).toBe(390 - 24);
+	const work = await box(page.locator('main'));
+	expect(work.x).toBe(right(await box(rail(page))));
+	expect(right(work)).toBe(390);
+	expect(work.y).toBeGreaterThanOrEqual(narrow.y + narrow.height);
+	expect(work.y + work.height).toBe(844);
+	// the column lies over the page and the banner, from the top of the window
+	await rail(page).getByRole('link', { name: en.nav_activity, exact: true }).click();
+	await expect(column(page)).toBeVisible();
+	expect((await box(column(page))).y).toBe(0);
+	await expect(page.locator('.banners')).toHaveAttribute('inert');
 });
 
 const paint = (item: Locator) =>

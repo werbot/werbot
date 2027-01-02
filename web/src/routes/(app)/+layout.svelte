@@ -66,6 +66,8 @@
 		...banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null)
 	]);
 	let section = $derived(pageSection(sections, menu(mayBeLeft(data.features, role)), page.url.pathname));
+	// the page of a blocked organization says it itself
+	let orgNotice = $derived(data.session.organizationState !== 'active' && page.url.pathname !== '/blocked');
 	let user = $derived({ name: data.session.user?.name ?? '', email: data.session.user?.email ?? '' });
 
 	// below 1024px the column of a picked section lies over the page
@@ -106,6 +108,18 @@
 		onpick={(id) => (picked = id)}
 		onmenu={() => (picked = undefined)}
 	/>
+	<!-- above the column and the page: their titles stay level -->
+	{#if held.length > 0 || notices.length > 0 || support.list.length > 0 || orgNotice}
+		<div class="banners miso-scroll" inert={over}>
+			{#if held.length > 0}
+				<!-- the time in a line changes each minute: a screen reader does not read that out -->
+				<Banner tone="warning">{#each held as line, i (i)}<span class="held" aria-live="off">{line}</span>{/each}</Banner>
+			{/if}
+			{#if orgNotice}<OrgBanner session={data.session} />{/if}
+			<SupportBanners list={support.list} own={data.ownAccesses} />
+			{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
+		</div>
+	{/if}
 	{#if section.items.length > 0}
 		<ContextColumn
 			{section}
@@ -116,18 +130,6 @@
 		/>
 	{/if}
 	<main class="miso-scroll" inert={over}>
-		{#if held.length > 0 || notices.length > 0 || support.list.length > 0 || data.session.organizationState !== 'active'}
-			<div class="banners">
-				{#if held.length > 0}
-					<!-- the time in a line changes each minute: a screen reader does not read that out -->
-					<Banner tone="warning">{#each held as line, i (i)}<span class="held" aria-live="off">{line}</span>{/each}</Banner>
-				{/if}
-				<!-- the page of a blocked organization says it itself -->
-				{#if page.url.pathname !== '/blocked'}<OrgBanner session={data.session} />{/if}
-				<SupportBanners list={support.list} own={data.ownAccesses} />
-				{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
-			</div>
-		{/if}
 		<div class="work">{#if !away}{@render children()}{/if}</div>
 	</main>
 </div>
@@ -140,8 +142,19 @@
 		--wb-rail: 84px;
 		display: grid;
 		grid-template-columns: var(--wb-rail) 1fr;
+		/* the banners, then the column and the page with the rest of the height */
+		grid-template-rows: auto minmax(0, 1fr);
 		flex: 1;
 		min-height: 0;
+	}
+
+	.shell > :global(.pm) {
+		grid-row: 1 / -1;
+	}
+
+	.shell > :global(.cc),
+	main {
+		grid-row: 2;
 	}
 
 	main {
@@ -161,11 +174,17 @@
 		flex: 1 0 auto;
 	}
 
+	/* beside the rail at full width; many of them scroll and leave the page its room */
 	.banners {
+		grid-column: 2 / -1;
+		grid-row: 1;
 		display: flex;
 		flex-direction: column;
 		gap: var(--miso-sp-08);
-		padding: var(--miso-sp-16) var(--miso-sp-24) 0;
+		max-height: 40dvh;
+		overflow-y: auto;
+		padding: var(--miso-sp-12) var(--miso-sp-24);
+		border-bottom: 1px solid var(--miso-line-tertiary);
 	}
 
 	.held {

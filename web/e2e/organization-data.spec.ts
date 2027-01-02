@@ -22,7 +22,7 @@ const toast = (page: Page, text: string) => page.locator('.miso-toast').filter({
 const toolbar = (page: Page, name: string) => page.locator('.ph__toolbar').getByRole('button', { name, exact: true });
 // of this organization: other specs name theirs after Acme too
 const orgRow = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
-const banner = (page: Page) => page.locator('main .banners');
+const banner = (page: Page) => page.locator('.banners');
 
 type Org = { id: string; name: string; state: string };
 const organizations = async (page: Page) => (await rpc<{ organizations: Org[] }>(page, 'werbot.v1.InstanceService/ListOrganizations', { pageSize: 200 })).organizations;
