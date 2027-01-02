@@ -109,6 +109,10 @@ test('a window takes the focus, keeps it and gives it back', async ({ page }) =>
 	await expect(email).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(invite).toBeFocused();
+
+	// and so does the role of a member: its drawer starts on Close
+	await page.getByRole('button', { name: BOB.name, exact: true }).press('Enter');
+	await expect(page.getByRole('dialog', { name: BOB.name }).getByRole('button', { name: 'Close' })).toBeFocused();
 });
 
 test('a confirmation above a drawer is the only one to take the keyboard', async ({ page }) => {
@@ -117,7 +121,8 @@ test('a confirmation above a drawer is the only one to take the keyboard', async
 	const row = page.getByRole('table').getByRole('button', { name: TEAM, exact: true });
 	await row.press('Enter');
 	const drawer = page.getByRole('dialog', { name: en.teams_title });
-	await expect.poll(() => focusInside(drawer)).toBe(true);
+	// the member field saves on pick: a held Enter must add nobody
+	await expect(drawer.getByRole('button', { name: 'Close' })).toBeFocused();
 	const remove = drawer.getByRole('button', { name: en.teams_delete });
 	await remove.press('Enter');
 	const confirm = page.getByRole('dialog', { name: en.teams_delete });

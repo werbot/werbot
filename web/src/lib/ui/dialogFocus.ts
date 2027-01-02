@@ -1,7 +1,7 @@
 // The keyboard in Modal and Drawer. One window has it, the one opened last: the focus goes into it, Tab stays
 // inside, Escape closes it alone, and on closing the focus goes back to what opened it.
 // A window may say where its focus starts: `data-focus-first`; or where it never does: `data-acts`, a control
-// that changes something at once.
+// that changes something at once, or a block that holds such controls.
 import { tick } from 'svelte';
 
 interface Held {
@@ -45,7 +45,7 @@ function stops(panel: HTMLElement) {
 }
 
 // an Enter or Space held or repeated must change nothing: no `data-acts`, and in a footer only Cancel and Close
-const startable = (el: HTMLElement) => !el.matches('[data-acts], [data-dialog-chrome], [data-dialog-chrome] *') && (!el.closest(footer) || el.matches(dismiss));
+const startable = (el: HTMLElement) => !el.closest('[data-acts], [data-dialog-chrome]') && (!el.closest(footer) || el.matches(dismiss));
 
 // the marked one, else the first field, else the first button or link; else the Close of the header
 function first(panel: HTMLElement) {
