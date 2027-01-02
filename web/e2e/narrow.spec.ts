@@ -1,13 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ListEventsResponseSchema } from '../src/lib/gen/werbot/v1/audit_pb';
-import { ListCommandRulesResponseSchema } from '../src/lib/gen/werbot/v1/policy_pb';
+import { ListClassRulesResponseSchema, ListCommandRulesResponseSchema } from '../src/lib/gen/werbot/v1/policy_pb';
 import { ListSessionsResponseSchema } from '../src/lib/gen/werbot/v1/session_pb';
 import { SupportAccessServiceListRequestsResponseSchema } from '../src/lib/gen/werbot/v1/support_access_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
 import { answer, removeNamed, rpc } from './support/rpc';
 import { column, rail } from './support/shell';
-
 const WIDTHS = [390, 360];
 const RESOURCE = 'uia-narrow-resource-with-a-long-name';
 // the pages that the test has rows for: each shows a table
@@ -153,6 +152,20 @@ test('on a narrow screen the dashboard shows the kind of a session and the way t
 		);
 		expect.soft(chevrons, `${width} px`).toEqual([]);
 	}
+});
+
+test('the form of a new class, opened from the empty list, stays inside a narrow screen', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await loginAsOwner(page);
+	await answer(page, '**/werbot.v1.PolicyService/ListClassRules', ListClassRulesResponseSchema, () => ({}));
+	await open(page, '/policies/commands?tab=classes');
+	await page.getByRole('button', { name: en.policies_class_rules_add }).click();
+	const drawer = page.locator('.miso-drawer');
+	// it slides in from the right: measured where it comes to rest
+	await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+	const box = (await drawer.boundingBox())!;
+	expect(box.x).toBeGreaterThanOrEqual(0);
+	expect(box.x + box.width).toBeLessThanOrEqual(390);
 });
 
 test('the cards of single sign-on are not cut on a narrow screen', async ({ page }) => {

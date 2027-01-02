@@ -40,7 +40,8 @@
 		max-width: none;
 	}
 
-	.pb:has(> :global(.miso-empty)):not(:has(> :global(.miso-settings-card))) > :global(:not(.miso-empty)) {
+	/* a drawer or a modal of the page stands here too: it lies over the window and keeps its own width */
+	.pb:has(> :global(.miso-empty)):not(:has(> :global(.miso-settings-card))) > :global(:not(.miso-empty, .miso-drawer, .miso-drawer-backdrop, .miso-modal-overlay)) {
 		max-width: var(--pb-width, none);
 	}
 
