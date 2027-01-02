@@ -79,7 +79,7 @@
 				bind:this={input}
 				bind:value={draft}
 				class="miso-tags__control network"
-				placeholder={cidrs.length ? '' : '10.0.0.0/8'}
+				placeholder={cidrs.length ? m.rules_cidr_placeholder() : '10.0.0.0/8'}
 				autocomplete="off"
 				spellcheck="false"
 				aria-invalid={!!error || undefined}

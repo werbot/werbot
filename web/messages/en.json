@@ -259,6 +259,7 @@
 	"rules_countries_deny_hint": "Connections from these countries, or from an address with no known country, are never allowed.",
 	"rules_mixed": "This list had both allowed and denied entries. Saving gives every entry the mode selected above.",
 	"rules_cidr_hint": "An address or a CIDR; Enter adds it.",
+	"rules_cidr_placeholder": "Type a network",
 	"rules_cidr_invalid": "Enter an IPv4 or IPv6 address or CIDR, for example 10.0.0.0/8.",
 	"rules_add_network": "Add network",
 	"rules_my_ip": "Use my IP",

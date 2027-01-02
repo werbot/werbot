@@ -100,11 +100,23 @@ test('the address of the caller goes in as a network', async ({ page }) => {
 	await expect(input).toHaveValue('nonsense');
 });
 
-test('the tags of the networks go by keyboard and pointer', async ({ page }) => {
+test('the tags of the networks go by keyboard and pointer, the field says what it takes', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
 	await openRules(page);
-	const { input, tags } = networks(page);
+	const { input, field, tags } = networks(page);
 
+	// an example while the field is empty, a prompt after its tags, which takes no line of its own
+	await expect(input).toHaveAttribute('placeholder', '10.0.0.0/8');
+	const empty = (await field.boundingBox())!.height;
 	await addNetworks(page, '10.0.0.0/8');
+	await expect(input).toHaveAttribute('placeholder', en.rules_cidr_placeholder);
+	expect((await field.boundingBox())!.height).toBe(empty);
+	expect(await input.evaluate((el: HTMLInputElement) => {
+		const context = document.createElement('canvas').getContext('2d')!;
+		context.font = getComputedStyle(el).font;
+		return context.measureText(el.placeholder).width - el.clientWidth;
+	})).toBeLessThanOrEqual(0);
+
 	await addNetworks(page, '192.0.2.1', '198.51.100.0/24', '2001:db8::/32', '203.0.113.9');
 	// the focus moves on to the next tag, and from the last one to the field
 	await cross(page, '192.0.2.1/32').press('Enter');
