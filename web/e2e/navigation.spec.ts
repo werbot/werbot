@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
-import { OWNER, loginAsOwner } from './support/auth';
+import { BOB, OWNER, loginAsOwner, loginWithNext } from './support/auth';
 
 const rail = (page: Page) => page.locator('aside.pm');
 
@@ -129,4 +129,35 @@ test('a page that fails to load shows no internal error', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1, name: en.error_unknown, exact: true })).toBeVisible();
 	await expect(home(page)).toBeVisible();
 	await expect(page.getByText(/secret detail|internal/i)).toHaveCount(0);
+});
+
+test('a member who types the address of a page of managers lands on the dashboard', async ({ page }) => {
+	await page.goto('/login');
+	await loginWithNext(page, BOB);
+	await expect(page).toHaveURL('/');
+	const refused: string[] = [];
+	page.on('response', (res) => {
+		if (res.url().includes('/werbot.') && !res.ok()) refused.push(`${res.status()} ${res.url()}`);
+	});
+	const asked: string[] = [];
+	page.on('request', (req) => asked.push(req.url()));
+	for (const address of ['/people/members', '/policies/commands', '/activity/audit', '/activity/locks', '/resources', '/settings', '/settings/organization']) {
+		await page.goto(address);
+		await expect(page, address).toHaveURL('/');
+		await expect(page.getByRole('heading', { name: en.dashboard_recent_sessions })).toBeVisible();
+		await page.waitForLoadState('networkidle');
+	}
+	// the cards of the dashboard offer a member no way to the list of resources
+	await expect(page.locator('main a[href="/resources"]')).toHaveCount(0);
+	expect(refused).toEqual([]);
+	await expect(page.locator('.miso-toast')).toHaveCount(0);
+
+	// a link inside the app to such a page leads there too, and asks it nothing
+	await page.goto('/apps/authorize');
+	await page.waitForLoadState('networkidle');
+	asked.length = 0;
+	await page.getByRole('link', { name: en.resources_title, exact: true }).click();
+	await expect(page).toHaveURL('/');
+	await page.waitForLoadState('networkidle');
+	expect(asked.filter((url) => url.endsWith('/ListResources'))).toEqual([]);
 });

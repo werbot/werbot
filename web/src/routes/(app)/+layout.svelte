@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { afterNavigate, goto, invalidate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
 	import { auth, system } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
-	import { blockedSections, itemFor, navSections, pageSection, type SectionId } from '#lib/shell/nav.js';
+	import { blockedSections, itemFor, navSections, pageSection, roleRedirect, type SectionId } from '#lib/shell/nav.js';
 	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft, viewerOf } from '#lib/shell/leftovers.svelte.js';
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
@@ -28,6 +28,13 @@
 	const blocked = $derived(data.session.organizationState === 'blocked');
 	// owner, admin or member: the role names of #lib/features
 	let role = $derived(roleName(data.session.role));
+	// a link inside the app to a page of managers: the load, which guards an entry by the address, does not run again
+	beforeNavigate(({ to, cancel }) => {
+		const away = to?.route.id ? roleRedirect(to.url.pathname, role) : '';
+		if (!away) return;
+		cancel();
+		goto(away);
+	});
 	let viewer = $derived(viewerOf(data.session));
 	// after the first paint: the entries of lacking functions show once something of theirs turns out to be left
 	$effect(() => {

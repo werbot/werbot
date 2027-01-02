@@ -146,9 +146,10 @@ test('member has no audit export', async ({ page }) => {
 	await expect(page).toHaveURL('/');
 	await page.goto('/profile');
 	await expect(page.getByRole('link', { name: en.audit_export_title })).toHaveCount(0);
+	// a page of managers leads a member to the dashboard, which asks for nothing that is refused
 	await page.goto('/settings/audit-export');
-	await expect(page.getByText(en.error_permission_denied)).toBeVisible();
-	await expect(page.getByText(en.common_load_failed)).toBeVisible();
+	await expect(page).toHaveURL('/');
+	await expect(page.locator('.miso-toast')).toHaveCount(0);
 });
 
 test('kinds come from ListSinkKinds', async ({ page }) => {

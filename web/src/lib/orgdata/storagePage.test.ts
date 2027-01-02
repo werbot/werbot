@@ -6,7 +6,6 @@ import { toasts } from '#lib/ui/index.js';
 import { OrgStorageSchema, type OrgStorage } from '#lib/gen/werbot/v1/organization_pb.js';
 import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 import Page from '../../routes/(app)/settings/organization/+page.svelte';
-import { load } from '../../routes/(app)/settings/organization/+page';
 import { StoragePage } from './storagePage.svelte.js';
 
 const data = vi.hoisted(() => ({ session: { role: 0 }, features: { planLimits: {} as Record<string, bigint> } }));
@@ -172,13 +171,6 @@ test('the fields are closed while a request runs', async () => {
 	const closed = /<fieldset[^>]* disabled/;
 	expect(shown(Role.OWNER, undefined, { saved, busy: true }).body).toMatch(closed);
 	expect(shown(Role.OWNER, undefined, { saved }).body).not.toMatch(closed);
-});
-
-test('a member is sent away', async () => {
-	const open = (role: Role) => load({ parent: async () => ({ session: { role } }) } as never);
-	await expect(open(Role.MEMBER)).rejects.toMatchObject({ status: 307, location: '/' });
-	await expect(open(Role.OWNER)).resolves.toBeUndefined();
-	await expect(open(Role.ADMIN)).resolves.toBeUndefined();
 });
 
 const shown = (role: Role, limit: bigint | undefined, state: object) => {

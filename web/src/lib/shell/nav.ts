@@ -20,6 +20,8 @@ export interface NavItem {
 	leftover?: () => Promise<Leftover[]>;
 	/** what is left is the user's own: every role that sees the item is asked, not only an owner or admin */
 	ownLeftover?: boolean;
+	/** the page itself tells a role that does not see the item what it may do there: its address stays open to every role */
+	ownView?: boolean;
 	/** the page is a tab of the page at this address and has no entry in the column */
 	tabOf?: string;
 }
@@ -135,7 +137,7 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 							items: [
 								{ href: '/settings', label: m.nav_group_general, icon: 'gear' },
 								{ href: '/settings/usage', label: m.settings_usage_title, icon: 'bar_chart' },
-								{ href: '/settings/support-access', label: m.support_access_title, icon: 'support' }
+								{ href: '/settings/support-access', label: m.support_access_title, icon: 'support', ownView: true }
 							]
 						},
 						{ label: m.nav_group_integrations, items: [] },
@@ -218,7 +220,7 @@ export const opensHere = (e: MouseEvent) => !(e.ctrlKey || e.metaKey || e.shiftK
 
 const matches = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + '/');
 
-export function itemFor(section: NavSection, pathname: string): NavItem | undefined {
+export function itemFor(section: Pick<NavSection, 'items'>, pathname: string): NavItem | undefined {
 	return section.items
 		.filter((i) => matches(pathname, i.href))
 		.sort((a, b) => b.href.length - a.href.length)[0];
@@ -237,4 +239,19 @@ export function sectionFor(sections: NavSection[], pathname: string): NavSection
 export function pageSection(sections: NavSection[], may: NavSection[], pathname: string): NavSection {
 	const { id } = sectionFor(may, pathname);
 	return sections.find((s) => s.id === id) ?? sections[0];
+}
+
+/**
+ * where the address of a page leads a role that has no entry for it: the dashboard, '' when it stays open. Only the role
+ * counts, not the license, so what is left of a lacking function stays with those who see it. A page of no menu item is
+ * open; the pages of the installation are guarded by their own layout
+ */
+export function roleRedirect(pathname: string, role: string): string {
+	if (role === 'owner' || role === 'admin') return '';
+	const none = { features: [] };
+	const items = (manager: boolean, as: string) => navSections(manager, none, as).flatMap((s) => s.items);
+	const item = itemFor({ items: [...items(true, 'owner'), ...navItems] }, pathname);
+	if (!item || item.ownView) return '';
+	const own = [...items(false, role), ...navItems.filter((i) => visible({ roles: i.roles }, none, role))];
+	return own.some((i) => i.href === item.href) ? '' : '/';
 }

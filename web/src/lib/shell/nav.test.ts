@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { blockedRedirect, blockedSections, groupHeading, itemFor, navSections as sections, pageSection, sectionFor, tabsOf, type NavSection, type SectionId } from './nav';
+import { blockedRedirect, blockedSections, groupHeading, itemFor, navSections as sections, pageSection, roleRedirect, sectionFor, tabsOf, type NavSection, type SectionId } from './nav';
 
 // stand-ins for the EE overlay: every item needs a feature, so the core tests below see none of them
 vi.mock('#lib/ext/nav.js', () => ({
@@ -106,6 +106,38 @@ test('a blocked organization opens the reason, the own account and the installat
 	]);
 	expect(blockedSections(navSections(false, true)).map((s) => s.id)).toEqual(['dashboard', 'instance', 'profile']);
 	expect(sectionFor(blockedSections(navSections(true)), '/blocked').id).toBe('dashboard');
+});
+
+test('a member who types the address of a page of managers lands on the dashboard', () => {
+	const closed = [
+		'/resources', '/resources/7f0c-1', '/resources/gateways/new', '/policies/commands', '/policies/custom', '/people/members', '/people/sso',
+		// a tab of an edition
+		'/people/sso/saml', '/activity/audit', '/activity/locks', '/settings', '/settings/usage', '/settings/organization'
+	];
+	for (const path of closed) expect(roleRedirect(path, 'member'), path).toBe('/');
+	// a role that is not known has no more than a member
+	expect(roleRedirect('/people/members', '')).toBe('/');
+});
+
+test('a member keeps the pages of the member menu, of no menu and of the installation', () => {
+	const open = [
+		'/', '/activity/sessions/7f0c-1/live', '/activity/requests', '/activity/agents/runs/7f0c-1', '/profile/links', '/profile/delete/tok', '/blocked',
+		// items of an edition that name no role stay open, licensed or not
+		'/activity/reviews/7f0c-1', '/activity/moderation',
+		// no menu item: what the dashboard and the links of the product open
+		'/terminal/db', '/apps/7f0c-1/console', '/apps/authorize', '/mfa/7f0c-1', '/device', '/cli/authorize',
+		// guarded by their own layout
+		'/instance/organizations',
+		// the page says itself that it is for owners and admins: an email leads there, whatever the current organization
+		'/settings/support-access'
+	];
+	for (const path of open) expect(roleRedirect(path, 'member'), path).toBe('');
+});
+
+test('owners and admins are led away from no page', () => {
+	for (const role of ['owner', 'admin']) {
+		for (const path of ['/resources', '/people/members', '/activity/audit', '/settings/organization', '/profile']) expect(roleRedirect(path, role), `${role} ${path}`).toBe('');
+	}
 });
 
 test('dashboard has no column', () => {
