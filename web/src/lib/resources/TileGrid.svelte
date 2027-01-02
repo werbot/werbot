@@ -73,8 +73,9 @@
 		cursor: pointer;
 	}
 
+	/* color, not fill: outline icons draw with currentColor */
 	.tile :global(svg) {
-		fill: var(--miso-txt-secondary);
+		color: var(--miso-txt-secondary);
 	}
 
 	/* same gold fill and dark text as .miso-btn--solid */
@@ -87,7 +88,7 @@
 
 	.tile:hover :global(svg),
 	.tile:focus-visible :global(svg) {
-		fill: var(--wb-on-brand);
+		color: var(--wb-on-brand);
 	}
 
 	.tile:hover .hint,

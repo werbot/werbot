@@ -3,29 +3,35 @@ import { resolveIcon } from '#lib/ui/icons.js';
 import type { IconName } from '#lib/ui/index.js';
 import { m } from '#lib/paraglide/messages.js';
 
-// Registry icons for now: swap the values here when the dedicated icons land.
+// Logos of products, outline icons of the set and of resources/ for the rest.
 const FALLBACK: IconName = 'powerplug';
 
 const categories: Record<string, IconName> = {
-	servers: 'desktop',
-	databases: 'storage',
-	applications: 'globe',
+	servers: 'resources/rack',
+	databases: 'resources/database',
+	applications: 'resources/window',
 	desktops: 'mobile_code',
-	containers: 'add_box',
+	containers: 'resources/container',
 	clouds: 'cloud'
 };
 
 const typeIcons: Record<string, IconName> = {
-	ssh: 'editor/code_block',
-	tcp: 'link',
-	telnet: 'editor/code',
-	postgres: 'storage',
-	mysql: 'storage',
-	redis: 'storage',
-	mongodb: 'storage',
-	elasticsearch: 'storage',
-	udp: 'link_alt',
-	kubernetes: 'workflow_group'
+	ssh: 'resources/terminal',
+	telnet: 'keyboard',
+	// a stream that goes both ways, and datagrams that are sent off
+	tcp: 'arrows/arrow_swap_sm-turn',
+	udp: 'send',
+	postgres: 'brands/postgresql',
+	mysql: 'brands/mysql',
+	mongodb: 'brands/mongodb',
+	redis: 'brands/redis',
+	elasticsearch: 'brands/elasticsearch',
+	kubernetes: 'brands/kubernetes',
+	mcp: 'brands/modelcontextprotocol',
+	site: 'resources/window',
+	gcp_console: 'brands/googlecloud',
+	// the set of logos has no Azure
+	azure_portal: 'cloud'
 };
 
 /** preset_id of a built-in preset is "builtin:<name>": a resource names it in config.preset, not in preset_id. */
@@ -33,27 +39,27 @@ export const BUILTIN = 'builtin:';
 
 // built-in application presets come from the server without an icon
 const presetIcons: Record<string, IconName> = {
-	grafana: 'bar_chart',
-	'grafana-oauth': 'bar_chart-solid',
-	'grafana-proxy': 'report_bar_chart',
-	kibana: 'report_pie_chart',
-	'opensearch-dashboards': 'search',
-	jenkins: 'workflow_journey',
-	gitea: 'dependence',
-	sonarqube: 'bug',
-	pgadmin: 'table',
-	netbox: 'hub',
-	portainer: 'add_box',
-	'portainer-oidc': 'add_box-solid',
-	rancher: 'grid_view',
-	'rancher-oidc': 'grid_view-solid',
-	argocd: 'repeat',
-	harbor: 'archive',
-	proxmox: 'external_drive',
-	prometheus: 'flame',
-	headlamp: 'light_mode',
-	digitalocean: 'editor/paint_drop',
-	hetzner: 'module'
+	grafana: 'brands/grafana',
+	'grafana-oauth': 'brands/grafana',
+	'grafana-proxy': 'brands/grafana',
+	kibana: 'brands/kibana',
+	'opensearch-dashboards': 'brands/opensearch',
+	jenkins: 'brands/jenkins',
+	gitea: 'brands/gitea',
+	sonarqube: 'brands/sonarqube',
+	pgadmin: 'brands/postgresql',
+	netbox: 'brands/netbox',
+	portainer: 'brands/portainer',
+	'portainer-oidc': 'brands/portainer',
+	rancher: 'brands/rancher',
+	'rancher-oidc': 'brands/rancher',
+	argocd: 'brands/argo',
+	harbor: 'brands/harbor',
+	proxmox: 'brands/proxmox',
+	prometheus: 'brands/prometheus',
+	headlamp: 'brands/headlamp',
+	digitalocean: 'brands/digitalocean',
+	hetzner: 'brands/hetzner'
 };
 
 export const categoryIcon = (category: string): IconName => categories[category] ?? FALLBACK;

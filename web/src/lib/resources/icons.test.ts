@@ -1,5 +1,6 @@
+import { readdirSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { resolveIcon } from '#lib/ui/icons.js';
+import { iconNames, resolveIcon } from '#lib/ui/icons.js';
 import type { ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 import { categoryIcon, categoryLabel, groupTypes, resourceTypeIcon, typeIcon } from './icons.js';
 
@@ -22,6 +23,29 @@ test('every mapped icon exists and unknown names fall back', () => {
 	expect(categoryIcon('nope')).toBe('powerplug');
 	expect(typeIcon('nope')).toBe('powerplug');
 	expect(resolveIcon('powerplug')).toBeDefined();
+});
+
+// every directory there is a connector named after its type; console holds what the two cloud consoles share
+const serverTypes = readdirSync(new URL('../../../../internal/connector/', import.meta.url), { withFileTypes: true })
+	.filter((d) => d.isDirectory() && d.name !== 'console')
+	.map((d) => d.name);
+
+test('every type of the server has an icon of its own that exists', () => {
+	expect(serverTypes).toContain('ssh');
+	for (const n of serverTypes) {
+		expect(resolveIcon(typeIcon(n)), n).toBeDefined();
+		expect(typeIcon(n), n).not.toBe('powerplug');
+	}
+	expect(new Set(serverTypes.map(typeIcon)).size).toBe(serverTypes.length);
+});
+
+test('a logo has one colour: it takes the colour of the text around', () => {
+	const logos = iconNames.filter((n) => n.startsWith('brands/'));
+	expect(logos.length).toBeGreaterThan(0);
+	for (const n of logos) {
+		expect(resolveIcon(n)?.colored, n).toBeUndefined();
+		expect(resolveIcon(n)?.body, n).not.toMatch(/fill="|stroke="|style=/);
+	}
 });
 
 test('categoryLabel names known categories and falls back to the raw name', () => {

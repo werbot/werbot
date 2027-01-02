@@ -7,6 +7,8 @@
  * - namespaced sprites use a prefix: `arrows/chevron-down`, `editor/bold`,
  *   `props/date`, `roles/team_admin`, `color/…`, `social/…`, `tools/…`
  *
+ * Beside the set: `brands/…` (logos of products) and `resources/…` (kinds of resources).
+ *
  * Compact legacy aliases (`x` → `close`, `trash` → `trash_can`, …) are kept
  * for backwards compatibility.
  */
@@ -21,6 +23,8 @@ import { toolIcons } from './icons/tools.js';
 import { helperIcons } from './icons/helper.js';
 import { taskWorkflowIcons } from './icons/task_workflow.js';
 import { prjWorkflowIcons } from './icons/prj_workflow.js';
+import { brandIcons } from './icons/brands.js';
+import { resourceIcons } from './icons/resources.js';
 
 export interface IconDef {
 	/** inner svg markup copied verbatim from the sprite */
@@ -42,7 +46,9 @@ export const icons: Record<string, IconDef> = {
 	...toolIcons,
 	...helperIcons,
 	...taskWorkflowIcons,
-	...prjWorkflowIcons
+	...prjWorkflowIcons,
+	...brandIcons,
+	...resourceIcons
 };
 
 /** Legacy miso-ui names mapped onto original sprite ids. */
