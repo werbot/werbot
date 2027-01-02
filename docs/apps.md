@@ -6,7 +6,7 @@ Each application is a resource: bindings, grants (an approved access request end
 
 ## Add an application
 
-Create a resource of type `site` in a pool that has an [apps domain](#apps-domain). The configuration:
+Create a resource of type **Web application** (`site`) in a pool that has an [apps domain](#apps-domain). The configuration:
 
 | Field | Meaning |
 | --- | --- |

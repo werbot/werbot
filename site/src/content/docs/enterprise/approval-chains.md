@@ -12,7 +12,7 @@ Werbot Enterprise lets a manual [approval policy](/jit/#approval-policies) ask f
 Open **Policies, Approval chains** (owners and admins). The page lists the manual approval policies; **Chain** marks those with a chain. Pick a policy to edit its chain:
 
 - **Steps**: 1 to 10, approved in the order shown. The arrows move a step, the bin removes it.
-- **Add user** and **Add team**: the people of the step, at most 100 users and 20 teams. A user must be an enabled member of the organization, and nobody may be named twice in one step.
+- **Users** and **Teams**: the people of the step, at most 100 users and 20 teams. A user must be an enabled member of the organization, and nobody may be named twice in one step.
 - **Approvals needed**: how many different people of the step must approve it, 1 to 10. A step needs at least that many people.
 - **Step timeout**: empty for no deadline of its own, otherwise 1 minute to 24 hours (`30m`, `1h30m`).
 

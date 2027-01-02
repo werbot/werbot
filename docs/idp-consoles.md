@@ -39,7 +39,7 @@ Google calls this Workforce Identity Federation. You need a workforce identity p
    | **SP entity ID** | `https://iam.googleapis.com/locations/global/workforcePools/<pool>/providers/<provider>` |
    | **ACS URL** | `https://auth.cloud.google/signin-callback/locations/global/workforcePools/<pool>/providers/<provider>` |
 
-2. **Resource.** In Werbot create a resource of type `gcp_console` and enter both addresses. Leave **NameID format** on **Persistent (user ID)** and **Attributes** empty: Werbot then sends `email` and `groups`.
+2. **Resource.** In Werbot create a resource of type **Google Cloud** (`gcp_console`) and enter both addresses. Leave **NameID format** on **Persistent (user ID)** and **Attributes** empty: Werbot then sends `email` and `groups`.
 3. **Metadata.** Open the resource, tab **Settings**, card **SAML identity provider**, and save the document behind **Open metadata**. The first look at this card makes the signing key. Before that the metadata address answers `404`.
 4. **Provider.** In Google Cloud create the pool and the SAML provider with the names from step 1, and give the provider the metadata. The form for this at Google is not verified by us.
 5. **Attribute mapping.** Map `google.subject` to `assertion.subject`. This is the Werbot user ID, which never changes. Do not map it to the email ([why](#which-account-a-person-gets)). Map `google.groups` to `assertion.attributes['groups']` if you give rights to groups. The two expressions are not verified by us.
@@ -53,7 +53,7 @@ Google refuses a sign-in with more than 400 groups. Werbot sends all teams of th
 
 Microsoft calls this federation with a SAML identity provider for guests (B2B direct federation, in the external identities of Microsoft Entra ID). People use the portal as guests of your tenant.
 
-1. **Resource.** In Werbot create a resource of type `azure_portal`. Enter the tenant ID, or a domain of the tenant, in **Tenant ID or domain**.
+1. **Resource.** In Werbot create a resource of type **Azure Portal** (`azure_portal`). Enter the tenant ID, or a domain of the tenant, in **Tenant ID or domain**.
 2. **SP entity ID.** With a tenant ID leave it empty: Werbot uses `https://login.microsoftonline.com/<tenant ID>/`. With a domain you have to enter it. A federation that was set up long ago can still use `urn:federation:MicrosoftOnline`; enter that value then. If Microsoft refuses the default for a new federation, try it too. Which of the two works is not verified by us.
 3. **ACS URL, attributes.** Leave them empty. Werbot uses `https://login.microsoftonline.com/login.srf` and sends the email as `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress`. Leave **NameID format** on **Persistent (user ID)**.
 4. **Federation.** In Microsoft Entra ID add a SAML identity provider for the email domain of your people. Take the values from the card **SAML identity provider** of the resource, tab **Settings**. The names of the fields at Microsoft are not verified by us:
