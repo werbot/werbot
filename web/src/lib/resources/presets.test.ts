@@ -138,7 +138,9 @@ test('what the web states about presets matches the catalogue', () => {
 		if (p.launch_hint?.includes('#')) expect(splitHint(p.launch_hint).script).not.toBe('');
 		const icon = resourceTypeIcon(builtin(p.name));
 		expect(resolveIcon(icon), p.name).toBeDefined();
-		expect(icon, p.name).toMatch(/^brands\//);
+		// the licences of these two logos want their text shipped: they have icons of the set
+		const plain: Record<string, string> = { jenkins: 'workflow_journey', netbox: 'hub' };
+		expect(icon, p.name).toEqual(plain[p.name] ?? expect.stringMatching(/^brands\//));
 	}
 	// one logo a product: the three presets of Grafana share theirs, as do the two of Portainer and of Rancher
 	expect(new Set(catalog.map((p) => resourceTypeIcon(builtin(p.name)))).size).toBe(17);
