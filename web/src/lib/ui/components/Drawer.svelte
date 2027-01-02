@@ -258,8 +258,10 @@
 		color: var(--miso-txt-primary);
 	}
 
+	/* buttons that do not fit one row take a second one, none leaves the drawer */
 	.miso-drawer__footer {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: 8px;
 		padding: 12px 20px;
