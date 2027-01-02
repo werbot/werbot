@@ -45,7 +45,7 @@
 				{/if}
 				{#if title}
 					<span class="miso-settings-card__in">
-						{title}
+						<span class="miso-settings-card__name">{title}</span>
 						{#if premium}
 							<span class="miso-settings-card__premium">Premium</span>
 						{/if}
@@ -106,9 +106,16 @@
 		align-items: center;
 		gap: 6px;
 		flex: 1 1 0;
-		min-width: min-content;
+		/* the automatic minimum keeps a title whole; the maximum keeps a word longer than the card inside it */
+		max-width: 100%;
+		box-sizing: border-box;
 		padding: 0 6px;
 		font: var(--miso-font-ui-16-semi);
+	}
+
+	.miso-settings-card__name {
+		min-width: 0;
+		overflow-wrap: break-word;
 	}
 
 	.miso-settings-card--muted .miso-settings-card__in {

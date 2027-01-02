@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { flushSync, tick } from 'svelte';
 	import Menu from './Menu.svelte';
 	import MenuItem from './MenuItem.svelte';
 	import type { SelectOption } from './Select.svelte';
@@ -65,10 +65,13 @@
 	}
 
 	// Escape closes the list only: the drawer or modal around it listens later, on the bubble phase.
+	// Tab closes it and goes on from the field, which onclose focuses: the flush makes the closing panel inert before
+	// the browser looks for the next stop.
 	function onkeydown(event: KeyboardEvent) {
-		if (!open || event.key !== 'Escape') return;
-		event.stopImmediatePropagation();
+		if (!open || (event.key !== 'Escape' && event.key !== 'Tab')) return;
+		if (event.key === 'Escape') event.stopImmediatePropagation();
 		onclose();
+		if (event.key === 'Tab') flushSync();
 	}
 </script>
 

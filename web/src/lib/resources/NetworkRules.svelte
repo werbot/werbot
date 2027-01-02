@@ -53,8 +53,11 @@
 	async function useMyIP() {
 		try {
 			const { ip } = await system.getClientIP({});
-			if (cidrOf(ip)) take(ip);
-			else error = m.rules_cidr_invalid();
+			if (cidrOf(ip)) {
+				take(ip);
+				// the message of a refused answer goes; a wrong typed address keeps its own
+				if (!splitCidrs(draft).rest) error = '';
+			} else error = m.rules_cidr_invalid();
 		} catch (e) {
 			onerror(e);
 		}
@@ -124,9 +127,10 @@
 		outline: none;
 	}
 
-	/* the buttons line up with an empty field, and wrap under it together on a narrow screen */
+	/* the buttons line up with an empty field, and wrap under it on a narrow screen, one below the other if need be */
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--miso-sp-08);
 		min-height: 60px;

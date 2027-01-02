@@ -1,9 +1,10 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { GetClientIPResponseSchema } from '../src/lib/gen/werbot/v1/system_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { choose } from './support/select';
 import { OWNER, loginAsOwner } from './support/auth';
 import { openNew } from './support/resources';
-import { removeNamed, rpc } from './support/rpc';
+import { answer, removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
 
 const secret = 'e2e-secret-value';
@@ -48,6 +49,15 @@ test('resource, credential, rule, binding and access check', async ({ page }) =>
 	await choose(page.getByLabel(en.access_subject, { exact: true }), `${OWNER.name} (${OWNER.login})`);
 	await page.getByRole('button', { name: en.access_add }).click();
 	await expect(page.getByRole('cell', { name: en.access_this_resource })).toBeVisible();
+
+	// Tab closes an open list and goes on from its field: the closing list takes no focus
+	const subject = page.getByLabel(en.access_subject, { exact: true });
+	await subject.press('Enter');
+	await expect(page.getByRole('listbox')).toBeVisible();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	await expect(subject).not.toBeFocused();
+	expect(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest('.miso-dropdown__panel'))).toBe(false);
 
 	await choose(page.getByLabel(en.access_user, { exact: true }), `${OWNER.name} (${OWNER.login})`);
 	await page.getByLabel(en.access_check_ip).fill('10.1.2.3');
@@ -130,6 +140,19 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await page.getByRole('button', { name: en.rules_my_ip }).click();
 	await expect(page.getByText(en.rules_cidr_invalid)).toBeVisible();
 	await expect(tags).toHaveCount(5);
+	// the error goes with the next answer that is an address; that of a wrong typed one stays
+	await answer(page, '**/werbot.v1.SystemService/GetClientIP', GetClientIPResponseSchema, () => ({ ip: '198.51.100.9' }));
+	await page.getByRole('button', { name: en.rules_my_ip }).click();
+	await expect(tags).toHaveCount(6);
+	await expect(page.getByText(en.rules_cidr_invalid)).toHaveCount(0);
+	await cross('198.51.100.9/32').click();
+	await cidr.fill('nonsense');
+	await cidr.press('Enter');
+	await page.getByRole('button', { name: en.rules_my_ip }).click();
+	await expect(tags).toHaveCount(6);
+	await expect(page.getByText(en.rules_cidr_invalid)).toBeVisible();
+	await cross('198.51.100.9/32').click();
+	await cidr.fill('');
 
 	// the focus moves on to the next tag, and from the last one to the field
 	await cross('192.0.2.1/32').press('Enter');
@@ -191,6 +214,14 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await country.press('Enter');
 	await page.getByRole('textbox', { name: en.common_find }).fill('germ');
 	await page.keyboard.press('Enter');
+	// Tab closes the open list of several and goes on to what follows the field; a list reopened while it still fades
+	// out would not take the focus again
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	await country.press('Enter');
+	await expect(page.getByRole('textbox', { name: en.common_find })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	await expect(cross('Germany (DE)')).toBeFocused();
 
 	// on a narrow screen the switch of a card goes under its title, which stays whole
 	const card = page.locator('.miso-settings-card__title').filter({ hasText: en.rules_countries });
@@ -199,6 +230,25 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 	const [above, below] = [(await title.boundingBox())!, (await card.locator('.miso-settings-card__actions').boundingBox())!];
 	expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+	// a title without a blank stays inside its card, and the switch still goes under it
+	const words = await title.evaluate((el) => {
+		const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+		let text = walker.nextNode()!;
+		while (!text.textContent!.trim()) text = walker.nextNode()!;
+		const before = text.textContent!;
+		text.textContent = 'x'.repeat(80);
+		return before;
+	});
+	const long = page.locator('.miso-settings-card__title').filter({ hasText: 'x'.repeat(80) });
+	expect(await long.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+	const [head, switcher] = [(await long.locator('.miso-settings-card__in').boundingBox())!, (await long.locator('.miso-settings-card__actions').boundingBox())!];
+	expect(switcher.y).toBeGreaterThanOrEqual(head.y + head.height);
+	await long.evaluate((el, before) => {
+		const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+		let text = walker.nextNode()!;
+		while (!text.textContent!.startsWith('xxxx')) text = walker.nextNode()!;
+		text.textContent = before;
+	}, words);
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await shot(page, 'sdd/rules-ui/screens/rules-tab.png');
 	// a typed address that is wrong stops the save, with the error at the field
