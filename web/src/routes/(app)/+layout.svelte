@@ -72,6 +72,8 @@
 	});
 	let address = $derived(menuAddress(page.url.pathname));
 	let section = $derived(pageSection(sections, menu(mayBeLeft(data.features, role)), address));
+	// a page that another address places in the menu has the mark of the rail alone, and keeps its width
+	let column = $derived(address === page.url.pathname && section.items.length > 0);
 	// the page of a blocked organization says it itself
 	let orgNotice = $derived(data.session.organizationState !== 'active' && page.url.pathname !== '/blocked');
 	let user = $derived({ name: data.session.user?.name ?? '', email: data.session.user?.email ?? '' });
@@ -80,7 +82,7 @@
 	const narrow = new MediaQuery('max-width: 1023.98px');
 	let picked = $state<SectionId>();
 	// only once the page of the picked section is shown; the dashboard has no column
-	let over = $derived(narrow.current && picked === section.id && section.items.length > 0);
+	let over = $derived(narrow.current && picked === section.id && column);
 	// the pick is forgotten on going back, on a page that does not show it and in a wider window: it never comes up later
 	afterNavigate(({ type }) => {
 		if (type === 'popstate' || !over) picked = undefined;
@@ -105,7 +107,7 @@
 	</div>
 {/snippet}
 
-<div class={['shell', section.items.length === 0 && 'shell--bare']}>
+<div class={['shell', !column && 'shell--bare']}>
 	<PrimaryMenu
 		{sections}
 		active={section.id}
@@ -128,10 +130,10 @@
 			{/each}
 		</div>
 	{/if}
-	{#if section.items.length > 0}
+	{#if column}
 		<ContextColumn
 			{section}
-			current={itemFor(section, address)}
+			current={itemFor(section, page.url.pathname)}
 			header={section.id === 'profile' ? profileHeader : undefined}
 			open={over}
 			onclose={() => (picked = undefined)}
