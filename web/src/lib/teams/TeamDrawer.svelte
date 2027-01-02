@@ -48,7 +48,7 @@
 		<div class="head" role="presentation" onkeydown={(e) => e.key === 'Escape' && e.stopPropagation()}>
 			<InlineEdit variant="title" value={team.name} onsave={onrename} />
 		</div>
-		<FilledMultiSelect label={m.teams_add_member()} {options} bind:value={() => team.memberUserIds, (next) => change(team.memberUserIds, next)} />
+		<FilledMultiSelect label={m.members_title()} {options} bind:value={() => team.memberUserIds, (next) => change(team.memberUserIds, next)} />
 	{/if}
 	{#snippet footer()}
 		<Button scheme="w" variant="solid" size={40} iconLeft="trash" onclick={ondelete}>{m.teams_delete()}</Button>

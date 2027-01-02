@@ -21,7 +21,7 @@
 	const left = $derived(options.filter((o) => !value.includes(o.value)));
 	const tags = $derived(value.map((v) => options.find((o) => o.value === v) ?? { value: v, label: v }));
 
-	// the menu held the focus: it goes back to the field
+	// the list held the focus: it goes back to the field
 	function close() {
 		open = false;
 		opener?.focus();
@@ -43,7 +43,7 @@
 <div class="fms" bind:clientWidth={width}>
 	<Dropdown bind:open>
 		{#snippet trigger({ toggle })}
-			<TagBox {id} {label} {tags} removeLabel={(name) => m.common_remove_named({ name })} onremove={(gone) => (value = value.filter((v) => v !== gone))}>
+			<TagBox {id} {label} {tags} controlFirst removeLabel={(name) => m.common_remove_named({ name })} onremove={(gone) => (value = value.filter((v) => v !== gone))}>
 				<!-- covers the field under the tags; a button, so a disabled fieldset turns it off -->
 				<button
 					{id}
@@ -51,9 +51,9 @@
 					type="button"
 					class="miso-tags__control fms__opener"
 					role="combobox"
-					aria-haspopup="menu"
+					aria-haspopup="listbox"
 					aria-expanded={open}
-					aria-controls="{id}-menu"
+					aria-controls={open ? `${id}-list` : undefined}
 					aria-labelledby="{id}-label"
 					aria-describedby="{id}-picked"
 					onclick={toggle}
@@ -63,7 +63,7 @@
 				<span id="{id}-picked" hidden>{tags.map((t) => t.label).join(', ')}</span>
 			</TagBox>
 		{/snippet}
-		<OptionMenu id="{id}-menu" options={left} minWidth={width} searchLabel={m.common_find()} emptyLabel={m.common_nothing_found()} onpick={pick} onclose={close} />
+		<OptionMenu id="{id}-list" labelledby="{id}-label" {open} options={left} minWidth={width} searchLabel={m.common_find()} emptyLabel={m.common_nothing_found()} onpick={pick} onclose={close} />
 	</Dropdown>
 </div>
 

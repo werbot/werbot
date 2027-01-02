@@ -101,9 +101,38 @@ test.describe.serial('identity', () => {
 		await expect(page.getByRole('button', { name: 'ops', exact: true })).toBeVisible();
 		await page.getByRole('button', { name: 'ops', exact: true }).click();
 
-		await choose(page.getByLabel(en.teams_add_member), bob.name);
-		await expect(page.locator('.miso-chip', { hasText: bob.name })).toBeVisible();
+		const drawer = page.getByRole('dialog');
+		const members = drawer.getByRole('combobox', { name: en.members_title });
+		await choose(members, bob.name);
+		await expect(drawer.locator('.miso-chip', { hasText: bob.name })).toBeVisible();
+
+		// the member goes by the cross, for good
+		const removed = page.waitForResponse('**/werbot.v1.TeamService/RemoveTeamMember');
+		await drawer.getByRole('button', { name: en.common_remove_named.replace('{name}', bob.name), exact: true }).click();
+		expect((await removed).ok()).toBe(true);
+		await expect(drawer.locator('.miso-chip')).toHaveCount(0);
+		await page.reload();
+		await page.getByRole('button', { name: 'ops', exact: true }).click();
+		await expect(members).toBeVisible();
+		await expect(drawer.locator('.miso-chip')).toHaveCount(0);
+
+		// a short list takes the focus and the arrows move in it; Escape gives the focus back
+		const options = page.getByRole('option');
+		await members.press('Enter');
+		await expect(options.first()).toBeFocused();
+		await page.keyboard.press('End');
+		await expect(options.last()).toBeFocused();
+		await page.keyboard.press('Home');
+		await page.keyboard.press('ArrowDown');
+		await expect(options.nth(1)).toBeFocused();
 		await page.keyboard.press('Escape');
+		await expect(page.getByRole('listbox')).toHaveCount(0);
+		await expect(members).toBeFocused();
+		// right after a pick the fading list takes no Escape: it closes the drawer
+		await members.press('Enter');
+		await page.keyboard.press('Enter');
+		await page.keyboard.press('Escape');
+		await expect(drawer).toHaveCount(0);
 
 		await page.getByRole('button', { name: en.nav_profile }).click();
 		await page.getByRole('menuitem', { name: en.auth_logout }).click();

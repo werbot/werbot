@@ -30,7 +30,7 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		await page.getByRole('button', { name: en.approvals_new }).click();
 		const policy = page.getByRole('dialog', { name: en.approvals_new });
 		await policy.getByLabel(en.approvals_name).fill('prod');
-		await choose(policy.getByLabel(en.approvals_add_resource), 'e2e-jit');
+		await choose(policy.getByLabel(en.approvals_resources, { exact: true }), 'e2e-jit');
 		await policy.getByText(en.approvals_all_users).click();
 		await policy.getByRole('button', { name: en.approvals_create }).click();
 		await expect(policy).toHaveCount(0);

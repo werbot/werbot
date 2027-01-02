@@ -15,28 +15,54 @@
 	const id = $props.id();
 	let open = $state(false);
 	let width = $state(0);
+	let control: HTMLButtonElement | undefined = $state();
 	let current = $derived(options.find((o) => o.value === value));
 
-	function pick(option: SelectOption) {
+	// the list held the focus: it goes back to the field
+	function close() {
 		open = false;
+		control?.focus();
+	}
+
+	function pick(option: SelectOption) {
+		close();
 		if (option.value === value) return;
 		value = option.value;
 		onchange?.(value);
+	}
+
+	// Enter and Space press the button by themselves
+	function onkeydown(event: KeyboardEvent, toggle: () => void) {
+		if (event.key !== 'ArrowDown' || open) return;
+		event.preventDefault();
+		toggle();
 	}
 </script>
 
 <div class={['fsel', current?.icon && 'fsel--icon']} bind:clientWidth={width}>
 	<Dropdown bind:open>
 		{#snippet trigger({ toggle })}
-			<button {id} type="button" class="fsel__control" onclick={toggle} {disabled}>
+			<button
+				{id}
+				bind:this={control}
+				type="button"
+				class="fsel__control"
+				role="combobox"
+				aria-haspopup="listbox"
+				aria-expanded={open}
+				aria-controls={open ? `${id}-list` : undefined}
+				onclick={toggle}
+				onkeydown={(event) => onkeydown(event, toggle)}
+				{disabled}
+			>
 				{#if current?.icon}<span class="fsel__icon"><Icon name={current.icon} size={20} /></span>{/if}
 				<span class="fsel__value">{current?.label ?? ''}</span>
 				<span class="fsel__chevron"><Icon name="chevron-down" size={16} /></span>
 			</button>
 		{/snippet}
-		<OptionMenu {options} {value} minWidth={width} searchLabel={m.common_find()} emptyLabel={m.common_nothing_found()} onpick={pick} onclose={() => (open = false)} />
+		<OptionMenu id="{id}-list" labelledby="{id}-label" {open} {options} {value} minWidth={width} searchLabel={m.common_find()} emptyLabel={m.common_nothing_found()} onpick={pick} onclose={close} />
 	</Dropdown>
-	<label class="fsel__label" for={id}>{label}</label>
+	<label id="{id}-label" class="fsel__label" for={id}>{label}</label>
 </div>
 
 <style>

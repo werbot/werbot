@@ -65,7 +65,7 @@
 	<div class="field">
 		<TagBox
 			{id}
-			label={m.rules_cidr()}
+			label={m.rules_networks()}
 			tags={cidrs.map((cidr) => ({ value: cidr, label: cidr }))}
 			error={!!error}
 			removeLabel={(name) => m.common_remove_named({ name })}

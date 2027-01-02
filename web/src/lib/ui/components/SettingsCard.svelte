@@ -80,8 +80,11 @@
 		background: var(--miso-cont-mid);
 	}
 
+	/* actions that leave no room for the title go under it */
 	.miso-settings-card__title {
 		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 0;
 		align-items: center;
 		padding: 10px 12px;
 		min-height: 36px;
@@ -102,11 +105,10 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		flex: 1;
-		min-width: 0;
+		flex: 1 1 0;
+		min-width: min-content;
 		padding: 0 6px;
 		font: var(--miso-font-ui-16-semi);
-		overflow: hidden;
 	}
 
 	.miso-settings-card--muted .miso-settings-card__in {

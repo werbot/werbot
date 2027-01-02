@@ -26,8 +26,8 @@
 		{/if}
 	</div>
 	{#if !draft.subjects.allUsers}
-		<FilledMultiSelect label={m.approvals_add_user()} options={users} bind:value={draft.subjects.users} />
-		<FilledMultiSelect label={m.approvals_add_team()} options={teams} bind:value={draft.subjects.teams} />
+		<FilledMultiSelect label={m.approvals_users()} options={users} bind:value={draft.subjects.users} />
+		<FilledMultiSelect label={m.teams_title()} options={teams} bind:value={draft.subjects.teams} />
 	{/if}
 </fieldset>
 
@@ -44,7 +44,7 @@
 		/>
 	</div>
 	{#if draft.by === 'resources'}
-		<FilledMultiSelect label={m.approvals_add_resource()} options={resources} bind:value={draft.resourceIds} />
+		<FilledMultiSelect label={m.approvals_resources()} options={resources} bind:value={draft.resourceIds} />
 	{:else}
 		<LabelsEditor bind:rows={draft.labels} />
 	{/if}

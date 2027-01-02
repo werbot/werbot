@@ -60,7 +60,7 @@
 			/>
 		</div>
 		{#if draft.by === 'resources'}
-			<FilledMultiSelect label={m.approvals_add_resource()} options={resources} bind:value={draft.resourceIds} />
+			<FilledMultiSelect label={m.approvals_resources()} options={resources} bind:value={draft.resourceIds} />
 		{:else}
 			<LabelsEditor bind:rows={draft.labels} />
 		{/if}
@@ -73,16 +73,16 @@
 			<Checkbox bind:checked={draft.requesters.allAgents}>{m.approvals_all_agents()}</Checkbox>
 		</div>
 		{#if !draft.requesters.allUsers}
-			<FilledMultiSelect label={m.approvals_add_user()} options={users} bind:value={draft.requesters.users} />
-			<FilledMultiSelect label={m.approvals_add_team()} options={teams} bind:value={draft.requesters.teams} />
+			<FilledMultiSelect label={m.approvals_users()} options={users} bind:value={draft.requesters.users} />
+			<FilledMultiSelect label={m.teams_title()} options={teams} bind:value={draft.requesters.teams} />
 		{/if}
 	</fieldset>
 
 	<fieldset>
 		<legend>{m.approvals_approvers()}</legend>
 		<p class="hint">{m.approvals_approvers_hint()}</p>
-		<FilledMultiSelect label={m.approvals_add_user()} options={users} bind:value={draft.approvers.users} />
-		<FilledMultiSelect label={m.approvals_add_team()} options={teams} bind:value={draft.approvers.teams} />
+		<FilledMultiSelect label={m.approvals_users()} options={users} bind:value={draft.approvers.users} />
+		<FilledMultiSelect label={m.teams_title()} options={teams} bind:value={draft.approvers.teams} />
 	</fieldset>
 
 	{#if rule}

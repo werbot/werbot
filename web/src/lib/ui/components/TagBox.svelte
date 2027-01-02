@@ -22,6 +22,8 @@
 		label: string;
 		tags: Tag[];
 		error?: boolean;
+		/** the control takes the focus before the tags, as a field that covers them does */
+		controlFirst?: boolean;
 		/** accessible name of the cross of a tag */
 		removeLabel: (name: string) => string;
 		onremove: (value: string) => void;
@@ -29,7 +31,7 @@
 		children: Snippet;
 	}
 
-	let { id, label, tags, error = false, removeLabel, onremove, children }: Props = $props();
+	let { id, label, tags, error = false, controlFirst = false, removeLabel, onremove, children }: Props = $props();
 
 	let box: HTMLElement;
 
@@ -51,12 +53,13 @@
 </script>
 
 <div bind:this={box} class={['miso-tags', error && 'miso-tags--error']} role="presentation" {onpointerdown}>
+	{#if controlFirst}{@render children()}{/if}
 	{#each tags as tag, i (tag.value)}
 		<span class={['miso-tags__tag', tag.tagClass]}>
 			<Chip deletable deleteLabel={removeLabel(tag.label)} avatar={tag.avatar} ondelete={() => remove(i)}>{tag.label}</Chip>
 		</span>
 	{/each}
-	{@render children()}
+	{#if !controlFirst}{@render children()}{/if}
 	<label id="{id}-label" class="miso-tags__label" for={id}>{label}</label>
 </div>
 

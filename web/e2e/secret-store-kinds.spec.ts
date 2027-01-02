@@ -23,7 +23,7 @@ test('core shows only vault without overlay', async ({ page }) => {
 	const drawer = page.getByRole('dialog', { name: en.secretstores_create });
 	// without the edition overlay no other kind has a form: Vault is the only choice
 	await drawer.getByLabel(en.secretstores_kind, { exact: true }).click();
-	await expect(page.getByRole('menuitem')).toHaveText([en.secretstores_kind_vault]);
+	await expect(page.getByRole('option')).toHaveText([en.secretstores_kind_vault]);
 	await page.keyboard.press('Escape');
 	await expect(drawer.getByLabel(en.secretstores_namespace)).toBeVisible();
 	await drawer.getByRole('button', { name: en.common_cancel }).click();

@@ -39,8 +39,8 @@ test('resource, credential, rule, binding and access check', async ({ page }) =>
 	await page.getByRole('tab', { name: en.resources_tab_rules }).click();
 	await expect(page.getByRole('link', { name: en.geoip_attribution })).toHaveAttribute('href', 'https://db-ip.com');
 	await page.getByRole('button', { name: en.rules_add_network }).click();
-	await page.getByLabel(en.rules_cidr).fill('10.0.0.0/8');
-	await page.getByLabel(en.rules_cidr).press('Enter');
+	await page.getByRole('textbox', { name: en.rules_networks }).fill('10.0.0.0/8');
+	await page.getByRole('textbox', { name: en.rules_networks }).press('Enter');
 	await page.getByRole('button', { name: en.rules_save }).click();
 	await expect(page.getByText(en.common_saved)).toBeVisible();
 
@@ -92,7 +92,7 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await drag(9, 10);
 
 	// a network goes in once, masked to its network, under the mode of the list
-	const cidr = page.getByLabel(en.rules_cidr);
+	const cidr = page.getByRole('textbox', { name: en.rules_networks });
 	const tags = page.locator('.miso-tags').filter({ has: cidr }).locator('.miso-chip');
 	const cross = (name: string) => page.getByRole('button', { name: en.common_remove_named.replace('{name}', name), exact: true });
 	for (const value of ['10.1.2.3/8', '10.0.0.0/8']) {
@@ -136,6 +136,9 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await expect(cross('198.51.100.0/24')).toBeFocused();
 	await cross('203.0.113.9/32').press('Enter');
 	await expect(cross('2001:db8::/32')).toBeFocused();
+	// the text field of the networks comes after its tags
+	await cidr.press('Shift+Tab');
+	await expect(cross('2001:db8::/32')).toBeFocused();
 	// Backspace in the empty field takes the last one
 	await cidr.press('Backspace');
 	await expect(tags).toHaveText(['10.0.0.0/8', '198.51.100.0/24']);
@@ -149,36 +152,54 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await page.getByRole('tab', { name: en.rules_mode_deny }).first().click();
 
 	// the country search finds a country by name and no longer offers it once added
-	const country = page.getByLabel(en.rules_add_country, { exact: true });
+	const country = page.getByRole('combobox', { name: en.rules_countries, exact: true });
 	await country.click();
 	await page.getByRole('textbox', { name: en.common_find }).fill('germ');
-	await expect(page.getByRole('menuitem')).toHaveText(['Germany (DE)']);
+	await expect(page.getByRole('option')).toHaveText(['Germany (DE)']);
 	await page.keyboard.press('Enter');
-	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(page.getByRole('listbox')).toHaveCount(0);
 	const picked = page.locator('.miso-tags').filter({ has: country }).locator('.miso-chip');
 	await expect(picked).toHaveText(['Germany (DE)']);
 	await country.click();
 	await page.getByRole('textbox', { name: en.common_find }).fill('germ');
 	await expect(page.getByText(en.common_nothing_found)).toBeVisible();
 	await page.keyboard.press('Escape');
-	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(page.getByRole('listbox')).toHaveCount(0);
 	await expect(country).toBeFocused();
 
 	// the field opens with Enter, Space and the down arrow; a tag goes in at the end
 	for (const key of ['Enter', 'Space', 'ArrowDown']) {
 		await country.press(key);
-		await expect(page.getByRole('menu')).toBeVisible();
+		await expect(page.getByRole('textbox', { name: en.common_find })).toBeFocused();
 		await page.keyboard.press('Escape');
-		await expect(page.getByRole('menu')).toHaveCount(0);
+		await expect(page.getByRole('listbox')).toHaveCount(0);
 	}
 	await country.press('Enter');
 	await page.getByRole('textbox', { name: en.common_find }).fill('france');
 	await page.keyboard.press('Enter');
 	await expect(picked).toHaveText(['Germany (DE)', 'France (FR)']);
 	await expect(country).toBeFocused();
+	// Tab reaches the field first, then the crosses of its tags
+	await page.keyboard.press('Tab');
+	await expect(cross('Germany (DE)')).toBeFocused();
 	await cross('France (FR)').press('Enter');
 	await expect(cross('Germany (DE)')).toBeFocused();
 	await expect(picked).toHaveText(['Germany (DE)']);
+	await cross('Germany (DE)').press('Enter');
+	await expect(picked).toHaveCount(0);
+	await expect(country).toBeFocused();
+	await country.press('Enter');
+	await page.getByRole('textbox', { name: en.common_find }).fill('germ');
+	await page.keyboard.press('Enter');
+
+	// on a narrow screen the switch of a card goes under its title, which stays whole
+	const card = page.locator('.miso-settings-card__title').filter({ hasText: en.rules_countries });
+	await page.setViewportSize({ width: 390, height: 844 });
+	const title = card.locator('.miso-settings-card__in');
+	expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	const [above, below] = [(await title.boundingBox())!, (await card.locator('.miso-settings-card__actions').boundingBox())!];
+	expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+	await page.setViewportSize({ width: 1280, height: 720 });
 	await shot(page, 'sdd/rules-ui/screens/rules-tab.png');
 	// a typed address that is wrong stops the save, with the error at the field
 	let saves = 0;

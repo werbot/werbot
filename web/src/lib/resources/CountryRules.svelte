@@ -22,7 +22,7 @@
 </script>
 
 <div class="rules">
-	<FilledMultiSelect label={m.rules_add_country()} {options} bind:value={codes} />
+	<FilledMultiSelect label={m.rules_countries()} {options} bind:value={codes} />
 	<GeoipCredit />
 </div>
 
