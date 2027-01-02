@@ -6,8 +6,8 @@ import { SupportAccessServiceListRequestsResponseSchema } from '../src/lib/gen/w
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
 import { answer, removeNamed, rpc } from './support/rpc';
+import { column, rail } from './support/shell';
 
-const rail = (page: Page) => page.locator('aside.pm');
 const WIDTHS = [390, 360];
 const RESOURCE = 'uia-narrow-resource-with-a-long-name';
 // the pages that the test has rows for: each shows a table
@@ -186,7 +186,6 @@ test('Support access, opened from the dashboard, keeps who asked on lines of the
 	expect(await login.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-const column = (page: Page) => page.locator('aside.cc');
 const link = (box: Locator, name: string) => box.getByRole('link', { name, exact: true });
 
 test.describe('narrow screen', () => {

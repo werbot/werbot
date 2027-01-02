@@ -4,8 +4,8 @@ import { GetSessionResponseSchema } from '../src/lib/gen/werbot/v1/auth_pb';
 import { Role } from '../src/lib/gen/werbot/v1/user_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { BOB, OWNER, loginAsOwner, loginWithNext } from './support/auth';
+import { column, rail } from './support/shell';
 
-const rail = (page: Page) => page.locator('aside.pm');
 
 test('every section has a visible caption', async ({ page }) => {
 	await loginAsOwner(page);
@@ -209,7 +209,7 @@ test('after the role changed without a reload, back leads past the pages of mana
 	await expect(page).toHaveURL(/\/settings$/);
 	member = true;
 	// the usage page asks for the features again: the layout loads anew and learns the role
-	await page.locator('aside.cc').getByRole('link', { name: en.settings_usage_title, exact: true }).click();
+	await column(page).getByRole('link', { name: en.settings_usage_title, exact: true }).click();
 	await expect(page).toHaveURL('/');
 	const asked: string[] = [];
 	page.on('request', (req) => asked.push(req.url()));
