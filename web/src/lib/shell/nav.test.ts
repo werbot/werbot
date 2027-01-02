@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { blockedRedirect, blockedSections, groupHeading, itemFor, navSections as sections, pageSection, roleRedirect, sectionFor, tabsOf, type NavSection, type SectionId } from './nav';
+import { blockedRedirect, blockedSections, groupHeading, itemFor, menuAddress, navSections as sections, pageSection, roleRedirect, sectionFor, tabsOf, type NavSection, type SectionId } from './nav';
 
 // stand-ins for the EE overlay: every item needs a feature, so the core tests below see none of them
 vi.mock('#lib/ext/nav.js', () => ({
@@ -140,6 +140,22 @@ test('owners and admins are led away from no page', () => {
 	for (const role of ['owner', 'admin']) {
 		for (const path of ['/resources', '/people/members', '/activity/audit', '/settings/organization', '/profile']) expect(roleRedirect(path, role), `${role} ${path}`).toBe('');
 	}
+});
+
+test('the pages of a resource mark Resources for who has that section', () => {
+	const at = (manager: boolean, path: string) => {
+		const menu = navSections(manager);
+		const section = pageSection(menu, menu, menuAddress(path));
+		return [section.id, itemFor(section, menuAddress(path))?.href];
+	};
+	for (const path of ['/terminal/db', '/apps/7f0c-1/console', '/apps/7f0c-1/open', '/apps/authorize']) {
+		expect(at(true, path), path).toEqual(['resources', '/resources']);
+		expect(at(false, path), path).toEqual(['dashboard', undefined]);
+		// the guard reads the address of the page: a member still opens it
+		expect(roleRedirect(path, 'member'), path).toBe('');
+	}
+	expect(menuAddress('/resources/ca')).toBe('/resources/ca');
+	expect(menuAddress('/activity/sessions')).toBe('/activity/sessions');
 });
 
 test('dashboard has no column', () => {

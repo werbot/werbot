@@ -226,6 +226,15 @@ export function itemFor(section: Pick<NavSection, 'items'>, pathname: string): N
 		.sort((a, b) => b.href.length - a.href.length)[0];
 }
 
+// the pages of one resource that stand outside /resources: its terminal, and its application with its sign-in
+const resourcePages = ['/terminal/', '/apps/'];
+
+/**
+ * the address that places a page in the menu: a page of a resource is marked as Resources by who has that section. Only
+ * for the marks: roleRedirect reads the address of the page itself, so a member keeps these pages
+ */
+export const menuAddress = (pathname: string) => (resourcePages.some((p) => pathname.startsWith(p)) ? '/resources' : pathname);
+
 /** the section of the longest matching item: should an item sit under the prefix of another section's item, its own section wins */
 export function sectionFor(sections: NavSection[], pathname: string): NavSection {
 	const depth = (s: NavSection) => itemFor(s, pathname)?.href.length ?? 0;

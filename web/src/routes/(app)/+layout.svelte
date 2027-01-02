@@ -6,7 +6,7 @@
 	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
 	import { auth, system } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
-	import { blockedSections, itemFor, navSections, pageSection, roleRedirect, type SectionId } from '#lib/shell/nav.js';
+	import { blockedSections, itemFor, navSections, pageSection, roleRedirect, menuAddress, type SectionId } from '#lib/shell/nav.js';
 	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft, viewerOf } from '#lib/shell/leftovers.svelte.js';
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
@@ -65,7 +65,8 @@
 		...limitBanners(data.features, role),
 		...banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null)
 	]);
-	let section = $derived(pageSection(sections, menu(mayBeLeft(data.features, role)), page.url.pathname));
+	let address = $derived(menuAddress(page.url.pathname));
+	let section = $derived(pageSection(sections, menu(mayBeLeft(data.features, role)), address));
 	// the page of a blocked organization says it itself
 	let orgNotice = $derived(data.session.organizationState !== 'active' && page.url.pathname !== '/blocked');
 	let user = $derived({ name: data.session.user?.name ?? '', email: data.session.user?.email ?? '' });
@@ -123,7 +124,7 @@
 	{#if section.items.length > 0}
 		<ContextColumn
 			{section}
-			current={itemFor(section, page.url.pathname)}
+			current={itemFor(section, address)}
 			header={section.id === 'profile' ? profileHeader : undefined}
 			open={over}
 			onclose={() => (picked = undefined)}

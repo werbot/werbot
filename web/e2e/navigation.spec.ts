@@ -173,6 +173,18 @@ test('the profile menu dims and blurs the page, and the rail stays clear and cli
 	}
 });
 
+test('a terminal marks Resources in the rail', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await loginAsOwner(page);
+	// no such resource: the page stands all the same
+	await page.goto('/terminal/e2e-no-such-resource');
+	await expect(rail(page).getByRole('link', { name: en.nav_resources, exact: true })).toHaveAttribute('aria-current', 'page');
+	await expect(rail(page).locator('[aria-current="page"]')).toHaveCount(1);
+	await expect(column(page).getByRole('link', { name: en.nav_resources, exact: true })).toHaveAttribute('aria-current', 'page');
+	await expect(page.getByRole('button', { name: en.terminal_reconnect })).toBeVisible();
+	await shot(page, 'sdd/plan-web-navigation/screens/u2-terminal-1440.png');
+});
+
 test('on a low screen the sections scroll and the avatar stays', async ({ page }) => {
 	await page.setViewportSize({ width: 844, height: 390 });
 	await loginAsOwner(page);
