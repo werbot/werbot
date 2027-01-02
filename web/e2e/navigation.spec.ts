@@ -1,4 +1,7 @@
+import { fromBinary, toBinary } from '@bufbuild/protobuf';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { GetSessionResponseSchema } from '../src/lib/gen/werbot/v1/auth_pb';
+import { Role } from '../src/lib/gen/werbot/v1/user_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { BOB, OWNER, loginAsOwner, loginWithNext } from './support/auth';
 
@@ -171,12 +174,52 @@ test('a member who types the address of a page of managers lands on the dashboar
 	expect(refused).toEqual([]);
 	await expect(page.locator('.miso-toast')).toHaveCount(0);
 
-	// a link inside the app to such a page leads there too, and asks it nothing
+	// the crumb back to the list is text for a member
 	await page.goto('/apps/authorize');
 	await page.waitForLoadState('networkidle');
+	await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(en.resources_title);
+	await expect(page.locator('main a[href="/resources"]')).toHaveCount(0);
+	// a link inside the app to such a page leads there too and asks it nothing, also when it is clicked again while the
+	// first navigation still runs
 	asked.length = 0;
-	await page.getByRole('link', { name: en.resources_title, exact: true }).click();
-	await expect(page).toHaveURL('/');
+	await page.evaluate(() => {
+		const a = Object.assign(document.createElement('a'), { href: '/resources' });
+		document.querySelector('main')!.append(a);
+		a.click();
+		a.click();
+	});
+	await expect(page.getByRole('heading', { name: en.dashboard_recent_sessions })).toBeVisible();
 	await page.waitForLoadState('networkidle');
+	await expect(page).toHaveURL('/');
+	expect(asked.filter((url) => url.endsWith('/ListResources'))).toEqual([]);
+});
+
+test('after the role changed without a reload, back leads past the pages of managers', async ({ page }) => {
+	await loginAsOwner(page);
+	let member = false;
+	await page.route('**/werbot.v1.AuthService/GetSession', async (route) => {
+		const response = await route.fetch();
+		if (!member) return route.fulfill({ response });
+		const session = fromBinary(GetSessionResponseSchema, await response.body());
+		session.role = Role.MEMBER;
+		await route.fulfill({ response, body: Buffer.from(toBinary(GetSessionResponseSchema, session)) });
+	});
+	await page.goto('/');
+	for (const section of [en.nav_activity, en.nav_resources, en.nav_settings]) await rail(page).getByRole('link', { name: section, exact: true }).click();
+	await expect(page).toHaveURL(/\/settings$/);
+	member = true;
+	// the usage page asks for the features again: the layout loads anew and learns the role
+	await page.locator('aside.cc').getByRole('link', { name: en.settings_usage_title, exact: true }).click();
+	await expect(page).toHaveURL('/');
+	const asked: string[] = [];
+	page.on('request', (req) => asked.push(req.url()));
+	// the settings and the resources lead to the dashboard and leave the history as long as it was
+	for (const _ of ['settings', 'resources']) {
+		await page.goBack();
+		await expect(page).toHaveURL('/');
+		await page.waitForLoadState('networkidle');
+	}
+	await page.goBack();
+	await expect(page).toHaveURL('/activity/sessions');
 	expect(asked.filter((url) => url.endsWith('/ListResources'))).toEqual([]);
 });

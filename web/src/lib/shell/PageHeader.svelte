@@ -4,6 +4,8 @@
 	import { page } from '$app/state';
 	import { Breadcrumbs } from '#lib/ui/index.js';
 	import type { Crumb } from '#lib/ui/index.js';
+	import { roleName } from '#lib/features.js';
+	import { roleRedirect } from './nav.js';
 
 	interface Props {
 		title: string;
@@ -15,6 +17,9 @@
 
 	let { title, count, breadcrumbs, tabs, toolbar }: Props = $props();
 
+	// a crumb to a page that would lead the role away is text, not a link
+	const crumbs = $derived(breadcrumbs?.map((c) => (c.href && roleRedirect(c.href, roleName(page.data.session.role)) ? { label: c.label } : c)));
+
 	// a page opened by its URL or by "back" shows its tab, also where the row is wider than the screen
 	const showActive: Attachment<HTMLElement> = (el) => {
 		void page.url.pathname;
@@ -24,10 +29,10 @@
 
 <!-- work-area header (.headerConfig): crumbs, title + counter, toolbar, tabs -->
 <header class="ph">
-	{#if breadcrumbs?.length}
-		<div class="ph__crumbs"><Breadcrumbs items={breadcrumbs} /></div>
+	{#if crumbs?.length}
+		<div class="ph__crumbs"><Breadcrumbs items={crumbs} /></div>
 	{/if}
-	<div class={['ph__name', breadcrumbs?.length && 'ph__name--crumbs']}>
+	<div class={['ph__name', crumbs?.length && 'ph__name--crumbs']}>
 		<h1 class="ph__title">{title}</h1>
 		{#if count !== undefined}
 			<span class="ph__count">{count}</span>

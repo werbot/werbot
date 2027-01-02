@@ -14,7 +14,7 @@ const client = vi.hoisted(() => ({ getStorage: vi.fn(), setStorage: vi.fn(), del
 const preset = vi.hoisted(() => ({ state: {} }));
 vi.mock('$app/state', () => ({ page: { data } }));
 vi.mock('$app/navigation', () => ({ invalidate: vi.fn() }));
-vi.mock('#lib/api.js', () => ({ orgStorage: client }));
+vi.mock('#lib/api.js', () => ({ orgStorage: client, transport: {} }));
 vi.mock('./storagePage.svelte.js', async (original) => {
 	const real = await original<typeof import('./storagePage.svelte.js')>();
 	return {

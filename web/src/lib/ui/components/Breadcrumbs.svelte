@@ -21,7 +21,7 @@
 		{#if item.href && index < items.length - 1}
 			<a class="miso-breadcrumbs__link" href={item.href}>{item.label}</a>
 		{:else}
-			<span class="miso-breadcrumbs__current" aria-current="page">{item.label}</span>
+			<span class="miso-breadcrumbs__current" aria-current={index === items.length - 1 ? 'page' : undefined}>{item.label}</span>
 		{/if}
 	{/each}
 </nav>

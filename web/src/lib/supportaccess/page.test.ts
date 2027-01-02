@@ -24,7 +24,7 @@ vi.mock('$app/state', () => ({
 	}
 }));
 vi.mock('$app/navigation', () => nav);
-vi.mock('#lib/api.js', () => ({ supportAccess: client, settings: client }));
+vi.mock('#lib/api.js', () => ({ supportAccess: client, settings: client, transport: {} }));
 vi.mock('./page.svelte.js', async (original) => {
 	const real = await original<typeof import('./page.svelte.js')>();
 	return {

@@ -10,7 +10,9 @@ vi.mock('#lib/ext/nav.js', () => ({
 		{ href: '/instance/extra', label: () => 'Instance item', icon: 'award', feature: 'saml', section: 'instance' },
 		{ href: '/instance/license', label: () => 'License', icon: 'key', feature: 'saml', roles: ['owner'], section: 'instance' },
 		{ href: '/ee/odd', label: () => 'Odd item', icon: 'award', feature: 'odd', section: 'people', group: () => 'Odd' },
-		{ href: '/people/sso/saml', label: () => 'SAML', icon: 'enter', feature: 'saml', roles: ['owner', 'admin'], section: 'people', tabOf: '/people/sso' }
+		{ href: '/people/sso/saml', label: () => 'SAML', icon: 'enter', feature: 'saml', roles: ['owner', 'admin'], section: 'people', tabOf: '/people/sso' },
+		// a page of managers under no address of the core
+		{ href: '/ee/managers', label: () => 'Managers', icon: 'award', feature: 'managers', roles: ['owner', 'admin'], section: 'settings' }
 	]
 }));
 
@@ -111,8 +113,8 @@ test('a blocked organization opens the reason, the own account and the installat
 test('a member who types the address of a page of managers lands on the dashboard', () => {
 	const closed = [
 		'/resources', '/resources/7f0c-1', '/resources/gateways/new', '/policies/commands', '/policies/custom', '/people/members', '/people/sso',
-		// a tab of an edition
-		'/people/sso/saml', '/activity/audit', '/activity/locks', '/settings', '/settings/usage', '/settings/organization'
+		// a tab and a page of an edition
+		'/people/sso/saml', '/ee/managers', '/activity/audit', '/activity/locks', '/settings', '/settings/usage', '/settings/organization'
 	];
 	for (const path of closed) expect(roleRedirect(path, 'member'), path).toBe('/');
 	// a role that is not known has no more than a member

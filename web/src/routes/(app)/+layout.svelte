@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { afterNavigate, beforeNavigate, goto, invalidate } from '$app/navigation';
+	import { afterNavigate, goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
 	import { auth, system } from '#lib/api.js';
@@ -28,12 +28,12 @@
 	const blocked = $derived(data.session.organizationState === 'blocked');
 	// owner, admin or member: the role names of #lib/features
 	let role = $derived(roleName(data.session.role));
-	// a link inside the app to a page of managers: the load, which guards an entry by the address, does not run again
-	beforeNavigate(({ to, cancel }) => {
-		const away = to?.route.id ? roleRedirect(to.url.pathname, role) : '';
-		if (!away) return;
-		cancel();
-		goto(away);
+	// A page of managers that a member reaches inside the app (a link, back, a role that changed): the load, which guards
+	// an entry by the address, does not run again. The page is not rendered, so it asks nothing, and its entry of the
+	// history is replaced. beforeNavigate would miss a click made while a navigation runs, and would keep back on the page.
+	let away = $derived(page.route.id ? roleRedirect(page.url.pathname, role) : '');
+	$effect(() => {
+		if (away) goto(away, { replace: true });
 	});
 	let viewer = $derived(viewerOf(data.session));
 	// after the first paint: the entries of lacking functions show once something of theirs turns out to be left
@@ -127,7 +127,7 @@
 				{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
 			</div>
 		{/if}
-		<div class="work">{@render children()}</div>
+		<div class="work">{#if !away}{@render children()}{/if}</div>
 	</main>
 </div>
 <!-- the dialog mounts per step-up, so each one asks the server for its factors afresh -->

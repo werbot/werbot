@@ -31,7 +31,7 @@ export const load: LayoutLoad = async ({ url, untrack, depends }) => {
 	// the same for a blocked organization, whose server refuses what every other page asks for
 	const instead = session.organizationState === 'blocked' && blockedRedirect(url.pathname);
 	if (instead) redirect(307, instead);
-	// a page of managers, before it asks for anything. Untracked: an entry by the address is checked here and a link
+	// a page of managers, before it asks for anything. Untracked: an entry by the address is checked here and a move
 	// inside the app by the layout, so that a member's navigation does not rerun this load
 	const away = untrack(() => roleRedirect(url.pathname, roleName(session.role)));
 	if (away) redirect(307, away);
