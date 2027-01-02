@@ -81,10 +81,14 @@
 		width: 100%;
 		height: 100%;
 		min-height: 0;
-		padding: var(--miso-sp-08);
 		box-sizing: border-box;
 		background: #000;
 		border-radius: var(--miso-radius-08);
 		overflow: hidden;
+	}
+
+	/* the padding is the terminal's: the fit takes it off the height of the host, a padding of the host it counts as room */
+	.xterm-host :global(.xterm) {
+		padding: var(--miso-sp-08);
 	}
 </style>
