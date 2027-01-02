@@ -6,7 +6,6 @@ import en from '../messages/en.json' with { type: 'json' };
 import { BOB, OWNER, loginAsOwner, loginWithNext } from './support/auth';
 import { column, rail } from './support/shell';
 
-
 test('every section has a visible caption', async ({ page }) => {
 	await loginAsOwner(page);
 	for (const name of [en.nav_dashboard, en.nav_activity, en.nav_resources, en.nav_policies, en.nav_people, en.nav_settings])
@@ -26,7 +25,8 @@ const lettering = (title: Locator) =>
 test('the title of the section stands on one line with the title of the page', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await loginAsOwner(page);
-	for (const address of ['/instance/organizations', '/settings/usage']) {
+	// the last one has crumbs above its title
+	for (const address of ['/instance/organizations', '/settings/usage', '/resources/gateways/new']) {
 		await page.goto(address);
 		expect(await lettering(page.locator('.cc__title')), address).toEqual(await lettering(page.locator('.ph__title')));
 	}

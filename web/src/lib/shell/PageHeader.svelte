@@ -73,8 +73,9 @@
 		min-height: 40px;
 	}
 
+	/* under the crumbs the title still stands on the line of the column title */
 	.ph__name--crumbs {
-		padding-top: 4px;
+		padding-top: 2px;
 	}
 
 	/* .headerConfig__title-name>.in{font:ui-22-title-1-bold;padding:0 4px} */
