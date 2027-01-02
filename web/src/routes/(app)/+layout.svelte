@@ -9,9 +9,11 @@
 	import { blockedSections, itemFor, navSections, pageSection, roleRedirect, menuAddress, type SectionId } from '#lib/shell/nav.js';
 	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft, viewerOf } from '#lib/shell/leftovers.svelte.js';
 	import { roleName } from '#lib/features.js';
-	import { banners } from '#lib/ext/banners.js';
+	import { banners, type ExtBanner } from '#lib/ext/banners.js';
 	import { limitBanners } from '#lib/limits.js';
+	import { hide, isHidden } from '#lib/hiddenBanner.svelte.js';
 	import { heldLines, liveOutbound } from '#lib/instance/held.svelte.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import OrgBanner from '#lib/orgdata/OrgBanner.svelte';
 	import { liveBanners } from '#lib/supportaccess/banners.svelte.js';
 	import SupportBanners from '#lib/supportaccess/SupportBanners.svelte';
@@ -61,10 +63,13 @@
 	);
 	let held = $derived(heldLines(outbound.current, new Date()));
 	let sections = $derived(menu(leftHrefs(viewer, data.features)));
-	let notices = $derived([
-		...limitBanners(data.features, role),
-		...banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null)
-	]);
+	let notices = $derived.by((): ExtBanner[] => {
+		void page.url.pathname; // a tab left open past midnight shows what was put away at the next page
+		return [
+			...limitBanners(data.features, role),
+			...banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null).filter((b) => !(b.hideable && isHidden(b.text)))
+		];
+	});
 	let address = $derived(menuAddress(page.url.pathname));
 	let section = $derived(pageSection(sections, menu(mayBeLeft(data.features, role)), address));
 	// the page of a blocked organization says it itself
@@ -118,7 +123,9 @@
 			{/if}
 			{#if orgNotice}<OrgBanner session={data.session} />{/if}
 			<SupportBanners list={support.list} own={data.ownAccesses} />
-			{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
+			{#each notices as b, i (i)}
+				<Banner tone={b.tone} onclose={b.hideable ? () => hide(b.text) : undefined} closeLabel={m.banner_hide_until_tomorrow()}>{b.text}</Banner>
+			{/each}
 		</div>
 	{/if}
 	{#if section.items.length > 0}
