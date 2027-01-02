@@ -210,7 +210,7 @@
 				<!-- one save for the page; it stays at the bottom of the work area while it scrolls -->
 				<div class="bar" role="status">
 					<span class="bar__note"><span class="bar__dot"></span>{m.settings_unsaved({ count: changed.length })}</span>
-					<Button size={40} scheme="g" variant="plain" onclick={() => (form = { ...saved })}>{m.settings_discard()}</Button>
+					<Button type="button" size={40} scheme="g" variant="plain" onclick={() => (form = { ...saved })}>{m.settings_discard()}</Button>
 					<Button size={40} type="submit" variant="solid" disabled={invalid || busy}>{m.settings_save()}</Button>
 				</div>
 			{/if}

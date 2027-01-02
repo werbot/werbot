@@ -65,10 +65,10 @@
 	</span>
 	<span class="miso-file__actions">
 		{#if ondownload}
-			<Button scheme="g" variant="ghost" size={24} icon="download" onclick={ondownload} aria-label="Download" />
+			<Button type="button" scheme="g" variant="ghost" size={24} icon="download" onclick={ondownload} aria-label="Download" />
 		{/if}
 		{#if ondelete}
-			<Button scheme="g" variant="ghost" size={24} icon="trash" onclick={ondelete} aria-label="Delete" />
+			<Button type="button" scheme="g" variant="ghost" size={24} icon="trash" onclick={ondelete} aria-label="Delete" />
 		{/if}
 	</span>
 </div>

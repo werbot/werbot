@@ -144,7 +144,7 @@
 				{#if pending}
 					<div class="stack">
 						<p class="muted">{m.profile_email_pending({ email: pending })}</p>
-						<div><Button size={40} scheme="g" variant="plain" onclick={cancelEmail}>{m.profile_email_cancel()}</Button></div>
+						<div><Button type="button" size={40} scheme="g" variant="plain" onclick={cancelEmail}>{m.profile_email_cancel()}</Button></div>
 					</div>
 				{/if}
 				{#if emailChanged}

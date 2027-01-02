@@ -130,7 +130,7 @@
 	{/if}
 	<LabelsEditor bind:rows />
 	<div class="wb-actions">
-		{#if onback}<Button size={40} scheme="g" variant="plain" onclick={onback}>{m.resources_back()}</Button>{/if}
+		{#if onback}<Button type="button" size={40} scheme="g" variant="plain" onclick={onback}>{m.resources_back()}</Button>{/if}
 		<Button size={40} type="submit" variant="solid" disabled={!valid || !loaded}>{m.resources_save()}</Button>
 	</div>
 </form>

@@ -32,9 +32,13 @@ test('a change of the own email shows as pending until the person cancels it, an
 	const link = await latestEmailLink(NEXT, 'confirm-email');
 
 	await expect(pending).toBeVisible();
+	// the button stands inside the form of the profile: it cancels, and saves nothing
+	let saves = 0;
+	page.on('request', (r) => void (r.url().endsWith('/werbot.v1.ProfileService/UpdateProfile') && saves++));
 	await page.getByRole('button', { name: en.profile_email_cancel, exact: true }).click();
 	await expect(page.locator('.miso-toast').filter({ hasText: en.profile_email_canceled })).toBeVisible();
 	await expect(pending).toHaveCount(0);
+	expect(saves).toBe(0);
 	await page.reload();
 	await expect(email).toHaveValue(BOB.email);
 	await expect(pending).toHaveCount(0);
