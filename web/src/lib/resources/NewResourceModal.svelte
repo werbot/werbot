@@ -73,8 +73,8 @@
 </script>
 
 <Modal bind:open plain title={m.resources_new()} width={720}>
-	<!-- step 3 and a long list of types are tall: the scroll stays for screens smaller than a laptop's -->
-	<div class={['body', step === 3 && 'body--form', (step === 3 || (step === 2 && tiles.length > 12)) && 'tall-window']}>
+	<!-- tall on every step, so that it stays in place between them; the scroll stays for screens smaller than a laptop's -->
+	<div class={['body', 'tall-window', step === 3 && 'body--form']}>
 		{#if types}
 			<div class="steps">
 				{#if step === 2}<Button scheme="g" variant="plain" iconLeft="arrows/chevron-left" onclick={back}>{m.resources_back()}</Button>{/if}
@@ -121,6 +121,8 @@
 		display: flex;
 		align-items: center;
 		gap: var(--miso-sp-12);
+		/* the height of Back: the row is as high without it */
+		min-height: 32px;
 	}
 
 	.group {

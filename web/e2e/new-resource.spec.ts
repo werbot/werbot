@@ -49,3 +49,19 @@ test('the types of a new resource come in groups', async ({ page }) => {
 	await expect(dialog.getByRole('button', { name: 'kubernetes', exact: true })).toBeVisible();
 	await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(0);
 });
+
+test('the tiles of a new resource stay in place with and without Back', async ({ page }) => {
+	const dialog = await openWindow(page);
+	// the row with the crumbs and what follows it
+	const place = async () => ({
+		row: (await dialog.locator('.steps').boundingBox())!.height,
+		next: (await dialog.locator('.steps + *').boundingBox())!.y
+	});
+	const first = await place();
+	for (const category of [en.resources_category_applications, en.resources_category_containers]) {
+		await dialog.getByRole('button', { name: category, exact: true }).click();
+		expect(await place()).toEqual(first);
+		await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
+		expect(await place()).toEqual(first);
+	}
+});
