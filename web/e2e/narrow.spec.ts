@@ -214,6 +214,11 @@ test('the login of who asks for support access is not broken letter by letter', 
 	// a pill with less room than its text keeps the text inside, and says it whole on hover
 	const badge = page.locator('main tbody .miso-badge').first();
 	const text = await badge.innerText();
+	// a pill that holds its text has no title of its own: the one of an element around it shows
+	await badge.scrollIntoViewIfNeeded();
+	await badge.hover();
+	await expect(badge).not.toHaveAttribute('title');
+	await page.mouse.move(0, 0);
 	await badge.evaluate((el) => (el.style.width = '30px'));
 	expect(await badge.evaluate((el) => [getComputedStyle(el).overflowX, getComputedStyle(el).textOverflow])).toEqual(['hidden', 'ellipsis']);
 	await badge.scrollIntoViewIfNeeded();

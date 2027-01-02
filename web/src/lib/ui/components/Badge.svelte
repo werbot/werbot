@@ -12,9 +12,10 @@
 
 	let { tone = 'base', children }: Props = $props();
 
-	// a text that the pill cuts is said whole on hover
+	// a text that the pill cuts is said whole on hover; without a cut no title, so that one around the pill shows
 	function tell(pill: HTMLElement) {
-		pill.title = pill.scrollWidth > pill.clientWidth ? (pill.textContent?.trim() ?? '') : '';
+		if (pill.scrollWidth > pill.clientWidth) pill.title = pill.textContent!.trim();
+		else pill.removeAttribute('title');
 	}
 </script>
 
