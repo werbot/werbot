@@ -36,12 +36,14 @@
 
 	.row {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 8px;
 		align-items: center;
 	}
 
+	/* in a row too narrow for both, one goes under the other */
 	.field {
-		flex: 1;
+		flex: 1 1 140px;
 		min-width: 0;
 	}
 </style>

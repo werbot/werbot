@@ -166,8 +166,10 @@
 		min-width: 0;
 	}
 
-	/* the person who asks writes these lines: they are cut here and never push the buttons out of view */
+	/* the person who asks writes these lines: they are cut here and never push the buttons out of view. The column is
+	   never so narrow that a name breaks letter by letter: the table scrolls instead */
 	.who {
+		min-width: 160px;
 		max-width: 200px;
 	}
 

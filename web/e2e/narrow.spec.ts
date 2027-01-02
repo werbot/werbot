@@ -199,6 +199,18 @@ test('Support access, opened from the dashboard, keeps who asked on lines of the
 	expect(await login.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
+test('the login of who asks for support access is not broken letter by letter', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await loginAsOwner(page);
+	const asked = { id: '1', status: 'pending', requesterName: 'operator', reason: 'Help with the gateway setup of Acme, agreed on the phone this morning' };
+	await answer(page, '**/werbot.v1.SupportAccessService/ListRequests', SupportAccessServiceListRequestsResponseSchema, () => ({ requests: [asked] }));
+	await open(page, '/settings/support-access');
+	const login = page.locator('main tbody bdi').first();
+	await expect(login).toHaveText(asked.requesterName);
+	// one line
+	expect(await login.evaluate((el) => el.getClientRects().length)).toBe(1);
+});
+
 const link = (box: Locator, name: string) => box.getByRole('link', { name, exact: true });
 
 test.describe('narrow screen', () => {

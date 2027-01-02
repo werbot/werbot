@@ -30,6 +30,7 @@
 		font: var(--miso-font-ui-10-bold);
 		color: var(--miso-sidebar-badge-txt);
 		vertical-align: middle;
+		white-space: nowrap;
 	}
 
 	.miso-badge--alert { background: var(--miso-sidebar-badge-alert); }
