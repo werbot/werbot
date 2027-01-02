@@ -8,7 +8,9 @@
 	import DbTlsFields from './DbTlsFields.svelte';
 	import { mysqlConfigValue, type ConfigFormProps } from './index.js';
 
-	let { initial, onchange }: ConfigFormProps = $props();
+	let { initial, onchange, onrare }: ConfigFormProps = $props();
+
+	$effect(() => onrare(rare));
 
 	// svelte-ignore state_referenced_locally
 	const current = initial?.config && anyIs(initial.config, ConfigSchema) ? anyUnpack(initial.config, ConfigSchema) : undefined;
@@ -40,11 +42,13 @@
 	<FilledField label={m.resources_postgres_username()} bind:value={username} maxlength={80} required />
 	<FilledField label={m.resources_postgres_database()} bind:value={database} />
 </FieldRow>
-<DbTlsFields bind:mode={tlsMode} bind:caPem>
-	<FormField label={m.resources_postgres_allowed_databases()} bind:value={allowedDatabases} placeholder="app, reports_*" />
-</DbTlsFields>
-<FieldRow even>
-	<FormField label={m.resources_secret_tables()} bind:value={secretTables} placeholder="app.tokens, *.secrets" hint={m.resources_secret_tables_hint()} />
-	<FilledField label={m.resources_agent_username()} bind:value={agentUsername} maxlength={80} autocomplete="off" />
-</FieldRow>
-<Toggle bind:checked={recordParams}>{m.resources_postgres_record_params()}</Toggle>
+{#snippet rare()}
+	<DbTlsFields bind:mode={tlsMode} bind:caPem>
+		<FormField label={m.resources_postgres_allowed_databases()} bind:value={allowedDatabases} placeholder="app, reports_*" />
+	</DbTlsFields>
+	<FieldRow even>
+		<FormField label={m.resources_secret_tables()} bind:value={secretTables} placeholder="app.tokens, *.secrets" hint={m.resources_secret_tables_hint()} />
+		<FilledField label={m.resources_agent_username()} bind:value={agentUsername} maxlength={80} autocomplete="off" />
+	</FieldRow>
+	<Toggle bind:checked={recordParams}>{m.resources_postgres_record_params()}</Toggle>
+{/snippet}

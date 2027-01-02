@@ -3,16 +3,15 @@
 	import { cubicOut } from 'svelte/easing';
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
+	import { holdFocus } from '../dialogFocus.js';
 
 	interface Props {
 		open?: boolean;
 		title?: string;
+		/** small text in the line of the title, such as where in a wizard this is; cut when it does not fit */
+		subtitle?: string;
 		/** modal width in px */
 		width?: number;
-		/** gray footer background like the original .buttons_gray */
-		footerGray?: boolean;
-		/** hairline above the footer like the original .buttons_wline */
-		footerLine?: boolean;
 		/** remove default body paddings (for custom layouts) */
 		plain?: boolean;
 		/** footer actions snippet */
@@ -24,14 +23,17 @@
 	let {
 		open = $bindable(false),
 		title,
+		subtitle,
 		width = 520,
-		footerGray = false,
-		footerLine = false,
 		plain = false,
 		footer,
 		children,
 		onclose
 	}: Props = $props();
+
+	const id = $props.id();
+	let panel = $state<HTMLElement>();
+	const shown = $derived(open);
 
 	function close() {
 		open = false;
@@ -44,29 +46,31 @@
 		}
 	}
 
-	function onKeydown(event: KeyboardEvent) {
-		if (open && event.key === 'Escape') {
-			close();
-		}
-	}
+	$effect(() => {
+		if (shown && panel) return holdFocus(panel, close);
+	});
 </script>
-
-<svelte:window onkeydown={onKeydown} />
 
 {#if open}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="miso-modal-overlay" transition:fade={{ duration: 200 }} onclick={onBackdropClick}>
 		<div
+			bind:this={panel}
 			class="miso-modal"
 			style:width="{width}px"
 			transition:scale={{ start: 0.97, duration: 180, easing: cubicOut }}
 			role="dialog"
 			aria-modal="true"
 			aria-label={title}
+			aria-describedby={subtitle === undefined ? undefined : `${id}-subtitle`}
 		>
 			{#if title}
-				<div class="miso-modal__header">
+				<div class="miso-modal__header" data-dialog-chrome>
 					<div class="miso-modal__title">{title}</div>
+					{#if subtitle !== undefined}
+						<!-- in the document before it has text, so a screen reader announces the change -->
+						<div class="miso-modal__subtitle" id="{id}-subtitle" aria-live="polite" title={subtitle}>{subtitle}</div>
+					{/if}
 					<Button
 						type="button"
 						scheme="g"
@@ -82,13 +86,7 @@
 				{@render children?.()}
 			</div>
 			{#if footer}
-				<div
-					class={[
-						'miso-modal__buttons',
-						footerGray && 'miso-modal__buttons--gray',
-						footerLine && 'miso-modal__buttons--line'
-					]}
-				>
+				<div class="miso-modal__buttons">
 					{@render footer()}
 				</div>
 			{/if}
@@ -153,6 +151,17 @@
 		text-overflow: ellipsis;
 	}
 
+	/* takes the rest of the line, so the title is never the one to give way */
+	.miso-modal__subtitle {
+		flex: 1 1 0;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font: var(--miso-font-ui-12-reg);
+		color: var(--miso-txt-tertiary);
+	}
+
 	/* .modal__content + .modal__content__block{padding:12px 28px} */
 	.miso-modal__content {
 		flex: 1 1 auto;
@@ -167,21 +176,21 @@
 		padding: 0;
 	}
 
-	/* .modal__content .buttons{padding:12px 28px 28px} */
+	/* one look in every window: grey, a fine line above, the buttons at the right */
 	.miso-modal__buttons {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: flex-end;
 		align-items: center;
 		gap: 12px;
-		padding: 12px 28px 28px;
+		padding: 12px 28px;
 		flex-shrink: 0;
-	}
-
-	.miso-modal__buttons--line {
-		border-top: 0.5px solid var(--miso-line-tertiary);
-	}
-
-	.miso-modal__buttons--gray {
+		border-top: 1px solid var(--miso-line-tertiary);
 		background: var(--miso-cont-low);
+	}
+
+	/* a footer whose buttons are all gone is no footer */
+	.miso-modal__buttons:not(:has(*)) {
+		display: none;
 	}
 </style>

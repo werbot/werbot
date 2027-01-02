@@ -8,7 +8,9 @@
 	import DbTlsFields from './DbTlsFields.svelte';
 	import { mongoConfigValue, type ConfigFormProps } from './index.js';
 
-	let { initial, onchange }: ConfigFormProps = $props();
+	let { initial, onchange, onrare }: ConfigFormProps = $props();
+
+	$effect(() => onrare(rare));
 
 	// svelte-ignore state_referenced_locally
 	const current = initial?.config && anyIs(initial.config, ConfigSchema) ? anyUnpack(initial.config, ConfigSchema) : undefined;
@@ -40,12 +42,14 @@
 	<FilledField label={m.resources_postgres_username()} bind:value={username} maxlength={256} />
 	<FilledField label={m.resources_mongodb_auth_db()} bind:value={authDb} placeholder="admin" maxlength={256} />
 </FieldRow>
-<FieldRow even>
-	<FilledField label={m.resources_mongodb_replica_set()} bind:value={replicaSet} maxlength={256} />
-	<FormField label={m.resources_postgres_allowed_databases()} bind:value={allowedDatabases} placeholder="app, reports_*" />
-</FieldRow>
-<DbTlsFields bind:mode={tlsMode} bind:caPem />
-<FieldRow even>
-	<FormField label={m.resources_secret_tables()} bind:value={secretTables} placeholder="app.tokens, *.secrets" hint={m.resources_mongodb_secret_tables_hint()} />
-	<FilledField label={m.resources_agent_username()} bind:value={agentUsername} maxlength={256} autocomplete="off" />
-</FieldRow>
+{#snippet rare()}
+	<FieldRow even>
+		<FilledField label={m.resources_mongodb_replica_set()} bind:value={replicaSet} maxlength={256} />
+		<FormField label={m.resources_postgres_allowed_databases()} bind:value={allowedDatabases} placeholder="app, reports_*" />
+	</FieldRow>
+	<DbTlsFields bind:mode={tlsMode} bind:caPem />
+	<FieldRow even>
+		<FormField label={m.resources_secret_tables()} bind:value={secretTables} placeholder="app.tokens, *.secrets" hint={m.resources_mongodb_secret_tables_hint()} />
+		<FilledField label={m.resources_agent_username()} bind:value={agentUsername} maxlength={256} autocomplete="off" />
+	</FieldRow>
+{/snippet}

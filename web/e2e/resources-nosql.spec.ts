@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { choose } from './support/select';
 import { loginAsOwner } from './support/auth';
-import { openNew } from './support/resources';
+import { openMore, openNew } from './support/resources';
 import { removeNamed } from './support/rpc';
 
 const nosql = [
@@ -61,6 +61,7 @@ test('redis form refuses an empty host and a verify-ca without a CA', async ({ p
 	await expect(save).toBeDisabled();
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('cache.invalid');
 	await expect(save).toBeEnabled();
+	await openMore(page);
 	await choose(page.getByLabel(en.resources_postgres_sslmode, { exact: true }), en.resources_postgres_ssl_verify_ca);
 	await expect(save).toBeDisabled();
 });

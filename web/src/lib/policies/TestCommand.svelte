@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Badge, Button, InfoBlock, Label, type BadgeTone, type SelectOption } from '#lib/ui/index.js';
+	import { Badge, InfoBlock, Label, type BadgeTone, type SelectOption } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import { failToast } from '#lib/errors.js';
@@ -19,9 +19,11 @@
 		/** the resources whose commands run in pods: their working folder is not known */
 		podResources: Set<string>;
 		rules: CommandRule[];
+		/** bound: a user and a resource are chosen, so the Test of the window can be pressed */
+		ready?: boolean;
 	}
 
-	let { users, resources, queryResources, podResources, rules }: Props = $props();
+	let { users, resources, queryResources, podResources, rules, ready = $bindable(false) }: Props = $props();
 
 	let userId = $state('');
 	let resourceId = $state('');
@@ -39,6 +41,10 @@
 	const verdict = $derived(result ? verdicts[verdictOf(result)] : undefined);
 	const sql = $derived(queryResources.has(resourceId));
 	const pod = $derived(podResources.has(resourceId));
+
+	$effect(() => {
+		ready = !!userId && !!resourceId;
+	});
 
 	async function run(e: SubmitEvent) {
 		e.preventDefault();
@@ -58,9 +64,9 @@
 	}
 </script>
 
-<!-- the body of the test window: the form, then the verdict -->
+<!-- the body of the test window: the form, then the verdict; the window's footer submits the form -->
 <div class="test">
-	<form onsubmit={run}>
+	<form id="test-command" onsubmit={run}>
 		<div class="pair">
 			<FilledSelect label={m.policies_test_user()} options={users} bind:value={userId} />
 			<FilledSelect label={m.policies_test_resource()} options={resources} bind:value={resourceId} />
@@ -74,7 +80,6 @@
 			</div>
 			{#if pod}<p class="hint">{m.policies_test_pod_hint()}</p>{/if}
 		{/if}
-		<div><Button size={40} type="submit" variant="solid" disabled={!userId || !resourceId}>{m.policies_test_run()}</Button></div>
 	</form>
 	{#if result && verdict}
 		<div class="result" data-testid="test-result">

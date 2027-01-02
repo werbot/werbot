@@ -30,8 +30,7 @@
 	let list = $state.raw<Leftover[]>([]);
 	let removing = $state.raw<Leftover | null>(null);
 	let busy = $state(false);
-	// where the focus returns: the button that asked, or the banner when its row went
-	let opener: HTMLElement | undefined;
+	// where the focus goes when the row of the button that asked has gone
 	let banner = $state<HTMLElement>();
 	const askable = $derived(mayAsk(page.data.features, role, item.ownLeftover));
 	const action = (row: Leftover | null) => row?.action ?? m.leftover_delete();
@@ -48,12 +47,6 @@
 			phase = 'failed';
 			failToast(e);
 		}
-	}
-
-	async function cancel() {
-		removing = null;
-		await tick();
-		opener?.focus();
 	}
 
 	// an "mfa required" refusal opens the step-up dialog (#lib/api transport) and repeats the call
@@ -109,7 +102,7 @@
 								iconLeft={row.actionIcon ?? 'trash'}
 								aria-label="{action(row)}: {row.name}"
 								disabled={busy || row.blocked}
-								onclick={(e) => ((opener = e.currentTarget), (removing = row))}
+								onclick={() => (removing = row)}
 							>
 								{action(row)}
 							</Button>
@@ -121,11 +114,11 @@
 	{/if}
 {/if}
 
-<Modal open={removing !== null} onclose={cancel} title="{action(removing)}: {removing?.name}">
+<Modal open={removing !== null} onclose={() => (removing = null)} title="{action(removing)}: {removing?.name}">
 	<p>{removing?.confirm}</p>
 	<FrozenNote />
 	{#snippet footer()}
-		<Button size={40} scheme="g" variant="plain" onclick={cancel}>{m.common_cancel()}</Button>
+		<Button size={40} scheme="g" variant="plain" onclick={() => (removing = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={remove}>{action(removing)}</Button>
 	{/snippet}
 </Modal>

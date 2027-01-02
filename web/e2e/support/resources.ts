@@ -14,3 +14,8 @@ export async function expectNoModalScroll(page: Page) {
 	const body = page.getByRole('dialog', { name: en.resources_new }).locator('.miso-modal__content');
 	expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
 }
+
+// the rare fields of a new resource are folded away until asked for
+export async function openMore(page: Page) {
+	await page.getByRole('dialog', { name: en.resources_new }).locator('summary', { hasText: en.resources_more_settings }).click();
+}

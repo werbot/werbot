@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Breadcrumbs, Button, Modal, Spinner, toast } from '#lib/ui/index.js';
+	import { Button, Modal, Spinner, toast } from '#lib/ui/index.js';
 	import { resources } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
@@ -25,6 +25,8 @@
 	let category = $state('');
 	/** typeKey of the picked tile */
 	let picked = $state('');
+	// the form of step 3 can be saved
+	let ready = $state(false);
 
 	let groups = $derived(groupTypes(types ?? []));
 	/** the headed groups of tiles of step 1 or 2: both start at one height, so the first tile stays in place */
@@ -35,11 +37,8 @@
 	);
 	let tiles = $derived(blocks.flatMap((g) => g.tiles));
 	let step = $derived(picked ? 3 : category ? 2 : 1);
-	let crumbs = $derived(
-		[m.resources_step_category(), categoryLabel(category), tiles.find((t) => t.value === picked)?.label ?? '']
-			.slice(0, step)
-			.map((label) => ({ label }))
-	);
+	// where the wizard is; empty on the first step
+	let path = $derived([category && categoryLabel(category), tiles.find((t) => t.value === picked)?.label].filter(Boolean).join(' / '));
 
 	function pick(value: string) {
 		if (category) picked = value;
@@ -81,15 +80,10 @@
 	});
 </script>
 
-<Modal bind:open plain title={m.resources_new()} width={720}>
+<Modal bind:open plain title={m.resources_new()} subtitle={path} width={720} footer={step > 1 ? footer : undefined}>
 	<!-- tall on every step, so that it stays in place between them; the scroll stays for screens smaller than a laptop's -->
-	<div class={['body', 'tall-window', step === 3 && 'body--form']}>
+	<div class={['body', 'tall-window', step > 1 && 'body--footed']}>
 		{#if types}
-			<div class="steps">
-				{#if step === 2}<Button scheme="g" variant="plain" iconLeft="arrows/chevron-left" onclick={back}>{m.resources_back()}</Button>{/if}
-				<!-- on the first step the heading says it -->
-				{#if step > 1}<Breadcrumbs items={crumbs} />{/if}
-			</div>
 			{#if step < 3}
 				{#each blocks as group (group.label)}
 					<div class="group">
@@ -99,11 +93,17 @@
 					</div>
 				{/each}
 			{:else}
-				<ResourceForm {types} {picked} onsubmit={create} onback={back} onpoolerror={poolError} />
+				<ResourceForm {types} {picked} formId="new-resource" bind:ready onsubmit={create} onpoolerror={poolError} />
 			{/if}
 		{:else if failed}<LoadFailed onretry={loadTypes} />{:else}<Spinner />{/if}
 	</div>
 </Modal>
+
+{#snippet footer()}
+	<!-- a Back of its own on each step: the focus that was on it goes on to the new step -->
+	{#key step}<Button size={40} scheme="g" variant="plain" onclick={back}>{m.resources_back()}</Button>{/key}
+	{#if step === 3}<Button size={40} type="submit" form="new-resource" variant="solid" disabled={!ready}>{m.resources_save()}</Button>{/if}
+{/snippet}
 
 <style>
 	.body {
@@ -115,17 +115,9 @@
 		padding: var(--miso-sp-12) var(--pad) var(--pad);
 	}
 
-	/* step 3: the sticky footer carries the bottom padding */
-	.body--form {
-		padding-bottom: 0;
-	}
-
-	.steps {
-		display: flex;
-		align-items: center;
-		gap: var(--miso-sp-12);
-		/* the height of Back: the row is as high without it */
-		min-height: 32px;
+	/* the footer closes the window: less room above it */
+	.body--footed {
+		padding-bottom: var(--miso-sp-16);
 	}
 
 	.group {

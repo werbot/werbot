@@ -18,8 +18,6 @@
 	let { preset, info, ack = $bindable(), allowlist = $bindable() }: Props = $props();
 
 	let confirming = $state(false);
-	// the checkbox that asked: the focus returns to it
-	let asked: HTMLElement | undefined;
 
 	// the wizard sets no credential: say what the Credentials tab will ask for
 	const credential = $derived.by(() => {
@@ -44,31 +42,17 @@
 		if (ack) ack = false;
 		else {
 			e.preventDefault();
-			asked = e.currentTarget as HTMLElement;
+			// a click on the label focuses nothing by itself: the confirmation gives the focus back to the box
+			(e.currentTarget as HTMLElement).focus();
 			confirming = true;
 		}
 	}
 
-	function close() {
-		confirming = false;
-		asked?.focus();
-	}
-
 	function confirm() {
 		ack = true;
-		close();
-	}
-
-	// Escape closes the confirmation only, not the create dialog around the form
-	function onkeydown(e: KeyboardEvent) {
-		if (confirming && e.key === 'Escape') {
-			e.stopImmediatePropagation();
-			close();
-		}
+		confirming = false;
 	}
 </script>
-
-<svelte:window onkeydowncapture={onkeydown} />
 
 {#if notes.length}
 	<InfoBlock>
@@ -80,11 +64,10 @@
 	{#if info.headerCheck === 'allowlist'}
 		<Checkbox bind:checked={allowlist}>{m.resources_site_header_sso_allowlist()}</Checkbox>
 	{/if}
-	<Modal bind:open={confirming} title={m.resources_site_header_sso_title()} onclose={close}>
+	<Modal bind:open={confirming} title={m.resources_site_header_sso_title()}>
 		<Banner tone="warning">{m.resources_site_header_sso_warning()}</Banner>
 		{#snippet footer()}
-			<!-- the focus starts on the harmless answer; reading confirming repeats it when the dialog reopens before it has gone -->
-			<Button type="button" size={40} scheme="g" variant="plain" onclick={close} {@attach (el: HTMLElement) => void (confirming && el.focus())}>{m.common_cancel()}</Button>
+			<Button type="button" size={40} scheme="g" variant="plain" onclick={() => (confirming = false)}>{m.common_cancel()}</Button>
 			<Button type="button" size={40} variant="solid" onclick={confirm}>{m.resources_site_header_sso_confirm()}</Button>
 		{/snippet}
 	</Modal>

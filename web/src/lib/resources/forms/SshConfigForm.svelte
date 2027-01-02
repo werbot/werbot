@@ -6,7 +6,9 @@
 	import FieldRow from '#lib/FieldRow.svelte';
 	import { sshConfigValue, type ConfigFormProps } from './index.js';
 
-	let { initial, onchange }: ConfigFormProps = $props();
+	let { initial, onchange, onrare }: ConfigFormProps = $props();
+
+	$effect(() => onrare(rare));
 
 	// svelte-ignore state_referenced_locally
 	const current = initial?.config && anyIs(initial.config, ConfigSchema) ? anyUnpack(initial.config, ConfigSchema) : undefined;
@@ -27,20 +29,21 @@
 </FieldRow>
 <FieldRow even>
 	<FilledField label={m.resources_ssh_login()} bind:value={login} required />
-	<div class="toggles">
-		<Toggle bind:checked={portForwarding}>{m.resources_ssh_port_forwarding()}</Toggle>
-		<Toggle bind:checked={remoteForwarding}>{m.resources_ssh_remote_forwarding()}</Toggle>
-	</div>
-</FieldRow>
-<FieldRow even>
-	<FilledField label={m.resources_ssh_agent_login()} bind:value={agentLogin} />
-	<div class="toggles">
-		<Toggle bind:checked={hostCertRequired}>{m.resources_ssh_host_cert_required()}</Toggle>
-	</div>
 </FieldRow>
 
+{#snippet rare()}
+	<FieldRow even>
+		<FilledField label={m.resources_ssh_agent_login()} bind:value={agentLogin} />
+		<div class="toggles">
+			<Toggle bind:checked={portForwarding}>{m.resources_ssh_port_forwarding()}</Toggle>
+			<Toggle bind:checked={remoteForwarding}>{m.resources_ssh_remote_forwarding()}</Toggle>
+			<Toggle bind:checked={hostCertRequired}>{m.resources_ssh_host_cert_required()}</Toggle>
+		</div>
+	</FieldRow>
+{/snippet}
+
 <style>
-	/* centred against the login field next to it */
+	/* centred against the agent login field next to it */
 	.toggles {
 		display: flex;
 		flex-direction: column;

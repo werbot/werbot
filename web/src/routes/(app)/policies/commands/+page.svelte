@@ -34,6 +34,7 @@
 	let addingClass = $state(false);
 	let classCount = $state<number>();
 	let testing = $state(false);
+	let testReady = $state(false);
 
 	const tabOptions = $derived<TabOption[]>([
 		{ value: 'rules', label: m.policies_commands_rules(), count: loaded ? list.length : undefined },
@@ -164,7 +165,10 @@
 
 <!-- Escape closes an open select popup first -->
 <Modal bind:open={() => testing, (v) => !v && !selectOpen() && (testing = false)} title={m.policies_test_title()} width={640}>
-	<TestCommand users={scope.users} resources={scope.resources} queryResources={scope.queryResources} podResources={scope.podResources} rules={list} />
+	<TestCommand users={scope.users} resources={scope.resources} queryResources={scope.queryResources} podResources={scope.podResources} rules={list} bind:ready={testReady} />
+	{#snippet footer()}
+		<Button size={40} type="submit" form="test-command" variant="solid" disabled={!testReady}>{m.policies_test_run()}</Button>
+	{/snippet}
 </Modal>
 
 <!-- Escape reaches the drawer too: ignore it while a select popup, the delete confirm or a menu is open -->

@@ -1,7 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
-import { expectNoModalScroll } from './support/resources';
+import { fits } from './support/dialog';
+import { expectNoModalScroll, openNew } from './support/resources';
+import { shot } from './support/screens';
+import { choose } from './support/select';
 import { removeNamed, rpc } from './support/rpc';
 
 const PRESET = 'e2e-tiles';
@@ -63,14 +66,14 @@ test('the types of a new resource come in groups', async ({ page }) => {
 	// one group has its heading too, and so have the categories
 	await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
 	await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.resources_group_categories]);
-	// the heading says where this is: no crumb repeats it
-	await expect(dialog.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0);
+	// the heading says where this is: no path beside it
+	await expect(dialog).toHaveAccessibleDescription('');
 	await dialog.getByRole('button', { name: en.resources_category_containers, exact: true }).click();
 	await expect(tile(en.resources_group_types, en.resources_type_kubernetes)).toBeVisible();
 	await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.resources_group_types]);
 });
 
-for (const size of [LAPTOP, { width: 390, height: 844 }]) {
+for (const size of [LAPTOP, { width: 390, height: 844 }, { width: 360, height: 780 }]) {
 	test(`the first tile of a new resource stands at one height on every step, ${size.width} px`, async ({ page }) => {
 		const dialog = await openWindow(page, size);
 		const tiles = dialog.getByRole('group').first().getByRole('button');
@@ -87,23 +90,109 @@ for (const size of [LAPTOP, { width: 390, height: 844 }]) {
 	});
 }
 
-test('the tiles of a new resource stay in place with and without Back', async ({ page }) => {
-	const dialog = await openWindow(page);
-	// the row with the crumbs and what follows it
-	const place = async () => ({
-		row: (await dialog.locator('.steps').boundingBox())!.height,
-		next: (await dialog.locator('.steps + *').boundingBox())!.y
+// the path stands in the line of the title: no row of its own over the tiles, and nothing of it on the first step
+for (const size of [LAPTOP, { width: 390, height: 844 }, { width: 360, height: 780 }]) {
+	test(`the path of a new resource stands in the line of the title, ${size.width} px`, async ({ page }) => {
+		const dialog = await openWindow(page, size);
+		const header = dialog.locator('.miso-modal__header');
+		const height = async () => (await header.boundingBox())!.height;
+		const line = await height();
+		const picture = (step: number) => shot(page, `sdd/plan-web-navigation/screens/u1-new-step${step}-${size.width}.png`);
+		await picture(1);
+		// the first heading follows the title at once
+		const heading = (await dialog.getByRole('heading', { level: 3 }).first().boundingBox())!;
+		expect(heading.y - ((await header.boundingBox())!.y + line)).toBeLessThanOrEqual(16);
+		await expect(dialog.getByRole('button', { name: en.resources_back, exact: true })).toHaveCount(0);
+
+		await dialog.getByRole('button', { name: en.resources_category_databases, exact: true }).click();
+		await expect(header).toContainText(en.resources_category_databases);
+		await expect(dialog).toHaveAccessibleDescription(en.resources_category_databases);
+		await expect(dialog.locator('.miso-modal__buttons').getByRole('button', { name: en.resources_back, exact: true })).toBeVisible();
+		expect(await height()).toBe(line);
+		await picture(2);
+		await dialog.getByRole('button', { name: en.resources_type_postgres, exact: true }).click();
+		await expect(dialog).toHaveAccessibleDescription(`${en.resources_category_databases} / ${en.resources_type_postgres}`);
+		expect(await height()).toBe(line);
+		const footer = dialog.locator('.miso-modal__buttons');
+		await expect(footer.getByRole('button', { name: en.resources_back, exact: true })).toBeVisible();
+		await expect(footer.getByRole('button', { name: en.resources_save, exact: true })).toBeVisible();
+		await picture(3);
 	});
-	const first = await place();
-	for (const category of [en.resources_category_applications, en.resources_category_containers]) {
+}
+
+test('the rare fields of a new resource are folded, and open by themselves when one is wrong on Save', async ({ page }) => {
+	const dialog = await openWindow(page);
+	await openNew(page, en.resources_type_postgres, en.resources_category_databases);
+	const more = dialog.locator('details');
+	const summary = more.locator('summary', { hasText: en.resources_more_settings });
+	const ca = dialog.getByLabel(en.resources_postgres_ca_pem);
+	const idle = dialog.getByLabel(en.resources_idle_timeout);
+	for (const name of [en.resources_name, en.resources_ssh_host, en.resources_ssh_port, en.resources_postgres_username, en.resources_postgres_database])
+		await expect(dialog.getByLabel(name, { exact: true })).toBeVisible();
+	await expect(ca).toBeHidden();
+	await expect(idle).toBeHidden();
+	await expect(dialog.getByRole('button', { name: en.resources_label_add })).toBeHidden();
+	await fits(page, en.resources_new, LAPTOP);
+	await shot(page, 'sdd/plan-web-navigation/screens/u1-postgres-collapsed.png');
+
+	await dialog.getByLabel(en.resources_name).fill('e2e-more');
+	await dialog.getByLabel(en.resources_ssh_host, { exact: true }).fill('db.invalid');
+	await dialog.getByLabel(en.resources_postgres_username, { exact: true }).fill('svc');
+	await summary.click();
+	await expect(ca).toBeVisible();
+	await shot(page, 'sdd/plan-web-navigation/screens/u1-postgres-open.png');
+	// out of range: Save stays enabled, and the browser needs the field in sight
+	await idle.fill('0');
+	await summary.click();
+	await expect(idle).toBeHidden();
+	await dialog.getByRole('button', { name: en.resources_save, exact: true }).click();
+	await expect(idle).toBeVisible();
+	await expect(idle).toBeFocused();
+	await expect(idle).toHaveValue('0');
+	await idle.fill('');
+
+	// a required certificate disables Save: the part does not fold over the reason
+	await choose(dialog.getByLabel(en.resources_postgres_sslmode, { exact: true }), en.resources_postgres_ssl_verify_ca);
+	await expect(dialog.getByRole('button', { name: en.resources_save, exact: true })).toBeDisabled();
+	await summary.click();
+	await expect(dialog.getByLabel(en.resources_postgres_ca_pem_required)).toBeVisible();
+	await choose(dialog.getByLabel(en.resources_postgres_sslmode, { exact: true }), en.resources_postgres_ssl_disable);
+	await summary.click();
+	await expect(idle).toBeHidden();
+
+	// what was typed in the folded part is saved
+	await summary.click();
+	await idle.fill('7');
+	await summary.click();
+	await dialog.getByLabel(en.resources_ssh_host, { exact: true }).press('Enter');
+	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
+	await page.getByRole('tab', { name: en.resources_tab_settings }).click();
+	await expect(page.getByLabel(en.resources_idle_timeout)).toHaveValue('7');
+	// the settings of a resource show everything
+	await expect(page.locator('details')).toHaveCount(0);
+	await expect(page.getByLabel(en.resources_postgres_allowed_databases)).toBeVisible();
+	await removeNamed(page, 'ResourceService', 'Resource', 'resources', 'e2e-more');
+});
+
+test('no type of a new resource scrolls a laptop screen while the rare fields are folded', async ({ page }) => {
+	test.setTimeout(120_000);
+	const dialog = await openWindow(page);
+	const tiles = dialog.getByRole('group').getByRole('button');
+	const categories = await tiles.allInnerTexts();
+	for (const category of categories) {
 		await dialog.getByRole('button', { name: category, exact: true }).click();
-		expect(await place()).toEqual(first);
+		await expect(dialog.getByRole('button', { name: en.resources_back, exact: true })).toBeVisible();
+		const types = await tiles.count();
+		for (let i = 0; i < types; i++) {
+			const type = await tiles.nth(i).innerText();
+			await tiles.nth(i).click();
+			await expect(dialog.getByLabel(en.resources_name, { exact: true }), type).toBeVisible();
+			await expect(dialog.locator('details'), type).not.toHaveAttribute('open');
+			// the pool list has arrived once Save or the reason against it stands
+			await page.waitForLoadState('networkidle');
+			await fits(page, en.resources_new, LAPTOP);
+			await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
+		}
 		await dialog.getByRole('button', { name: en.resources_back, exact: true }).click();
-		expect(await place()).toEqual(first);
 	}
-	// step 3 has its Back in the footer: the row keeps its height
-	await dialog.getByRole('button', { name: en.resources_category_containers, exact: true }).click();
-	await dialog.getByRole('button', { name: en.resources_type_kubernetes, exact: true }).click();
-	await expect(dialog.getByLabel(en.resources_name)).toBeVisible();
-	expect(await place()).toEqual(first);
 });

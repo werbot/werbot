@@ -2,7 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { choose } from './support/select';
 import { OWNER, loginAsOwner } from './support/auth';
-import { openNew } from './support/resources';
+import { openMore, openNew } from './support/resources';
 import { removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
 
@@ -90,6 +90,7 @@ test('ssh remote forwarding toggle is saved', async ({ page }) => {
 	await page.getByLabel(en.resources_name).fill('e2e-ssh-r');
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.8');
 	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
+	await openMore(page);
 	const toggle = page.getByRole('switch', { name: en.resources_ssh_remote_forwarding });
 	await expect(toggle).not.toBeChecked();
 	await toggle.locator('xpath=ancestor::label').click();
@@ -109,6 +110,7 @@ test('ssh resource with a host certificate, an agent login and the ssh_ca creden
 	await page.getByLabel(en.resources_name).fill('e2e-ssh-ca');
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.9');
 	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
+	await openMore(page);
 	await page.getByLabel(en.resources_ssh_agent_login).fill('agent');
 	const toggle = page.getByRole('switch', { name: en.resources_ssh_host_cert_required });
 	await toggle.locator('xpath=ancestor::label').click();

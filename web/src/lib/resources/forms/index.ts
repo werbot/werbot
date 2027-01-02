@@ -1,4 +1,4 @@
-import type { Component } from 'svelte';
+import type { Component, Snippet } from 'svelte';
 import { create } from '@bufbuild/protobuf';
 import { anyPack, DurationSchema, type Any } from '@bufbuild/protobuf/wkt';
 import { ConfigSchema } from '#lib/gen/werbot/connector/ssh/v1/ssh_pb.js';
@@ -32,7 +32,15 @@ import { splitList } from '#lib/resources/agentCredential.js';
 import { CLASSES } from '#lib/policies/classes.js';
 
 export type ConfigValue = { config?: Any; configJson?: string };
-export type ConfigFormProps = { type: ResourceType; types: ResourceType[]; initial?: Resource; gatewayId?: string; onchange: (v: ConfigValue) => void };
+export type ConfigFormProps = {
+	type: ResourceType;
+	types: ResourceType[];
+	initial?: Resource;
+	gatewayId?: string;
+	onchange: (v: ConfigValue) => void;
+	/** hands over the fields that few people need: a new resource shows them folded */
+	onrare: (fields: Snippet) => void;
+};
 
 export const configForms: Record<string, Component<ConfigFormProps>> = {
 	ssh: SshConfigForm,

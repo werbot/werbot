@@ -9,7 +9,9 @@
 	import PortRangesField from './PortRangesField.svelte';
 	import { formatPorts } from './ports.js';
 
-	let { type, initial, onchange }: ConfigFormProps = $props();
+	let { type, initial, onchange, onrare }: ConfigFormProps = $props();
+
+	$effect(() => onrare(rare));
 
 	// svelte-ignore state_referenced_locally
 	const current = initial?.config && anyIs(initial.config, ConfigSchema) ? anyUnpack(initial.config, ConfigSchema) : undefined;
@@ -33,6 +35,8 @@
 	<FilledField label={m.resources_ssh_host()} bind:value={host} required />
 	<PortRangesField label={m.resources_ports()} bind:value={ports} required />
 </FieldRow>
-<FieldRow even>
-	<FormField label={m.resources_flow_idle()} bind:value={flowIdle} type="number" min={1} max={3600} hint={m.resources_flow_idle_hint()} error={flowError} />
-</FieldRow>
+{#snippet rare()}
+	<FieldRow even>
+		<FormField label={m.resources_flow_idle()} bind:value={flowIdle} type="number" min={1} max={3600} hint={m.resources_flow_idle_hint()} error={flowError} />
+	</FieldRow>
+{/snippet}

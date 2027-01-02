@@ -6,7 +6,7 @@
 	import { attributesText, gcpConsoleConfigValue, nameIdFormats } from './consoles.js';
 	import type { ConfigFormProps } from './index.js';
 
-	let { initial, onchange }: ConfigFormProps = $props();
+	let { initial, onchange, onrare }: ConfigFormProps = $props();
 
 	// svelte-ignore state_referenced_locally
 	const current = initial?.config && anyIs(initial.config, ConfigSchema) ? anyUnpack(initial.config, ConfigSchema) : undefined;
@@ -26,6 +26,7 @@
 
 <ConsoleSamlFields
 	selfId={initial?.id}
+	{onrare}
 	bind:spEntityId
 	bind:acsUrl
 	bind:nameIdFormat

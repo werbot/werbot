@@ -5,7 +5,7 @@ import { ListSessionsResponseSchema } from '../src/lib/gen/werbot/v1/session_pb'
 import { SupportAccessServiceListRequestsResponseSchema } from '../src/lib/gen/werbot/v1/support_access_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
-import { openNew } from './support/resources';
+import { openMore, openNew } from './support/resources';
 import { answer, removeNamed, rpc } from './support/rpc';
 import { column, rail } from './support/shell';
 const WIDTHS = [390, 360];
@@ -231,6 +231,7 @@ test('two labels of a new resource read as two blocks on a narrow screen', async
 	await loginAsOwner(page);
 	await openNew(page);
 	const dialog = page.getByRole('dialog', { name: en.resources_new });
+	await openMore(page);
 	for (let i = 0; i < 2; i++) await dialog.getByRole('button', { name: en.resources_label_add }).click();
 	const box = async (l: Locator) => (await l.boundingBox())!;
 	const value = await box(dialog.locator('.labels .field').nth(1));
