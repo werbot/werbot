@@ -24,7 +24,7 @@ const shot = (page: Page, name: string) => save(page, `${SHOTS}-${name}.png`, [p
 const proto = <S extends DescMessage>(schema: S, init: MessageInitShape<S>) => ({ status: 200, contentType: 'application/proto', body: Buffer.from(toBinary(schema, create(schema, init))) });
 
 async function fillWizard(page: Page, host: boolean) {
-	await page.goto('/gateways/new');
+	await page.goto('/resources/gateways/new');
 	await page.getByLabel(en.gateways_name_label).fill(POOL);
 	if (host) await page.getByText(en.gateways_new_host).click();
 	await page.getByRole('button', { name: en.gateways_new_create }).click();
@@ -54,9 +54,9 @@ function connectFromSecondPoll(page: Page) {
 
 test('wizard creates pool and shows install command', async ({ page }) => {
 	await loginAsOwner(page);
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 	await page.getByRole('button', { name: en.gateways_new_title }).click();
-	await expect(page).toHaveURL(/\/gateways\/new$/);
+	await expect(page).toHaveURL(/\/resources\/gateways\/new$/);
 	await shot(page, '1-form');
 	await fillWizard(page, true);
 
@@ -97,7 +97,7 @@ test('wizard creates pool and shows install command', async ({ page }) => {
 	// the form keeps what was typed, and Done leads to the list with the new pool
 	await expect(page.getByLabel(en.gateways_name_label)).toHaveValue(POOL);
 	await page.getByRole('button', { name: en.gateways_new_done }).click();
-	await expect(page).toHaveURL(/\/gateways$/);
+	await expect(page).toHaveURL(/\/resources\/gateways$/);
 	await expect(page.getByRole('button', { name: POOL, exact: true })).toBeVisible();
 });
 

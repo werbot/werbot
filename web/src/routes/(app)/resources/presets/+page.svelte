@@ -12,7 +12,7 @@
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import PresetDrawer from '#lib/resources/PresetDrawer.svelte';
 	import { formatPorts } from '#lib/resources/forms/ports.js';
-	import { categoryLabel, resourceTypeIcon } from '#lib/resources/icons.js';
+	import { categoryLabel, resourceTypeIcon, typeLabel } from '#lib/resources/icons.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let list = $state<ResourcePreset[]>([]);
@@ -91,7 +91,7 @@
 							{#snippet sub()}{p.name}{/snippet}
 						</CellLead>
 					</td>
-					<td><Label variant="soft">{p.baseType}</Label></td>
+					<td><Label variant="soft">{typeLabel(p.baseType)}</Label></td>
 					<td class="muted">{formatPorts(p.defaultPorts)}</td>
 					<td class="muted">{categoryLabel(p.category)}</td>
 					<td class="more">

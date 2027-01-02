@@ -82,7 +82,7 @@
 			{/snippet}
 			{#each list as p (p.id)}
 				<tr>
-					<td>{p.label || '—'}</td>
+					<td class="wrap">{p.label || '—'}</td>
 					<td class="muted"><Ago ts={p.createdAt} /></td>
 					<td class="muted"><Ago ts={p.lastUsedAt} /></td>
 					<td class="muted">{fmt(p.expiresAt)}</td>

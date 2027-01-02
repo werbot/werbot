@@ -79,8 +79,8 @@ test('cef is offered only for syslog', async ({ page }) => {
 	const drawer = page.getByRole('dialog', { name: en.audit_export_add });
 	const format = drawer.getByLabel(en.audit_export_format);
 	await format.click();
-	await expect(page.getByRole('menuitem', { name: en.audit_export_format_native, exact: true })).toBeVisible();
-	await expect(page.getByRole('menuitem', { name: en.audit_export_format_cef, exact: true })).toHaveCount(0);
+	await expect(page.getByRole('option', { name: en.audit_export_format_native, exact: true })).toBeVisible();
+	await expect(page.getByRole('option', { name: en.audit_export_format_cef, exact: true })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await choose(drawer.getByLabel(en.audit_export_kind), en.audit_export_kind_syslog);
 	await choose(format, en.audit_export_format_cef);
@@ -146,9 +146,10 @@ test('member has no audit export', async ({ page }) => {
 	await expect(page).toHaveURL('/');
 	await page.goto('/profile');
 	await expect(page.getByRole('link', { name: en.audit_export_title })).toHaveCount(0);
+	// a page of managers leads a member to the dashboard, which asks for nothing that is refused
 	await page.goto('/settings/audit-export');
-	await expect(page.getByText(en.error_permission_denied)).toBeVisible();
-	await expect(page.getByText(en.common_load_failed)).toBeVisible();
+	await expect(page).toHaveURL('/');
+	await expect(page.locator('.miso-toast')).toHaveCount(0);
 });
 
 test('kinds come from ListSinkKinds', async ({ page }) => {
@@ -171,7 +172,7 @@ test('unlicensed kinds are hidden', async ({ page }) => {
 	await page.getByRole('button', { name: en.audit_export_add }).first().click();
 	await page.getByRole('dialog', { name: en.audit_export_add }).getByLabel(en.audit_export_kind).click();
 	// the core kinds in their own order, before module kinds; splunk_hec is not licensed
-	await expect(page.getByRole('menuitem')).toHaveText([en.audit_export_kind_webhook, en.audit_export_kind_syslog, en.audit_export_kind_otlp]);
+	await expect(page.getByRole('option')).toHaveText([en.audit_export_kind_webhook, en.audit_export_kind_syslog, en.audit_export_kind_otlp]);
 });
 
 test('a sink of an unlicensed kind is read-only', async ({ page }) => {

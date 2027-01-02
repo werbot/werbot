@@ -5,26 +5,24 @@
 		value: string;
 		label: string;
 		icon: IconName;
-		/** a short second line: what tells two apart */
-		hint?: string;
 	}
 
 	interface Props {
 		tiles: Tile[];
 		label: string;
+		/** smaller tiles, so that a long list fits a laptop screen */
+		dense?: boolean;
 		onpick: (value: string) => void;
 	}
 
-	let { tiles, label, onpick }: Props = $props();
+	let { tiles, label, dense = false, onpick }: Props = $props();
 </script>
 
-<!-- a long list takes smaller tiles, so that it fits a laptop screen -->
-<div class={['grid', tiles.length > 12 && 'grid--dense']} role="group" aria-label={label}>
+<div class={['grid', dense && 'grid--dense']} role="group" aria-label={label}>
 	{#each tiles as tile (tile.value)}
-		<button type="button" class="tile" onclick={() => onpick(tile.value)}>
+		<button type="button" class="tile" title={tile.label} onclick={() => onpick(tile.value)}>
 			<Icon name={tile.icon} size={32} />
 			<span>{tile.label}</span>
-			{#if tile.hint}<span class="hint">{tile.hint}</span>{/if}
 		</button>
 	{/each}
 </div>
@@ -41,20 +39,18 @@
 		gap: var(--miso-sp-08);
 	}
 
+	/* one height with a label of one or two lines, and the content from the top: the icons of a row stand on one line */
 	.grid--dense .tile {
-		min-height: 72px;
-		padding: var(--miso-sp-04) var(--miso-sp-08);
+		justify-content: flex-start;
+		min-height: 80px;
+		padding: var(--miso-sp-12) var(--miso-sp-08) var(--miso-sp-04);
 		gap: var(--miso-sp-04);
+		line-height: 16px;
 	}
 
 	.grid--dense .tile :global(svg) {
 		width: 24px;
 		height: 24px;
-	}
-
-	.hint {
-		font: var(--miso-font-ui-11-reg);
-		color: var(--miso-txt-tertiary);
 	}
 
 	.tile {
@@ -73,8 +69,20 @@
 		cursor: pointer;
 	}
 
+	/* at most two lines, so that no label makes its row higher: the title has it whole */
+	.tile span {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	/* color, not fill: outline icons draw with currentColor */
 	.tile :global(svg) {
-		fill: var(--miso-txt-secondary);
+		color: var(--miso-txt-secondary);
 	}
 
 	/* same gold fill and dark text as .miso-btn--solid */
@@ -87,12 +95,7 @@
 
 	.tile:hover :global(svg),
 	.tile:focus-visible :global(svg) {
-		fill: var(--wb-on-brand);
-	}
-
-	.tile:hover .hint,
-	.tile:focus-visible .hint {
-		color: inherit;
+		color: var(--wb-on-brand);
 	}
 
 	.tile:active {

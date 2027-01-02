@@ -33,8 +33,8 @@
 		</span>
 	{/if}
 	<span class="lead__info">
-		<span class="lead__title">{@render children()}</span>
-		{#if sub}<span class="lead__sub">{@render sub()}</span>{/if}
+		<span class="lead__title wrap">{@render children()}</span>
+		{#if sub}<span class="lead__sub wrap">{@render sub()}</span>{/if}
 	</span>
 </span>
 

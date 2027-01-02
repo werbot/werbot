@@ -9,16 +9,16 @@ const saml: Method = { kind: 'sso', idpId: 'b2', name: 'ADFS', idpKind: 'saml', 
 const ldap: Method = { kind: 'sso', idpId: 'c3', name: 'Directory', idpKind: 'ldap', password: true };
 
 test('password only', () => {
-	const c = loginChoice([password], '/hosts');
+	const c = loginChoice([password], '/resources/hosts');
 	expect(c).toEqual({ redirects: [], forms: [], password: true });
 	expect(passwordShown(c, false)).toBe(true);
 });
 
 test('sso methods link to start routes with next', () => {
-	const c = loginChoice([oidc, saml, password], '/hosts?tab=1');
+	const c = loginChoice([oidc, saml, password], '/resources/hosts?tab=1');
 	expect(c.redirects).toEqual([
-		{ name: 'Okta', href: '/api/oidc/a1/start?next=%2Fhosts%3Ftab%3D1' },
-		{ name: 'ADFS', href: '/api/sso/saml/b2/start?next=%2Fhosts%3Ftab%3D1' }
+		{ name: 'Okta', href: '/api/oidc/a1/start?next=%2Fresources%2Fhosts%3Ftab%3D1' },
+		{ name: 'ADFS', href: '/api/sso/saml/b2/start?next=%2Fresources%2Fhosts%3Ftab%3D1' }
 	]);
 	expect(c.forms).toEqual([]);
 	expect(c.password).toBe(true);

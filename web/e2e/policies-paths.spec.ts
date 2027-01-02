@@ -33,7 +33,7 @@ test('path rule template, test box paths, terminal rule, allowlist preset', asyn
 		await expect(drawer.getByText(en.policies_paths_home_hint)).toBeVisible();
 		await drawer.getByLabel(en.policies_paths_name).fill('work');
 		await drawer.getByText(en.policies_commands_all_users, { exact: true }).click();
-		await choose(drawer.getByLabel(en.approvals_add_resource), 'e2e-paths');
+		await choose(drawer.getByLabel(en.approvals_resources, { exact: true }), 'e2e-paths');
 		await drawer.getByRole('button', { name: en.policies_paths_create }).click();
 		await expect(drawer).toHaveCount(0);
 		const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'work', exact: true }) });
@@ -64,7 +64,7 @@ test('path rule template, test box paths, terminal rule, allowlist preset', asyn
 		const bad = page.getByRole('dialog', { name: en.policies_paths_new });
 		await bad.getByLabel(en.policies_paths_name).fill('bad');
 		await bad.getByText(en.policies_commands_all_users, { exact: true }).click();
-		await choose(bad.getByLabel(en.approvals_add_resource), 'e2e-paths');
+		await choose(bad.getByLabel(en.approvals_resources, { exact: true }), 'e2e-paths');
 		await bad.getByLabel(en.policies_paths_paths, { exact: true }).fill('app/**');
 		await bad.getByRole('button', { name: en.policies_paths_create }).click();
 		await expect(page.getByText(/invalid path glob/)).toBeVisible();
@@ -76,7 +76,7 @@ test('path rule template, test box paths, terminal rule, allowlist preset', asyn
 		const term = page.getByRole('dialog', { name: en.policies_terminal_new });
 		await term.getByLabel(en.policies_terminal_name).fill('console-only');
 		await term.getByText(en.policies_commands_all_users, { exact: true }).click();
-		await choose(term.getByLabel(en.approvals_add_resource), 'e2e-paths');
+		await choose(term.getByLabel(en.approvals_resources, { exact: true }), 'e2e-paths');
 		await term.getByRole('button', { name: en.policies_terminal_create }).click();
 		await expect(term).toHaveCount(0);
 		const trow = page.getByRole('row').filter({ hasText: 'console-only' });

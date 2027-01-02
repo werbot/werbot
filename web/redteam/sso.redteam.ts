@@ -76,7 +76,7 @@ test('keycloak oidc login, passkey and step-up MFA on an admin action', async ({
 		// back in session A: it holds no fresh factor, so the admin action asks for one
 		await page.context().clearCookies();
 		await page.context().addCookies(alice);
-		await page.goto('/locks');
+		await page.goto('/activity/locks');
 		await page.getByRole('button', { name: en.locks_new }).first().click();
 		const form = page.getByRole('dialog', { name: en.locks_new });
 		await choose(form.getByLabel(en.locks_target_type), en.locks_type_all_agents);

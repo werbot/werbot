@@ -15,7 +15,7 @@ test('mcp resource, tools page and glob rule', async ({ page }) => {
 	await loginAsOwner(page);
 
 	// an mcp resource with headers credentials
-	await openNew(page, 'mcp', en.resources_category_applications);
+	await openNew(page, en.resources_type_mcp, en.resources_category_applications);
 	await page.getByLabel(en.resources_name).fill('e2e-mcp');
 	await page.getByLabel(en.resources_mcp_url).fill('https://mcp.e2e.test/mcp');
 	await choose(page.getByLabel(en.resources_mcp_auth_mode, { exact: true }), en.resources_mcp_auth_headers);

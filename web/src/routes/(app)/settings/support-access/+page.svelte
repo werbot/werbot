@@ -166,13 +166,17 @@
 		min-width: 0;
 	}
 
-	/* the person who asks writes these lines: they are cut here and never push the buttons out of view */
+	/* the person who asks writes these lines: they are cut here and never push the buttons out of view. The column is
+	   never so narrow that a name breaks letter by letter: the table scrolls instead */
 	.who {
+		min-width: 160px;
 		max-width: 200px;
 	}
 
+	/* the name and the addresses are cut, in a table cell too, where the lead of a row wraps */
 	.who .row-name {
 		max-width: 100%;
+		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
@@ -180,6 +184,7 @@
 	.who .email {
 		display: block;
 		margin: 0;
+		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}

@@ -8,7 +8,13 @@ import { errorMessage, failToast, orgStateText, recordingError, refusal, serverT
 const data = vi.hoisted(() => ({ features: { planState: '' } }));
 vi.mock('$app/state', () => ({ page: { data } }));
 
-afterEach(() => [...toasts].forEach((t) => dismissToast(t.id)));
+// ICU versions differ in the kind of space before AM and PM
+const plain = (text: string) => text.replace(/\s/g, ' ');
+
+afterEach(() => {
+	[...toasts].forEach((t) => dismissToast(t.id));
+	vi.unstubAllEnvs();
+});
 
 test('an error object toasts its mapped message', () => {
 	failToast(new ConnectError('owner', Code.FailedPrecondition));
@@ -157,8 +163,9 @@ test('a recording that does not load says why, where the server refused it to su
 
 test('a refused emergency access says when the next one is possible, in the reader\'s own time', () => {
 	const at = '2026-12-25T10:00:01Z';
-	const time = new Date(at).toLocaleString();
-	const refused = (why: string) => errorMessage(new ConnectError(`possible again at ${at}: ${why} in the last 24 hours: failed precondition`, Code.FailedPrecondition));
+	vi.stubEnv('TZ', 'Asia/Tokyo');
+	const time = 'Dec 25, 2026, 7:00:01 PM';
+	const refused = (why: string) => plain(errorMessage(new ConnectError(`possible again at ${at}: ${why} in the last 24 hours: failed precondition`, Code.FailedPrecondition)));
 	expect(refused('emergency support access was already used')).toBe(m.error_support_emergency_used({ time }));
 	expect(refused('support access was denied')).toBe(m.error_support_emergency_denied({ time }));
 });
@@ -186,8 +193,9 @@ test('every refusal of a support request has its own words', () => {
 
 test('a limit that names a time shows it in the zone of the reader', () => {
 	const at = '2026-12-26T10:00:01Z';
-	const time = new Date(at).toLocaleString();
-	const shown = (text: string, code = Code.ResourceExhausted) => errorMessage(new ConnectError(`${text}: too many requests`, code));
+	vi.stubEnv('TZ', 'Asia/Tokyo');
+	const time = 'Dec 26, 2026, 7:00:01 PM';
+	const shown = (text: string, code = Code.ResourceExhausted) => plain(errorMessage(new ConnectError(`${text}: too many requests`, code)));
 	expect(shown(`too many invitations, possible again at ${at}`)).toBe(m.error_invite_too_many({ time }));
 	expect(shown(`too many letters to this address, possible again at ${at}`)).toBe(m.error_letters_too_many({ time }));
 	expect(shown(`too many changes of the email, possible again at ${at}`)).toBe(m.error_email_change_too_many({ time }));

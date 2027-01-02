@@ -110,7 +110,7 @@
 					{#each pins as p (p.tool)}
 						<tr>
 							<!-- tool names are ^[A-Za-z0-9_.-]{1,128}$, shown as text -->
-							<td><button class="tool" aria-expanded={open.includes(p.tool)} onclick={() => toggle(p.tool)}>{p.tool}</button></td>
+							<td class="wrap"><button class="tool" aria-expanded={open.includes(p.tool)} onclick={() => toggle(p.tool)}>{p.tool}</button></td>
 							<td>
 								<Badge tone={p.status === 'approved' ? 'accent' : 'alert'}>
 									{p.status === 'approved' ? m.mcp_tools_status_approved() : p.status === 'blocked' ? m.mcp_tools_status_blocked() : p.status}

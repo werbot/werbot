@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { isConsole } from '#lib/apps/console.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { typeIcon } from '#lib/resources/icons.js';
 	import type { AccessibleResource } from '#lib/gen/werbot/v1/resource_pb.js';
 	import DashCard from './DashCard.svelte';
 	import DashRow from './DashRow.svelte';
@@ -20,7 +21,7 @@
 		<ul>
 			{#each list as r (r.id)}
 				{@const cloud = isConsole(r.type)}
-				<DashRow href={`/apps/${r.id}/${cloud ? 'console' : 'open'}`} title={r.name} icon={cloud ? 'cloud' : 'external'}>
+				<DashRow href={`/apps/${r.id}/${cloud ? 'console' : 'open'}`} title={r.name} icon={cloud ? typeIcon(r.type) : 'external'}>
 					{#snippet meta()}<span>{cloud ? m.apps_open_console() : m.apps_open_button()}</span>{/snippet}
 				</DashRow>
 			{/each}

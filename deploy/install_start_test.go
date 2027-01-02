@@ -51,7 +51,7 @@ func TestInstallNotConnected(t *testing.T) {
 		newToken  = "create a new token and run the command again"
 		noTunnel  = "enrolled but has no connection to the server: check that this machine reaches https://ui.example.test:8443"
 		freePort  = "add --ssh-addr with a free one"
-		goesAhead = "the gateway starts again with the settings it had before: check https://ui.example.test/gateways"
+		goesAhead = "the gateway starts again with the settings it had before: check https://ui.example.test/resources/gateways"
 	)
 	for name, tc := range map[string]struct {
 		before, after, journal string
@@ -118,7 +118,7 @@ func TestInstallJournalSilent(t *testing.T) {
 	code, out := m.run("ssh_addr=:22; install_package; start_gateway; echo done")
 	assert.Equal(t, 1, code)
 	assert.Contains(t, out, "the service runs, but its journal does not show the connection")
-	assert.Contains(t, out, "check https://ui.example.test/gateways")
+	assert.Contains(t, out, "check https://ui.example.test/resources/gateways")
 	for _, text := range []string{"new token", "did not start", "done"} {
 		assert.NotContains(t, out, text)
 	}

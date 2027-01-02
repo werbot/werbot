@@ -160,7 +160,7 @@
 		}
 
 		:global(.miso-modal:has(.support-window) .miso-modal__buttons) {
-			padding: 8px 16px 16px;
+			padding: 8px 16px;
 		}
 	}
 </style>

@@ -1,6 +1,10 @@
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { expect, test } from 'vitest';
-import { ago, elapsed, fmtDay } from './format';
+import { afterEach, expect, test, vi } from 'vitest';
+import { ago, elapsed, fmt, fmtDay, fmtShort } from './format';
+
+// an app language that is not that of the machine, so that the two cannot be mistaken
+const app = vi.hoisted(() => ({ locale: 'de' }));
+vi.mock('#lib/paraglide/runtime.js', () => ({ getLocale: () => app.locale }));
 
 const now = Date.UTC(2026, 10, 19, 12, 0, 0);
 const at = (ms: number) => timestampFromMs(now + ms);
@@ -55,4 +59,32 @@ test('fmtDay in a time zone picks the day there', () => {
 	expect(fmtDay(lateUTC, 'en', 'UTC')).toBe('Jan 31, 2027');
 	expect(fmtDay(lateUTC, 'en', 'Asia/Tokyo')).toBe('Feb 1, 2027');
 	expect(fmtDay(timestampFromMs(Date.UTC(2027, 1, 1, 0, 30)), 'en', 'UTC')).toBe('Feb 1, 2027');
+});
+
+test('dates with a time follow the locale of the app, as the days do', () => {
+	const ts = timestampFromMs(Date.UTC(2026, 3, 11, 12));
+	const date = new Date(Date.UTC(2026, 3, 11, 12));
+	expect(fmt(ts)).toBe(date.toLocaleString('de', { dateStyle: 'medium', timeStyle: 'medium' }));
+	expect(fmtShort(ts)).toBe(date.toLocaleString('de', { dateStyle: 'medium', timeStyle: 'short' }));
+	expect(fmtDay(ts)).toBe('11. Apr. 2026');
+});
+
+afterEach(() => {
+	app.locale = 'de';
+	vi.unstubAllEnvs();
+});
+
+test('a date with a time names its month, as a day does', () => {
+	app.locale = 'en';
+	vi.stubEnv('TZ', 'UTC');
+	const ms = Date.UTC(2026, 3, 11, 12);
+	// ICU versions differ in the kind of space before AM and PM
+	const plain = (text: string) => text.replace(/\s/g, ' ');
+	// a time of the server and one the browser already reads as a date
+	for (const at of [timestampFromMs(ms), new Date(ms)]) {
+		expect(plain(fmt(at))).toBe('Apr 11, 2026, 12:00:00 PM');
+		expect(plain(fmtShort(at))).toBe('Apr 11, 2026, 12:00 PM');
+	}
+	expect(fmt(undefined)).toBe('—');
+	expect(fmtShort(undefined)).toBe('—');
 });

@@ -136,14 +136,14 @@
 		background: transparent;
 		font: var(--miso-font-ui-11-med);
 		color: var(--miso-txt-tertiary);
-		white-space: nowrap;
 		cursor: pointer;
 		transition: color 120ms ease;
 	}
 
-	.miso-segmented--s24 .miso-segmented__item { height: 20px; }
-	.miso-segmented--s28 .miso-segmented__item { height: 24px; }
-	.miso-segmented--s32 .miso-segmented__item { height: 28px; font: var(--miso-font-ui-12-med); }
+	/* minimums: where the row has no room the labels wrap and the options stay inside the track */
+	.miso-segmented--s24 .miso-segmented__item { min-height: 20px; }
+	.miso-segmented--s28 .miso-segmented__item { min-height: 24px; }
+	.miso-segmented--s32 .miso-segmented__item { min-height: 28px; font: var(--miso-font-ui-12-med); }
 
 	.miso-segmented__item:hover:not(.miso-segmented__item--active) {
 		color: var(--miso-txt-primary);

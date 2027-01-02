@@ -109,7 +109,7 @@ Database resources decide each query as the action `<type>.query` (`postgres.que
 
 ## Folders
 
-Folder rules limit the paths a command may touch. Owners and admins manage them on **Policies**, **Folders** (`CreatePathRule`, `UpdatePathRule`, `DeletePathRule`). A rule has a `name`, `subjects` (agents included), a `resource_selector` and a `message` as a command rule, and:
+Folder rules limit the paths a command may touch. Owners and admins manage them on **Policies**, **Folder rules** (`CreatePathRule`, `UpdatePathRule`, `DeletePathRule`). A rule has a `name`, `subjects` (agents included), a `resource_selector` and a `message` as a command rule, and:
 
 | Field | Meaning |
 | --- | --- |
@@ -148,7 +148,7 @@ An exec does not know the home directory of the target login, so `~` stays a sym
 
 ## Command console
 
-Terminal rules decide interactive shells (the action `<type>.shell`). Owners and admins manage them on **Policies**, **Terminal** (`CreateTerminalRule`, `DeleteTerminalRule`); a rule has a `name`, `subjects`, a `resource_selector` and a `mode`:
+Terminal rules decide interactive shells (the action `<type>.shell`). Owners and admins manage them on **Policies**, **Terminal rules** (`CreateTerminalRule`, `DeleteTerminalRule`); a rule has a `name`, `subjects`, a `resource_selector` and a `mode`:
 
 - `console`: an `ssh` shell opens as the command console of the gateway. `telnet` has no exec, so there `console` refuses the shell.
 - `deny`: the shell is refused with `Interactive shell is not allowed on <resource>`.
@@ -212,7 +212,7 @@ A command rule that names agents with `approval` appears as `command:<id>:agent`
 
 ## Custom Cedar
 
-Owners and admins can write their own [Cedar](https://www.cedarpolicy.com) policies on **Policies**, **Custom Cedar** (`CreateCustomPolicy`, `UpdateCustomPolicy`, `DeleteCustomPolicy`). A policy has a name, the Cedar text and an `enabled` switch; only enabled policies reach the gateways.
+Owners and admins can write their own [Cedar](https://www.cedarpolicy.com) policies on **Policies**, **Cedar policies** (`CreateCustomPolicy`, `UpdateCustomPolicy`, `DeleteCustomPolicy`). A policy has a name, the Cedar text and an `enabled` switch; only enabled policies reach the gateways.
 
 What a policy can use:
 
@@ -272,12 +272,12 @@ When only an approval can lift the refusal, the gateway asks the server for one 
 
 ```text
 Waiting for approval 0199f0c2-…, timeout 5m
-https://werbot.example.com/requests?id=0199f0c2-…
+https://werbot.example.com/activity/requests?id=0199f0c2-…
 ```
 
 - The approvers get the `access_request` email and see the request, with the command and its classes, on **Requests**. A command approval is never approved automatically and nobody approves their own command; the sponsor of an agent may approve the agent's only while nobody else can and no policy sets `four_eyes` ([jit.md](jit.md#sponsors-of-agents)). The approvers are those of the approval policies that match the user (for an agent: `all_agents`) and the resource; without a matching policy, the owners and admins ([jit.md](jit.md#approval-policies)).
 - The approvers get one email every 2 minutes for all commands of a person after the first 5 requests within 10 minutes ([jit.md](jit.md#access-requests)). With a `command_approval_ttl` of about 2 minutes or less such a command can expire before that email; it is on **Requests** at once.
-- The wait lasts `command_approval_ttl` (default `5m`, `30s` to `1h`, **Settings**). The gateway learns the decision from the tunnel at once and also reads it every 15 seconds, so a lost notification delays the command by at most 15 seconds.
+- The wait lasts `command_approval_ttl` (default `5m`, `30s` to `1h`, **Settings, General**). The gateway learns the decision from the tunnel at once and also reads it every 15 seconds, so a lost notification delays the command by at most 15 seconds.
 - **Approved**: the user sees `Approved` on the same stream, and the gateway decides the command again on its current policy (a binding, lock or rule may have changed meanwhile) and runs it on the resource as it is now. If the resource's connection settings (for example its host or port) changed during the wait, the command is refused with `Access denied`. One approval covers one run of one command.
 - **Denied** or canceled: `Command denied: <message>`, or `Command denied: approval denied`.
 - **No decision in time**: `Approval timed out`. A timeout is always a refusal.
@@ -292,7 +292,7 @@ Refusals are audited as `session.deny` with the reason `denied`, `approval_denie
 
 ## Output masking
 
-The gateway can hide secrets in the output of exec sessions. The organization setting `mask_output` (**Settings**) chooses whose output is masked:
+The gateway can hide secrets in the output of exec sessions. The organization setting `mask_output` (**Settings, General**) chooses whose output is masked:
 
 | Value | Masked |
 | --- | --- |

@@ -84,7 +84,7 @@ func TestLicenseCheckTransitions(t *testing.T) {
 	owners := []string{e.email(t, e.f.OwnerID), e.email(t, owner2)}
 	data := func(status string) map[string]string {
 		return map[string]string{"status": status, "expires_at": exp.UTC().Format("2006-01-02"),
-			"grace_ends_at": exp.Add(license.Grace).UTC().Format("2006-01-02"), "url": "https://w.example/settings/license"}
+			"grace_ends_at": exp.Add(license.Grace).UTC().Format("2006-01-02"), "url": "https://w.example/instance/license"}
 	}
 	expectMails := func(status, msg string) {
 		t.Helper()
@@ -200,13 +200,13 @@ func TestLicenseUsage(t *testing.T) {
 	e.store(t, func(p *license.Payload) { p.Limits = license.Limits{ActiveAgents: 1} })
 	require.NoError(t, e.jobs.Usage(ctx))
 	assert.Equal(t, []dbtest.Mail{{To: owner, Template: "license_over_limit", Data: map[string]string{"active_users": "3", "limit_users": "no limit",
-		"active_agents": "2", "limit_agents": "1", "url": "https://w.example/settings/license"}}},
+		"active_agents": "2", "limit_agents": "1", "url": "https://w.example/instance/license"}}},
 		e.mails(), "agents over their limit; an owner of two organizations gets one mail")
 
 	e.store(t, func(p *license.Payload) { p.Limits = license.Limits{ActiveUsers: 1} })
 	require.NoError(t, e.jobs.Usage(ctx))
 	assert.Equal(t, []dbtest.Mail{{To: owner, Template: "license_over_limit", Data: map[string]string{"active_users": "3", "limit_users": "1",
-		"active_agents": "2", "limit_agents": "no limit", "url": "https://w.example/settings/license"}}},
+		"active_agents": "2", "limit_agents": "no limit", "url": "https://w.example/instance/license"}}},
 		e.mails(), "people over their limit")
 	assert.Equal(t, 1, e.count(t, "SELECT count(*) FROM license WHERE over_limit_notified_at = $1", e.now))
 

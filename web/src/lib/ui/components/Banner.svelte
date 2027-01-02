@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
 	import type { IconName } from '../icons.js';
 
@@ -13,9 +14,12 @@
 		pill?: boolean;
 		icon?: IconName;
 		children?: Snippet;
+		/** a cross that puts the banner away, named by closeLabel */
+		onclose?: () => void;
+		closeLabel?: string;
 	}
 
-	let { tone = 'info', pill = false, icon, children }: Props = $props();
+	let { tone = 'info', pill = false, icon, children, onclose, closeLabel }: Props = $props();
 
 	const defaultIcons: Record<BannerTone, IconName> = {
 		alert: 'warning',
@@ -30,6 +34,11 @@
 <div class={['miso-banner', `miso-banner--${tone}`, pill && 'miso-banner--pill']} role="status">
 	<span class="miso-banner__icon"><Icon name={iconName} size={16} /></span>
 	<span class="miso-banner__text">{@render children?.()}</span>
+	{#if onclose}
+		<span class="miso-banner__close">
+			<Button type="button" scheme="g" variant="ghost" size={28} icon="close" aria-label={closeLabel} title={closeLabel} onclick={onclose} />
+		</span>
+	{/if}
 </div>
 
 <style>
@@ -59,6 +68,11 @@
 	.miso-banner__icon {
 		display: inline-flex;
 		flex-shrink: 0;
+	}
+
+	/* at the far end, without making the banner taller */
+	.miso-banner__close {
+		margin: -4px -6px -4px auto;
 	}
 
 	.miso-banner--alert {

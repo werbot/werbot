@@ -12,6 +12,8 @@
 		/** right-aligned custom content (info icon, badge…) */
 		trailing?: Snippet;
 		selected?: boolean;
+		/** an option of a listbox, not a command of a menu */
+		option?: boolean;
 		disabled?: boolean;
 		/** destructive item */
 		danger?: boolean;
@@ -30,6 +32,7 @@
 		hint,
 		trailing,
 		selected = false,
+		option = false,
 		disabled = false,
 		danger = false,
 		submenu = false,
@@ -67,7 +70,7 @@
 		{@render inner()}
 	</a>
 {:else}
-	<button type="button" class={classes} {disabled} {onclick} {onpointerdown} role="menuitem">
+	<button type="button" class={classes} {disabled} {onclick} {onpointerdown} role={option ? 'option' : 'menuitem'} aria-selected={option ? selected : undefined}>
 		{@render inner()}
 	</button>
 {/if}

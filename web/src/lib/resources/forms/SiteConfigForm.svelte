@@ -11,7 +11,9 @@
 	import RoleRules from './RoleRules.svelte';
 	import SitePresetFields from './SitePresetFields.svelte';
 
-	let { type, types, initial, onchange }: ConfigFormProps = $props();
+	let { type, types, initial, onchange, onrare }: ConfigFormProps = $props();
+
+	$effect(() => onrare(rare));
 
 	// svelte-ignore state_referenced_locally
 	const current = initial?.config && anyIs(initial.config, ConfigSchema) ? anyUnpack(initial.config, ConfigSchema) : undefined;
@@ -69,27 +71,31 @@
 {/if}
 
 <!-- the wizard of a preset asks for what it needs only: the rest would not fit a laptop screen -->
-{#if !preset || initial}
-	<FormField label={m.resources_site_ca_pem()} bind:value={caPem} multiline rows={3} spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----" />
-	<div class="toggles">
-		<Toggle bind:checked={tlsSkipVerify}>{m.resources_site_tls_skip_verify()}</Toggle>
-		<Toggle bind:checked={allowWebsocket}>{m.resources_site_allow_websocket()}</Toggle>
-		<Toggle bind:checked={passAuthorization}>{m.resources_site_pass_authorization()}</Toggle>
-		<Toggle bind:checked={logBodies}>{m.resources_site_log_bodies()}</Toggle>
-		<Toggle bind:checked={() => jwtOn, (v) => (jwt = v)} disabled={jwtLocked}>{m.resources_site_jwt()}</Toggle>
-	</div>
-	{#if jwtOn}
-		<FormField
-			label={m.resources_site_jwt_claims()}
-			bind:value={jwtClaims}
-			placeholder="email, groups"
-			hint={m.resources_site_jwt_aud_hint({ id: initial?.id || '<id>' })}
-		/>
-	{/if}
-{:else}
+{#if preset && !initial}
 	<p class="hint">{hasRoles ? m.resources_site_later_roles() : m.resources_site_later()}</p>
 {/if}
-{#if initial}<p class="hint">{m.resources_site_connect_hint({ name: initial.name })}</p>{/if}
+
+{#snippet rare()}
+	{#if !preset || initial}
+		<FormField label={m.resources_site_ca_pem()} bind:value={caPem} multiline rows={3} spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----" />
+		<div class="toggles">
+			<Toggle bind:checked={tlsSkipVerify}>{m.resources_site_tls_skip_verify()}</Toggle>
+			<Toggle bind:checked={allowWebsocket}>{m.resources_site_allow_websocket()}</Toggle>
+			<Toggle bind:checked={passAuthorization}>{m.resources_site_pass_authorization()}</Toggle>
+			<Toggle bind:checked={logBodies}>{m.resources_site_log_bodies()}</Toggle>
+			<Toggle bind:checked={() => jwtOn, (v) => (jwt = v)} disabled={jwtLocked}>{m.resources_site_jwt()}</Toggle>
+		</div>
+		{#if jwtOn}
+			<FormField
+				label={m.resources_site_jwt_claims()}
+				bind:value={jwtClaims}
+				placeholder="email, groups"
+				hint={m.resources_site_jwt_aud_hint({ id: initial?.id || '<id>' })}
+			/>
+		{/if}
+	{/if}
+	{#if initial}<p class="hint">{m.resources_site_connect_hint({ name: initial.name })}</p>{/if}
+{/snippet}
 
 <style>
 	.upstream {

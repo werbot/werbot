@@ -15,8 +15,9 @@ import {
 	preferredKind,
 	presetDefaults,
 	presetOf,
+	resourceIcon,
 	splitHint,
-	typeTiles
+	tileGroups
 } from './presets.js';
 
 test('launchHint fills {host} and {port}, every occurrence', () => {
@@ -68,15 +69,50 @@ test('presetDefaults prefills a built-in preset and nothing for the plain site t
 	expect(presetDefaults({ name: 'site', presetId: '' } as ResourceType)).toEqual({ preset: '', upstream: '' });
 });
 
-test('tiles are keyed by id and keep the order of the types, a name clash marks the built-in one', () => {
-	const tiles = typeTiles([
-		builtin('argocd', { ssoMode: 'oidc' }, { displayName: 'Argo CD' }),
-		builtin('grafana', {}, { displayName: 'Grafana' }),
-		builtin('gitea', {}, { displayName: 'Gitea' }),
-		orgPreset
+const type = (name: string) => ({ name, displayName: '', presetId: '', baseType: '', icon: '' }) as ResourceType;
+
+test('the tiles of a category come in groups: connection types, products, presets of the organization', () => {
+	const groups = tileGroups([builtin('grafana', {}, { displayName: 'Grafana' }), orgPreset, type('site'), builtin('gitea'), type('mcp')]);
+	expect(groups.map((g) => [g.label, g.tiles.map((t) => t.value)])).toEqual([
+		[m.resources_group_types(), ['site', 'mcp']],
+		[m.resources_group_products(), ['builtin:grafana', 'builtin:gitea']],
+		[m.resources_group_presets(), [orgPreset.presetId]]
 	]);
-	expect(tiles.map((t) => t.value)).toEqual(['builtin:argocd', 'builtin:grafana', 'builtin:gitea', orgPreset.presetId]);
-	expect(tiles.map((t) => t.hint)).toEqual([undefined, m.presets_builtin_badge(), undefined, undefined]);
+	// a name clash needs no hint: the group tells the two apart
+	expect(groups[1].tiles[0]).toEqual({ value: 'builtin:grafana', label: 'Grafana', icon: resourceTypeIcon(builtin('grafana')) });
+});
+
+test('a group without tiles is left out', () => {
+	expect(tileGroups([type('ssh')]).map((g) => g.label)).toEqual([m.resources_group_types()]);
+	expect(tileGroups([])).toEqual([]);
+});
+
+test('a tile names its type for a person; a display name of the server wins', () => {
+	const tiles = tileGroups([type('mcp'), type('gcp_console'), type('mainframe')])[0].tiles;
+	expect(tiles.map((t) => [t.value, t.label])).toEqual([
+		['mcp', 'MCP server'],
+		['gcp_console', 'Google Cloud'],
+		['mainframe', 'mainframe']
+	]);
+	expect(tileGroups([{ ...type('ssh'), displayName: 'Shell' } as ResourceType])[0].tiles[0].label).toBe('Shell');
+});
+
+test('the connection types stand in the order of the design, the rest as the server sends them', () => {
+	const order = (...names: string[]) => tileGroups(names.map((n) => type(n)))[0].tiles.map((t) => t.value);
+	expect(order('mcp', 'site')).toEqual(['site', 'mcp']);
+	expect(order('elasticsearch', 'mongodb', 'mysql', 'postgres', 'redis')).toEqual(['postgres', 'mysql', 'mongodb', 'redis', 'elasticsearch']);
+	expect(order('azure_portal', 'gcp_console')).toEqual(['gcp_console', 'azure_portal']);
+	expect(order('ssh', 'tcp', 'telnet', 'udp')).toEqual(['ssh', 'tcp', 'telnet', 'udp']);
+});
+
+test('a resource shows the icon of the preset it was made from, else that of its type', () => {
+	const site = { type: 'site', presetId: '', configJson: '{"preset":"grafana"}' };
+	expect(resourceIcon(site)).toBe('brands/grafana');
+	expect(resourceIcon({ ...site, configJson: '{}' })).toBe(typeIcon('site'));
+	const own = { type: 'tcp', presetId: orgPreset.presetId, configJson: '{}' };
+	expect(resourceIcon(own, [{ ...orgPreset, icon: 'storage' } as ResourceType])).toBe('storage');
+	// without the list of types an organization's preset is not known
+	expect(resourceIcon(own)).toBe(typeIcon('tcp'));
 });
 
 test('presetOf finds the built-in preset of a site config, else the organization preset', () => {
@@ -131,7 +167,10 @@ test('what the web states about presets matches the catalogue', () => {
 		if (p.launch_hint?.includes('#')) expect(splitHint(p.launch_hint).script).not.toBe('');
 		const icon = resourceTypeIcon(builtin(p.name));
 		expect(resolveIcon(icon), p.name).toBeDefined();
-		expect(icon).not.toBe(typeIcon('site'));
+		// the licences of these two logos want their text shipped: they have icons of the set
+		const plain: Record<string, string> = { jenkins: 'workflow_journey', netbox: 'hub' };
+		expect(icon, p.name).toEqual(plain[p.name] ?? expect.stringMatching(/^brands\//));
 	}
-	expect(new Set(catalog.map((p) => resourceTypeIcon(builtin(p.name)))).size).toBe(21);
+	// one logo a product: the three presets of Grafana share theirs, as do the two of Portainer and of Rancher
+	expect(new Set(catalog.map((p) => resourceTypeIcon(builtin(p.name)))).size).toBe(17);
 });

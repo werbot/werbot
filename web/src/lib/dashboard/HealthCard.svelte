@@ -3,7 +3,7 @@
 	import type { Resource } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import HealthDot from '#lib/resources/HealthDot.svelte';
-	import { typeIcon } from '#lib/resources/icons.js';
+	import { resourceIcon } from '#lib/resources/presets.js';
 	import Ago from '#lib/Ago.svelte';
 	import DashCard from './DashCard.svelte';
 	import DashRow from './DashRow.svelte';
@@ -26,7 +26,7 @@
 		{#if failing.length}
 			<ul>
 				{#each failing as r (r.id)}
-					<DashRow href={`/resources/${r.id}`} title={r.name} icon={typeIcon(r.type)}>
+					<DashRow href={`/resources/${r.id}`} title={r.name} icon={resourceIcon(r)}>
 						{#snippet dot()}<HealthDot health={r.health} />{/snippet}
 						{#snippet meta()}<span title={r.health?.error}>{r.health?.error}</span>{/snippet}
 						{#snippet trail()}<Ago ts={r.health?.checkedAt} />{/snippet}

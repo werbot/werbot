@@ -78,7 +78,7 @@ func TestNotifyExpiring(t *testing.T) {
 	n, err := hosts.NotifyExpiring(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
-	want := map[string]string{"url": "https://werbot.test/hosts", "hosts": "web-1.example", "expires_at": ""}
+	want := map[string]string{"url": "https://werbot.test/resources/hosts", "hosts": "web-1.example", "expires_at": ""}
 	var exp time.Time
 	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT cert_expires_at FROM ssh_host WHERE id = $1", web1).Scan(&exp))
 	want["expires_at"] = exp.UTC().Format(time.RFC3339)

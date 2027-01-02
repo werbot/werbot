@@ -30,7 +30,7 @@ test('command rule, override, test box, custom policy and output masking', async
 		const drawer = page.getByRole('dialog', { name: en.policies_commands_new });
 		await drawer.getByLabel(en.policies_commands_name).fill('no-destructive');
 		await drawer.getByText(en.policies_commands_all_users, { exact: true }).click();
-		await choose(drawer.getByLabel(en.approvals_add_resource), 'e2e-cmd');
+		await choose(drawer.getByLabel(en.approvals_resources, { exact: true }), 'e2e-cmd');
 		await drawer.getByText(en.class_destructive, { exact: true }).click();
 		await drawer.getByLabel(en.policies_commands_message).fill('Destructive commands are blocked');
 		await drawer.getByRole('button', { name: en.policies_commands_create }).click();

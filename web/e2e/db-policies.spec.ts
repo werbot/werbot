@@ -50,7 +50,7 @@ test('database resource shows agent credential status and tests SQL rules', asyn
 		await shot(page, 'sdd/stage18-sql-policies/scratch/ui/postgres-form.png');
 
 		// the agent's database limits
-		await page.goto('/agents');
+		await page.goto('/activity/agents');
 		const row = page.getByRole('row').filter({ hasText: 'e2e-db-agent' });
 		const limitsMenu = async () => {
 			await row.getByRole('button', { name: en.common_more }).click();
@@ -76,7 +76,7 @@ test('database resource shows agent credential status and tests SQL rules', asyn
 		const drawer = page.getByRole('dialog', { name: en.policies_commands_new });
 		await drawer.getByLabel(en.policies_commands_name).fill('no-drop');
 		await drawer.getByText(en.policies_commands_all_users, { exact: true }).click();
-		await choose(drawer.getByLabel(en.approvals_add_resource), 'e2e-db');
+		await choose(drawer.getByLabel(en.approvals_resources, { exact: true }), 'e2e-db');
 		await drawer.getByText(en.class_destructive, { exact: true }).click();
 		await drawer.getByRole('button', { name: en.policies_commands_create }).click();
 		await expect(drawer).toHaveCount(0);

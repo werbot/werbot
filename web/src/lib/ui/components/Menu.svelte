@@ -4,13 +4,15 @@
 	interface Props {
 		/** menu min width in px */
 		minWidth?: number;
+		/** `presentation` for a panel whose list has a role of its own */
+		role?: 'menu' | 'presentation';
 		children?: Snippet;
 	}
 
-	let { minWidth = 200, children }: Props = $props();
+	let { minWidth = 200, role = 'menu', children }: Props = $props();
 </script>
 
-<div class="miso-menu" style:min-width="{minWidth}px" role="menu">
+<div class="miso-menu" style:min-width="{minWidth}px" {role}>
 	{@render children?.()}
 </div>
 

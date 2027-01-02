@@ -24,7 +24,7 @@ import (
 
 // Config configures a Service.
 type Config struct {
-	WebURL string        // base of links in emails: <WebURL>/requests?id=<id>
+	WebURL string        // base of links in emails: <WebURL>/activity/requests?id=<id>
 	Plans  PlanEvaluator // nil: ProposePlan is unavailable
 
 	// ExplainCommand: nil LLM is never configured; nil Secrets or Mask sends nothing.

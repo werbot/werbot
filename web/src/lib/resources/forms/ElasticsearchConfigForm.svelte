@@ -7,7 +7,9 @@
 	import FormField from '#lib/FormField.svelte';
 	import { elasticsearchConfigValue, type ConfigFormProps } from './index.js';
 
-	let { initial, onchange }: ConfigFormProps = $props();
+	let { initial, onchange, onrare }: ConfigFormProps = $props();
+
+	$effect(() => onrare(rare));
 
 	// svelte-ignore state_referenced_locally
 	const current = initial?.config && anyIs(initial.config, ConfigSchema) ? anyUnpack(initial.config, ConfigSchema) : undefined;
@@ -29,7 +31,12 @@
 <FilledField label={m.resources_elasticsearch_url()} bind:value={url} placeholder="https://es.internal:9200" required />
 <FieldRow even>
 	<FilledField label={m.resources_postgres_username()} bind:value={username} maxlength={256} />
-	<FilledField label={m.resources_agent_username()} bind:value={agentUsername} maxlength={256} autocomplete="off" />
 </FieldRow>
-<FormField label={m.resources_postgres_ca_pem()} bind:value={caPem} multiline rows={3} spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----" />
-<FormField label={m.resources_secret_tables()} bind:value={secretTables} placeholder="audit-*, users" hint={m.resources_elasticsearch_secret_tables_hint()} />
+
+{#snippet rare()}
+	<FieldRow even>
+		<FilledField label={m.resources_agent_username()} bind:value={agentUsername} maxlength={256} autocomplete="off" />
+	</FieldRow>
+	<FormField label={m.resources_postgres_ca_pem()} bind:value={caPem} multiline rows={3} spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----" />
+	<FormField label={m.resources_secret_tables()} bind:value={secretTables} placeholder="audit-*, users" hint={m.resources_elasticsearch_secret_tables_hint()} />
+{/snippet}

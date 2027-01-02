@@ -1,9 +1,6 @@
 <script lang="ts">
-	import { Dropdown, Icon, Menu, MenuItem, type SelectOption } from '#lib/ui/index.js';
+	import { Dropdown, Icon, OptionMenu, type SelectOption } from '#lib/ui/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-
-	// a longer list gets a search field on top of the menu
-	const searchFrom = 8;
 
 	interface Props {
 		label: string;
@@ -18,60 +15,54 @@
 	const id = $props.id();
 	let open = $state(false);
 	let width = $state(0);
-	let query = $state('');
+	let control: HTMLButtonElement | undefined = $state();
 	let current = $derived(options.find((o) => o.value === value));
-	let found = $derived(query.trim() ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase())) : options);
+
+	// the list held the focus: it goes back to the field
+	function close() {
+		open = false;
+		control?.focus();
+	}
 
 	function pick(option: SelectOption) {
-		open = false;
+		close();
 		if (option.value === value) return;
 		value = option.value;
 		onchange?.(value);
 	}
 
-	// Enter in the search picks the first match instead of submitting the form
-	function onsearchkey(event: KeyboardEvent) {
-		if (event.key !== 'Enter') return;
+	// Enter and Space press the button by themselves
+	function onkeydown(event: KeyboardEvent, toggle: () => void) {
+		if (event.key !== 'ArrowDown' || open) return;
 		event.preventDefault();
-		const first = found.find((o) => !o.disabled);
-		if (first) pick(first);
-	}
-
-	// Escape closes the menu only: the drawer or modal around it listens later, on the bubble phase.
-	function onkeydown(event: KeyboardEvent) {
-		if (open && event.key === 'Escape') {
-			event.stopImmediatePropagation();
-			open = false;
-		}
+		toggle();
 	}
 </script>
-
-<svelte:window onkeydowncapture={onkeydown} />
 
 <div class={['fsel', current?.icon && 'fsel--icon']} bind:clientWidth={width}>
 	<Dropdown bind:open>
 		{#snippet trigger({ toggle })}
-			<button {id} type="button" class="fsel__control" onclick={() => ((query = ''), toggle())} {disabled}>
+			<button
+				{id}
+				bind:this={control}
+				type="button"
+				class="fsel__control"
+				role="combobox"
+				aria-haspopup="listbox"
+				aria-expanded={open}
+				aria-controls={open ? `${id}-list` : undefined}
+				onclick={toggle}
+				onkeydown={(event) => onkeydown(event, toggle)}
+				{disabled}
+			>
 				{#if current?.icon}<span class="fsel__icon"><Icon name={current.icon} size={20} /></span>{/if}
 				<span class="fsel__value">{current?.label ?? ''}</span>
 				<span class="fsel__chevron"><Icon name="chevron-down" size={16} /></span>
 			</button>
 		{/snippet}
-		<Menu minWidth={width}>
-			{#if options.length >= searchFrom}
-				<!-- an opened long list is for searching: the field takes the focus -->
-				<input class="fsel__search" type="text" placeholder={m.common_find()} aria-label={m.common_find()} bind:value={query} onkeydown={onsearchkey} {@attach (el) => el.focus()} />
-			{/if}
-			<div class="fsel__list miso-scroll">
-				{#each found as option (option.value)}
-					<MenuItem icon={option.icon} selected={option.value === value} disabled={option.disabled} onclick={() => pick(option)}>{option.label}</MenuItem>
-				{:else}
-					<div class="fsel__empty">{m.common_nothing_found()}</div>
-				{/each}
-			</div>
-		</Menu>
+		<OptionMenu id="{id}-list" labelledby="{id}-label" {open} {options} {value} minWidth={width} searchLabel={m.common_find()} emptyLabel={m.common_nothing_found()} onpick={pick} onclose={close} />
 	</Dropdown>
-	<label class="fsel__label" for={id}>{label}</label>
+	<label id="{id}-label" class="fsel__label" for={id}>{label}</label>
 </div>
 
 <style>
@@ -153,40 +144,5 @@
 
 	.fsel--icon .fsel__label {
 		left: 42px;
-	}
-
-	/* the search and empty state follow the miso-ui FieldTypeMenu */
-	.fsel__search {
-		width: 100%;
-		box-sizing: border-box;
-		margin: 0;
-		padding: 8px 10px 8px 8px;
-		border: 0;
-		border-bottom: 1px solid var(--miso-line-tertiary);
-		border-radius: 0;
-		background: transparent;
-		font: var(--miso-font-ui-13-reg);
-		color: var(--miso-txt-primary);
-		outline: none;
-	}
-
-	.fsel__search::placeholder {
-		color: var(--miso-txt-tertiary);
-	}
-
-	.fsel__list {
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-		max-height: min(320px, 50vh);
-		overflow-x: hidden;
-		overflow-y: auto;
-	}
-
-	.fsel__empty {
-		padding: 12px 10px;
-		font: var(--miso-font-ui-13-reg);
-		color: var(--miso-txt-tertiary);
-		text-align: center;
 	}
 </style>

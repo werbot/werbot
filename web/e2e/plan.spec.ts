@@ -53,7 +53,7 @@ test('an agent plan shows its steps and decisions and is approved once', async (
 		approvalId = (await res.json()).approvalId;
 		expect(approvalId).toBeTruthy();
 
-		await page.goto(`/requests?id=${approvalId}`);
+		await page.goto(`/activity/requests?id=${approvalId}`);
 		const drawer = page.getByRole('dialog', { name: en.requests_kind_plan });
 		const step = (text: string) => drawer.getByRole('row').filter({ hasText: text });
 		await expect(step('uptime')).toContainText(en.requests_plan_decision_allow);

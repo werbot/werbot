@@ -19,7 +19,7 @@ test('a recording without its end says that a part may be missing and why', asyn
 	await page.route('**/api/recordings/*.cast', (r) => r.fulfill({ headers, body: '{"version":2,"width":80,"height":24}\n[0.1,"o","$ make deploy\\r\\n"]\n' }));
 	await page.route('**/api/recordings/*.querylog', (r) => r.fulfill({ headers, body: '{"t":0.1,"kind":"query","sql":"SELECT 1","decision":"allow"}\n' }));
 	const mark = page.getByText(en.sessions_recording_end_unknown);
-	const url = `/sessions/${lost.id}`;
+	const url = `/activity/sessions/${lost.id}`;
 
 	await page.goto(url);
 	await expect(page.getByText(en.sessions_recording_verified)).toBeVisible(); // the chain of what arrived is whole

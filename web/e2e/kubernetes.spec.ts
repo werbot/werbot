@@ -14,7 +14,7 @@ test.afterEach(({ page }) => removeNamed(page, 'ResourceService', 'Resource', 'r
 
 const newCluster = async (page: Page) => {
 	await loginAsOwner(page);
-	await openNew(page, 'kubernetes', en.resources_category_containers);
+	await openNew(page, en.resources_type_kubernetes, en.resources_category_containers);
 	await page.getByLabel(en.resources_name).fill(NAME);
 };
 
@@ -55,7 +55,7 @@ test('cloud modes are disabled', async ({ page }) => {
 	await newCluster(page);
 	await page.getByLabel(en.resources_kube_mode).click();
 	for (const name of ['EKS', 'GKE', 'AKS'])
-		await expect(page.getByRole('menuitem', { name: en.resources_kube_mode_unavailable.replace('{name}', name) })).toBeDisabled();
+		await expect(page.getByRole('option', { name: en.resources_kube_mode_unavailable.replace('{name}', name) })).toBeDisabled();
 });
 
 test('system group requires confirmation', async ({ page }) => {

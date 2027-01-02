@@ -17,7 +17,7 @@ vi.mock('$app/state', () => ({
 	}
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('#lib/api.js', () => ({ supportAccess: {}, instance: {}, auth: {} }));
+vi.mock('#lib/api.js', () => ({ supportAccess: {}, instance: {}, auth: {}, transport: {} }));
 vi.mock('./mine.svelte.js', async (original) => {
 	const real = await original<typeof import('./mine.svelte.js')>();
 	return {

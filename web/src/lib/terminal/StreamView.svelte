@@ -86,7 +86,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--miso-sp-12);
-		height: calc(100dvh - 190px);
+		/* the height that the page has left (PageBody fill), whatever stands above it */
+		flex: 1 1 0;
 		min-height: 320px;
 	}
 

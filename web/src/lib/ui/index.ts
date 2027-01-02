@@ -48,6 +48,8 @@ export { default as TextField } from './components/TextField.svelte';
 export { default as FilledField } from './components/FilledField.svelte';
 export { default as Textarea } from './components/Textarea.svelte';
 export { default as Select, type SelectOption } from './components/Select.svelte';
+export { default as TagBox, type Tag } from './components/TagBox.svelte';
+export { default as FieldNote } from './components/FieldNote.svelte';
 export { default as Calendar } from './components/Calendar.svelte';
 export { default as InlineEdit } from './components/InlineEdit.svelte';
 
@@ -62,6 +64,7 @@ export { default as Dropdown } from './components/Dropdown.svelte';
 export { default as Menu } from './components/Menu.svelte';
 export { default as MenuItem } from './components/MenuItem.svelte';
 export { default as MenuGroup } from './components/MenuGroup.svelte';
+export { default as OptionMenu } from './components/OptionMenu.svelte';
 export { default as Tooltip } from './components/Tooltip.svelte';
 export { default as Modal } from './components/Modal.svelte';
 export { default as Drawer } from './components/Drawer.svelte';

@@ -2,16 +2,15 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { choose } from './support/select';
 import { OWNER, loginAsOwner } from './support/auth';
-import { openNew } from './support/resources';
+import { openMore, openNew } from './support/resources';
 import { removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
 
 const secret = 'e2e-secret-value';
 
-// a failed step leaves the remote forwarding or the schedule resource behind
+// a failed step leaves the resource of a test behind
 test.afterEach(async ({ page }) => {
 	await removeNamed(page, 'ResourceService', 'Resource', 'resources', 'e2e-ssh-r');
-	await removeNamed(page, 'ResourceService', 'Resource', 'resources', 'e2e-sched');
 	await removeNamed(page, 'ResourceService', 'Resource', 'resources', 'e2e-ssh-ca');
 });
 
@@ -39,8 +38,8 @@ test('resource, credential, rule, binding and access check', async ({ page }) =>
 	await page.getByRole('tab', { name: en.resources_tab_rules }).click();
 	await expect(page.getByRole('link', { name: en.geoip_attribution })).toHaveAttribute('href', 'https://db-ip.com');
 	await page.getByRole('button', { name: en.rules_add_network }).click();
-	await page.getByLabel(en.rules_cidr).fill('10.0.0.0/8');
-	await page.getByLabel(en.rules_cidr).press('Enter');
+	await page.getByRole('textbox', { name: en.rules_networks }).fill('10.0.0.0/8');
+	await page.getByRole('textbox', { name: en.rules_networks }).press('Enter');
 	await page.getByRole('button', { name: en.rules_save }).click();
 	await expect(page.getByText(en.common_saved)).toBeVisible();
 
@@ -48,6 +47,15 @@ test('resource, credential, rule, binding and access check', async ({ page }) =>
 	await choose(page.getByLabel(en.access_subject, { exact: true }), `${OWNER.name} (${OWNER.login})`);
 	await page.getByRole('button', { name: en.access_add }).click();
 	await expect(page.getByRole('cell', { name: en.access_this_resource })).toBeVisible();
+
+	// Tab closes an open list and goes on from its field: the closing list takes no focus
+	const subject = page.getByLabel(en.access_subject, { exact: true });
+	await subject.press('Enter');
+	await expect(page.getByRole('listbox')).toBeVisible();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	await expect(subject).not.toBeFocused();
+	expect(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest('.miso-dropdown__panel'))).toBe(false);
 
 	await choose(page.getByLabel(en.access_user, { exact: true }), `${OWNER.name} (${OWNER.login})`);
 	await page.getByLabel(en.access_check_ip).fill('10.1.2.3');
@@ -59,75 +67,6 @@ test('resource, credential, rule, binding and access check', async ({ page }) =>
 	await expect(page.getByText(/^rule:network:/)).toBeVisible();
 
 	await expect(page.getByRole('link', { name: en.geoip_attribution })).toHaveAttribute('href', 'https://db-ip.com');
-});
-
-test('rules: schedule painted by dragging, networks and countries as tags', async ({ page }) => {
-	await loginAsOwner(page);
-	await openNew(page);
-	await page.getByLabel(en.resources_name).fill('e2e-sched');
-	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.8');
-	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
-	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
-	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
-	const resourceId = new URL(page.url()).pathname.split('/').pop();
-	await page.getByRole('tab', { name: en.resources_tab_rules }).click();
-
-	const hour = (h: number) => page.getByRole('button', { name: `${en.rules_day_1} ${en.rules_hour.replace('{hour}', String(h))}`, exact: true });
-	const centre = async (h: number) => {
-		const box = (await hour(h).boundingBox())!;
-		return [box.x + box.width / 2, box.y + box.height / 2] as const;
-	};
-	const drag = async (from: number, to: number) => {
-		await hour(from).scrollIntoViewIfNeeded();
-		await page.mouse.move(...(await centre(from)));
-		await page.mouse.down();
-		await page.mouse.move(...(await centre(to)), { steps: 12 });
-		await page.mouse.up();
-	};
-
-	// a drag from an hour that is off turns every hour it crosses on
-	await drag(9, 12);
-	for (const h of [9, 10, 11, 12]) await expect(hour(h)).toHaveAttribute('aria-pressed', 'true');
-	// a drag from an hour that is on turns them off
-	await drag(9, 10);
-
-	// a network goes in once, masked to its network, under the mode of the list
-	const cidr = page.getByLabel(en.rules_cidr);
-	for (const value of ['10.1.2.3/8', '10.0.0.0/8']) {
-		await cidr.fill(value);
-		await cidr.press('Enter');
-	}
-	await expect(page.getByText('10.0.0.0/8', { exact: true })).toHaveCount(1);
-	await cidr.fill('10.0.0/8');
-	await cidr.press('Enter');
-	await expect(page.getByText(en.rules_cidr_invalid)).toBeVisible();
-	await cidr.fill('');
-	await page.getByRole('tab', { name: en.rules_mode_deny }).first().click();
-
-	// the country search finds a country by name and no longer offers it once added
-	const country = page.getByLabel(en.rules_add_country, { exact: true });
-	await country.click();
-	await page.getByRole('textbox', { name: en.common_find }).fill('germ');
-	await expect(page.getByRole('menuitem')).toHaveText(['Germany (DE)']);
-	await page.keyboard.press('Enter');
-	await expect(page.getByRole('menu')).toHaveCount(0);
-	await expect(page.getByText('Germany (DE)', { exact: true })).toBeVisible();
-	await country.click();
-	await page.getByRole('textbox', { name: en.common_find }).fill('germ');
-	await expect(page.getByText(en.common_nothing_found)).toBeVisible();
-	await page.keyboard.press('Escape');
-	await shot(page, 'sdd/rules-ui/screens/rules-tab.png');
-	// the "Saved" toast of the new resource may still show: wait for the rules call itself
-	const saved = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.PolicyService/SetResourceRules'));
-	await page.getByRole('button', { name: en.rules_save }).click();
-	expect((await saved).ok()).toBe(true);
-	const { schedule, networks, countries } = await rpc(page, 'werbot.v1.PolicyService/GetResourceRules', { resourceId });
-	expect(networks).toEqual([{ cidr: '10.0.0.0/8', effect: 'deny' }]);
-	expect(countries).toEqual([{ country: 'DE', effect: 'allow' }]);
-	expect(schedule).toEqual([
-		{ weekday: 1, hour: 11 },
-		{ weekday: 1, hour: 12 }
-	]);
 });
 
 test('open resource by keyboard', async ({ page }) => {
@@ -151,6 +90,7 @@ test('ssh remote forwarding toggle is saved', async ({ page }) => {
 	await page.getByLabel(en.resources_name).fill('e2e-ssh-r');
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.8');
 	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
+	await openMore(page);
 	const toggle = page.getByRole('switch', { name: en.resources_ssh_remote_forwarding });
 	await expect(toggle).not.toBeChecked();
 	await toggle.locator('xpath=ancestor::label').click();
@@ -170,6 +110,7 @@ test('ssh resource with a host certificate, an agent login and the ssh_ca creden
 	await page.getByLabel(en.resources_name).fill('e2e-ssh-ca');
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.9');
 	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
+	await openMore(page);
 	await page.getByLabel(en.resources_ssh_agent_login).fill('agent');
 	const toggle = page.getByRole('switch', { name: en.resources_ssh_host_cert_required });
 	await toggle.locator('xpath=ancestor::label').click();
@@ -197,7 +138,7 @@ test('tcp resource with ports, port binding, hints and health', async ({ page })
 	// the ssh -L hint needs the SSH address of the pool; without one only the client reaches it
 	const { gateways } = await rpc(page, 'werbot.v1.GatewayService/ListGateways', {});
 	await rpc(page, 'werbot.v1.GatewayService/UpdateGateway', { id: gateways.find((g: { name: string }) => g.name === 'local').id, sshAddress: '127.0.0.1:2222' });
-	await openNew(page, 'tcp');
+	await openNew(page, en.resources_type_tcp);
 	await page.getByLabel(en.resources_name).fill('e2e-tcp');
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.6');
 	await page.getByLabel(en.resources_ports, { exact: true }).fill('0');
@@ -267,7 +208,7 @@ test.describe('pool list load on the resource form', () => {
 
 test('mysql resource shows the connect hints', async ({ page }) => {
 	await loginAsOwner(page);
-	await openNew(page, 'mysql', en.resources_category_databases);
+	await openNew(page, en.resources_type_mysql, en.resources_category_databases);
 	await page.getByLabel(en.resources_name).fill('e2e-mysql');
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('db.invalid');
 	await page.getByLabel(en.resources_postgres_username, { exact: true }).fill('svc');

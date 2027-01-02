@@ -16,7 +16,7 @@ test('an admin sees identity providers without their actions', async ({ page, br
 		clientSecret: 'very-secret-value',
 		claimsMapping: [{ claim: 'groups', regex: '^/ops$', role: 'admin' }]
 	});
-	await page.goto('/settings/sso');
+	await page.goto('/people/sso');
 	await expect(page.getByRole('button', { name: en.sso_new })).toBeVisible();
 	await page.getByRole('button', { name: NAME, exact: true }).click();
 	const ownerDrawer = page.getByRole('dialog', { name: NAME });
@@ -33,7 +33,7 @@ test('an admin sees identity providers without their actions', async ({ page, br
 		await bobPage.goto('/login');
 		await loginWithNext(bobPage, BOB);
 		await expect(bobPage).toHaveURL('/');
-		await bobPage.goto('/settings/sso');
+		await bobPage.goto('/people/sso');
 		await expect(bobPage.getByText(en.sso_owner_only)).toBeVisible();
 		const row = bobPage.getByRole('row').filter({ hasText: NAME });
 		await expect(row).toBeVisible();
@@ -80,7 +80,7 @@ test('switching the only provider off asks first', async ({ page }) => {
 	// proto3 JSON leaves a false out
 	const enabled = async () => (await rpc(page, `${IDPS}/GetIdentityProvider`, { id: identityProvider.id })).identityProvider.enabled ?? false;
 	try {
-		await page.goto('/settings/sso');
+		await page.goto('/people/sso');
 		await page.getByRole('button', { name, exact: true }).click();
 		const drawer = page.getByRole('dialog', { name });
 		// the checkbox input is visually hidden: its label takes the click

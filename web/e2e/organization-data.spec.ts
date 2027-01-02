@@ -22,7 +22,7 @@ const toast = (page: Page, text: string) => page.locator('.miso-toast').filter({
 const toolbar = (page: Page, name: string) => page.locator('.ph__toolbar').getByRole('button', { name, exact: true });
 // of this organization: other specs name theirs after Acme too
 const orgRow = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
-const banner = (page: Page) => page.locator('main .banners');
+const banner = (page: Page) => page.locator('.banners');
 
 type Org = { id: string; name: string; state: string };
 const organizations = async (page: Page) => (await rpc<{ organizations: Org[] }>(page, 'werbot.v1.InstanceService/ListOrganizations', { pageSize: 200 })).organizations;
@@ -263,7 +263,7 @@ test('with a frozen plan a removal says that nothing can be added back', async (
 	await dialogScreens(page, en.orgdata_delete, 'delete-dialog-rotation');
 	await page.getByRole('dialog').getByRole('button', { name: en.common_cancel }).click();
 
-	await page.goto('/members');
+	await page.goto('/people/members');
 	await page.getByRole('row').filter({ hasText: BOB.email }).getByRole('button', { name: en.common_more }).click();
 	await page.getByRole('menuitem', { name: en.members_remove, exact: true }).click();
 	await expect(note).toBeVisible();
@@ -273,7 +273,7 @@ test('with a frozen plan a removal says that nothing can be added back', async (
 	// a token revoke has no question of its own: only a frozen plan asks, as no new token can be made
 	const { gateways } = await rpc<{ gateways: Org[] }>(page, 'werbot.v1.GatewayService/ListGateways', {});
 	await rpc(page, 'werbot.v1.GatewayService/CreateJoinToken', { gatewayId: gateways[0].id });
-	await page.goto('/gateways');
+	await page.goto('/resources/gateways');
 	await page.getByRole('button', { name: gateways[0].name, exact: true }).click();
 	const drawer = page.getByRole('dialog', { name: gateways[0].name });
 	const tokens = drawer.locator('section').filter({ has: page.getByRole('heading', { name: en.gateways_tokens_title }) });

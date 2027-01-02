@@ -2,14 +2,15 @@
 	import { Toaster } from '#lib/ui/index.js';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	// home: the error page makes the logo a way back
+	let { children, home }: Pick<LayoutProps, 'children'> & { home?: string } = $props();
 </script>
 
 <main class="public">
-	<div class="brand">
+	<svelte:element this={home ? 'a' : 'div'} class="brand" href={home}>
 		<img src="/logo.svg" alt="" height="48" />
 		<span>Werbot</span>
-	</div>
+	</svelte:element>
 	<div class="card">
 		{@render children()}
 	</div>
@@ -48,6 +49,7 @@
 		margin-bottom: var(--miso-sp-24);
 		font: var(--miso-font-ui-22-semi);
 		color: var(--miso-txt-accent);
+		text-decoration: none;
 	}
 
 	.brand img {

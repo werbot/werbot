@@ -208,7 +208,7 @@ git switch main && git pull --ff-only
 make site SITE_REF=v0.2.0
 git fetch origin gh-pages
 git worktree add -B gh-pages /tmp/werbot-pages origin/gh-pages
-rsync -a --delete --exclude .git site/dist/ /tmp/werbot-pages/
+rsync -a --delete --exclude .git docs/site/dist/ /tmp/werbot-pages/
 echo docs.werbot.com > /tmp/werbot-pages/CNAME && touch /tmp/werbot-pages/.nojekyll
 git -C /tmp/werbot-pages add -A
 git -C /tmp/werbot-pages commit -s -m "📚 docs(site): publish v0.2.0"

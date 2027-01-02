@@ -6,7 +6,7 @@ The feature is part of both editions ([enterprise.md](enterprise.md)) and is off
 
 ## Settings
 
-Owners and admins set the endpoint on **Organization, Settings, Command explanations**. Saving needs a fresh second factor when the user has one or the organization requires one for their role ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)).
+Owners and admins set the endpoint on **Settings, General, Command explanations**. Saving needs a fresh second factor when the user has one or the organization requires one for their role ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)).
 
 | Field | API field | Rules |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ These are organization settings: there are no environment variables for them.
 
 ## Explain
 
-The request drawer (**Access, Requests**) shows **Explain** on a command or plan approval to everyone who may decide it, when the organization is configured. The first explanation is stored with the approval and shown to everyone who can see the request. Later calls return the stored text without calling the LLM again.
+The request drawer (**Activity, Requests**) shows **Explain** on a command or plan approval to everyone who may decide it, when the organization is configured. The first explanation is stored with the approval and shown to everyone who can see the request. Later calls return the stored text without calling the LLM again.
 
 Through the API: `AccessRequestService.ExplainCommand` with the approval ID. It answers `text` and `cached` (stored earlier, no LLM call made); `AccessRequest.explanation` carries the stored text. The caller must be one who may decide the approval under the current policies, whatever its status. Agent tokens are refused.
 

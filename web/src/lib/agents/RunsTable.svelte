@@ -21,11 +21,11 @@
 		<tr>
 			<td>
 				<CellLead icon="activity">
-					<a class="row-name" href={`/agents/runs/${r.id}`}>{r.agentName}</a>
+					<a class="row-name" href={`/activity/agents/runs/${r.id}`}>{r.agentName}</a>
 					{#snippet sub()}{r.reason}{/snippet}
 				</CellLead>
 			</td>
-			<td class="muted">{r.client || '—'}</td>
+			<td class="muted wrap">{r.client || '—'}</td>
 			<td><RunStatus status={r.status} /></td>
 			<td class="muted">{r.actions} / {r.maxActions}</td>
 			<td class="muted"><Ago ts={r.startedAt} /></td>

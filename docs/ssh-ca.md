@@ -11,7 +11,7 @@ Every organization has three SSH CAs. The user CA signs the certificates of peop
 | Target CA | one user certificate per session, for the gateway's login to the target | targets (`TrustedUserCAKeys`) |
 | Host CA | the host certificates of enrolled hosts | gateways, on resources with `host_cert_required` |
 
-The target CA is separate from the user CA: a certificate a person gets for the gateway never logs in to a target, and each CA rotates on its own. All three are ed25519 keys created on first use; the private keys are sealed with the [key of the organization](organization-data.md#keys) and never leave the server (`internal/identity/ca.go:58`). With Werbot Enterprise a CA key can live in a key store instead ([CA keys in a key store](#ca-keys-in-a-key-store)). Owners and admins see the public keys in Organization, Security, SSH CAs.
+The target CA is separate from the user CA: a certificate a person gets for the gateway never logs in to a target, and each CA rotates on its own. All three are ed25519 keys created on first use; the private keys are sealed with the [key of the organization](organization-data.md#keys) and never leave the server (`internal/identity/ca.go:58`). With Werbot Enterprise a CA key can live in a key store instead ([CA keys in a key store](#ca-keys-in-a-key-store)). Owners and admins see the public keys in Resources, SSH CAs.
 
 ## The ssh_ca credential
 
@@ -28,7 +28,7 @@ The gateway checks that the certificate is for its session key before it dials. 
 
 `agent_login` is the target login of AI agent sessions on an `ssh_ca` resource; empty means `login`. Point it at a narrow account ([ssh-hardening.md](ssh-hardening.md)).
 
-The target must trust the target CA. `werbot host enroll` sets this up; on other hosts copy the target CA key from Organization, Security, SSH CAs (or the `ssh_ca` credential of the resource) into the file `TrustedUserCAKeys` names.
+The target must trust the target CA. `werbot host enroll` sets this up; on other hosts copy the target CA key from Resources, SSH CAs (or the `ssh_ca` credential of the resource) into the file `TrustedUserCAKeys` names.
 
 ## What the target sees
 
@@ -64,7 +64,7 @@ Without `host_cert_required` the resource uses trust on first use: the gateway o
 
 Requirements: Linux, root, OpenSSH 8.2 or newer, sshd serving `/etc/ssh/ssh_host_ed25519_key`, and the `werbot` binary ([install.md](install.md#binary)). systemd is optional ([Without systemd](#without-systemd)).
 
-1. An owner or admin opens Access, Hosts, tab Join tokens and creates a token: a name, labels for registered resources, the expiry (1 to 8760 hours, default 24) and the number of hosts (0 for no limit, at most 100000). The token `wht_…` is shown once; the server keeps only its SHA-256. The row menu revokes a working token; a revoked, expired or used-up token shows its state instead.
+1. An owner or admin opens Resources, Hosts, tab Join tokens and creates a token: a name, labels for registered resources, the expiry (1 to 8760 hours, default 24) and the number of hosts (0 for no limit, at most 100000). The token `wht_…` is shown once; the server keeps only its SHA-256. The row menu revokes a working token; a revoked, expired or used-up token shows its state instead.
 2. On the host, as root:
 
 ```sh
@@ -149,7 +149,7 @@ Errors: `host revoked`, `host key changed; run werbot host enroll` (the host key
 
 ## Rotation
 
-Owners and admins rotate a CA in Organization, Security, SSH CAs; both steps ask for a fresh second factor ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)).
+Owners and admins rotate a CA in Resources, SSH CAs; both steps ask for a fresh second factor ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)).
 
 - **Rotate key…** asks for a confirmation, then adds the next key; the CA is `rotating` and the card shows the steps: started, hosts renew (the number still pending), finish.
   - Target CA: sessions are still signed with the current key; renewing hosts get both keys in `target_ca.pub`. On hosts you did not enroll, add the next key to `TrustedUserCAKeys` by hand before you finish.
@@ -164,7 +164,7 @@ An enrollment or renewal that overlaps the start of a rotation may fail with `CA
 
 ## CA keys in a key store
 
-With Werbot Enterprise and the `kms` feature an organization's user, target and host CA keys, and the installation's OAuth signing key, can live in a key store: AWS KMS, Google Cloud KMS, Azure Key Vault or Managed HSM, or an HSM over PKCS#11. The private key never leaves the store; Werbot keeps the key's reference and public key. Owners and admins set up the organization's key stores (one per kind) in Organization, Security, Key stores (`/settings/key-stores`; customer guide: [Key stores](https://docs.werbot.com/enterprise/kms/)).
+With Werbot Enterprise and the `kms` feature an organization's user, target and host CA keys, and the installation's OAuth signing key, can live in a key store: AWS KMS, Google Cloud KMS, Azure Key Vault or Managed HSM, or an HSM over PKCS#11. The private key never leaves the store; Werbot keeps the key's reference and public key. Owners and admins set up the organization's key stores (one per kind) in Settings, Key stores (`/settings/key-stores`; customer guide: [Key stores](https://docs.werbot.com/enterprise/kms/)).
 
 A key moves into a store, and back, by rotation: **Rotate key…** shows a **Key store** field (**Built-in key** or a configured store) when the organization has a key store. The OAuth key takes keys only from the stores of the organization the instance admin rotates it in. A store key is always ECDSA P-256 (`ecdsa-sha2-nistp256`; JWK `EC`, `P-256`, `ES256`); built-in keys stay ed25519 (CAs) and ES256 (OAuth).
 

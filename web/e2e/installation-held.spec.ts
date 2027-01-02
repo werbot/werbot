@@ -11,7 +11,7 @@ import { shot } from './support/screens';
 
 const PHONE = { width: 360, height: 1200 };
 const screen = (page: Page, name: string) => shot(page, `sdd/installation-copy/task-4-screens/${name}.png`);
-const banner = (page: Page) => page.locator('main .miso-banner').filter({ hasText: en.banner_held });
+const banner = (page: Page) => page.locator('.banners .miso-banner').filter({ hasText: en.banner_held });
 const hours = (n: number) => timestampFromDate(new Date(Date.now() + n * 3_600_000));
 type Outbound = MessageInitShape<typeof OutboundSchema>;
 
@@ -112,7 +112,7 @@ test('a change that the gateways do not have shows a warning in the place of its
 	await page.route('**/werbot.v1.AccessRequestService/RevokeGrant', (r) =>
 		r.fulfill({ status: 200, contentType: 'application/proto', headers: { 'Werbot-Not-Delivered': 'gateways' }, body: Buffer.from(toBinary(RevokeGrantResponseSchema, create(RevokeGrantResponseSchema))) })
 	);
-	await page.goto('/requests?tab=grants');
+	await page.goto('/activity/requests?tab=grants');
 	await page.getByRole('button', { name: en.common_more, exact: true }).click();
 	await page.getByRole('menuitem', { name: en.requests_grant_revoke }).click();
 	const dialog = await fits(page, en.requests_grant_revoke);

@@ -185,7 +185,7 @@ func TestNotifyChannelWorkerRefreshes(t *testing.T) {
 	n := e.received(t)
 	require.NotNil(t, n.Approval)
 	assert.Equal(t, []any{sdk.NotifyApproval, sdk.ApprovalPending, e.a.ID, []uuid.UUID{e.f.AdminID}, true,
-		"https://werbot.test/requests?id=" + e.a.ID.String(), "Access request"},
+		"https://werbot.test/activity/requests?id=" + e.a.ID.String(), "Access request"},
 		[]any{n.Kind, n.Status, n.Approval.ID, n.Recipients, n.ChatApprove, n.URL, n.Title})
 	assert.Contains(t, n.Text, "Reason: deploy", "the text of the approval, not of the job")
 	e.counted(t, "ok")

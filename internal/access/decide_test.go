@@ -40,7 +40,7 @@ func TestDecideApproveCreatesGrant(t *testing.T) {
 	assert.WithinDuration(t, time.Now().Add(2*time.Hour), g[f.ResourceID], 5*time.Second)
 	assert.True(t, got.ExpiresAt.Equal(g[f.ResourceID]), "an approved request expires with its grant: %s != %s", got.ExpiresAt, g[f.ResourceID])
 	assert.Equal(t, []string{emailOf(t, pool, f.MemberID)}, q.To("access_decision"))
-	assert.Equal(t, map[string]string{"url": "https://werbot.test/requests?id=" + a.ID.String(), "resource": "web",
+	assert.Equal(t, map[string]string{"url": "https://werbot.test/activity/requests?id=" + a.ID.String(), "resource": "web",
 		"status": "approved", "comment": "ok"}, q.Of("access_decision")[0].Data)
 	assert.Equal(t, []string{"access.request.create", "access.request.approve", "access.grant.create"}, dbtest.AuditActions(t, pool))
 }

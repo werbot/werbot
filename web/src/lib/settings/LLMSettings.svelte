@@ -57,7 +57,7 @@
 		</FieldRow>
 		<p class="hint">{m.settings_llm_hint()}</p>
 		{#if configured}
-			<div><Button size={40} scheme="g" variant="plain" disabled={busy} onclick={clearKey}>{m.settings_llm_clear_key()}</Button></div>
+			<div><Button type="button" size={40} scheme="g" variant="plain" disabled={busy} onclick={clearKey}>{m.settings_llm_clear_key()}</Button></div>
 		{/if}
 	</div>
 </SettingsCard>

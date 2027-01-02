@@ -2,6 +2,7 @@
 	import { Badge, EmptyState, Icon, Label, type IconName } from '#lib/ui/index.js';
 	import ClassChips from '#lib/policies/ClassChips.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { fmt } from '#lib/format.js';
 	import type { TimelineItem, TimelineKind } from './timeline.js';
 
 	interface Props {
@@ -31,7 +32,7 @@
 				<div class="body">
 					<div class="head">
 						<span class="kind">{kinds[i.kind]()}</span>
-						<span class="muted">{i.at.toLocaleString()}</span>
+						<span class="muted">{fmt(i.at)}</span>
 						{#if i.status}<Badge tone={i.kind === 'denial' || i.status === 'denied' ? 'alert' : 'ghost'}>{i.status}</Badge>{/if}
 						{#if i.kind === 'tool_call'}<Label variant="soft">{m.agents_timeline_client_reported()}</Label>{/if}
 					</div>

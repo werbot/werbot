@@ -8,5 +8,8 @@ export function rowOpen(event: MouseEvent) {
 	const target = event.target;
 	if (!(target instanceof Element) || event.button !== 0 || target.closest(own)) return;
 	if (getSelection()?.toString()) return;
-	target.closest('tbody tr')?.querySelector<HTMLElement>('.row-name')?.click();
+	const name = target.closest('tbody tr')?.querySelector<HTMLElement>('.row-name');
+	// what the row opens gives the focus back to the name
+	name?.focus({ preventScroll: true });
+	name?.click();
 }

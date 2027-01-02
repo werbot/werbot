@@ -70,7 +70,7 @@ The browser takes the policy from the page it loaded last, and navigation inside
 
 ## Usage page
 
-**Organization, Usage** (`/settings/usage`, owners and admins) shows the people and agents active in the last 30, 90 or 365 days and the limits of the organization's plan. When the active people or agents reach their limit, owners and admins see a warning banner on every page. What counts and what a limit stops: [usage.md](usage.md).
+**Settings, Usage** (`/settings/usage`, owners and admins) shows the people and agents active in the last 30, 90 or 365 days and the limits of the organization's plan. When the active people or agents reach their limit, owners and admins see a warning banner on every page. What counts and what a limit stops: [usage.md](usage.md).
 
 ## Versions
 

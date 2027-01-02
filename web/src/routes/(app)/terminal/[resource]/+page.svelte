@@ -12,7 +12,7 @@
 	title={m.terminal_title({ resource })}
 	breadcrumbs={[{ label: m.resources_title(), href: '/resources' }, { label: resource }]}
 />
-<PageBody>
+<PageBody fill>
 	{#key resource}
 		<StreamView interactive path="/api/terminal" params={{ resource }} />
 	{/key}

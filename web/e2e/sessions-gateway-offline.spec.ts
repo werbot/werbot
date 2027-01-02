@@ -33,10 +33,10 @@ test('a session of an offline gateway may still run and can be terminated', asyn
 	await page.goto('/');
 	const counters = page.locator('.pills__item');
 	await expect(counters).toHaveCount(4);
-	// each number stays beside its own label
+	// each number and its label stay inside their own cell
 	for (const item of await counters.all()) expect(await item.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 
-	await page.goto('/sessions');
+	await page.goto('/activity/sessions');
 	const badge = row('lost').getByText(en.sessions_gateway_away, { exact: true });
 	expect(await badge.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0); // one line, inside its pill
 
@@ -54,10 +54,10 @@ test('a session of an offline gateway may still run and can be terminated', asyn
 	await expect(page.getByText(en.live_terminated)).toBeVisible();
 	await expect(row('open')).toHaveCount(0);
 
-	await page.goto(`/sessions/${lost.id}`);
+	await page.goto(`/activity/sessions/${lost.id}`);
 	await expect(page.getByText(en.sessions_end_requested, { exact: true })).toBeVisible();
 	for (const path of ['', '/live']) {
-		await page.goto(`/sessions/${lost.id}${path}`);
+		await page.goto(`/activity/sessions/${lost.id}${path}`);
 		await expect(page.getByText(en.sessions_gateway_away_hint.split('{time}')[1])).toBeVisible();
 		await expect(page.getByText('gateway_lost')).toHaveCount(0); // it is not known whether it has ended
 		await expect(page.getByRole('button', { name: en.live_terminate, exact: true })).toBeVisible();
@@ -86,7 +86,7 @@ test('a cluster session of an offline gateway and its commands may still run', a
 	const badge = (name: string, text: string) => row(name).getByText(text, { exact: true });
 
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto(`/sessions/${parent.id}`);
+	await page.goto(`/activity/sessions/${parent.id}`);
 	await expect(page.getByText(en.sessions_gateway_away_hint.split('{time}')[1])).toBeVisible();
 	await expect(page.getByText(en.sessions_end_unconfirmed, { exact: true })).toBeVisible();
 	await expect(page.getByText('gateway_lost')).toHaveCount(0);

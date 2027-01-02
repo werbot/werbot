@@ -105,7 +105,7 @@ test.describe.serial('mfa', () => {
 
 	test('an identity provider is saved without showing its secret and offered on the sign-in page', async ({ page, browser, baseURL }) => {
 		await loginAsOwner(page);
-		await page.goto('/settings/sso');
+		await page.goto('/people/sso');
 		await page.getByRole('button', { name: en.sso_new }).first().click();
 		const drawer = page.getByRole('dialog', { name: en.sso_new });
 		await drawer.getByLabel(en.sso_name, { exact: true }).fill('E2E IdP');

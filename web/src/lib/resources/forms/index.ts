@@ -1,4 +1,4 @@
-import type { Component } from 'svelte';
+import type { Component, Snippet } from 'svelte';
 import { create } from '@bufbuild/protobuf';
 import { anyPack, DurationSchema, type Any } from '@bufbuild/protobuf/wkt';
 import { ConfigSchema } from '#lib/gen/werbot/connector/ssh/v1/ssh_pb.js';
@@ -32,7 +32,15 @@ import { splitList } from '#lib/resources/agentCredential.js';
 import { CLASSES } from '#lib/policies/classes.js';
 
 export type ConfigValue = { config?: Any; configJson?: string };
-export type ConfigFormProps = { type: ResourceType; types: ResourceType[]; initial?: Resource; gatewayId?: string; onchange: (v: ConfigValue) => void };
+export type ConfigFormProps = {
+	type: ResourceType;
+	types: ResourceType[];
+	initial?: Resource;
+	gatewayId?: string;
+	onchange: (v: ConfigValue) => void;
+	/** hands over the fields that few people need: a new resource shows them folded */
+	onrare: (fields: Snippet) => void;
+};
 
 export const configForms: Record<string, Component<ConfigFormProps>> = {
 	ssh: SshConfigForm,
@@ -169,12 +177,15 @@ export type MongoFields = {
 	agentUsername: string;
 };
 
+/** Whether every secret table glob of a MongoDB resource is "db.collection". */
+export const secretCollectionsValid = (text: string) => splitList(text).every((t) => t.includes('.'));
+
 // Throws on an empty host or a secret table glob without the "db.collection" dot; an empty port stays 0, the server default 27017.
 export function mongoConfigValue(v: MongoFields): ConfigValue {
 	if (!v.host.trim()) throw new Error('host required');
 	const port = checkDb(v, v.tlsMode);
 	const [allowedDatabases, secretTables] = [splitList(v.allowedDatabases), splitList(v.secretTables)];
-	if (secretTables.some((t) => !t.includes('.'))) throw new Error('secret tables are db.collection');
+	if (!secretCollectionsValid(v.secretTables)) throw new Error('secret tables are db.collection');
 	const { host, replicaSet, tlsMode, caPem, authDb, username, agentUsername } = v;
 	return { config: anyPack(MongodbConfigSchema, create(MongodbConfigSchema, { host, port, replicaSet, tlsMode, caPem, authDb, allowedDatabases, secretTables, username, agentUsername })) };
 }
@@ -210,7 +221,7 @@ export type McpFields = {
 export const toolClassesText = (rules: ToolClassRule[]): string => rules.map((r) => `${r.pattern}: ${r.classes.join(', ')}`).join('\n');
 
 // Throws on a line without a glob or with a class the server does not know.
-function parseToolClasses(text: string) {
+export function parseToolClasses(text: string) {
 	return text
 		.split('\n')
 		.filter((l) => l.trim())

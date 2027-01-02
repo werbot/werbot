@@ -48,7 +48,7 @@ func TestAgentDangerousEvent(t *testing.T) {
 
 	deny("command-marker-1", "destructive")
 	deny("command-marker-2", "read", "secrets")
-	url := "https://werbot.test/agents/runs/" + run.String()
+	url := "https://werbot.test/activity/agents/runs/" + run.String()
 	want := func(classes string) agentic.ChannelEvent {
 		return agentic.ChannelEvent{Kind: sdk.NotifyAgentDangerous, OrgID: f.OrgID, Title: "Agent denied",
 			Text: "claude was denied on web [" + classes + "]", URL: url}

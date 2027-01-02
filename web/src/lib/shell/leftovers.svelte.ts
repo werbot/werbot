@@ -1,15 +1,20 @@
 // What an organization set up before its plan lost a function can still be seen and removed, nothing else. A menu
 // item of such a function (NavItem.leftover) stays while something is left of its page.
 import { Code, ConnectError } from '@connectrpc/connect';
-import { visible } from '#lib/features.js';
+import { roleName, visible } from '#lib/features.js';
 import { navItems } from '#lib/ext/nav.js';
-import { settingsSections } from '#lib/ext/settings.js';
+import type { GetSessionResponse } from '#lib/gen/werbot/v1/auth_pb.js';
 import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 import type { NavItem } from './nav.js';
 
 type Features = Pick<GetFeaturesResponse, 'features' | 'planState' | 'status'>;
 /** Who looks at the menu. */
 export type Viewer = { user: string; org: string; role: string };
+
+/** The viewer of a session. */
+export function viewerOf(session: GetSessionResponse): Viewer {
+	return { user: session.user?.id ?? '', org: session.organization?.id ?? '', role: roleName(session.role) };
+}
 
 /**
  * Whether what is left may be asked: with a license and a plan (without a plan the license decides alone), by an owner
@@ -19,16 +24,14 @@ export function mayAsk(f: Features, role: string, own = false): boolean {
 	return !!f.planState && f.status !== 'none' && (own || role === 'owner' || role === 'admin');
 }
 
-const items = (): NavItem[] => [...navItems, ...settingsSections];
-
 /** The menu item of the page at href that may have something left. */
 export function leftoverItem(href: string): NavItem | undefined {
-	return items().find((i) => i.href === href && i.leftover);
+	return navItems.find((i) => i.href === href && i.leftover);
 }
 
 // the items of lacking functions that would show once something turns out to be left
 const candidates = (f: Features, role: string): NavItem[] =>
-	items().filter((i) => i.leftover && mayAsk(f, role, i.ownLeftover) && !visible(i, f, role) && visible({ roles: i.roles }, f, role));
+	navItems.filter((i) => i.leftover && mayAsk(f, role, i.ownLeftover) && !visible(i, f, role) && visible({ roles: i.roles }, f, role));
 
 /** The pages that can join the menu of role: their column is theirs whatever is left (nav.pageSection). */
 export function mayBeLeft(f: Features, role: string): string[] {

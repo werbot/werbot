@@ -4,6 +4,7 @@
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
 	import { holdDrawer } from '../toaster.svelte.js';
+	import { holdFocus } from '../dialogFocus.js';
 
 	interface Props {
 		open?: boolean;
@@ -57,11 +58,12 @@
 		onclose?.();
 	}
 
-	function onKeydown(event: KeyboardEvent) {
-		if (open && event.key === 'Escape') {
-			close();
-		}
-	}
+	let panel = $state<HTMLElement>();
+	const shown = $derived(open);
+
+	$effect(() => {
+		if (shown && panel) return holdFocus(panel, close);
+	});
 
 	function limit(): number {
 		return maxWidth ?? Math.round(window.innerWidth * 0.95);
@@ -115,8 +117,6 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
 <!-- sibling block: a fade nested in {#if backdrop} inside {#if open} would be local and never play -->
 {#if open && backdrop}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -124,6 +124,7 @@
 {/if}
 {#if open}
 	<div
+		bind:this={panel}
 		class={['miso-drawer', `miso-drawer--${side}`, dragging && 'miso-drawer--dragging']}
 		style:width="{width}px"
 		transition:fly={{ x: side === 'right' ? width : -width, duration: 300, opacity: 1, easing: cubicOut }}
@@ -136,6 +137,7 @@
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
 			<div
 				class="miso-drawer__resize"
+				data-dialog-chrome
 				role="separator"
 				aria-orientation="vertical"
 				aria-label="Resize panel"
@@ -147,7 +149,7 @@
 				onkeydown={onResizeKeydown}
 			></div>
 		{/if}
-		<header class="miso-drawer__header">
+		<header class="miso-drawer__header" data-dialog-chrome>
 			<h2 class="miso-drawer__title">{title}</h2>
 			<Button scheme="g" variant="ghost" size={28} icon="x" onclick={close} aria-label="Close" />
 		</header>
@@ -258,12 +260,18 @@
 		color: var(--miso-txt-primary);
 	}
 
+	/* buttons that do not fit one row take a second one, none leaves the drawer */
 	.miso-drawer__footer {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: 8px;
 		padding: 12px 20px;
 		border-top: 1px solid var(--miso-line-tertiary);
-		background: var(--miso-cont-top);
+		background: var(--miso-cont-low);
+	}
+
+	.miso-drawer__footer:not(:has(*)) {
+		display: none;
 	}
 </style>

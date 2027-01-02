@@ -10,6 +10,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import InstancesTable from './InstancesTable.svelte';
 	import RelaySwitch from './RelaySwitch.svelte';
+	import { typeLabel } from '#lib/resources/icons.js';
 	import { connectorTypes } from './connectors.js';
 	import { managesApps } from '#lib/apps/manage.js';
 	import AppsDomainCard from './AppsDomainCard.svelte';
@@ -105,7 +106,7 @@
 			{#if pool.degraded}<Badge tone="alert">{m.gateways_degraded()}</Badge>{/if}
 		</PropertyRow>
 		<PropertyRow label={m.gateways_col_connectors()}>
-			{#each connectorTypes(pool.connectors) as c (c)}<Chip>{c}</Chip>{:else}—{/each}
+			{#each connectorTypes(pool.connectors) as c (c)}<Chip>{typeLabel(c)}</Chip>{:else}—{/each}
 		</PropertyRow>
 		<PropertyRow label={m.gateways_host_key()}>
 			{#if pool.hostKey}

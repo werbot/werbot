@@ -96,4 +96,12 @@
 	.hint a {
 		color: var(--miso-txt-link);
 	}
+
+	/* a phone: the long name of the button stays beside Cancel, a second line of the footer would make the form scroll */
+	@media (max-width: 640px) {
+		:global(.miso-modal:has(#support-request) .miso-modal__buttons) {
+			gap: 8px;
+			padding-inline: 12px;
+		}
+	}
 </style>

@@ -1,8 +1,11 @@
 <script lang="ts" generics="T">
 	import type { Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import { EmptyState, Icon, Skeleton, type IconName } from '#lib/ui/index.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import { roleName } from '#lib/features.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { roleRedirect } from '#lib/shell/nav.js';
 	import type { Slot } from './dashboard';
 
 	interface Props {
@@ -18,6 +21,9 @@
 	}
 
 	let { title, icon, href, slot, count, empty, children }: Props = $props();
+
+	// no way to a list that leads this role back here
+	const more = $derived(!roleRedirect(href, roleName(page.data.session.role)));
 </script>
 
 <section class="card">
@@ -25,7 +31,7 @@
 		<span class="card__icon"><Icon name={icon} size={20} /></span>
 		<h2 class="card__title">{title}</h2>
 		{#if count}<span class="card__count">{count}</span>{/if}
-		<a class="card__more" {href} aria-label={m.dashboard_open({ title })}><Icon name="chevron-right" size={16} /></a>
+		{#if more}<a class="card__more" {href} aria-label={m.dashboard_open({ title })}><Icon name="chevron-right" size={16} /></a>{/if}
 	</header>
 	<div class="card__body">
 		{#if slot.state === 'loading'}
@@ -58,6 +64,8 @@
 		display: flex;
 		align-items: center;
 		gap: var(--miso-sp-08);
+		/* as tall as with the link: the titles of neighbouring cards stay on one line */
+		min-height: 28px;
 		padding: 10px 12px 12px 16px;
 	}
 	.card__icon {

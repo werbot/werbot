@@ -53,7 +53,7 @@ func (k *execStack) ask(t *testing.T, cfg *rest.Config, protocol, container stri
 	ran := len(k.execs())
 	go func() { a.done <- x.StreamWithContext(context.Background(), o) }()
 	a.id = k.pendingCommand(t)
-	want := fmt.Sprintf("Waiting for approval %s, timeout 5m\r\n%s/requests?id=%s\r\n", a.id, k.url, a.id)
+	want := fmt.Sprintf("Waiting for approval %s, timeout 5m\r\n%s/activity/requests?id=%s\r\n", a.id, k.url, a.id)
 	require.Eventually(t, func() bool { return told.String() == want }, settle, 10*time.Millisecond, "the user reads the link")
 	require.Len(t, k.execs(), ran, "nothing goes to the cluster before the approval")
 	return a

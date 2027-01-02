@@ -12,7 +12,7 @@ A resource credential can live in HashiCorp Vault or OpenBao instead of Werbot. 
 
 ## Secret stores
 
-Owners and admins manage stores on the web UI page **Organization → Secret stores** (`/settings/secret-stores`) or through `SecretStoreService` (`ListSecretStores`, `CreateSecretStore`, `UpdateSecretStore`, `DeleteSecretStore`). Creating, changing and deleting a store need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) when the user has one.
+Owners and admins manage stores on the web UI page **Resources → Secret stores** (`/resources/secret-stores`) or through `SecretStoreService` (`ListSecretStores`, `CreateSecretStore`, `UpdateSecretStore`, `DeleteSecretStore`). Creating, changing and deleting a store need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) when the user has one.
 
 | Field | Rules |
 | --- | --- |

@@ -37,7 +37,7 @@ func TestRPCCreateApproveFlow(t *testing.T) {
 	req := create()
 	assert.Equal(t, "pending", req.GetStatus())
 	assert.Equal(t, "access", req.GetKind())
-	assert.Equal(t, "https://werbot.test/requests?id="+req.GetId(), req.GetUrl())
+	assert.Equal(t, "https://werbot.test/activity/requests?id="+req.GetId(), req.GetUrl())
 	assert.Equal(t, f.MemberID.String(), req.GetRequesterUserId())
 	assert.Equal(t, f.ResourceID.String(), req.GetResourceId())
 	assert.Equal(t, pol.String(), req.GetPolicyId())

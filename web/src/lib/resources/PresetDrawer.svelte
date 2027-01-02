@@ -11,7 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import PortRangesField from './forms/PortRangesField.svelte';
 	import { formatPorts, parsePorts } from './forms/ports.js';
-	import { categoryLabel } from './icons.js';
+	import { categoryLabel, typeLabel } from './icons.js';
 
 	interface Props {
 		open: boolean;
@@ -23,7 +23,7 @@
 	let { open = $bindable(), preset, onsaved }: Props = $props();
 
 	const categories = ['servers', 'databases', 'applications', 'desktops', 'containers', 'clouds'];
-	const baseTypes = ['tcp', 'udp'].map((v) => ({ value: v, label: v }));
+	const baseTypes = ['tcp', 'udp'].map((v) => ({ value: v, label: typeLabel(v) }));
 	const blank = { name: '', baseType: 'tcp', displayName: '', ports: '', category: 'databases', icon: '', launchHint: '' };
 	let form = $state({ ...blank });
 
@@ -58,7 +58,7 @@
 		<FieldRow even>
 			<FormField label={m.presets_name_label()} hint={preset ? undefined : m.presets_name_hint()} bind:value={form.name} disabled={!!preset} required maxlength={32} />
 			{#if preset}
-				<FilledField label={m.presets_base_type_label()} value={form.baseType} disabled />
+				<FilledField label={m.presets_base_type_label()} value={typeLabel(form.baseType)} disabled />
 			{:else}
 				<FilledSelect label={m.presets_base_type_label()} options={baseTypes} bind:value={form.baseType} />
 			{/if}

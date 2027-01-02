@@ -16,6 +16,6 @@
 {#if needed}
 	<Banner tone="warning">
 		{m.domains_needed()}
-		<a href="/settings/domains">{m.domains_needed_link()}</a>
+		<a href="/people/domains">{m.domains_needed_link()}</a>
 	</Banner>
 {/if}

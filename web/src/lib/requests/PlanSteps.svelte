@@ -27,7 +27,7 @@
 		{#each steps as s (s)}
 			{@const [tone, label] = decisions[s.decision] ?? ['ghost', () => s.decision]}
 			<tr>
-				<td>{s.resource}</td>
+				<td class="wrap">{s.resource}</td>
 				<td><code>{hiddenText(s.text, hidden)}</code></td>
 				<td><ClassChips classes={s.classes} /></td>
 				<td class="decision"><Badge {tone}>{label()}</Badge></td>

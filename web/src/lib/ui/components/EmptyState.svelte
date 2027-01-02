@@ -57,6 +57,8 @@
 
 	.miso-empty__actions {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
 		gap: 8px;
 		margin-top: 8px;
 	}

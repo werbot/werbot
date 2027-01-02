@@ -27,13 +27,13 @@
 	<div class="line">
 		<code title={value}>{value}</code>
 		<Tooltip text={copied ? m.ca_copied() : label}>
-			<Button size={32} scheme="g" variant="plain" iconLeft={copied ? 'done' : 'content_copy'} aria-label={label} onclick={copy} />
+			<Button type="button" size={32} scheme="g" variant="plain" iconLeft={copied ? 'done' : 'content_copy'} aria-label={label} onclick={copy} />
 		</Tooltip>
 	</div>
 {:else}
 	<div class="key">
 		<code>{value}</code>
-		<Button size={40} variant="plain" iconLeft="content_copy" onclick={copy}>{copied ? m.ca_copied() : label}</Button>
+		<Button type="button" size={40} variant="plain" iconLeft="content_copy" onclick={copy}>{copied ? m.ca_copied() : label}</Button>
 	</div>
 {/if}
 

@@ -36,16 +36,19 @@
 		<div class={['head', isMe(user.login) && 'wb-me']}><Avatar name={user.login} size={40} /></div>
 		<PropertyRow label={m.field_email()}>{user.email}</PropertyRow>
 		<PropertyRow label={m.field_login()}>{user.login}</PropertyRow>
-		<PropertyRow label={m.members_role()}>
-			{#if locked}
-				<RoleLabel role={member.role} />
-			{:else}
-				<!-- remount on refetch so a rejected pick does not linger -->
-				{#key member}
-					<Select size={28} options={roleOptions} value={String(member.role)} onchange={(v) => onrole(Number(v))} />
-				{/key}
-			{/if}
-		</PropertyRow>
+		<!-- a role pick saves at once: the focus of the opening drawer does not start on it -->
+		<div data-acts>
+			<PropertyRow label={m.members_role()}>
+				{#if locked}
+					<RoleLabel role={member.role} />
+				{:else}
+					<!-- remount on refetch so a rejected pick does not linger -->
+					{#key member}
+						<Select size={28} options={roleOptions} value={String(member.role)} onchange={(v) => onrole(Number(v))} />
+					{/key}
+				{/if}
+			</PropertyRow>
+		</div>
 		<PropertyRow label={m.members_joined()}>{joined || '—'}</PropertyRow>
 		<PropertyRow label={m.teams_title()}>
 			{#each teamNames as name (name)}<Label variant="soft">{name}</Label>{:else}—{/each}

@@ -147,7 +147,7 @@ func TestAgentDangerousJob(t *testing.T) {
 	var approval *string
 	require.NoError(t, r.sys.QueryRow(t.Context(), `SELECT args::text, args->'n'->>'Kind', args->'n'->>'Title', args->'n'->>'URL',
 		args->>'approval_id' FROM river_job WHERE kind = 'notify.channel'`).Scan(&args, &kind, &title, &url, &approval))
-	assert.Equal(t, []any{sdk.NotifyAgentDangerous, "Agent denied", "https://werbot.test/agents/runs/" + run.String()}, []any{kind, title, url})
+	assert.Equal(t, []any{sdk.NotifyAgentDangerous, "Agent denied", "https://werbot.test/activity/agents/runs/" + run.String()}, []any{kind, title, url})
 	assert.Contains(t, args, "claude was denied on web [destructive]")
 	assert.Nil(t, approval)
 	assert.NotContains(t, args, "command-marker-3")

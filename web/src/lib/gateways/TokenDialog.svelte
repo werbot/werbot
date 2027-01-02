@@ -51,7 +51,6 @@
 	{#if created}
 		<p>{m.gateways_token_hint({ max_uses: created.maxUses, time: created.expires })}</p>
 		<pre><code>{command}</code></pre>
-		<Button size={40} onclick={copy}>{copied ? m.gateways_copied() : m.gateways_copy()}</Button>
 	{:else}
 		<form id="token-form" onsubmit={create}>
 			<FilledField label={m.gateways_token_expires_in()} type="number" min={1} max={8760} bind:value={hours} required />
@@ -59,7 +58,12 @@
 		</form>
 	{/if}
 	{#snippet footer()}
-		{#if !created}<Button size={40} type="submit" form="token-form" variant="solid">{m.gateways_token_create()}</Button>{/if}
+		{#if created}
+			<!-- the token is shown once: a Close here would lose it to a second Enter -->
+			<Button data-focus-first size={40} onclick={copy}>{copied ? m.gateways_copied() : m.gateways_copy()}</Button>
+		{:else}
+			<Button size={40} type="submit" form="token-form" variant="solid">{m.gateways_token_create()}</Button>
+		{/if}
 	{/snippet}
 </Modal>
 

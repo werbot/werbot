@@ -5,19 +5,15 @@ import { askLeftovers, forgetLeftovers, leftHrefs, leftoverItem, mayAsk, mayBeLe
 const ask = vi.hoisted(() => ({ scim: vi.fn(), ssf: vi.fn(), oncall: vi.fn(), links: vi.fn(), reviews: vi.fn() }));
 
 // stand-ins for the EE overlay
-vi.mock('#lib/ext/settings.js', () => ({
-	settingsSections: [
-		{ href: '/settings/scim', feature: 'scim', roles: ['owner', 'admin'], leftover: ask.scim },
-		{ href: '/settings/ssf', feature: 'ssf', roles: ['owner'], leftover: ask.ssf },
-		{ href: '/settings/oncall', feature: 'oncall', leftover: ask.oncall },
-		{ href: '/settings/rotation', feature: 'rotation' }
-	]
-}));
 vi.mock('#lib/ext/nav.js', () => ({
 	navItems: [
 		{ href: '/profile/links', feature: ['chatops', 'itsm'], leftover: ask.links, ownLeftover: true },
 		// no roles, yet not a member's own: its list is an owner's or admin's
-		{ href: '/ee/reviews', feature: 'access_reviews', leftover: ask.reviews }
+		{ href: '/activity/reviews', feature: 'access_reviews', leftover: ask.reviews },
+		{ href: '/people/scim', feature: 'scim', roles: ['owner', 'admin'], leftover: ask.scim },
+		{ href: '/people/ssf', feature: 'ssf', roles: ['owner'], leftover: ask.ssf },
+		{ href: '/settings/oncall', feature: 'oncall', leftover: ask.oncall },
+		{ href: '/resources/rotation', feature: 'rotation' }
 	]
 }));
 
@@ -45,15 +41,15 @@ test('mayAsk: with a license and a plan, by an owner or admin, or by anyone for 
 });
 
 test('mayBeLeft: the pages of lacking functions the role could see', () => {
-	expect(mayBeLeft(plan, 'owner')).toEqual(['/profile/links', '/ee/reviews', '/settings/scim', '/settings/ssf']);
-	expect(mayBeLeft(plan, 'admin')).toEqual(['/profile/links', '/ee/reviews', '/settings/scim']);
+	expect(mayBeLeft(plan, 'owner')).toEqual(['/profile/links', '/activity/reviews', '/people/scim', '/people/ssf']);
+	expect(mayBeLeft(plan, 'admin')).toEqual(['/profile/links', '/activity/reviews', '/people/scim']);
 	expect(mayBeLeft(plan, 'member')).toEqual(['/profile/links']);
 	expect(mayBeLeft({ ...plan, planState: '' }, 'owner')).toEqual([]);
 });
 
 test('leftoverItem: only a page that may have something left', () => {
-	expect(leftoverItem('/settings/scim')?.leftover).toBe(ask.scim);
-	expect(leftoverItem('/settings/rotation')).toBeUndefined();
+	expect(leftoverItem('/people/scim')?.leftover).toBe(ask.scim);
+	expect(leftoverItem('/resources/rotation')).toBeUndefined();
 });
 
 test('keeps the pages with something; a refused one shows nothing', async () => {
@@ -62,7 +58,7 @@ test('keeps the pages with something; a refused one shows nothing', async () => 
 	askLeftovers(owner, plan);
 	expect(shown()).toEqual([]);
 	await settled();
-	expect(shown()).toEqual(['/settings/scim']);
+	expect(shown()).toEqual(['/people/scim']);
 	expect(calls()).toEqual([1, 1, 0, 1, 1]);
 });
 
@@ -91,10 +87,10 @@ test('asks once, and after a removal only the page concerned', async () => {
 	expect(calls()).toEqual([1, 1, 0, 1, 1]);
 
 	ask.scim.mockResolvedValue([]);
-	recheckLeftovers('/settings/scim');
+	recheckLeftovers('/people/scim');
 	askLeftovers(owner, plan);
 	// the old entry stays until the new answer: the menu does not jump
-	expect(shown()).toEqual(['/profile/links', '/settings/scim']);
+	expect(shown()).toEqual(['/people/scim', '/profile/links']);
 	await settled();
 	expect(calls()).toEqual([2, 1, 0, 1, 1]);
 	expect(shown()).toEqual(['/profile/links']);
@@ -105,11 +101,11 @@ test('a failed read keeps the old entry and is asked again at the next call, not
 	askLeftovers(owner, plan);
 	await settled();
 	ask.scim.mockImplementation(down);
-	recheckLeftovers('/settings/scim');
+	recheckLeftovers('/people/scim');
 	askLeftovers(owner, plan);
 	await settled();
 	await settled();
-	expect(shown()).toEqual(['/settings/scim']);
+	expect(shown()).toEqual(['/people/scim']);
 	expect(ask.scim).toHaveBeenCalledTimes(2);
 
 	ask.scim.mockResolvedValue([]);
@@ -185,7 +181,7 @@ test('answers show together once all are in; after a second what is there shows 
 	expect(shown()).toEqual([]);
 	scim.answer();
 	await vi.advanceTimersByTimeAsync(0);
-	expect(shown()).toEqual(['/profile/links', '/settings/scim']);
+	expect(shown()).toEqual(['/people/scim', '/profile/links']);
 
 	forgetLeftovers();
 	const slow = late();
@@ -197,7 +193,7 @@ test('answers show together once all are in; after a second what is there shows 
 	expect(shown()).toEqual(['/profile/links']);
 	slow.answer();
 	await vi.advanceTimersByTimeAsync(0);
-	expect(shown()).toEqual(['/profile/links', '/settings/scim']);
+	expect(shown()).toEqual(['/people/scim', '/profile/links']);
 });
 
 test('the entry goes with the license and the plan, without a new read; a new license is asked afresh', async () => {
@@ -205,7 +201,7 @@ test('the entry goes with the license and the plan, without a new read; a new li
 	ask.scim.mockResolvedValue([{}]);
 	askLeftovers(owner, bare);
 	await settled();
-	expect(leftHrefs(owner, bare)).toEqual(['/settings/scim']);
+	expect(leftHrefs(owner, bare)).toEqual(['/people/scim']);
 	for (const gone of [{ ...bare, status: 'none' }, { ...bare, planState: '' }]) {
 		expect(leftHrefs(owner, gone)).toEqual([]);
 	}

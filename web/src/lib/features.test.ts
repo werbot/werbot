@@ -21,12 +21,12 @@ test('visible with a feature list needs any one of them', () => {
 
 // the plan lacks the function: the page stays while something is left of it (#lib/shell/leftovers)
 test('visible with something left of a page', () => {
-	const item = { href: '/settings/scim', feature: 'scim', roles: ['owner', 'admin'] };
+	const item = { href: '/people/scim', feature: 'scim', roles: ['owner', 'admin'] };
 	expect(visible(item, { features: ['scim'] }, 'owner')).toBe(true);
 	expect(visible(item, { features: [], left: [] }, 'owner')).toBe(false);
-	expect(visible(item, { features: [], left: ['/settings/ssf'] }, 'owner')).toBe(false);
-	expect(visible(item, { features: [], left: ['/settings/scim'] }, 'admin')).toBe(true);
-	expect(visible(item, { features: [], left: ['/settings/scim'] }, 'member')).toBe(false);
+	expect(visible(item, { features: [], left: ['/people/ssf'] }, 'owner')).toBe(false);
+	expect(visible(item, { features: [], left: ['/people/scim'] }, 'admin')).toBe(true);
+	expect(visible(item, { features: [], left: ['/people/scim'] }, 'member')).toBe(false);
 	expect(visible({ feature: 'scim' }, { features: [], left: [''] }, 'owner')).toBe(false);
 });
 

@@ -1,25 +1,50 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { Icon } from '#lib/ui/index.js';
-	import { groupHeading, type NavItem, type NavSection } from './nav.js';
+	import { groupHeading, opensHere, type NavItem, type NavSection } from './nav.js';
 
 	interface Props {
 		section: NavSection;
 		current?: NavItem;
 		header?: Snippet;
+		/** lies over the page: on a narrow screen only */
+		open: boolean;
+		onclose: () => void;
 	}
 
-	let { section, current, header }: Props = $props();
+	let { section, current, header, open, onclose }: Props = $props();
+
+	let menu = $state<HTMLElement>();
+
+	// the column opens with a navigation, which takes the focus away: the current page gets it once that is over
+	afterNavigate(() => {
+		if (open) menu?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+	});
+
+	// Escape gives the focus back to the section in the rail
+	function dismiss() {
+		onclose();
+		document.querySelector<HTMLElement>('.pm [aria-current="page"]')?.focus();
+	}
 </script>
 
-<aside class="cc">
+<svelte:window
+	onkeydown={(e) => {
+		if (open && e.key === 'Escape') dismiss();
+	}}
+/>
+
+{#if open}<div class="cc__backdrop" onclick={onclose} role="presentation"></div>{/if}
+
+<aside class={['cc', open && 'cc--open']}>
 	{#if header}
 		<div class="cc__header">{@render header()}</div>
 	{/if}
 
 	<h2 class="cc__title">{section.label()}</h2>
 
-	<nav class="cc__menu">
+	<nav bind:this={menu} class="cc__menu">
 		{#each section.items as item, i (item.href)}
 			{@const heading = groupHeading(section.items, i)}
 			{#if heading}<h3 class="cc__group">{heading}</h3>{/if}
@@ -27,6 +52,9 @@
 				class={['cc__item', item.href === current?.href && 'cc__item--active']}
 				href={item.href}
 				aria-current={item.href === current?.href ? 'page' : undefined}
+				onclick={(e) => {
+					if (opensHere(e)) onclose();
+				}}
 			>
 				<span class="cc__item-ico"><Icon name={item.icon} size={20} /></span>
 				<span class="cc__item-in">{item.label()}</span>
@@ -56,7 +84,8 @@
 	/* .sidebar__head .name{font:ui-22-title-1-bold} */
 	.cc__title {
 		margin: 0;
-		padding: 32px 20px 6px 24px;
+		/* on one line with the title of the page: the 34px above its row (PageHeader) and half of what the 40px row has over the line */
+		padding: 40px 20px 6px 24px;
 		font: var(--miso-font-ui-22-bold);
 		color: var(--miso-txt-primary);
 		overflow: hidden;
@@ -145,10 +174,27 @@
 		color: var(--wb-on-brand);
 	}
 
-	/* desktop from 1024px: below it only the rail stays */
+	.cc__backdrop {
+		position: fixed;
+		inset: 0 0 0 var(--wb-rail);
+		z-index: var(--miso-z-sticky);
+		background: var(--miso-overlay);
+	}
+
+	/* desktop from 1024px: below it only the rail stays, and the column opens over the page */
 	@media (max-width: 1023.98px) {
 		.cc {
 			display: none;
+		}
+
+		.cc--open {
+			display: flex;
+			position: fixed;
+			inset: 0 auto 0 var(--wb-rail);
+			z-index: var(--miso-z-sticky);
+			width: 260px;
+			max-width: calc(100vw - var(--wb-rail));
+			box-shadow: var(--miso-shadow-cont-major-outline);
 		}
 	}
 </style>

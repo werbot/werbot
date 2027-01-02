@@ -14,16 +14,16 @@
 <DashCard
 	title={m.dashboard_recent_sessions()}
 	icon="history"
-	href="/sessions"
+	href="/activity/sessions"
 	slot={recent}
 	empty={{ icon: 'history', title: m.dashboard_no_sessions() }}
 >
 	{#snippet children(list)}
 		<ul>
 			{#each list as s (s.id)}
-				<DashRow href={`/sessions/${s.id}`} title={s.resourceName || s.id} icon="person" avatar={s.userLogin} online={!s.endedAt}>
+				<DashRow href={`/activity/sessions/${s.id}`} title={s.resourceName || s.id} icon="person" avatar={s.userLogin} online={!s.endedAt}>
 					{#snippet meta()}
-						<span>{s.userLogin || '—'}</span>
+						<span class="session-login">{s.userLogin || '—'}</span>
 						{#if s.kind}<Label variant="soft" size={16}>{s.kind}</Label>{/if}
 					{/snippet}
 					{#snippet trail()}
@@ -46,5 +46,18 @@
 	.span {
 		font: var(--miso-font-ui-13-reg);
 		color: var(--miso-txt-secondary);
+	}
+
+	/* on a narrow screen the login is cut, not the badge of the kind behind it */
+	@media (max-width: 1023.98px) {
+		:global(.lead__sub:has(> .session-login)) {
+			display: flex;
+			align-items: center;
+		}
+
+		.session-login {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
 	}
 </style>

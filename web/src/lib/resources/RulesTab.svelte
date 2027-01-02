@@ -24,6 +24,7 @@
 	let slots = $state(new SvelteSet<number>());
 	// a save after a failed load would wipe the rules: LoadFailed replaces the form
 	let failed = $state(false);
+	let networkRules: NetworkRules | undefined = $state();
 
 	async function load() {
 		failed = false;
@@ -44,6 +45,8 @@
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
+		// a network typed and not added yet belongs to what is saved
+		if (!networkRules?.flush()) return;
 		try {
 			await policy.setResourceRules({
 				resourceId,
@@ -68,7 +71,7 @@
 			<div class="body">
 				<p class="hint">{netMode === 'allow' ? m.rules_networks_allow_hint() : m.rules_networks_deny_hint()}</p>
 				{#if netMixed}<InfoBlock tone="warning">{m.rules_mixed()}</InfoBlock>{/if}
-				<NetworkRules bind:cidrs onerror={failToast} />
+				<NetworkRules bind:this={networkRules} bind:cidrs onerror={failToast} />
 			</div>
 		</SettingsCard>
 		<SettingsCard icon="globe" title={m.rules_countries()}>

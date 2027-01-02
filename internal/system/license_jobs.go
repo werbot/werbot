@@ -21,7 +21,7 @@ import (
 const MailEvery = 7 * 24 * time.Hour
 
 // licensePage is the web page the license mails link to.
-const licensePage = "/settings/license"
+const licensePage = "/instance/license"
 
 // Check records the license state at now: a change is audited in every
 // organization and reloads every replica. The instance admins (mail) hear of

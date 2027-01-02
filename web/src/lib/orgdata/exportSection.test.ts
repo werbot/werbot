@@ -14,7 +14,7 @@ const data = vi.hoisted(() => ({ session: { role: 0 }, features: { planLimits: {
 const preset = vi.hoisted(() => ({ state: {} }));
 vi.mock('$app/state', () => ({ page: { data } }));
 vi.mock('$app/navigation', () => ({ invalidate: vi.fn() }));
-vi.mock('#lib/api.js', () => ({}));
+vi.mock('#lib/api.js', () => ({ transport: {} }));
 // the dialog of the storage section that is open
 const opening = vi.hoisted(() => ({ asking: '' as '' | 'change' | 'remove' }));
 vi.mock('./storagePage.svelte.js', async (original) => {

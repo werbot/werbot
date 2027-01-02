@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Breadcrumbs, Button, Modal, Spinner, toast } from '#lib/ui/index.js';
+	import { Button, Modal, Spinner, toast } from '#lib/ui/index.js';
 	import { resources } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
@@ -9,7 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import '#lib/supportaccess/tall-window.css';
 	import { categoryIcon, categoryLabel, groupTypes } from './icons.js';
-	import { typeKey, typeTiles } from './presets.js';
+	import { tileGroups } from './presets.js';
 	import TileGrid from './TileGrid.svelte';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
@@ -25,15 +25,25 @@
 	let category = $state('');
 	/** typeKey of the picked tile */
 	let picked = $state('');
+	// the form of step 3 can be saved
+	let ready = $state(false);
 
 	let groups = $derived(groupTypes(types ?? []));
-	let tiles = $derived(typeTiles(groups.find((g) => g.category === category)?.types ?? []));
-	let step = $derived(picked ? 3 : category ? 2 : 1);
-	let crumbs = $derived(
-		[m.resources_step_category(), categoryLabel(category), tiles.find((t) => t.value === picked)?.label ?? '']
-			.slice(0, step)
-			.map((label) => ({ label }))
+	/** the headed groups of tiles of step 1 or 2: both start at one height, so the first tile stays in place */
+	let blocks = $derived(
+		category
+			? tileGroups(groups.find((g) => g.category === category)?.types ?? [])
+			: [{ label: m.resources_group_categories(), tiles: groups.map((g) => ({ value: g.category, label: categoryLabel(g.category), icon: categoryIcon(g.category) })) }]
 	);
+	let tiles = $derived(blocks.flatMap((g) => g.tiles));
+	let step = $derived(picked ? 3 : category ? 2 : 1);
+	// where the wizard is; empty on the first step
+	let path = $derived([category && categoryLabel(category), tiles.find((t) => t.value === picked)?.label].filter(Boolean).join(' / '));
+
+	function pick(value: string) {
+		if (category) picked = value;
+		else category = value;
+	}
 
 	function back() {
 		if (picked) picked = '';
@@ -70,28 +80,30 @@
 	});
 </script>
 
-<Modal bind:open plain title={m.resources_new()} width={720}>
-	<!-- step 3 and a long list of types are tall: the scroll stays for screens smaller than a laptop's -->
-	<div class={['body', step === 3 && 'body--form', (step === 3 || (step === 2 && tiles.length > 12)) && 'tall-window']}>
+<Modal bind:open plain title={m.resources_new()} subtitle={path} width={720} footer={step > 1 ? footer : undefined}>
+	<!-- tall on every step, so that it stays in place between them; the scroll stays for screens smaller than a laptop's -->
+	<div class={['body', 'tall-window', step > 1 && 'body--footed']}>
 		{#if types}
-			<div class="steps">
-				{#if step === 2}<Button scheme="g" variant="plain" iconLeft="arrows/chevron-left" onclick={back}>{m.resources_back()}</Button>{/if}
-				<Breadcrumbs items={crumbs} />
-			</div>
-			{#if step === 1}
-				<TileGrid
-					label={m.resources_step_category()}
-					tiles={groups.map((g) => ({ value: g.category, label: categoryLabel(g.category), icon: categoryIcon(g.category) }))}
-					onpick={(v) => (category = v)}
-				/>
-			{:else if step === 2}
-				<TileGrid label={m.resources_step_type()} {tiles} onpick={(v) => (picked = v)} />
+			{#if step < 3}
+				{#each blocks as group (group.label)}
+					<div class="group">
+						<h3>{group.label}</h3>
+						<!-- the density goes by all tiles of the step -->
+						<TileGrid label={group.label} tiles={group.tiles} dense={tiles.length > 12} onpick={pick} />
+					</div>
+				{/each}
 			{:else}
-				<ResourceForm {types} {picked} onsubmit={create} onback={back} onpoolerror={poolError} />
+				<ResourceForm {types} {picked} formId="new-resource" bind:ready onsubmit={create} onpoolerror={poolError} />
 			{/if}
 		{:else if failed}<LoadFailed onretry={loadTypes} />{:else}<Spinner />{/if}
 	</div>
 </Modal>
+
+{#snippet footer()}
+	<!-- a Back of its own on each step: the focus that was on it goes on to the new step -->
+	{#key step}<Button size={40} scheme="g" variant="plain" onclick={back}>{m.resources_back()}</Button>{/key}
+	{#if step === 3}<Button size={40} type="submit" form="new-resource" variant="solid" disabled={!ready}>{m.resources_save()}</Button>{/if}
+{/snippet}
 
 <style>
 	.body {
@@ -103,14 +115,22 @@
 		padding: var(--miso-sp-12) var(--pad) var(--pad);
 	}
 
-	/* step 3: the sticky footer carries the bottom padding */
-	.body--form {
-		padding-bottom: 0;
+	/* the footer closes the window: less room above it */
+	.body--footed {
+		padding-bottom: var(--miso-sp-16);
 	}
 
-	.steps {
+	.group {
 		display: flex;
-		align-items: center;
-		gap: var(--miso-sp-12);
+		flex-direction: column;
+		gap: var(--miso-sp-08);
+	}
+
+	h3 {
+		margin: 0;
+		font: var(--miso-font-ui-11-med);
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--miso-txt-tertiary);
 	}
 </style>

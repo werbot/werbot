@@ -1,6 +1,6 @@
 # MCP proxy
 
-The resource type `mcp` puts an MCP server (Jira, GitHub, an internal tool server) behind the gateway. People reach it with `werbot connect` and any MCP client; AI agents see its tools in `werbot mcp` as `<resource>__<tool>`. The gateway holds the credential, decides every tool call with the policy, pins each tool's description and schema, and writes a query log. The MCP server is called the upstream below.
+The resource type **MCP server** (`mcp`) puts an MCP server (Jira, GitHub, an internal tool server) behind the gateway. People reach it with `werbot connect` and any MCP client; AI agents see its tools in `werbot mcp` as `<resource>__<tool>`. The gateway holds the credential, decides every tool call with the policy, pins each tool's description and schema, and writes a query log. The MCP server is called the upstream below.
 
 ## The `mcp` type
 
@@ -91,7 +91,7 @@ A tool's classes come from the first `tool_classes` rule whose glob matches its 
 
 ### Tool rules
 
-**Resources**, an `mcp` resource, **Tools**, **Rules** writes custom Cedar policies named `mcp-<resource>-<n>` for a tool glob: deny, require an approval, or allow agents. For example:
+**Resources**, an **MCP server** (`mcp`) resource, **Tools**, **Rules** writes custom Cedar policies named `mcp-<resource>-<n>` for a tool glob: deny, require an approval, or allow agents. For example:
 
 ```cedar
 forbid (principal is Werbot::User, action == Werbot::Action::"mcp.call", resource == Werbot::Resource::"<id>")

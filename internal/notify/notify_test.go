@@ -87,18 +87,18 @@ func TestRenderAccessTemplates(t *testing.T) {
 		body          []string
 	}{
 		{"access_request", "bob requests access to db <1>",
-			map[string]string{"url": "https://w.example/requests?id=1", "requester": "bob", "resource": "db <1>",
+			map[string]string{"url": "https://w.example/activity/requests?id=1", "requester": "bob", "resource": "db <1>",
 				"duration": "2h", "reason": "fix <b>", "command": "rm -rf /tmp/<x>"},
-			[]string{`href="https://w.example/requests?id=1"`, "db &lt;1&gt;", "2h", "fix &lt;b&gt;", "rm -rf /tmp/&lt;x&gt;"}},
+			[]string{`href="https://w.example/activity/requests?id=1"`, "db &lt;1&gt;", "2h", "fix &lt;b&gt;", "rm -rf /tmp/&lt;x&gt;"}},
 		{"access_requests_waiting", "Requests of bob that wait for your decision: 295",
-			map[string]string{"url": "https://w.example/requests", "requester": "bob", "count": "295"},
-			[]string{`href="https://w.example/requests"`, "Requests of bob", "<strong>295</strong>"}},
+			map[string]string{"url": "https://w.example/activity/requests", "requester": "bob", "count": "295"},
+			[]string{`href="https://w.example/activity/requests"`, "Requests of bob", "<strong>295</strong>"}},
 		{"access_decision", "Your request for env=prod was approved",
-			map[string]string{"url": "https://w.example/requests?id=2", "resource": "env=prod", "status": "approved", "comment": "ok <i>"},
-			[]string{`href="https://w.example/requests?id=2"`, "approved", "ok &lt;i&gt;"}},
+			map[string]string{"url": "https://w.example/activity/requests?id=2", "resource": "env=prod", "status": "approved", "comment": "ok <i>"},
+			[]string{`href="https://w.example/activity/requests?id=2"`, "approved", "ok &lt;i&gt;"}},
 		{"break_glass", "Break-glass access to db by bob",
-			map[string]string{"url": "https://w.example/requests?id=3", "requester": "bob", "resource": "db", "reason": "incident <1>"},
-			[]string{`href="https://w.example/requests?id=3"`, "bob", "incident &lt;1&gt;"}},
+			map[string]string{"url": "https://w.example/activity/requests?id=3", "requester": "bob", "resource": "db", "reason": "incident <1>"},
+			[]string{`href="https://w.example/activity/requests?id=3"`, "bob", "incident &lt;1&gt;"}},
 	} {
 		subj, html, err := Render(tc.name, tc.data)
 		require.NoError(t, err, tc.name)
@@ -118,11 +118,11 @@ func TestRenderAccessTemplates(t *testing.T) {
 }
 
 func TestRenderAgentAlert(t *testing.T) {
-	subj, html, err := Render("agent_alert", map[string]string{"url": "https://w.example/agents/runs/1", "agent": "claude",
+	subj, html, err := Render("agent_alert", map[string]string{"url": "https://w.example/activity/agents/runs/1", "agent": "claude",
 		"sponsor": "bob", "resource": "db", "command": "cat <id_rsa> && echo \"x\"", "classes": "read, secrets"})
 	require.NoError(t, err)
 	assert.Equal(t, "Werbot: agent claude attempted read, secrets on db", subj)
-	for _, b := range []string{`href="https://w.example/agents/runs/1"`, "bob", "db", "read, secrets",
+	for _, b := range []string{`href="https://w.example/activity/agents/runs/1"`, "bob", "db", "read, secrets",
 		"cat &lt;id_rsa&gt; &amp;&amp; echo &#34;x&#34;"} {
 		assert.Contains(t, html, b)
 	}
@@ -134,11 +134,11 @@ func TestRenderAgentAlert(t *testing.T) {
 }
 
 func TestRenderHostCertExpiring(t *testing.T) {
-	subj, html, err := Render("host_cert_expiring", map[string]string{"url": "https://w.example/hosts",
+	subj, html, err := Render("host_cert_expiring", map[string]string{"url": "https://w.example/resources/hosts",
 		"hosts": "web-1, <db>", "expires_at": "2026-12-07T10:00:00Z"})
 	require.NoError(t, err)
 	assert.Equal(t, "Werbot: SSH host certificates expire soon", subj)
-	for _, b := range []string{`href="https://w.example/hosts"`, "web-1, &lt;db&gt;", "2026-12-07T10:00:00Z", "werbot host renew"} {
+	for _, b := range []string{`href="https://w.example/resources/hosts"`, "web-1, &lt;db&gt;", "2026-12-07T10:00:00Z", "werbot host renew"} {
 		assert.Contains(t, html, b)
 	}
 	_, _, err = Render("host_cert_expiring", map[string]string{"url": "u", "hosts": "h"})
@@ -281,17 +281,17 @@ func TestRenderAuditSinkFailing(t *testing.T) {
 
 func TestLicenseTemplates(t *testing.T) {
 	subj, html, err := Render("license_expiring", map[string]string{"status": "warning", "expires_at": "2027-01-31",
-		"grace_ends_at": "2027-02-14", "url": "https://w.example/settings/license"})
+		"grace_ends_at": "2027-02-14", "url": "https://w.example/instance/license"})
 	require.NoError(t, err)
 	assert.Equal(t, "Werbot Enterprise license warning: expires 2027-01-31", subj)
-	for _, b := range []string{`href="https://w.example/settings/license"`, "warning", "2027-01-31", "2027-02-14"} {
+	for _, b := range []string{`href="https://w.example/instance/license"`, "warning", "2027-01-31", "2027-02-14"} {
 		assert.Contains(t, html, b)
 	}
 	subj, html, err = Render("license_over_limit", map[string]string{"active_users": "12", "limit_users": "10",
-		"active_agents": "3", "limit_agents": "no limit", "url": "https://w.example/settings/license"})
+		"active_agents": "3", "limit_agents": "no limit", "url": "https://w.example/instance/license"})
 	require.NoError(t, err)
 	assert.Equal(t, "Werbot Enterprise license limits exceeded", subj)
-	for _, b := range []string{`href="https://w.example/settings/license"`, "12", "10", "no limit"} {
+	for _, b := range []string{`href="https://w.example/instance/license"`, "12", "10", "no limit"} {
 		assert.Contains(t, html, b)
 	}
 	_, _, err = Render("license_over_limit", map[string]string{"url": "u"})

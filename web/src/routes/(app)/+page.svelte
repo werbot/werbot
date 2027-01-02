@@ -13,6 +13,7 @@
 	import type { SSHKey } from '#lib/gen/werbot/v1/ssh_key_pb.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { serverInfo } from '#lib/version.js';
 	import FailingBanner from '#lib/auditsinks/FailingBanner.svelte';
 	import { failingNames } from '#lib/auditsinks/sink.js';
@@ -43,7 +44,7 @@
 	};
 
 	const manager = $derived(data.session.role === Role.OWNER || data.session.role === Role.ADMIN);
-	const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+	const date = new Date().toLocaleDateString(getLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
 
 	const info = serverInfo();
 	let active = $state<Slot<ListSessionsResponse>>(loading);
@@ -172,5 +173,12 @@
 		gap: var(--miso-sp-24);
 		max-width: 1600px;
 		margin: 0 auto;
+	}
+
+	/* a phone leaves the cards the width for their rows and the link in their header */
+	@media (max-width: 640px) {
+		.scroll {
+			padding: 24px 12px 32px;
+		}
 	}
 </style>

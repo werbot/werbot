@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cidrOf } from './cidr';
+import { cidrOf, splitCidrs } from './cidr';
 
 describe('cidrOf', () => {
 	it('masks an IPv4 CIDR to its network', () => {
@@ -20,5 +20,22 @@ describe('cidrOf', () => {
 	it('rejects what is not an address', () => {
 		for (const bad of ['', 'abc', '10.0.0/8', '10.0.0.256', '10.0.0.0/33', '10.0.0.0/x', '1.2.3.4/8/9', '2001:db8::/129', 'fe80::zz'])
 			expect(cidrOf(bad), bad).toBe('');
+	});
+});
+
+describe('splitCidrs', () => {
+	it('reads a list separated by commas, spaces or lines, in its order', () => {
+		expect(splitCidrs('192.0.2.7, 10.1.2.3/8\n2001:db8::1\r\n 198.51.100.0/24')).toEqual({
+			cidrs: ['192.0.2.7/32', '10.0.0.0/8', '2001:db8::1/128', '198.51.100.0/24'],
+			rest: ''
+		});
+	});
+
+	it('gives back what is not an address', () => {
+		expect(splitCidrs('abc,10.0.0.0/8, 10.0.0/8')).toEqual({ cidrs: ['10.0.0.0/8'], rest: 'abc 10.0.0/8' });
+	});
+
+	it('finds nothing in an empty text', () => {
+		expect(splitCidrs(' , \n')).toEqual({ cidrs: [], rest: '' });
 	});
 });

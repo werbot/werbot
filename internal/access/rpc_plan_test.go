@@ -31,7 +31,7 @@ func TestProposePlanRPC(t *testing.T) {
 	require.NoError(t, err)
 	id := res.Msg.GetApprovalId()
 	require.NotEmpty(t, id)
-	assert.Equal(t, "https://werbot.test/requests?id="+id, res.Msg.GetUrl())
+	assert.Equal(t, "https://werbot.test/activity/requests?id="+id, res.Msg.GetUrl())
 	require.Len(t, res.Msg.GetSteps(), 2)
 	assert.True(t, proto.Equal(&werbotv1.PlanStep{Resource: "web", Text: "make deploy", Classes: []string{"write"}, Decision: "approval"},
 		res.Msg.GetSteps()[1]))

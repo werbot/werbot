@@ -24,7 +24,7 @@ The first `tools/list` or tool call of a client session starts an agent run (or 
 
 ### Allowed clients
 
-Owners and admins set `mcp_allowed_client_domains` in **Settings**: a list of host names. A client is accepted when the host of its `client_id` URL is listed or is a subdomain of a listed name. An empty list accepts any client; `werbot-cli` is always accepted. Narrowing the list stops new consents only: it does not end existing MCP sessions. Revoke those in the CLI sessions list, or freeze the agent ([agents.md](agents.md#kill-switch)).
+Owners and admins set `mcp_allowed_client_domains` in **Settings, General**: a list of host names. A client is accepted when the host of its `client_id` URL is listed or is a subdomain of a listed name. An empty list accepts any client; `werbot-cli` is always accepted. Narrowing the list stops new consents only: it does not end existing MCP sessions. Revoke those in the CLI sessions list, or freeze the agent ([agents.md](agents.md#kill-switch)).
 
 ## Standards
 
@@ -36,7 +36,7 @@ Owners and admins set `mcp_allowed_client_domains` in **Settings**: a list of ho
 | PKCE | Only `S256`. |
 | Client ID Metadata Document | `client_id` is the HTTPS URL of the client's metadata document. There is no dynamic client registration and no `registration_endpoint`. |
 
-A URL client is a public client: it gets an authorization code and a refresh token only. Access tokens last 10 minutes. A refresh token is single-use, and a reused one revokes the client session, so a client that lost the answer to a refresh may have to log in again ([security.md](security.md#cli-sessions-and-user-certificates)). While the server cannot reach its database, a refresh answers 503 `temporarily_unavailable` with `Retry-After`, and the refresh token stays valid. A client session ends after `cli_session_ttl` without a refresh (default 7 days) or at `cli_session_max` (default 30 days), both set in Settings; the client then logs in again.
+A URL client is a public client: it gets an authorization code and a refresh token only. Access tokens last 10 minutes. A refresh token is single-use, and a reused one revokes the client session, so a client that lost the answer to a refresh may have to log in again ([security.md](security.md#cli-sessions-and-user-certificates)). While the server cannot reach its database, a refresh answers 503 `temporarily_unavailable` with `Retry-After`, and the refresh token stays valid. A client session ends after `cli_session_ttl` without a refresh (default 7 days) or at `cli_session_max` (default 30 days), both set in Settings, General; the client then logs in again.
 
 ### Client metadata fetch
 

@@ -1,25 +1,30 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
-	import { scale } from 'svelte/transition';
+	import { fade, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { Avatar, Icon, MenuItem } from '#lib/ui/index.js';
 	import OrgCreateModal from '#lib/orgs/OrgCreateModal.svelte';
 	import OrgSwitcher from '#lib/orgs/OrgSwitcher.svelte';
 	import { onOrgSwitched } from '#lib/orgs/switch.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { NavItem } from './nav.js';
 
 	interface Props {
 		open: boolean;
 		user: { name: string; email: string };
+		/** the pages of the profile section */
+		items: NavItem[];
 		onlogout: () => void;
 		/** gets focus back when the menu is dismissed (Escape, outside click) */
 		trigger?: HTMLElement;
 	}
 
-	let { open = $bindable(), user, onlogout, trigger }: Props = $props();
+	let { open = $bindable(), user, items, onlogout, trigger }: Props = $props();
 
 	const close = () => (open = false);
+	const duration = (ms: number) => (prefersReducedMotion.current ? 0 : ms);
 	let creating = $state(false);
 
 	// another tab switched the organization: this one acts there from its next request
@@ -44,9 +49,9 @@
 />
 
 {#if open}
-	<div class="pfm__backdrop" onclick={dismiss} role="presentation"></div>
+	<div class="pfm__backdrop" onclick={dismiss} role="presentation" transition:fade={{ duration: duration(200) }}></div>
 
-	<div {@attach focusFirst} class="pfm" transition:scale={{ duration: 150, start: 0.95, easing: cubicOut }}>
+	<div {@attach focusFirst} class="pfm miso-scroll" transition:scale={{ duration: duration(150), start: 0.95, easing: cubicOut }}>
 		<!-- ── head (.menu__head-profile) ─────────── -->
 		<header class="pfm__head">
 			<span class="pfm__avatar wb-me"><Avatar name={user.name} size={48} /></span>
@@ -65,9 +70,9 @@
 				}}
 			/>
 			<div class="pfm__group">
-				<MenuItem icon="person" iconSize={20} href="/profile" onclick={close}>{m.nav_profile()}</MenuItem>
-				<MenuItem icon="key" iconSize={20} href="/profile/keys" onclick={close}>{m.nav_keys()}</MenuItem>
-				<MenuItem icon="laptop" iconSize={20} href="/profile/cli-sessions" onclick={close}>{m.cli_sessions_title()}</MenuItem>
+				{#each items as item (item.href)}
+					<MenuItem icon={item.icon} iconSize={20} href={item.href} onclick={close}>{item.label()}</MenuItem>
+				{/each}
 			</div>
 
 			<!-- ── footer (.menu__foot-profile) ───────── -->
@@ -95,19 +100,26 @@
 	.pfm__backdrop {
 		position: fixed;
 		inset: 0;
-		left: 64px;
+		left: var(--wb-rail);
 		z-index: var(--miso-z-dropdown);
+		/* the page behind is dimmed as under a dialog, and blurred */
+		background: var(--miso-overlay);
+		backdrop-filter: blur(2px);
 	}
 
-	/* #sidebarProfileMenu — white rounded card anchored to the rail avatar */
+	/* #sidebarProfileMenu — white rounded card anchored to the profile tile of the rail, beside it */
 	.pfm {
 		position: fixed;
-		left: 50px;
+		left: var(--wb-rail);
 		bottom: 26px;
 		z-index: var(--miso-z-dropdown);
 		display: flex;
 		flex-direction: column;
 		width: 280px;
+		max-width: calc(100vw - var(--wb-rail));
+		/* a low screen scrolls the menu: as much room above it as below */
+		max-height: calc(100dvh - 52px);
+		overflow-y: auto;
 		border-radius: 16px;
 		background: var(--miso-menu-cont);
 		box-shadow: var(--miso-shadow-mod-minor);

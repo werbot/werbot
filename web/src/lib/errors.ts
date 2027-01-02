@@ -2,6 +2,7 @@ import { page } from '$app/state';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { toast } from '#lib/ui/index.js';
 import { m } from '#lib/paraglide/messages.js';
+import { fmt } from '#lib/format.js';
 import { limitLabel, planLimitName } from '#lib/limits.js';
 
 // One error-feedback rule for the whole app:
@@ -122,7 +123,7 @@ const again = /^possible again at (\S+): (support access was denied|emergency su
 function emergencyLater(text: string): string {
 	const [, at, why] = again.exec(text) ?? [];
 	if (!at) return '';
-	const params = { time: new Date(at).toLocaleString() };
+	const params = { time: fmt(new Date(at)) };
 	return why === 'support access was denied' ? m.error_support_emergency_denied(params) : m.error_support_emergency_used(params);
 }
 
@@ -136,7 +137,7 @@ const limited: Partial<Record<string, (params: { time: string }) => string>> = {
 
 function laterText(text: string): string {
 	const [, what, at] = limitedUntil.exec(text) ?? [];
-	return (what && limited[what]?.({ time: new Date(at).toLocaleString() })) || '';
+	return (what && limited[what]?.({ time: fmt(new Date(at)) })) || '';
 }
 
 const precondition = /: failed precondition$/;

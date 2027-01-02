@@ -351,10 +351,10 @@ HELM_CHART ?= deploy/helm/werbot-gateway
 helm-check:
 	HELM='$(HELM)' sh deploy/helm/helm-check.sh $(HELM_CHART)
 
-# docs site (site/): Starlight pages synced from docs/; SITE_REF is the git ref the links to repo files point at
+# docs site (docs/site/): Starlight pages synced from docs/; SITE_REF is the git ref the links to repo files point at
 SITE_REF ?= main
 site:
-	SITE_REF=$(SITE_REF) site/sync.sh && cd site && bun install --frozen-lockfile && bun --bun run build
+	SITE_REF=$(SITE_REF) docs/site/sync.sh && cd docs/site && bun install --frozen-lockfile && bun --bun run build
 
 # deb and rpm packages (nfpms of .goreleaser.yaml) of a snapshot build, into dist/: no images, SBOMs,
 # archives or signatures. Like release-snapshot it needs bun for the UI (the `before` hook of goreleaser).

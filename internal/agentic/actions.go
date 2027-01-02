@@ -173,7 +173,7 @@ func (s *Service) alert(ctx context.Context, st *dbq.Queries, tx pgx.Tx, run dbq
 	if err != nil {
 		return err
 	}
-	url := s.cfg.WebURL + "/agents/runs/" + run.ID.String()
+	url := s.cfg.WebURL + "/activity/agents/runs/" + run.ID.String()
 	if mail {
 		data := map[string]string{"url": url, "agent": names.Agent, "sponsor": names.Sponsor, "resource": d.Resource,
 			"command": d.Command, "classes": strings.Join(d.Classes, ", ")}

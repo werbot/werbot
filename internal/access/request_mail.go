@@ -233,6 +233,6 @@ func (w *summaryMailWorker) Work(ctx context.Context, job *river.Job[SummaryMail
 			return s.channelSummary(ctx, tx, in)
 		}
 		return s.emails.EnqueueTx(ctx, tx, e.members[in.ApproverID].Email, "access_requests_waiting", map[string]string{
-			"requester": open[0].RequesterLogin, "count": strconv.Itoa(len(open)), "url": s.cfg.WebURL + "/requests?tab=to_approve"})
+			"requester": open[0].RequesterLogin, "count": strconv.Itoa(len(open)), "url": s.cfg.WebURL + "/activity/requests?tab=to_approve"})
 	})
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Checkbox, Segmented, type SelectOption } from '#lib/ui/index.js';
 	import LabelsEditor from '#lib/resources/LabelsEditor.svelte';
-	import PickList from '#lib/requests/PickList.svelte';
+	import FilledMultiSelect from '#lib/FilledMultiSelect.svelte';
 	import type { SelectorDraft, SubjectsDraft } from '#lib/resources/selectorDraft.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -26,8 +26,8 @@
 		{/if}
 	</div>
 	{#if !draft.subjects.allUsers}
-		<PickList label={m.approvals_add_user()} options={users} bind:ids={draft.subjects.users} />
-		<PickList label={m.approvals_add_team()} options={teams} bind:ids={draft.subjects.teams} />
+		<FilledMultiSelect label={m.approvals_users()} options={users} bind:value={draft.subjects.users} />
+		<FilledMultiSelect label={m.teams_title()} options={teams} bind:value={draft.subjects.teams} />
 	{/if}
 </fieldset>
 
@@ -44,7 +44,7 @@
 		/>
 	</div>
 	{#if draft.by === 'resources'}
-		<PickList label={m.approvals_add_resource()} options={resources} bind:ids={draft.resourceIds} />
+		<FilledMultiSelect label={m.approvals_resources()} options={resources} bind:value={draft.resourceIds} />
 	{:else}
 		<LabelsEditor bind:rows={draft.labels} />
 	{/if}

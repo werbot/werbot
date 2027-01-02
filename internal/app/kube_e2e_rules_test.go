@@ -70,7 +70,7 @@ func (k *kindStack) approvals(t *testing.T, kc kubectl, carol jitClients) {
 		p := kc.start(t, "exec", "web", "--", "touch", file)
 		id := k.pendingCommand(t)
 		require.Eventually(t, func() bool {
-			return strings.Contains(p.errOut.String(), "Waiting for approval "+id) && strings.Contains(p.errOut.String(), k.url+"/requests?id="+id)
+			return strings.Contains(p.errOut.String(), "Waiting for approval "+id) && strings.Contains(p.errOut.String(), k.url+"/activity/requests?id="+id)
 		}, settle, 20*time.Millisecond, "kubectl shows the link")
 		var text string
 		require.NoError(t, k.sys.QueryRow(context.Background(), "SELECT command FROM approval WHERE id = $1", id).Scan(&text))

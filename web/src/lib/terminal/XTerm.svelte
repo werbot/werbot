@@ -3,6 +3,7 @@
 	import { Terminal } from '@xterm/xterm';
 	import { FitAddon } from '@xterm/addon-fit';
 	import '@xterm/xterm/css/xterm.css';
+	import { follow } from './follow.js';
 	import { pastedText } from './input.js';
 
 	interface Props {
@@ -56,17 +57,18 @@
 				pressed = '';
 			});
 			t.onResize(({ cols, rows }) => onresize?.(cols, rows));
-			let observer: ResizeObserver | undefined;
+			let stop: () => void;
 			if (fit) {
 				const addon = new FitAddon();
 				t.loadAddon(addon);
 				addon.fit();
-				observer = new ResizeObserver(() => addon.fit());
+				const observer = new ResizeObserver(() => addon.fit());
 				observer.observe(el);
-			}
+				stop = () => observer.disconnect();
+			} else stop = follow(t, el);
 			onresize?.(t.cols, t.rows);
 			return () => {
-				observer?.disconnect();
+				stop();
 				t.dispose();
 				term = undefined;
 			};
@@ -74,17 +76,29 @@
 	}
 </script>
 
-<div class="xterm-host" data-testid="xterm" onpastecapture={onpaste} {@attach mount}></div>
+<div class={['xterm-host', !fit && 'xterm-host--server']} data-testid="xterm" onpastecapture={onpaste} {@attach mount}></div>
 
 <style>
 	.xterm-host {
 		width: 100%;
 		height: 100%;
 		min-height: 0;
-		padding: var(--miso-sp-08);
 		box-sizing: border-box;
 		background: #000;
 		border-radius: var(--miso-radius-08);
 		overflow: hidden;
+	}
+
+	/* the padding is the terminal's: the fit takes it off the height of the host, a padding of the host it counts as room */
+	.xterm-host :global(.xterm) {
+		padding: var(--miso-sp-08);
+	}
+
+	/* without fit the server sets rows and columns: the host grows with them, and the box around it scrolls */
+	.xterm-host--server {
+		width: max-content;
+		min-width: 100%;
+		height: auto;
+		min-height: 100%;
 	}
 </style>

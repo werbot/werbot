@@ -8,7 +8,9 @@
 	import DbTlsFields from './DbTlsFields.svelte';
 	import { redisConfigValue, type ConfigFormProps } from './index.js';
 
-	let { initial, onchange }: ConfigFormProps = $props();
+	let { initial, onchange, onrare }: ConfigFormProps = $props();
+
+	$effect(() => onrare(rare));
 
 	// svelte-ignore state_referenced_locally
 	const current = initial?.config && anyIs(initial.config, ConfigSchema) ? anyUnpack(initial.config, ConfigSchema) : undefined;
@@ -35,7 +37,11 @@
 </FieldRow>
 <FieldRow even>
 	<FormField label={m.resources_postgres_username()} bind:value={username} maxlength={256} hint={m.resources_redis_username_hint()} />
-	<FilledField label={m.resources_agent_username()} bind:value={agentUsername} maxlength={256} autocomplete="off" />
 </FieldRow>
-<DbTlsFields bind:mode={tlsMode} bind:caPem />
-<Toggle bind:checked={recordValues}>{m.resources_redis_record_values()}</Toggle>
+
+{#snippet rare()}
+	<DbTlsFields bind:mode={tlsMode} bind:caPem>
+		<FilledField label={m.resources_agent_username()} bind:value={agentUsername} maxlength={256} autocomplete="off" />
+	</DbTlsFields>
+	<Toggle bind:checked={recordValues}>{m.resources_redis_record_values()}</Toggle>
+{/snippet}

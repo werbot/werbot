@@ -82,7 +82,7 @@ test('command waits for approval, approved in the UI, then runs', async ({ page,
 			.toMatch(waiting);
 		try {
 			const stderr = cmd.stderr;
-			const url = stderr.match(/http:\/\/localhost:18080\/requests\?id=[0-9a-f-]{36}/)?.[0];
+			const url = stderr.match(/http:\/\/localhost:18080\/activity\/requests\?id=[0-9a-f-]{36}/)?.[0];
 			expect(url).toBeTruthy();
 
 			// the requester sees the command and its class, and cannot cancel a command approval
@@ -112,7 +112,7 @@ test('command waits for approval, approved in the UI, then runs', async ({ page,
 		}
 
 		// the session list shows the command and its class
-		await page.goto('/sessions');
+		await page.goto('/activity/sessions');
 		const row = page.getByRole('row').filter({ hasText: 'echo werbot-approved' });
 		await expect(row).toBeVisible();
 		await expect(row.getByText(en.class_read, { exact: true })).toBeVisible();
