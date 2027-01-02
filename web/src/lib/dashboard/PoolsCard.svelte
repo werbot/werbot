@@ -4,6 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import OnlineBar from '#lib/gateways/OnlineBar.svelte';
 	import { connectorTypes } from '#lib/gateways/connectors.js';
+	import { typeLabel } from '#lib/resources/icons.js';
 	import DashCard from './DashCard.svelte';
 	import DashRow from './DashRow.svelte';
 	import type { Slot } from './dashboard';
@@ -24,7 +25,7 @@
 			{#each list as g (g.id)}
 				<DashRow href="/resources/gateways" title={g.name} icon="hub">
 					{#snippet meta()}
-						{#each connectorTypes(g.connectors) as c (c)}<Label variant="soft" size={16}>{c}</Label>{:else}—{/each}
+						{#each connectorTypes(g.connectors) as c (c)}<Label variant="soft" size={16}>{typeLabel(c)}</Label>{:else}—{/each}
 					{/snippet}
 					{#snippet trail()}
 						<Badge tone={g.online ? 'accent' : 'ghost'}>{g.online ? m.gateways_online() : m.gateways_offline()}</Badge>

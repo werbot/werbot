@@ -1,10 +1,10 @@
 /**
  * Logos of the products that resources connect to, in one colour: they take the colour of the text around.
  * The paths are those of the sources, unchanged:
- * - Simple Icons 16.42.0 (CC0-1.0), https://simpleicons.org;
+ * - the files of Simple Icons 16.42.0 (CC0-1.0), https://simpleicons.org;
  * - but Harbor, which it puts under https://www.linuxfoundation.org/legal/trademark-usage;
- * - Headlamp from https://github.com/cncf/artwork, under the same page.
- * A logo whose licence wants its text shipped is not taken: Jenkins (CC-BY-SA-3.0) and NetBox (Apache-2.0).
+ * - and Headlamp from https://github.com/cncf/artwork, under the same page.
+ * Jenkins and NetBox are left out: their licences (CC-BY-SA-3.0, Apache-2.0 with a NOTICE) ask for a notice to be shipped.
  * The marks belong to their owners.
  */
 import type { IconDef } from '../icons.js';
