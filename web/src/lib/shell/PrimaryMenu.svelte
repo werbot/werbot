@@ -51,7 +51,7 @@
 			<button
 				bind:this={avatar}
 				type="button"
-				class={['pm__profile wb-me', (profileOpen || active === 'profile') && 'pm__profile--active']}
+				class={['pm__item pm__profile wb-me', (profileOpen || active === 'profile') && 'pm__item--active']}
 				aria-label={m.nav_profile()}
 				aria-haspopup="menu"
 				aria-expanded={profileOpen}
@@ -61,6 +61,7 @@
 				}}
 			>
 				<Avatar name={user.name} size={24} />
+				<span>{m.nav_profile()}</span>
 			</button>
 		</Tooltip>
 	</div>
@@ -124,14 +125,20 @@
 		transition: all 0.3s ease-in;
 	}
 
+	/* the profile is a button among links; before the active rule, which paints it */
+	.pm__profile {
+		padding: 0;
+		background: none;
+		cursor: pointer;
+	}
+
 	.pm__item:hover:not(.pm__item--active) {
 		background: var(--miso-sidebar-hover);
 		color: var(--miso-sidebar-ico-hover);
 	}
 
 	.pm__head:focus-visible,
-	.pm__item:focus-visible,
-	.pm__profile:focus-visible {
+	.pm__item:focus-visible {
 		outline: 2px solid var(--miso-sidebar-ico-active);
 		outline-offset: 2px;
 	}
@@ -147,34 +154,11 @@
 		color: var(--miso-sidebar-ico-active);
 	}
 
-	/* .primaryMenu__foot{width:48px;margin:16px auto} */
+	/* .primaryMenu__foot{margin:16px auto}, as wide as the tile */
 	.pm__foot {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		width: 48px;
 		margin: 16px auto;
-	}
-
-	.pm__profile {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 36px;
-		height: 36px;
-		border: 0;
-		border-radius: 8px;
-		background: none;
-		cursor: pointer;
-		transition: all 0.1s ease-in;
-	}
-
-	.pm__profile:hover:not(.pm__profile--active) {
-		background: var(--miso-sidebar-hover);
-	}
-
-	.pm__profile--active {
-		background: var(--miso-sidebar-active);
-		box-shadow: 0 0 3px 0 var(--miso-dark-a20) inset;
 	}
 </style>

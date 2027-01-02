@@ -29,6 +29,45 @@ test('the title of the section stands on one line with the title of the page', a
 	}
 });
 
+const paint = (item: Locator) =>
+	item.evaluate((el) => {
+		const s = getComputedStyle(el);
+		return [s.backgroundColor, s.color, s.boxShadow];
+	});
+
+test('the profile is a tile of the rail', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await loginAsOwner(page);
+	const tile = rail(page).getByRole('button', { name: en.nav_profile });
+	await expect(tile.getByText(en.nav_profile, { exact: true })).toBeVisible();
+	expect(await tile.boundingBox()).toMatchObject({ width: 74, height: 52 });
+	expect(await tile.locator('.miso-avatar').boundingBox()).toMatchObject({ width: 24, height: 24 });
+	const active = await paint(rail(page).getByRole('link', { name: en.nav_dashboard, exact: true }));
+	expect(await paint(tile)).not.toEqual(active);
+
+	await tile.hover();
+	await expect(rail(page).getByRole('tooltip')).toHaveText(OWNER.name);
+	await expect(rail(page).getByRole('tooltip')).toBeVisible();
+
+	// the keyboard comes from the last section and shows the ring of a section
+	await rail(page).getByRole('link', { name: en.instance_title, exact: true }).focus();
+	await page.keyboard.press('Tab');
+	await expect(tile).toBeFocused();
+	await expect(tile).toHaveCSS('outline-offset', '-2px');
+	await expect(tile).toHaveCSS('outline-style', 'solid');
+
+	await tile.click();
+	await expect.poll(() => paint(tile)).toEqual(active);
+	const menu = await page.locator('.pfm').boundingBox();
+	expect(menu!.x).toBeGreaterThanOrEqual(84);
+	await page.keyboard.press('Escape');
+	await expect.poll(() => paint(tile)).not.toEqual(active);
+
+	await page.goto('/profile/keys');
+	await page.mouse.move(700, 300);
+	await expect.poll(() => paint(tile)).toEqual(active);
+});
+
 test('on a low screen the sections scroll and the avatar stays', async ({ page }) => {
 	await page.setViewportSize({ width: 844, height: 390 });
 	await loginAsOwner(page);

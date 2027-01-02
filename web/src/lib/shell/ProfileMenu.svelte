@@ -102,10 +102,10 @@
 		z-index: var(--miso-z-dropdown);
 	}
 
-	/* #sidebarProfileMenu — white rounded card anchored to the rail avatar */
+	/* #sidebarProfileMenu — white rounded card anchored to the profile tile of the rail, beside it */
 	.pfm {
 		position: fixed;
-		left: calc(var(--wb-rail) - 14px);
+		left: var(--wb-rail);
 		bottom: 26px;
 		z-index: var(--miso-z-dropdown);
 		display: flex;
